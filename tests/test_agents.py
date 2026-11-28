@@ -415,3 +415,36 @@ def test_grok_reasoning_effort_is_only_valid_for_the_grok_adapter():
     with pytest.raises(ValueError):
         AgentConfig(kind="grok_acp", grok_reasoning_effort="HIGH; rm")
     assert "grok_reasoning_effort" not in AgentConfig(kind="grok_acp").model_dump()
+
+
+@pytest.mark.parametrize("listed", [True, False])
+async def test_opencode_acp_confirms_the_exact_model_in_the_native_catalog(listed):
+    from unittest.mock import AsyncMock
+
+    from kirabridge.agent_manager.opencode_acp import OpenCodeACPAdapter
+
+    model = "opencode/exact-model"
+    initial = {"configOptions": [{"id": "model", "currentValue": "opencode/fallback"}]}
+    returned = {
+        "configOptions": [
+            {
+                "id": "model",
+                "currentValue": model,
+                "options": [{"group": "OpenCode", "options": [{"value": model}]}] if listed else [],
+            },
+        ],
+    }
+    client = AsyncMock()
+    client.request.return_value = returned
+    if listed:
+        selected = await OpenCodeACPAdapter._confirm_model(client, initial, "session", model, 2)
+        assert selected == model
+    else:
+        with pytest.raises(BridgeError) as rejected:
+            await OpenCodeACPAdapter._confirm_model(client, initial, "session", model, 2)
+        assert rejected.value.code == "agent_selection_unsupported"
+    client.request.assert_awaited_once_with(
+        "session/set_config_option",
+        {"sessionId": "session", "configId": "model", "value": model},
+        2,
+    )

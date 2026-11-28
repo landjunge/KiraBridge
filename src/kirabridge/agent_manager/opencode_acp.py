@@ -11,13 +11,29 @@ import asyncio
 import re
 from contextlib import ExitStack
 
-from kirabridge.agent_manager.acp import ACPClient
+from kirabridge.agent_manager.acp import ACPClient, session_config_option
 from kirabridge.agent_manager.opencode import _isolated_environment, _managed_configuration_present
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters import reap_process, spawn_process
 
 _MODEL = re.compile(r"[a-z0-9][a-z0-9_-]{0,100}/[A-Za-z0-9][A-Za-z0-9._:/-]{0,240}")
+
+
+def _model_available(option: dict, model: str) -> bool:
+    choices = option.get("options")
+    if not isinstance(choices, list):
+        return False
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        group = choice.get("options")
+        if isinstance(group, list):
+            if any(isinstance(item, dict) and item.get("value") == model for item in group):
+                return True
+        elif choice.get("value") == model:
+            return True
+    return False
 
 
 class OpenCodeACPAdapter:
@@ -96,7 +112,7 @@ class OpenCodeACPAdapter:
                         )
                     if resume_session is not None:
                         session = client.bind_session(resume_session)
-                        await client.request(
+                        setup = await client.request(
                             "session/load",
                             {"sessionId": session, "cwd": args.cwd, "mcpServers": []},
                             args.timeout,
@@ -110,10 +126,10 @@ class OpenCodeACPAdapter:
                             }
                         )
                     else:
-                        new = await client.request(
+                        setup = await client.request(
                             "session/new", {"cwd": args.cwd, "mcpServers": []}, args.timeout
                         )
-                        session = client.bind_session(new.get("sessionId"))
+                        session = client.bind_session(setup.get("sessionId"))
                         await progress(
                             {
                                 "agent": args.agent,
@@ -121,6 +137,9 @@ class OpenCodeACPAdapter:
                                 "event": "session_created",
                             }
                         )
+                    selected_model = await self._confirm_model(
+                        client, setup, session, config.model, args.timeout
+                    )
                     result = await client.request(
                         "session/prompt",
                         {"sessionId": session, "prompt": [{"type": "text", "text": args.prompt}]},
@@ -149,6 +168,7 @@ class OpenCodeACPAdapter:
                             "session_id": session,
                             "session_resumed": resume_session is not None,
                             "stop_reason": stop,
+                            "session_model_id": selected_model,
                             "local_tools_enabled": False,
                             "mcp_servers_enabled": False,
                             "output_truncated": client.truncated,
@@ -168,3 +188,38 @@ class OpenCodeACPAdapter:
             finally:
                 await client.aclose()
                 await reap_process(process)
+
+    @staticmethod
+    async def _confirm_model(client, setup, session, model, timeout):
+        option = session_config_option(setup, "model")
+        if option is None:
+            # Earlier ACP versions returned the selected ID in the legacy models field.
+            legacy = setup.get("models")
+            if isinstance(legacy, dict) and legacy.get("currentModelId") == model:
+                return model
+            raise BridgeError(
+                "agent_selection_unsupported", "OpenCode ACP cannot confirm the model"
+            )
+        if option.get("currentValue") != model:
+            try:
+                selection = await client.request(
+                    "session/set_config_option",
+                    {"sessionId": session, "configId": "model", "value": model},
+                    timeout,
+                )
+            except UncertainExecution as exc:
+                provider_error = getattr(exc, "provider_error", None) or {}
+                if provider_error.get("rpc_code") != -32602:
+                    raise
+                error = BridgeError(
+                    "agent_selection_unsupported", "OpenCode ACP rejected the model"
+                )
+                error.provider_error = provider_error
+                raise error from exc
+            option = session_config_option(selection, "model") or {}
+        if option.get("currentValue") != model or not _model_available(option, model):
+            raise BridgeError(
+                "agent_selection_unsupported",
+                "OpenCode ACP did not select a model in its available catalog",
+            )
+        return model

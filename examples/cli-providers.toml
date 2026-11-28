@@ -32,6 +32,12 @@ executable = "/usr/local/bin/claude"
 api_key_env = "ANTHROPIC_API_KEY"
 allow_local_tools = false
 
+# Optional Claude ACP text profile. Keep the existing Claude Code profile.
+[agents.claude_acp]
+kind = "claude_acp"
+executable = "/ABSOLUTE/USER/PROVIDER/PATH/claude-agent-acp/0.113.0/claude-agent-acp"
+model = "haiku"
+
 [agents.copilot]
 kind = "copilot_cli"
 executable = "/usr/local/bin/copilot"

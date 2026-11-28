@@ -13,6 +13,7 @@ import httpx
 
 from kirabridge.agent_manager.acp import ACPClient
 from kirabridge.agent_manager.claude import ClaudeCodeAdapter
+from kirabridge.agent_manager.claude_acp import ClaudeACPAdapter
 from kirabridge.agent_manager.cli_support import login_identity
 from kirabridge.agent_manager.codex_package import inspect_codex_package
 from kirabridge.agent_manager.copilot import CopilotCLIAdapter
@@ -593,6 +594,7 @@ class AgentManager:
             "openrouter_api": OpenRouterAdapter(config),
             "gemini_cli": GeminiAdapter(terminal),
             "claude_code": ClaudeCodeAdapter(terminal),
+            "claude_acp": ClaudeACPAdapter(terminal),
             "copilot_cli": CopilotCLIAdapter(terminal),
         }
         host = getattr(config, "acp_pap_host", None)
@@ -645,6 +647,7 @@ class AgentManager:
                             "openrouter_api",
                             "gemini_cli",
                             "claude_code",
+                            "claude_acp",
                             "copilot_cli",
                         }
                         else {}

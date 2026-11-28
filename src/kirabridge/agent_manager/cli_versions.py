@@ -30,6 +30,7 @@ KIND_CLI = {
     "grok_structured": "grok",
     "qwen_acp": "qwen",
     "claude_code": "claude",
+    "claude_acp": "claude",
     "opencode": "opencode",
     "opencode_acp": "opencode",
     "opencode_http": "opencode",

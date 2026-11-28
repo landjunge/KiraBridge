@@ -322,6 +322,7 @@ class AgentConfig(BaseModel):
             "opencode": "OPENCODE_API_KEY",
             "gemini_cli": "GEMINI_API_KEY",
             "claude_code": "ANTHROPIC_API_KEY",
+            "claude_acp": "",
             "copilot_cli": "COPILOT_GITHUB_TOKEN",
         }
         if (

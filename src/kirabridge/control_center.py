@@ -113,8 +113,12 @@ class ControlCenter:
                 {
                     "id": agent_id,
                     "cli": cli,
-                    "name": {"codex": "Codex", "claude": "Claude", "qwen": "Qwen"}.get(
-                        cli, agent_id.replace("_", " ").title()
+                    "name": (
+                        "Claude ACP"
+                        if getattr(profile, "kind", None) == "claude_acp"
+                        else {"codex": "Codex", "claude": "Claude", "qwen": "Qwen"}.get(
+                            cli, agent_id.replace("_", " ").title()
+                        )
                     ),
                     "configured": profile is not None,
                     "installed": bool(service.get("installed")),

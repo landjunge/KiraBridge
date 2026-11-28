@@ -267,3 +267,20 @@ offenes Gate.
 - [V1.4.4 Konfigurationsinitialisierung](https://github.com/anomalyco/opencode/blob/v1.4.4/packages/opencode/src/config/config.ts)
 - [V1.4.4 globale XDG-Pfade](https://github.com/anomalyco/opencode/blob/v1.4.4/packages/opencode/src/global/index.ts)
 - [V1.4.4 Plugininitialisierung](https://github.com/anomalyco/opencode/blob/v1.4.4/packages/opencode/src/plugin/index.ts)
+
+## ACP-Profil (`opencode_acp`)
+
+Das optionale Profil `opencode_acp` startet `opencode acp` mit einer separaten
+Textkonfiguration. Wähle darin eine tatsächlich verfügbare Modell-ID
+`provider/model`. KiraBridge liest das gewählte Modell aus der nativen
+Sitzungsantwort. Bei einer Abweichung verwendet es den nativen Wechsel
+`session/set_config_option` und prüft anschließend Auswahl und Modellkatalog.
+Ein nicht verfügbares oder nicht eindeutig bestätigtes Modell führt zu
+`agent_selection_unsupported` vor dem Prompt. Dieses Profil ist eine eigene
+Konfiguration neben `opencode` und den HTTP-Profilen.
+[OpenCode ACP und Modellauswahl](https://opencode.ai/docs/cli/acp/)
+
+Am 28.11.2026 meldete der native Katalog der geprüften OpenCode-CLI 1.4.4
+`opencode/big-pickle` als Standard und führte das konfigurierte
+`opencode/deepseek-v4.1-flash-free` nicht auf. Das ist ein Befund für das
+geprüfte isolierte Profil, ohne bestätigten Modellturn.

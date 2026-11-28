@@ -24,6 +24,16 @@ _MESSAGE_KINDS = {"agent_message_chunk", "agent_thought_chunk", "tool_call"}
 _GROK_SKILLS_RELOAD = "skills-reload"
 
 
+def session_config_option(result: dict, config_id: str) -> dict | None:
+    options = result.get("configOptions")
+    if not isinstance(options, list):
+        return None
+    return next(
+        (item for item in options if isinstance(item, dict) and item.get("id") == config_id),
+        None,
+    )
+
+
 class ACPClient:
     """ACP v1 stdio client bound to one process and, after negotiation, one session."""
 

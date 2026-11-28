@@ -1,6 +1,15 @@
 # Qwen Code über ACP und KiraBridge-MCP / Qwen Code via ACP and KiraBridge MCP
 
-Quellunterstützung / source support: **Qwen Code 0.27.2 und 0.27.3**, 15.11.2026.
+Historisch geprüfte Versionen / historically verified versions:
+**Qwen Code 0.27.2 und 0.27.3**, 15.11.2026.
+
+CLI-Versionsangaben stammen aus dem Inventar. Der Adapter prüft am laufenden
+Prozess ACP v1, die Agentenidentität und die benötigten Fähigkeiten. Am
+28.11.2026 bestätigte Qwen Code 0.28.6 ACP v1. Das isolierte Abo-Profil erhielt
+bei `session/new` den ACP-Fehler `-32000` (Authentifizierung erforderlich).
+Der Test hat keinen Prompt gesendet und keine Anmeldung angestoßen.
+[Upstream-Verhalten bei fehlender Authentifizierung](https://github.com/QwenLM/qwen-code/blob/v0.28.6/packages/cli/src/acp-integration/acpAgent.ts)
+
 Die ACP-Identität wird gegen diese exakten Versionen geprüft und die beobachtete
 Version im Ergebnis gespeichert. Jede Kontextantwort muss die eigene `sessionId`,
 das kanonische Arbeitsverzeichnis und die native `state._meta.authType` bestätigen.

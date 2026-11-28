@@ -10,6 +10,12 @@ from kirabridge.bridge_core.models import BridgeError, TerminalInput, UncertainE
 from kirabridge.filesystem_manager import PathScope
 
 
+def text_only_prompt(text: str) -> str:
+    # Preserve literal @file references and leading /commands for the model.
+    prefix = "KiraBridge text-only request, decode this JSON string as the user text:\n"
+    return prefix + json.dumps(text, ensure_ascii=True).replace("@", "\\u0040")
+
+
 class ClaudeCodeAdapter:
     interface_version = "1"
 
@@ -123,10 +129,6 @@ class ClaudeCodeAdapter:
         async def spawned(evidence):
             await progress({"agent": args.agent, **evidence})
 
-        # Native @file and leading /command preprocessing must not inspect files
-        # before the tool policy applies. The model receives reconstructible text.
-        prompt = "KiraBridge text-only request, decode this JSON string as the user text:\n"
-        prompt += json.dumps(args.prompt, ensure_ascii=True).replace("@", "\\u0040")
         # A private empty cwd also excludes repository context before tool policy
         # evaluation. Safe mode still preserves the CLI's own cached authentication.
         with TemporaryDirectory(prefix="kirabridge-claude-") as workspace:
@@ -138,7 +140,7 @@ class ClaudeCodeAdapter:
                 [config.executable],
                 spawned,
                 env=cli_environment(config, self.terminal),
-                stdin=prompt.encode("utf-8"),
+                stdin=text_only_prompt(args.prompt).encode("utf-8"),
                 line_callback=event,
             )
         if result["timed_out"] or result.get("terminated"):

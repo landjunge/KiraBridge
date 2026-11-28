@@ -312,14 +312,29 @@ def acp_cli(tmp_path, body):
     return str(path)
 
 
+OPENCODE_HANDSHAKE = (
+    HANDSHAKE
+    + """
+MODEL_OPTIONS = [{"id": "model", "currentValue": "opencode/test-free",
+                  "options": [{"value": "opencode/test-free"}]}]
+
+def opencode_handshake(msg):
+    result = handshake(msg)
+    if msg["method"] == "session/new":
+        result["configOptions"] = MODEL_OPTIONS
+    return result
+"""
+)
+
+
 async def test_opencode_acp_adapter_completes_a_text_only_turn(tmp_path):
     body = (
-        HANDSHAKE
+        OPENCODE_HANDSHAKE
         + """
 import json,sys
 for line in sys.stdin:
     msg = json.loads(line)
-    result = handshake(msg)
+    result = opencode_handshake(msg)
     if msg.get("method") == "session/prompt":
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {
             "sessionId": "s1",
@@ -335,6 +350,7 @@ for line in sys.stdin:
     assert result["text"] == "Harmless answer"
     assert result["evidence"]["adapter"] == "opencode_acp"
     assert result["evidence"]["session_id"] == "s1"
+    assert result["evidence"]["session_model_id"] == "opencode/test-free"
     assert result["evidence"]["local_tools_enabled"] is False
     assert not result["project_completion_verified"]
     assert running == [{"agent": "opencode", "session_id": "s1", "event": "agent_message_chunk"}]
@@ -342,7 +358,7 @@ for line in sys.stdin:
 
 async def test_opencode_acp_adapter_keeps_isolated_profile_until_process_end(tmp_path):
     body = (
-        HANDSHAKE
+        OPENCODE_HANDSHAKE
         + """
 import json,sys,os
 for line in sys.stdin:
@@ -350,7 +366,7 @@ for line in sys.stdin:
     if msg.get("method") == "initialize":
         # The isolated XDG profile must still exist while the server is running.
         assert os.path.isdir(os.environ["XDG_CONFIG_HOME"]), "profile deleted before initialize"
-    result = handshake(msg)
+    result = opencode_handshake(msg)
     if msg.get("method") == "session/prompt":
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {
             "sessionId": "s1",
@@ -367,12 +383,12 @@ for line in sys.stdin:
 
 async def test_opencode_acp_adapter_wrong_session_is_unknown(tmp_path):
     body = (
-        HANDSHAKE
+        OPENCODE_HANDSHAKE
         + """
 import json,sys
 for line in sys.stdin:
     msg = json.loads(line)
-    result = handshake(msg)
+    result = opencode_handshake(msg)
     if msg.get("method") == "session/prompt":
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {
             "sessionId": "s2",
@@ -390,12 +406,12 @@ for line in sys.stdin:
 
 async def test_opencode_acp_adapter_disconnect_during_prompt_is_unknown(tmp_path):
     body = (
-        HANDSHAKE
+        OPENCODE_HANDSHAKE
         + """
 import json,sys
 for line in sys.stdin:
     msg = json.loads(line)
-    result = handshake(msg)
+    result = opencode_handshake(msg)
     if msg.get("method") == "session/prompt":
         sys.exit(0)
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
@@ -480,12 +496,12 @@ for line in sys.stdin:
 
 async def test_opencode_acp_adapter_resumes_the_exact_session(tmp_path):
     body = (
-        HANDSHAKE
+        OPENCODE_HANDSHAKE
         + """
 import json,sys
 for line in sys.stdin:
     msg = json.loads(line)
-    result = handshake(msg)
+    result = opencode_handshake(msg)
     if msg.get("method") == "session/load":
         assert msg["params"]["sessionId"] == "saved-session"
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {
@@ -493,7 +509,7 @@ for line in sys.stdin:
             "update": {"sessionUpdate": "agent_message_chunk",
                        "content": {"type": "text", "text": "history"}},
         }}), flush=True)
-        result = {"loaded": True}
+        result = {"loaded": True, "configOptions": MODEL_OPTIONS}
     if msg.get("method") == "session/prompt":
         assert msg["params"]["sessionId"] == "saved-session"
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {

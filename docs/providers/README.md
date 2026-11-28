@@ -11,6 +11,7 @@ Laufzeitabhängigkeit und kein dauerhaft laufender Anbieter-Dispatcher sind nöt
 | OpenCode | `opencode` | 1.4.4 | Ein explizites `provider/model`; lokal mit vorhandenem Ollama-Modell ohne Cloudgebühr, Cloudtarife separat | [OpenCode](OPENCODE.md) |
 | Gemini CLI | `gemini_cli` | 0.37.2 | Unterstützte Enterprise-Anmeldung oder ausdrücklich gewählter API-Key; der vorhandene persönliche OAuthzugang wird vom Anbieter abgewiesen | [Gemini](GEMINI.md) |
 | Claude Code | `claude_code` | 2.1.236 | Vorhandener nativer Login oder ausdrücklich gewählter Anthropic-Key; kein kostenloser Zugang angenommen | [Claude](CLAUDE.md) |
+| Claude ACP | `claude_acp` | Adapter 0.113.0, ACP v1 | Vorhandene native Claude-Anmeldung im Dienstkonto für verwaltete Textaufträge | [Claude ACP](CLAUDE.md#claude-acp) |
 | GitHub Copilot CLI | `copilot_cli` | 1.0.67 | Ausdrücklich ausgewählter Copilot-Token; Installation beweist weder Anmeldung noch verfügbaren Tarif | [Copilot](COPILOT.md) |
 
 Die Tabelle beschreibt die lokal geprüften Versionen. Sie behauptet keine
@@ -18,6 +19,11 @@ Kompatibilität mit jeder künftigen CLI-Version. Die verlinkten Anbieterbericht
 enthalten offizielle Quellen und die jeweils tatsächlich überprüften Grenzen.
 
 Die spätere [Qwen-ACP-/MCP-Quellintegration](QWEN.md) hat ein eigenes, auftragsgebundenes Werkzeugprofil und konfigurierbare Budgets. OpenRouter startet als textbasierter API-Adapter und führt keine Modell-Toolaufrufe aus. Die übrigen Aussagen zu den isolierten Textadaptern gelten weiterhin für deren jeweilige Profile.
+
+Claude ACP und OpenCode ACP starten jeweils einen eigenen ACP-Client für einen
+Auftrag. ACP-PAP ist ein eigener optionaler Hostadapter. Seine Registrierung
+braucht `[acp_pap_host] enabled = true` und das separat verfügbare Python-Paket
+`acp_pap`; die vorgesehene Standardkonfiguration lässt ihn deaktiviert.
 
 ## Bedienung
 
