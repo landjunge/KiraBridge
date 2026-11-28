@@ -6,8 +6,8 @@ import WebKit
 
 struct InboxItem: Equatable {
     let sender: String, recipient: String, kind: String, body: String, acknowledged: Bool
-    static func parse(_ payload: Any?) -> [InboxItem] {
-        let rows = ((payload as? [String: Any])?["messages"] as? [[String: Any]]) ?? []
+    static func parse(_ payload: Any?) -> [InboxItem]? {
+        guard let rows = (payload as? [String: Any])?["messages"] as? [[String: Any]] else { return nil }
         return rows.reversed().map {
             InboxItem(sender: ($0["sender"] as? String) ?? "?", recipient: ($0["recipient"] as? String) ?? "?",
                       kind: ($0["kind"] as? String) ?? "", body: ($0["body"] as? String) ?? "",
@@ -21,25 +21,34 @@ struct InboxItem: Equatable {
 }
 
 struct OverviewState: Equatable {
-    var bridgeRunning = false, pending = 0, coordinator = "—"
-    var agents: [AgentInfo] = []
-    var inbox: [InboxItem] = []
+    var bridge: ConsoleRead<Bool> = .loading
+    var pending: ConsoleRead<Int> = .loading
+    var coordinator: ConsoleRead<String> = .loading
+    var agents: ConsoleRead<[AgentInfo]> = .loading
+    var inbox: ConsoleRead<[InboxItem]> = .loading
 }
+
+enum ConsolePageState: Equatable { case loading, ready, unavailable, destinationUnavailable }
 
 /// A titled value tile (Agent Authority metric card).
 final class MetricCard: SurfaceView {
     let title = NSTextField(labelWithString: ""), value = NSTextField(labelWithString: "")
+    let actionButton = NSButton(frame: .zero)
     override init(frame: NSRect) {
         super.init(frame: frame); color = Palette.raised; rounded = 0
         title.font = .systemFont(ofSize: 11); title.textColor = Palette.muted
         value.font = .systemFont(ofSize: 18, weight: .semibold); value.textColor = Palette.accent
         for f in [title, value] { f.lineBreakMode = .byTruncatingTail; addSubview(f) }
+        actionButton.bezelStyle = .rounded
+        actionButton.controlSize = .small
+        addSubview(actionButton)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         title.frame = NSRect(x: 12, y: 8, width: max(0, bounds.width - 24), height: 15)
         value.frame = NSRect(x: 12, y: 28, width: max(0, bounds.width - 24), height: 26)
+        actionButton.frame = NSRect(x: 10, y: 55, width: min(max(0, bounds.width - 20), actionButton.fittingSize.width), height: 26)
     }
 }
 
@@ -90,12 +99,21 @@ final class CenterViewController: NSViewController {
     var api: ConsoleAPI?
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
     private var refreshButton: NSButton!
+    private var webRetry: NSButton!
     private var cards: [MetricCard] = []
     private let agentList = ListPage(frame: .zero), inboxList = ListPage(frame: .zero)
     private let webHost = SurfaceView(frame: .zero)
+    private let webFallback = SurfaceView(frame: .zero)
+    private let webNotice = wrapping("")
+    private var consoleState: ConsolePageState = .loading
     private var state = OverviewState()
     private(set) var page: Page = .overview
     private var timer: Timer?
+    private var refreshID: UUID?
+    var onAgents: ((ConsoleRead<[AgentInfo]>) -> Void)?
+    var onBridge: ((ConsoleRead<Bool>) -> Void)?
+    var onDestination: ((ConsoleDestination) -> Void)?
+    var onConsoleRetry: (() -> Void)?
 
     init(webView: WKWebView) { self.webView = webView; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError() }
@@ -106,12 +124,22 @@ final class CenterViewController: NSViewController {
         tabs.target = self; tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
         refreshButton = compactButton(L("center.refresh"), target: self, action: #selector(refreshPressed), symbol: "arrow.clockwise")
-        for _ in 0..<3 { let c = MetricCard(frame: .zero); cards.append(c); root.addSubview(c) }
+        for index in 0..<3 {
+            let card = MetricCard(frame: .zero)
+            card.actionButton.tag = index
+            card.actionButton.target = self
+            card.actionButton.action = #selector(openCard(_:))
+            cards.append(card)
+            root.addSubview(card)
+        }
         webHost.color = Palette.surface
         webView.translatesAutoresizingMaskIntoConstraints = true
         webView.autoresizingMask = [.width, .height]
         webHost.addSubview(webView)
-        for v in [tabs, refreshButton, agentList, inboxList, webHost] as [NSView] { root.addSubview(v) }
+        webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
+        webFallback.addSubview(webNotice)
+        webFallback.addSubview(webRetry)
+        for v in [tabs, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.overview)
@@ -125,13 +153,17 @@ final class CenterViewController: NSViewController {
         if page == .advanced {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds
+            webFallback.frame = webHost.frame
+            webNotice.frame = NSRect(x: pad, y: 18, width: w, height: 40)
+            webRetry.frame = NSRect(x: pad, y: 62, width: webRetry.fittingSize.width, height: FamilyLayout.buttonHeight)
             return
         }
         let gap: CGFloat = 10, cw = (w - 2 * gap) / 3
+        let cardHeight: CGFloat = 90
         for (i, c) in cards.enumerated() {
-            c.frame = NSRect(x: pad + CGFloat(i) * (cw + gap), y: top, width: cw, height: 66)
+            c.frame = NSRect(x: pad + CGFloat(i) * (cw + gap), y: top, width: cw, height: cardHeight)
         }
-        let listTop = top + 66 + 10
+        let listTop = top + cardHeight + 10
         let list = NSRect(x: pad, y: 0, width: w, height: max(0, r.height - listTop - pad))
         agentList.frame = NSRect(x: 0, y: listTop, width: r.width, height: list.height + pad)
         agentList.place(in: NSRect(x: pad, y: 0, width: w, height: list.height))
@@ -144,104 +176,222 @@ final class CenterViewController: NSViewController {
         let native = p == .overview
         cards.forEach { $0.isHidden = !native }
         agentList.isHidden = !native
-        inboxList.isHidden = p != .inbox; webHost.isHidden = p != .advanced
+        inboxList.isHidden = p != .inbox
         refreshButton.isHidden = p == .advanced
+        renderConsole()
         view.needsLayout = true
     }
     @objc private func tabChanged() { show(Page(rawValue: tabs.selectedSegment) ?? .overview) }
     @objc private func refreshPressed() { refresh() }
+    @objc private func retryConsole() { onConsoleRetry?() }
+    @objc private func openCard(_ sender: NSButton) {
+        let destinations: [ConsoleDestination] = [.team, .cards, .permissions]
+        guard destinations.indices.contains(sender.tag) else { return }
+        onDestination?(destinations[sender.tag])
+    }
 
     func localize() {
         guard isViewLoaded else { return }
         tabs.setLabel(L("center.overview"), forSegment: 0); tabs.setLabel(L("center.inbox"), forSegment: 1)
         tabs.setLabel(L("center.advanced"), forSegment: 2)
         refreshButton.title = L("center.refresh")
+        refreshButton.toolTip = refreshButton.title
+        webRetry.title = L("center.retryConsole")
+        webRetry.toolTip = webRetry.title
+        render()
+        renderConsole()
+    }
+
+    func apply(_ s: OverviewState) {
+        guard state != s else { return }
+        let agentChange = s.agents != state.agents
+        let bridgeChange = s.bridge != state.bridge
+        state = s
+        if agentChange { onAgents?(s.agents) }
+        if bridgeChange { onBridge?(s.bridge) }
         render()
     }
 
-    func apply(_ s: OverviewState) { state = s; render() }
+    func setConsoleState(_ state: ConsolePageState, newPage: Bool = false) {
+        consoleState = state
+        if newPage {
+            refreshID = nil
+            if state == .unavailable {
+                apply(OverviewState(bridge: self.state.bridge.read(nil), pending: self.state.pending.read(nil), coordinator: self.state.coordinator.read(nil),
+                                    agents: self.state.agents.read(nil), inbox: self.state.inbox.read(nil)))
+            }
+            refreshButton.isEnabled = true
+        }
+        renderConsole()
+    }
+
+    private func renderConsole() {
+        guard isViewLoaded else { return }
+        webHost.isHidden = page != .advanced || consoleState != .ready
+        webFallback.isHidden = page != .advanced || consoleState == .ready
+        webRetry.isHidden = consoleState == .loading
+        switch consoleState {
+        case .loading: webNotice.stringValue = L("center.consoleLoading")
+        case .ready: webNotice.stringValue = ""
+        case .unavailable: webNotice.stringValue = L("center.consoleUnavailable")
+        case .destinationUnavailable: webNotice.stringValue = L("center.destinationUnavailable")
+        }
+    }
+
+    private func metric<Value>(_ read: ConsoleRead<Value>, format: (Value) -> String) -> String {
+        switch read {
+        case .loading: return "—"
+        case .unavailable: return L("center.metricUnavailable")
+        case .available(let value): return format(value)
+        }
+    }
+
+    private func list<Value>(_ read: ConsoleRead<[Value]>, empty: String,
+                             row: (Value) -> (String, NSColor), dot: ((Value) -> NSColor)? = nil,
+                             in view: ListPage) {
+        let values = read.value ?? []
+        let notice = read.notice ?? (values.isEmpty ? L(empty) : nil)
+        let status: [(String, NSColor)] = notice.map { [($0, Palette.muted)] } ?? []
+        let dots: [NSColor?] = dot.map { color in status.map { _ in nil } + values.map { color($0) } } ?? []
+        view.setLines(status + values.map(row), dots: dots)
+    }
+
     private func render() {
         guard isViewLoaded else { return }
-        let activeCount = state.agents.filter { $0.active }.count
-        // Bridge reachability lives in the header (one source); the first card names the coordinator.
-        cards[0].title.stringValue = L("center.coordinator")
-        cards[0].value.stringValue = state.coordinator
-        cards[1].title.stringValue = L("center.agents")
-        cards[1].value.stringValue = "\(activeCount) / \(state.agents.count)"
-        cards[2].title.stringValue = L("center.pending")
-        cards[2].value.stringValue = String(state.pending)
-        agentList.setLines(state.agents.isEmpty ? [(L("center.noAgents"), Palette.muted)]
-            : state.agents.map { ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent) },
-            dots: state.agents.map { $0.dotColor })
-        inboxList.setLines(state.inbox.isEmpty ? [(L("center.noMessages"), Palette.muted)]
-            : state.inbox.map { ($0.sender + " → " + $0.recipient + "  ·  " + $0.body.replacingOccurrences(of: "\n", with: " "),
-                                 $0.acknowledged ? Palette.muted : Palette.accent) })
+        let cardData: [(String, String, String, String?)] = [
+            ("center.coordinator", metric(state.coordinator) { $0.isEmpty ? L("center.noCoordinator") : $0 }, "center.openTeam", state.coordinator.notice),
+            ("center.agents", metric(state.agents) { "\($0.filter(\.active).count) / \($0.count)" }, "center.openCards", state.agents.notice),
+            ("center.pending", metric(state.pending) { String($0) }, "center.openApprovals", state.pending.notice),
+        ]
+        for (card, data) in zip(cards, cardData) {
+            card.title.stringValue = L(data.0)
+            card.value.stringValue = data.1
+            card.value.toolTip = data.3
+            card.actionButton.title = L(data.2)
+            card.actionButton.toolTip = card.actionButton.title
+        }
+        list(state.agents, empty: "center.noAgents", row: {
+            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
+        }, dot: { $0.dotColor }, in: agentList)
+        list(state.inbox, empty: "center.noMessages", row: {
+            ($0.sender + " → " + $0.recipient + "  ·  " + $0.body.replacingOccurrences(of: "\n", with: " "),
+             $0.acknowledged ? Palette.muted : Palette.accent)
+        }, in: inboxList)
         view.needsLayout = true
     }
 
-    func startPolling(sample: Bool) {
+    func startPolling(sample: DesktopSnapshotScenario?) {
         _ = view
-        if sample {
-            apply(OverviewState(bridgeRunning: true, pending: 1, coordinator: "claude",
-                                agents: AgentInfo.sample, inbox: InboxItem.sample)); return
+        if let sample {
+            switch sample {
+            case .overview:
+                apply(OverviewState(bridge: .available(true), pending: .available(1), coordinator: .available("claude"),
+                                    agents: .available(AgentInfo.sample), inbox: .available(InboxItem.sample)))
+            case .empty:
+                apply(OverviewState(pending: .available(0), coordinator: .available(""),
+                                    agents: .available([]), inbox: .available([])))
+            case .unavailable: setConsoleState(.unavailable, newPage: true)
+            case .loading: break
+            }
+            return
         }
-        refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.refresh() }
     }
+    deinit { timer?.invalidate() }
 
     /// The API pages oldest-first (limit 50), so walk the cursor to the end and keep the newest
     /// `inboxLimit` rows. The next poll restarts at the first retained row, so those rows (and
     /// their acknowledged state) are re-read; only the first poll walks the whole history.
     private static let inboxLimit = 30
     private var inboxTeam = "", inboxBase = 0
-    private func newestMessages(_ api: ConsoleAPI, teamID: String, completion: @escaping (Any?) -> Void) {
-        DispatchQueue.main.async {
-            if teamID != self.inboxTeam { self.inboxTeam = teamID; self.inboxBase = 0 }
-            self.walkMessages(api, teamID: teamID, after: self.inboxBase, collected: [], pages: 0, completion: completion)
-        }
-    }
-    private func walkMessages(_ api: ConsoleAPI, teamID: String, after: Int, collected: [[String: Any]], pages: Int,
-                              completion: @escaping (Any?) -> Void) {
-        api.get("/api/team/" + teamID + "/messages?limit=50&after=" + String(after)) { payload in
+    private func walkMessages(_ api: ConsoleAPI, path: String, after: Int, collected: [[String: Any]], pages: Int,
+                              refresh id: UUID, completion: @escaping ([InboxItem]?) -> Void) {
+        api.get(path + "/messages?limit=50&after=" + String(after)) { [weak self] payload in
             DispatchQueue.main.async {
+                guard let self, self.refreshID == id else { return completion(nil) }
                 let dict = payload as? [String: Any]
-                guard let rows = dict?["messages"] as? [[String: Any]] else {
-                    return completion(collected.isEmpty ? nil : ["messages": Array(collected.suffix(Self.inboxLimit))])
+                guard let rows = dict?["messages"] as? [[String: Any]] else { return completion(nil) }
+                let kept = Array((collected + rows).suffix(Self.inboxLimit))
+                if rows.count == 50 {
+                    guard pages < 200, let next = dict?["next_cursor"] as? Int, next > after else { return completion(nil) }
+                    return self.walkMessages(api, path: path, after: next, collected: kept, pages: pages + 1,
+                                             refresh: id, completion: completion)
                 }
-                let all = collected + rows
-                if rows.count == 50, pages < 200, let next = dict?["next_cursor"] as? Int {
-                    return self.walkMessages(api, teamID: teamID, after: next, collected: all, pages: pages + 1, completion: completion)
-                }
-                let kept = Array(all.suffix(Self.inboxLimit))
                 if let first = kept.first?["seq"] as? Int { self.inboxBase = max(0, first - 1) }
-                completion(["messages": kept])
+                completion(InboxItem.parse(["messages": kept]))
             }
         }
     }
 
     func refresh() {
-        guard let api else { return }
+        guard let api, refreshID == nil, !webView.isLoading, KiraBridgeApp.isConsoleURL(webView.url) else { return }
+        let id = UUID()
+        refreshID = id
+        refreshButton.isEnabled = false
+        let requests = DispatchGroup()
+
+        requests.enter()
         api.get("/api/control/status") { [weak self] status in
-            api.get("/api/cli") { agents in
-                api.get("/api/team") { teams in
-                    let team = ((teams as? [String: Any])?["teams"] as? [[String: Any]])?.first
-                    let teamID = team?["id"] as? String
-                    let finish: (Any?) -> Void = { messages in
-                        DispatchQueue.main.async {
-                            guard let self else { return }
-                            let bridge = (status as? [String: Any])?["bridge"] as? [String: Any]
-                            var next = OverviewState()
-                            next.bridgeRunning = (bridge?["dispatcher_active"] as? Bool) ?? false
-                            next.pending = ((status as? [String: Any])?["pending"] as? [Any])?.count ?? 0
-                            next.coordinator = (team?["coordinator"] as? String) ?? "—"
-                            next.agents = AgentInfo.parse(agents)
-                            next.inbox = InboxItem.parse(messages)
-                            if next != self.state { self.apply(next) }
-                        }
-                    }
-                    if let teamID { self?.newestMessages(api, teamID: teamID, completion: finish) } else { finish(nil) }
+            DispatchQueue.main.async {
+                defer { requests.leave() }
+                guard let self, self.refreshID == id else { return }
+                var next = self.state
+                let status = status as? [String: Any]
+                next.bridge = next.bridge.read((status?["bridge"] as? [String: Any])?["dispatcher_active"] as? Bool)
+                next.pending = next.pending.read((status?["pending"] as? [[String: Any]])?.count)
+                self.apply(next)
+            }
+        }
+        requests.enter()
+        api.get("/api/cli") { [weak self] payload in
+            DispatchQueue.main.async {
+                defer { requests.leave() }
+                guard let self, self.refreshID == id else { return }
+                var next = self.state
+                next.agents = next.agents.read(AgentInfo.parse(payload))
+                self.apply(next)
+            }
+        }
+        requests.enter()
+        api.get("/api/team") { [weak self] payload in
+            DispatchQueue.main.async {
+                guard let self, self.refreshID == id else { return requests.leave() }
+                var next = self.state
+                guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
+                    next.coordinator = next.coordinator.read(nil)
+                    next.inbox = next.inbox.read(nil)
+                    self.apply(next)
+                    return requests.leave()
+                }
+                let team = teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
+                next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (teams.isEmpty ? "" : nil))
+                guard let teamID = team?["id"] as? String, !teamID.isEmpty,
+                      let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
+                        .union(CharacterSet(charactersIn: "-._~"))) else {
+                    self.inboxTeam = ""; self.inboxBase = 0
+                    next.inbox = next.inbox.read(teams.isEmpty ? [] : nil)
+                    self.apply(next)
+                    return requests.leave()
+                }
+                if teamID != self.inboxTeam {
+                    self.inboxTeam = teamID; self.inboxBase = 0
+                    next.inbox = .loading
+                }
+                self.apply(next)
+                self.walkMessages(api, path: "/api/team/" + pathID, after: self.inboxBase, collected: [], pages: 0,
+                                  refresh: id) { [weak self] messages in
+                    defer { requests.leave() }
+                    guard let self, self.refreshID == id else { return }
+                    var next = self.state
+                    next.inbox = next.inbox.read(messages)
+                    self.apply(next)
                 }
             }
+        }
+        requests.notify(queue: .main) { [weak self] in
+            guard let self, self.refreshID == id else { return }
+            self.refreshID = nil
+            self.refreshButton.isEnabled = true
         }
     }
 }

@@ -4,6 +4,68 @@
 import AppKit
 import WebKit
 
+enum ConsoleRead<Value: Equatable>: Equatable {
+    case loading, available(Value), unavailable(Value?)
+
+    var value: Value? {
+        switch self {
+        case .loading: return nil
+        case .available(let value), .unavailable(.some(let value)): return value
+        case .unavailable(.none): return nil
+        }
+    }
+
+    var notice: String? {
+        switch self {
+        case .loading: return L("center.loading")
+        case .available: return nil
+        case .unavailable(.some): return L("center.stale")
+        case .unavailable(.none): return L("center.unavailable")
+        }
+    }
+
+    var isStale: Bool {
+        if case .unavailable(.some) = self { return true }
+        return false
+    }
+
+    func read(_ result: Value?) -> Self {
+        if let result { return .available(result) }
+        return .unavailable(value)
+    }
+}
+
+enum ConsoleDestination {
+    case cards, team, terminals, permissions, settings
+
+    var viewID: String {
+        switch self {
+        case .cards: return "overview"
+        case .team: return "agents"
+        case .terminals: return "terminals"
+        case .permissions: return "permissions"
+        case .settings: return "settings"
+        }
+    }
+
+    var selector: String { "[data-\(self == .settings ? "go" : "view")=\"\(viewID)\"]" }
+    var sectionID: String { self == .cards ? "cli-cards" : "" }
+
+    static let navigationScript = """
+    if (location.origin !== "http://127.0.0.1:8766") return false;
+    const button = document.querySelector(selector), page = document.getElementById(viewID);
+    if (!button || !page) return false;
+    button.click();
+    if (page.hidden) return false;
+    if (sectionID) {
+        const section = document.getElementById(sectionID);
+        if (!section) return false;
+        section.scrollIntoView({block: "start"});
+    }
+    return true;
+    """
+}
+
 struct AgentInfo: Equatable {
     let id: String, name: String, state: String
     let active: Bool, retired: Bool, configured: Bool
@@ -12,7 +74,17 @@ struct AgentInfo: Equatable {
     var stateText: String {
         let key = "state." + state
         let text = L(key)
-        return text == key ? state : text
+        return text == key ? L("state.unknown") : text
+    }
+    var kindText: String {
+        switch kind {
+        case "codex": return "OpenAI Codex"
+        case "claude_code": return "Claude Code"
+        case "qwen_acp", "qwen_cli": return "Qwen Code"
+        case "opencode_acp", "opencode_cli": return "OpenCode"
+        case "": return "—"
+        default: return kind
+        }
     }
     var dotColor: NSColor {
         if retired || !configured { return Palette.muted }
@@ -24,16 +96,18 @@ struct AgentInfo: Equatable {
     }
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
-        self.init(id: id, name: (json["name"] as? String) ?? id, state: (json["state"] as? String) ?? "",
+        let name = (json["cli"] as? String) == "opencode" ? "OpenCode" : (json["name"] as? String) ?? id
+        self.init(id: id, name: name, state: (json["state"] as? String) ?? "",
                   active: (json["active"] as? Bool) ?? false, retired: (json["retired"] as? Bool) ?? false,
                   configured: (json["configured"] as? Bool) ?? false)
         model = (json["model"] as? String) ?? ""
         kind = (json["kind"] as? String) ?? ""
         version = (json["version"] as? String) ?? ""
     }
-    static func parse(_ payload: Any?) -> [AgentInfo] {
-        let rows = ((payload as? [String: Any])?["agents"] as? [[String: Any]]) ?? []
-        return rows.compactMap(AgentInfo.init(json:))
+    static func parse(_ payload: Any?) -> [AgentInfo]? {
+        guard let rows = (payload as? [String: Any])?["agents"] as? [[String: Any]] else { return nil }
+        let agents = rows.compactMap(AgentInfo.init(json:))
+        return agents.count == rows.count ? agents : nil
     }
     /// Offline sample used by --snapshot (no bridge running) so the layout can be checked.
     static let sample: [AgentInfo] = [
@@ -50,11 +124,18 @@ final class ConsoleAPI {
     init(webView: WKWebView?) { self.webView = webView }
     /// GET a console JSON endpoint through the authenticated web view; nil on any failure.
     func get(_ path: String, completion: @escaping (Any?) -> Void) {
-        guard let webView, path.hasPrefix("/api/") else { return completion(nil) }
+        guard let webView, KiraBridgeApp.isConsoleURL(webView.url), !webView.isLoading,
+              path.hasPrefix("/api/") else { return completion(nil) }
         let body = """
-        let token = ""; try { token = localStorage.getItem("kirabridge.session") || ""; } catch (_) {}
-        const r = await fetch(path, {headers: {"Authorization": "Bearer " + token}});
-        return r.ok ? await r.text() : null;
+        if (location.origin !== "http://127.0.0.1:8766") return null;
+        const token = localStorage.getItem("kirabridge.session");
+        if (!token) return null;
+        const stop = new AbortController();
+        const timeout = setTimeout(() => stop.abort(), 8000);
+        try {
+            const r = await fetch(path, {headers: {"Authorization": "Bearer " + token}, signal: stop.signal});
+            return r.ok ? await r.text() : null;
+        } finally { clearTimeout(timeout); }
         """
         webView.callAsyncJavaScript(body, arguments: ["path": path], in: nil, in: .page) { result in
             guard case .success(let value) = result, let text = value as? String,

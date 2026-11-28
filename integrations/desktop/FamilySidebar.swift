@@ -26,6 +26,12 @@ final class AgentRowView: SurfaceView {
         default: super.keyDown(with: event)
         }
     }
+    override func accessibilityPerformPress() -> Bool {
+        guard let onChoose else { return false }
+        window?.makeFirstResponder(self)
+        onChoose()
+        return true
+    }
     override func draw(_ dirtyRect: NSRect) {
         (isSelected ? Palette.raised : Palette.surface).setFill()
         bounds.fill()
@@ -39,17 +45,16 @@ final class AgentRowView: SurfaceView {
 
 final class AgentSidebarViewController: NSViewController {
     private(set) var agents: [AgentInfo] = []
-    var api: ConsoleAPI?
     var onSettings: (() -> Void)?
     var onSystemHost: (() -> Void)?
-    var onSelect: ((AgentInfo) -> Void)?
+    var onSelect: ((AgentInfo?, Bool) -> Void)?
     private var heading: NSTextField!
+    private let notice = wrapping("")
     private let scroll = NSScrollView()
     private let document = SurfaceView(frame: .zero)
-    private var rows: [AgentRowView] = [], names: [NSTextField] = [], states: [NSTextField] = []
+    private var rows: [AgentRowView] = [], names: [NSTextField] = []
     private var hostButton: NSButton!, settingsButton: NSButton!
-    private var timer: Timer?
-    private var selectedFirst = false
+    private var status: ConsoleRead<[AgentInfo]> = .loading
     private(set) var selectedID: String?
 
     override func loadView() {
@@ -60,8 +65,9 @@ final class AgentSidebarViewController: NSViewController {
         document.color = Palette.surface
         hostButton = navigationButton(L("toolbar.permissions"), symbol: "desktopcomputer", action: #selector(hostPressed))
         settingsButton = navigationButton(L("toolbar.settings"), symbol: "gearshape", action: #selector(settingsPressed))
-        for v in [heading!, scroll, hostButton!, settingsButton!] as [NSView] { root.addSubview(v) }
+        for v in [heading!, notice, scroll, hostButton!, settingsButton!] as [NSView] { root.addSubview(v) }
         root.arrange = { [weak self] rect in self?.arrange(rect) }
+        updateNotice()
     }
 
     private func arrange(_ rect: NSRect) {
@@ -69,7 +75,8 @@ final class AgentSidebarViewController: NSViewController {
         heading.frame = NSRect(x: 14, y: 14, width: max(0, rect.width - 28), height: 24)
         settingsButton.frame = NSRect(x: 10, y: max(48, rect.height - h - 10), width: w, height: h)
         hostButton.frame = NSRect(x: 10, y: max(48, rect.height - 2 * h - 15), width: w, height: h)
-        let top: CGFloat = 48
+        notice.frame = NSRect(x: 14, y: 44, width: max(0, rect.width - 28), height: 42)
+        let top: CGFloat = notice.isHidden ? 48 : 90
         scroll.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, hostButton.frame.minY - 6 - top))
         let content = CGFloat(rows.count) * FamilyLayout.rowPitch
         document.frame = NSRect(x: 0, y: 0, width: rect.width, height: max(content, scroll.frame.height))
@@ -80,15 +87,25 @@ final class AgentSidebarViewController: NSViewController {
         }
     }
 
-    func setAgents(_ list: [AgentInfo]) {
-        guard isViewLoaded, list != agents else { return }
+    func setAgents(_ data: ConsoleRead<[AgentInfo]>) {
+        _ = view
+        status = data
+        updateNotice()
+        let list = data.value ?? []
+        if list == agents {
+            onSelect?(list.first { $0.id == selectedID }, status.isStale)
+            return
+        }
+        let focusedID = rows.firstIndex { view.window?.firstResponder === $0 }.map { agents[$0].id }
         agents = list
-        if let first = list.first, selectedFirst == false { selectedFirst = true; select(first) }
+        let selection = list.first { $0.id == selectedID } ?? list.first
+        selectedID = selection?.id
         rows.forEach { $0.removeFromSuperview() }
-        rows = []; names = []; states = []
+        rows = []; names = []
         for (i, agent) in list.enumerated() {
             let row = AgentRowView(frame: .zero)
             row.isSelected = agent.id == selectedID
+            row.setAccessibilityElement(true)
             row.setAccessibilityRole(.button)
             row.setAccessibilityLabel(agent.name + ", " + agent.stateText)
             row.onKey = { [weak self] delta in self?.move(from: i, delta) }
@@ -104,6 +121,17 @@ final class AgentSidebarViewController: NSViewController {
             row.identifier = NSUserInterfaceItemIdentifier(String(i))
             document.addSubview(row); rows.append(row); names.append(name)
         }
+        if let focusedID, let i = agents.firstIndex(where: { $0.id == focusedID }) {
+            view.window?.makeFirstResponder(rows[i])
+        }
+        onSelect?(selection, status.isStale)
+        view.needsLayout = true
+    }
+
+    private func updateNotice() {
+        let text = status.notice ?? ((status.value ?? []).isEmpty ? L("center.noAgents") : nil)
+        notice.stringValue = text ?? ""
+        notice.isHidden = text == nil
         view.needsLayout = true
     }
 
@@ -116,7 +144,7 @@ final class AgentSidebarViewController: NSViewController {
     private func select(_ agent: AgentInfo) {
         selectedID = agent.id
         for (i, row) in rows.enumerated() { row.isSelected = agents[i].id == agent.id }
-        onSelect?(agent)
+        onSelect?(agent, status.isStale)
     }
 
     private func move(from index: Int, _ delta: Int) {
@@ -124,20 +152,6 @@ final class AgentSidebarViewController: NSViewController {
         let target = delta == Int.max ? rows.count - 1 : delta == Int.min ? 0 : min(max(index + delta, 0), rows.count - 1)
         view.window?.makeFirstResponder(rows[target])
         select(agents[target])
-    }
-
-    func startPolling(sample: Bool = false) {
-        _ = view
-        if sample { setAgents(AgentInfo.sample); return }
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
-    }
-    func stopPolling() { timer?.invalidate(); timer = nil }
-    private func refresh() {
-        api?.get("/api/cli") { [weak self] payload in
-            guard payload != nil else { return }
-            DispatchQueue.main.async { self?.setAgents(AgentInfo.parse(payload)) }
-        }
     }
 
     private func navigationButton(_ text: String, symbol: String, action: Selector) -> NSButton {
@@ -153,5 +167,10 @@ final class AgentSidebarViewController: NSViewController {
         guard isViewLoaded else { return }
         heading.stringValue = L("family.processes")
         hostButton.title = L("toolbar.permissions"); settingsButton.title = L("toolbar.settings")
+        hostButton.image?.accessibilityDescription = hostButton.title
+        settingsButton.image?.accessibilityDescription = settingsButton.title
+        for (row, agent) in zip(rows, agents) { row.setAccessibilityLabel(agent.name + ", " + agent.stateText) }
+        for (name, agent) in zip(names, agents) { name.toolTip = agent.name + " · " + agent.stateText }
+        updateNotice()
     }
 }

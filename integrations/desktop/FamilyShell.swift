@@ -48,6 +48,11 @@ enum FamilyLocalization {
     static private(set) var language = "de"
     private static let table: [String: (String, String)] = [
         "app.tagline": ("Deine Agenten. Ein Überblick.", "Your agents. One overview."),
+        "app.about": ("Über KiraBridge", "About KiraBridge"),
+        "app.quit": ("KiraBridge beenden", "Quit KiraBridge"),
+        "app.openError": ("KiraBridge konnte nicht geöffnet werden", "KiraBridge could not be opened"),
+        "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
+        "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
         "toolbar.sidebar": ("Prozesse", "Processes"),
         "toolbar.inspector": ("Details", "Details"),
         "family.products": ("Produkte der Familie", "Family products"),
@@ -66,7 +71,9 @@ enum FamilyLocalization {
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
         "family.notInstalled": ("nicht installiert", "not installed"),
         "status.running": ("KiraBridge läuft", "KiraBridge running"),
-        "status.unreachable": ("Bridge nicht erreichbar", "Bridge unreachable"),
+        "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
+        "status.loading": ("Dienststatus wird geladen …", "Checking service status …"),
+        "status.unknown": ("Dienststatus nicht verfügbar", "Service status unavailable"),
         "header.restart": ("Neustart", "Restart"),
         "restart.title": ("KiraBridge-Dienst neu starten", "Restart the KiraBridge service"),
         "restart.question": ("Der Hintergrunddienst wird sofort neu gestartet. Laufende Aufträge können unterbrochen werden.",
@@ -77,16 +84,29 @@ enum FamilyLocalization {
         "toolbar.settings": ("Einstellungen", "Settings"),
         "center.overview": ("Übersicht", "Overview"), "center.inbox": ("Postfach", "Inbox"),
         "center.advanced": ("Erweitert", "Advanced"), "center.refresh": ("Aktualisieren", "Refresh"),
-        "center.bridge": ("Bridge", "Bridge"), "center.agents": ("Agenten aktiv", "Agents active"),
-        "center.pending": ("Wartende Aufträge", "Pending requests"), "center.coordinator": ("Koordinator", "Coordinator"),
-        "inspector.state": ("Status", "State"), "inspector.model": ("Modell", "Model"),
+        "center.agents": ("Laufende Agentenprozesse", "Agent processes running"),
+        "center.pending": ("Wartende Freigaben", "Pending approvals"), "center.coordinator": ("Koordinator", "Coordinator"),
+        "center.openTeam": ("Team öffnen", "Open team"), "center.openCards": ("Agentenkarten öffnen", "Open agent cards"),
+        "center.openApprovals": ("Freigaben öffnen", "Open approvals"),
+        "center.noCoordinator": ("Nicht zugewiesen", "Unassigned"),
+        "center.loading": ("Daten werden geladen …", "Loading data …"),
+        "center.stale": ("Letzter Stand. Abruf derzeit nicht möglich.", "Last known data. Refresh unavailable."),
+        "center.unavailable": ("Daten nicht verfügbar. Bitte erneut aktualisieren.", "Data unavailable. Try Refresh again."),
+        "center.metricUnavailable": ("Nicht verfügbar", "Unavailable"),
+        "center.consoleLoading": ("Konsole wird geladen …", "Loading console …"),
+        "center.consoleUnavailable": ("Die Konsole konnte nicht geladen werden.", "The console could not be loaded."),
+        "center.destinationUnavailable": ("Dieser Bereich konnte nicht geöffnet werden.", "This section could not be opened."),
+        "center.retryConsole": ("Konsole neu laden", "Reload console"),
+        "inspector.state": ("Prozessstatus", "Process status"), "inspector.model": ("Konfiguriertes Modell", "Configured model"),
         "inspector.kind": ("Typ", "Type"), "inspector.version": ("Version", "Version"),
         "inspector.none": ("Keinen Agenten gewählt.", "No agent selected."),
         "inspector.permissions": ("Rechte und Freigaben", "Permissions and approvals"),
-        "inspector.terminals": ("Erweiterte Konsole", "Advanced console"),
+        "inspector.terminals": ("Terminals öffnen", "Open terminals"),
         "center.noMessages": ("Keine Nachrichten.", "No messages."),
         "center.noAgents": ("Keine Agenten konfiguriert.", "No agents configured."),
-        "state.active": ("aktiv", "active"), "state.inactive": ("inaktiv", "inactive"),
+        "state.active": ("Prozess läuft", "Process running"), "state.inactive": ("Kein laufender Prozess", "No running process"),
+        "state.unconfigured": ("Nicht konfiguriert", "Not configured"), "state.unavailable": ("Nicht verfügbar", "Unavailable"),
+        "state.unknown": ("Status nicht verfügbar", "Status unavailable"),
         "state.retired": ("außer Betrieb", "retired"),
     ]
 
@@ -152,43 +172,6 @@ class LayoutView: SurfaceView {
 }
 
 // MARK: ProductHeader.swift
-
-/// Asynchronous reachability poll of the local bridge (127.0.0.1:8765). Any HTTP
-/// answer counts as live; the main thread is never blocked by the request.
-final class BridgeServiceProbe {
-    var onUpdate: ((Bool) -> Void)?
-    private var timer: Timer?
-    private lazy var session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 1.5
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.urlCache = nil
-        return URLSession(configuration: configuration)
-    }()
-
-    func start() {
-        guard timer == nil else { return }
-        check()
-        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            self?.check()
-        }
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    private func check() {
-        guard let url = URL(string: "http://127.0.0.1:8765/") else { return }
-        session.dataTask(with: url) { [weak self] _, response, _ in
-            let live = response is HTTPURLResponse
-            DispatchQueue.main.async { self?.onUpdate?(live) }
-        }.resume()
-    }
-
-    deinit { stop() }
-}
 
 /// UI metadata only. No collector, process or transport state is inferred.
 final class ProductHeaderView: NSStackView {
@@ -375,8 +358,7 @@ final class FamilyHeaderView: LayoutView {
     let statusText = NSTextField(labelWithString: "")
     let restartButton = NSButton(title: L("header.restart"), target: nil, action: nil)
     var onLanguage: ((String) -> Void)?
-    private let probe = BridgeServiceProbe()
-    private var bridgeRunning = false
+    private var bridgeStatus: ConsoleRead<Bool> = .loading
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.background
@@ -399,10 +381,8 @@ final class FamilyHeaderView: LayoutView {
         restartButton.controlSize = .small
         restartButton.font = .systemFont(ofSize: 11)
         restartButton.toolTip = L("restart.title")
-        probe.onUpdate = { [weak self] live in self?.setBridgeRunning(live) }
         [wordmark, products, statusDot, statusText, restartButton, language, detail].forEach { addSubview($0) }
         localize()
-        probe.start()
         arrange = { [weak self] rect in
             guard let self else { return }
             self.wordmark.frame = NSRect(x: 16, y: 8, width: 240, height: 30)
@@ -413,28 +393,41 @@ final class FamilyHeaderView: LayoutView {
             self.statusDot.frame = NSRect(x: self.products.frame.maxX + 14, y: 17, width: 9, height: 9)
             self.restartButton.frame = NSRect(x: limit - restartWidth, y: 10, width: restartWidth, height: 24)
             let textX = self.products.frame.maxX + 29
-            self.statusText.frame = NSRect(x: textX, y: 13,
-                                           width: max(40, limit - restartWidth - 10 - textX), height: 16)
-            self.detail.frame = NSRect(x: 16, y: 49, width: rect.width - 32, height: 16)
+            if rect.width < 1080 {
+                self.statusText.frame = NSRect(x: rect.width - 274, y: 49, width: 258, height: 16)
+                self.statusText.alignment = .right
+                self.detail.frame = NSRect(x: 16, y: 49, width: rect.width - 306, height: 16)
+            } else {
+                self.statusText.frame = NSRect(x: textX, y: 13,
+                                               width: max(0, limit - restartWidth - 10 - textX), height: 16)
+                self.statusText.alignment = .left
+                self.detail.frame = NSRect(x: 16, y: 49, width: rect.width - 32, height: 16)
+            }
         }
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    deinit { probe.stop() }
     func localize() {
         language.selectedSegment = FamilyLocalization.language == "en" ? 1 : 0
         language.setAccessibilityLabel(L("family.language"))
         products.localize()
         restartButton.title = L("header.restart")
         restartButton.toolTip = L("restart.title")
-        setBridgeRunning(bridgeRunning)
+        setBridgeStatus(bridgeStatus)
         showDetail(L("app.tagline"))
     }
     func showDetail(_ text: String) { detail.stringValue = text; detail.toolTip = text }
-    private func setBridgeRunning(_ running: Bool) {
-        bridgeRunning = running
-        statusDot.color = running ? Palette.green : Palette.muted
-        statusText.stringValue = L(running ? "status.running" : "status.unreachable")
+    func setBridgeStatus(_ status: ConsoleRead<Bool>) {
+        bridgeStatus = status
+        let key: String, color: NSColor
+        switch status {
+        case .loading: key = "status.loading"; color = Palette.muted
+        case .unavailable: key = "status.unknown"; color = Palette.muted
+        case .available(true): key = "status.running"; color = Palette.green
+        case .available(false): key = "status.inactive"; color = Palette.amber
+        }
+        statusDot.color = color
+        statusText.stringValue = L(key)
         statusText.toolTip = statusText.stringValue
     }
     @objc private func restartService() {
@@ -477,6 +470,8 @@ final class FamilyContentController: NSViewController {
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
             self.split.view.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: max(0, rect.height - FamilyLayout.headerHeight))
+            self.split.view.layoutSubtreeIfNeeded()
+            self.split.fitColumns(to: rect.width)
         }
     }
 }
@@ -487,9 +482,25 @@ final class MainSplitController: NSSplitViewController {
     let sidebar: AgentSidebarViewController
     let main: CenterViewController
     let inspector: InspectorViewController
-    init(webView: WKWebView) {
+    private let preferences: UserDefaults?
+    private var leftCollapsed: Bool, rightCollapsed: Bool
+    private var leftWidth: CGFloat, rightWidth: CGFloat
+    private var lastFit: CGFloat = 0
+    private var applyingLayout = false
+
+    init(webView: WKWebView, preferences: UserDefaults?) {
         sidebar = AgentSidebarViewController(); main = CenterViewController(webView: webView)
         inspector = InspectorViewController()
+        self.preferences = preferences
+        leftCollapsed = preferences?.bool(forKey: "family_left_collapsed") ?? false
+        rightCollapsed = preferences?.bool(forKey: "family_right_collapsed") ?? false
+        func readWidth(_ key: String, range: ClosedRange<CGFloat>, fallback: CGFloat) -> CGFloat {
+            guard let stored = preferences?.object(forKey: key) as? NSNumber else { return fallback }
+            let width = CGFloat(stored.doubleValue)
+            return width.isFinite && range.contains(width) ? width : fallback
+        }
+        leftWidth = readWidth("family_left_width", range: FamilyLayout.sidebarMin...FamilyLayout.sidebarMax, fallback: 180)
+        rightWidth = readWidth("family_right_width", range: FamilyLayout.inspectorMin...FamilyLayout.inspectorMax, fallback: 300)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -503,7 +514,66 @@ final class MainSplitController: NSSplitViewController {
         addSplitViewItem(s); addSplitViewItem(m); addSplitViewItem(i)
     }
     func localize() { sidebar.localize(); main.localize(); inspector.localize() }
-    /// User-driven only: nothing in the layout path mutates thickness or collapse state.
-    func toggleSidebar() { splitViewItems[0].isCollapsed.toggle() }
-    func toggleInspector() { splitViewItems[2].isCollapsed.toggle() }
+
+    func fitColumns(to width: CGFloat) {
+        guard width > 0, width != lastFit, splitViewItems.count == 3 else { return }
+        let firstFit = lastFit == 0
+        lastFit = width
+        applyingLayout = true
+        defer { applyingLayout = false }
+        let left = splitViewItems[0], right = splitViewItems[2]
+        let divider = splitView.dividerThickness
+        let room = width - FamilyLayout.mainMin
+        let leftFits = room >= FamilyLayout.sidebarMin + divider
+        let leftHidden = leftCollapsed || !leftFits
+        let leftMinimum = leftHidden ? 0 : FamilyLayout.sidebarMin + divider
+        let rightHidden = rightCollapsed || room - leftMinimum < FamilyLayout.inspectorMin + divider
+        let changed = left.isCollapsed != leftHidden || right.isCollapsed != rightHidden
+        if left.isCollapsed != leftHidden { left.isCollapsed = leftHidden }
+        if right.isCollapsed != rightHidden { right.isCollapsed = rightHidden }
+        guard firstFit || changed else { return }
+        splitView.layoutSubtreeIfNeeded()
+        let rightMinimum = rightHidden ? 0 : FamilyLayout.inspectorMin + divider
+        let fittedLeft = leftHidden ? 0 : min(leftWidth, room - rightMinimum - divider)
+        let fittedRight = rightHidden ? 0 : min(rightWidth, room - fittedLeft - divider * (leftHidden ? 1 : 2))
+        if !leftHidden { splitView.setPosition(fittedLeft, ofDividerAt: 0) }
+        if !rightHidden { splitView.setPosition(width - fittedRight - divider, ofDividerAt: 1) }
+    }
+
+    override func splitViewDidResizeSubviews(_ notification: Notification) {
+        super.splitViewDidResizeSubviews(notification)
+        guard !applyingLayout, splitViewItems.count == 3,
+              let event = NSApp.currentEvent, let window = splitView.window, event.window === window,
+              !window.inLiveResize, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) else { return }
+        let point = splitView.convert(event.locationInWindow, from: nil)
+        let dividers = [(splitViewItems[0], sidebar.view.frame.maxX), (splitViewItems[2], inspector.view.frame.minX)]
+        if dividers.contains(where: { !$0.0.isCollapsed && abs(point.x - $0.1) <= 8 && point.y >= 0 && point.y < splitView.bounds.height }) {
+            saveWidths()
+        }
+    }
+
+    func saveWidths() {
+        if !splitViewItems[0].isCollapsed, (FamilyLayout.sidebarMin...FamilyLayout.sidebarMax).contains(sidebar.view.frame.width) {
+            leftWidth = sidebar.view.frame.width
+            preferences?.set(Double(leftWidth), forKey: "family_left_width")
+        }
+        if !splitViewItems[2].isCollapsed, (FamilyLayout.inspectorMin...FamilyLayout.inspectorMax).contains(inspector.view.frame.width) {
+            rightWidth = inspector.view.frame.width
+            preferences?.set(Double(rightWidth), forKey: "family_right_width")
+        }
+    }
+
+    func toggleSidebar() {
+        leftCollapsed.toggle()
+        preferences?.set(leftCollapsed, forKey: "family_left_collapsed")
+        lastFit = 0
+        fitColumns(to: view.bounds.width)
+    }
+
+    func toggleInspector() {
+        rightCollapsed.toggle()
+        preferences?.set(rightCollapsed, forKey: "family_right_collapsed")
+        lastFit = 0
+        fitColumns(to: view.bounds.width)
+    }
 }

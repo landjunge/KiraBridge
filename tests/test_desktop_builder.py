@@ -2,10 +2,61 @@
 
 import hashlib
 import importlib.util
+import json
 import plistlib
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+
+
+def test_native_navigation_opens_existing_console_destinations():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required to evaluate the desktop console navigation script")
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "integrations/desktop/FamilyData.swift").read_text()
+    html = (root / "src/kirabridge/console_assets/center.html").read_text()
+    script = source.split('static let navigationScript = """', 1)[1].split('"""', 1)[0]
+    views = {
+        "overview": "cli-cards",
+        "agents": "",
+        "terminals": "",
+        "permissions": "",
+        "settings": "",
+    }
+    for view, section in views.items():
+        attribute = "go" if view == "settings" else "view"
+        assert f'data-{attribute}="{view}"' in html and f'id="{view}"' in html
+        if section:
+            assert f'id="{section}"' in html
+
+    fixture = """
+    const assert = require('node:assert/strict');
+    const args = ['selector', 'viewID', 'sectionID', 'location', 'document'];
+    const navigate = new Function(...args, script);
+    for (const [view, section] of Object.entries(views)) {
+        const selector = `[data-${view === 'settings' ? 'go' : 'view'}="${view}"]`;
+        const page = {hidden: true};
+        const actions = [];
+        const button = {click() {page.hidden = false; actions.push('click');}};
+        const anchor = {scrollIntoView() {actions.push('scroll');}};
+        const document = {
+            querySelector: candidate => candidate === selector ? button : null,
+            getElementById: id => id === view ? page : section && id === section ? anchor : null,
+        };
+        const local = {origin: 'http://127.0.0.1:8766'};
+        const foreign = {origin: 'http://127.0.0.1:8765'};
+        assert.equal(navigate(selector, view, section, foreign, document), false);
+        assert.equal(navigate('[data-go="restart"]', view, section, local, document), false);
+        assert.deepEqual(actions, []);
+        assert.equal(navigate(selector, view, section, local, document), true);
+        assert.deepEqual(actions, section ? ['click', 'scroll'] : ['click']);
+    }
+    """
+    prelude = f"const script = {json.dumps(script)}, views = {json.dumps(views)};\n"
+    subprocess.run([node, "-e", prelude + fixture], check=True, timeout=10)
 
 
 @pytest.fixture

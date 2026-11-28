@@ -1,6 +1,6 @@
 // Compact native components, measurements taken 1:1 from Agent Authority
 // (native/macos Theme.swift / Controllers.swift). One source for all sizes:
-// window.minSize must never be smaller than the sum of the column minimums.
+// The center stays readable when narrow windows temporarily fold side panels.
 import AppKit
 
 enum FamilyLayout {
@@ -8,8 +8,7 @@ enum FamilyLayout {
     static let sidebarMin: CGFloat = 176, sidebarMax: CGFloat = 220
     static let mainMin: CGFloat = 670
     static let inspectorMin: CGFloat = 292, inspectorMax: CGFloat = 370
-    static let dividers: CGFloat = 2
-    static let minWindowWidth: CGFloat = sidebarMin + mainMin + inspectorMin + dividers
+    static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
     static let headerHeight: CGFloat = 68
     // Controls

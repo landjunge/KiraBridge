@@ -210,6 +210,8 @@ struct DesktopSnapshotFailure: Error {
     let message: String
 }
 
+enum DesktopSnapshotScenario: String { case overview, loading, unavailable, empty }
+
 /// Self-screenshot mode: build the main window at the requested size, let it lay out
 /// for two seconds, cache the content view into a PNG and exit. cacheDisplay works
 /// without a Screen Recording grant; the web view centre may legitimately come out blank.
@@ -217,6 +219,8 @@ struct DesktopSnapshotRequest {
     let path: String
     let width: CGFloat
     let height: CGFloat
+    let scenario: DesktopSnapshotScenario
+    let language: String?
 
     static func parse(_ arguments: [String]) throws -> DesktopSnapshotRequest? {
         guard let index = arguments.firstIndex(of: "--snapshot") else { return nil }
@@ -241,7 +245,22 @@ struct DesktopSnapshotRequest {
             width = CGFloat(w)
             height = CGFloat(h)
         }
-        return DesktopSnapshotRequest(path: path, width: width, height: height)
+        var scenario = DesktopSnapshotScenario.overview
+        if let scenarioIndex = arguments.firstIndex(of: "--scenario") {
+            guard scenarioIndex + 1 < arguments.count,
+                  let value = DesktopSnapshotScenario(rawValue: arguments[scenarioIndex + 1]) else {
+                throw DesktopSnapshotFailure(message: "--scenario needs overview, loading, unavailable or empty")
+            }
+            scenario = value
+        }
+        var language: String?
+        if let languageIndex = arguments.firstIndex(of: "--language") {
+            guard languageIndex + 1 < arguments.count, ["de", "en"].contains(arguments[languageIndex + 1]) else {
+                throw DesktopSnapshotFailure(message: "--language needs de or en")
+            }
+            language = arguments[languageIndex + 1]
+        }
+        return DesktopSnapshotRequest(path: path, width: width, height: height, scenario: scenario, language: language)
     }
 }
 
@@ -289,6 +308,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     var familySwitchInProgress = false
     var familySwitchUnknown = false
     var mainNavigationGeneration: UInt64 = 0
+    private var requestedConsoleDestination: ConsoleDestination?
+    private var consoleNavigationID: UUID?
     var navigationPolicy = DesktopNavigationPolicy()
     let openRequests = DesktopOpenRequests()
     /// Set before application.run() by the --snapshot entry; suppresses the login bootstrap.
@@ -392,17 +413,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Snapshot runs are fully headless: no Dock icon, no ordered-in window.
         NSApp.setActivationPolicy(snapshot == nil ? .regular : .prohibited)
-        let menu = NSMenu()
-        let item = NSMenuItem()
-        menu.addItem(item)
-        let applicationMenu = NSMenu()
-        let about = NSMenuItem(title: "Über KiraBridge", action: #selector(showAbout(_:)), keyEquivalent: "")
-        about.target = self
-        applicationMenu.addItem(about)
-        applicationMenu.addItem(NSMenuItem.separator())
-        applicationMenu.addItem(withTitle: "KiraBridge beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.submenu = applicationMenu
-        NSApp.mainMenu = menu
+        FamilyLocalization.choose(snapshot?.language ?? (snapshot == nil ? UserDefaults.standard.string(forKey: "family_language") : nil) ?? "de")
+        updateApplicationMenu()
         let domain = "de.netzwerkpunkt.kirabridge" as CFString
         func preference(_ key: String) -> CFPropertyList? {
             CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
@@ -427,6 +439,20 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         bootstrap()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func updateApplicationMenu() {
+        let menu = NSMenu()
+        let item = NSMenuItem()
+        menu.addItem(item)
+        let applicationMenu = NSMenu()
+        let about = NSMenuItem(title: L("app.about"), action: #selector(showAbout(_:)), keyEquivalent: "")
+        about.target = self
+        applicationMenu.addItem(about)
+        applicationMenu.addItem(NSMenuItem.separator())
+        applicationMenu.addItem(withTitle: L("app.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.submenu = applicationMenu
+        NSApp.mainMenu = menu
     }
 
     private func finishSnapshot(_ request: DesktopSnapshotRequest) {
@@ -461,26 +487,28 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.uiDelegate = self
         view.navigationDelegate = self
-        let split = MainSplitController(webView: view)
+        let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
         let content = FamilyContentController(split: split)
         content.header.products.onOpen = { [weak self] target in self?.switchFamilyProduct(target) }
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
-        split.sidebar.onSettings = { [weak self] in self?.openConsoleView(named: "settings") }
-        split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(named: "permissions") }
-        split.sidebar.onSelect = { [weak split] agent in split?.inspector.show(agent) }
-        split.sidebar.api = ConsoleAPI(webView: view)
-        split.sidebar.startPolling(sample: snapshot != nil)
-        split.main.api = split.sidebar.api
-        split.inspector.onPermissions = { [weak self] in self?.openConsoleView(named: "permissions") }
-        split.inspector.onAdvanced = { [weak split] in split?.main.show(.advanced) }
-        split.main.startPolling(sample: snapshot != nil)
+        split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
+        split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
+        split.sidebar.onSelect = { [weak split] agent, stale in split?.inspector.show(agent, stale: stale) }
+        split.main.api = ConsoleAPI(webView: view)
+        split.main.onAgents = { [weak split] in split?.sidebar.setAgents($0) }
+        split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
+        split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
+        split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
+        split.inspector.onPermissions = { [weak self] in self?.openConsoleView(.permissions) }
+        split.inspector.onTerminals = { [weak self] in self?.openConsoleView(.terminals) }
+        split.main.startPolling(sample: snapshot?.scenario)
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
         let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
         let window: NSWindow = snapshot == nil
             ? NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
             : DesktopSnapshotWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         window.title = title
-        window.minSize = NSSize(width: FamilyLayout.minWindowWidth, height: FamilyLayout.minWindowHeight)
+        window.contentMinSize = NSSize(width: FamilyLayout.minWindowWidth, height: FamilyLayout.minWindowHeight)
         window.contentViewController = content
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -500,8 +528,18 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func applyFamilyLanguage(_ code: String) {
+        if snapshot == nil { UserDefaults.standard.set(code, forKey: "family_language") }
+        updateApplicationMenu()
         mainSplit?.localize()
-        for item in windows.first?.toolbar?.items ?? [] { item.label = L(item.itemIdentifier.rawValue) }
+        for item in windows.first?.toolbar?.items ?? [] {
+            let title = L(item.itemIdentifier.rawValue)
+            item.label = title; item.paletteLabel = title; item.toolTip = title
+            item.image?.accessibilityDescription = title
+        }
+        syncConsoleLanguage(code)
+    }
+
+    private func syncConsoleLanguage(_ code: String) {
         guard let view = mainView, !view.isLoading, Self.isConsoleURL(view.url) else { return }
         view.evaluateJavaScript("window.kbSetLanguage && window.kbSetLanguage('\(code == "en" ? "en" : "de")');", completionHandler: nil)
     }
@@ -551,24 +589,47 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     @objc func toggleSidebar() { mainSplit?.toggleSidebar() }
     @objc func toggleInspector() { mainSplit?.toggleInspector() }
-    @objc func openConsolePermissions() { openConsoleView(named: "permissions") }
-    @objc func openConsoleSettings() { openConsoleView(named: "settings") }
+    @objc func openConsolePermissions() { openConsoleView(.permissions) }
+    @objc func openConsoleSettings() { openConsoleView(.settings) }
 
     /// Drives the console's own data-go tab buttons through the existing showView
     /// mechanism; no URL, no reload of the one-use login view.
-    func openConsoleView(named view: String) {
-        let selector = "[data-go=\"\(view)\"]"
-        guard view == "permissions" || view == "settings",
-              let web = mainView, !web.isLoading, Self.isConsoleURL(web.url) else {
-            familyContent?.header.showDetail(L("family.notReady")); return
+    func openConsoleView(_ destination: ConsoleDestination) {
+        requestedConsoleDestination = destination
+        mainSplit?.main.show(.advanced)
+        navigateConsoleDestination()
+    }
+
+    private func navigateConsoleDestination() {
+        guard let destination = requestedConsoleDestination, let web = mainView,
+              !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        let generation = mainNavigationGeneration, id = UUID()
+        consoleNavigationID = id
+        mainSplit?.main.setConsoleState(.loading)
+        web.callAsyncJavaScript(ConsoleDestination.navigationScript,
+            arguments: ["selector": destination.selector, "viewID": destination.viewID, "sectionID": destination.sectionID],
+            in: nil, in: .page) { [weak self, weak web] result in
+            guard let self, let web, self.mainView === web, self.mainNavigationGeneration == generation,
+                  self.consoleNavigationID == id, Self.isConsoleURL(web.url) else { return }
+            if case .success(let value) = result, value as? Bool == true {
+                self.requestedConsoleDestination = nil
+                self.mainSplit?.main.setConsoleState(.ready)
+            } else {
+                self.mainSplit?.main.setConsoleState(.destinationUnavailable)
+            }
         }
-        familyContent?.split.main.show(.advanced)
-        web.evaluateJavaScript("document.querySelector('\(selector)')?.click();", completionHandler: nil)
+    }
+
+    private func retryConsole() {
+        guard snapshot == nil, !bootstrapCleanupUnknown, !bootstrapInProgress,
+              let web = mainView, !web.isLoading else { return }
+        mainSplit?.main.setConsoleState(.loading, newPage: true)
+        if Self.isConsoleURL(web.url) { web.reload() } else { bootstrap() }
     }
 
     private func mainConsoleConfiguration() -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = snapshot == nil ? .default() : .nonPersistent()
         // Only the main console window bridges the catalog-ID family switch.
         configuration.userContentController.add(self, name: "familySwitch")
         configuration.userContentController.addUserScript(
@@ -619,6 +680,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 DispatchQueue.main.async {
                     self.bootstrapInProgress = !failure.cleanupConfirmed
                     self.bootstrapCleanupUnknown = !failure.cleanupConfirmed
+                    self.mainSplit?.main.setConsoleState(.unavailable, newPage: true)
                     self.openRequests.failAll()
                     self.showError(failure.localizedDescription, retryAllowed: failure.cleanupConfirmed)
                 }
@@ -628,17 +690,17 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     func loadLogin(_ path: String) {
         guard navigationPolicy.allowsLoginPath(path), let file = navigationPolicy.loginFile else {
-            showError("Die lokale Anmeldung konnte nicht zugeordnet werden."); return
+            showError(L("app.loginNotAssigned")); return
         }
         mainView.loadFileURL(file, allowingReadAccessTo: file)
     }
 
     func showError(_ text: String, retryAllowed: Bool = true) {
         let alert = NSAlert()
-        alert.messageText = "KiraBridge konnte nicht geöffnet werden"
+        alert.messageText = L("app.openError")
         alert.informativeText = text
-        if retryAllowed { alert.addButton(withTitle: "Erneut versuchen") }
-        alert.addButton(withTitle: "Schließen")
+        if retryAllowed { alert.addButton(withTitle: L("app.retry")) }
+        alert.addButton(withTitle: L("app.close"))
         let response = alert.runModal()
         if retryAllowed && response == .alertFirstButtonReturn { bootstrap() }
     }
@@ -652,7 +714,41 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if webView === mainView { mainNavigationGeneration &+= 1 }
+        guard webView === mainView else { return }
+        mainNavigationGeneration &+= 1
+        mainSplit?.main.setConsoleState(.loading, newPage: true)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === mainView, Self.isConsoleURL(webView.url) else { return }
+        let generation = mainNavigationGeneration
+        let script = "location.origin === 'http://127.0.0.1:8766' && !!document.querySelector('.family-console-shell')"
+        webView.evaluateJavaScript(script) { [weak self, weak webView] value, _ in
+            guard let self, let webView, self.mainView === webView,
+                  self.mainNavigationGeneration == generation, Self.isConsoleURL(webView.url) else { return }
+            guard value as? Bool == true else {
+                self.mainSplit?.main.setConsoleState(.unavailable, newPage: true)
+                return
+            }
+            self.mainSplit?.main.setConsoleState(.ready, newPage: true)
+            self.syncConsoleLanguage(FamilyLocalization.language)
+            self.mainSplit?.main.refresh()
+            self.navigateConsoleDestination()
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === mainView, (error as NSError).code != NSURLErrorCancelled {
+            mainSplit?.main.setConsoleState(.unavailable, newPage: true)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        self.webView(webView, didFail: navigation, withError: error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === mainView { mainSplit?.main.setConsoleState(.unavailable, newPage: true) }
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
