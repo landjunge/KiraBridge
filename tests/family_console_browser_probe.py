@@ -1,7 +1,7 @@
 """Running browser acceptance for the KiraBridge family console P1 preview.
 
-The local Bridge and all agent/version data are synthetic and isolated. No CLI is
-started, no host service or user DB is touched, and the Play button is not clicked.
+The local Bridge and all agent/version data are synthetic and isolated. The role
+change uses this fixture's team. No CLI, host service or user DB is touched.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 import uvicorn
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 import kirabridge.approval_console as console
 from kirabridge.approval_console import ApprovalConsole, signed_token
@@ -243,10 +243,13 @@ async def run():
                     % json.dumps(signed_token(KEY, "session"))
                 )
                 await page.goto(url, wait_until="networkidle")
-                await page.wait_for_function(
-                    "document.querySelectorAll('.voice-card').length===2 && "
-                    "document.querySelectorAll('.cli-card').length===3"
-                )
+                await expect(page.locator(".voice-card")).to_have_count(2)
+                try:
+                    await expect(page.locator(".cli-card")).to_have_count(3)
+                except AssertionError as error:
+                    raise AssertionError(
+                        f"{errors=} status={await page.locator('#cli-status').text_content()}"
+                    ) from error
                 assert await page.locator(".np-appbar-button").count() == 5
                 assert (
                     "Koordinator: local" in await page.locator("#coordinator-summary").inner_text()
@@ -254,11 +257,14 @@ async def run():
                 assert (
                     await page.locator('.cli-card .coordinator[aria-pressed="true"]').count() == 0
                 )
-                assert (
-                    await page.locator(
-                        '.cli-card .coordinator[title^="Als Koordinator wählen"]'
-                    ).count()
-                    == 3
+                codex = page.locator('.cli-card[data-agent="codex"]')
+                claude = page.locator('.cli-card[data-agent="claude"]')
+                qwen = page.locator('.cli-card[data-agent="qwen"]')
+                await expect(codex.locator(".coordinator")).to_be_enabled()
+                await expect(claude.locator(".coordinator")).to_be_disabled()
+                await expect(qwen.locator(".coordinator")).to_be_disabled()
+                await expect(page.locator(".voice-card").first).to_contain_text(
+                    "Textzugriff bestätigt · Sprache ungeprüft"
                 )
                 assert (
                     "Kompatibilität nicht bestätigt"
@@ -272,6 +278,13 @@ async def run():
                 )
                 assert await page.locator(effort_options).count() == 1
                 assert await page.locator('.cli-card[data-agent="codex"] .play').is_enabled()
+                await codex.locator('.cli-controls [aria-label="Denkstufe"]').select_option("low")
+                await page.locator("#agents-reload").click()
+                await expect(codex.locator('.cli-controls [aria-label="Denkstufe"]')).to_have_value(
+                    "low"
+                )
+                await codex.locator(".agent-details-trigger").click()
+                await expect(page.locator("#details-panel")).to_contain_text("gpt-5-codex")
                 await page.locator('[data-go="settings"]').click()
                 assert await page.locator("#settings").is_visible()
                 assert "Darstellung" in await page.locator("#settings").inner_text()
@@ -333,14 +346,92 @@ async def run():
                     )
                     != "rgb(237, 240, 244)"
                 )
-                assert not posts and not errors, {"posts": posts, "errors": errors}
                 screenshot = OUTPUT / "kirabridge-console-p1-1728x1240.png"
                 await page.screenshot(path=str(screenshot), full_page=False)
+                await codex.locator(".coordinator").click()
+                await expect(page.locator("#coordinator-summary")).to_have_text(
+                    "Koordinator: codex"
+                )
+                await expect(codex.locator(".coordinator")).to_have_attribute(
+                    "aria-pressed", "true"
+                )
+
+                async def unavailable(route):
+                    await route.fulfill(status=503, json={"error": "fixture_unavailable"})
+
+                await page.route("**/api/control/connections", unavailable)
+                await page.locator("#refresh").click()
+                await expect(page.locator("#voice-retry")).to_be_visible()
+                await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
+                await page.unroute("**/api/control/connections", unavailable)
+                await page.locator("#voice-retry").click()
+                await expect(page.locator("#voice-retry")).to_be_hidden()
+
+                await page.route("**/api/cli*", unavailable)
+                await page.locator("#agents-reload").click()
+                await expect(page.locator("#cli-status")).to_contain_text(
+                    "Agentenstatus nicht verfügbar"
+                )
+                await expect(codex.locator(".play")).to_be_disabled()
+                await page.unroute("**/api/cli*", unavailable)
+                await page.locator("#agents-reload").click()
+                await expect(codex.locator(".play")).to_be_enabled()
+
+                launches = []
+
+                async def observe_launch(route):
+                    launches.append(route.request.post_data_json)
+                    await route.fulfill(json={"state": "unknown"})
+
+                await page.route("**/api/control/action", observe_launch)
+                await codex.locator(".play").evaluate("button=>{button.click();button.click();}")
+                await expect(page.locator("#notice")).to_contain_text("Start unklar")
+                await expect(codex.locator(".play")).to_be_disabled()
+                assert len(launches) == 1 and launches[0]["launch_options"]["effort"] == "low"
+                await page.unroute("**/api/control/action", observe_launch)
+
+                compact = await browser.new_page(viewport={"width": 592, "height": 780})
+                compact.on("pageerror", lambda error: errors.append(str(error)))
+                await compact.add_init_script(
+                    "localStorage.setItem('kirabridge.session', %s);"
+                    "localStorage.setItem('kirabridge.locale','en');"
+                    % json.dumps(signed_token(KEY, "session"))
+                )
+                await compact.goto(url + "/?shell=native&lang=de", wait_until="networkidle")
+                await expect(compact.locator("html")).to_have_attribute("lang", "de")
+                await expect(compact.locator("#bridge-indicator")).to_be_hidden()
+                await expect(compact.locator('[data-go="permissions"]').first).to_be_hidden()
+                await expect(compact.locator("#protocol-open")).to_be_visible()
+                await expect(compact.locator(".cli-card")).to_have_count(3)
+                assert await compact.locator("body").evaluate("e=>e.scrollWidth===innerWidth")
+                await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-de.png"))
+                await compact.locator('.cli-card[data-agent="qwen"] .agent-details-trigger').click()
+                await expect(compact.locator("#inline-agent-details")).to_be_visible()
+                await expect(compact.locator("#inline-agent-details")).to_contain_text(
+                    "qwen3.8-flash"
+                )
+                await compact.screenshot(
+                    path=str(OUTPUT / "kirabridge-native-compact-details-de.png")
+                )
+                await compact.evaluate("window.kbSetLanguage('en')")
+                await expect(compact.locator("html")).to_have_attribute("lang", "en")
+                await expect(compact.locator("#inline-agent-details")).to_contain_text(
+                    "Configured model"
+                )
+                await compact.locator('[data-view="permissions"]').click()
+                await expect(compact.locator("#permissions")).to_contain_text("Full access")
+                await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-en.png"))
+
+                assert (
+                    len(posts) == 2 and posts[0].endswith("/roles") and posts[1].endswith("/action")
+                ), posts
+                assert not errors, errors
                 await browser.close()
             return {
                 "status": "passed",
                 "screenshot": str(screenshot),
                 "window": "1728x1240",
+                "native_compact": "592x780",
                 "synthetic_data": True,
                 "no_cli_started": True,
                 "geometry": geometry,
