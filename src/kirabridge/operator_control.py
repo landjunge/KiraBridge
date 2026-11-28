@@ -359,6 +359,34 @@ class OperatorControl:
             "message": "Neustart und geladener Stand bestätigt.",
         }
 
+    async def _bound_qwen_running(self, config):
+        binding = config.visible_handoffs.bindings.get("qwen")
+        if not binding or not binding.pane_id.startswith("terminal:"):
+            return False
+        try:
+            catalog = await self.rpc("session_catalog")
+        except BridgeError:
+            return False
+        if catalog.get("status") != "available" or "terminal_app" in catalog.get(
+            "transport_errors", {}
+        ):
+            return False
+        # The direct catalog matches native window/TTY identity to a fresh OS process snapshot.
+        tty = "/dev/" + binding.pane_id.rsplit(":", 1)[-1]
+        return any(
+            row.get("transport") == "terminal_app"
+            and row.get("pane_id") == binding.pane_id
+            and row.get("tty") == tty
+            and row.get("expected_pid") == binding.expected_pid
+            and row.get("agent_candidate") == "qwen"
+            and row.get("agent_pid") == binding.agent_pid
+            and row.get("process_owner_verified") is True
+            and row.get("configured_binding_current") is True
+            and not row.get("identity_ambiguous")
+            and not row.get("selection_ambiguous")
+            for row in catalog.get("sessions", [])
+        )
+
     async def service_action(self, name, action, action_id, *, launch_options=None):
         config = self.config()
         if (
@@ -392,7 +420,9 @@ class OperatorControl:
         if name in config.agents:
             snapshot = await self.snapshot(fresh=True)
             current = next(row for row in snapshot["services"] if row["id"] == name)
-            if current["active"]:
+            if current["active"] or (
+                name == "qwen" and action == "start" and await self._bound_qwen_running(config)
+            ):
                 return {
                     "state": "active",
                     "existing_session_preserved": True,

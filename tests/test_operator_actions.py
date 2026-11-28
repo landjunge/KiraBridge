@@ -142,6 +142,61 @@ async def test_missing_agent_restart_never_issues_window_grant_or_starts_replace
     assert error.value.code == "agent_window_missing"
 
 
+@pytest.mark.parametrize("observed_pid", [182, 183])
+async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_pid):
+    binding = SimpleNamespace(pane_id="terminal:78:ttys004", expected_pid=181, agent_pid=182)
+    config = SimpleNamespace(
+        agents={"qwen": SimpleNamespace(executable="/bin/echo", bridge_tools=False, model=None)},
+        visible_handoffs=SimpleNamespace(bindings={"qwen": binding}),
+    )
+    observed = {
+        "transport": "terminal_app",
+        "pane_id": binding.pane_id,
+        "expected_pid": binding.expected_pid,
+        "tty": "/dev/ttys004",
+        "agent_candidate": "qwen",
+        "agent_pid": observed_pid,
+        "process_owner_verified": True,
+        "configured_binding_current": True,
+    }
+    calls = []
+
+    async def call(tool, arguments=None, **kwargs):
+        calls.append(tool)
+        if tool == "session_catalog":
+            return {"status": "available", "sessions": [observed]}
+        assert tool == "session_open" and arguments["argv"] == ["/bin/echo"]
+        return {"state": "starting"}
+
+    def grant(*args):
+        calls.append("grant")
+        return "fixture-grant"
+
+    async def snapshot(*, fresh):
+        assert fresh
+        return {"services": [{"id": "qwen", "active": False}]}
+
+    control = OperatorControl(
+        config=lambda: config,
+        queries=None,
+        daemon=SimpleNamespace(call=call),
+        platform=None,
+        actions=None,
+        maintenance=lambda: None,
+        grant_window=grant,
+        audit=None,
+        connectors=None,
+    )
+    control.snapshot = snapshot
+    result = await control.service_action("qwen", "start", "manual-qwen-binding")
+    if observed_pid == binding.agent_pid:
+        assert result["existing_session_preserved"] is True
+        assert calls == ["session_catalog"]
+    else:
+        assert result["state"] == "starting"
+        assert calls == ["session_catalog", "grant", "session_open"]
+
+
 def test_http_presenters_do_not_know_sql_tables_core_or_process_apis():
     import ast
     from pathlib import Path
