@@ -446,7 +446,9 @@ function startAgent(agent,options){
     throw Error(localized("Start unklar. Prüfe Terminals und lade den Status neu.","Launch unconfirmed. Check Terminals and reload the status."));
    }
    await refresh(true);await loadAgentCards(true);
-   notice(result.message||localized("Terminalstart angefordert. Prüfe den aktuellen Status unter Terminals.","Launch requested. Check the current state under Terminals."));
+   notice(result.existing_session_preserved?
+    localized("Die vorhandene Sitzung läuft weiter. Öffne sie unter Terminals.","The existing session is still running. Open it under Terminals."):
+    localized("Terminalstart angefordert. Prüfe den aktuellen Status unter Terminals.","Launch requested. Check the current state under Terminals."));
   }catch(error){
    if(error.transport||error.state==="unknown")uncertainLaunches.add(agent.id);
    throw error;
@@ -565,20 +567,27 @@ function terminalDeliveryConfirmed(intent,delivery){
  return result?.return_sent===true||(intent.kind==="text"&&result?.input_handed_to_transport===true&&result?.submitted===true&&result?.return_sent!==false);
 }
 function terminalDeliveryMessage(intent,delivery){
- const label=intent.kind==="key"?"Tastendruck":"Eingabe";
- if(delivery.ui_completion?.pending)return "Die Rückmeldung wird noch abgeglichen. Deine Eingabe bleibt erhalten.";
- if(delivery.state==="completed")return terminalDeliveryConfirmed(intent,delivery)?(intent.kind==="key"?"Return zugestellt.":"Eingabe an das Terminal übergeben.")+" Die Terminalausgabe zeigt das Ergebnis.":"Der Auftrag ist beendet, die Übergabe aber noch nicht bestätigt. Eingabe und Auftrag bleiben erhalten.";
- if(delivery.state==="unknown")return "Die Zustellung ist unklar. Eingabe und Auftrag bleiben erhalten. Bitte das Protokoll prüfen; nicht erneut senden.";
- if(["failed","rejected","blocked","cancelled"].includes(delivery.state)){
-  const error=delivery.error?.message||delivery.error?.code;
-  return label+" wurde nicht bestätigt"+(error?" ("+error+")":"")+". Deine Eingabe bleibt erhalten.";
+ const label=intent.kind==="key"?localized("Tastendruck","Keystroke"):localized("Eingabe","Input");
+ if(delivery.ui_completion?.pending)return localized("Die Rückmeldung wird noch abgeglichen. Deine Eingabe bleibt erhalten.","KiraBridge is still checking the result. Your input is kept.");
+ if(delivery.state==="completed"){
+  if(!terminalDeliveryConfirmed(intent,delivery))return localized("Der Auftrag ist beendet, die Übergabe aber noch nicht bestätigt. Eingabe und Auftrag bleiben erhalten.","The request ended and delivery is still unconfirmed. Your input and request are kept.");
+  const confirmed=intent.kind==="key"?localized("Return zugestellt.","Return sent."):
+   localized("Eingabe an das Terminal übergeben.","Input sent to the terminal.");
+  return confirmed+localized(" Die Terminalausgabe zeigt das Ergebnis."," See the terminal output for the result.");
  }
- return delivery.state==="created"?"Der Auftrag wartet unter Rechte auf deine Erlaubnis.":label+" wird zugestellt. Deine Eingabe bleibt bis zur Bestätigung erhalten.";
+ if(delivery.state==="unknown")return localized("Die Zustellung ist unklar. Eingabe und Auftrag bleiben erhalten. Bitte das Protokoll prüfen; nicht erneut senden.","Delivery is unconfirmed. Your input and request are kept. Check the activity log before sending again.");
+ if(["failed","rejected","blocked","cancelled"].includes(delivery.state)){
+  const error=localized(delivery.error?.message||delivery.error?.code,delivery.error?.code);
+  return label+localized(" wurde nicht bestätigt"," could not be confirmed")+(error?" ("+error+")":"")+
+   localized(". Deine Eingabe bleibt erhalten.",". Your input is kept.");
+ }
+ return delivery.state==="created"?localized("Der Auftrag wartet unter Rechte auf deine Erlaubnis.","The request is waiting for your approval under Permissions."):
+  label+localized(" wird zugestellt. Deine Eingabe bleibt bis zur Bestätigung erhalten."," is being sent. Your input is kept until delivery is confirmed.");
 }
 async function applyTerminalDelivery(intent,value){
  const delivery=value.task||value;
  if(terminalIntent!==intent)return;
- if(delivery.id!=="input-"+intent.actionId)throw Error("Die Rückmeldung konnte dem Eingabeauftrag nicht zugeordnet werden.");
+ if(delivery.id!=="input-"+intent.actionId)throw Error(localized("Die Rückmeldung konnte dem Eingabeauftrag nicht zugeordnet werden.","The response did not match this input request."));
  intent.delivery=delivery;
  const finished=["completed","failed","rejected","unknown","cancelled","blocked"].includes(delivery.state);
  if(!finished||delivery.ui_completion?.pending||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery))){notice(terminalDeliveryMessage(intent,delivery),!!delivery.ui_completion?.error||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery)));return;}
@@ -589,35 +598,35 @@ async function applyTerminalDelivery(intent,value){
  if(terminalIntent!==intent)return;
  if(terminalDeliveryConfirmed(intent,delivery)&&intent.kind==="text"&&same&&terminalDraftVersion===intent.draftVersion&&$("terminal-text").value===intent.draft){$("terminal-text").value="";terminalDraftVersion++;}
  terminalIntent=null;updateTerminalInputControls();
- notice(terminalDeliveryMessage(intent,delivery)+(readError?" Die Terminalausgabe konnte noch nicht aktualisiert werden.":""),delivery.state!=="completed"||!!readError);
+ notice(terminalDeliveryMessage(intent,delivery)+(readError?localized(" Die Terminalausgabe konnte noch nicht aktualisiert werden."," The terminal output could not be refreshed yet."):""),delivery.state!=="completed"||!!readError);
 }
 async function pollTerminalInput(intent=terminalIntent){
  if(!intent||terminalIntent!==intent||intent.polling||intent.settling)return;
  intent.polling=true;
  try{await applyTerminalDelivery(intent,await api("/api/control/terminal/input/"+encodeURIComponent(intent.actionId),{cache:"no-store"}));}
- catch(e){if(terminalIntent===intent)notice("Der Zustellstatus ist noch unklar. Eingabe und Auftrag bleiben erhalten. "+e.message,true);}
+ catch(e){if(terminalIntent===intent)notice(localized("Der Zustellstatus ist noch unklar. Eingabe und Auftrag bleiben erhalten. ","Delivery is still unconfirmed. Your input and request are kept. ")+e.message,true);}
  finally{intent.polling=false;}
 }
 function sendTerminalInput(kind){
  if(terminalIntent||terminalComposing||terminalComposeEnter)return;
  const selected=selectedTerminal();
- if(!selected){notice("Bitte zuerst eine Sitzung wählen.",true);return;}
+ if(!selected){notice(localized("Bitte zuerst eine Sitzung wählen.","Select a session first."),true);return;}
  const draft=$("terminal-text").value;
- if(kind==="text"&&draft===""){notice("Text eingeben oder Return verwenden.",true);return;}
+ if(kind==="text"&&draft===""){notice(localized("Text eingeben oder Return verwenden.","Enter text or press Return."),true);return;}
  const body={pane_id:selected.pane_id,expected_pid:selected.expected_pid,text:kind==="key"?"":draft,action_id:uuid()};
  if(kind==="key"){
   const observed=displayedTerminalFor(selected);
-  if(!observed){notice("Bitte zuerst die aktuelle Terminalansicht prüfen.",true);return;}
+  if(!observed){notice(localized("Bitte zuerst die aktuelle Terminalansicht prüfen.","Check the current terminal output first."),true);return;}
   body.key="enter";body.expected_cursor=observed.cursor;
   if(observed.agent_pid!==null)body.expected_agent_pid=observed.agent_pid;
  }
  // Freeze the displayed view and identity at the physical intent, before the
  // shared action queue can run another refresh or selection change.
  const intent={kind,body:Object.freeze(body),actionId:body.action_id,draft,draftVersion:terminalDraftVersion,polling:false,settling:false};
- terminalIntent=intent;terminalLastIntent=intent;updateTerminalInputControls();notice("Eingabe wird zugestellt …");
+ terminalIntent=intent;terminalLastIntent=intent;updateTerminalInputControls();notice(localized("Eingabe wird zugestellt …","Sending input …"));
  perform(async()=>{
   try{await applyTerminalDelivery(intent,await api("/api/control/terminal/input",{method:"POST",body:JSON.stringify(intent.body)}));}
-  catch(e){if(terminalIntent===intent)notice("Die Zustellung ist noch unklar. Eingabe und Auftrag bleiben erhalten. "+e.message,true);}
+  catch(e){if(terminalIntent===intent)notice(localized("Die Zustellung ist noch unklar. Eingabe und Auftrag bleiben erhalten. ","Delivery is still unconfirmed. Your input and request are kept. ")+e.message,true);}
   if(terminalIntent===intent)pollTerminalInput(intent);
  });
 }

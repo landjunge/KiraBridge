@@ -135,7 +135,8 @@
 .native-shell .kb-header-actions > [data-go],
 .native-shell .kb-header-actions > p,
 .native-shell .kb-header-actions .bridge-indicator,
-.native-shell .family-settings .settings-row:has([data-panel-toggle]) { display: none; }
+.native-shell .family-settings [data-kb-text="displaySettingsHelp"],
+.native-shell .family-settings .settings-row:has([data-panel-toggle], [data-kb-language], #reset-family-layout) { display: none; }
 .native-shell .kb-product-header.topbar { display: flex; justify-content: flex-end; position: static; padding: 0; border: 0; }
 .native-shell .app-shell.family-console-shell { block-size: 100dvh; padding: var(--np-space-2); }
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; }
