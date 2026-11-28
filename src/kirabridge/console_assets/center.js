@@ -3,6 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 if(typeof location!=="undefined"&&document.documentElement&&new URLSearchParams(location.search).get("shell")==="native")document.documentElement.classList.add("native-shell");
 const $=id=>document.getElementById(id);
+function localized(de,en){return document.documentElement?.lang==="en"?en:de;}
 function renderVersion(data){
  const tag=$("footer-version"),release=data.release||{};
  const version=data.bridge?.runtime?.version||data.bridge?.version||release.version;
@@ -220,7 +221,6 @@ function renderConnections(){
   return card;
  }));
 }
-function localized(de,en){return document.documentElement.lang==="en"?en:de;}
 function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));}
 function initTheme(){let theme="dark";try{theme=localStorage.getItem("kirabridge.theme")||theme;}catch(_){/* Appearance preference is optional. */}setTheme(theme);document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>setTheme(button.dataset.themeChoice)));}
 function addOption(select,value,label){const option=node("option",label);option.value=value;select.append(option);}
