@@ -210,7 +210,7 @@ struct DesktopSnapshotFailure: Error {
     let message: String
 }
 
-enum DesktopSnapshotScenario: String { case overview, loading, unavailable, empty }
+enum DesktopSnapshotScenario: String { case overview, loading, unavailable, empty, workspace }
 
 /// Self-screenshot mode: build the main window at the requested size, let it lay out
 /// for two seconds, cache the content view into a PNG and exit. cacheDisplay works
@@ -249,7 +249,7 @@ struct DesktopSnapshotRequest {
         if let scenarioIndex = arguments.firstIndex(of: "--scenario") {
             guard scenarioIndex + 1 < arguments.count,
                   let value = DesktopSnapshotScenario(rawValue: arguments[scenarioIndex + 1]) else {
-                throw DesktopSnapshotFailure(message: "--scenario needs overview, loading, unavailable or empty")
+                throw DesktopSnapshotFailure(message: "--scenario needs overview, loading, unavailable, empty or workspace")
             }
             scenario = value
         }
@@ -596,7 +596,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     /// mechanism; no URL, no reload of the one-use login view.
     func openConsoleView(_ destination: ConsoleDestination) {
         requestedConsoleDestination = destination
-        mainSplit?.main.show(.advanced)
+        mainSplit?.main.show(.workspace)
         navigateConsoleDestination()
     }
 

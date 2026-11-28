@@ -1,4 +1,4 @@
-// Middle column: native overview and inbox next to the unchanged web console ("Erweitert").
+// Middle column: workspace with the existing console, native status and inbox.
 // Measurements as in Agent Authority: segmented control 25, metric cards 66, rows 29/34,
 // padding 16. Each native page has exactly one scroll view, shown only when content overflows.
 import AppKit
@@ -94,7 +94,7 @@ final class ListPage: LayoutView {
 }
 
 final class CenterViewController: NSViewController {
-    enum Page: Int { case overview, inbox, advanced }
+    enum Page: Int { case workspace, status, inbox }
     let webView: WKWebView
     var api: ConsoleAPI?
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
@@ -107,7 +107,7 @@ final class CenterViewController: NSViewController {
     private let webNotice = wrapping("")
     private var consoleState: ConsolePageState = .loading
     private var state = OverviewState()
-    private(set) var page: Page = .overview
+    private(set) var page: Page = .workspace
     private var timer: Timer?
     private var refreshID: UUID?
     var onAgents: ((ConsoleRead<[AgentInfo]>) -> Void)?
@@ -142,7 +142,7 @@ final class CenterViewController: NSViewController {
         for v in [tabs, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
-        show(.overview)
+        show(.workspace)
     }
 
     private func arrange(_ r: NSRect) {
@@ -150,7 +150,7 @@ final class CenterViewController: NSViewController {
         tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
         refreshButton.frame = NSRect(x: r.width - pad - 100, y: 11, width: 100, height: FamilyLayout.buttonHeight)
         let top: CGFloat = 12 + FamilyLayout.buttonHeight + 12
-        if page == .advanced {
+        if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds
             webFallback.frame = webHost.frame
@@ -173,15 +173,15 @@ final class CenterViewController: NSViewController {
 
     func show(_ p: Page) {
         page = p; tabs.selectedSegment = p.rawValue
-        let native = p == .overview
+        let native = p == .status
         cards.forEach { $0.isHidden = !native }
         agentList.isHidden = !native
         inboxList.isHidden = p != .inbox
-        refreshButton.isHidden = p == .advanced
+        refreshButton.isHidden = p == .workspace
         renderConsole()
         view.needsLayout = true
     }
-    @objc private func tabChanged() { show(Page(rawValue: tabs.selectedSegment) ?? .overview) }
+    @objc private func tabChanged() { show(Page(rawValue: tabs.selectedSegment) ?? .workspace) }
     @objc private func refreshPressed() {
         if consoleState == .unavailable || !KiraBridgeApp.isConsoleURL(webView.url) {
             onConsoleRetry?()
@@ -198,8 +198,9 @@ final class CenterViewController: NSViewController {
 
     func localize() {
         guard isViewLoaded else { return }
-        tabs.setLabel(L("center.overview"), forSegment: 0); tabs.setLabel(L("center.inbox"), forSegment: 1)
-        tabs.setLabel(L("center.advanced"), forSegment: 2)
+        tabs.setLabel(L("center.workspace"), forSegment: Page.workspace.rawValue)
+        tabs.setLabel(L("center.status"), forSegment: Page.status.rawValue)
+        tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
         refreshButton.title = L("center.refresh")
         refreshButton.toolTip = refreshButton.title
         webRetry.title = L("center.retryConsole")
@@ -233,8 +234,8 @@ final class CenterViewController: NSViewController {
 
     private func renderConsole() {
         guard isViewLoaded else { return }
-        webHost.isHidden = page != .advanced || consoleState != .ready
-        webFallback.isHidden = page != .advanced || consoleState == .ready
+        webHost.isHidden = page != .workspace || consoleState != .ready
+        webFallback.isHidden = page != .workspace || consoleState == .ready
         webRetry.isHidden = consoleState == .loading
         switch consoleState {
         case .loading: webNotice.stringValue = L("center.consoleLoading")
@@ -294,6 +295,7 @@ final class CenterViewController: NSViewController {
     func startPolling(sample: DesktopSnapshotScenario?) {
         _ = view
         if let sample {
+            if sample != .workspace { show(.status) }
             switch sample {
             case .overview:
                 apply(OverviewState(bridge: .available(true), pending: .available(1), coordinator: .available("claude"),
@@ -302,7 +304,7 @@ final class CenterViewController: NSViewController {
                 apply(OverviewState(pending: .available(0), coordinator: .available(""),
                                     agents: .available([]), inbox: .available([])))
             case .unavailable: setConsoleState(.unavailable, newPage: true)
-            case .loading: break
+            case .loading, .workspace: break
             }
             return
         }
