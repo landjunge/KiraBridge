@@ -1,5 +1,8 @@
 """Captured Qwen Code 0.28.6 terminal shape and exact literal-input proof."""
 
+import json
+import shutil
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -67,6 +70,52 @@ def test_only_exact_current_input_counts_as_qwen_paste_evidence():
     assert not insertion_observed("qwen", after, payload, frame("other draft"))
     assert not insertion_observed("qwen", frame(PLACEHOLDER), PLACEHOLDER, original)
     assert not insertion_observed("qwen", frame(payload, previous="⠋ Working\n"), payload, original)
+    literal_cursor_suffix = "probe \u200b"
+    assert insertion_observed("qwen", frame(literal_cursor_suffix), literal_cursor_suffix, original)
+
+
+def test_qwen_wrapped_handoff_matches_the_complete_live_frame():
+    # The Intel 0.28.6 capture had a 118-column frame, seven rows of one
+    # paragraph, an unindented blank row, and a ticket row with a software cursor.
+    widths = (79, 93, 98, 88, 98, 99, 92)
+    wrapped = [letter * width for letter, width in zip("abcdeßü", widths, strict=True)]
+    ticket = "[" + "x" * 91 + "]"
+    text = " ".join(wrapped) + "\n\n" + ticket
+    visible = frame("\n".join([*wrapped, "", ticket + " \u200b"])).replace("\n  \n", "\n\n")
+    original = frame()
+
+    assert assess("qwen", visible, BINDING)["state"] == "input_not_empty"
+    assert insertion_observed("qwen", visible, text, original, columns=118)
+    assert not insertion_observed("qwen", visible, text, original)
+    assert not insertion_observed("qwen", visible, text, original, columns=117)
+    invalid_frames = (
+        visible.replace(wrapped[1], "z" + wrapped[1][1:]),
+        visible.replace("\n  " + wrapped[1], ""),
+        visible.replace("\n\n  [", "\n  ["),
+        visible.replace("medium", "high"),
+        visible + "\nProceed? (y/N)",
+        frame(f"[Pasted Content {len(text)} chars]"),
+    )
+    for invalid in invalid_frames:
+        assert not insertion_observed("qwen", invalid, text, original, columns=118)
+    assert not insertion_observed(
+        "qwen",
+        visible.replace("aaaa", "界aaa", 1),
+        text.replace("aaaa", "界aaa", 1),
+        original,
+        columns=118,
+    )
+
+    node = shutil.which("node")
+    if node:
+        frames = [visible, *invalid_frames, original]
+        source = adapter_for("qwen").paste_source(text)
+        source += (
+            f"console.log(JSON.stringify({json.dumps(frames)}.map("
+            f"after=>observedPaste({json.dumps(original)},after,118))));"
+        )
+        result = subprocess.run([node, "-e", source], check=True, capture_output=True, text=True)
+        assert json.loads(result.stdout) == [True] + [False] * (len(frames) - 1)
 
 
 @pytest.mark.parametrize("payload", ["x" * 1001, "x\n" * 10, "[Pasted Content 1001 chars]"])

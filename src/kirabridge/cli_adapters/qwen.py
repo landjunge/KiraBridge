@@ -1,5 +1,6 @@
 """Qwen Code 0.28.6 Ink composer and visible literal-text verification."""
 
+import json
 import re
 from typing import NamedTuple
 
@@ -19,6 +20,9 @@ _MODE = re.compile(
 )
 _BUSY = re.compile(r"\b(?:esc(?:ape)? to cancel|esc(?:ape)? zum abbrechen)\b|[⠀-⣿]", re.I)
 _FOLDED = re.compile(r"\[Pasted Content \d+ chars\](?: #\d+)?")
+_SINGLE_CELL_TEXT = re.compile(r"[ -~À-ÖØ-öø-ÿ\n]+")
+_END_CURSOR = " \u200b"
+_VIEWPORT_ROWS = 10
 
 
 class Composer(NamedTuple):
@@ -38,7 +42,7 @@ def composer(text):
     if not _BOTTOM_RULE.fullmatch(lines[end].rstrip()):
         return None
     start = end - 1
-    while start > 0 and lines[start].startswith("  "):
+    while start > 0 and (not lines[start] or lines[start].startswith("  ")):
         start -= 1
     if not lines[start].startswith("> ") or not _TOP_RULE.fullmatch(lines[start - 1].rstrip()):
         return None
@@ -66,8 +70,38 @@ def _busy(frame, binding=None):
     return bool(_BUSY.search(block) or (configured and re.search(configured, block, re.I)))
 
 
+def _wrappable_lines(text):
+    """Use only input rows whose cell widths are known in Qwen's Ink text buffer."""
+    if len(text) > 1000 or not _SINGLE_CELL_TEXT.fullmatch(text):
+        return None
+    lines = text.split("\n")
+    if any(line != line.strip(" ") or "  " in line for line in lines):
+        return None
+    return lines
+
+
+def _wrapped_rows(text, columns):
+    if type(columns) is not int or not 20 <= columns <= 4096:
+        return ()
+    lines = _wrappable_lines(text)
+    if lines is None:
+        return ()
+    # calculatePromptWidths in Qwen Code 0.28.6 reserves the frame and > prefix.
+    width = columns * 9 // 10 - 6
+    rows = []
+    for line in lines:
+        while len(line) > width:
+            space = line.rfind(" ", 0, width)
+            cut = space if space > 0 else width
+            rows.append(line[:cut])
+            line = line[cut:].removeprefix(" ")
+        rows.append(line)
+    # Only the last ten visual rows may be drawn. Never compare a visible suffix.
+    return tuple(rows) if len(rows) <= _VIEWPORT_ROWS else ()
+
+
 class QwenCodeAdapter(UnsupportedAdapter):
-    capabilities = Capabilities(text=True)
+    capabilities = Capabilities(text=True, softwrap=True)
 
     def __init__(self):
         super().__init__("qwen")
@@ -102,13 +136,13 @@ class QwenCodeAdapter(UnsupportedAdapter):
             "protocol_state": "not_bound",
         }
 
-    def insertion_observed(self, raw, text, before, **options):
+    def insertion_observed(self, raw, text, before, *, columns=None, **options):
         old, old_controls = display_text(before)
         new, new_controls = display_text(raw)
         if old_controls or new_controls or not text or _FOLDED.fullmatch(text):
             return False
         previous, current = composer(old), composer(new)
-        return bool(
+        if not (
             previous
             and current
             and _empty(previous)
@@ -116,7 +150,50 @@ class QwenCodeAdapter(UnsupportedAdapter):
             and not _busy(previous)
             and not _busy(current)
             and not _empty(current)
-            and "\n".join(current.field) == text
+        ):
+            return False
+        if "\n".join(current.field) == text:
+            return True
+        rows = (*current.field[:-1], current.field[-1].removesuffix(_END_CURSOR))
+        if "\n".join(rows) == text:
+            return True
+        return len(current.chrome[1].rstrip()) == columns and rows == _wrapped_rows(text, columns)
+
+    def paste_source(self, text):
+        lines = _wrappable_lines(text)
+        if lines is None:
+            return None  # Retain the existing transport observation for exact-only payloads.
+        return (
+            "\nfunction observedPaste(before, after, columns) {"
+            "if(before===after || !Number.isInteger(columns) || columns<20 || columns>4096)"
+            " return false;"
+            f"const logical={json.dumps(lines)}, cursor={json.dumps(_END_CURSOR)};"
+            "const width=Math.floor(columns*9/10)-6, rows=[];"
+            "for(let line of logical) {"
+            " while(line.length>width) {"
+            "  const space=line.lastIndexOf(' ',width-1), cut=space>0?space:width;"
+            "  rows.push(line.slice(0,cut)); line=line.slice(cut).replace(/^ /,'');"
+            " } rows.push(line);"
+            "}"
+            f"if(rows.length>{_VIEWPORT_ROWS}) return false;"
+            r"const frame=after.replace(/[\r\n \t]+$/,'').split('\n');"
+            r"const prior=before.replace(/[\r\n \t]+$/,'').split('\n');"
+            "const end=frame.length-3, start=end-rows.length;"
+            f"const top=new RegExp({json.dumps('^' + _TOP_RULE.pattern + '$')});"
+            f"const model=new RegExp({json.dumps('^' + _MODEL.pattern + '$')});"
+            f"const mode=new RegExp({json.dumps('^' + _MODE.pattern + '$')},'i');"
+            "if(start<1 || !top.test(frame[start-1].trimEnd()) ||"
+            " frame[end].trimEnd()!=='─'.repeat(columns) || !model.test(frame[end+1].trim()) ||"
+            " !mode.test(frame[end+2].trim())) return false;"
+            "if(frame[start-1]!==prior[prior.length-5] ||"
+            r" frame.slice(end).join('\n')!==prior.slice(-3).join('\n')) return false;"
+            "return rows.every((expected,index)=>{"
+            " const prefix=index?'  ':'> ', row=frame[start+index];"
+            " if(index && !expected && !row) return true;"
+            " if(!row.startsWith(prefix)) return false;"
+            " const literal=row.slice(2);"
+            " return literal===expected || (index===rows.length-1 && literal===expected+cursor);"
+            "});}\n"
         )
 
     def allows_text(self, text, submit):
