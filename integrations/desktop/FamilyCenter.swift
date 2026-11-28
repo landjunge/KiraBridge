@@ -182,7 +182,13 @@ final class CenterViewController: NSViewController {
         view.needsLayout = true
     }
     @objc private func tabChanged() { show(Page(rawValue: tabs.selectedSegment) ?? .overview) }
-    @objc private func refreshPressed() { refresh() }
+    @objc private func refreshPressed() {
+        if consoleState == .unavailable || !KiraBridgeApp.isConsoleURL(webView.url) {
+            onConsoleRetry?()
+        } else {
+            refresh()
+        }
+    }
     @objc private func retryConsole() { onConsoleRetry?() }
     @objc private func openCard(_ sender: NSButton) {
         let destinations: [ConsoleDestination] = [.team, .cards, .permissions]
@@ -246,6 +252,11 @@ final class CenterViewController: NSViewController {
         }
     }
 
+    private func coordinatorName(_ id: String) -> String {
+        if id.isEmpty { return L("center.noCoordinator") }
+        return state.agents.value?.first { $0.id == id }?.name ?? id
+    }
+
     private func list<Value>(_ read: ConsoleRead<[Value]>, empty: String,
                              row: (Value) -> (String, NSColor), dot: ((Value) -> NSColor)? = nil,
                              in view: ListPage) {
@@ -259,7 +270,7 @@ final class CenterViewController: NSViewController {
     private func render() {
         guard isViewLoaded else { return }
         let cardData: [(String, String, String, String?)] = [
-            ("center.coordinator", metric(state.coordinator) { $0.isEmpty ? L("center.noCoordinator") : $0 }, "center.openTeam", state.coordinator.notice),
+            ("center.coordinator", metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
             ("center.agents", metric(state.agents) { "\($0.filter(\.active).count) / \($0.count)" }, "center.openCards", state.agents.notice),
             ("center.pending", metric(state.pending) { String($0) }, "center.openApprovals", state.pending.notice),
         ]
