@@ -104,7 +104,7 @@ enum FamilyLocalization {
         "inspector.terminals": ("Terminals öffnen", "Open terminals"),
         "center.noMessages": ("Keine Nachrichten.", "No messages."),
         "center.noAgents": ("Keine Agenten konfiguriert.", "No agents configured."),
-        "state.active": ("Prozess läuft", "Process running"), "state.inactive": ("Kein laufender Prozess", "No running process"),
+        "state.active": ("Prozess läuft", "Process running"), "state.inactive": ("Kein Prozess erkannt", "No process detected"),
         "state.unconfigured": ("Nicht konfiguriert", "Not configured"), "state.unavailable": ("Nicht verfügbar", "Unavailable"),
         "state.unknown": ("Status nicht verfügbar", "Status unavailable"),
         "state.retired": ("außer Betrieb", "retired"),

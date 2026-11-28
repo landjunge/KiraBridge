@@ -422,6 +422,36 @@ async def run():
                 await expect(compact.locator("#permissions")).to_contain_text("Full access")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-en.png"))
 
+                async def long_profile_name(route):
+                    response = await route.fetch()
+                    payload = await response.json()
+                    payload["agents"].append(
+                        {
+                            "id": "opencode_preview",
+                            "cli": "opencode",
+                            "name": "OpenCode " + "Preview" * 18,
+                            "kind": "opencode_acp",
+                            "model": "opencode/deepseek-preview",
+                            "configured": True,
+                            "installed": True,
+                        }
+                    )
+                    await route.fulfill(response=response, json=payload)
+
+                await compact.set_viewport_size({"width": 820, "height": 487})
+                await compact.route("**/api/cli*", long_profile_name)
+                await compact.locator('[data-view="overview"]').click()
+                await compact.locator("#agents-reload").click()
+                await expect(compact.locator(".cli-card")).to_have_count(4)
+                assert await compact.locator("#overview").evaluate(
+                    "e=>e.scrollWidth===e.clientWidth && e.scrollHeight>e.clientHeight"
+                )
+                start = compact.locator('.cli-card[data-agent="opencode"] .play')
+                await start.scroll_into_view_if_needed()
+                await expect(start).to_be_in_viewport()
+                await expect(start).to_be_enabled()
+                await compact.screenshot(path=str(OUTPUT / "kirabridge-native-820-en.png"))
+
                 assert (
                     len(posts) == 2 and posts[0].endswith("/roles") and posts[1].endswith("/action")
                 ), posts
@@ -432,6 +462,7 @@ async def run():
                 "screenshot": str(screenshot),
                 "window": "1728x1240",
                 "native_compact": "592x780",
+                "native_overview": "820x487",
                 "synthetic_data": True,
                 "no_cli_started": True,
                 "geometry": geometry,

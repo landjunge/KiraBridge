@@ -141,6 +141,7 @@
 .native-shell .app-shell.family-console-shell { block-size: 100dvh; padding: var(--np-space-2); }
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; }
 .native-shell .workspace.family-workspace .view { overflow: auto; }
+.native-shell .cli-card-title { overflow-wrap: anywhere; }
 .family-workspace .resizer-active { background: var(--np-control-border); }
 
 @media(max-width: 1180px) {
