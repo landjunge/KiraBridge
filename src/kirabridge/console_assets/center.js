@@ -406,7 +406,7 @@ function renderAgentCards(){
 function loadAgentCards(fresh=false){
  if(agentLoad)return agentLoad;
  const host=$("cli-cards"),reload=$("agents-reload");
- reload.disabled=true;host.setAttribute("aria-busy","true");
+ reload.setAttribute("aria-disabled","true");host.setAttribute("aria-busy","true");
  agentLoad=(async()=>{
   const [catalog,team]=await Promise.allSettled([
    api("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}),
@@ -430,7 +430,7 @@ function loadAgentCards(fresh=false){
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
   renderAgentCards();
- })().finally(()=>{agentLoad=null;reload.disabled=false;host.setAttribute("aria-busy","false");});
+ })().finally(()=>{agentLoad=null;reload.removeAttribute("aria-disabled");host.setAttribute("aria-busy","false");});
  return agentLoad;
 }
 function startAgent(agent,options){
