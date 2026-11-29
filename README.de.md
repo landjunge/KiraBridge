@@ -217,7 +217,8 @@ Release um; der Rollback setzt beide Werte zurück. Andere Einstellungen bleiben
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
 
 Der Entwicklungsinstaller ergänzt bei der macOS-Desktop-Installation den Ordner
-`Dokumente/KiraBridge Family/KiraBridge`. Der Projektzugriff bleibt davon getrennt.
+`Dokumente/KiraBridge Family/KiraBridge`. Ein Ordner ohne eigenes Icon erhält
+das mitgelieferte Finder-Icon. Der Projektzugriff bleibt davon getrennt.
 Eine neue eingeschränkte Konfiguration verwendet `~/workspace/KiraBridge` oder den
 mit `--workspace PATH` gewählten Ordner. Bestehende Setups behalten ihren
 konfigurierten Projektzugriff.

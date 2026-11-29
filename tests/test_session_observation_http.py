@@ -55,6 +55,8 @@ async def test_http_native_timeout_is_durable_failed_without_input_or_replay(
     transport.press_return = AsyncMock()
     bridge.sessions.tmux.catalog = AsyncMock(side_effect=AssertionError("unrelated transport"))
     process = SimpleNamespace(communicate=AsyncMock(side_effect=TimeoutError()), returncode=None)
+    if phase == "native_process_catalog":
+        process.stdout = SimpleNamespace(read=AsyncMock(side_effect=TimeoutError()))
     spawn = AsyncMock(return_value=process)
     monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(module, "reap_process", AsyncMock())
@@ -81,7 +83,16 @@ async def test_http_native_timeout_is_durable_failed_without_input_or_replay(
 
     assert task["state"] == "failed", task
     assert task["error"]["code"] == "session_observation_timeout"
-    assert task["evidence"]["provider_error"] == {"phase": phase, "reason": "timeout"}
+    expected_error = {"phase": phase, "reason": "timeout"}
+    provider_error = task["evidence"]["provider_error"].copy()
+    if phase == "native_process_catalog":
+        expected_error.update(
+            stage="stdout_read", stdout_bytes=0, stdout_eof=False, exit_status=None
+        )
+        for field in ("elapsed_ms", "cleanup_ms"):
+            duration = provider_error.pop(field)
+            assert type(duration) is int and duration >= 0
+    assert provider_error == expected_error
     assert task["evidence"]["terminal_input_attempted"] is False
     assert task["evidence"]["automatic_retry"] is False
     assert task["evidence"]["safe_to_retry"] is False

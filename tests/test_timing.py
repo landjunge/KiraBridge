@@ -127,7 +127,11 @@ async def test_catalog_logs_ps_and_total_phases(on, lines, monkeypatch):
         return_value=[{"window_id": 123, "tty": "/dev/ttys004", "busy": False}]
     )
     output = f"{os.getuid()} 345 1 ttys004 /bin/zsh\n".encode()
-    child = SimpleNamespace(communicate=AsyncMock(return_value=(output, b"")), returncode=0)
+    child = SimpleNamespace(
+        stdout=SimpleNamespace(read=AsyncMock(side_effect=[output, b""])),
+        wait=AsyncMock(),
+        returncode=0,
+    )
     monkeypatch.setattr(
         "kirabridge.platform_adapters.terminal_app.asyncio.create_subprocess_exec",
         AsyncMock(return_value=child),

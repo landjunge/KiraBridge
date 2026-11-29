@@ -1,5 +1,6 @@
 """Tab identity by TTY and process, orphaned agents, stale bindings, message routing."""
 
+import asyncio
 import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -110,17 +111,16 @@ async def test_message_routing_uses_the_tty_of_each_tab_not_the_window_title(bri
             },
         ]
 
-    async def communicate():
-        return (
+    async def process(*args, **kwargs):
+        output = (
             f"{uid} 100 1 ttys000 /usr/bin/login\n{uid} 101 100 ttys000 /bin/zsh\n"
             f"{uid} 200 1 ttys002 /usr/bin/login\n{uid} 201 200 ttys002 /bin/zsh\n"
             f"{uid} 202 201 ttys002 /usr/local/bin/claude\n"
-        ).encode(), b""
-
-    async def process(*args, **kwargs):
-        return SimpleNamespace(
-            communicate=communicate, returncode=0, wait=AsyncMock(return_value=0)
-        )
+        ).encode()
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(output)
+        stdout.feed_eof()
+        return SimpleNamespace(stdout=stdout, returncode=0, wait=AsyncMock(return_value=0))
 
     monkeypatch.setattr(manager.terminal_app, "native", native)
     monkeypatch.setattr(
