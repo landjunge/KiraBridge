@@ -83,7 +83,11 @@ def install_catalog(monkeypatch, bridge, sessions):
         raise BridgeError("session_selection_changed", "stale target")
 
     async def catalog(principal, *, transport=None):
-        return {"status": "available", "sessions": [dict(row) for row in sessions]}
+        return {
+            "status": "available",
+            "catalog_status": "complete",
+            "sessions": [dict(row) for row in sessions],
+        }
 
     async def prove(principal, original):
         return {"original_pids_gone": True, "native_window_absent": True}
@@ -581,7 +585,12 @@ async def test_incomplete_catalog_does_not_replace_or_release(visible, monkeypat
         raise BridgeError("session_selection_changed", "stale target")
 
     async def catalog(principal, *, transport=None):
-        return {"status": "available", "incomplete": True, "sessions": [new_session()]}
+        return {
+            "status": "available",
+            "catalog_status": "incomplete",
+            "incomplete": True,
+            "sessions": [new_session()],
+        }
 
     async def prove(principal, original):
         raise AssertionError("An incomplete catalog must not prove absence")
@@ -1092,10 +1101,14 @@ async def test_rc59_live_original_retention_does_not_clear_concurrent_assignment
         }
     )
 
-    async def catalog_with_concurrent_assignment(principal):
+    async def catalog_with_concurrent_assignment(principal, *, transport=None):
         bridge.config.visible_handoffs.bindings["codex"] = newer
         save_refresh(bridge.config, "codex", original, newer)
-        return {"status": "available", "sessions": [_codex_session(original)]}
+        return {
+            "status": "available",
+            "catalog_status": "complete",
+            "sessions": [_codex_session(original)],
+        }
 
     monkeypatch.setattr(bridge.sessions, "catalog", catalog_with_concurrent_assignment)
 
@@ -1145,13 +1158,13 @@ async def test_rc59_destination_is_not_committed_if_original_reappears_finally(
     bridge.visible_handoffs.refresh_ambiguities = load_refresh(bridge.config)
     calls = 0
 
-    async def original_reappears_in_final_catalog(principal):
+    async def original_reappears_in_final_catalog(principal, *, transport=None):
         nonlocal calls
         calls += 1
         rows = [destination_session]
         if calls == 2:
             rows.append(original_session)
-        return {"status": "available", "sessions": rows}
+        return {"status": "available", "catalog_status": "complete", "sessions": rows}
 
     monkeypatch.setattr(bridge.sessions, "catalog", original_reappears_in_final_catalog)
 
@@ -1188,8 +1201,13 @@ async def test_observation_timeout_keeps_available_and_next_success_refreshes(
         if catalog_failure == "raises":
             raise _timeout_error()
         if catalog_failure == "incomplete":
-            return {"status": "available", "incomplete": True, "sessions": []}
-        return {"status": "available", "sessions": []}
+            return {
+                "status": "available",
+                "catalog_status": "incomplete",
+                "incomplete": True,
+                "sessions": [],
+            }
+        return {"status": "available", "catalog_status": "complete", "sessions": []}
 
     async def prove(principal, original):
         raise BridgeError("visible_absence_unproven", "Native observation timed out")

@@ -161,6 +161,20 @@ class VisibleTerminal:
         self.open_lock = asyncio.Lock()
         self.open_generation = 0
 
+    async def _native_sessions(self, principal):
+        catalog = await self.sessions.catalog(principal, transport="terminal_app")
+        error = catalog.get("transport_errors", {}).get("terminal_app")
+        if error:
+            failure = BridgeError(error["code"], error.get("message", "Terminal unavailable"))
+            if error.get("provider_error") is not None:
+                failure.provider_error = error["provider_error"]
+            raise failure
+        if catalog.get("catalog_status") != "complete":
+            raise BridgeError(
+                "session_catalog_incomplete", "The native terminal catalog is incomplete"
+            )
+        return catalog["sessions"]
+
     async def _select_candidate(self, principal, sessions):
         unconfirmed_input, skipped = None, None
         for candidate in sorted(sessions, key=lambda item: item["pane_id"]):
@@ -278,15 +292,10 @@ class VisibleTerminal:
                     raise BridgeError(code, message)
             else:
                 selection_generation = self.open_generation
-                catalog = await bridge.sessions.catalog(principal)
-                error = catalog.get("transport_errors", {}).get("terminal_app")
-                if error:
-                    raise BridgeError(error["code"], error.get("message", "Terminal unavailable"))
+                sessions = await self._native_sessions(principal)
                 # The lowest pane id with fresh empty-shell evidence is used, so checking
                 # stops at the first suitable window instead of reading every idle shell.
-                row, unconfirmed_input, skipped = await self._select_candidate(
-                    principal, catalog["sessions"]
-                )
+                row, unconfirmed_input, skipped = await self._select_candidate(principal, sessions)
                 if row is None:
                     if unconfirmed_input is None and skipped is not None:
                         # Nothing else was usable: name the real problem, never open a window.
@@ -323,14 +332,9 @@ class VisibleTerminal:
                 # a normal first open needs no extra native catalogue roundtrip.
                 if self.open_generation != selection_generation:
                     async with bridge.sessions.lock:
-                        catalog = await bridge.sessions.catalog(principal)
-                        if catalog.get("transport_errors", {}).get("terminal_app"):
-                            error = catalog["transport_errors"]["terminal_app"]
-                            raise BridgeError(
-                                error["code"], error.get("message", "Terminal unavailable")
-                            )
+                        sessions = await self._native_sessions(principal)
                         row, rechecked_input, _skipped = await self._select_candidate(
-                            principal, catalog["sessions"]
+                            principal, sessions
                         )
                         unconfirmed_input = unconfirmed_input or rechecked_input
                         if row is not None:
@@ -356,10 +360,10 @@ class VisibleTerminal:
                     with timed("visible_shell_wait") as wait_fields:
                         for attempt in range(1, 41):
                             wait_fields["attempts"] = attempt
-                            catalog = await bridge.sessions.catalog(principal)
+                            sessions = await self._native_sessions(principal)
                             matches = [
                                 candidate
-                                for candidate in catalog["sessions"]
+                                for candidate in sessions
                                 if candidate["pane_id"] == opened["pane_id"]
                                 and candidate.get("tty") == opened.get("tty")
                             ]

@@ -95,7 +95,11 @@ def install_native_model(monkeypatch, bridge, model):
         return deepcopy(row)
 
     async def catalog(principal, *, transport=None):
-        return {"status": "available", "sessions": [deepcopy(model["row"])]}
+        return {
+            "status": "available",
+            "catalog_status": "complete",
+            "sessions": [deepcopy(model["row"])],
+        }
 
     async def identity(pid, **kwargs):
         row = model["row"]
@@ -448,7 +452,7 @@ async def test_complete_catalog_without_replacement_releases_own_dead_reservatio
         raise BridgeError("session_selection_changed", "Configured terminal is closed")
 
     async def catalog(principal, *, transport=None):
-        return {"status": "available", "sessions": []}
+        return {"status": "available", "catalog_status": "complete", "sessions": []}
 
     async def prove(principal, original):
         assert original == binding.model_dump()

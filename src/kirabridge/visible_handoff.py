@@ -1287,7 +1287,7 @@ class VisibleHandoffs:
             else None
         )
         try:
-            catalog = await self.sessions.catalog(principal)
+            catalog = await self.sessions.catalog(principal, transport="terminal_app")
         except BridgeError as error:
             self.record_unproven_presence(
                 principal, target, "unknown", binding, {"reason": "catalog_" + error.code}
@@ -1561,7 +1561,7 @@ class VisibleHandoffs:
         if before is None:
             return None, "replacement_generation_unverifiable"
         try:
-            catalog = await self.sessions.catalog(principal)
+            catalog = await self.sessions.catalog(principal, transport="terminal_app")
         except BridgeError:
             return None, "replacement_catalog_unavailable"
         if not catalog_can_replace(catalog):
@@ -1938,7 +1938,7 @@ class VisibleHandoffs:
         if before is None:
             return refused("generation_unverifiable")
         try:
-            catalog = await self.sessions.catalog(principal)
+            catalog = await self.sessions.catalog(principal, transport="terminal_app")
         except BridgeError:
             return refused("catalog_unavailable")
         sessions = catalog.get("sessions") if isinstance(catalog, dict) else None
