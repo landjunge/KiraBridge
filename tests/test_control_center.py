@@ -291,6 +291,7 @@ async def test_agent_cards_list_every_configured_agent_and_mark_grok_retired(bri
     ids = [agent["id"] for agent in data["agents"]]
     assert ids == ["codex", "claude_review", "qwen", "gemini", "grok"]
     grok = next(agent for agent in data["agents"] if agent["id"] == "grok")
+    assert grok["name"] == "Grok Build (CLI)"
     assert grok["retired"] is True and grok["active"] is False and grok["state"] == "retired"
 
 

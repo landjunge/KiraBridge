@@ -90,24 +90,24 @@ class GrokConnectorConsole:
 HTML = r"""<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KiraBridge · Grok App</title>
+<title>KiraBridge · Grok Chat</title>
 <link rel="stylesheet" href="/networkpunkt.css"><link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/grok-connector.css">
 <script src="/grok-connector.js" defer></script>
 <link rel="stylesheet" href="/networkpunkt-appbar.css"><link rel="stylesheet" href="/product-header.css"><script type="module" src="/product-header.js"></script></head><body class="np-ui np-scroll"><main class="console">
 <header class="console-header kb-product-header"><a class="kb-wordmark" href="/" aria-label="KiraBridge"><img src="/kirabridge-wordmark.svg" width="195" height="32" alt="KiraBridge"></a><div class="np-appbar-host" data-product-header></div><div class="kb-language" role="group" aria-label="Sprache / Language"><button type="button" data-language="de">DE</button><button type="button" data-language="en">EN</button></div><div class="kb-page-intro"><p class="np-meta" data-t="local">Auf diesem Mac · lokaler Zugang</p>
-<h1>KiraBridge · Grok App</h1><p data-t="intro">Die Grok-App einmalig verbinden und ihren Zugang prüfen.</p></div>
+<h1>KiraBridge · Grok Chat</h1><p data-t="intro">Grok Chat einmalig verbinden und den Zugang prüfen.</p></div>
 <nav class="np-actions"><a class="np-button" href="/" data-t="tasks">Aufträge</a>
 <a class="np-button" href="/team">Team</a>
 
 
 <button class="np-button" type="button" id="refresh" data-t="refresh">Aktualisieren</button></nav></header>
 <p id="notice" class="np-notice" role="status" aria-live="polite"></p>
-<section class="mode-panel"><h2 data-t="urlTitle">1 · Verbindung in Grok eintragen</h2>
+<section class="mode-panel"><h2 data-t="urlTitle">1 · Verbindung in Grok Chat eintragen</h2>
 <label for="connector-url" data-t="url">Öffentliche MCP-Adresse</label>
 <input id="connector-url" readonly autocomplete="off">
 <button class="np-button" id="copy-url" type="button" data-t="copy">Adresse kopieren</button>
-<p class="meta" data-t="connect">In Grok: Connectors → New Connector → Custom. Diese Adresse verwenden und die Anmeldung starten.</p>
+<p class="meta" data-t="connect">In Grok Chat: Connectors → New Connector → Custom. Diese Adresse verwenden und die Anmeldung starten.</p>
 <p id="enabled-state"></p><p id="identity-state"></p><p id="approval-mode"></p>
 <details class="np-disclosure"><summary data-t="scope">Eingerichtete Fähigkeiten des App-Zugangs</summary>
 <pre id="capabilities" class="np-scroll" tabindex="0"></pre></details></section>
@@ -119,7 +119,7 @@ HTML = r"""<!doctype html>
 <p data-t="proofBoundary">Eine lokale Anmeldung oder ein erreichbarer Tunnel beweist noch keinen Aufruf aus der Handy-App. Werkzeugzugriff aus Eve oder dem Sprachmodus ist noch nicht nachgewiesen.</p>
 <p id="last-use"></p><details class="np-disclosure"><summary data-t="evidence">Lokaler Authentifizierungsnachweis</summary>
 <pre id="evidence" class="np-scroll" tabindex="0"></pre></details></section>
-<footer class="np-meta"><p data-t="identityBoundary">grok_app ist die Grok-App. grok bleibt der getrennte CLI-Arbeitsagent. Es wird keine vorhandene Grok-Sitzung übernommen.</p>
+<footer class="np-meta"><p data-t="identityBoundary">Der App-Zugang Grok Chat und der Terminalagent Grok Build (CLI) verwenden getrennte Identitäten.</p>
 <p data-t="tokens">Hier werden keine Grok-Passwörter, Anbieter-API-Schlüssel oder OAuth-Tokens verlangt oder angezeigt.</p>
 <p data-t="tunnelBoundary">Eine neue temporäre Tunneladresse erfordert eine neue Verknüpfung. Der lokale Freigabebereich wird nicht durch den Tunnel veröffentlicht.</p></footer>
 </main></body></html>"""
@@ -128,10 +128,10 @@ HTML = r"""<!doctype html>
 JAVASCRIPT = r""""use strict";
 const words = {
  de: {
-  local: "Auf diesem Mac · lokaler Zugang", intro: "Die Grok-App einmalig verbinden und ihren Zugang prüfen.",
-  tasks: "Aufträge", refresh: "Aktualisieren", urlTitle: "1 · Verbindung in Grok eintragen",
+  local: "Auf diesem Mac · lokaler Zugang", intro: "Grok Chat einmalig verbinden und den Zugang prüfen.",
+  tasks: "Aufträge", refresh: "Aktualisieren", urlTitle: "1 · Verbindung in Grok Chat eintragen",
   url: "Öffentliche MCP-Adresse", copy: "Adresse kopieren",
-  connect: "In Grok: Connectors → New Connector → Custom. Diese Adresse verwenden und die Anmeldung starten.",
+  connect: "In Grok Chat: Connectors → New Connector → Custom. Diese Adresse verwenden und die Anmeldung starten.",
   scope: "Eingerichtete Fähigkeiten des App-Zugangs",
   approvalTitle: "2 · Einmalige Anmeldung auf diesem Mac prüfen",
   oneTime: "Diese Entscheidung verknüpft den App-Zugang. Sie ist keine zusätzliche Freigabe für jeden Auftrag und ändert keine bestehende Aufgabenberechtigung.",
@@ -140,12 +140,12 @@ const words = {
   proofTitle: "3 · Tatsächlichen Aufruf prüfen",
   proofBoundary: "Eine lokale Anmeldung oder ein erreichbarer Tunnel beweist noch keinen Aufruf aus der Handy-App. Werkzeugzugriff aus Eve oder dem Sprachmodus ist noch nicht nachgewiesen.",
   evidence: "Lokaler Authentifizierungsnachweis",
-  identityBoundary: "grok_app ist die Grok-App. grok bleibt der getrennte CLI-Arbeitsagent. Es wird keine vorhandene Grok-Sitzung übernommen.",
+  identityBoundary: "Der App-Zugang Grok Chat und der Terminalagent Grok Build (CLI) verwenden getrennte Identitäten.",
   tokens: "Hier werden keine Grok-Passwörter, Anbieter-API-Schlüssel oder OAuth-Tokens verlangt oder angezeigt.",
   tunnelBoundary: "Eine neue temporäre Tunneladresse erfordert eine neue Verknüpfung. Der lokale Freigabebereich wird nicht durch den Tunnel veröffentlicht.",
   enabled: "Connector konfiguriert; die öffentliche Erreichbarkeit ist damit noch nicht belegt.",
   disabled: "App-Connector noch nicht aktiviert. Zuerst kirabridge grok-connector setup und start verwenden.",
-  identity: "OAuth-Identität: grok_app · CLI-Identität: grok",
+  identity: "Grok Chat (OAuth) · Grok Build (CLI)",
   automatic: "App-Aufträge verwenden die bestehenden automatischen Freigaben innerhalb ihrer eingerichteten Rechte.",
   manual: "Für den App-Zugang ist Einzelauftragsfreigabe eingerichtet.",
   unknownMode: "Auftragsberechtigung des App-Zugangs noch nicht bestätigt.",
@@ -174,10 +174,10 @@ const words = {
   }
  },
  en: {
-  local: "On this Mac · local principal", intro: "Link the Grok app once and inspect its access.",
-  tasks: "Tasks", refresh: "Refresh", urlTitle: "1 · Add the connection in Grok",
+  local: "On this Mac · local principal", intro: "Link Grok Chat once and inspect its access.",
+  tasks: "Tasks", refresh: "Refresh", urlTitle: "1 · Add the connection in Grok Chat",
   url: "Public MCP address", copy: "Copy address",
-  connect: "In Grok: Connectors → New Connector → Custom. Use this address and start authentication.",
+  connect: "In Grok Chat: Connectors → New Connector → Custom. Use this address and start authentication.",
   scope: "Configured capabilities of the app principal",
   approvalTitle: "2 · Review the initial sign-in on this Mac",
   oneTime: "This decision links the app principal. It adds no per-task approval and changes no existing task permissions.",
@@ -186,12 +186,12 @@ const words = {
   proofTitle: "3 · Verify an actual call",
   proofBoundary: "Local authorization or a reachable tunnel does not establish a mobile-app call. Tool access from Eve or voice mode has not been verified.",
   evidence: "Local authentication evidence",
-  identityBoundary: "grok_app identifies the Grok app. grok remains the separate CLI worker. No existing Grok session is attached.",
+  identityBoundary: "The Grok Chat app connection and the Grok Build (CLI) agent use separate identities.",
   tokens: "No Grok passwords, provider API keys or OAuth tokens are requested or displayed here.",
   tunnelBoundary: "A changed temporary tunnel address needs a new connection. The local operator console is never exposed through this tunnel.",
   enabled: "Connector configured; this does not establish public reachability.",
   disabled: "App connector not enabled yet. First use kirabridge grok-connector setup and start.",
-  identity: "OAuth identity: grok_app · CLI identity: grok",
+  identity: "Grok Chat (OAuth) · Grok Build (CLI)",
   automatic: "App tasks use existing automatic approval within their configured permissions.",
   manual: "The app principal currently requires per-task approval.",
   unknownMode: "The app principal's task permissions have not been confirmed.",

@@ -549,6 +549,7 @@ function members() {
     typeof member === "string" ? {principal, role: member, active: true} : {principal, ...member});
 }
 const memberId = value => value.principal || value.member || value.name;
+const principalName = id => id === "grok_app" ? "Grok Chat" : id === "grok" ? "Grok Build (CLI)" : id;
 const isActive = value => value.active !== false && value.active !== 0;
 function canManage() {
   const own = members().find(value => memberId(value) === catalog.principal);
@@ -563,7 +564,7 @@ function selectOptions(select, values, selected) {
   const old = selected || select.value;
   select.replaceChildren();
   for (const value of values) {
-    const option = node("option", value.label || value.id);
+    const option = node("option", value.label || principalName(value.id));
     option.value = value.id;
     select.append(option);
   }
@@ -592,7 +593,7 @@ function renderCatalog() {
       input.type = "checkbox"; input.checked = true; input.value = value.principal;
       if (value.principal === catalog.principal) input.disabled = true;
       input.addEventListener("change", renderCreateCoordinator);
-      const title = node("span", value.principal + " · " + t(value.execution));
+      const title = node("span", principalName(value.principal) + " · " + t(value.execution));
       label.append(input, title); container.append(label);
     }
   }
@@ -607,7 +608,7 @@ function renderCreateCoordinator() {
 function renderTeam() {
   $("team-view").hidden = false;
   $("selected-title").textContent = current.name;
-  $("team-meta").textContent = t("owner") + ": " + current.owner + " · " +
+  $("team-meta").textContent = t("owner") + ": " + principalName(current.owner) + " · " +
     t("revision") + ": " + current.revision;
   const roster = new Map(catalog.roster.map(value => [value.principal, value]));
   const legacyCoordinatorControls = coordinatorLifecycle === false;
@@ -620,11 +621,11 @@ function renderTeam() {
     const id = memberId(member), profile = roster.get(id);
     const row = node("div", undefined, "member-row");
     const identity = node("div");
-    identity.append(node("strong", id), node("p", profile ? t(profile.execution) : t("blocked"), "meta"));
+    identity.append(node("strong", principalName(id)), node("p", profile ? t(profile.execution) : t("blocked"), "meta"));
     row.append(identity);
     if (isActive(member) && member.role !== "observer") active.push({id});
     const form = node("form", undefined, "np-actions");
-    const role = node("select"); role.setAttribute("aria-label", id + " · " + t("roles"));
+    const role = node("select"); role.setAttribute("aria-label", principalName(id) + " · " + t("roles"));
     selectOptions(role, Object.entries(words[language].rolesMap)
       .filter(([value]) => legacyCoordinatorControls || value !== "coordinator" || member.role === value)
       .map(([value, label]) => ({id: value, label})), member.role);
@@ -668,7 +669,7 @@ function renderWork() {
     const card = node("article", undefined, "card");
     const line = node("div", undefined, "line");
     line.append(node("h4", value.title), node("span", words[language].states[value.state] || value.state));
-    card.append(line, node("p", value.assigned_by + " → " + value.assignee, "meta"),
+    card.append(line, node("p", principalName(value.assigned_by) + " → " + principalName(value.assignee), "meta"),
       node("p", value.id, "identifier"));
     if (value.result !== null && value.result !== undefined) {
       card.append(node("h4", t("result")), node("pre", typeof value.result === "string" ?
@@ -706,7 +707,7 @@ function renderMessages() {
   const container = $("messages"); container.replaceChildren();
   for (const value of messageRows.values()) {
     const card = node("article", undefined, "card");
-    card.append(node("h4", value.sender + " → " + value.recipient + " · " + value.kind),
+    card.append(node("h4", principalName(value.sender) + " → " + principalName(value.recipient) + " · " + value.kind),
       node("pre", value.body, "np-scroll"), node("p", value.id, "identifier"),
       node("p", t(value.acknowledged ? "acknowledged" : "unacknowledged"), "meta"));
     if (value.recipient === catalog.principal && !value.acknowledged) {

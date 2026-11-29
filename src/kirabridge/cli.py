@@ -1170,7 +1170,7 @@ def main() -> None:
     openrouter_actions.add_parser(
         "credential-status", help="Report only whether a local OpenRouter credential exists"
     )
-    connector = sub.add_parser("grok-connector", help="Connect the Grok app/Eve through OAuth MCP")
+    connector = sub.add_parser("grok-connector", help="Connect Grok Chat / Eve through OAuth MCP")
     connector_actions = connector.add_subparsers(dest="action", required=True)
     preparation = connector_actions.add_parser("setup")
     preparation.add_argument("--access", choices=["team", "same-as-chatgpt"], default="team")

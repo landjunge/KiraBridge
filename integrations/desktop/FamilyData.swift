@@ -75,6 +75,14 @@ struct AgentContext: Equatable {
     }
 }
 
+func displayPrincipal(_ id: String) -> String {
+    switch id {
+    case "grok_app": return "Grok Chat"
+    case "grok": return "Grok Build (CLI)"
+    default: return id
+    }
+}
+
 struct AgentInfo: Equatable {
     let id: String, name: String, state: String
     let active: Bool, retired: Bool, configured: Bool
@@ -91,6 +99,7 @@ struct AgentInfo: Equatable {
         case "claude_code": return "Claude Code"
         case "qwen_acp", "qwen_cli": return "Qwen Code"
         case "opencode_acp", "opencode_cli": return "OpenCode"
+        case "grok", "grok_acp": return displayPrincipal("grok")
         case "": return "—"
         default: return kind
         }
@@ -105,7 +114,12 @@ struct AgentInfo: Equatable {
     }
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
-        let name = (json["cli"] as? String) == "opencode" ? "OpenCode" : (json["name"] as? String) ?? id
+        let name: String
+        if id == "grok" || id == "grok_app" {
+            name = displayPrincipal(id)
+        } else {
+            name = (json["cli"] as? String) == "opencode" ? "OpenCode" : (json["name"] as? String) ?? id
+        }
         self.init(id: id, name: name, state: (json["state"] as? String) ?? "",
                   active: (json["active"] as? Bool) ?? false, retired: (json["retired"] as? Bool) ?? false,
                   configured: (json["configured"] as? Bool) ?? false)
@@ -124,7 +138,7 @@ struct AgentInfo: Equatable {
         AgentInfo(id: "claude", name: "Claude", state: "active", active: true, retired: false, configured: true),
         AgentInfo(id: "qwen", name: "Qwen", state: "inactive", active: false, retired: false, configured: true),
         AgentInfo(id: "gemini", name: "Gemini", state: "inactive", active: false, retired: false, configured: true),
-        AgentInfo(id: "grok", name: "Grok", state: "retired", active: false, retired: true, configured: true),
+        AgentInfo(id: "grok", name: displayPrincipal("grok"), state: "retired", active: false, retired: true, configured: true),
     ]
 }
 

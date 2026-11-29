@@ -101,7 +101,7 @@ def doctor(tmp_path, monkeypatch):
 
     async def processes():
         return [
-            {"pid": number, "comm": "service"}
+            {"pid": number, "comm": "service", "args": "fixture-service"}
             for number, identifier in enumerate(SERVICE_LABELS, 100)
             if identifier in state.loaded
         ]
@@ -233,3 +233,42 @@ async def test_direct_route_needs_both_peer_entries_and_stays_optional(doctor):
     assert result["all_ok"] and not result["repair_available"]
     assert by_id(result)["direct"]["message_en"].startswith("0 authorized sender-to-recipient")
     assert by_id(result)["team"]["status"] == "ok"
+
+
+@pytest.mark.parametrize("executable_present,process_detected", [(True, False), (False, True)])
+async def test_doctor_reports_grok_build_separately_from_grok_chat(
+    doctor, executable_present, process_detected
+):
+    executable = doctor.path.with_name("grok-fixture")
+    if executable_present:
+        executable.touch()
+    doctor.path.write_text(
+        doctor.path.read_text()
+        + f'\n[agents.grok]\nkind = "grok_acp"\nexecutable = "{executable}"\n'
+    )
+    doctor.active_sha = load_config(str(doctor.path))._source_sha256
+    existing_processes = doctor.control.processes
+
+    async def processes():
+        rows = await existing_processes()
+        if process_detected:
+            rows.append({"pid": 310, "comm": "grok", "args": str(executable)})
+        return rows
+
+    doctor.control.processes = processes
+    result = await doctor.control.doctor()
+    rows = by_id(result)
+    assert rows["grok_app"]["name"] == rows["grok_app"]["name_en"] == "Grok Chat"
+    assert rows["grok_app"]["status"] == "inactive"
+    assert rows["grok"]["name"] == rows["grok"]["name_en"] == "Grok Build (CLI)"
+    assert rows["grok"]["status"] == "info"
+    assert ("Programmdatei vorhanden" in rows["grok"]["message"]) is executable_present
+    assert ("No process detected" in rows["grok"]["message_en"]) is not process_detected
+    assert "Sign-in untested" in rows["grok"]["message_en"]
+    assert result["all_ok"] and not result["repair_available"] and not doctor.starts
+
+    snapshot = await doctor.control.snapshot()
+    assert (
+        next(row for row in snapshot["services"] if row["id"] == "grok")["active"]
+        is process_detected
+    )

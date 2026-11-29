@@ -30,6 +30,7 @@ class ConnectorAdministration:
     def summary(self):
         settings = self.settings()
         result = {
+            "enabled": settings.enabled,
             "url": settings.public_origin + "/mcp" if settings.public_origin else None,
             "pending": [],
             "last_use": None,
