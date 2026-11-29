@@ -219,7 +219,9 @@ class SessionManager:
 
     def require_current_catalog(self, pane_id):
         """Reject a recorded downgrade at dispatch after an independently checked selection."""
-        transport = self._catalog_transport(pane_id)
+        self._require_current_transport(self._catalog_transport(pane_id))
+
+    def _require_current_transport(self, transport):
         latest = self._latest_catalog.get(transport)
         if latest is None or latest[1] == "complete":
             return
@@ -255,12 +257,14 @@ class SessionManager:
             observations["linux"] = await self._observe_catalog("linux")
         return self._catalog_result(observations, transport=None)
 
-    async def _observe_catalog(self, transport):
+    async def _observe_catalog(self, transport, *, opened_native=False):
         generation = next(self._catalog_generations)
         rows, error, incomplete = [], None, False
         try:
             if transport == "terminal_app":
-                if not self.terminal_app.available or self.socket_name is not None:
+                if not opened_native and (
+                    not self.terminal_app.available or self.socket_name is not None
+                ):
                     raise BridgeError(
                         "session_transport_unavailable",
                         "Native Terminal.app catalog is unavailable",
@@ -312,6 +316,19 @@ class SessionManager:
                 status = "stale" if transport in self._last_complete_at else "unavailable"
             self._latest_catalog[transport] = (generation, status)
         return _CatalogObservation(generation, observed_at, rows, error)
+
+    async def _opened_native_catalog(self):
+        """Inspect a window created by this operation under its existing admission."""
+        observed = await self._observe_catalog("terminal_app", opened_native=True)
+        if observed.generation != self._latest_catalog["terminal_app"][0]:
+            raise BridgeError("session_catalog_stale", "Newer terminal observation superseded open")
+        if observed.error is not None:
+            error = BridgeError(observed.error["code"], observed.error["message"])
+            if "provider_error" in observed.error:
+                error.provider_error = observed.error["provider_error"]
+            raise error
+        self._require_current_transport("terminal_app")
+        return observed.rows
 
     def _catalog_result(self, observations, *, transport):
         from kirabridge.platform_adapters.terminal_app import annotate_views
@@ -1093,11 +1110,12 @@ class SessionManager:
         while time.monotonic() < deadline:
             try:
                 sessions = await asyncio.wait_for(
-                    self.terminal_app.catalog(),
+                    self._opened_native_catalog(),
                     timeout=max(0.001, deadline - time.monotonic()),
                 )
             except TimeoutError:
                 return None, None
+            self.require_current_catalog(pane_id)
             rows = [row for row in sessions if row.get("tty") == tty]
             if len(rows) > 1 or any(row.get("identity_ambiguous") for row in rows):
                 raise BridgeError("visible_target_ambiguous", "Started CLI TTY is ambiguous")
@@ -1201,7 +1219,7 @@ class SessionManager:
             self.authorization.window_outcome(principal, task_id, "opened")
             try:
                 for _ in range(20):
-                    sessions = await self.terminal_app.catalog()
+                    sessions = await self._opened_native_catalog()
                     matches = [s for s in sessions if s["tty"] == result["tty"]]
                     if len(matches) > 1 or any(s.get("identity_ambiguous") for s in matches):
                         raise BridgeError(
@@ -1212,6 +1230,7 @@ class SessionManager:
                     if selected:
                         if zle_shell is not None:
                             await self.zle_readiness.bind(zle_shell, selected)
+                            self.require_current_catalog(selected["pane_id"])
                         if argv:
                             from kirabridge.platform_adapters.shell_prompt import empty_shell_prompt
 
@@ -1233,14 +1252,19 @@ class SessionManager:
                             if actual_cwd != cwd:
                                 await asyncio.sleep(0.1)
                                 continue
+                            pane_id = selected["pane_id"]
+
+                            async def verify_created(pane_id=pane_id):
+                                await self.terminal_app.verify_opened(result, principal=principal)
+                                self.require_current_catalog(pane_id)
+
+                            self.require_current_catalog(pane_id)
                             await self.terminal_app.send_confirmed(
                                 selected,
                                 launch_command(principal, launched_agent, argv),
                                 identity,
                                 expected_cwd=cwd,
-                                before_transport=lambda: self.terminal_app.verify_opened(
-                                    result, principal=principal
-                                ),
+                                before_transport=verify_created,
                             )
                             command_submitted = bool(argv)
                             launch_deadline = time.monotonic() + 15

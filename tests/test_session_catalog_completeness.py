@@ -1,14 +1,15 @@
 """Completeness is scoped to one actual catalog observation and its transport."""
 
 import asyncio
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from kirabridge.bridge_core.models import BridgeError
-from kirabridge.session_manager import SessionInput
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+from kirabridge.session_manager import SessionInput, SessionOpen
 
 NATIVE = {
     "pane_id": "terminal:123:ttys004",
@@ -272,3 +273,45 @@ async def test_catalog_change_is_checked_at_transport_boundary(
             await pending
             before_transport.assert_awaited_once()
             getattr(native, operation).assert_awaited_once()
+
+
+async def test_owned_window_keeps_its_receipt_if_first_catalog_is_partial(
+    catalog_manager, config, monkeypatch
+):
+    manager = catalog_manager
+    monkeypatch.setattr("kirabridge.session_manager.sys", SimpleNamespace(platform="darwin"))
+    policy = config.principals["local"]
+    manager.authorization = SimpleNamespace(
+        principal=Mock(return_value=policy),
+        validate_window=Mock(),
+        check_window=Mock(),
+        window_outcome=Mock(),
+    )
+    receipt = {"opened": True, "tty": NATIVE["tty"], "window_id": 123}
+    native = manager.terminal_app
+    native.open = AsyncMock(return_value=receipt)
+    native.catalog.return_value = [dict(NATIVE)]
+    native.last_catalog_incomplete = True
+    with pytest.raises(UncertainExecution) as error:
+        await manager.open("local", SessionOpen(cwd=policy.roots[0]), task_id="open-owned")
+    assert error.value.code == "session_catalog_incomplete"
+    assert error.value.provider_error["creation_receipt"] == receipt
+    assert error.value.provider_error["automatic_retry"] is False
+    manager.authorization.window_outcome.assert_called_once_with("local", "open-owned", "opened")
+    native.open.assert_awaited_once()
+    native.catalog.assert_awaited_once()
+
+
+async def test_agent_start_is_not_confirmed_by_a_partial_catalog(catalog_manager):
+    manager = catalog_manager
+    native = manager.terminal_app
+    native.catalog.return_value = [
+        {**NATIVE, "processes": [{"pid": 900, "ppid": 345, "name": "codex"}]}
+    ]
+    native.last_catalog_incomplete = True
+    with pytest.raises(BridgeError) as error:
+        await manager._confirm_started_agent(
+            NATIVE["tty"], "codex", NATIVE["pane_id"], 345, set(), time.monotonic() + 3
+        )
+    assert error.value.code == "session_catalog_incomplete"
+    native.catalog.assert_awaited_once()
