@@ -10,6 +10,9 @@ import time
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from itertools import count
 from pathlib import Path
 from typing import Literal
 
@@ -27,6 +30,19 @@ from kirabridge.timing import timed_async
 
 # The only receiver-management owner: the local operator identity (see VisibleHandoffs).
 RECEIVER_OWNER = "local"
+
+
+@dataclass
+class _CatalogObservation:
+    generation: int
+    observed_at: str
+    rows: list[dict]
+    incomplete: bool
+    error: dict | None
+
+
+def _catalog_timestamp() -> str:
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def launch_command(principal, launched_agent, argv):
@@ -171,6 +187,9 @@ class SessionManager:
         self.lock = asyncio.Lock()
         self._selection = ContextVar("kirabridge_visible_selection", default=None)
         self._observation = ContextVar("kirabridge_terminal_observation", default=None)
+        self._catalog_generations = count(1)
+        self._latest_catalog_generation: dict[str, int] = {}
+        self._last_complete_at: dict[str, str] = {}
         self.terminal_app = (
             terminal_app if terminal_app is not None else TerminalAppTransport(ports.clipboard_lock)
         )
@@ -195,103 +214,137 @@ class SessionManager:
 
     @timed_async("session_catalog")
     async def catalog(self, principal, *, transport=None):
-        """Discover both transports, or observe only an explicitly selected one."""
+        """Observe an exact transport or discover all supported transports."""
         self.authorization.principal(principal, "session.inspect")
         if transport not in {None, "terminal_app", "tmux", "linux"}:
             raise BridgeError("invalid_arguments", "Unknown session catalog transport")
-        if transport == "linux":
-            return await self._linux_catalog()
-        native_rows, errors = [], {}
-        if transport != "tmux" and self.terminal_app.available and self.socket_name is None:
-            try:
-                native_rows = await self.terminal_app.catalog()
-            except BridgeError as exc:
-                errors["terminal_app"] = {
-                    "code": exc.code,
-                    "message": str(exc),
-                    **(
-                        {"provider_error": exc.provider_error}
-                        if getattr(exc, "provider_error", None) is not None
-                        else {}
-                    ),
-                }
-        elif transport == "terminal_app":
-            errors["terminal_app"] = {
-                "code": "session_transport_unavailable",
-                "message": "Native Terminal.app catalog is unavailable",
-            }
-        if transport == "terminal_app":
-            return self._catalog_result(
-                native_rows,
-                transport="terminal_app",
-                status=errors.get("terminal_app", {}).get("code", "available"),
-                errors=errors,
-                truncated=getattr(self.terminal_app, "last_catalog_incomplete", False),
-            )
-        try:
-            rows = await self.tmux.catalog()
-        except BridgeError as exc:
-            if transport is None and sys.platform.startswith("linux") and not native_rows:
-                result = await self._linux_catalog()
-                result["transport_errors"]["tmux"] = {"code": exc.code}
-                return result
-            return self._catalog_result(
-                native_rows,
-                transport="terminal_app" if native_rows else "tmux",
-                status="available"
-                if native_rows
-                else errors.get("terminal_app", {}).get("code", exc.code),
-                errors={
-                    **errors,
-                    "tmux": {
-                        "code": exc.code,
-                        **(
-                            {"provider_error": exc.provider_error}
-                            if getattr(exc, "provider_error", None) is not None
-                            else {}
-                        ),
-                    },
-                },
-                truncated=transport != "tmux"
-                and getattr(self.terminal_app, "last_catalog_incomplete", False),
-            )
-        linux_rows = []
+        if transport is not None:
+            observed = await self._observe_catalog(transport)
+            return self._catalog_result({transport: observed}, transport=transport)
+
+        observations = {}
+        if self.terminal_app.available and self.socket_name is None:
+            observations["terminal_app"] = await self._observe_catalog("terminal_app")
+        observations["tmux"] = await self._observe_catalog("tmux")
         if sys.platform.startswith("linux"):
-            try:
-                linux_rows = await self.linux.catalog()
-            except BridgeError as exc:
-                errors["linux"] = {"code": exc.code, "message": str(exc)}
-        return self._catalog_result(
-            native_rows + rows + linux_rows,
-            transport="terminal_app_and_tmux" if native_rows else "tmux",
-            status="available",
-            errors=errors,
-            truncated=getattr(self.tmux, "last_catalog_truncated", False)
-            or transport != "tmux"
-            and getattr(self.terminal_app, "last_catalog_incomplete", False),
-        )
+            observations["linux"] = await self._observe_catalog("linux")
+        return self._catalog_result(observations, transport=None)
 
-    async def _linux_catalog(self):
+    async def _observe_catalog(self, transport):
+        generation = next(self._catalog_generations)
+        rows, error, incomplete = [], None, False
         try:
-            rows = await self.linux.catalog()
-        except BridgeError as exc:
-            return self._catalog_result(
-                [],
-                transport="linux",
-                status=exc.code,
-                errors={"linux": {"code": exc.code, "message": str(exc)}},
-                scope="Bridge-owned Linux PTY sessions; no user terminal attached",
+            if transport == "terminal_app":
+                if not self.terminal_app.available or self.socket_name is not None:
+                    raise BridgeError(
+                        "session_transport_unavailable",
+                        "Native Terminal.app catalog is unavailable",
+                    )
+                backend = self.terminal_app
+            elif transport == "tmux":
+                backend = self.tmux
+            else:
+                backend = self.linux
+            rows = await backend.catalog()
+            # Capture the adapter flags for this response before yielding to another read.
+            incomplete = (
+                getattr(backend, "last_catalog_truncated", False) is True
+                or getattr(backend, "last_catalog_incomplete", False) is True
             )
-        return self._catalog_result(
-            rows,
-            transport="linux",
-            status="available",
-            errors={},
-            scope="Bridge-owned Linux PTY sessions; no user terminal attached",
-        )
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                rows = []
+                raise BridgeError(
+                    "session_observation_invalid", "Invalid terminal catalog response"
+                )
+        except BridgeError as exc:
+            error = {"code": exc.code, "message": str(exc)}
+            if getattr(exc, "provider_error", None) is not None:
+                error["provider_error"] = exc.provider_error
+            incomplete = exc.code in {
+                "session_catalog_incomplete",
+                "session_observation_invalid",
+                "output_limit",
+            }
+        except TimeoutError:
+            error = {
+                "code": "session_observation_timeout",
+                "message": "Terminal observation timed out",
+            }
+        except OSError:
+            error = {
+                "code": "session_transport_unavailable",
+                "message": "Terminal observation could not start",
+            }
+        observed_at = _catalog_timestamp()
+        if generation > self._latest_catalog_generation.get(transport, 0):
+            self._latest_catalog_generation[transport] = generation
+            if error is None and not incomplete:
+                self._last_complete_at[transport] = observed_at
+        return _CatalogObservation(generation, observed_at, rows, incomplete, error)
 
-    def _catalog_result(self, rows, *, transport, status, errors, truncated=False, scope=None):
+    def _catalog_result(self, observations, *, transport):
         from kirabridge.platform_adapters.terminal_app import annotate_views
+
+        errors, evidence, rows, truncated = {}, {}, [], False
+        native_rows = []
+        for name, observed in observations.items():
+            superseded = observed.generation != self._latest_catalog_generation[name]
+            last_complete = self._last_complete_at.get(name)
+            if superseded:
+                catalog_status = "stale"
+            elif observed.incomplete:
+                catalog_status = "incomplete"
+            elif observed.error is None:
+                catalog_status = "complete"
+            else:
+                catalog_status = "stale" if last_complete is not None else "unavailable"
+            evidence[name] = {
+                "catalog_status": catalog_status,
+                "observed_at": observed.observed_at,
+                "last_complete_at": last_complete,
+            }
+            if not superseded:
+                rows.extend(observed.rows)
+                truncated |= observed.incomplete
+                if name == "terminal_app":
+                    native_rows = observed.rows
+                if observed.error is not None:
+                    errors[name] = observed.error
+
+        if transport is not None:
+            observation = evidence[transport]
+            status = errors.get(transport, {}).get("code", "available")
+        else:
+            statuses = {item["catalog_status"] for item in evidence.values()}
+            if statuses == {"complete"}:
+                catalog_status = "complete"
+            elif statuses & {"complete", "incomplete"}:
+                catalog_status = "incomplete"
+            else:
+                catalog_status = "stale" if "stale" in statuses else "unavailable"
+            observed_at = _catalog_timestamp()
+            if catalog_status == "complete":
+                self._last_complete_at["combined"] = observed_at
+            observation = {
+                "catalog_status": catalog_status,
+                "observed_at": observed_at,
+                "last_complete_at": self._last_complete_at.get("combined"),
+            }
+            # Keep the legacy route and status fields independent of catalog completeness.
+            if "tmux" not in errors:
+                transport = "terminal_app_and_tmux" if native_rows else "tmux"
+                status = "available"
+            elif "linux" in observations and not native_rows:
+                transport = "linux"
+                status = errors.get("linux", {}).get("code", "available")
+                errors["tmux"] = {"code": errors["tmux"]["code"]}
+            else:
+                transport = "terminal_app" if native_rows else "tmux"
+                status = (
+                    "available"
+                    if native_rows
+                    else errors.get("terminal_app", errors["tmux"])["code"]
+                )
 
         sessions = annotate_views(self.describe(rows))
         visual = {
@@ -306,7 +359,11 @@ class SessionManager:
             "sessions": sessions,
             "transport_errors": errors,
             "truncated": truncated,
-            "scope": scope or "Exact Terminal.app tabs and tmux panes; existing sessions preserved",
+            "scope": "Bridge-owned Linux PTY sessions; no user terminal attached"
+            if transport == "linux"
+            else "Exact Terminal.app tabs and tmux panes; existing sessions preserved",
+            **observation,
+            "transport_observations": evidence,
         }
 
     def describe(self, rows):
@@ -801,6 +858,26 @@ class SessionManager:
             if error.get("provider_error") is not None:
                 failure.provider_error = error["provider_error"]
             raise failure
+        status = catalog.get("catalog_status")
+        if status == "stale":
+            raise BridgeError(
+                "session_catalog_stale", "Newer terminal observation superseded this selection"
+            )
+        if status == "unavailable":
+            raise BridgeError(
+                "session_transport_unavailable", "Selected session observation failed"
+            )
+        if status == "incomplete" or catalog.get("truncated"):
+            # A matching pane may still share its identity with an omitted row.
+            failure = BridgeError(
+                "session_catalog_incomplete",
+                "The terminal catalog is incomplete; the selected pane cannot be judged",
+            )
+            failure.provider_error = {
+                "reason": "catalog_truncated",
+                "sessions": len(catalog["sessions"]),
+            }
+            raise failure
         matches = [
             row
             for row in catalog["sessions"]
@@ -815,18 +892,6 @@ class SessionManager:
                     "Several live tabs report this tty; no input until the view is unique",
                 )
             return selected
-        # A catalog that was cut short or could not see every tab proves nothing about
-        # this pane; report that instead of claiming the selection changed.
-        if catalog.get("truncated"):
-            failure = BridgeError(
-                "session_catalog_incomplete",
-                "The terminal catalog is incomplete; the selected pane cannot be judged",
-            )
-            failure.provider_error = {
-                "reason": "catalog_truncated",
-                "sessions": len(catalog["sessions"]),
-            }
-            raise failure
         same_pane = [row for row in catalog["sessions"] if row["pane_id"] == pane_id]
         same_tty = [
             row
