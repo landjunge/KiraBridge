@@ -1,7 +1,6 @@
 """Reusable live E2E smoke suite — "user" perspective (principal=local).
 
-Exercises the INSTALLED, PRODUCTION bridge exactly as the human operator's
-own tools would (Desktop app / terminal), never an isolated simulation.
+Connects directly to the configured local daemon as the operator principal.
 Covers two things on every run:
 
   1. function: do the core read-only/non-visible operations a user relies
@@ -15,11 +14,10 @@ Covers two things on every run:
 By default, excludes anything that pops a visible window, OS notification,
 or otherwise acts on the user's screen (terminal.visible/session.open,
 notifications.post, app.launch/focus/quit, keyboard/mouse actions, clipboard
-writes, file mutations, process.terminate) — safe to re-run unattended.
+writes, file mutations, process.terminate). The daemon may record read requests.
 
-With `--interactive` (operator-confirmed go-ahead, 2026-11-28: a visible
-terminal and clipboard content during this specific check is expected and
-fine), also runs terminal_control (one harmless `echo`, reusing an existing
+With separately authorized `--interactive`, also runs terminal_control
+(one harmless `echo`, reusing an existing
 empty Terminal.app shell when one exists rather than always opening a new
 one, output read back and exit status checked) and a clipboard_write/
 clipboard_read round trip that restores whatever was on the clipboard
@@ -260,8 +258,9 @@ async def main():
 
     config = load_config()
     started = time.time()
+    scope = "interactive terminal and clipboard probes" if args.interactive else "passive probes"
     results = {
-        "scope": "INSTALLED PRODUCTION BRIDGE; principal=local; read-only only",
+        "scope": f"RUNNING LOCAL BRIDGE; principal=local; {scope}",
         "checks": {},
     }
 

@@ -73,6 +73,8 @@ Development is ongoing: KiraBridge cannot yet reliably or fully control every ap
 
 ## AI agents and project workflows
 
+The [acceptance report collector](docs/E2E-LIVE-SUITES.md) compares recorded operator and ChatGPT-perspective checks across releases. Report collection uses existing local evidence files.
+
 The console [Doctor](docs/UI-SCHEMA.md#diagnostics) distinguishes disabled services from issues that need attention. Service recovery uses existing installations and grants no new access.
 
 Codex inventory and Doctor now separate executable-file presence from [passive package-layout observations](docs/providers/CODEX-PACKAGE-DIAGNOSTICS.md). Covered official 0.169 metadata can expose missing companions/resources; opaque launchers and other versions remain unknown. No CLI or login is started, no execution is blocked, and observed files do not prove matching versions, package integrity or working tools.
