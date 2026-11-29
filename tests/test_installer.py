@@ -714,6 +714,38 @@ def test_macos_family_folder_refuses_links_and_preserves_their_targets(
     assert (target / "existing.txt").read_text() == "keep"
 
 
+def test_family_folder_icon_uses_only_the_manifest_pinned_bundle_asset(
+    installer, monkeypatch, tmp_path
+):
+    folder = tmp_path.resolve() / "KiraBridge"
+    folder.mkdir()
+    release = tmp_path / "release"
+    member = "native/KiraBridge.app/Contents/Resources/KiraBridge.icns"
+    source = release / member
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"candidate icon fixture")
+    calls = []
+
+    def run(argv, **kwargs):
+        assert argv[:4] == ["/usr/bin/osascript", "-l", "JavaScript", "-e"]
+        assert kwargs == {"capture": True, "timeout": 8}
+        assert argv[-4] == str(folder)
+        assert Path(argv[-3]).read_bytes() == source.read_bytes()
+        assert argv[-2:] == [str(folder.stat().st_dev), str(folder.stat().st_ino)]
+        calls.append(argv[-3])
+        return b"set\n"
+
+    monkeypatch.setattr(installer, "run", run)
+    assert not installer.set_family_folder_icon(folder, release, {})
+    with pytest.raises(RuntimeError, match="icon checksum"):
+        installer.set_family_folder_icon(folder, release, {"files": {member: "0" * 64}})
+    assert not calls
+    assert installer.set_family_folder_icon(
+        folder, release, {"files": {member: installer.sha(source)}}
+    )
+    assert len(calls) == 1 and not Path(calls[0]).exists()
+
+
 def test_upgrade_never_replaces_saved_terminal_grant_or_voice_policy(installer, tmp_path):
     path = tmp_path / "config.toml"
     policy = (
@@ -999,9 +1031,11 @@ def test_desktop_chatgpt_rollback_does_not_kickstart_same_service_twice(
     assert not current.exists()
 
 
-@pytest.mark.parametrize("documents_available", [True, False])
+@pytest.mark.parametrize(
+    ("documents_available", "icon_error"), [(True, False), (False, False), (True, True)]
+)
 def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
-    installer, monkeypatch, tmp_path, documents_available
+    installer, monkeypatch, tmp_path, documents_available, icon_error
 ):
     prefix = tmp_path / "install"
     prefix.mkdir()
@@ -1057,6 +1091,12 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
         assert services[0]["changed"], "create discovery folder after desktop activation"
         return json.dumps(str(documents)).encode()
 
+    if icon_error:
+
+        def failed_icon(*args):
+            raise RuntimeError("fixture icon unavailable")
+
+        monkeypatch.setattr(installer, "set_family_folder_icon", failed_icon)
     monkeypatch.setattr(installer, "run", locate_documents)
     monkeypatch.setattr(installer, "report", lambda kind, label, **kwargs: reports.append(kind))
     monkeypatch.setattr(installer, "report_summary", lambda *args, **kwargs: None)
@@ -1066,7 +1106,7 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
     assert observed == [False]
     assert config.read_bytes() == original_config
     assert (documents / "KiraBridge Family" / "KiraBridge").is_dir() is documents_available
-    assert ("note" in reports) is not documents_available
+    assert ("note" in reports) is (not documents_available or icon_error)
 
 
 @pytest.mark.parametrize("interrupted_path", ["launcher", "plist"])

@@ -218,7 +218,7 @@ Python; rollback restores both values. Other settings stay unchanged.
    request if asked, then check the result in your chat.
 
 The development desktop installer adds `Documents/KiraBridge Family/KiraBridge`.
-Project access stays separate. A fresh scoped setup uses `~/workspace/KiraBridge`
+It uses the bundled Finder icon when the folder has no custom icon. Project access stays separate. A fresh scoped setup uses `~/workspace/KiraBridge`
 or the directory selected with `--workspace PATH`. Existing setups keep their
 configured project access.
 

@@ -23,6 +23,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import tomllib
 import types
@@ -1313,6 +1314,85 @@ def ensure_macos_family_folder():
     return folder
 
 
+def set_family_folder_icon(folder, release, manifest):
+    """Add the verified product icon when Finder has no custom folder icon."""
+    member = "native/KiraBridge.app/Contents/Resources/KiraBridge.icns"
+    expected = manifest.get("files", {}).get(member)
+    if expected is None:
+        return False
+    validate_destination(folder)
+    identity = folder.lstat()
+    if not stat.S_ISDIR(identity.st_mode):
+        raise RuntimeError("KiraBridge Family folder is not a directory")
+    data = bundle_member(release, member).read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError("KiraBridge folder icon checksum mismatch")
+
+    script = r"""
+ObjC.import("Foundation");
+ObjC.import("AppKit");
+ObjC.bindFunction("getxattr", [
+    "long", ["char *", "char *", "void *", "unsigned long", "unsigned int", "int"]
+]);
+ObjC.bindFunction("__error", ["int *", []]);
+
+function hasFinderIcon(folder) {
+    const buffer = $.NSMutableData.dataWithLength(32);
+    const size = Number($.getxattr(folder, "com.apple.FinderInfo", buffer.mutableBytes, 32, 0, 1));
+    // Darwin XATTR_NOFOLLOW is 1 and ENOATTR is 93. Other failures are unknown.
+    if (size === -1 && Number($.__error()[0]) === 93) return false;
+    if (size !== 32) throw Error("Cannot read Finder icon metadata");
+    const bytes = buffer.mutableBytes;
+    // FolderInfo.finderFlags (big endian) and Finder.h's kHasCustomIcon.
+    return (((bytes[8] << 8) | bytes[9]) & 0x0400) !== 0;
+}
+
+function run(args) {
+    const [folder, icon, device, inode] = args, manager = $.NSFileManager.defaultManager;
+    function sameFolder() {
+        const attrs = manager.attributesOfItemAtPathError(folder, null);
+        return !attrs.isNil()
+            && ObjC.unwrap(attrs.objectForKey($.NSFileType)) === "NSFileTypeDirectory"
+            && ObjC.unwrap(attrs.objectForKey($.NSFileSystemNumber).stringValue) === device
+            && ObjC.unwrap(attrs.objectForKey($.NSFileSystemFileNumber).stringValue) === inode;
+    }
+    const image = $.NSImage.alloc.initWithContentsOfFile(icon);
+    if (image.isNil() || !image.isValid) throw Error("Invalid KiraBridge folder icon");
+    if (!sameFolder()) throw Error("KiraBridge Family folder identity changed");
+    const marker = manager.attributesOfItemAtPathError(folder + "/Icon\r", null);
+    if (!marker.isNil() || hasFinderIcon(folder)) {
+        return "preserved";
+    }
+    if (!$.NSWorkspace.sharedWorkspace.setIconForFileOptions(image, folder, 0)
+        || !sameFolder() || !hasFinderIcon(folder)) {
+        throw Error("KiraBridge Finder icon could not be verified");
+    }
+    return "set";
+}
+"""
+    with tempfile.NamedTemporaryFile(suffix=".icns") as icon:
+        icon.write(data)
+        icon.flush()
+        result = run(
+            [
+                "/usr/bin/osascript",
+                "-l",
+                "JavaScript",
+                "-e",
+                script,
+                str(folder),
+                icon.name,
+                str(identity.st_dev),
+                str(identity.st_ino),
+            ],
+            capture=True,
+            timeout=8,
+        ).strip()
+    if result not in (b"set", b"preserved"):
+        raise RuntimeError("Unrecognized KiraBridge Finder icon result")
+    return result == b"set"
+
+
 def fresh_config(args, release):
     if args.config.exists():
         # Never rewrite an existing policy, even if its permissions differ.
@@ -2361,6 +2441,15 @@ def activate(args, release):
             )
         else:
             report("ok", "KiraBridge-Ordner im Familienverzeichnis", detail=short(folder))
+            try:
+                if set_family_folder_icon(folder, release, manifest):
+                    report("ok", "KiraBridge-Finder-Icon gesetzt")
+            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+                report(
+                    "note",
+                    "Finder-Ordnericon konnte nicht bestätigt werden",
+                    detail=_safe_failure_detail(error),
+                )
     report_summary(
         f"KiraBridge {manifest['version']} ist installiert",
         [
