@@ -522,7 +522,7 @@ def test_main_archive_does_not_promote_unbound_launchd_or_perspective_evidence(t
     release = package["context"]["release"]
     native.update(
         source_commit=release["source_commit"],
-        artifact_sha256={package["release-artifact"].name: release["artifact_sha256"]},
+        archive_sha256=release["artifact_sha256"],
     )
     report = run(tmp_path, "pinned-launchd", {**package, "release-evidence": native})
     assert report["release_acceptance"]["status"] == "pass"

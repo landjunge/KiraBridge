@@ -80,7 +80,7 @@ or unbound evidence is `unknown`.
 | Existing input | Package acceptance |
 | --- | --- |
 | Native Linux `accept_linux_server.py` JSON | Matches the tested archive and source through the recorded candidate runtime. A pass requires the apply, rollback, reapply and cleanup evidence. An early abort with no matching candidate readback stays `unknown` because the same JSON also lists the predecessor archive. |
-| Native macOS `macos-package.yml` evidence | The current harness records the version and launchd result. To recognize a pass or failure it also needs the tested candidate's full `source_commit` and `archive_sha256` from that run. Separate package and evidence files sharing a version are insufficient. The existing historical per-archive `artifact_sha256` map can supply the hash when included in the original evidence. |
+| Native macOS `macos-package.yml` evidence | The local archive harness records the tested candidate's full `source_commit` and `archive_sha256` after package preflight. Older evidence missing this binding stays `unknown`. The separate `--release-download` mode also stays `unknown` when its bootstrap provides no receipt for the downloaded archive. When present in an original historical record, the per-archive `artifact_sha256` map can supply the hash. |
 | `release_smoke.py` JSON | Records isolated package smoke for the matched archive. Ubuntu container userspace and host-level smoke have separate comparison scopes. Native service-manager acceptance comes from the native harness. |
 
 The report records the package digest and original acceptance JSON digest
