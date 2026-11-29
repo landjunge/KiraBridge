@@ -24,7 +24,9 @@ async def test_window_creation_receipt_is_durable_before_unknown_without_replay(
     bridge.tasks.preflight = None
     config.principals["local"].capabilities.append("session.inspect")
     monkeypatch.setattr(
-        bridge.sessions, "catalog", AsyncMock(return_value={"catalog_status": "complete", "sessions": []})
+        bridge.sessions,
+        "catalog",
+        AsyncMock(return_value={"catalog_status": "complete", "sessions": []}),
     )
     receipt = {
         "opened": True,
