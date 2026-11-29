@@ -83,6 +83,21 @@ or unbound evidence is `unknown`.
 | Native macOS `macos-package.yml` evidence | The local archive harness records the tested candidate's full `source_commit` and `archive_sha256` after package preflight. Older evidence missing this binding stays `unknown`. The separate `--release-download` mode also stays `unknown` when its bootstrap provides no receipt for the downloaded archive. When present in an original historical record, the per-archive `artifact_sha256` map can supply the hash. |
 | `release_smoke.py` JSON | Records isolated package smoke for the matched archive. Ubuntu container userspace and host-level smoke have separate comparison scopes. Native service-manager acceptance comes from the native harness. |
 
+The manual [macOS package acceptance workflow](../.github/workflows/macos-package.yml)
+collects the report after isolated launchd acceptance produces its evidence.
+Each runner's existing artifact carries the archive, raw evidence and
+`accept-ci-rc15/normalized/report.json`. The report step also collects evidence
+left by a failed acceptance and preserves that job's original result.
+
+The existing [private release candidate workflow](../.github/workflows/release-candidate.yml)
+includes `normalized/report.json` in the Linux candidate artifact after its
+successful Ubuntu container smoke on the Debian runner. The format is
+`kirabridge.package-smoke.container`. Native Linux acceptance uses the existing
+authorized [`accept_linux_server.py`](../scripts/accept_linux_server.py) run on a systemd
+host. Pass the exact `--candidate` archive and its `--root/evidence.json` to the
+collector above. For `--resume-update`, import the corresponding
+`evidence-resume.json`.
+
 The report records the package digest and original acceptance JSON digest
 separately. Raw files stay private. Package acceptance comparisons use matching
 evidence formats. A missing run, incomplete result or change of scope is a

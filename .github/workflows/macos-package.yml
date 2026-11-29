@@ -23,10 +23,12 @@ jobs:
         with:
           version: '0.11.6'
       - run: uv sync --locked --dev
+      - name: Fetch ThreadDesk Git objects (outside the work tree, which must stay clean)
+        run: git clone --quiet https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
       - name: Build twice and compare all artifact hashes
         run: |
-          uv run python scripts/build_release.py --out dist/candidate
-          uv run python scripts/build_release.py --out dist/rebuild
+          uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk"
+          uv run python scripts/build_release.py --out dist/rebuild --threaddesk-repo "$RUNNER_TEMP/threaddesk"
           diff dist/candidate/SHA256SUMS dist/rebuild/SHA256SUMS
       - name: Download current shipping wheel as upgrade fixture
         env:
@@ -41,10 +43,44 @@ jobs:
           --root dist/accept-ci-rc15
           --previous-wheel dist/previous/kirabridge-0.8.0rc49-py3-none-any.whl
           --previous-commit edc44290831b5b79e5d1f64238bcf09e4fe8b85a
+      - name: Collect isolated package acceptance report
+        if: ${{ !cancelled() && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
+        continue-on-error: true
+        env:
+          KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
+        run: |
+          python - <<'PYTHON'
+          import json
+          import os
+          import platform
+          from pathlib import Path
+
+          archive = Path("dist/candidate/KiraBridge-macos.tar.gz")
+          digest, name = archive.with_name(archive.name + ".sha256").read_text().split()
+          assert name == archive.name
+          context = {
+              "environment": {
+                  "target": os.environ["KB_RELEASE_ACCEPTANCE_TARGET"],
+                  "scope": "isolated",
+                  "os": platform.system(),
+                  "architecture": platform.machine(),
+                  "os_version": platform.mac_ver()[0],
+              },
+              "release": {"source_commit": os.environ["GITHUB_SHA"], "artifact_sha256": digest},
+          }
+          Path("dist/accept-ci-rc15/report-context.json").write_text(json.dumps(context))
+          PYTHON
+          python scripts/run_e2e_perspectives.py \
+            --context dist/accept-ci-rc15/report-context.json \
+            --release-artifact dist/candidate/KiraBridge-macos.tar.gz \
+            --release-evidence dist/accept-ci-rc15/evidence.json \
+            --output dist/accept-ci-rc15/normalized
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
         with:
           name: KiraBridge-macos-${{ matrix.os }}
           path: |
             dist/candidate/
             dist/accept-ci-rc15/evidence.json
+            dist/accept-ci-rc15/normalized/report.json
           retention-days: 14
