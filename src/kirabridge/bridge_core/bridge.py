@@ -1206,30 +1206,42 @@ class Bridge:
         An absent binding can be replaced only after fresh proven absence and a unique
         live candidate. Returns changed targets. No terminal input is sent.
         """
-        from kirabridge.visible_binding import binding_still_present
+        from kirabridge.visible_binding import binding_still_present, catalog_can_replace
 
-        bindings = dict(self.config.visible_handoffs.bindings)
+        bindings = {
+            target: binding.model_copy()
+            for target, binding in self.config.visible_handoffs.bindings.items()
+        }
         if not bindings:
             return []
-        try:
-            catalog = await self.sessions.catalog(principal)
-        except Exception as error:  # noqa: BLE001 - an unavailable Terminal is retried next round
-            # A failed probe must not leave an older "available" standing.
+
+        def publish_unknown(reason):
             for target, binding in bindings.items():
+                if self.config.visible_handoffs.bindings.get(target) != binding:
+                    continue
                 try:
                     self.visible_handoffs.record_presence(
-                        principal,
-                        target,
-                        "unknown",
-                        binding,
-                        {"reason": "catalog_" + getattr(error, "code", "unavailable")},
+                        principal, target, "unknown", binding, {"reason": reason}
                     )
                 except Exception:  # noqa: BLE001 - reporting never stops the sweep
                     pass
+
+        try:
+            catalog = await self.sessions.catalog(principal, transport="terminal_app")
+        except Exception as error:  # noqa: BLE001 - an unavailable Terminal is retried next round
+            publish_unknown("catalog_" + getattr(error, "code", "unavailable"))
+            return []
+        if not catalog_can_replace(catalog):
+            state = catalog.get("catalog_status") if isinstance(catalog, dict) else None
+            publish_unknown(
+                "catalog_" + (state if state in ("stale", "unavailable") else "incomplete")
+            )
             return []
         sessions = catalog.get("sessions") or []
         replaced = []
         for target, binding in bindings.items():
+            if self.config.visible_handoffs.bindings.get(target) != binding:
+                continue
             if binding_still_present(binding, sessions):
                 exact = any(self.sessions.binding_matches(r, binding, target) for r in sessions)
                 try:

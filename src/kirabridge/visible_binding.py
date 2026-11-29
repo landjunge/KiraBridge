@@ -143,14 +143,32 @@ def overlay_replaced(config, target, original) -> bool:
 
 def catalog_can_replace(catalog) -> bool:
     """A partial tab list is not proof that every other agent window is absent."""
-    if not isinstance(catalog, dict) or catalog.get("status") != "available":
-        return False
-    if catalog.get("truncated") or catalog.get("incomplete"):
+    if not isinstance(catalog, dict):
         return False
     errors = catalog.get("transport_errors") or {}
-    if not isinstance(errors, dict):
+    if not isinstance(errors, dict) or "terminal_app" in errors:
         return False
-    return "terminal_app" not in errors
+    if "transport_observations" in catalog:
+        observations = catalog["transport_observations"]
+        if not isinstance(observations, dict):
+            return False
+        native = observations.get("terminal_app")
+        status = catalog.get("catalog_status")
+        return (
+            isinstance(native, dict)
+            and native.get("catalog_status") == "complete"
+            and (
+                status == "complete"
+                or status == "incomplete"
+                and catalog.get("transport") != "terminal_app"
+            )
+        )
+    return (
+        catalog.get("catalog_status", "complete") == "complete"
+        and catalog.get("status") == "available"
+        and not catalog.get("truncated")
+        and not catalog.get("incomplete")
+    )
 
 
 def foreign_dead_reservation(original, current, sessions) -> bool:
