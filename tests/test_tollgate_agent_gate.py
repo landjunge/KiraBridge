@@ -95,6 +95,29 @@ async def test_unknown_runs(tmp_path):
     assert h.runs == ["t1"] and result["evidence"]["tollgate"]["decision"] == "unknown"
 
 
+async def test_tollgate_reported_unavailable_runs_with_distinct_evidence(tmp_path):
+    h = Harness(
+        tmp_path,
+        {
+            "decision": "unknown",
+            "reason": "tollgate_unavailable",
+            "limit_source": "unavailable",
+            "day": {"spent_usd": None, "limit_usd": None, "usd_kind": "unknown"},
+            "plan": None,
+            "valid_until": None,
+        },
+    )
+    result = await h.run()
+    assert h.calls == ["grok"] and h.runs == ["t1"]
+    assert result["evidence"]["tollgate_unavailable"] is True
+    assert result["evidence"]["tollgate"] == {
+        "decision": "unavailable",
+        "reason": "tollgate_unavailable",
+        "limit_source": "unavailable",
+        "plan_exhausted": False,
+    }
+
+
 async def test_deny_without_user_envelope_never_blocks(tmp_path):
     h = Harness(tmp_path, verdict("deny", "none"))
     await h.run()
