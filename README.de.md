@@ -46,7 +46,7 @@ Die Entwicklungskonsole hat einen kompakten Produktheader: originale zweifarbige
 
 Im aktuellen Quellstand öffnet die Desktop-App die Karten für Sprachassistenten und Agenten-CLIs direkt auf einer nativen Arbeitsfläche. Das Menü Werkzeuge öffnet Terminals, Agentensitzungen, Tastatur, Diagnose und Protokoll. Status zeigt erkannte Agentenprozesse, wartende Freigaben und den Koordinator. Im Postfach stehen die jüngsten Teamnachrichten. Die Details zum gewählten Agenten erscheinen im Inspektor oder bei schmalem Fenster unter den Karten. Die App speichert die Einstellungen für die beiden Seitenleisten lokal und verwendet das gewählte Farbschema im ganzen Fenster. Die eigenständige Browserkonsole behält ihre eigene Navigation.
 
-Die Desktop-App fasst die Konsole in die Agent-Authority-Shell: Header mit den fünf Produkt-Icons (installierte Produkte farbig, andere grau, das aktive mit dezentem Glow), Statuspunkt der Bridge mit bestätigtem Neustart, Titelleiste mit Sidebar-, Berechtigungs- und Einstellungsschaltern sowie `--snapshot <datei.png>`, das den Fensterrahmen ohne Bildschirmaufnahme-Erlaubnis als Bild ausgibt.
+Die Desktop-App fasst die Konsole in die Agent-Authority-Shell: Header mit den fünf Produkt-Icons (installierte Produkte farbig, andere grau, das aktive mit dezentem Glow), Statuspunkt der Bridge mit bestätigtem Neustart, Titelleiste mit Sidebar-, Berechtigungs- und Einstellungsschaltern sowie `--snapshot <datei.png>`, das den Fensterrahmen ohne Bildschirmaufnahme-Erlaubnis als Bild ausgibt. Die Produkt-Icons aktualisieren ihren Installationsstatus, wenn KiraBridge in den Vordergrund kommt.
 
 Das [UI-Schema](docs/UI-SCHEMA.md) dokumentiert Aufbau, Bedienrollen und Abnahme.
 
@@ -215,6 +215,12 @@ Release um; der Rollback setzt beide Werte zurück. Andere Einstellungen bleiben
 3. **Chat verbinden.** Folge der [ChatGPT-Verbindungsanleitung](docs/CHATGPT.md).
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
+
+Der Entwicklungsinstaller ergänzt bei der macOS-Desktop-Installation den Ordner
+`Dokumente/KiraBridge Family/KiraBridge`. Der Projektzugriff bleibt davon getrennt.
+Eine neue eingeschränkte Konfiguration verwendet `~/workspace/KiraBridge` oder den
+mit `--workspace PATH` gewählten Ordner. Bestehende Setups behalten ihren
+konfigurierten Projektzugriff.
 
 **Voraussetzungen:** Intel-Mac, geprüft mit macOS 15.7.4; Python 3.11 und uv 0.11.6
 bereits im Terminal verfügbar; Internet zum Laden von Abhängigkeiten.

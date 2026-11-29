@@ -46,7 +46,7 @@ The development console has a compact product header: the original two-color wor
 
 In the current source, the desktop app opens directly to the voice assistant and agent CLI cards in a single native Workspace. The Tools menu opens terminals, agent sessions, keyboard controls, diagnostics, and the activity log. Status shows detected agent processes, pending approvals, and the coordinator. Inbox shows recent team messages. The same selected agent appears in the inspector or within the cards when the window is narrow. The app saves the sidebar widths and preferences locally and applies the chosen appearance to the whole window. The standalone browser console keeps its own navigation.
 
-The desktop app wraps the console in the Agent Authority shell: header with the five product icons (installed products in colour, others grey, the active product with a quiet glow), a bridge status dot with a confirmed restart, a title bar with sidebar, permissions and settings buttons, and `--snapshot <file.png>` to render the window chrome to an image without screen-recording permission.
+The desktop app wraps the console in the Agent Authority shell: header with the five product icons (installed products in colour, others grey, the active product with a quiet glow), a bridge status dot with a confirmed restart, a title bar with sidebar, permissions and settings buttons, and `--snapshot <file.png>` to render the window chrome to an image without screen-recording permission. The product icons refresh their installation status when KiraBridge comes to the foreground.
 
 The [UI schema](docs/UI-SCHEMA.md) documents the layout, control roles, and verification steps.
 
@@ -216,6 +216,11 @@ Python; rollback restores both values. Other settings stay unchanged.
 3. **Connect your chat.** Follow the [ChatGPT connection guide](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task).
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.
+
+The development desktop installer adds `Documents/KiraBridge Family/KiraBridge`.
+Project access stays separate. A fresh scoped setup uses `~/workspace/KiraBridge`
+or the directory selected with `--workspace PATH`. Existing setups keep their
+configured project access.
 
 **Requirements:** Intel Mac, tested on macOS 15.7.4; Python 3.11 and uv 0.11.6
 already available in Terminal; internet access to download dependencies.

@@ -197,14 +197,6 @@ final class ProductHeaderView: NSStackView {
     var onOpen: ((String) -> Void)?
     var onDetail: ((String) -> Void)?
 
-    /// An installed family app is one whose bundle sits in /Applications or ~/Applications.
-    static func isInstalled(bundleName: String) -> Bool {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let directories = ["/Applications", home.appendingPathComponent("Applications").path]
-        return directories.contains {
-            FileManager.default.fileExists(atPath: $0 + "/" + bundleName + ".app")
-        }
-    }
 
     /// CIColorControls at zero saturation; not-installed products render gray.
     static func grayscale(_ image: NSImage) -> NSImage? {
@@ -229,7 +221,6 @@ final class ProductHeaderView: NSStackView {
             button.identifier = NSUserInterfaceItemIdentifier(ids[index])
             button.onFocus = { [weak self] text in self?.onDetail?(text) }
             button.tag = index; button.isBordered = false; button.focusRingType = .exterior
-            button.isInstalled = Self.isInstalled(bundleName: names[index])
             button.isActive = index == selfIndex
             if let asset = assets.first(where: { $0.appId == ids[index] }), asset.viewport.count == 4,
                asset.viewport.allSatisfy({ $0.isFinite && $0 >= 0 }), asset.viewport[2] > 0, asset.viewport[3] > 0,
@@ -244,7 +235,7 @@ final class ProductHeaderView: NSStackView {
                                          button.heightAnchor.constraint(equalToConstant: 44)])
             addArrangedSubview(button); buttons.append(button)
         }
-        localize()
+        refreshInstallations()
         observer = NotificationCenter.default.addObserver(forName: FamilyLocalization.changed, object: nil, queue: .main) { [weak self] _ in
             self?.localize()
         }
@@ -252,6 +243,21 @@ final class ProductHeaderView: NSStackView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+    func refreshInstallations() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let directories = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
+        for index in buttons.indices {
+            let installed = index == selfIndex || (FamilyNativePort.bundles[ids[index]].map { expectedID in
+                directories.contains {
+                    familyProductBundleInstalled($0.appendingPathComponent(names[index] + ".app"),
+                                                 expectedID: expectedID)
+                }
+            } ?? false)
+            if buttons[index].isInstalled != installed { buttons[index].isInstalled = installed }
+        }
+        localize()
+    }
 
     func localize() {
         for index in buttons.indices {

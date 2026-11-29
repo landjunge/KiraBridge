@@ -1,7 +1,9 @@
 """Compile the real Foundation host boundary; no AppKit or installed CLI effects."""
 
 import json
+import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -148,3 +150,38 @@ def test_only_bound_main_view_frame_origin_and_catalog_request_is_admitted(famil
         **change,
     }
     assert invoke(family_host, "admit", json.dumps(value)) == ("true" if not change else "false")
+
+
+def test_family_icon_installation_requires_matching_bundle_and_executable(family_host, tmp_path):
+    app = tmp_path / "ThreadDesk.app"
+    bundle_id = "de.netzwerkpunkt.threaddesk.tauri"
+    (app / "Contents/MacOS").mkdir(parents=True)
+    info = app / "Contents/Info.plist"
+    executable = app / "Contents/MacOS/ThreadDesk"
+
+    def installed():
+        return invoke(family_host, "installed", str(app), bundle_id) == "true"
+
+    def manifest(identity, filename="ThreadDesk"):
+        info.write_bytes(
+            plistlib.dumps({"CFBundleIdentifier": identity, "CFBundleExecutable": filename})
+        )
+
+    assert not installed()
+    manifest(bundle_id)
+    assert not installed()
+    executable.write_text("fixture")
+    executable.chmod(0o644)
+    assert not installed()
+    executable.chmod(0o755)
+    assert installed()
+    manifest("invalid.fixture.other-product")
+    assert not installed()
+    manifest(bundle_id, "../MacOS/ThreadDesk")
+    assert not installed()
+    manifest(bundle_id)
+    executable.unlink()
+    assert not installed()
+    info.unlink()
+    os.mkfifo(info)
+    assert not installed()

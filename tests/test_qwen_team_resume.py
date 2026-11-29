@@ -1,4 +1,4 @@
-"""Two sealed Core/Team turns through a fixture ACP provider and real scoped MCP."""
+"""Two sealed fixture ACP turns with real scoped MCP and a Team completion receipt."""
 
 import asyncio
 import json
@@ -8,7 +8,8 @@ from pathlib import Path
 from test_mcp import http_bridge  # noqa: F401
 
 from kirabridge.bridge_core.config import AgentConfig, TeamConfig, TeamWorkerConfig
-from kirabridge.bridge_core.models import AgentToolGrant
+from kirabridge.bridge_core.models import AgentToolGrant, digest
+from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.private_files import write_private
 from kirabridge.team_manager.models import TeamCreate, TeamWorkCreate
 
@@ -21,7 +22,7 @@ async def test_two_turn_team_resume_renews_real_mcp_scope(
     tmp_path,
     monkeypatch,
 ):
-    bridge, _ = http_bridge
+    bridge, endpoint = http_bridge
     executable = tmp_path / "qwen-fixture"
     executable.write_text("#!" + sys.executable + "\n" + PROVIDER)
     executable.chmod(0o700)
@@ -52,6 +53,7 @@ async def test_two_turn_team_resume_renews_real_mcp_scope(
     )
     config.team = TeamConfig(
         enabled=True,
+        coordinator_resume=True,
         workers={
             "local": TeamWorkerConfig(),
             "codex": TeamWorkerConfig(
@@ -117,14 +119,48 @@ async def test_two_turn_team_resume_renews_real_mcp_scope(
             assert task["result"]["evidence"]["session_resumed"] is (i == 1)
             assert "REPLAYED_TEXT" not in task["result"]["text"]
             turns.append(task)
-        log = [
-            json.loads(x)
-            for x in (Path(cwd) / "fixture-qwen-scopes.jsonl").read_text().splitlines()
-        ]
+        scope_log = Path(cwd) / "fixture-qwen-scopes.jsonl"
+        wire = scope_log.read_text()
+        log = [json.loads(line) for line in wire.splitlines()]
         assert [x["method"] for x in log] == ["session/new", "session/load"]
         assert len({x["task_id"] for x in log}) == 2
         assert len({x["arguments_sha256"] for x in log}) == 2
         assert len({x["policy_path"] for x in log}) == 2
         assert turns[1]["args"]["resume_session"] == "fixture-qwen-owned"
+
+        # The coordinator has no managed agent. Its Team notice waits for an
+        # authenticated consumer and must never trigger another ACP turn.
+        query = {"target": "team:qwen-team", "source_id": work["id"], "wait_seconds": 0}
+        async with MCPClientPool() as pool:
+            await pool.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+            await pool.connect(Peer("codex", url=endpoint, token=token))
+
+            foreign = await pool.call("codex", "completion_receive", query)
+            assert foreign.structuredContent["notices"] == []
+            returned = await pool.call("local", "completion_receive", query)
+            (notice,) = returned.structuredContent["notices"]
+            payload = notice["payload"]
+            assert payload["source"] == "team" and payload["work_id"] == work["id"]
+            assert payload["delegation_key"] == "qwen-work-1" and payload["assignee"] == "codex"
+            assert payload["core_task_id"] == turns[1]["id"]
+            assert work["result"] == "FRESH_SCOPED_MCP_OK"
+            assert payload["result_sha256"] == digest(work["result"])
+            assert payload["outcome"] == "success" and payload["agent_work_completion_verified"]
+            assert payload["project_completion_verified"] is False
+            assert returned.structuredContent["assistant_awakened"] is False
+
+            ack = {"notice_id": notice["id"], "receipt": notice["receipt"]}
+            foreign_ack = await pool.call("codex", "completion_ack", ack)
+            assert foreign_ack.structuredContent["error"]["code"] == "not_found"
+            before_ack = await pool.call("local", "completion_receive", query)
+            assert before_ack.structuredContent["notices"] == [notice]
+            accepted = await pool.call("local", "completion_ack", ack)
+            replay = await pool.call("local", "completion_ack", ack)
+            assert accepted.structuredContent == replay.structuredContent
+            assert accepted.structuredContent["ack_scope"] == "consumer_processed"
+            after_ack = await pool.call("local", "completion_receive", query)
+            assert after_ack.structuredContent["notices"] == []
+
+        assert scope_log.read_text() == wire
     finally:
         await bridge.team_dispatcher.stop()

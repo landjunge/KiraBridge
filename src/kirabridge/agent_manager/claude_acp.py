@@ -135,6 +135,8 @@ class ClaudeACPAdapter:
         async def activity(kind):
             await running({**binding, "event": kind})
 
+        # A session setup update must not supply text or activity for this prompt.
+        client.begin_turn()
         client.on_activity = activity
         result = await client.request(
             "session/prompt",

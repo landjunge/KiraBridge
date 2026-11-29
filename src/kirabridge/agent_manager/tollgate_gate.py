@@ -86,6 +86,12 @@ async def check_budget(loader, consumer):
             "limit_source": decision.get("limit_source"),
             "plan_exhausted": _plan_exhausted(decision),
         }
+        if (
+            verdict == "unknown"
+            and note["reason"] == "tollgate_unavailable"
+            and note["limit_source"] == "unavailable"
+        ):
+            return _unavailable("tollgate_unavailable")
         if verdict == "deny" and note["limit_source"] == "user_envelope":
             deny = (
                 f"Daily budget for {consumer} reached: spent {day.get('spent_usd')} "

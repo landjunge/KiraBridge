@@ -7,12 +7,17 @@ This document records the current source contract for the macOS app and the stan
 | Surface | Structure and owner |
 | --- | --- |
 | macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
-| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. |
+| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The five controls remain in the AppKit header across KiraBridge destinations. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
 | Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
+
+Product colours reflect the running KiraBridge app and matching product bundles
+with an executable in `/Applications` or `~/Applications`. The app refreshes
+installation indicators when it becomes active. Selecting another product uses
+the existing authorized window broker to switch to that product's native window.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
 
