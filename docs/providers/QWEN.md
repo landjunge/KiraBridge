@@ -10,6 +10,17 @@ bei `session/new` den ACP-Fehler `-32000` (Authentifizierung erforderlich).
 Der Test hat keinen Prompt gesendet und keine Anmeldung angestoßen.
 [Upstream-Verhalten bei fehlender Authentifizierung](https://github.com/QwenLM/qwen-code/blob/v0.28.6/packages/cli/src/acp-integration/acpAgent.ts)
 
+Der lesende Abgleich am 29.11.2026 fand im aktuellen lokalen Abo-Katalog
+`qwen3.8-flash` als gespeicherte Auswahl. Der früher getestete Modellname
+`qwen4.0-max-preview` fehlte dort. Die lokale Zugangssitzung war abgelaufen.
+Die offiziellen Versionen 0.28.6 und 0.29.0 erneuern in diesem Zustand schon
+beim Abruf des Modellkatalogs das Zugangspaar. Die Prüfung endete beim
+Metadatenabgleich. Für einen echten ACP-Turn braucht das ausdrücklich
+konfigurierte Profil eine nutzbare, dafür freigegebene Anmeldung und ein
+aktuelles Modell aus deren Katalog.
+[Qwen 0.28.6 Abo-Sitzung](https://github.com/QwenLM/qwen-code/blob/v0.28.6/packages/core/src/qwen/subscription-session.ts) ·
+[Qwen 0.29.0 Abo-Sitzung](https://github.com/QwenLM/qwen-code/blob/v0.29.0/packages/core/src/qwen/subscription-session.ts)
+
 Die ACP-Identität wird gegen diese exakten Versionen geprüft und die beobachtete
 Version im Ergebnis gespeichert. Jede Kontextantwort muss die eigene `sessionId`,
 das kanonische Arbeitsverzeichnis und die native `state._meta.authType` bestätigen.

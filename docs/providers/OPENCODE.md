@@ -284,3 +284,26 @@ Am 28.11.2026 meldete der native Katalog der geprüften OpenCode-CLI 1.4.4
 `opencode/big-pickle` als Standard und führte das konfigurierte
 `opencode/deepseek-v4.1-flash-free` nicht auf. Das ist ein Befund für das
 geprüfte isolierte Profil, ohne bestätigten Modellturn.
+
+Am 29.11.2026 bestätigte das offizielle Intel-Baseline-Artefakt für OpenCode
+1.19.6 das ausdrücklich konfigurierte `opencode/deepseek-v4.1-flash-free`
+in der nativen ACP-v1-Sitzung und in deren Modellkatalog. Die Sitzung wählte
+den isolierten Agenten `kirabridge` mit der wirksamen Werkzeugregel
+`{"*":"deny"}` und leerer MCP-Konfiguration. OpenCode erlaubt intern nur
+seinen eigenen temporären Ordner für abgeschnittene Werkzeugausgaben als
+`external_directory`. Ein einzelner synthetischer Prompt erreichte den
+Gratisanbieter. Dessen Meldung zum ausgeschöpften Gratislimit führte zum
+Zeitlimit ohne bestätigte Antwort. [OpenCode 1.19.6](https://github.com/anomalyco/opencode/releases/tag/v1.19.6) ·
+[OpenCode-Preisliste](https://opencode.ai/docs/console/models/#pricing) ·
+[Native Agentenregeln im geprüften Release](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/agent/agent.ts)
+
+Für den Intel-Mac eignet sich ein separater, versionierter Benutzerpfad wie
+`~/.local/share/kirabridge/providers/opencode/1.19.6/opencode`.
+Das geprüfte Archiv `opencode-darwin-x64-baseline.zip` hat SHA-256
+`5f08d3f7d7555fdef8025f57aef89c5bc2448460827d4e225f815a308ce6976b`.
+Die entpackte ausführbare Datei hat SHA-256
+`7bbfae1858ea68bd3a6b9331c5b601e22f1a5a69be6324e6845bae276fe0ad1f`.
+Für den neuen Katalog genügt die absolute Binary in
+`agents.opencode_acp.executable` des bestehenden ACP-Profils. Das Profil
+behält sein konfiguriertes Modell. Weitere Modellturns setzen verfügbares
+Kontingent beim Anbieter voraus.

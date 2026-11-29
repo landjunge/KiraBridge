@@ -25,6 +25,11 @@ Auftrag. ACP-PAP ist ein eigener optionaler Hostadapter. Seine Registrierung
 braucht `[acp_pap_host] enabled = true` und das separat verfügbare Python-Paket
 `acp_pap`; die vorgesehene Standardkonfiguration lässt ihn deaktiviert.
 
+Beim lesenden Abgleich des isolierten Grok-ACP-Auftrags vom 28.11.2026 ließ
+sich dessen RPC-Fehler `-32603` der nativen Sitzung eindeutig zuordnen. Das
+Grok-Backend meldete im zugehörigen Prompt HTTP 402 (Payment Required). Die
+ACP-Initialisierung und das Öffnen der Sitzung waren vorher erfolgreich.
+
 ## Bedienung
 
 Der Betreiber ergänzt die gewünschten `[agents.<name>]`-Abschnitte und trägt
