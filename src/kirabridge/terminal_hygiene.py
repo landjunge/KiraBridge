@@ -206,7 +206,10 @@ async def _protected_tab_ttys(terminal) -> set[str] | None:
             or row["window_id"] <= 0
             or row["window_id"] in windows
             or not isinstance(row.get("ttys"), list)
-            or any(not isinstance(tty, str) for tty in row["ttys"])
+            or any(
+                not isinstance(tty, str) or re.fullmatch(r"/dev/ttys[0-9]+", tty) is None
+                for tty in row["ttys"]
+            )
         ):
             return None
         windows.add(row["window_id"])
@@ -275,18 +278,29 @@ async def report(config_path: str | None, apply: bool = False) -> dict:
     }
     if not apply:
         return result
-    terminating = []
-    if orphans:
-        protected = await _protected_tab_ttys(terminal)
-        if protected is not None:
-            terminating = [process for process in orphans if process.tty not in protected]
-        if terminating:
-            result["terminated"] = terminate_orphans(terminating)
-        untouched = {process.pid for process in orphans} - {process.pid for process in terminating}
-        result["skipped_orphan_cleanup"] = sorted(untouched)
-    removable = stale.keys() - overlay_entries.keys()
+    binding_candidates = stale.keys() - overlay_entries.keys()
+    protected = await _protected_tab_ttys(terminal) if orphans or binding_candidates else None
+    removable = set()
+    if protected is not None:
+        raw_absent = {
+            name: original[name].pane_id.rsplit(":", 1)[-1] for name in binding_candidates
+        }
+        raw_absent = {name: tty for name, tty in raw_absent.items() if tty not in protected}
+        if raw_absent:
+            try:
+                fresh = read_processes()
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                pass  # Incomplete observations cannot authorize a TOML edit.
+            else:
+                pids, ttys = {p.pid for p in fresh}, {p.tty for p in fresh}
+                removable = {
+                    name
+                    for name, tty in raw_absent.items()
+                    if tty not in ttys
+                    and {original[name].expected_pid, original[name].agent_pid}.isdisjoint(pids)
+                }
     if removable:
-        # The offline CLI cannot confirm that a newer dispatcher binding is absent.
+        # Config and overlay comparisons are pre-write checks, not an atomic CAS.
         source = Path(config._source_path)
         previous = source.read_bytes()
         try:
@@ -307,5 +321,18 @@ async def report(config_path: str | None, apply: bool = False) -> dict:
         else:
             removable.clear()
     result["skipped_binding_cleanup"] = sorted(stale.keys() - removable)
+    for name in binding_candidates - removable:
+        del stale[name]
+        unverified[name] = "cleanup_observation_unverified"
+
+    # Do any potentially long process waits after the configuration decision.
+    terminating = []
+    if orphans:
+        if protected is not None:
+            terminating = [process for process in orphans if process.tty not in protected]
+        if terminating:
+            result["terminated"] = terminate_orphans(terminating)
+        untouched = {process.pid for process in orphans} - {process.pid for process in terminating}
+        result["skipped_orphan_cleanup"] = sorted(untouched)
     result["changed"] = bool(terminating or removable)
     return result

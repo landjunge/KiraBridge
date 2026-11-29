@@ -1,9 +1,10 @@
 """Tab identity by TTY and process, orphaned agents, stale bindings, message routing."""
 
 import asyncio
+import hashlib
 import os
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -225,3 +226,61 @@ async def test_raw_inventory_protects_extra_tty_and_rejects_invalid_shape():
         {"window_id": 11, "ttys": ["/dev/ttys002"]}
     )
     assert await th._protected_tab_ttys(terminal) is None
+
+
+@pytest.mark.parametrize(
+    "obstacle", ["tab_present", "raw_unavailable", "pid_present", "tty_present", "ps_unavailable"]
+)
+async def test_optional_cleanup_preserves_binding_without_fresh_absence(
+    config, monkeypatch, tmp_path, obstacle
+):
+    binding = VisibleTerminalBinding(
+        pane_id="terminal:18:ttys007", expected_pid=100, agent_pid=101, ready_pattern="fixture"
+    )
+    config.visible_handoffs.bindings["qwen"] = binding
+    source = tmp_path / "fixture.toml"
+    original = b"[visible_handoffs.bindings.qwen]\nexpected_pid = 100\n"
+    source.write_bytes(original)
+    config._source_path = str(source)
+    config._source_sha256 = hashlib.sha256(original).hexdigest()
+    monkeypatch.setattr("kirabridge.bridge_core.config.load_config", lambda _: config)
+
+    base = [th.Proc(900, 1, "??", "fixture", "/bin/sh")]
+    fresh = list(base)
+    inventory = {"running": True, "windows": []}
+    if obstacle == "tab_present":
+        # This orphan candidate also needs the raw guard, but must remain protected.
+        base.append(th.Proc(201, 1, "ttys013", "fixture", "/fixture/qwen"))
+        inventory["windows"] = [{"window_id": 18, "ttys": ["/dev/ttys007", "/dev/ttys013"]}]
+    elif obstacle == "pid_present":
+        fresh.append(th.Proc(101, 1, "??", "fixture", "/bin/sh"))
+    elif obstacle == "tty_present":
+        fresh.append(th.Proc(999, 1, "ttys007", "fixture", "/bin/zsh"))
+    elif obstacle == "ps_unavailable":
+        fresh = RuntimeError("fixture incomplete process list")
+    processes = Mock(side_effect=[base, fresh])
+    terminal = SimpleNamespace(
+        available=True,
+        last_catalog_incomplete=False,
+        catalog=AsyncMock(return_value=[]),
+        window_inventory=AsyncMock(return_value=inventory),
+    )
+    if obstacle == "raw_unavailable":
+        terminal.window_inventory.side_effect = OSError("fixture inventory unavailable")
+    backup = Mock(side_effect=AssertionError("no write without proven absence"))
+    terminate = Mock(side_effect=AssertionError("protected fixture process"))
+    monkeypatch.setattr(th, "read_processes", processes)
+    monkeypatch.setattr(th, "TerminalAppTransport", lambda _: terminal)
+    monkeypatch.setattr(th, "backup", backup)
+    monkeypatch.setattr(th, "terminate_orphans", terminate)
+
+    result = await th.report("fixture-config", apply=True)
+    assert result["changed"] is False
+    assert result["stale_bindings"] == {}
+    assert result["unknown_bindings"] == {"qwen": "cleanup_observation_unverified"}
+    assert result["skipped_binding_cleanup"] == ["qwen"]
+    assert source.read_bytes() == original
+    terminal.window_inventory.assert_awaited_once()
+    assert processes.call_count == (1 if obstacle in {"tab_present", "raw_unavailable"} else 2)
+    backup.assert_not_called()
+    terminate.assert_not_called()
