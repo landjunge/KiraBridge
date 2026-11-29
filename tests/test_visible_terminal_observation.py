@@ -129,6 +129,28 @@ async def test_visible_command_final_busy_change_still_stops_before_any_input(co
     running.assert_not_awaited()
 
 
+async def test_visible_command_checks_catalog_after_process_identity(command, monkeypatch):
+    bridge, state, args = command
+    running = AsyncMock()
+
+    def require_current(pane):
+        assert pane == args["pane_id"]
+        assert state["identities"] == [345]
+        raise BridgeError("session_catalog_incomplete", "New observation is incomplete")
+
+    monkeypatch.setattr(bridge.sessions, "require_current_catalog", require_current, raising=False)
+    with pytest.raises(BridgeError) as failure:
+        await bridge.visible_terminal.execute(
+            {"id": "catalog-downgrade-before-dispatch", "principal": "local"},
+            VisibleTerminalInput.model_validate(args),
+            running,
+        )
+
+    assert failure.value.code == "session_catalog_incomplete"
+    assert state["catalogs"] == 2 and state["posts"] == []
+    running.assert_not_awaited()
+
+
 @pytest.mark.parametrize("change", ["final_process_change", "revoke_after_catalog"])
 async def test_visible_command_revalidates_process_and_authority_before_dispatch(command, change):
     bridge, state, args = command
@@ -216,6 +238,42 @@ async def test_idle_shell_unconfirmed_input_is_not_reported_as_process_busy(comm
         )
     assert failure.value.code == "visible_input_unknown"
     assert not state["row"]["busy"] and not state["posts"]
+    running.assert_not_awaited()
+
+
+@pytest.mark.parametrize("after_open", [False, True], ids=["selection", "new-window"])
+async def test_incomplete_native_inventory_never_drives_visible_input(command, after_open):
+    bridge, state, args = command
+    args.pop("pane_id")
+    args.pop("expected_pid")
+    args["create_if_needed"] = True
+    row = state["row"]
+    incomplete = {
+        "status": "available",
+        "catalog_status": "incomplete",
+        "sessions": [row],
+    }
+    snapshots = [{"status": "available", "catalog_status": "complete", "sessions": []}]
+    catalog = AsyncMock(side_effect=(snapshots if after_open else []) + [incomplete])
+    bridge.sessions.catalog = catalog
+    bridge.sessions.open = AsyncMock(return_value=row)
+    running = AsyncMock()
+
+    with pytest.raises(BridgeError) as error:
+        await bridge.visible_terminal.execute(
+            {"id": "incomplete-inventory", "principal": "local"},
+            VisibleTerminalInput.model_validate(args),
+            running,
+        )
+
+    assert error.value.code == "session_catalog_incomplete"
+    assert bridge.sessions.open.await_count == int(after_open)
+    assert catalog.await_count == 1 + int(after_open)
+    assert all(
+        call.args == ("local",) and call.kwargs == {"transport": "terminal_app"}
+        for call in catalog.await_args_list
+    )
+    assert state["reads"] == state["identities"] == state["posts"] == []
     running.assert_not_awaited()
 
 

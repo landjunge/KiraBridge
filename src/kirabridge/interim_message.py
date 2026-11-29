@@ -100,6 +100,7 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 "automatic_retry": False,
                 "terminal_input_attempted": True,
             }
+            bridge.sessions.require_current_catalog(binding.pane_id)
             await running({**evidence, "phase": "inserting", "return_sent": False})
             await bridge.sessions.terminal_app.insert(
                 binding.pane_id,
@@ -126,6 +127,19 @@ async def execute(bridge, task, args, target, binding, running, progress):
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
             await progress({**evidence, "phase": "submitting", "return_sent": False})
+            try:
+                bridge.sessions.require_current_catalog(binding.pane_id)
+            except BridgeError as cause:
+                error = UncertainExecution(
+                    "visible_insert_unknown", "Interim text may remain in the composer; no Return"
+                )
+                error.provider_error = {
+                    "cause_code": cause.code,
+                    "paste_observed": True,
+                    "return_sent": False,
+                    "automatic_retry": False,
+                }
+                raise error from cause
             await bridge.sessions.terminal_app.press_return(
                 binding.pane_id,
                 identity_guard=selection[2],

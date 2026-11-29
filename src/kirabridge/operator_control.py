@@ -939,6 +939,50 @@ class OperatorControl:
             and any(check["id"] == "bridge" and check["status"] != "inactive" for check in checks)
         )
 
+    async def doctor_terminal(self):
+        name = "Terminalzugriff", "Terminal access"
+        try:
+            catalog = await self.rpc("session_catalog")
+        except BridgeError:
+            return doctor_check(
+                "terminal", "attention", name, ("Katalog nicht verfügbar", "Catalog unavailable")
+            )
+
+        transport_names = {"terminal_app": "Terminal.app", "linux": "Linux PTY", "tmux": "tmux"}
+        observations = catalog.get("transport_observations") or {}
+        source = next((key for key in transport_names if key in observations), None)
+        observation = observations[source] if source else catalog
+        status = observation.get("catalog_status")
+        scope = (transport_names[source],) * 2 if source else ("Sitzungskatalog", "Session catalog")
+        if status == "complete":
+            count = sum(
+                source is None
+                or row.get("transport") == source
+                or (source == "tmux" and str(row.get("pane_id", "")).startswith("%"))
+                for row in catalog.get("sessions", [])
+            )
+            if not count:
+                message = "Vollständig erfasst, keine Sitzungen", "Complete check, no sessions"
+            elif count == 1:
+                message = "Vollständig erfasst, eine Sitzung", "Complete check, one session"
+            else:
+                message = (
+                    f"Vollständig erfasst, {count} Sitzungen",
+                    f"Complete check, {count} sessions",
+                )
+        else:
+            message = {
+                "incomplete": ("Erfassung unvollständig", "Check incomplete"),
+                "stale": ("Erfassung veraltet", "Check out of date"),
+                "unavailable": ("Erfassung nicht verfügbar", "Check unavailable"),
+            }.get(status, ("Status der Erfassung unbekannt", "Check status unknown"))
+        return doctor_check(
+            "terminal",
+            "ok" if status == "complete" else "attention",
+            name,
+            tuple(f"{label} · {text}" for label, text in zip(scope, message, strict=True)),
+        )
+
     async def doctor(self, *, repair=False):
         repaired = []
         if repair:
@@ -963,31 +1007,13 @@ class OperatorControl:
                     (detail, detail),
                 )
             )
-        terminal_name = "Terminalzugriff", "Terminal access"
-        try:
-            catalog = await self.rpc("session_catalog")
-            native_error = catalog.get("transport_errors", {}).get("terminal_app", {})
-            if catalog.get("status") == "available" and not native_error:
-                count = len(catalog.get("sessions", []))
-                check = doctor_check(
-                    "terminal",
-                    "ok",
-                    terminal_name,
-                    (f"{count} Sitzungen erreichbar", f"{count} sessions available"),
-                )
-            else:
-                message = native_error.get("message") or "Terminaltransport nicht verfügbar"
-                check = doctor_check(
-                    "terminal",
-                    "attention",
-                    terminal_name,
-                    (message, "Terminal transport unavailable"),
-                )
-        except BridgeError as exc:
-            check = doctor_check(
-                "terminal", "attention", terminal_name, (str(exc), "Terminal status unavailable")
-            )
-        checks.extend([check, await self.doctor_team(snapshot), self.doctor_direct(snapshot)])
+        checks.extend(
+            [
+                await self.doctor_terminal(),
+                await self.doctor_team(snapshot),
+                self.doctor_direct(snapshot),
+            ]
+        )
         settings_name = "Aktuelle Einstellungen", "Current settings"
         try:
             policy = await self.rpc("policy_inspect")

@@ -382,30 +382,84 @@ class TerminalAppTransport:
         # run both concurrently instead of paying their latency one after the other.
         ps_task = asyncio.create_task(self._ps_catalog())
         try:
-            rows = await self.native("""const app = Application("Terminal");
-    JSON.stringify(app.running() ? app.windows().flatMap(w => {
-     const b = w.bounds();
-     return w.tabs().map((t, i) => ({
-      window_id:w.id(), index:w.index(), frontmost:w.frontmost(),
+            rows = await self.native(r"""const app = Application("Terminal");
+    const windows = app.running() ? app.windows().map(w => {
+     const id = w.id(), b = w.bounds(), tabs = w.tabs();
+     return tabs.map((t, i) => ({
+      window_id:id, index:w.index(), frontmost:w.frontmost(),
       miniaturized:w.miniaturized(),
       bounds:{x:b.x, y:b.y, width:b.width, height:b.height},
-      script_tab_count:w.tabs().length, tab_index_in_script_window:i+1,
+      script_tab_count:tabs.length, tab_index_in_script_window:i+1,
       tty:t.tty(), busy:t.busy(), selected:t.selected(),
       controlled_shell:t.titleDisplaysCustomTitle()===true&&
        /^KiraBridge_ZLE_[0-9a-f]{48}$/.test(t.customTitle())
      }));
-    }) : []);""")
-            rows = attach_visual_windows(rows if isinstance(rows, list) else [])
-            tty_counts = Counter(row.get("tty") for row in rows)
-            shared = {tty for tty, count in tty_counts.items() if count > 1}
-            if shared:
-                ended = await self.ended_windows(
-                    [int(row["window_id"]) for row in rows if row.get("tty") in shared]
+    }) : [];
+    const rows = windows.flat();
+    const ttyCounts = Object.create(null);
+    for (const row of rows) {
+     if (/^\/dev\/ttys[0-9]+$/.test(row.tty)) {
+      ttyCounts[row.tty] = (ttyCounts[row.tty] || 0) + 1;
+     }
+    }
+    // Tab references are positional. Check the window's ordered TTYs and
+    // busy state around screen reads, and decline duplicate TTYs in one window.
+    function sameTabs(windowRows) {
+     if (!app.running()) return null;
+     const matches = app.windows().filter(w => w.id() === windowRows[0].window_id);
+     if (matches.length !== 1) return null;
+     const tabs = matches[0].tabs();
+     return tabs.length === windowRows.length && tabs.every((tab, i) =>
+      tab.tty() === windowRows[i].tty && tab.busy() === windowRows[i].busy) ? tabs : null;
+    }
+    for (const windowRows of windows) {
+     const shared = windowRows.filter(row => ttyCounts[row.tty] > 1);
+     if (!shared.length) continue;
+     try {
+      const tabs = sameTabs(windowRows);
+      if (!tabs) continue;
+      const exits = shared.map(row => {
+       if (windowRows.filter(other => other.tty === row.tty).length !== 1) return null;
+       const contents = tabs[row.tab_index_in_script_window - 1].contents();
+       if (typeof contents !== 'string') return null;
+       const tail = contents.replace(/\s+$/, '').split('\n').pop();
+       const ended = /^\[(Prozess beendet|Process completed)\]$/.test(tail);
+       return ended && row.busy ? null : ended;
+      });
+      if (sameTabs(windowRows)) shared.forEach((row, i) => {row.ended = exits[i];});
+     } catch (_) {
+      // Without a stable screen observation the shared TTY remains unverified.
+     }
+    }
+    JSON.stringify(rows);""")
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict)
+                or type(row.get("window_id")) is not int
+                or row["window_id"] <= 0
+                or not isinstance(row.get("tty"), str)
+                or type(row.get("busy")) is not bool
+                for row in rows
+            ):
+                failure = BridgeError(
+                    "session_observation_invalid", "Invalid native Terminal.app tab catalog"
                 )
-                for row in rows:
-                    if int(row.get("window_id") or 0) in ended:
+                failure.provider_error = {
+                    "phase": "native_window_catalog",
+                    "reason": "invalid_rows",
+                }
+                raise failure
+            tty_counts = Counter(
+                row["tty"] for row in rows if re.fullmatch(r"/dev/ttys[0-9]+", row["tty"])
+            )
+            omitted = len(rows) > 100
+            for row in rows:
+                proof = row.pop("ended", None)
+                if tty_counts[row["tty"]] > 1:
+                    if type(proof) is not bool:
+                        omitted = True
+                    elif proof:
                         row["ended"] = True
-                rows = attach_visual_windows(rows)
+            rows = attach_visual_windows(rows)
             output, ps_returncode = await ps_task
         except BaseException:
             ps_task.cancel()
@@ -420,7 +474,6 @@ class TerminalAppTransport:
             processes_by_tty.setdefault(tty, []).append((int(owner), int(pid), int(parent), comm))
         uid = os.getuid()
         sessions = []
-        omitted = len(rows) > 100
         for row in rows[:100]:
             tty = Path(row["tty"]).name
             if not re.fullmatch(r"ttys[0-9]+", tty) or row.get("ended"):
@@ -978,27 +1031,6 @@ class TerminalAppTransport:
         JSON.stringify({paste_event_sent:true,return_sent:false});""",
                     mutation=True,
                 )
-
-    async def ended_windows(self, window_ids):
-        """Read only the last line of tabs that share a tty.
-
-        A finished tab must not inherit a reused tty.
-        """
-        if not window_ids:
-            return set()
-        found = await self.native(
-            "const app=Application('Terminal'); const ids="
-            + json.dumps([int(value) for value in window_ids])
-            + """;
-            JSON.stringify(ids.filter(id => {
-             const wins=app.windows().filter(w => w.id()===id);
-             if (wins.length!==1) return false;
-             const tail=((wins[0].selectedTab().contents()||'').replace(/\\s+$/,'')
-              .split('\\n').pop()||'');
-             return /^\\[(Prozess beendet|Process completed)\\]$/.test(tail);
-            }));"""
-        )
-        return {int(value) for value in found} if isinstance(found, list) else set()
 
     async def front_tab(self):
         return await self.native(

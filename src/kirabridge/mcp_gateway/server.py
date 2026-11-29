@@ -409,6 +409,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         text_lossless=false never means the original data_base64 bytes were lost.
         file.list (path; at most 100 entries), terminal.output (owned task_id,
         max_bytes<=65536). session.catalog lists existing terminal handles;
+        catalog_status, observed_at, last_complete_at and transport_observations
+        describe the recency and completeness of those observations.
         session.read requires exact pane_id and expected_pid, max_bytes<=65536.
         Optional since is the previous next_cursor. appended is only the new text.
         Session reads require session.inspect and the shared permission decision.
@@ -503,7 +505,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def session_catalog(ctx: Context) -> dict[str, Any]:
-        """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes."""
+        """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
+
+        Check catalog_status (complete, incomplete, stale, unavailable) and the
+        selected source in transport_observations. observed_at and last_complete_at
+        are UTC timestamps or null. Treat a missing row as confirmed absent only
+        within a complete source observation. Use read_query with
+        operation="session.catalog" if this tool is missing from a cached tool list.
+        """
         try:
             return await bridge.terminal_queries.execute(identity(ctx), "session.catalog", {})
         except BridgeError as exc:

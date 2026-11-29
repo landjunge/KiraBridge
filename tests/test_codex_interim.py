@@ -14,7 +14,7 @@ from test_literal_session_input import literal_visible  # noqa: F401
 from test_visible_handoff import callback, visible  # noqa: F401
 from test_visible_selection import new_native_selection, new_row
 
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.cli_adapters.codex import CodexAdapter
 from kirabridge.message_manager import MessageSend
 from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
@@ -80,6 +80,47 @@ async def test_working_exact_session_one_question_and_original_turn_continues(
     assert transport["turn_starts"] == 1 and transport["turn"] == "original"
     assert "Working" in transport["text"]
     assert bridge.config.visible_handoffs.bindings["codex"].model_dump() == before
+
+
+@pytest.mark.parametrize("before_return", [False, True], ids=["paste", "return"])
+async def test_interim_stops_when_catalog_downgrades_before_native_effect(
+    literal_visible, monkeypatch, before_return
+):
+    bridge, transport, row = literal_visible
+    await setup_input(bridge, transport, monkeypatch, row)
+    calls = []
+
+    def require_current(pane):
+        calls.append(pane)
+        if len(calls) == 1 + int(before_return):
+            raise BridgeError("session_catalog_stale", "New observation is not complete")
+
+    monkeypatch.setattr(bridge.sessions, "require_current_catalog", require_current, raising=False)
+    with pytest.raises(BridgeError) as failure:
+        await bridge.execute(
+            {
+                "id": "interim-catalog-downgrade",
+                "principal": "chatgpt",
+                "operation": "session.input",
+                "args": arguments(row),
+            },
+            callback,
+            callback,
+        )
+
+    assert calls == [row["pane_id"]] * (1 + int(before_return))
+    if before_return:
+        assert transport["literal_calls"] == [("paste", "Kurzer Zwischenstand?")]
+        assert isinstance(failure.value, UncertainExecution)
+        assert failure.value.provider_error == {
+            "cause_code": "session_catalog_stale",
+            "paste_observed": True,
+            "return_sent": False,
+            "automatic_retry": False,
+        }
+    else:
+        assert transport["literal_calls"] == []
+        assert failure.value.code == "session_catalog_stale"
 
 
 @pytest.mark.parametrize("case", ["user_block", "wrong_pid", "draft", "dialog", "idle"])

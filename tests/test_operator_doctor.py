@@ -16,6 +16,15 @@ from kirabridge.team_manager.models import TeamCreate
 
 KEY = "doctor-test-" + "x" * 48
 HEALTH = {"dispatcher_active": True, "runtime": {}}
+CATALOG_TIME = "2026-11-30T10:00:00Z"
+
+
+def catalog_observation(status):
+    return {
+        "catalog_status": status,
+        "observed_at": CATALOG_TIME,
+        "last_complete_at": CATALOG_TIME if status == "complete" else None,
+    }
 
 
 @pytest.fixture
@@ -48,6 +57,12 @@ def doctor(tmp_path, monkeypatch):
         foreign=set(),
         maintenance=None,
         active_sha=config._source_sha256,
+        catalog={
+            "status": "available",
+            **catalog_observation("complete"),
+            "transport_observations": {"terminal_app": catalog_observation("complete")},
+            "sessions": [],
+        },
     )
     for identifier, members in (
         ("work-team", {"local": "coordinator", "codex": "worker"}),
@@ -115,7 +130,7 @@ def doctor(tmp_path, monkeypatch):
         if tool == "team_list":
             return bridge.teams.list("local")
         if tool == "session_catalog":
-            return {"status": "available", "sessions": []}
+            return state.catalog
         assert tool == "policy_inspect"
         return {
             "source_files": {"changed_on_disk": False},
@@ -154,6 +169,7 @@ async def test_doctor_recognizes_team_and_directional_direct_routes_through_http
         result = (await client.get("/api/control/doctor", headers=headers)).json()
         assert result["all_ok"] and not result["repair_available"]
         rows = by_id(result)
+        assert rows["terminal"]["message_en"] == "Terminal.app · Complete check, no sessions"
         assert rows["grok_app"]["status"] == "inactive"
         assert rows["grok_app"]["message_en"] == "Disabled in macOS"
         assert rows["team"]["status"] == "ok"
@@ -170,6 +186,66 @@ async def test_doctor_recognizes_team_and_directional_direct_routes_through_http
     assert not doctor.bridge.store.db.execute("SELECT 1 FROM team_messages").fetchone()
     assert not doctor.bridge.store.db.execute("SELECT 1 FROM messages").fetchone()
     doctor.control.operations.configure.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("source", "overall", "state", "status", "message"),
+    [
+        (
+            "terminal_app",
+            "incomplete",
+            "complete",
+            "ok",
+            "Terminal.app · Complete check, no sessions",
+        ),
+        (
+            "terminal_app",
+            "incomplete",
+            "incomplete",
+            "attention",
+            "Terminal.app · Check incomplete",
+        ),
+        ("terminal_app", "incomplete", "stale", "attention", "Terminal.app · Check out of date"),
+        (
+            "terminal_app",
+            "incomplete",
+            "unavailable",
+            "attention",
+            "Terminal.app · Check unavailable",
+        ),
+        ("linux", "incomplete", "complete", "ok", "Linux PTY · Complete check, one session"),
+        (None, "stale", None, "attention", "Session catalog · Check out of date"),
+        (None, None, None, "attention", "Session catalog · Check status unknown"),
+    ],
+)
+async def test_doctor_terminal_catalog_follows_explicit_source(
+    doctor, source, overall, state, status, message
+):
+    observations = {source: catalog_observation(state)} if source else {}
+    if source == "terminal_app" and state != "complete":
+        observations["tmux"] = catalog_observation("complete")
+    doctor.catalog = {
+        "status": "available",
+        **(catalog_observation(overall) if overall else {}),
+        "transport_observations": observations,
+        "transport_errors": {"tmux": {"code": "session_transport_unavailable"}}
+        if source and state == "complete"
+        else {},
+        "sessions": [
+            {"pane_id": "%1"},
+            {"pane_id": "linux:345", "transport": "linux"},
+            *(
+                [{"pane_id": "terminal:44:ttys002", "transport": "terminal_app"}]
+                if state == "incomplete"
+                else []
+            ),
+        ],
+    }
+    result = await doctor.control.doctor()
+    row = by_id(result)["terminal"]
+    assert row["status"] == status and row["message_en"] == message
+    assert row["ok"] == result["all_ok"] == (status == "ok")
+    assert not result["repair_available"] and doctor.starts == []
 
 
 @pytest.mark.parametrize("unavailable", ["missing", "foreign", "disabled", "unknown"])

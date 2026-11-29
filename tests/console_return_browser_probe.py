@@ -26,6 +26,20 @@ ALT_PANE = "terminal:998:ttys098"
 CURSOR = "a" * 64
 OTHER_CURSOR = "b" * 64
 SESSION = {"pane_id": PANE, "expected_pid": 12345, "agent_pid": 999, "busy": True}
+CATALOG_TIME = "2026-11-30T10:00:00Z"
+SOURCE_TIME = "2026-11-30T09:59:59.812Z"
+COMPLETE_SOURCE = {
+    "catalog_status": "complete",
+    "observed_at": SOURCE_TIME,
+    "last_complete_at": SOURCE_TIME,
+}
+CATALOG = {
+    "catalog_status": "complete",
+    "observed_at": CATALOG_TIME,
+    "last_complete_at": CATALOG_TIME,
+    "transport_observations": {"terminal_app": COMPLETE_SOURCE},
+    "sessions": [SESSION, {"pane_id": ALT_PANE, "expected_pid": 9876, "busy": False}],
+}
 STATUS = {
     "services": [
         {
@@ -81,6 +95,8 @@ CASES = [
     "mobile_empty_enter",
     "output_enter",
     "composition_enter",
+    "catalog_status",
+    "catalog_status_native",
 ]
 
 
@@ -104,6 +120,11 @@ class Fixture:
         self.completion_pending = False
         self.post_network_error = False
         self.status_network_error = False
+        self.catalog = CATALOG.copy()
+        self.terminal_read_error = None
+        self.catalog_checks = 0
+        self.catalog_gate = asyncio.Event()
+        self.catalog_gate.set()
         self.gate = asyncio.Event()
         self.doctor_gate = asyncio.Event()
         self.gate.set()
@@ -172,13 +193,17 @@ class Fixture:
         if not request.url.startswith(ORIGIN):
             await route.abort()
             return
-        if path in {"/", "/center.js", "/center.css", "/networkpunkt.css"}:
-            file = ASSETS / ({"/": "center.html"}.get(path, path.lstrip("/")))
+        file = ASSETS / ({"/": "center.html"}.get(path, path.lstrip("/")))
+        if file.parent == ASSETS and file.is_file():
             kind = (
                 "text/html"
                 if file.suffix == ".html"
                 else "application/javascript"
                 if file.suffix == ".js"
+                else "image/svg+xml"
+                if file.suffix == ".svg"
+                else "image/png"
+                if file.suffix == ".png"
                 else "text/css"
             )
             await route.fulfill(status=200, content_type=kind, body=file.read_bytes())
@@ -188,9 +213,12 @@ class Fixture:
         elif path == "/api/control/connections":
             data = CONNECTIONS
         elif path == "/api/control/terminals":
-            data = {
-                "sessions": [SESSION, {"pane_id": ALT_PANE, "expected_pid": 9876, "busy": False}]
-            }
+            self.catalog_checks += 1
+            await self.catalog_gate.wait()
+            if self.catalog is None:
+                await route.abort()
+                return
+            data = self.catalog
         elif path == "/api/control/terminal/read":
             body = json.loads(request.post_data)
             data = {
@@ -202,6 +230,10 @@ class Fixture:
                 data["next_cursor"] = self.cursor
                 if self.agent is not None:
                     data["input_readiness"] = {"binding": {"agent_pid": self.agent}}
+            if self.terminal_read_error:
+                data = {
+                    "error": {"code": self.terminal_read_error, "message": "Fixture read failed"}
+                }
         elif path == "/api/control/terminal/input":
             body = json.loads(request.post_data)
             self.posts.append(body)
@@ -238,12 +270,146 @@ class Fixture:
         )
 
 
-async def run_case(browser, engine, name):
+async def check_catalog(page, fixture, field, refresh, observation, screenshot):
+    native = fixture.name.endswith("_native")
+    state = page.locator("#terminal-state")
+    select = page.locator("#terminal-select")
+    assert await page.locator("#terminals").is_visible()
+    await page.wait_for_function("document.querySelector('#terminal-state time')?.dateTime")
+    assert await state.locator("time").get_attribute("datetime") == CATALOG_TIME
+    await select.select_option(PANE)
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    assert "Sitzungskatalog vollständig" in await state.inner_text()
+    assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
+    await field.fill("keep this draft")
+
+    async def check_blocked():
+        assert await page.locator("#terminal-send").is_disabled()
+        assert await page.locator("#terminal-return").is_disabled()
+        await field.press("Enter")
+        await page.locator("#terminal-output").press("Enter")
+        assert await field.input_value() == "keep this draft"
+        assert not fixture.posts
+
+    async def open_view(view):
+        if native:
+            assert await page.evaluate("view => window.kbShowWorkspace(view, '', true)", view)
+        else:
+            await page.locator(f'[data-view="{view}"]').click()
+
+    fixture.catalog = {**CATALOG, "catalog_status": "incomplete", "last_complete_at": None}
+    await refresh()
+    assert "Sitzungskatalog unvollständig" in await state.inner_text()
+    assert "Terminal.app – Erfassung vollständig" in await state.inner_text()
+    assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
+    assert not await page.locator("#terminal-send").is_disabled()
+    if native:
+        await page.evaluate("window.kbSetLanguage('en')")
+    else:
+        await page.locator('.kb-language [data-kb-language="en"]').click()
+    assert "Session catalog incomplete" in await state.inner_text()
+    assert "Program is running" in await select.locator("option:checked").inner_text()
+    assert await state.evaluate("element => element.scrollWidth <= element.clientWidth")
+    await page.screenshot(path=str(screenshot))
+
+    fixture.catalog = {**fixture.catalog, "transport_observations": {}}
+    await refresh()
+    assert "Terminal.app – Check unknown" in await state.inner_text()
+    await check_blocked()
+
+    fixture.catalog = {
+        **CATALOG,
+        "catalog_status": "incomplete",
+        "transport_observations": {
+            "terminal_app": {**COMPLETE_SOURCE, "catalog_status": "stale"},
+            "tmux": COMPLETE_SOURCE,
+        },
+    }
+    await refresh()
+    assert "Terminal.app – Check out of date" in await state.inner_text()
+    await check_blocked()
+
+    fixture.catalog = {**CATALOG, "catalog_status": "stale"}
+    await refresh()
+    assert "Session catalog out of date" in await state.inner_text()
+    await check_blocked()
+
+    fixture.catalog = CATALOG.copy()
+    fixture.terminal_read_error = "session_selection_changed"
+    await refresh()
+    assert "Session catalog complete" in await state.inner_text()
+    assert "Terminal.app – Check out of date" in await state.inner_text()
+    await check_blocked()
+    fixture.terminal_read_error = None
+
+    fixture.catalog = {"status": "available", "sessions": []}
+    await refresh()
+    assert "Session catalog status unknown" in await state.inner_text()
+    assert "No session confirmed" in await page.locator("#terminal-output").inner_text()
+    fixture.catalog = {**CATALOG, "sessions": []}
+    await refresh()
+    assert "Session catalog complete · 0 available sessions" in await state.inner_text()
+    assert "No terminals found" in await page.locator("#terminal-output").inner_text()
+    fixture.catalog = {**CATALOG, "last_complete_at": 1}
+    await refresh()
+    assert "Last complete catalog check unknown" in await state.inner_text()
+
+    fixture.catalog = {**CATALOG, "sessions": [{**SESSION, "expected_pid": 22222}]}
+    await select.select_option(PANE)
+    await refresh()
+    assert await select.input_value() == ""
+    assert await page.locator("#terminal-send").is_disabled()
+    assert await field.input_value() == "keep this draft"
+
+    fixture.catalog = CATALOG.copy()
+    await refresh()
+    await select.select_option(PANE)
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    fixture.doctor_gate.clear()
+    await open_view("doctor")
+    await wait_for(lambda: fixture.doctor_started)
+    await open_view("terminals")
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    await field.press("Enter")
+    await page.wait_for_function("document.querySelector('#terminal-form').ariaBusy==='true'")
+    fixture.catalog = {**CATALOG, "catalog_status": "incomplete", "transport_observations": {}}
+    await open_view("terminals")
+    await page.wait_for_function(
+        "document.querySelector('#terminal-state').textContent.includes('Check unknown')"
+    )
+    fixture.doctor_gate.set()
+    await page.evaluate("actionQueue")
+    assert not fixture.posts
+    assert await field.input_value() == "keep this draft"
+
+    fixture.catalog = CATALOG.copy()
+    await refresh()
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    fixture.catalog = None
+    fixture.catalog_gate.clear()
+    before = fixture.catalog_checks
+    await page.evaluate("terminalCatalogReceivedAt -= terminalCatalogMaxAge")
+    await wait_for(lambda: fixture.catalog_checks > before)
+    assert "Session catalog out of date" in await state.inner_text()
+    await check_blocked()
+    await page.locator("#terminal-refresh").click()
+    assert fixture.catalog_checks == before + 1
+    fixture.catalog_gate.set()
+    await page.evaluate("actionQueue")
+    assert "Session catalog unavailable" in await state.inner_text()
+    assert await state.locator("time").get_attribute("datetime") == CATALOG_TIME
+    assert await select.is_disabled()
+    observation["catalog_checks"] = fixture.catalog_checks
+    observation["screenshot"] = str(screenshot)
+
+
+async def run_case(browser, engine, name, output):
     fixture = Fixture(name)
+    compact_native = name == "catalog_status_native"
     context = await browser.new_context(
         viewport={
-            "width": 390 if name == "mobile_empty_enter" else 1180,
-            "height": 844 if name == "mobile_empty_enter" else 900,
+            "width": 390 if name == "mobile_empty_enter" else 600 if compact_native else 1180,
+            "height": 844 if name == "mobile_empty_enter" else 640 if compact_native else 900,
         }
     )
     await context.route("**/*", fixture.route)
@@ -267,12 +433,22 @@ async def run_case(browser, engine, name):
         await page.wait_for_timeout(30)
 
     try:
-        await page.goto(ORIGIN)
-        await page.locator('[data-view="terminals"]').click()
+        await page.goto(ORIGIN + ("/?shell=native&lang=de" if compact_native else ""))
+        if compact_native:
+            assert await page.evaluate("window.kbShowWorkspace('terminals', '', true)")
+        else:
+            await page.locator('[data-view="terminals"]').click()
         await page.wait_for_function(
             "document.querySelector('#terminal-output').textContent==="
             "'Wähle eine erreichbare Sitzung aus.'"
         )
+        if name.startswith("catalog_status"):
+            await check_catalog(
+                page, fixture, field, refresh, observation, output / f"{engine}-{name}.png"
+            )
+            assert not fixture.errors
+            observation["passed"] = True
+            return observation
         await page.locator("#terminal-select").select_option(PANE)
         await page.wait_for_function(
             "document.querySelector('#terminal-output').textContent.startsWith('Displayed ')"
@@ -468,6 +644,7 @@ async def run_case(browser, engine, name):
         finally:
             fixture.gate.set()
             fixture.doctor_gate.set()
+            fixture.catalog_gate.set()
             await context.close()
     return observation
 
@@ -512,7 +689,7 @@ async def run(args):
                 for name in args.case or CASES:
                     if name == "composition_enter" and engine != "chromium":
                         continue
-                    case = await run_case(browser, engine, name)
+                    case = await run_case(browser, engine, name, out)
                     result["cases"].append(case)
                     print(engine, name, "passed" if case["passed"] else "FAILED", flush=True)
             finally:

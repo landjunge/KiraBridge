@@ -15,6 +15,7 @@ class TmuxTransport:
     def __init__(self, environment, *, socket_name=None):
         self.environment, self.socket_name = environment, socket_name
         self.last_catalog_truncated = False
+        self.last_catalog_incomplete = False
 
     async def command(self, *args, mutation=False):
         executable = shutil.which("tmux", path=self.environment["PATH"])
@@ -23,13 +24,16 @@ class TmuxTransport:
                 "session_transport_unavailable", "tmux is not installed in configured PATH"
             )
         argv = [executable] + (["-L", self.socket_name] if self.socket_name else []) + list(args)
-        child = await asyncio.create_subprocess_exec(
-            *argv,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            env=self.environment.copy(),
-        )
+        try:
+            child = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                env=self.environment.copy(),
+            )
+        except OSError:
+            raise BridgeError("session_transport_unavailable", "Tmux could not start") from None
         try:
             async with asyncio.timeout(3):
                 data = bytearray()
@@ -75,27 +79,43 @@ class TmuxTransport:
                 ) from None
 
     async def catalog(self):
+        self.last_catalog_truncated = False
+        self.last_catalog_incomplete = True
         raw = await self.command(
             "list-panes",
             "-a",
             "-F",
             "#{pane_id}\t#{pane_pid}\t#{pane_tty}\t#{pane_current_command}",
         )
-        rows = []
-        for line in raw.splitlines()[:100]:
+        lines = raw.splitlines()
+        rows, ambiguous = {}, set()
+        incomplete = False
+        for line in lines[:100]:
             parts = line.split("\t")
-            if len(parts) == 4 and re.fullmatch(r"%[0-9]+", parts[0]) and parts[1].isdigit():
-                rows.append(
-                    dict(
-                        pane_id=parts[0],
-                        expected_pid=int(parts[1]),
-                        tty=parts[2],
-                        command=parts[3],
-                        agent_identity_verified=False,
-                    )
-                )
-        self.last_catalog_truncated = len(raw.splitlines()) > 100
-        return rows
+            if (
+                len(parts) != 4
+                or not re.fullmatch(r"%[0-9]+", parts[0])
+                or not re.fullmatch(r"[0-9]{1,10}", parts[1])
+                or int(parts[1]) == 0
+            ):
+                incomplete = True
+                continue
+            pane, pid, tty, command = parts
+            if pane in rows or pane in ambiguous:
+                rows.pop(pane, None)
+                ambiguous.add(pane)
+                incomplete = True
+                continue
+            rows[pane] = dict(
+                pane_id=pane,
+                expected_pid=int(pid),
+                tty=tty,
+                command=command,
+                agent_identity_verified=False,
+            )
+        self.last_catalog_truncated = len(lines) > 100
+        self.last_catalog_incomplete = incomplete
+        return list(rows.values())
 
     async def read(self, pane_id):
         return await self.command("capture-pane", "-p", "-t", pane_id, "-S", "-200")

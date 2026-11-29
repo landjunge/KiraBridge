@@ -1,7 +1,10 @@
 """Native ps format keeps paths with spaces and refuses partial/invalid inventories."""
 
 import asyncio
+import json
 import os
+import shutil
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -64,6 +67,27 @@ async def test_invalid_native_inventory_raises_typed_observation_error(
     cleanup.assert_awaited_once_with(child, process_group=False)
 
 
+@pytest.mark.parametrize(
+    "windows",
+    [[], {"windows": []}, [{"window_id": 123, "busy": False}]],
+    ids=["empty-array", "non-array", "missing-tty"],
+)
+async def test_native_tab_listing_distinguishes_empty_from_invalid(monkeypatch, windows):
+    transport, _, _ = catalog_transport(monkeypatch, VALID)
+    transport.native.return_value = windows
+    if windows == []:
+        assert await transport.catalog() == []
+        assert transport.last_catalog_incomplete is False
+    else:
+        with pytest.raises(BridgeError) as error:
+            await transport.catalog()
+        assert error.value.code == "session_observation_invalid"
+        assert error.value.provider_error == {
+            "phase": "native_window_catalog",
+            "reason": "invalid_rows",
+        }
+
+
 async def test_real_mac_ps_field_layout_retains_spaced_executable_paths(monkeypatch):
     output = (
         b"    0   0    0 ?? kernel_task\n"
@@ -110,6 +134,73 @@ async def test_native_catalog_preserves_only_the_observed_controlled_shell_flag(
     assert session["controlled_shell"] is (native_tag.get("controlled_shell") is True)
 
 
+@pytest.mark.parametrize("layout", ["stable", "changed", "same-window-tty"])
+async def test_shared_tty_exit_is_scoped_to_the_exact_tab(monkeypatch, layout):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("JavaScript runtime unavailable")
+    output = VALID + f"{os.getuid()} 349 1 ttys005 /bin/zsh\n".encode()
+    transport, _, _ = catalog_transport(monkeypatch, output)
+    fixture = r"""
+const vm = require('node:vm');
+let moved = false;
+function tab(tty, ended) {
+    return {
+        tty: () => '/dev/' + tty,
+        busy: () => false,
+        selected: () => ended,
+        titleDisplaysCustomTitle: () => false,
+        contents: () => {
+            if (ended && cfg.layout === 'changed') moved = true;
+            return ended ? '[Process completed]' : '$ ';
+        },
+    };
+}
+const ended = tab('ttys004', true);
+const sibling = tab('ttys005', false);
+const live = tab('ttys004', false);
+function win(id, tabs) {
+    return {
+        id: () => id, index: () => id, tabs, selectedTab: () => tabs()[0],
+        bounds: () => ({x: id, y: 0, width: 720, height: 440}),
+        frontmost: () => id === 200, miniaturized: () => false,
+    };
+}
+const first = win(100, () => cfg.layout === 'same-window-tty'
+    ? [ended, sibling, live] : moved ? [sibling, ended] : [ended, sibling]);
+const windows = [first];
+if (cfg.layout !== 'same-window-tty') windows.push(win(200, () => [live]));
+function Application() { return {running: () => true, windows: () => windows}; }
+process.stdout.write(vm.runInNewContext(cfg.source, {Application}));
+"""
+
+    async def native(source):
+        code = "const cfg = " + json.dumps({"source": source, "layout": layout}) + ";\n"
+        completed = await asyncio.to_thread(
+            subprocess.run,
+            [node, "-e", code + fixture],
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=3,
+        )
+        return json.loads(completed.stdout)
+
+    transport.native = AsyncMock(side_effect=native)
+    rows = await transport.catalog()
+    by_pane = {row["pane_id"]: row for row in rows}
+
+    assert by_pane["terminal:100:ttys005"]["expected_pid"] == 349
+    if layout == "stable":
+        assert set(by_pane) == {"terminal:100:ttys005", "terminal:200:ttys004"}
+        assert by_pane["terminal:100:ttys005"]["tab_count"] == 1
+        assert not by_pane["terminal:200:ttys004"]["identity_ambiguous"]
+        assert transport.last_catalog_incomplete is False
+    else:
+        assert by_pane["terminal:100:ttys004"]["identity_ambiguous"]
+        assert transport.last_catalog_incomplete is True
+
+
 async def test_grouped_catalog_keeps_live_views_legacy_root_and_foreign_boundaries(monkeypatch):
     output = (
         b"0 344 1 ttys000 /usr/bin/login\n"
@@ -124,9 +215,14 @@ async def test_grouped_catalog_keeps_live_views_legacy_root_and_foreign_boundari
         "kirabridge.platform_adapters.terminal_app.os", SimpleNamespace(getuid=lambda: 501)
     )
     transport.native.return_value = [
-        {"window_id": window, "tty": "/dev/ttys000", "busy": True} for window in (100, 101, 102)
+        {
+            "window_id": window,
+            "tty": "/dev/ttys000",
+            "busy": window != 102,
+            "ended": window == 102,
+        }
+        for window in (100, 101, 102)
     ] + [{"window_id": 103, "tty": "/dev/ttys003", "busy": False}]
-    transport.ended_windows = AsyncMock(return_value={102})
 
     rows = await transport.catalog()
 
@@ -135,7 +231,7 @@ async def test_grouped_catalog_keeps_live_views_legacy_root_and_foreign_boundari
     assert all(row["identity_ambiguous"] for row in rows)
     assert all([p["pid"] for p in row["processes"]] == [345, 346] for row in rows)
     assert transport.last_catalog_incomplete is True
-    transport.ended_windows.assert_awaited_once_with([100, 101, 102])
+    transport.native.assert_awaited_once()
 
 
 async def test_signed_system_uids_remain_foreign_and_keep_owned_tty_tree(monkeypatch):

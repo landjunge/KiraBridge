@@ -53,7 +53,7 @@ The [UI schema](docs/UI-SCHEMA.md) documents the layout, control roles, and veri
 
 Terminal tabs are identified by the TTY of the single tab and the process tree on it, never by the window title (the profile may show the active process and arguments, so titles change). `kirabridge terminals` lists agents that still run on a closed tab (re-parented to launchd), background agents without a TTY (never touched) and bindings whose tab or processes are gone; `--apply` sends SIGTERM to the orphaned agents and removes the stale bindings after writing a backup of `config.toml`. See `docs/TERMINAL-TAB-IDENTITY-20261126.md`.
 
-- Source only: the console's Terminals tab (Advanced → Terminals) no longer auto-displays a session when it opens. The dropdown is populated from `/api/control/terminals`, but a session is only read after an explicit choice (change event); a prior explicit choice is still restored and re-read when the tab is reopened. Previously the first catalog entry was shown unasked, which could be the user's own active terminal and look like a nested window.
+- In the current source, open **Tools → Terminals** in the desktop app or **Terminals** in the browser to see the catalog state and the last complete check. Select a session to read its output. Reopening Terminals restores a previous explicit selection if its identity still matches. Sending text or Return requires a fresh, complete check of the selected transport. Use MCP `session_catalog` or `read_query` with `operation: "session.catalog"` to read the catalog through a client. [UI schema](docs/UI-SCHEMA.md#terminal-session-catalog)
 
 ## Directly control your computer
 

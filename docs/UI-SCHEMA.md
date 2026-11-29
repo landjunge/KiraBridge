@@ -23,11 +23,19 @@ The desktop bridge accepts known section IDs, bounded agent IDs and display fiel
 
 See [the window and route bridge](../integrations/desktop/main.swift), [the center controller](../integrations/desktop/FamilyCenter.swift), [the console page](../src/kirabridge/console_assets/center.html), and [the native-mode styles](../src/kirabridge/console_assets/family-console.css).
 
+## Terminal session catalog
+
+Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.
+
+The authenticated console reads `/api/control/terminals`. MCP clients can call the read-only `session_catalog` tool or `read_query` with `operation: "session.catalog"`. The result includes catalog status, UTC observation times, and per-transport observations. `kirabridge terminals` is a separate maintenance command for orphaned agents and stale bindings.
+
 ## Diagnostics
 
 Grok Chat names the app connection (`grok_app`). Grok Build (CLI) names the terminal agent (`grok`). The agent cards, service list, team selection, inbox and activity log use these display names. The separate informational CLI check reports the configured executable file and any detected process. Provider sign-in stays untested. Eve names the voice context.
 
 Diagnostics counts checks that need attention. Explicitly disabled services use a neutral state. Team messages checks for an authorized send and acknowledgement route in visible teams with messaging roles and identifies execution-only teams. Direct messages reports authorized sender-to-recipient directions as optional information. Both checks leave delivery untested. Restore services starts eligible installed services with their existing settings and skips services disabled by configuration or macOS. Journaled recovery restores the settings recorded before the failed activation.
+
+Terminal access reports the explicit observation of the local terminal source when available. A complete observation with no sessions succeeds. Incomplete, stale, unavailable, and unknown observations need attention. Diagnostics names the overall catalog when it has no source observation to report.
 
 ## Desktop control roles
 
@@ -50,5 +58,6 @@ Verify the compact 820 × 680-point window, a middle width with only the process
 - Type-check AppKit with `swiftc -typecheck integrations/desktop/*.swift`.
 - Run `pytest -q tests/test_desktop_builder.py tests/test_desktop_navigation_native.py tests/test_console_design.py tests/test_family_switch_host_native.py` for the desktop route policy and source contracts.
 - Run `python tests/family_console_browser_probe.py` with Playwright and Chrome for the synthetic standalone and embedded fixture. The probe emits screenshots and viewport checks. For native reviews, capture the corresponding synthetic fixture with AppKit and the WKWebView content included. Attach current narrow and wide captures to the change review.
+- Run `python tests/console_return_browser_probe.py --case catalog_status --case catalog_status_native` with Playwright to check catalog states, keyboard input and DE/EN in isolated browser and embedded-content fixtures.
 - Compare the wide capture with the [1728 × 1240 Agent Authority reference](evidence/family-console-p1-20261126/agent-authority-reference-20261012.png). The reference supplies the Family header, compact controls, and split geometry. KiraBridge supplies its own cards and tools.
 - ThreadDesk references are **KiraBridge Arbeiten** `ba619be9cbf4`, decision `06c66a448aa1`, and **Agent Authority Arbeiten** `dc7564478949`, reference `3f91e047ba0b`.

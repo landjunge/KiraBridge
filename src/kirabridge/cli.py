@@ -412,7 +412,7 @@ async def execute(args) -> None:
     if args.command == "terminals":
         from kirabridge.terminal_hygiene import report
 
-        emit(report(args.config, apply=args.apply))
+        emit(await report(args.config, apply=args.apply))
         return
     if args.command == "setup":
         from kirabridge.local_runtime import setup
