@@ -35,6 +35,8 @@ Grok Chat names the app connection (`grok_app`). Grok Build (CLI) names the term
 
 Diagnostics counts checks that need attention. Explicitly disabled services use a neutral state. Team messages checks for an authorized send and acknowledgement route in visible teams with messaging roles and identifies execution-only teams. Direct messages reports authorized sender-to-recipient directions as optional information. Both checks leave delivery untested. Restore services starts eligible installed services with their existing settings and skips services disabled by configuration or macOS. Journaled recovery restores the settings recorded before the failed activation.
 
+Terminal access reports the explicit observation of the local terminal source when available. A complete observation with no sessions succeeds. Incomplete, stale, unavailable, and unknown observations need attention. Diagnostics names the overall catalog when it has no source observation to report.
+
 ## Desktop control roles
 
 | Role | Appearance, state and keyboard |
