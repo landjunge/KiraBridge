@@ -129,6 +129,28 @@ async def test_visible_command_final_busy_change_still_stops_before_any_input(co
     running.assert_not_awaited()
 
 
+async def test_visible_command_checks_catalog_after_process_identity(command, monkeypatch):
+    bridge, state, args = command
+    running = AsyncMock()
+
+    def require_current(pane):
+        assert pane == args["pane_id"]
+        assert state["identities"] == [345]
+        raise BridgeError("session_catalog_incomplete", "New observation is incomplete")
+
+    monkeypatch.setattr(bridge.sessions, "require_current_catalog", require_current, raising=False)
+    with pytest.raises(BridgeError) as failure:
+        await bridge.visible_terminal.execute(
+            {"id": "catalog-downgrade-before-dispatch", "principal": "local"},
+            VisibleTerminalInput.model_validate(args),
+            running,
+        )
+
+    assert failure.value.code == "session_catalog_incomplete"
+    assert state["catalogs"] == 2 and state["posts"] == []
+    running.assert_not_awaited()
+
+
 @pytest.mark.parametrize("change", ["final_process_change", "revoke_after_catalog"])
 async def test_visible_command_revalidates_process_and_authority_before_dispatch(command, change):
     bridge, state, args = command

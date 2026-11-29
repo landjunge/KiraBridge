@@ -424,6 +424,7 @@ class VisibleTerminal:
                     "visible_target_changed", "Visible shell changed before dispatch; no input"
                 )
             identity = await bridge.sessions.terminal_app.process_identity(reference.expected_pid)
+            bridge.sessions.require_current_catalog(reference.pane_id)
             await running(
                 {"execution_route": "visible_terminal", **reference.model_dump(), "tty": row["tty"]}
             )
