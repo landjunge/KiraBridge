@@ -1,4 +1,5 @@
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -312,3 +313,32 @@ def test_pilot_context_requires_exact_installed_source_and_isolated_scope(tmp_pa
     pilot["context"]["environment"]["scope"] = "fixture"
     result = run(tmp_path, "wrong-scope", pilot, succeed=False)
     assert "does not match the isolated release context" in result.stderr
+
+
+def test_pilot_keeps_original_failure_codes_without_copying_raw_evidence():
+    report_failure = runpy.run_path(str(RUNNER.with_name("accept_visible_terminal.py")))[
+        "pilot_task_failure"
+    ]
+    task = {
+        "state": "unknown",
+        "error": {"code": "session_open_unknown"},
+        "evidence": {
+            "automatic_retry": False,
+            "terminal_input_attempted": False,
+            "provider_error": {
+                "cause_code": "KeyError",
+                "cause_message": "'controlled_shell'",
+                "command_submission": "not_requested",
+                "creation_receipt": {"raw": "private"},
+            },
+        },
+    }
+    assert report_failure(task) == {
+        "code": "session_open_unknown",
+        "cause_code": "KeyError",
+        "cause_field": "controlled_shell",
+        "command_submission": "not_requested",
+        "terminal_input_attempted": False,
+        "automatic_retry": False,
+    }
+    assert report_failure({"evidence": {"automatic_retry": False}}) == {}

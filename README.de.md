@@ -77,7 +77,7 @@ Codex-Inventar und Doctor trennen nun die ausführbare Programmdatei von [passiv
 
 Der [Doctor der Konsole](docs/UI-SCHEMA.md#diagnostics) unterscheidet deaktivierte Dienste von Punkten mit Handlungsbedarf. Die Wiederherstellung nutzt vorhandene Dienste und vergibt keine neuen Rechte.
 
-Der [Abnahmebericht](docs/E2E-LIVE-SUITES.md) vergleicht aufgezeichnete Prüfungen aus Benutzer- und ChatGPT-Perspektive über Versionen hinweg. Der optionale macOS-Pilot liefert unabhängige Belege für einen sichtbaren Terminal-Ablauf.
+Der [Abnahmebericht](docs/E2E-LIVE-SUITES.md) vergleicht aufgezeichnete Prüfungen aus Benutzer- und ChatGPT-Perspektive über Versionen hinweg. Der optionale macOS-Pilot belegt einen sichtbaren Terminal-Ablauf einschließlich der Shell-Identität.
 
 Neben der direkten Computersteuerung kann KiraBridge Aufträge an **Codex und Grok Build (CLI)** in eingerichteten, sichtbaren Terminalfenstern übergeben und deren Rückmeldungen verfolgen. Laut lokalem Inventar vom 10. November sind außerdem ausführbare Adapter für **Claude Code, OpenCode, Gemini CLI und Copilot** vorhanden. OpenCode kann zusätzlich seine lokale HTTP-API mit Basic-Authentifizierung aus Umgebungsvariablen nutzen; dieser Adapter legt pro Auftrag eine neue Sitzung an und meldet Status und Ergebnis zurück. Ein erkannter Adapter ist noch kein Nachweis für Anmeldung, eine einsatzbereite Sitzung oder einen erfolgreichen Ende-zu-Ende-Auftrag.
 

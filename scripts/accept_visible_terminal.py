@@ -28,6 +28,32 @@ def require_pilot(condition, message):
         raise RuntimeError(message)
 
 
+def pilot_task_failure(task):
+    error = task.get("error") or {}
+    observations = task.get("evidence") or {}
+    provider = observations.get("provider_error") or {}
+    if not error and not provider:
+        return {}
+    values = {"code": error.get("code"), "cause_code": provider.get("cause_code")}
+    failure = {
+        key: value
+        for key, value in values.items()
+        if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", value)
+    }
+    submission = provider.get("command_submission")
+    if submission in ("not_requested", "confirmed", "unknown"):
+        failure["command_submission"] = submission
+    for key in ("terminal_input_attempted", "automatic_retry"):
+        if type(observations.get(key)) is bool:
+            failure[key] = observations[key]
+    if failure.get("cause_code") == "KeyError":
+        message = provider.get("cause_message")
+        field = re.fullmatch(r"'([a-z_]{1,80})'", message) if isinstance(message, str) else None
+        if field:
+            failure["cause_field"] = field[1]
+    return failure
+
+
 async def pilot_inventory(transport, *, owner=None):
     logical = logical_windows(await transport.window_inventory())
     observer = TerminalWindowProof(transport, transport.system_transport, "local")
@@ -171,6 +197,7 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
         "run_id": run_id,
         "status": "incomplete",
         "open_calls": 0,
+        "stage": "preflight",
     }
 
     def checkpoint():
@@ -212,6 +239,7 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
 
     async def open_once(command, **options):
         nonlocal opened
+        evidence["stage"] = "native_open"
         evidence["open_calls"] += 1
         checkpoint()
         require_pilot(evidence["open_calls"] == 1, "Pilot permits one native open attempt")
@@ -240,6 +268,12 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
             "New standalone native window identity was not proven",
         )
         opened = result
+        evidence["native_open_verified"] = {
+            "window_id": result["window_id"],
+            "tty": result["tty"],
+            "cg_window_id": result["physical_window"]["cg_window_id"],
+        }
+        checkpoint()
         return result
 
     async def catalog_owned():
@@ -253,12 +287,14 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
             len(matches) == 1
             and matches[0]["window_id"] == opened["window_id"]
             and matches[0]["tab_count"] == 1
-            and matches[0]["controlled_shell"] is True
             and not matches[0]["identity_ambiguous"]
             and matches[0]["process_owner_verified"] is True,
             "Pilot window or TTY is ambiguous",
         )
         row = matches[0]
+        require_pilot(
+            row.get("controlled_shell") is True, "Native controlled-shell tag was not observed"
+        )
         if owned is None:
             identity = await transport.process_identity(row["expected_pid"], detailed=True)
             owned = row
@@ -316,6 +352,7 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
                         "create_if_needed": True,
                     },
                 )
+                evidence["stage"] = "task_dispatch"
                 bridge.prepare("local", request)
                 task = await bridge.tasks.wait("local", task_id, 45)
                 settled = task["state"] in {"completed", "failed", "cancelled", "blocked"}
@@ -337,6 +374,9 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
                     operation=task["operation"],
                     target_route=result.get("terminal_target", {}).get("route"),
                 )
+                if failure := pilot_task_failure(task):
+                    evidence["task_failure"] = failure
+                checkpoint()
                 require_pilot(
                     task["state"] == "completed"
                     and result.get("exit_code") == 0
@@ -349,6 +389,7 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
                     == (owned["pane_id"], owned["expected_pid"], owned["tty"]),
                     "Exact isolated visible command completion unproven",
                 )
+                evidence["stage"] = "visible_readback"
                 observed = await pilot_visible_readback(
                     transport, opened, owned, marker, tty_file.read_text().removesuffix("\n")
                 )
@@ -369,8 +410,12 @@ async def accept_pilot(root, expected_package_root, expected_source_commit):
                     else:
                         evidence["cleanup"] = {"preserved": "task_outcome_unconfirmed"}
         evidence["status"] = "complete"
+        evidence["stage"] = "complete"
     except Exception as exc:
-        evidence["error"] = {"type": type(exc).__name__, "code": getattr(exc, "code", None)}
+        evidence["error"] = {
+            "type": type(exc).__name__,
+            "code": getattr(exc, "code", None) or evidence.get("task_failure", {}).get("code"),
+        }
         raise
     finally:
         checkpoint()

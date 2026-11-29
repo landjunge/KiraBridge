@@ -452,6 +452,7 @@ class TerminalAppTransport:
                     "tty": row["tty"],
                     "transport": "terminal_app",
                     "busy": row["busy"],
+                    "controlled_shell": row.get("controlled_shell") is True,
                     "agent_identity_verified": False,
                     "processes": [
                         {"pid": p, "ppid": parent, "name": _process_name(comm), "image": comm}

@@ -73,7 +73,7 @@ Development is ongoing: KiraBridge cannot yet reliably or fully control every ap
 
 ## AI agents and project workflows
 
-The [acceptance report collector](docs/E2E-LIVE-SUITES.md) compares recorded operator and ChatGPT-perspective checks across releases. The optional macOS pilot supplies independent evidence for one visible Terminal workflow.
+The [acceptance report collector](docs/E2E-LIVE-SUITES.md) compares recorded operator and ChatGPT-perspective checks across releases. The optional macOS pilot supplies independent evidence for one visible Terminal workflow, including the controlled shell's identity.
 
 The console [Doctor](docs/UI-SCHEMA.md#diagnostics) distinguishes disabled services from issues that need attention. Service recovery uses existing installations and grants no new access.
 
