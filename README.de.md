@@ -204,6 +204,8 @@ Release um; der Rollback setzt beide Werte zurück. Andere Einstellungen bleiben
 2. **App öffnen.** Der Installer aktualisiert Dienst und Desktop-App gemeinsam.
    Öffne `KiraBridge.app` in `~/Applications`. Vorhandene Einstellungen und Zugänge
    bleiben erhalten; der Installer erstellt eine Rückfallsicherung.
+   Im aktuellen Quellstand aktualisiert ein Desktop-Update auch den Senderpfad
+   für ChatGPT Events und erhält die separate MCP-2-Laufzeit und die Tunneleinstellungen.
 3. **Chat verbinden.** Folge der [ChatGPT-Verbindungsanleitung](docs/CHATGPT.md).
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.

@@ -205,6 +205,8 @@ Python; rollback restores both values. Other settings stay unchanged.
 2. **Open the app.** The installer updates the service and desktop app together.
    Open `KiraBridge.app` in `~/Applications`. Existing settings and credentials
    remain; the installer creates a rollback backup.
+   In the current source, desktop updates also refresh the linked ChatGPT Events
+   sender path and keep its separate MCP 2 runtime and existing tunnel settings.
 3. **Connect your chat.** Follow the [ChatGPT connection guide](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task).
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.

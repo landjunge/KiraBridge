@@ -136,6 +136,18 @@ def test_sync_is_idempotent(installer, world):
     assert not [c for c in world.fake.calls if c[0] != "print"]
 
 
+def test_core_only_sync_preserves_an_explicit_tunnel_service(installer, world):
+    tunnel = world.files["chatgpt"]
+    definition = plistlib.loads(tunnel.read_bytes())
+    definition["ProgramArguments"].append(str(world.old / "source/only-old.py"))
+    original = plistlib.dumps(definition)
+    tunnel.write_bytes(original)
+    records, problems = installer.sync_aux_services(world.args, world.new, world.backup)
+    assert tunnel.read_bytes() == original
+    assert all(record["plist"] != str(tunnel) for record in records)
+    assert all(label != tunnel.stem for label, _ in problems)
+
+
 def test_backup_preserves_aux_plist_mode(installer, world):
     world.files["approvals"].chmod(0o640)
 

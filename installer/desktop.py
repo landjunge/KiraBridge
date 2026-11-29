@@ -5,6 +5,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import signal
 import stat
 import subprocess
@@ -12,6 +13,8 @@ import time
 from pathlib import Path
 
 SENDER = "integrations/chat-events/serve.py"
+SENDER_MEMBER = "source/" + SENDER
+TUNNEL_BACKUP = "chatgpt-profile"
 SERVICE_UNLOAD_TIMEOUT_SECONDS = 10.0
 SERVICE_UNLOAD_POLL_SECONDS = 0.1
 
@@ -33,6 +36,191 @@ def _run_readiness_probe(api, argv, *, label, timeout):
         raise RuntimeError(f"{label} readiness timed out") from None
     except (OSError, RuntimeError):
         raise RuntimeError(f"{label} readiness probe failed") from None
+
+
+def _installed_sender_release(prefix, sender):
+    releases = prefix / "releases"
+    if not sender.is_absolute() or not sender.is_relative_to(releases):
+        return None
+    relative = sender.relative_to(releases)
+    if relative.parts[1:] == Path(SENDER_MEMBER).parts and re.fullmatch(
+        r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?-[a-f0-9]{12}", relative.parts[0]
+    ):
+        return releases / relative.parts[0]
+    return None
+
+
+def _paired_mcp2_runner(runner):
+    if (
+        not runner.is_absolute()
+        or runner.parts[-5:] != ("integrations", "chat-events", ".venv", "bin", "python")
+        or not runner.is_file()
+        or not os.access(runner, os.X_OK)
+    ):
+        return False
+    venv = runner.parent.parent
+    try:
+        packages = list(venv.glob("lib/python*/site-packages/mcp-*.dist-info"))
+        if len(packages) != 1 or packages[0].name != "mcp-2.3.0.dist-info":
+            return False
+        metadata = (packages[0] / "METADATA").read_text().splitlines()
+        configuration = (venv / "pyvenv.cfg").read_text().splitlines()
+        return {"Name: mcp", "Version: 2.3.0"}.issubset(metadata) and (
+            "include-system-site-packages = false" in configuration
+        )
+    except (OSError, UnicodeError):
+        return False
+
+
+def _tunnel_command(args, routes):
+    main = [row for row in routes if isinstance(row, dict) and row.get("channel") == "main"]
+    if len(main) != 1 or not isinstance(main[0].get("command"), str):
+        return None
+    command = main[0]["command"]
+    if any(ord(char) < 32 for char in command):
+        return None
+    argv = shlex.split(command)
+    if (
+        len(argv) < 9
+        or shlex.join(argv) != command
+        or argv[2:7] != ["--config", str(args.config), "--principal", "chatgpt", "--state"]
+        or not Path(argv[7]).is_absolute()
+        or argv[-1] != "--external-sender"
+    ):
+        return None
+    callbacks = argv[8:-1]
+    if len(callbacks) % 2 or any(
+        flag != "--allow-callback-host" or not re.fullmatch(r"[a-z0-9.-]+", host)
+        for flag, host in zip(callbacks[::2], callbacks[1::2], strict=True)
+    ):
+        return None
+    original_release = _installed_sender_release(args.prefix, Path(argv[1]))
+    if original_release is None or not _paired_mcp2_runner(Path(argv[0])):
+        return None
+    return main[0], argv, original_release
+
+
+def _tunnel_sender(api, release):
+    api.validate_destination(release, private=True)
+    sender = api.bundle_member(release, SENDER_MEMBER)
+    return sender, api.sha(sender)
+
+
+def _snapshot_tunnel_profile(api, args, release, old, backup):
+    path = args.config.parent / api.TUNNEL_PROFILE
+    try:
+        original, mode = api.read_tunnel_profile(path)
+        profile, routes = api.parse_tunnel_profile(original)
+        command = _tunnel_command(args, routes)
+    except (OSError, RuntimeError, ValueError, RecursionError):
+        return None  # A non-generated or unsafe profile is an operator-owned definition.
+    if command is None:
+        return None
+    row, argv, original_release = command
+    candidate = release / SENDER_MEMBER
+    if argv[1] == str(candidate):
+        return None
+    manifest = json.loads((args.bundle / "release.json").read_text())
+    sender, digest = _tunnel_sender(api, release)
+    if digest != manifest["files"].get("payload/" + SENDER):
+        raise RuntimeError("ChatGPT tunnel sender differs from the verified release package")
+
+    def with_sender(new_sender):
+        row["command"] = shlex.join([argv[0], str(new_sender), *argv[2:]])
+        return (json.dumps(profile, indent=2) + "\n").encode()
+
+    replacement = with_sender(sender)
+    recovery, recovery_release, recovery_digest = replacement, release, digest
+    candidate_fallback = True
+    prior_release = Path(old["release"]) if old and old.get("release") else None
+    for prior in (original_release, prior_release):
+        if prior is None or _installed_sender_release(args.prefix, prior / SENDER_MEMBER) != prior:
+            continue
+        try:
+            prior_sender, recovery_digest = _tunnel_sender(api, prior)
+        except (OSError, RuntimeError):
+            continue
+        recovery = original if prior == original_release else with_sender(prior_sender)
+        recovery_release = prior
+        candidate_fallback = False
+        break
+    for suffix, data in (("before", original), ("candidate", replacement), ("rollback", recovery)):
+        api.atomic(backup / f"{TUNNEL_BACKUP}.{suffix}", data)
+    return {
+        "path": str(path),
+        "mode": mode,
+        "before_sha256": hashlib.sha256(original).hexdigest(),
+        "candidate_sha256": hashlib.sha256(replacement).hexdigest(),
+        "rollback_sha256": hashlib.sha256(recovery).hexdigest(),
+        "sender_sha256": digest,
+        "rollback_release": str(recovery_release),
+        "rollback_sender_sha256": recovery_digest,
+        "rollback_candidate_fallback": candidate_fallback,
+    }
+
+
+def _tunnel_profile_digest(api, migration):
+    data, mode = api.read_tunnel_profile(Path(migration["path"]))
+    if mode != migration["mode"]:
+        raise RuntimeError("ChatGPT tunnel profile mode changed; preserved")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _saved_tunnel_profile(api, migration, backup, suffix):
+    data, _ = api.read_tunnel_profile(backup / f"{TUNNEL_BACKUP}.{suffix}")
+    if hashlib.sha256(data).hexdigest() != migration[f"{suffix}_sha256"]:
+        raise RuntimeError("ChatGPT tunnel profile backup changed; recovery preserved")
+    return data
+
+
+def _replace_tunnel_profile(api, migration, data, expected, error):
+    def unchanged():
+        if _tunnel_profile_digest(api, migration) != expected:
+            raise RuntimeError(error)
+
+    api.atomic(
+        Path(migration["path"]), data, migration["mode"], exact_mode=True, before_replace=unchanged
+    )
+
+
+def _apply_tunnel_profile(api, release, migration, backup, current, active):
+    _, digest = _tunnel_sender(api, release)
+    if digest != migration["sender_sha256"]:
+        raise RuntimeError("ChatGPT tunnel sender changed during installation")
+    data = _saved_tunnel_profile(api, migration, backup, "candidate")
+    migration["installing"] = True
+    save(api, current, active)
+    _replace_tunnel_profile(
+        api,
+        migration,
+        data,
+        migration["before_sha256"],
+        "ChatGPT tunnel profile changed during installation; preserved",
+    )
+
+
+def _restore_tunnel_profile(api, migration, backup, *, restored=False, write=False):
+    if not migration or not migration.get("installing"):
+        return
+    current = _tunnel_profile_digest(api, migration)
+    pending = current != migration["rollback_sha256"]
+    if pending and (
+        restored or current not in (migration["before_sha256"], migration["candidate_sha256"])
+    ):
+        raise RuntimeError("ChatGPT tunnel profile changed after activation; preserved")
+    _, digest = _tunnel_sender(api, Path(migration["rollback_release"]))
+    if digest != migration["rollback_sender_sha256"]:
+        raise RuntimeError("ChatGPT tunnel rollback sender changed; recovery preserved")
+    if pending:
+        data = _saved_tunnel_profile(api, migration, backup, "rollback")
+        if write:
+            _replace_tunnel_profile(
+                api,
+                migration,
+                data,
+                current,
+                "ChatGPT tunnel profile changed during rollback; preserved",
+            )
 
 
 def _private_record_path(path, *, directory):
@@ -406,6 +594,7 @@ def snapshot(api, args, release, old, backup):
         if name != "approvals" and not exists:
             continue  # Never create an account/profile or optional service during an upgrade.
         definition = plistlib.loads(path.read_bytes()) if exists else None
+        migration = None
         if definition:
             argv = definition.get("ProgramArguments")
             if definition.get("Label") != label:
@@ -468,6 +657,7 @@ def snapshot(api, args, release, old, backup):
                     capture=True,
                     timeout=15,
                 )
+                migration = _snapshot_tunnel_profile(api, args, release, old, backup)
         was_loaded = job(api, label, path=path, definition=definition)
         if was_loaded and not exists:
             raise RuntimeError("Loaded desktop service has no expected definition; preserved")
@@ -482,6 +672,7 @@ def snapshot(api, args, release, old, backup):
                 "before_sha256": api.sha(path) if exists else None,
                 "was_loaded": was_loaded,
                 "changed": False,
+                **({"tunnel_profile": migration} if migration else {}),
             }
         )
     return state
@@ -502,6 +693,9 @@ def activate(api, args, release, active, current):
         path = Path(row["path"])
         if (api.sha(path) if path.exists() else None) != row["before_sha256"]:
             raise RuntimeError("Desktop service changed during installation; preserved")
+        migration = row.get("tunnel_profile")
+        if migration and _tunnel_profile_digest(api, migration) != migration["before_sha256"]:
+            raise RuntimeError("ChatGPT tunnel profile changed during preparation; preserved")
     # Stage and verify before stopping anything. copy_native rechecks every byte.
     staged = backup / "app-stage"
     api.copy_native(release, staged, active)
@@ -567,6 +761,8 @@ def activate(api, args, release, active, current):
                 timeout=15,
             )
         row["installed_sha256"] = api.sha(path)
+        if migration := row.get("tunnel_profile"):
+            _apply_tunnel_profile(api, release, migration, backup, current, active)
         # Keep the operator's state: a service that was not running before the upgrade
         # (or that launchd has disabled) is updated on disk but not started.
         if (row["was_loaded"] or not row["existed"]) and not service_disabled(row["label"]):
@@ -593,7 +789,7 @@ def activate(api, args, release, active, current):
         label="approval console",
         timeout=35,
     )
-    if any(row["name"] == "chatgpt" for row in state["services"]):
+    if any(row["name"] == "chatgpt" and not row.get("not_started") for row in state["services"]):
         _run_readiness_probe(
             api,
             [
@@ -629,8 +825,11 @@ def restore(api, active, current=None):
         if (api.sha(path) if path.exists() else None) != expected:
             raise RuntimeError("Desktop service changed after activation; recovery preserved")
         definition = plistlib.loads(path.read_bytes()) if path.exists() else None
+        migration = row.get("tunnel_profile")
+        _restore_tunnel_profile(api, migration, backup, restored=row.get("restored", False))
         if not row.get("restored"):
             stop(api, row["label"], path=path, definition=definition)
+            _restore_tunnel_profile(api, migration, backup, write=True)
             if row["existed"]:
                 saved = backup / (row["name"] + ".before.plist")
                 api.atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
@@ -646,6 +845,13 @@ def restore(api, active, current=None):
             definition=(plistlib.loads(path.read_bytes()) if path.exists() else None),
         ):
             start(api, path)
+        if migration and migration.get("installing") and migration["rollback_candidate_fallback"]:
+            api.report(
+                "warn",
+                "ChatGPT-Tunnel",
+                detail="Kein vorhandener vorheriger Sender; Paketsender bleibt eingebunden. "
+                "Tunnelbereitschaft nach Rückweg ist nicht geprüft.",
+            )
     if state.get("app_mutating"):
         app = Path(state["app"])
         previous = backup / "desktop.before.app"

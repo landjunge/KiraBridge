@@ -1889,6 +1889,47 @@ def test_prune_install_history_keeps_five_backups_and_used_releases(installer, t
     ]
 
 
+@pytest.mark.parametrize("profile_kind", ["custom", "opaque", "dynamic", "symlink"])
+def test_prune_keeps_tunnel_profile_and_rollback_sender_releases(installer, tmp_path, profile_kind):
+    prefix = tmp_path / "install"
+    releases = [prefix / "releases" / f"0.8.0rc{n}-{n:012x}" for n in range(6)]
+    for index, path in enumerate(releases):
+        path.mkdir(parents=True)
+        os.utime(path, (index + 1, index + 1))
+    config = tmp_path / "config/bridge.toml"
+    profile = config.parent / installer.TUNNEL_PROFILE
+    profile.parent.mkdir(parents=True)
+    installer.atomic(profile, b"unparsed YAML-style profile\n")
+    if profile_kind in {"custom", "dynamic"}:
+        command = (
+            f"/bin/python '{releases[0]}/source/operator tool.py' --custom"
+            if profile_kind == "custom"
+            else '/bin/python "${KIRA_RELEASE}/source/operator.py"'
+        )
+        installer.jwrite(profile, {"mcp": {"commands": [{"channel": "main", "command": command}]}})
+    elif profile_kind == "symlink":
+        target = tmp_path / "user-config"
+        profile.rename(target)
+        profile.symlink_to(target)
+    args = SimpleNamespace(
+        prefix=prefix,
+        config=config,
+        launcher=tmp_path / "launcher",
+        plist=tmp_path / "bridge.plist",
+    )
+    record = {
+        "release": str(releases[1]),
+        "previous": {"release": str(releases[2])},
+        "desktop": {"services": [{"tunnel_profile": {"rollback_release": str(releases[3])}}]},
+    }
+    before = profile.read_bytes()
+    assert installer.prune_install_history(args, record)["releases"] == (profile_kind == "custom")
+    assert profile.read_bytes() == before
+    assert all(
+        p.is_dir() for p in (releases[0], releases[1], releases[2], releases[3], releases[5])
+    )
+
+
 def test_db_backup_only_when_schema_version_changes(installer, tmp_path, monkeypatch):
     db = tmp_path / "bridge.sqlite3"
     with sqlite3.connect(db) as conn:

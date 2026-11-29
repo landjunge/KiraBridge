@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import shlex
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -501,7 +502,7 @@ def services(desktop, monkeypatch, tmp_path):
     api = SimpleNamespace(
         **{
             **vars(installer),
-            "validate_destination": lambda path: None,
+            "validate_destination": lambda path, **kw: None,
             "copy_native": copy_native,
             "run": lambda argv, **kw: log.append(("run", Path(argv[0]).name)),
         }
@@ -653,6 +654,255 @@ def test_install_moves_existing_services_to_release_venv_and_rollback_restores(d
     desktop.restore(services.api, active)
     for name, data in original.items():
         assert (services.agents / f"com.kirabridge.{name}.plist").read_bytes() == data
+
+
+@pytest.fixture
+def tunnel_install(desktop, services):
+    args, api = services.args, services.api
+    root = args.config.parent
+    candidate = services.release("install/releases/0.8.0rc84-bbbbbbbbbbbb")
+    prior = services.release("install/releases/0.8.0rc83-aaaaaaaaaaaa")
+    old = args.prefix / "releases/0.8.0rc82-cccccccccccc"
+    args.bundle = root / "bundle"
+    args.bundle.mkdir()
+    api.jwrite(
+        args.bundle / "release.json",
+        {"files": {"payload/" + desktop.SENDER: api.sha(candidate / desktop.SENDER_MEMBER)}},
+    )
+    runner = root / "operator checkout/integrations/chat-events/.venv/bin/python"
+    runner.parent.mkdir(parents=True)
+    runner.touch(mode=0o700)
+    venv = runner.parent.parent
+    (venv / "pyvenv.cfg").write_text("include-system-site-packages = false\n")
+    packages = venv / "lib/python3.11/site-packages/mcp-2.3.0.dist-info"
+    packages.mkdir(parents=True)
+    (packages / "METADATA").write_text("Name: mcp\nVersion: 2.3.0\n")
+    plist_path = services.agents / "com.kirabridge.chatgpt.plist"
+    plist_path.write_bytes(
+        plistlib.dumps(
+            {
+                "Label": "com.kirabridge.chatgpt",
+                "ProgramArguments": [
+                    "/bin/tunnel-client",
+                    "run",
+                    "--profile-dir",
+                    str(args.config.parent / "tunnel"),
+                    "--profile",
+                    "kirabridge",
+                ],
+            }
+        )
+    )
+    profile = args.config.parent / api.TUNNEL_PROFILE
+    state = root / "events state"
+    state.mkdir()
+    marker = state / "user-state"
+    marker.write_text("existing event data")
+    argv = [
+        str(runner),
+        str(old / desktop.SENDER_MEMBER),
+        "--config",
+        str(args.config),
+        "--principal",
+        "chatgpt",
+        "--state",
+        str(state),
+        "--allow-callback-host",
+        "callback.example.test",
+        "--external-sender",
+    ]
+    settings = {
+        "control_plane": {"alias": "kirabridge", "key_ref": "file:private-fixture.key"},
+        "mcp": {
+            "commands": [
+                {"channel": "main", "command": shlex.join(argv)},
+                {"channel": "custom", "command": "/bin/echo 'operator option'"},
+            ],
+            "stdio_send_initialized_notification": True,
+        },
+    }
+    original = (json.dumps(settings, indent=4) + "\n").encode()
+    api.atomic(profile, original)
+    backup = root / "tunnel-backup"
+    backup.mkdir(mode=0o700)
+
+    def transaction(previous):
+        state = desktop.snapshot(
+            api, args, candidate, {"release": str(previous)} if previous else None, backup
+        )
+        return {"backup": str(backup), "desktop": state}
+
+    def command():
+        current = json.loads(profile.read_bytes())
+        command = shlex.split(current["mcp"]["commands"][0]["command"])
+        current["mcp"]["commands"][0]["command"] = shlex.join(argv)
+        assert current == settings
+        return command
+
+    return SimpleNamespace(
+        api=api,
+        args=args,
+        candidate=candidate,
+        prior=prior,
+        old=old,
+        runner=runner,
+        profile=profile,
+        settings=settings,
+        argv=argv,
+        original=original,
+        backup=backup,
+        marker=marker,
+        plist=plist_path,
+        current=root / "current.json",
+        transaction=transaction,
+        command=command,
+    )
+
+
+@pytest.mark.parametrize("recovery", ["original", "previous", "candidate"])
+def test_tunnel_sender_switches_before_bootstrap_and_keeps_a_usable_rollback(
+    desktop, tunnel_install, monkeypatch, recovery
+):
+    world = tunnel_install
+    if recovery == "original":
+        original = world.old / desktop.SENDER_MEMBER
+        original.parent.mkdir(parents=True)
+        original.write_text("previously installed events sender")
+    previous = world.prior if recovery != "candidate" else None
+    active = world.transaction(previous)
+    notes = []
+    bootstraps = []
+    readiness = []
+    world.api.report = lambda *args, **kwargs: notes.append(kwargs.get("detail", ""))
+    world.api.run = lambda command, **kwargs: (
+        readiness.append(list(bootstraps))
+        if any("wait_for_tunnel_readiness" in str(arg) for arg in command)
+        else None
+    )
+    monkeypatch.setattr(
+        desktop,
+        "start",
+        lambda api, path: bootstraps.append(world.command()) if path == world.plist else None,
+    )
+    desktop.activate(world.api, world.args, world.candidate, active, world.current)
+    candidate = str(world.candidate / desktop.SENDER_MEMBER)
+    assert bootstraps == [[world.argv[0], candidate, *world.argv[2:]]]
+    assert readiness == [bootstraps]
+    assert world.command() == bootstraps[0]
+    assert world.profile.stat().st_mode & 0o777 == 0o600
+    assert world.marker.read_text() == "existing event data"
+    assert str(world.api.python(world.candidate)) != world.command()[0]
+    assert "private-fixture.key" not in world.current.read_text()
+
+    desktop.restore(world.api, json.loads(world.current.read_text()), world.current)
+    expected = {"original": world.old, "previous": world.prior, "candidate": world.candidate}
+    assert world.command() == [
+        world.argv[0],
+        str(expected[recovery] / desktop.SENDER_MEMBER),
+        *world.argv[2:],
+    ]
+    if recovery == "original":
+        assert world.profile.read_bytes() == world.original
+    assert any("nicht geprüft" in note for note in notes) == (recovery == "candidate")
+
+
+@pytest.mark.parametrize(
+    "variant", ["current", "fresh", "custom-option", "custom-script", "core-sdk"]
+)
+def test_explicit_or_already_current_tunnel_commands_are_untouched(
+    desktop, tunnel_install, variant
+):
+    world = tunnel_install
+    argv = world.argv.copy()
+    if variant == "current":
+        argv[1] = str(world.candidate / desktop.SENDER_MEMBER)
+    elif variant == "fresh":
+        argv = [
+            "/fixture/.local/bin/kirabridge",
+            "--config",
+            str(world.args.config),
+            "--principal",
+            "chatgpt",
+            "connect",
+        ]
+    elif variant == "custom-option":
+        argv[8:8] = ["--protocol-version", "operator-value"]
+    elif variant == "custom-script":
+        argv[1] = "/fixture/custom/integrations/chat-events/serve.py"
+    else:
+        argv[0] = str(world.api.python(world.prior))
+    world.settings["mcp"]["commands"][0]["command"] = shlex.join(argv)
+    data = json.dumps(world.settings).encode()
+    world.api.atomic(world.profile, data)
+    assert (
+        desktop._snapshot_tunnel_profile(world.api, world.args, world.candidate, None, world.backup)
+        is None
+    )
+    assert world.profile.read_bytes() == data
+    assert not list(world.backup.iterdir())
+
+
+def test_tunnel_sender_checksum_is_required_before_any_profile_write(desktop, tunnel_install):
+    world = tunnel_install
+    (world.candidate / desktop.SENDER_MEMBER).write_text("tampered")
+    with pytest.raises(RuntimeError, match="differs from the verified release package"):
+        world.transaction(world.prior)
+    assert world.profile.read_bytes() == world.original
+
+
+def test_disabled_tunnel_is_repinned_on_disk_without_being_started(
+    desktop, services, tunnel_install, monkeypatch
+):
+    world = tunnel_install
+    monkeypatch.setattr(desktop, "service_disabled", lambda label: label == world.plist.stem)
+    active = world.transaction(world.prior)
+
+    def run(command, **kwargs):
+        assert not any("wait_for_tunnel_readiness" in str(arg) for arg in command)
+
+    world.api.run = run
+    desktop.activate(world.api, world.args, world.candidate, active, world.current)
+    assert world.command()[1] == str(world.candidate / desktop.SENDER_MEMBER)
+    assert ("start", world.plist.name) not in services.log
+
+
+@pytest.mark.parametrize("interrupt", ["concurrent-edit", "after-profile-write", "readiness"])
+def test_tunnel_sender_recovery_checks_a_partial_write_against_the_journal(
+    desktop, tunnel_install, interrupt
+):
+    world = tunnel_install
+    active = world.transaction(world.prior)
+    write = world.api.atomic
+    operator_edit = b'{"operator": "changed after snapshot"}\n'
+
+    def atomic(path, data, *args, **kwargs):
+        if path == world.profile and interrupt == "concurrent-edit":
+            write(path, operator_edit)
+        write(path, data, *args, **kwargs)
+        if path == world.profile and interrupt == "after-profile-write":
+            raise KeyboardInterrupt("interrupted after replacement")
+
+    def run(command, **kwargs):
+        if interrupt == "readiness" and any(
+            "wait_for_tunnel_readiness" in str(arg) for arg in command
+        ):
+            raise RuntimeError("tunnel failed readiness")
+
+    world.api.atomic = atomic
+    world.api.run = run
+    failure = KeyboardInterrupt if interrupt == "after-profile-write" else RuntimeError
+    with pytest.raises(failure):
+        desktop.activate(world.api, world.args, world.candidate, active, world.current)
+    world.api.atomic = write
+    interrupted = json.loads(world.current.read_text())
+    if interrupt == "concurrent-edit":
+        with pytest.raises(RuntimeError, match="profile changed after activation"):
+            desktop.restore(world.api, interrupted, world.current)
+        assert world.profile.read_bytes() == operator_edit
+    else:
+        assert world.command()[1] == str(world.candidate / desktop.SENDER_MEMBER)
+        desktop.restore(world.api, interrupted, world.current)
+        assert world.command()[1] == str(world.prior / desktop.SENDER_MEMBER)
 
 
 def test_rc57_approvals_migration_is_transaction_proven_and_rollback_exact(desktop, services):

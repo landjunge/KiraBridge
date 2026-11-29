@@ -361,7 +361,7 @@ def private_dir(path):
         raise RuntimeError(f"owner-only directory required, permissions not changed: {path}")
 
 
-def atomic(path, data, mode=0o600, *, exact_mode=False):
+def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise RuntimeError(f"symlink destination refused: {path}")
@@ -375,6 +375,8 @@ def atomic(path, data, mode=0o600, *, exact_mode=False):
             stream.write(data.encode() if isinstance(data, str) else data)
             stream.flush()
             os.fsync(stream.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
@@ -1512,6 +1514,62 @@ def restart_service(args):
 
 AUX_PREFIX = "com.kirabridge."
 TUNNEL_LABEL = "com.kirabridge.chatgpt"
+TUNNEL_PROFILE = Path("tunnel/kirabridge.yaml")
+
+
+def read_tunnel_profile(path):
+    """Read an owner-only regular profile without following a symlink."""
+    validate_destination(path, private=True)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        mode = stat.S_IMODE(info.st_mode)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or mode & 0o077:
+            raise ValueError("Unsafe ChatGPT tunnel profile")
+        data = stream.read(1_048_577)
+    if len(data) > 1_048_576:
+        raise ValueError("Oversized ChatGPT tunnel profile")
+    return data, mode
+
+
+def parse_tunnel_profile(data):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate ChatGPT tunnel profile key")
+        return result
+
+    def invalid_constant(_):
+        raise ValueError("Invalid ChatGPT tunnel profile value")
+
+    profile = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant)
+    mcp = profile.get("mcp") if isinstance(profile, dict) else None
+    routes = mcp.get("commands") if isinstance(mcp, dict) else None
+    if not isinstance(routes, list):
+        raise ValueError("Unsupported ChatGPT tunnel profile")
+    return profile, routes
+
+
+def _tunnel_release_references(config):
+    """Opaque or unreadable profiles defer release cleanup, never activation."""
+    if config is None:
+        return []
+    try:
+        data, _ = read_tunnel_profile(config.parent / TUNNEL_PROFILE)
+        profile, routes = parse_tunnel_profile(data)
+        references = [json.dumps(profile, ensure_ascii=False)]
+        for route in routes:
+            if not isinstance(route, dict) or not isinstance(route.get("command"), str):
+                return None
+            command = route["command"]
+            if "$" in command or "`" in command:
+                return None  # The shell could resolve a release path only at runtime.
+            references.extend(shlex.split(command))
+        return references
+    except FileNotFoundError:
+        return []
+    except (OSError, RuntimeError, ValueError, RecursionError):
+        return None
 
 
 def _desktop_chatgpt_owned(active):
@@ -1600,7 +1658,7 @@ def sync_aux_services(args, release, backup, *, restart_tunnel=True, transaction
     agents = args.plist.parent
     for path in sorted(agents.glob(AUX_PREFIX + "*.plist")):
         label = path.name[: -len(".plist")]
-        if path == args.plist or label == LABEL:
+        if path == args.plist or label in {LABEL, TUNNEL_LABEL}:
             continue
         try:
             original = path.read_bytes()
@@ -2306,10 +2364,18 @@ def prune_install_history(args, current_record):
                 removed["backups"] += 1
     releases = args.prefix / "releases"
     if releases.is_dir() and not releases.is_symlink():
+        config = getattr(args, "config", None)
+        tunnel_references = _tunnel_release_references(config)
+        if tunnel_references is None:
+            return removed
         protected = {
             _record_release(current_record),
             _record_release(current_record.get("previous")),
         }
+        for row in (current_record.get("desktop") or {}).get("services", []):
+            migration = row.get("tunnel_profile")
+            if migration:
+                protected.add(Path(migration["rollback_release"]))
         # Anything a service definition or launcher still points at is in use.
         references = [args.launcher, args.plist]
         references += (
@@ -2328,12 +2394,20 @@ def prune_install_history(args, current_record):
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
-        used = {p for p in found if p in protected or str(p) in text}
+        used = {
+            p
+            for p in found
+            if p in protected
+            or str(p) in text
+            or any(str(p) in ref or p.name + "/" in ref for ref in tunnel_references)
+        }
         spare = [p for p in found if p not in used][:KEEP_RELEASES_EXTRA]
-        for path in found:
-            if path not in used and path not in spare:
-                shutil.rmtree(path, ignore_errors=True)
-                removed["releases"] += 1
+        unused = [p for p in found if p not in used and p not in spare]
+        if unused and _tunnel_release_references(config) != tunnel_references:
+            return removed
+        for path in unused:
+            shutil.rmtree(path, ignore_errors=True)
+            removed["releases"] += 1
     return removed
 
 
