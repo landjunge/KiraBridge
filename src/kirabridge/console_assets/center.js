@@ -23,6 +23,8 @@ function renderVersion(data){
 }
 let statusData=null,connections=null,sessions=[],activeView="overview",busy=false,agentCatalog=null,coordinatorSnapshot=null,coordinatorPrincipal=null,coordinatorTeamId=null,coordinatorBusy=false;
 let displayedTerminal=null,terminalIntent=null,terminalLastIntent=null,terminalDraftVersion=0,terminalComposing=false,terminalComposeEnter=false,terminalSelected=false;
+let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogReceivedAt=null,terminalCatalogLoad=null,terminalOutputRefresh=null;
+let terminalTransportObservations={};
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,agentLoad=null,agentError=false,teamMembers={};
 let doctorResult=null,doctorBusy=false;
@@ -48,6 +50,7 @@ async function api(path,options={}){
  }
  if(!response.ok||error||!data){
   const failure=Error(typeof error==="object"&&error?(error.message||error.code):error||localized("Die Konsole konnte keine Daten laden.","The console could not load data."));
+  failure.code=typeof error==="object"?error?.code:error;
   failure.state=data?.state;
   throw failure;
  }
@@ -616,47 +619,175 @@ async function doctor(repair){
  }
 }
 const terminalPlaceholderText=()=>localized("Wähle eine erreichbare Sitzung aus.","Select an available session.");
-async function loadTerminals(){
- displayedTerminal=null;
- updateTerminalInputControls();
+const terminalCatalogLabels={
+ loading:["Sitzungskatalog wird geprüft …","Checking the session catalog …"],
+ complete:["Sitzungskatalog vollständig","Session catalog complete"],
+ incomplete:["Sitzungskatalog unvollständig","Session catalog incomplete"],
+ stale:["Sitzungskatalog veraltet","Session catalog out of date"],
+ unavailable:["Sitzungskatalog nicht verfügbar","Session catalog unavailable"],
+ unknown:["Status der Erfassung unbekannt","Session catalog status unknown"],
+};
+const terminalSourceNames={terminal_app:"Terminal.app",linux:"Linux PTY",tmux:"tmux"};
+const terminalSourceLabels={
+ complete:["Erfassung vollständig","Check complete"],
+ incomplete:["Erfassung unvollständig","Check incomplete"],
+ stale:["Erfassung veraltet","Check out of date"],
+ unavailable:["Erfassung nicht verfügbar","Check unavailable"],
+ unknown:["Erfassung unbekannt","Check unknown"],
+};
+const terminalCatalogMaxAge=30000;
+const terminalCatalogExpired=()=>terminalCatalogReceivedAt!==null&&performance.now()-terminalCatalogReceivedAt>=terminalCatalogMaxAge;
+const terminalCatalogInputHint=()=>localized("Eingaben sind nach einer vollständigen Prüfung der gewählten Sitzung möglich.","Input is available after a complete check of the selected session.");
+function terminalCatalogTime(value){
+ return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/.test(value)&&Number.isFinite(Date.parse(value))?value:null;
+}
+function terminalObservationStatus(observation){
+ const status=observation?.catalog_status;
+ return terminalCatalogTime(observation?.observed_at)&&["complete","incomplete","stale","unavailable"].includes(status)?status:"unknown";
+}
+function terminalSource(selected){
+ const pane=selected?.pane_id||"";
+ const transport=pane.startsWith("terminal:")?"terminal_app":pane.startsWith("linux:")?"linux":/^%\d+$/.test(pane)?"tmux":null;
+ return selected?.transport&&selected.transport!==transport?null:transport;
+}
+function terminalSourceStatus(selected){
+ const transport=terminalSource(selected);
+ const status=terminalObservationStatus(terminalTransportObservations[transport]);
+ if(status==="complete"&&terminalCatalogExpired())return "stale";
+ return status;
+}
+function terminalCatalogAllowsInput(selected){
+ return ["complete","incomplete"].includes(terminalCatalogStatus)&&terminalSourceStatus(selected)==="complete";
+}
+function renderTerminalCatalog(){
+ const state=$("terminal-state");
+ const status=terminalCatalogStatus==="complete"&&terminalCatalogExpired()?"stale":terminalCatalogStatus;
+ state.replaceChildren(localized(...terminalCatalogLabels[status]));
+ if(status==="complete"){
+  const count=sessions.length===1?localized("Eine erreichbare Sitzung","One available session"):
+   sessions.length+localized(" erreichbare Sitzungen"," available sessions");
+  state.append(" · ",count);
+ }
+ const selected=selectedTerminal();
+ const source=terminalSource(selected);
+ const observation=status!=="loading"?terminalTransportObservations[source]:null;
+ if(selected&&status!=="loading"){
+  const label=terminalSourceLabels[terminalSourceStatus(selected)];
+  if(source)state.append(" · ",terminalSourceNames[source]," – ",localized(...label));
+  else state.append(" · ",localized("Erfassung der gewählten Sitzung unbekannt","Selected session observation unknown"));
+ }
+ const value=terminalCatalogTime(observation?observation.last_complete_at:terminalLastCompleteAt);
+ state.append(" · ",observation?localized("Letzte vollständige Erfassung ","Last complete source check "):
+  localized("Letzte vollständige Gesamterfassung ","Last complete catalog check "));
+ if(value){
+  const time=node("time",new Intl.DateTimeFormat(localized("de-DE","en-US"),{dateStyle:"short",timeStyle:"medium"}).format(new Date(value)));
+  time.dateTime=value;
+  state.append(time);
+ }else state.append(localized("unbekannt","unknown"));
+ if(status!=="loading"&&(selected?!terminalCatalogAllowsInput(selected):status!=="complete"))state.append(". ",terminalCatalogInputHint());
+}
+function renderTerminalSessions(paneId=""){
  const select=$("terminal-select");
+ const placeholder=sessions.length?localized("Bitte Sitzung auswählen","Select a session"):
+  terminalCatalogStatus==="complete"?localized("Keine erreichbare Sitzung","No session available"):localized("Keine Sitzung bestätigt","No session confirmed");
+ select.replaceChildren(new Option(placeholder,""),...sessions.map(session=>{
+  const label=session.busy===true?localized("Programm läuft","Program is running"):
+   session.busy===false?localized("Terminal wartet","Terminal is idle"):
+   localized("Prozess erkannt","Process observed");
+  return new Option(session.pane_id+" · "+label,session.pane_id);
+ }));
+ select.disabled=!sessions.length;
+ select.value=paneId;
+}
+function loadTerminals(refreshOutput=true){
+ if(terminalCatalogLoad)return terminalCatalogLoad;
+ if(refreshOutput){
+  terminalCatalogStatus="loading";
+  displayedTerminal=null;
+ }
+ renderTerminalCatalog();
+ updateTerminalInputControls();
+ terminalCatalogLoad=(terminalOutputRefresh||Promise.resolve()).then(()=>refreshTerminalCatalog(refreshOutput)).finally(()=>{terminalCatalogLoad=null;});
+ return terminalCatalogLoad;
+}
+async function refreshTerminalCatalog(refreshOutput){
  try{
-  const result=await api("/api/control/terminals");
+  const result=await api("/api/control/terminals",{cache:"no-store"});
+  terminalCatalogReceivedAt=performance.now();
+  terminalCatalogStatus=terminalObservationStatus(result);
+  terminalLastCompleteAt=result.last_complete_at??null;
+  terminalTransportObservations=result.transport_observations||{};
   const previous=selectedTerminal();
   sessions=Array.isArray(result.sessions)?result.sessions:[];
   const found=terminalSelected&&sessions.find(s=>s.pane_id===previous?.pane_id&&s.expected_pid===previous?.expected_pid);
-  const placeholder=node("option",sessions.length?localized("Bitte Sitzung auswählen","Select a session"):localized("Keine erreichbare Sitzung","No session available"));
-  placeholder.value="";
-  select.replaceChildren(placeholder,...sessions.map(session=>{
-   const label=session.busy===true?localized("Programm läuft","Program is running"):
-    session.busy===false?localized("Terminal wartet","Terminal is idle"):
-    localized("Prozess erkannt","Process observed");
-   const option=node("option",session.pane_id+" · "+label);option.value=session.pane_id;return option;
-  }));
-  select.disabled=!sessions.length;
   terminalSelected=Boolean(found);
-  select.value=found?.pane_id||"";
-  if(found)await readTerminal(found).catch(()=>{
+  renderTerminalSessions(found?.pane_id);
+  if(found&&refreshOutput)await readTerminal(found).catch(()=>{
    $("terminal-output").textContent=localized("Ausgabe nicht verfügbar. Prüfe die Sitzung erneut.","Output unavailable. Check the session again.");
   });
-  else $("terminal-output").textContent=sessions.length?terminalPlaceholderText():localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again.");
-  $("terminal-state").textContent=sessions.length===1?localized("Eine erreichbare Sitzung","One available session"):
-   sessions.length+localized(" erreichbare Sitzungen"," available sessions");
+  if(!found){
+   displayedTerminal=null;
+   $("terminal-output").textContent=sessions.length?terminalPlaceholderText():
+    terminalCatalogStatus==="complete"?localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again."):
+    localized("Keine Sitzung bestätigt. Wähle „Prüfen“.","No session confirmed. Select Check to try again.");
+  }
  }catch(_){
-  sessions=[];terminalSelected=false;select.disabled=true;select.value="";
+  sessions=[];terminalSelected=false;
+  terminalCatalogStatus="unavailable";
+  terminalCatalogReceivedAt=performance.now();
+  terminalTransportObservations={};
+  displayedTerminal=null;
+  renderTerminalSessions();
   $("terminal-output").textContent=localized("Sitzungen konnten nicht geladen werden. Wähle „Prüfen“.","Sessions could not be loaded. Select Check to try again.");
-  $("terminal-state").textContent=localized("Terminalstatus nicht verfügbar","Terminal status unavailable");
- }finally{updateTerminalInputControls();}
+ }finally{
+  renderTerminalCatalog();
+  updateTerminalInputControls();
+ }
 }
 function selectedTerminal(){return sessions.find(s=>s.pane_id===$("terminal-select").value);}
-async function readTerminal(selected=selectedTerminal()){if(!selected)return;const result=await api("/api/control/terminal/read",{method:"POST",body:JSON.stringify({pane_id:selected.pane_id,expected_pid:selected.expected_pid})});if(selectedTerminal()?.pane_id!==selected.pane_id||selectedTerminal()?.expected_pid!==selected.expected_pid)return;$("terminal-output").textContent=result.text;$("terminal-output").scrollTop=$("terminal-output").scrollHeight;const agent=result.input_readiness?.binding?.agent_pid;displayedTerminal=typeof result.next_cursor==="string"&&result.next_cursor?{pane_id:selected.pane_id,expected_pid:selected.expected_pid,cursor:result.next_cursor,agent_pid:Number.isSafeInteger(agent)&&agent>0?agent:null}:null;updateTerminalInputControls();}
+async function readTerminal(selected=selectedTerminal()){
+ if(!selected)return;
+ const {pane_id,expected_pid}=selected;
+ const observations=terminalTransportObservations;
+ const matchesSelection=()=>selectedTerminal()?.pane_id===pane_id&&selectedTerminal()?.expected_pid===expected_pid;
+ let result;
+ try{
+  result=await api("/api/control/terminal/read",{method:"POST",body:JSON.stringify({pane_id,expected_pid})});
+ }catch(error){
+  if(matchesSelection()&&observations===terminalTransportObservations){
+   displayedTerminal=null;
+   const source=terminalSource(selected),observation=observations[source];
+   if(terminalObservationStatus(observation)==="complete"&&(error.transport||error.unauthorized||[
+    "session_catalog_incomplete","session_catalog_stale","session_selection_changed","session_observation_invalid",
+    "session_observation_timeout","session_transport_unavailable","session_automation_denied",
+    "visible_target_ambiguous","output_limit","forbidden",
+   ].includes(error.code))){
+    observations[source]={...observation,catalog_status:"stale"};
+    renderTerminalCatalog();
+   }
+   updateTerminalInputControls();
+  }
+  throw error;
+ }
+ if(!matchesSelection())return;
+ const output=$("terminal-output");
+ output.textContent=result.text;
+ output.scrollTop=output.scrollHeight;
+ const agent=result.input_readiness?.binding?.agent_pid;
+ displayedTerminal=typeof result.next_cursor==="string"&&result.next_cursor?{
+  pane_id,expected_pid,cursor:result.next_cursor,agent_pid:Number.isSafeInteger(agent)&&agent>0?agent:null,
+ }:null;
+ updateTerminalInputControls();
+}
 function displayedTerminalFor(selected=selectedTerminal()){
  return selected&&displayedTerminal?.pane_id===selected.pane_id&&displayedTerminal?.expected_pid===selected.expected_pid?displayedTerminal:null;
 }
 function updateTerminalInputControls(){
  const waiting=!!terminalIntent;
- $("terminal-send").disabled=waiting||terminalComposing||!selectedTerminal();
- $("terminal-return").disabled=waiting||terminalComposing||!displayedTerminalFor();
+ const selected=selectedTerminal();
+ const blocked=waiting||terminalComposing||!terminalCatalogAllowsInput(selected);
+ $("terminal-send").disabled=blocked||!selected;
+ $("terminal-return").disabled=blocked||!displayedTerminalFor();
  $("terminal-form").setAttribute("aria-busy",String(waiting));
 }
 function terminalDeliveryConfirmed(intent,delivery){
@@ -709,6 +840,7 @@ function sendTerminalInput(kind){
  if(terminalIntent||terminalComposing||terminalComposeEnter)return;
  const selected=selectedTerminal();
  if(!selected){notice(localized("Bitte zuerst eine Sitzung wählen.","Select a session first."),true);return;}
+ if(!terminalCatalogAllowsInput(selected)){notice(terminalCatalogInputHint(),true);return;}
  const draft=$("terminal-text").value;
  if(kind==="text"&&draft===""){notice(localized("Text eingeben oder Return verwenden.","Enter text or press Return."),true);return;}
  const body={pane_id:selected.pane_id,expected_pid:selected.expected_pid,text:kind==="key"?"":draft,action_id:uuid()};
@@ -723,6 +855,10 @@ function sendTerminalInput(kind){
  const intent={kind,body:Object.freeze(body),actionId:body.action_id,draft,draftVersion:terminalDraftVersion,polling:false,settling:false};
  terminalIntent=intent;terminalLastIntent=intent;updateTerminalInputControls();notice(localized("Eingabe wird zugestellt …","Sending input …"));
  perform(async()=>{
+  const current=sessions.find(session=>session.pane_id===body.pane_id&&session.expected_pid===body.expected_pid);
+  if(!terminalCatalogAllowsInput(current)){
+   terminalIntent=null;updateTerminalInputControls();notice(terminalCatalogInputHint(),true);return;
+  }
   try{await applyTerminalDelivery(intent,await api("/api/control/terminal/input",{method:"POST",body:JSON.stringify(intent.body)}));}
   catch(e){if(terminalIntent===intent)notice(localized("Die Zustellung ist noch unklar. Eingabe und Auftrag bleiben erhalten. ","Delivery is still unconfirmed. Your input and request are kept. ")+e.message,true);}
   if(terminalIntent===intent)pollTerminalInput(intent);
@@ -847,10 +983,14 @@ $("doctor-repair").addEventListener("click",()=>perform(()=>doctor(true)));
 $("protocol-open").addEventListener("click",()=>window.open("/protocol","kirabridge-protocol","width=1000,height=750,resizable=yes,scrollbars=yes"));
 $("terminal-refresh").addEventListener("click",()=>perform(async()=>{await loadTerminals();await pollTerminalInput();}));
 $("terminal-select").addEventListener("change",()=>{
- displayedTerminal=null;terminalDraftVersion++;updateTerminalInputControls();
+ displayedTerminal=null;terminalDraftVersion++;
  const selection=selectedTerminal();terminalSelected=Boolean(selection);
+ renderTerminalCatalog();updateTerminalInputControls();
  if(!selection){$("terminal-output").textContent=terminalPlaceholderText();return;}
- perform(()=>readTerminal(selection));
+ perform(async()=>{
+  if(terminalCatalogLoad)await terminalCatalogLoad;
+  if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal(selection);
+ });
 });
 for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
@@ -858,6 +998,8 @@ $("inline-agent-details").addEventListener("keydown",event=>{if(event.key==="Esc
 bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true));
 window.addEventListener("np-kirabridge-language",()=>{
+ renderTerminalSessions($("terminal-select").value);
+ renderTerminalCatalog();
  $("terminal-text").placeholder=localized("Text eingeben und mit Enter senden …","Enter text and press Enter …");
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
@@ -871,7 +1013,10 @@ setInterval(()=>{
  if(terminalIntent)pollTerminalInput();
  refresh();
  if(activeView==="permissions"&&!busy)loadApprovals();
- if(activeView==="terminals"&&!busy)readTerminal().catch(error=>notice(error.message,true));
+ if(activeView==="terminals"&&!busy&&!terminalCatalogLoad&&!terminalOutputRefresh){
+  if(terminalCatalogExpired())loadTerminals(false);
+  else if(selectedTerminal())terminalOutputRefresh=readTerminal().catch(error=>notice(error.message,true)).finally(()=>{terminalOutputRefresh=null;});
+ }
 },4000);
 loadAgentCards();
 refresh();
