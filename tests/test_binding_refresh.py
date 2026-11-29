@@ -120,13 +120,14 @@ def test_only_current_complete_native_observation_can_replace():
     assert catalog_can_replace(_catalog([]))
     assert not catalog_can_replace({"status": "available", "catalog_status": "stale"})
     assert not catalog_can_replace({**_catalog([]), "catalog_status": "stale"})
+    assert not catalog_can_replace({**_catalog([]), "catalog_status": "incomplete"})
     combined = _catalog([])
     combined.update(
-        transport="tmux",
-        status="session_transport_unavailable",
+        transport="terminal_app",  # Legacy route when native rows exist and tmux failed.
         catalog_status="incomplete",
         transport_errors={"tmux": {"code": "session_transport_unavailable"}},
     )
+    combined["transport_observations"]["tmux"] = {"catalog_status": "unavailable"}
     assert catalog_can_replace(combined)
     combined["transport_observations"]["terminal_app"]["catalog_status"] = "stale"
     assert not catalog_can_replace(combined)

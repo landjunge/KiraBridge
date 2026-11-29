@@ -154,14 +154,11 @@ def catalog_can_replace(catalog) -> bool:
             return False
         native = observations.get("terminal_app")
         status = catalog.get("catalog_status")
+        combined = "tmux" in observations or "linux" in observations
         return (
             isinstance(native, dict)
             and native.get("catalog_status") == "complete"
-            and (
-                status == "complete"
-                or status == "incomplete"
-                and catalog.get("transport") != "terminal_app"
-            )
+            and (status == "complete" or status == "incomplete" and combined)
         )
     return (
         catalog.get("catalog_status", "complete") == "complete"
