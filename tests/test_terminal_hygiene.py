@@ -5,8 +5,13 @@ import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from kirabridge import terminal_hygiene as th
+from kirabridge.bridge_core.config import VisibleTerminalBinding
+from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
 from kirabridge.session_manager import SessionManager
+from kirabridge.visible_binding import overlay_path, save_refresh
 
 PS = """\
 17135 17134 ttys000 Thu Nov 26 16:01:20 2026 -zsh
@@ -142,3 +147,81 @@ def test_unreadable_process_list_fails_closed(monkeypatch):
     )
     with __import__("pytest").raises(RuntimeError):
         th.read_processes()
+
+
+@pytest.mark.parametrize("verified_overlay", [True, False])
+async def test_report_uses_native_catalog_and_effective_binding(
+    config, monkeypatch, verified_overlay
+):
+    original = VisibleTerminalBinding(
+        pane_id="terminal:18:ttys007", expected_pid=100, agent_pid=101, ready_pattern="fixture"
+    )
+    effective = original.model_copy(
+        update={"pane_id": "terminal:22:ttys002", "expected_pid": 200, "agent_pid": 201}
+    )
+    config.visible_handoffs.bindings["qwen"] = original
+    overlay = overlay_path(config)
+    if verified_overlay:
+        save_refresh(config, "qwen", original, effective)
+    else:
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write_text("{unreadable")
+    original_overlay = overlay.read_bytes()
+
+    monkeypatch.setattr(
+        "kirabridge.bridge_core.config.load_config", lambda _: config.model_copy(deep=True)
+    )
+    monkeypatch.setattr(
+        "kirabridge.platform_adapters.terminal_app.sys", SimpleNamespace(platform="darwin")
+    )
+    procs = [
+        th.Proc(200, 1, "ttys002", "fixture", "/bin/zsh"),
+        th.Proc(201, 200, "ttys002", "fixture", "/fixture/qwen"),
+    ]
+    monkeypatch.setattr(th, "read_processes", lambda: procs)
+
+    def terminal(lock):
+        native = TerminalAppTransport(lock, desktop=object())
+        native.native = AsyncMock(
+            return_value=[
+                {"window_id": 11, "tty": "/dev/ttys001", "busy": False},  # ended raw tab
+                {"window_id": 22, "tty": "/dev/ttys002", "busy": True},
+            ]
+        )
+        ps = "".join(f"{os.getuid()} {p.pid} {p.ppid} {p.tty} {p.command}\n" for p in procs)
+        native._ps_catalog = AsyncMock(return_value=(ps.encode(), 0))
+        native.window_inventory = AsyncMock(side_effect=AssertionError("dry-run never cleans up"))
+        return native
+
+    monkeypatch.setattr(th, "TerminalAppTransport", terminal)
+    result = await th.report("fixture-config")
+    assert result["status"] == "ok" and result["changed"] is False
+    assert result["live_tabs"] == ["ttys002"]
+    assert result["stale_bindings"] == {}
+    assert result["unknown_bindings"] == (
+        {} if verified_overlay else {"qwen": "overlay_unverified"}
+    )
+    assert config.visible_handoffs.bindings["qwen"] == original
+    assert overlay.read_bytes() == original_overlay
+
+
+async def test_report_refuses_partial_native_observation(config, monkeypatch):
+    monkeypatch.setattr("kirabridge.bridge_core.config.load_config", lambda _: config)
+    monkeypatch.setattr(th, "read_processes", lambda: [])
+    terminal = SimpleNamespace(available=True, last_catalog_incomplete=True, catalog=AsyncMock())
+    monkeypatch.setattr(th, "TerminalAppTransport", lambda _: terminal)
+    assert await th.report("fixture-config") == {"status": "tabs_unavailable", "changed": False}
+    terminal.catalog.assert_awaited_once()
+
+
+async def test_raw_inventory_protects_extra_tty_and_rejects_invalid_shape():
+    terminal = SimpleNamespace(window_inventory=AsyncMock())
+    terminal.window_inventory.return_value = {
+        "running": True,
+        "windows": [{"window_id": 11, "ttys": ["/dev/ttys001"]}],
+    }
+    assert await th._protected_tab_ttys(terminal) == {"ttys001"}
+    terminal.window_inventory.return_value["windows"].append(
+        {"window_id": 11, "ttys": ["/dev/ttys002"]}
+    )
+    assert await th._protected_tab_ttys(terminal) is None

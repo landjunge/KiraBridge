@@ -14,6 +14,8 @@ read-only except `terminate_orphans` (SIGTERM only, identity re-verified first) 
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import os
 import re
@@ -23,6 +25,9 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
 
 AGENT_NAMES = frozenset({"claude", "codex", "grok", "gemini", "opencode", "qwen", "copilot"})
 BINDING_KEYS = (
@@ -67,7 +72,7 @@ def read_processes() -> list[Proc]:
     ).stdout
     rows = parse_ps(out)
     lines = [line for line in out.splitlines() if line.strip()]
-    if not rows or len(rows) != len(lines):  # never decide from a partial process list
+    if not rows or len(rows) != len(lines) or len({p.pid for p in rows}) != len(rows):
         raise RuntimeError("process list not fully readable")
     return rows
 
@@ -81,26 +86,6 @@ def agent_name(command: str) -> str | None:
         if f"/{name}/versions/" in first:
             return name
     return None
-
-
-def read_live_tabs() -> set[str] | None:
-    """TTYs of all open Terminal.app tabs, or None when they cannot be read."""
-    script = (
-        'const a=Application("Terminal");JSON.stringify(a.running()?'
-        "a.windows().flatMap(w=>w.tabs().map(t=>t.tty())):[])"
-    )
-    try:
-        result = subprocess.run(
-            ["/usr/bin/osascript", "-l", "JavaScript", "-e", script],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode:
-            return None
-        return {Path(tty).name for tty in json.loads(result.stdout)}
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
 
 
 def protected_pids(procs: list[Proc], me: int | None = None) -> set[int]:
@@ -191,19 +176,89 @@ def backup(path: Path, label: str) -> Path:
     return target
 
 
-def report(config_path: str | None, apply: bool = False) -> dict:
+def _overlay_snapshot(path: Path) -> bytes | None:
+    if path.is_symlink():
+        raise ValueError("Unverified binding overlay")
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+async def _protected_tab_ttys(terminal) -> set[str] | None:
+    """Before cleanup, include raw tab objects as additional protection."""
+    try:
+        inventory = await terminal.window_inventory()
+    except (BridgeError, OSError, TimeoutError):
+        return None
+    if (
+        not isinstance(inventory, dict)
+        or type(inventory.get("running")) is not bool
+        or not isinstance(inventory.get("windows"), list)
+        or (not inventory["running"] and inventory["windows"])
+    ):
+        return None
+    protected, windows = set(), set()
+    for row in inventory["windows"]:
+        if (
+            not isinstance(row, dict)
+            or type(row.get("window_id")) is not int
+            or row["window_id"] <= 0
+            or row["window_id"] in windows
+            or not isinstance(row.get("ttys"), list)
+            or any(not isinstance(tty, str) for tty in row["ttys"])
+        ):
+            return None
+        windows.add(row["window_id"])
+        protected.update(Path(tty).name for tty in row["ttys"])
+    return protected
+
+
+async def report(config_path: str | None, apply: bool = False) -> dict:
     """`kirabridge terminals`: read-only by default; `--apply` cleans up with backups."""
     from kirabridge.bridge_core.config import load_config
-    from kirabridge.visible_binding import overlay_path
+    from kirabridge.visible_binding import load_refresh, overlay_path
 
     config = load_config(config_path)
-    procs = read_processes()
-    live = read_live_tabs()
-    if live is None:  # without the tab list nothing can be called orphaned or stale
+    terminal = TerminalAppTransport(asyncio.Lock())
+    if not terminal.available:
         return {"status": "tabs_unavailable", "changed": False}
+    procs = read_processes()
+    try:
+        sessions = await terminal.catalog()
+    except (BridgeError, OSError, TimeoutError):
+        return {"status": "tabs_unavailable", "changed": False}
+    if terminal.last_catalog_incomplete:
+        return {"status": "tabs_unavailable", "changed": False}
+    tty_by_pid = {p.pid: p.tty for p in procs}
+    live = {Path(row["tty"]).name for row in sessions}
+    if any(tty_by_pid.get(row["expected_pid"]) != Path(row["tty"]).name for row in sessions):
+        # A shell disappeared or moved between the two independent observations.
+        return {"status": "tabs_unavailable", "changed": False}
+
     orphans = find_orphans(procs, live, protected_pids(procs))
+    original = dict(config.visible_handoffs.bindings)
+    overlay = overlay_path(config)
+    try:
+        overlay_before = _overlay_snapshot(overlay)
+        overlay_entries = json.loads(overlay_before) if overlay_before is not None else {}
+        if not isinstance(overlay_entries, dict):
+            raise ValueError("Unverified binding overlay")
+        unresolved = load_refresh(config)
+        if _overlay_snapshot(overlay) != overlay_before:
+            raise ValueError("Binding overlay changed during observation")
+    except (OSError, ValueError):
+        overlay_entries = original
+        overlay_before = None
+        unresolved = original
+    effective = config.visible_handoffs.bindings
+    unverified = {
+        name: "overlay_unverified"
+        for name in original
+        if name in unresolved or name in overlay_entries and effective.get(name) == original[name]
+    }
     bindings = {
-        name: binding.model_dump() for name, binding in config.visible_handoffs.bindings.items()
+        name: binding.model_dump() for name, binding in effective.items() if name not in unverified
     }
     stale = stale_bindings(bindings, procs, live)
     result = {
@@ -215,27 +270,42 @@ def report(config_path: str | None, apply: bool = False) -> dict:
         ],
         "background_agents_kept": sorted({agent_name(p.command) for p in background_agents(procs)}),
         "stale_bindings": stale,
+        "unknown_bindings": unverified,
         "changed": False,
     }
     if not apply:
         return result
+    terminating = []
     if orphans:
-        result["terminated"] = terminate_orphans(orphans)
-    if stale:
+        protected = await _protected_tab_ttys(terminal)
+        if protected is not None:
+            terminating = [process for process in orphans if process.tty not in protected]
+        if terminating:
+            result["terminated"] = terminate_orphans(terminating)
+        untouched = {process.pid for process in orphans} - {process.pid for process in terminating}
+        result["skipped_orphan_cleanup"] = sorted(untouched)
+    removable = stale.keys() - overlay_entries.keys()
+    if removable:
+        # The offline CLI cannot confirm that a newer dispatcher binding is absent.
         source = Path(config._source_path)
-        original = source.read_text()
-        saved = backup(source, "stale-bindings")
-        source.write_text(strip_stale_bindings(original, stale))
+        previous = source.read_bytes()
         try:
-            load_config(str(source))
-        except Exception as error:  # an invalid result is never kept
-            shutil.copy2(saved, source)
-            raise RuntimeError(f"config invalid after cleanup, restored {saved.name}") from error
-        overlay = overlay_path(config)
-        if overlay.is_file():
-            data = json.loads(overlay.read_text())
-            backup(overlay, "stale-bindings")
-            overlay.write_text(json.dumps({k: v for k, v in data.items() if k not in stale}))
-        result["config_backup"] = str(saved)
-    result["changed"] = bool(orphans or stale)
+            stable = _overlay_snapshot(overlay) == overlay_before
+        except (OSError, ValueError):
+            stable = False
+        if stable and hashlib.sha256(previous).hexdigest() == config._source_sha256:
+            saved = backup(source, "stale-bindings")
+            source.write_text(strip_stale_bindings(previous.decode(), removable))
+            try:
+                load_config(str(source))
+            except Exception as error:  # an invalid result is never kept
+                shutil.copy2(saved, source)
+                raise RuntimeError(
+                    f"config invalid after cleanup, restored {saved.name}"
+                ) from error
+            result["config_backup"] = str(saved)
+        else:
+            removable.clear()
+    result["skipped_binding_cleanup"] = sorted(stale.keys() - removable)
+    result["changed"] = bool(terminating or removable)
     return result
