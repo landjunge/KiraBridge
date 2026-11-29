@@ -28,11 +28,11 @@ SERVICE_LABELS = {
 }
 NAMES = {
     "bridge": "KiraBridge",
-    "grok_app": "Grok · Verbindung",
+    "grok_app": "Grok Chat",
     "chatgpt": "Kira / ChatGPT · Verbindung",
     "events": "Antwortzustellung",
     "codex": "Codex · Terminal",
-    "grok": "Grok · Terminal",
+    "grok": "Grok Build (CLI)",
     "opencode": "OpenCode",
     "opencode_http": "OpenCode HTTP",
     "gemini": "Gemini",
@@ -273,7 +273,7 @@ class OperatorControl:
             "busy": self.busy(),
             "identities": [
                 {"id": "chatgpt", "name": "Kira · ChatGPT", "url": "https://chatgpt.com"},
-                {"id": "grok_app", "name": "Grok", "url": "https://grok.com"},
+                {"id": "grok_app", "name": NAMES["grok_app"], "url": "https://grok.com"},
             ],
         }
         self.cache, self.cache_at = result, time.monotonic()
@@ -718,7 +718,7 @@ class OperatorControl:
                 row["name"],
                 {
                     "bridge": "KiraBridge",
-                    "grok_app": "Grok · Connection",
+                    "grok_app": NAMES["grok_app"],
                     "chatgpt": "Kira / ChatGPT · Connection",
                     "events": "Response delivery",
                 }[identifier],
@@ -756,6 +756,29 @@ class OperatorControl:
                 candidates.append(identifier)
             checks.append(doctor_check(identifier, status, name, message))
         return checks, candidates
+
+    @staticmethod
+    def doctor_grok_build(snapshot):
+        row = next((item for item in snapshot["services"] if item["id"] == "grok"), None)
+        label = NAMES["grok"]
+        if row is None:
+            de, en = "Kein CLI-Profil eingerichtet.", "No CLI profile configured."
+        else:
+            de, en = (
+                ("Programmdatei vorhanden.", "Executable file found.")
+                if row["installed"]
+                else ("Konfigurierte Programmdatei fehlt.", "Configured executable file missing.")
+            )
+            if row["active"]:
+                de, en = de + " Prozess erkannt.", en + " Process detected."
+            else:
+                de, en = de + " Kein Prozess erkannt.", en + " No process detected."
+        return doctor_check(
+            "grok",
+            "info",
+            (label, label),
+            (de + " Anmeldung ungeprüft.", en + " Sign-in untested."),
+        )
 
     async def doctor_team(self, snapshot):
         from kirabridge.team_manager import WRITERS
@@ -923,6 +946,7 @@ class OperatorControl:
                 repaired = await self._doctor_repair()
         snapshot = await self.snapshot(fresh=True)
         checks, candidates = await self.doctor_services(snapshot)
+        checks.append(self.doctor_grok_build(snapshot))
         maintenance = self.maintenance()
         repair_available = bool(candidates) or self._doctor_can_recover(
             maintenance, snapshot, checks, candidates

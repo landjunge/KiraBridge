@@ -19,7 +19,9 @@ const catalog = {
     errors: { unauthorized: "Open the local KiraBridge approval launcher or kirabridge approvals to sign this browser in.", state_conflict: "The task state changed. Please refresh.", review_conflict: "The displayed request no longer matches. Refresh and review it again.", csrf: "Open approvals through the local KiraBridge launcher.", forbidden: "Configured permissions do not allow this task.", storage: "Local browser storage is blocked. Allow it for this local address and reopen the approval launcher.", network: "Connection not confirmed. Refresh reads existing state without restarting a task.", uncertain: "The decision response is missing; its outcome is unknown. Refresh and inspect existing evidence before attempting approval again.", generic: "The request could not be completed." }
   }
 };
-const principals = { chatgpt: "ChatGPT", codex: "Codex", grok: "Grok", local: { de: "lokaler Zugang", en: "local principal" } };
+catalog.de.connectGrok = "Grok Chat / Eve verbinden";
+catalog.en.connectGrok = "Connect Grok Chat / Eve";
+const principals = { chatgpt: "ChatGPT", codex: "Codex", grok: "Grok Build (CLI)", grok_app: "Grok Chat", local: { de: "lokaler Zugang", en: "local principal" } };
 let language = "de";
 try { language = localStorage.getItem("kirabridge.locale") || (navigator.language.startsWith("en") ? "en" : "de"); } catch (_) { /* Cosmetic preference only; no authentication fallback. */ }
 if (!catalog[language]) language = "de";

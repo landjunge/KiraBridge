@@ -116,6 +116,8 @@ class ControlCenter:
                     "name": (
                         "Claude ACP"
                         if getattr(profile, "kind", None) == "claude_acp"
+                        else service.get("name", "Grok Build (CLI)")
+                        if agent_id == "grok"
                         else {"codex": "Codex", "claude": "Claude", "qwen": "Qwen"}.get(
                             cli, agent_id.replace("_", " ").title()
                         )

@@ -285,7 +285,7 @@ final class CenterViewController: NSViewController {
 
     private func coordinatorName(_ id: String) -> String {
         if id.isEmpty { return L("center.noCoordinator") }
-        return state.agents.value?.first { $0.id == id }?.name ?? id
+        return state.agents.value?.first { $0.id == id }?.name ?? displayPrincipal(id)
     }
 
     private func list<Value>(_ read: ConsoleRead<[Value]>, empty: String,
@@ -316,7 +316,8 @@ final class CenterViewController: NSViewController {
             ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
         }, dot: { $0.dotColor }, in: agentList)
         list(state.inbox, empty: "center.noMessages", row: {
-            ($0.sender + " → " + $0.recipient + "  ·  " + $0.body.replacingOccurrences(of: "\n", with: " "),
+            (displayPrincipal($0.sender) + " → " + displayPrincipal($0.recipient) + "  ·  " +
+             $0.body.replacingOccurrences(of: "\n", with: " "),
              $0.acknowledged ? Palette.muted : Palette.accent)
         }, in: inboxList)
         view.needsLayout = true

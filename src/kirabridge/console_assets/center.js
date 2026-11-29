@@ -28,7 +28,7 @@ let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=
 let doctorResult=null,doctorBusy=false;
 let selectedAgent=null,detailsTrigger=null,detailsFingerprint="";
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
-const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok · App",codex:"Codex",grok:"Grok · Terminal"};
+const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok Chat",codex:"Codex",grok:"Grok Build (CLI)"};
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function notice(text,error=false){$("notice").textContent=text;$("notice").classList.toggle("error",error);}
 async function api(path,options={}){
@@ -194,9 +194,9 @@ function connectionObservation(item){
  const voice=checks.find(check=>check?.principal===item.id&&check.mode==="voice");
  const text=checks.find(check=>check?.principal===item.id&&check.mode==="text");
  if(connectionsError)return ["warning",localized("Verbindung derzeit nicht überprüfbar","Connection cannot be checked right now")];
+ if(item.id==="grok_app"&&connections?.grok?.enabled===false)return ["neutral",localized("Verbindung deaktiviert","Connection disabled")];
  if(voice)return ["success",localized("Sprachzugriff zuletzt bestätigt","Last voice access confirmed")];
  if(text)return ["neutral",localized("Textzugriff bestätigt · Sprache ungeprüft","Text access confirmed · voice not checked")];
- if(item.id==="grok_app"&&connections?.grok?.enabled===false)return ["neutral",localized("Grok-Anbindung deaktiviert","Grok connection is disabled")];
  return ["neutral",localized("Sprachstatus noch nicht geprüft","Voice status not checked yet")];
 }
 function renderConnections(){
@@ -209,7 +209,7 @@ function renderConnections(){
  const fingerprint=JSON.stringify([connections,connectionsError,document.documentElement.lang,[...approvingConnections]]);
  if(fingerprint===voiceFingerprint)return;
  voiceFingerprint=fingerprint;
- const providers=[{id:"chatgpt",name:"ChatGPT",url:connections.chatgpt_url},{id:"grok_app",name:"Grok",url:connections.grok_url}];
+ const providers=[{id:"chatgpt",name:"ChatGPT",url:connections.chatgpt_url},{id:"grok_app",name:names.grok_app,url:connections.grok_url}];
  host.replaceChildren(...providers.map(item=>{
   const card=node("article",undefined,"voice-card np-card");
   card.append(node("h3",item.name,"provider-name"));
@@ -235,7 +235,7 @@ function renderConnections(){
      perform(async()=>{
       try{
        await api("/api/control/consent/"+encodeURIComponent(pending.id),{method:"POST",body:JSON.stringify({allow:true})});
-       notice(localized("Grok-Verbindung freigegeben.","Grok connection approved."));
+       notice(localized("Verbindung für Grok Chat freigegeben.","Grok Chat connection approved."));
        await refresh(true);
       }finally{approvingConnections.delete(pending.id);renderConnections();}
      });

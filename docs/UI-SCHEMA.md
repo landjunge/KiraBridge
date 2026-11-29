@@ -20,6 +20,8 @@ See [the window and route bridge](../integrations/desktop/main.swift), [the cent
 
 ## Diagnostics
 
+Grok Chat names the app connection (`grok_app`). Grok Build (CLI) names the terminal agent (`grok`). The agent cards, service list, team selection, inbox and activity log use these display names. The separate informational CLI check reports the configured executable file and any detected process. Provider sign-in stays untested. Eve names the voice context.
+
 Diagnostics counts checks that need attention. Explicitly disabled services use a neutral state. Team messages checks for an authorized send and acknowledgement route in visible teams with messaging roles and identifies execution-only teams. Direct messages reports authorized sender-to-recipient directions as optional information. Both checks leave delivery untested. Restore services starts eligible installed services with their existing settings and skips services disabled by configuration or macOS. Journaled recovery restores the settings recorded before the failed activation.
 
 ## Desktop control roles

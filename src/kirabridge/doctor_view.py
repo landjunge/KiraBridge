@@ -24,7 +24,7 @@ OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 SERVICES = (
     ("com.kirabridge.approvals", "Steuerfenster"),
     ("com.kirabridge.chatgpt", "ChatGPT-Verbindung"),
-    ("com.kirabridge.grok-app", "Grok-Verbindung"),
+    ("com.kirabridge.grok-app", "Grok Chat"),
     ("com.kirabridge.chat-events", "Antwortzustellung"),
 )
 RELAY_LABEL = "com.kirabridge.remote-relay"
@@ -32,7 +32,7 @@ AGENT_NAMES = {
     "opencode": "OpenCode",
     "opencode_http": "OpenCode HTTP",
     "codex": "Codex",
-    "grok": "Grok",
+    "grok": "Grok Build (CLI)",
     "gemini": "Gemini",
 }
 CONSOLE_START = "In der Konsole unter Prozesse auf „Start“ klicken"
