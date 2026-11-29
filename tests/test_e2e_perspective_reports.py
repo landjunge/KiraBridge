@@ -1,7 +1,10 @@
+import hashlib
+import io
 import json
 import runpy
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -73,7 +76,9 @@ def run(history, name, evidence, *, previous=None, succeed=True):
     argv = [sys.executable, "-I", str(RUNNER), "--output", str(output)]
     for kind, value in evidence.items():
         if value is not None:
-            path = write(history / f"input-{kind}.json", value)
+            path = (
+                value if isinstance(value, Path) else write(history / f"input-{kind}.json", value)
+            )
             argv.extend((f"--{kind}", str(path)))
     if previous is not None:
         argv.extend(("--previous", str(history / previous / "report.json")))
@@ -275,6 +280,10 @@ def test_native_pilot_import_fills_only_its_versioned_check(tmp_path, pilot):
     )
     assert user["metrics"]["observed_checks"] == 1 and user["metrics"]["duration_ms"] is None
     assert len(user["visible_terminal_evidence"]["sha256"]) == 64
+    assert user["visible_terminal_evidence"]["release_binding"] == {
+        "source_commit": "a" * 40,
+        "artifact_sha256": None,
+    }
     assert "/dev/ttys148" not in json.dumps(report)
 
 
@@ -354,3 +363,208 @@ def test_pilot_keeps_original_failure_codes_without_copying_raw_evidence():
     provider["window_observation"]["reason"] = "unrecognized window title"
     assert "detach_focus" not in report_failure(task)
     assert report_failure({"evidence": {"automatic_retry": False}}) == {}
+
+
+def release_bundle(root, *, platform="Linux-x86_64", version="0.8.0rc83", commit="a" * 40):
+    root.mkdir()
+    linux = platform.startswith("Linux-")
+    basename = f"KiraBridge-{version}-{platform}" if linux else "KiraBridge-macos"
+    package_root = basename if linux else "KiraBridge"
+    archive = root / (basename + ".tar.gz")
+    manifest = json.dumps(
+        {
+            "commit": commit,
+            "source_commit": commit,
+            "version": version,
+            **({"platform": platform} if linux else {"platforms": [platform]}),
+        }
+    ).encode()
+    with tarfile.open(archive, "w:gz") as tar:
+        member = tarfile.TarInfo(package_root + "/release.json")
+        member.size = len(manifest)
+        tar.addfile(member, io.BytesIO(manifest))
+    context = {
+        "environment": {
+            "target": "candidate",
+            "scope": "isolated",
+            "os": "linux" if linux else "darwin",
+            "architecture": platform.split("-")[-1],
+        },
+        "release": {
+            "source_commit": commit,
+            "artifact_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+        },
+    }
+    return {"release-artifact": archive, "context": context}
+
+
+def native_linux_evidence(release_input, *, failed=False):
+    archive = release_input["release-artifact"]
+    release = release_input["context"]["release"]
+    health = {
+        "source_commit": release["source_commit"],
+        "version": archive.name.split("-")[1],
+        "verified_package_source_files": True,
+        "missing_bearer": 401,
+        "wrong_bearer": 401,
+    }
+    steps = {
+        "fresh-package-install": {},
+        "authenticated-mcp-health-and-401": health,
+        "native-systemd-restart": health,
+        "fresh-install-rollback": {},
+        "previous-runtime-baseline": {},
+        "update-rc40-to-rc41": {"health": health},
+        "rollback-with-post-update-data": {},
+        "reapply-update": {"health": health},
+        "cleanup": {},
+    }
+    return {
+        "schema": "kirabridge.native-linux-acceptance.v1",
+        "identity": {"machine": "x86_64", "root": "do-not-copy-to-report"},
+        "artifacts": {
+            archive.name: {
+                "sha256": release["artifact_sha256"],
+                "source_commit": health["source_commit"],
+                "version": health["version"],
+            },
+        },
+        "steps": [
+            {
+                "name": name,
+                "result": "failed" if failed and name == "cleanup" else "passed",
+                "detail": detail,
+            }
+            for name, detail in steps.items()
+        ],
+        "result": "failed" if failed else "passed",
+        "rollback_preserves_disabled_unit": True,
+        "cleanup": {"unit_absent": True, "port_unbound": not failed},
+    }
+
+
+def test_release_acceptance_matches_archive_runtime_outcome_and_comparison(tmp_path):
+    first = release_bundle(tmp_path / "package-one")
+    proof = first["release-evidence"] = native_linux_evidence(first)
+    report = run(tmp_path, "first", first)
+    assert report["release"]["version"] == "0.8.0rc83"
+    assert report["package"] == {
+        "platform": "Linux-x86_64",
+        "sha256": first["context"]["release"]["artifact_sha256"],
+    }
+    assert report["release_acceptance"] == {
+        "status": "pass",
+        "format": proof["schema"],
+        "evidence_sha256": hashlib.sha256(
+            (tmp_path / "input-release-evidence.json").read_bytes()
+        ).hexdigest(),
+        "reason": None,
+    }
+    assert all(row["metrics"]["observed_checks"] == 0 for row in report["perspectives"].values())
+
+    second = release_bundle(tmp_path / "package-two", version="0.8.0rc84", commit="b" * 40)
+    second["release-evidence"] = native_linux_evidence(second, failed=True)
+    report = run(tmp_path, "second", second, previous="first")
+    assert report["release_acceptance"]["status"] == "fail"
+    assert report["comparison"]["release_relation"] == "different_release"
+    assert report["comparison"]["release_acceptance"] == {
+        "status": "regression",
+        "before": "pass",
+        "after": "fail",
+    }
+
+
+def test_native_release_lists_predecessor_but_needs_matching_runtime_proof(tmp_path):
+    candidate = release_bundle(tmp_path / "candidate")
+    predecessor = release_bundle(tmp_path / "predecessor", version="0.8.0rc82", commit="b" * 40)
+    proof = native_linux_evidence(candidate)
+    proof["artifacts"].update(native_linux_evidence(predecessor)["artifacts"])
+    predecessor["release-evidence"] = proof
+    report = run(tmp_path, "report", predecessor)
+    assert report["release_acceptance"]["status"] == "unknown"
+    assert report["release_acceptance"]["reason"] == "candidate_runtime_unconfirmed"
+
+
+def test_main_archive_does_not_promote_unbound_launchd_or_perspective_evidence(tmp_path, evidence):
+    package = release_bundle(tmp_path / "main-package", platform="Darwin-x86_64")
+    report = run(tmp_path, "main", package)
+    assert report["release_acceptance"]["status"] == "missing"
+    native = {
+        "scope": "isolated real launchd label, config, port, runtime and data; no production paths",
+        "version": "0.8.0rc83",
+        "architecture": "x86_64",
+        "checks": [
+            "built package upgrades 0.8.0rc82; authenticated version/status/start",
+            "config/credentials hashes, database row and user file preserved",
+            "real rollback restarts previous 0.8.0rc82 wheel and preserves secrets",
+        ],
+        "passed": True,
+        "service_cleanup_absence_verified": True,
+        "previous_commit": "a" * 40,
+        "previous_wheel_sha256": package["context"]["release"]["artifact_sha256"],
+    }
+    evidence["user-summary"]["checks"]["visible_terminal_workflow"] = {"ok": True}
+    evidence["chatgpt-summary"]["checks"]["host_ack"] = {"ok": True}
+    report = run(
+        tmp_path,
+        "launchd-output",
+        {**evidence, **package, "release-evidence": native},
+        previous="main",
+    )
+    assert report["release_acceptance"]["status"] == "unknown"
+    assert report["release_acceptance"]["reason"] == "release_identity_unconfirmed"
+    assert report["comparison"]["release_acceptance"]["status"] == "coverage_change"
+    assert (
+        report["perspectives"]["user"]["checks"]["visible_terminal_workflow"]["status"] == "not_run"
+    )
+    assert report["perspectives"]["chatgpt"]["checks"]["host_ack"]["status"] == "not_run"
+
+    release = package["context"]["release"]
+    native.update(
+        source_commit=release["source_commit"],
+        artifact_sha256={package["release-artifact"].name: release["artifact_sha256"]},
+    )
+    report = run(tmp_path, "pinned-launchd", {**package, "release-evidence": native})
+    assert report["release_acceptance"]["status"] == "pass"
+
+
+def test_smoke_is_a_separate_scope_and_incomplete_proof_stays_unknown(tmp_path):
+    package = release_bundle(tmp_path / "package")
+    smoke = {
+        "platform": "Linux-x86_64",
+        "version": "0.8.0rc83",
+        "source_commit": package["context"]["release"]["source_commit"],
+        "archive_sha256": package["context"]["release"]["artifact_sha256"],
+        "packaged_start_command": "passed isolated bundled installer preparation",
+        "installed_authenticated_dispatcher": True,
+        "concrete_preflight_and_loaded_source_match": True,
+        "corrupt_package_rejected_before_install": True,
+        "config_and_credentials_preserved": True,
+        "ci_container": {
+            "userspace": "Ubuntu 24.04",
+            "architecture": "x86_64",
+            "nonroot": True,
+        },
+    }
+    report = run(tmp_path, "smoke", {**package, "release-evidence": smoke})
+    assert report["release_acceptance"]["format"] == "kirabridge.package-smoke.container"
+    assert report["release_acceptance"]["status"] == "pass"
+    smoke.pop("concrete_preflight_and_loaded_source_match")
+    report = run(tmp_path, "smoke-incomplete", {**package, "release-evidence": smoke})
+    assert report["release_acceptance"]["status"] == "unknown"
+    assert report["comparison"]["release_acceptance"]["status"] == "coverage_change"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("artifact_sha256", "f" * 64, "expected SHA-256"),
+        ("source_commit", "f" * 40, "bundled release identity"),
+        ("version", "0.8.0rc90", "bundled release identity"),
+    ],
+)
+def test_release_archive_must_match_independent_identity(tmp_path, field, value, reason):
+    package = release_bundle(tmp_path / "package")
+    package["context"]["release"][field] = value
+    result = run(tmp_path, "rejected", package, succeed=False)
+    assert reason.lower() in result.stderr.lower()

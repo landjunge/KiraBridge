@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import tarfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,8 @@ ENVIRONMENT_SCOPES = {"fixture", "isolated", "installed"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,79}\Z")
 REPORT = "report.json"
 PILOT_SCHEMA = "kirabridge.visible-terminal-pilot.v1"
+LINUX_NATIVE_SCHEMA = "kirabridge.native-linux-acceptance.v1"
+MAX_RELEASE_MANIFEST = 2 * 1024 * 1024
 TTY = re.compile(r"/dev/ttys[0-9]+\Z")
 
 # These IDs are part of the perspective versions. Bump the affected version when changing
@@ -351,8 +354,257 @@ def import_visible_terminal(report, path):
     user["visible_terminal_evidence"] = {
         "format": PILOT_SCHEMA,
         "sha256": hashlib.sha256(data).hexdigest(),
+        "release_binding": {"source_commit": release["source_commit"], "artifact_sha256": None},
     }
     user["metrics"].update(check_counts(user["checks"]))
+
+
+def verify_release_artifact(report, path):
+    """Verify the independently pinned archive and read its bundled release identity."""
+    release, environment = report["release"], report["environment"]
+    expected = release["artifact_sha256"]
+    if not expected or not release["source_commit"]:
+        raise ValueError("Release artifact requires expected source_commit and artifact_sha256")
+    target = environment["os"], environment["architecture"]
+    if target in {("darwin", "x86_64"), ("darwin", "arm64")}:
+        platform = "Darwin-" + target[1]
+        if path.name != "KiraBridge-macos.tar.gz":
+            raise ValueError("Expected the original macOS release archive filename")
+        member_name = "KiraBridge/release.json"
+    elif target == ("linux", "x86_64") and re.fullmatch(
+        r"KiraBridge-[A-Za-z0-9.+_-]+-Linux-x86_64[.]tar[.]gz", path.name
+    ):
+        platform = "Linux-x86_64"
+        member_name = path.name.removesuffix(".tar.gz") + "/release.json"
+    else:
+        raise ValueError("Unsupported release archive for this target")
+
+    with path.open("rb") as artifact:
+        if hashlib.file_digest(artifact, "sha256").hexdigest() != expected:
+            raise ValueError("Release archive does not match the expected SHA-256")
+        artifact.seek(0)
+        with tarfile.open(fileobj=artifact, mode="r:gz") as archive:
+            manifests = [member for member in archive if member.name == member_name]
+            if (
+                len(manifests) != 1
+                or not manifests[0].isfile()
+                or not 0 < manifests[0].size <= MAX_RELEASE_MANIFEST
+            ):
+                raise ValueError("Release archive must contain one bounded release.json")
+            with archive.extractfile(manifests[0]) as stream:
+                manifest = json.load(stream)
+
+    if not isinstance(manifest, dict):
+        raise ValueError("Invalid bundled release manifest")
+    version = require_identifier(manifest.get("version"), "bundled release version")
+    if (
+        manifest.get("source_commit") != release["source_commit"]
+        or manifest.get("commit", release["source_commit"]) != release["source_commit"]
+        or release["version"] not in (None, version)
+    ):
+        raise ValueError("Bundled release identity does not match the expected release")
+    expected_platform = (
+        manifest.get("platform") == platform
+        and path.name == f"KiraBridge-{version}-{platform}.tar.gz"
+        if target[0] == "linux"
+        else manifest.get("platforms") == [platform]
+    )
+    if not expected_platform:
+        raise ValueError("Bundled release platform does not match the report target")
+    release["version"] = version
+    return {"platform": platform, "sha256": expected}
+
+
+def release_identity_matches(raw, release, digest):
+    return (
+        digest == release["artifact_sha256"]
+        and raw.get("source_commit") == release["source_commit"]
+        and raw.get("version") == release["version"]
+    )
+
+
+def native_linux_result(raw, archive_name, report):
+    release, environment = report["release"], report["environment"]
+    if environment["scope"] != "isolated" or environment["os"] != "linux":
+        return "unknown", "environment_mismatch"
+    identity, artifacts = raw.get("identity"), raw.get("artifacts")
+    if not isinstance(identity, dict) or identity.get("machine") != environment["architecture"]:
+        return "unknown", "environment_mismatch"
+    archive = artifacts.get(archive_name) if isinstance(artifacts, dict) else None
+    if not isinstance(archive, dict) or not release_identity_matches(
+        archive, release, archive.get("sha256")
+    ):
+        return "unknown", "release_identity_unconfirmed"
+
+    steps = raw.get("steps")
+    if not isinstance(steps, list) or not all(
+        isinstance(step, dict) and isinstance(step.get("name"), str) for step in steps
+    ):
+        return "unknown", "evidence_incomplete"
+    by_name = {step["name"]: step for step in steps}
+    if len(by_name) != len(steps):
+        return "unknown", "evidence_incomplete"
+    passed = {name for name, step in by_name.items() if step.get("result") == "passed"}
+    initial = "authenticated-mcp-health-and-401"
+    update = "update-rc40-to-rc41"  # The current native harness uses this fixed step ID.
+
+    def verified_runtime(name):
+        detail = by_name[name].get("detail") if name in passed else None
+        if isinstance(detail, dict) and name != initial:
+            detail = detail.get("health")
+        return (
+            isinstance(detail, dict)
+            and detail.get("source_commit") == release["source_commit"]
+            and detail.get("version") == release["version"]
+            and detail.get("verified_package_source_files") is True
+            and detail.get("missing_bearer") == detail.get("wrong_bearer") == 401
+        )
+
+    # Both archives are listed. A candidate runtime readback excludes the predecessor.
+    if not any(verified_runtime(name) for name in (initial, update, "reapply-update")):
+        return "unknown", "candidate_runtime_unconfirmed"
+    if raw.get("result") == "failed" or any(step.get("result") == "failed" for step in steps):
+        return "fail", "native_acceptance_failed"
+    required = {update, "previous-runtime-baseline", "rollback-with-post-update-data", "cleanup"}
+    if "previous_attempt" not in raw:
+        required |= {
+            initial,
+            "fresh-package-install",
+            "native-systemd-restart",
+            "fresh-install-rollback",
+        }
+    cleanup = raw.get("cleanup")
+    if (
+        raw.get("result") == "passed"
+        and required <= passed
+        and verified_runtime("reapply-update")
+        and raw.get("rollback_preserves_disabled_unit") is True
+        and isinstance(cleanup, dict)
+        and cleanup.get("unit_absent") is True
+        and cleanup.get("port_unbound") is True
+    ):
+        return "pass", None
+    return "unknown", "evidence_incomplete"
+
+
+def native_macos_result(raw, archive_name, report):
+    release, environment = report["release"], report["environment"]
+    if (
+        environment["scope"] != "isolated"
+        or environment["os"] != "darwin"
+        or raw.get("architecture") != environment["architecture"]
+    ):
+        return "unknown", "environment_mismatch"
+    digests = raw.get("artifact_sha256")
+    digest = digests.get(archive_name) if isinstance(digests, dict) else raw.get("archive_sha256")
+    if not release_identity_matches(raw, release, digest):
+        return "unknown", "release_identity_unconfirmed"
+    if raw.get("passed") is False:
+        return "fail", "native_acceptance_failed"
+    cleanup = (
+        raw.get("service_cleanup_absence_verified") is True
+        or raw.get("isolated_launchd_labels_removed") is True
+    )
+    checks = raw.get("checks")
+    if (
+        raw.get("passed") is True
+        and cleanup
+        and isinstance(checks, list)
+        and all(isinstance(check, str) for check in checks)
+        and "config/credentials hashes, database row and user file preserved" in checks
+        and any(check.startswith("built package upgrades ") for check in checks)
+        and any(check.startswith("real rollback restarts previous ") for check in checks)
+        and "service_cleanup_error" not in raw
+        and "helper_cleanup_error" not in raw
+    ):
+        return "pass", None
+    return "unknown", "evidence_incomplete"
+
+
+def package_smoke_result(raw, report):
+    if (
+        report["environment"]["scope"] != "isolated"
+        or raw.get("platform") != report["package"]["platform"]
+    ):
+        return "unknown", "environment_mismatch"
+    if not release_identity_matches(raw, report["release"], raw.get("archive_sha256")):
+        return "unknown", "release_identity_unconfirmed"
+    if "ci_container" in raw:
+        container = raw["ci_container"]
+        if (
+            not isinstance(container, dict)
+            or container.get("nonroot") is not True
+            or container.get("architecture") != report["environment"]["architecture"]
+        ):
+            return "unknown", "evidence_incomplete"
+    if raw.get("packaged_start_command") == "passed isolated bundled installer preparation" and all(
+        raw.get(key) is True
+        for key in (
+            "installed_authenticated_dispatcher",
+            "concrete_preflight_and_loaded_source_match",
+            "corrupt_package_rejected_before_install",
+            "config_and_credentials_preserved",
+        )
+    ):
+        return "pass", None
+    return "unknown", "evidence_incomplete"
+
+
+def import_release_acceptance(report, archive, source):
+    report["package"] = verify_release_artifact(report, archive)
+    if source is None:
+        return {
+            "status": "missing",
+            "format": None,
+            "evidence_sha256": None,
+            "reason": "not_supplied",
+        }
+    data = source.read_bytes()
+    raw = json.loads(data)
+    if not isinstance(raw, dict):
+        raise ValueError("Expected a release acceptance JSON object")
+    if raw.get("schema") == LINUX_NATIVE_SCHEMA:
+        kind = LINUX_NATIVE_SCHEMA
+        if "previous_attempt" in raw:
+            kind += ".resume"
+        status, reason = native_linux_result(raw, archive.name, report)
+    elif (
+        raw.get("scope")
+        == "isolated real launchd label, config, port, runtime and data; no production paths"
+        and "checks" in raw
+    ):
+        kind = "kirabridge.native-macos-acceptance"
+        if raw.get("upgrade_only") is True:
+            kind += ".upgrade-only"
+        if raw.get("hold_completion") is True:
+            kind += ".hold-completion"
+        status, reason = native_macos_result(raw, archive.name, report)
+    elif "packaged_start_command" in raw:
+        kind = "kirabridge.package-smoke"
+        if "ci_container" in raw:
+            kind += ".container"
+        status, reason = package_smoke_result(raw, report)
+    else:
+        kind, status, reason = None, "unknown", "unsupported_evidence_format"
+    return {
+        "status": status,
+        "format": kind,
+        "evidence_sha256": hashlib.sha256(data).hexdigest(),
+        "reason": reason,
+    }
+
+
+def compare_release_acceptance(current, previous):
+    old, new = previous.get("release_acceptance"), current.get("release_acceptance")
+    before_status, after_status = (row["status"] if row else "missing" for row in (old, new))
+    same_format = (old or {}).get("format") == (new or {}).get("format")
+    if same_format and before_status == after_status:
+        status = "unchanged"
+    elif not same_format or before_status not in OBSERVED or after_status not in OBSERVED:
+        status = "coverage_change"
+    else:
+        status = "regression" if after_status == "fail" else "recovery"
+    return {"status": status, "before": before_status, "after": after_status}
 
 
 ADAPTERS = {"kirabridge": normalize_kirabridge}
@@ -417,13 +669,16 @@ def compare(current: dict, previous: dict) -> dict:
             "coverage_changes": coverage_changes,
             "metric_deltas": deltas,
         }
-    return {
+    comparison = {
         "status": "compared",
         "previous_run_id": previous["run_id"],
         "previous_release": previous["release"],
         "release_relation": release_relation(current["release"], previous["release"]),
         "perspectives": results,
     }
+    if "release_acceptance" in current or "release_acceptance" in previous:
+        comparison["release_acceptance"] = compare_release_acceptance(current, previous)
+    return comparison
 
 
 def find_previous(directory: Path, current: dict) -> dict | None:
@@ -451,14 +706,23 @@ def main(argv=None) -> int:
     parser.add_argument("--user-summary", type=Path)
     parser.add_argument("--chatgpt-summary", type=Path)
     parser.add_argument("--visible-terminal-evidence", type=Path)
+    parser.add_argument(
+        "--release-artifact", type=Path, help="Verified macOS or Linux release archive"
+    )
+    parser.add_argument("--release-evidence", type=Path, help="Original package-acceptance JSON")
     parser.add_argument("--previous", type=Path, help="Specific earlier report.json")
     args = parser.parse_args(argv)
-    if (
-        args.user_summary is None
-        and args.chatgpt_summary is None
-        and args.visible_terminal_evidence is None
+    if args.release_evidence is not None and args.release_artifact is None:
+        parser.error("--release-evidence requires --release-artifact")
+    if not any(
+        (
+            args.user_summary,
+            args.chatgpt_summary,
+            args.visible_terminal_evidence,
+            args.release_artifact,
+        )
     ):
-        parser.error("Provide at least one perspective summary or visible Terminal pilot evidence")
+        parser.error("Provide at least one perspective summary, visible pilot or release artifact")
     try:
         adapter = ADAPTERS[args.product]
         report = {
@@ -472,6 +736,10 @@ def main(argv=None) -> int:
                 "chatgpt": adapter("chatgpt", args.chatgpt_summary),
             },
         }
+        if args.release_artifact is not None:
+            report["release_acceptance"] = import_release_acceptance(
+                report, args.release_artifact, args.release_evidence
+            )
         if args.visible_terminal_evidence is not None:
             import_visible_terminal(report, args.visible_terminal_evidence)
         previous = (
@@ -485,7 +753,7 @@ def main(argv=None) -> int:
         temporary = args.output / ".report.tmp"
         temporary.write_text(output, encoding="utf-8")
         temporary.replace(args.output / REPORT)
-    except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, AttributeError, KeyError, TypeError, tarfile.TarError) as exc:
         parser.error(str(exc))
     print(args.output / REPORT)
     return 0

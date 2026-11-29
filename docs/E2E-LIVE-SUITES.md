@@ -57,7 +57,42 @@ The importer checks the raw proof against the declared source and environment. O
 
 ## Release runner integration
 
-An authorized release runner can create an isolated candidate environment after package verification, record the verified release identity and target in `context.json`, and invoke the authorized product probes. Pass the resulting private summaries to the collector and store the normalized report with the acceptance artifact. Keep histories per target and isolation scope. The existing package workflows stay independent of this collector. This change adds no trigger, product intake, or release gate.
+After an explicitly authorized acceptance run, collect its original package archive
+and JSON evidence. Use the full source commit and the archive SHA-256 from the
+verified release download in the context. For an Intel package from main, the
+existing [fetch script](../scripts/fetch_release.py) downloads the exact GitHub-built
+archive and verifies `SHA256SUMS`. Set `environment.scope` to `isolated` for the
+isolated acceptance harnesses, and use a stable target per runner and platform.
+
+```sh
+python3 scripts/run_e2e_perspectives.py \
+  --context "$context_file" --release-artifact "$package_archive" \
+  --release-evidence "$original_evidence_json" --output "$report_output"
+```
+
+The collector hashes the archive and reads its bundled release manifest in place.
+It checks the source commit, version and platform against the context. The
+archive is never extracted or executed. Omit `--release-evidence` when only a
+verified package exists, as with the automatic main build. The result is
+`missing`. An explicit failed run with matching identity is `fail`. Incomplete
+or unbound evidence is `unknown`.
+
+| Existing input | Package acceptance |
+| --- | --- |
+| Native Linux `accept_linux_server.py` JSON | Matches the tested archive and source through the recorded candidate runtime. A pass requires the apply, rollback, reapply and cleanup evidence. An early abort with no matching candidate readback stays `unknown` because the same JSON also lists the predecessor archive. |
+| Native macOS `macos-package.yml` evidence | The current harness records the version and launchd result. To recognize a pass or failure it also needs the tested candidate's full `source_commit` and `archive_sha256` from that run. Separate package and evidence files sharing a version are insufficient. The existing historical per-archive `artifact_sha256` map can supply the hash when included in the original evidence. |
+| `release_smoke.py` JSON | Records isolated package smoke for the matched archive. Ubuntu container userspace and host-level smoke have separate comparison scopes. Native service-manager acceptance comes from the native harness. |
+
+The report records the package digest and original acceptance JSON digest
+separately. Raw files stay private. Package acceptance comparisons use matching
+evidence formats. A missing run, incomplete result or change of scope is a
+coverage change. Add original `--user-summary`, `--chatgpt-summary` and
+`--visible-terminal-evidence` when available. Their digests remain tied to their
+individual checks. The visible Terminal pilot binds to its observed installed
+source commit. Unbound legacy summaries remain in their existing tiers. Package
+acceptance alone leaves both perspectives unobserved. Real ChatGPT-host evidence
+still needs its own proof contract. This entry point reads files after a run and
+adds no workflow trigger or release gate.
 
 To extend the collector, register a product adapter in `ADAPTERS`. It takes a perspective and optional evidence path and returns the version, explicit evidence scope for every check, provenance and normalized metrics. New evidence tiers need a product-specific parser and proof. Legacy summaries leave real ChatGPT-host and visible-user workflow checks as `not_run`. See [the current adapter and comparison rules](../scripts/run_e2e_perspectives.py).
 
