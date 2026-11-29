@@ -37,7 +37,6 @@ class _CatalogObservation:
     generation: int
     observed_at: str
     rows: list[dict]
-    incomplete: bool
     error: dict | None
 
 
@@ -188,7 +187,7 @@ class SessionManager:
         self._selection = ContextVar("kirabridge_visible_selection", default=None)
         self._observation = ContextVar("kirabridge_terminal_observation", default=None)
         self._catalog_generations = count(1)
-        self._latest_catalog_generation: dict[str, int] = {}
+        self._latest_catalog: dict[str, tuple[int, str]] = {}
         self._last_complete_at: dict[str, str] = {}
         self.terminal_app = (
             terminal_app if terminal_app is not None else TerminalAppTransport(ports.clipboard_lock)
@@ -211,6 +210,32 @@ class SessionManager:
         if pane_id.startswith("linux:"):
             return self.linux
         return self.terminal_app if pane_id.startswith("terminal:") else self.tmux
+
+    @staticmethod
+    def _catalog_transport(pane_id):
+        if pane_id.startswith("linux:"):
+            return "linux"
+        return "terminal_app" if pane_id.startswith("terminal:") else "tmux"
+
+    def require_current_catalog(self, pane_id):
+        """Reject a recorded downgrade at dispatch after an independently checked selection."""
+        transport = self._catalog_transport(pane_id)
+        latest = self._latest_catalog.get(transport)
+        if latest is None or latest[1] == "complete":
+            return
+        status = latest[1]
+        code = {
+            "incomplete": "session_catalog_incomplete",
+            "stale": "session_catalog_stale",
+            "unavailable": "session_transport_unavailable",
+        }[status]
+        error = BridgeError(code, "Latest observation cannot confirm the selected terminal")
+        error.provider_error = {
+            "reason": "catalog_downgraded",
+            "catalog_status": status,
+            "last_complete_at": self._last_complete_at.get(transport),
+        }
+        raise error
 
     @timed_async("session_catalog")
     async def catalog(self, principal, *, transport=None):
@@ -276,11 +301,17 @@ class SessionManager:
                 "message": "Terminal observation could not start",
             }
         observed_at = _catalog_timestamp()
-        if generation > self._latest_catalog_generation.get(transport, 0):
-            self._latest_catalog_generation[transport] = generation
-            if error is None and not incomplete:
+        latest = self._latest_catalog.get(transport)
+        if latest is None or generation > latest[0]:
+            if incomplete:
+                status = "incomplete"
+            elif error is None:
+                status = "complete"
                 self._last_complete_at[transport] = observed_at
-        return _CatalogObservation(generation, observed_at, rows, incomplete, error)
+            else:
+                status = "stale" if transport in self._last_complete_at else "unavailable"
+            self._latest_catalog[transport] = (generation, status)
+        return _CatalogObservation(generation, observed_at, rows, error)
 
     def _catalog_result(self, observations, *, transport):
         from kirabridge.platform_adapters.terminal_app import annotate_views
@@ -288,24 +319,17 @@ class SessionManager:
         errors, evidence, rows, truncated = {}, {}, [], False
         native_rows = []
         for name, observed in observations.items():
-            superseded = observed.generation != self._latest_catalog_generation[name]
+            generation, status = self._latest_catalog[name]
+            superseded = observed.generation != generation
             last_complete = self._last_complete_at.get(name)
-            if superseded:
-                catalog_status = "stale"
-            elif observed.incomplete:
-                catalog_status = "incomplete"
-            elif observed.error is None:
-                catalog_status = "complete"
-            else:
-                catalog_status = "stale" if last_complete is not None else "unavailable"
             evidence[name] = {
-                "catalog_status": catalog_status,
+                "catalog_status": "stale" if superseded else status,
                 "observed_at": observed.observed_at,
                 "last_complete_at": last_complete,
             }
             if not superseded:
                 rows.extend(observed.rows)
-                truncated |= observed.incomplete
+                truncated |= status == "incomplete"
                 if name == "terminal_app":
                     native_rows = observed.rows
                 if observed.error is not None:
@@ -660,6 +684,7 @@ class SessionManager:
                         raise BridgeError(
                             "visible_target_not_ready", "Current agent widget is not ready"
                         )
+                self.require_current_catalog(args.pane_id)
                 if before_transport is not None:
                     await before_transport()
                 await self.terminal_app.insert(
@@ -670,6 +695,7 @@ class SessionManager:
                     agent_target=target,
                 )
             else:
+                self.require_current_catalog(args.pane_id)
                 if before_transport is not None:
                     await before_transport()
                 await self.transport(args.pane_id).insert(args.pane_id, args.text)
@@ -731,6 +757,7 @@ class SessionManager:
                 if context["screen"] != expected_screen:
                     raise BridgeError("visible_input_changed", "Observed terminal view changed")
                 identities, snapshot = context["identities"], context["snapshot"]
+            self.require_current_catalog(args.pane_id)
             await before_transport()
             guards = {
                 "identity_guard": identities,
@@ -772,6 +799,12 @@ class SessionManager:
                 )
             plain_paste = args.pane_id.startswith("terminal:") and not args.submit
             args = self.input_release.dispatch(principal, args, task_id)
+
+            async def guarded_attempt():
+                self.require_current_catalog(args.pane_id)
+                if before_transport is not None:
+                    await before_transport()
+
             physical_visibility = (
                 {"require_physical_visibility": True, "principal": principal}
                 if visible_direct
@@ -780,24 +813,27 @@ class SessionManager:
             if plain_paste:
                 self.terminal_app.validate_shell_paste_text(args.text)
                 context = await self.terminal_app.prepare_shell_paste(selected)
-                if before_transport is not None and not visible_direct:
-                    await before_transport()
+                if visible_direct:
+                    self.require_current_catalog(args.pane_id)
+                else:
+                    await guarded_attempt()
                 await self.terminal_app.insert(
                     args.pane_id,
                     args.text,
                     identity_guard=context["identities"],
                     expected_screen=context["screen"],
                     shell_snapshot=context["snapshot"],
-                    **({"before_transport": before_transport} if visible_direct else {}),
+                    **({"before_transport": guarded_attempt} if visible_direct else {}),
                     **physical_visibility,
                 )
             elif visible_direct:
                 identity = await self.terminal_app.process_identity(selected["expected_pid"])
+                self.require_current_catalog(args.pane_id)
                 await self.terminal_app.send_confirmed(
                     selected,
                     args.text,
                     identity,
-                    before_transport=before_transport,
+                    before_transport=guarded_attempt,
                     **physical_visibility,
                 )
             else:
@@ -812,8 +848,7 @@ class SessionManager:
                             "visible_target_changed", "Selected process TTY identity changed"
                         )
                     identities = {selected["expected_pid"]: identity}
-                if before_transport is not None:
-                    await before_transport()
+                await guarded_attempt()
                 await self.transport(args.pane_id).send(
                     args.pane_id,
                     args.text,
@@ -843,12 +878,7 @@ class SessionManager:
 
     @timed_async("session_selected")
     async def selected(self, principal, pane_id, expected_pid):
-        if pane_id.startswith("linux:"):
-            transport = "linux"
-        elif pane_id.startswith("terminal:"):
-            transport = "terminal_app"
-        else:
-            transport = "tmux"
+        transport = self._catalog_transport(pane_id)
         catalog = await self.catalog(principal, transport=transport)
         error = catalog.get("transport_errors", {}).get(transport, {})
         if error:
@@ -922,6 +952,7 @@ class SessionManager:
             if not pane_id.startswith("terminal:"):
                 raise BridgeError("visible_terminal_required", "Focus requires a Terminal.app tab")
             before = await self.terminal_app.front_tab()
+            self.require_current_catalog(pane_id)
             if before_transport is not None:
                 await before_transport()
             await self.terminal_app.focus(pane_id)

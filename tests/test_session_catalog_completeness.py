@@ -3,14 +3,19 @@
 import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionInput
 
-NATIVE = {"pane_id": "terminal:123:ttys004", "expected_pid": 345, "tty": "/dev/ttys004"}
+NATIVE = {
+    "pane_id": "terminal:123:ttys004",
+    "expected_pid": 345,
+    "tty": "/dev/ttys004",
+    "transport": "terminal_app",
+}
 OWNED = {"pane_id": "linux:456", "expected_pid": 456, "tty": "/dev/pts/0"}
 
 
@@ -188,3 +193,82 @@ async def test_tmux_partial_error_does_not_block_an_owned_linux_selection(
     assert tmux["catalog_status"] == "incomplete" and tmux["sessions"] == []
     assert manager.linux.catalog.await_count == 1
     assert (await manager.selected("local", OWNED["pane_id"], 456))["pane_id"] == OWNED["pane_id"]
+
+
+@pytest.mark.parametrize(
+    ("operation", "update", "error"),
+    [
+        ("send", "incomplete", "session_catalog_incomplete"),
+        ("return_key", "error", "session_catalog_stale"),
+        ("focus", "incomplete", "session_catalog_incomplete"),
+        ("send", "complete", None),
+        ("focus", "other_transport", None),
+    ],
+)
+async def test_catalog_change_is_checked_at_transport_boundary(
+    catalog_manager, operation, update, error
+):
+    manager = catalog_manager
+    native = manager.terminal_app
+    native.catalog.return_value = [dict(NATIVE)]
+    manager.input_release = SimpleNamespace(dispatch=lambda _, args, __: args, sent=Mock())
+    exact = {"pane_id": NATIVE["pane_id"], "expected_pid": NATIVE["expected_pid"]}
+    before_transport = AsyncMock()
+    checking, release = asyncio.Event(), asyncio.Event()
+
+    async def pause_then(result):
+        checking.set()
+        await release.wait()
+        return result
+
+    async def process_identity(*args, **kwargs):
+        return await pause_then("501 ttys004 Sun Nov 1 12:00:00 2026 344 /bin/zsh")
+
+    async def prepare_shell_paste(selected):
+        return await pause_then({"screen": "fixture", "identities": {}, "snapshot": None})
+
+    async def front_tab():
+        return await pause_then({"window_id": 123, "tty": NATIVE["tty"]})
+
+    native.process_identity = process_identity
+    native.prepare_shell_paste = prepare_shell_paste
+    native.front_tab = front_tab
+    if operation == "send":
+        dispatch = manager.send(
+            "local", SessionInput(**exact, text="fixture"), before_transport=before_transport
+        )
+    elif operation == "return_key":
+        dispatch = manager.return_key(
+            "local",
+            SessionInput(**exact, key="enter", expected_cursor="0" * 64),
+            expected_screen="fixture",
+            before_transport=before_transport,
+        )
+    else:
+        dispatch = manager.focus("local", **exact, before_transport=before_transport)
+
+    async with asyncio.timeout(3):
+        pending = asyncio.create_task(dispatch)
+        try:
+            await checking.wait()
+            if update == "other_transport":
+                manager.tmux.catalog.side_effect = BridgeError("fixture_timeout", "tmux fixture")
+                await manager.catalog("local", transport="tmux")
+            else:
+                native.last_catalog_incomplete = update == "incomplete"
+                if update == "error":
+                    native.catalog.side_effect = BridgeError("fixture_timeout", "native fixture")
+                await manager.catalog("local", transport="terminal_app")
+        finally:
+            release.set()
+        if error is not None:
+            with pytest.raises(BridgeError) as rejected:
+                await pending
+            assert rejected.value.code == error
+            before_transport.assert_not_awaited()
+            for action in (native.send, native.press_return, native.focus):
+                action.assert_not_awaited()
+        else:
+            await pending
+            before_transport.assert_awaited_once()
+            getattr(native, operation).assert_awaited_once()
