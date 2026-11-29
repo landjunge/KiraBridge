@@ -13,6 +13,8 @@ from kirabridge.bridge_core.config import AgentConfig
         ("version", "unknown", "agent_version"),
         ("permission-mode", "unknown", "agent_tools_denied"),
         ("no-text", "unknown", "agent_unconfirmed"),
+        ("setup-text", "completed", None),
+        ("setup-text-only", "unknown", "agent_unconfirmed"),
     ],
 )
 async def test_claude_acp_fresh_text_turn(bridge, config, tmp_path, mode, expected_state, error):
@@ -58,6 +60,15 @@ with open({str(wire)!r}, "w") as wire:
             result = {{"sessionId": "claude-acp-test",
                       "modes": {{"currentModeId": current_mode}},
                       "configOptions": [{{"id": "model", "currentValue": "haiku"}}]}}
+            if mode.startswith("setup-text"):
+                response = {{"jsonrpc": "2.0", "id": msg["id"], "result": result}}
+                setup = {{"jsonrpc": "2.0", "method": "session/update", "params": {{
+                    "sessionId": "claude-acp-test",
+                    "update": {{"sessionUpdate": "agent_message_chunk", "messageId": "reply",
+                    "chunkIndex": 0, "content": {{"type": "text", "text": "setup text"}}}}
+                }}}}
+                print(json.dumps(response) + "\\n" + json.dumps(setup), flush=True)
+                continue
         elif method == "session/prompt":
             assert params["sessionId"] == "claude-acp-test"
             prompt = params["prompt"][0]["text"]
@@ -67,10 +78,11 @@ with open({str(wire)!r}, "w") as wire:
             print(json.dumps(asked), flush=True)
             permission = json.loads(sys.stdin.readline())
             assert permission["result"] == {{"outcome": {{"outcome": "cancelled"}}}}
-            if mode != "no-text":
+            if mode not in {{"no-text", "setup-text-only"}}:
                 print(json.dumps({{"jsonrpc": "2.0", "method": "session/update", "params": {{
                     "sessionId": "claude-acp-test",
-                    "update": {{"sessionUpdate": "agent_message_chunk",
+                    "update": {{"sessionUpdate": "agent_message_chunk", "messageId": "reply",
+                    "chunkIndex": 0,
                     "content": {{"type": "text", "text": "fixture Claude reply"}}}}
                 }}}}), flush=True)
             result = {{"stopReason": "end_turn"}}
@@ -87,6 +99,7 @@ with open({str(wire)!r}, "w") as wire:
     submit(bridge, value)
     async with bridge:
         final = await bridge.tasks.wait("local", value.task_id)
+        states = [event["state"] for event in bridge.events("local", value.task_id)["events"]]
     assert final["state"] == expected_state
     methods = wire.read_text().splitlines()
     if mode == "version":
@@ -97,8 +110,10 @@ with open({str(wire)!r}, "w") as wire:
         assert methods == ["initialize", "session/new", "session/prompt"]
     if error:
         assert final["error"]["code"] == error
+        assert "running" not in states
     else:
         assert final["result"]["text"] == "fixture Claude reply"
+        assert states.count("running") == 1
         evidence = final["result"]["evidence"]
         assert evidence["version"] == CLAUDE_ACP_VERSION
         assert evidence["session_id"] == "claude-acp-test"
