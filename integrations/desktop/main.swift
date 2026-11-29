@@ -899,6 +899,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             reply: { sender.reply(toOpenOrPrint: $0 ? .success : .failure) })
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        familyContent?.header.products.refreshInstallations()
+    }
+
     func applicationWillTerminate(_ notification: Notification) { openRequests.failAll() }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

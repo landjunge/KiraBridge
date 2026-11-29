@@ -46,7 +46,7 @@ The development console has a compact product header: the original two-color wor
 
 In the current source, the desktop app opens directly to the voice assistant and agent CLI cards in a single native Workspace. The Tools menu opens terminals, agent sessions, keyboard controls, diagnostics, and the activity log. Status shows detected agent processes, pending approvals, and the coordinator. Inbox shows recent team messages. The same selected agent appears in the inspector or within the cards when the window is narrow. The app saves the sidebar widths and preferences locally and applies the chosen appearance to the whole window. The standalone browser console keeps its own navigation.
 
-The desktop app wraps the console in the Agent Authority shell: header with the five product icons (installed products in colour, others grey, the active product with a quiet glow), a bridge status dot with a confirmed restart, a title bar with sidebar, permissions and settings buttons, and `--snapshot <file.png>` to render the window chrome to an image without screen-recording permission.
+The desktop app wraps the console in the Agent Authority shell: header with the five product icons (installed products in colour, others grey, the active product with a quiet glow), a bridge status dot with a confirmed restart, a title bar with sidebar, permissions and settings buttons, and `--snapshot <file.png>` to render the window chrome to an image without screen-recording permission. The product icons refresh their installation status when KiraBridge comes to the foreground.
 
 The [UI schema](docs/UI-SCHEMA.md) documents the layout, control roles, and verification steps.
 

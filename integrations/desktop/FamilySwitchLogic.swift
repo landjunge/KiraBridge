@@ -7,6 +7,23 @@ let familySwitchCatalogIDs: Set<String> = [
     "kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority",
 ]
 
+/// Read-only installation evidence for the header. The window broker still checks its own registry.
+func familyProductBundleInstalled(_ url: URL, expectedID: String) -> Bool {
+    let info = url.appendingPathComponent("Contents/Info.plist")
+    guard url.pathExtension == "app",
+          let infoValues = try? info.resourceValues(forKeys: [.isRegularFileKey]),
+          infoValues.isRegularFile == true,
+          let data = try? Data(contentsOf: info, options: .mappedIfSafe),
+          let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+          plist["CFBundleIdentifier"] as? String == expectedID,
+          let name = plist["CFBundleExecutable"] as? String,
+          !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return false }
+    let executable = url.appendingPathComponent("Contents/MacOS").appendingPathComponent(name)
+    guard let values = try? executable.resourceValues(forKeys: [.isRegularFileKey]),
+          values.isRegularFile == true else { return false }
+    return FileManager.default.isExecutableFile(atPath: executable.path)
+}
+
 func familySwitchAdmits(sameView: Bool, mainFrame: Bool, scheme: String, host: String,
                         port: Int, body: Any) -> Bool {
     guard sameView, mainFrame, scheme == "http", host == "127.0.0.1", port == 8766,

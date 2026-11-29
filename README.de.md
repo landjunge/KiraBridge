@@ -46,7 +46,7 @@ Die Entwicklungskonsole hat einen kompakten Produktheader: originale zweifarbige
 
 Im aktuellen Quellstand öffnet die Desktop-App die Karten für Sprachassistenten und Agenten-CLIs direkt auf einer nativen Arbeitsfläche. Das Menü Werkzeuge öffnet Terminals, Agentensitzungen, Tastatur, Diagnose und Protokoll. Status zeigt erkannte Agentenprozesse, wartende Freigaben und den Koordinator. Im Postfach stehen die jüngsten Teamnachrichten. Die Details zum gewählten Agenten erscheinen im Inspektor oder bei schmalem Fenster unter den Karten. Die App speichert die Einstellungen für die beiden Seitenleisten lokal und verwendet das gewählte Farbschema im ganzen Fenster. Die eigenständige Browserkonsole behält ihre eigene Navigation.
 
-Die Desktop-App fasst die Konsole in die Agent-Authority-Shell: Header mit den fünf Produkt-Icons (installierte Produkte farbig, andere grau, das aktive mit dezentem Glow), Statuspunkt der Bridge mit bestätigtem Neustart, Titelleiste mit Sidebar-, Berechtigungs- und Einstellungsschaltern sowie `--snapshot <datei.png>`, das den Fensterrahmen ohne Bildschirmaufnahme-Erlaubnis als Bild ausgibt.
+Die Desktop-App fasst die Konsole in die Agent-Authority-Shell: Header mit den fünf Produkt-Icons (installierte Produkte farbig, andere grau, das aktive mit dezentem Glow), Statuspunkt der Bridge mit bestätigtem Neustart, Titelleiste mit Sidebar-, Berechtigungs- und Einstellungsschaltern sowie `--snapshot <datei.png>`, das den Fensterrahmen ohne Bildschirmaufnahme-Erlaubnis als Bild ausgibt. Die Produkt-Icons aktualisieren ihren Installationsstatus, wenn KiraBridge in den Vordergrund kommt.
 
 Das [UI-Schema](docs/UI-SCHEMA.md) dokumentiert Aufbau, Bedienrollen und Abnahme.
 
