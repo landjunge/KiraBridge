@@ -140,6 +140,32 @@ async def test_product_unknown_move_retains_exact_creation_and_never_sends_or_re
     assert events == ["create", "receipt", "focus", "tag", "move"]
 
 
+async def test_product_detach_focus_refusal_retains_creation_receipt_without_retry(product):
+    _, leaf, events, receipt, created = product
+    native = leaf.native
+
+    async def focus_lost(source, *, mutation):
+        if "entries[0].click()" in source:
+            events.append("detach_focus_refused")
+            return {
+                "detached": False,
+                "window_observation": {"phase": "before_click", "reason": "terminal_not_frontmost"},
+            }
+        return await native(source, mutation=mutation)
+
+    leaf.native = focus_lost
+    with pytest.raises(UncertainExecution) as error:
+        await leaf.open("cd -- /private/work", on_created=created, principal="chatgpt")
+    assert error.value.code == "session_open_unknown"
+    assert error.value.provider_error["creation_receipt"] == receipt
+    assert error.value.provider_error["window_observation"] == {
+        "phase": "before_click",
+        "reason": "terminal_not_frontmost",
+    }
+    assert error.value.provider_error["automatic_retry"] is False
+    assert events == ["create", "receipt", "focus", "tag", "detach_focus_refused"]
+
+
 async def test_product_initial_separate_hidden_surface_preserves_original_groups(product):
     scene, leaf, events, _, created = product
     scene.already_isolated = True

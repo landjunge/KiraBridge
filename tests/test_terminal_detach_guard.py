@@ -4,6 +4,7 @@ import asyncio
 import json
 import shutil
 import subprocess
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -18,25 +19,32 @@ RECEIPT = {
 }
 
 
-def _offline_harness(source: str, change: str | None) -> str:
-    config = json.dumps({"source": source, "change": change})
+def _offline_harness(source: str, change: str | None, phase: str | None) -> str:
+    config = json.dumps({"source": source, "change": change, "phase": phase, "receipt": RECEIPT})
     return (
         "const cfg="
         + config
         + ";const vm=require('node:vm');"
         + r"""
-let clicks=0, selectedCalls=0, windowCalls=0, nameCalls=0, enabledCalls=0;
-const nonce='KiraBridge_test_nonce', tty='/dev/ttys014';
+let clicks=0, focusCalls=0, windowCalls=0, nameCalls=0, enabledCalls=0, menuReads=0;
+const {nonce,tty,window_id,app_pid,app_identity}=cfg.receipt;
 const tab={tty:()=>tty,customTitle:()=>nonce,titleDisplaysCustomTitle:()=>true};
-const targetWindow={id:()=>12601,tabs:()=>[tab],selectedTab:()=>tab,name:()=>nonce};
-const app={windows:()=>[targetWindow]};
-function checkTargetIdentity(){}
-function checkCreatedTab(){checkTargetIdentity();if(targetWindow.tabs().length!==1||
- app.windows().flatMap(w=>w.tabs()).filter(t=>t.tty()==='/dev/ttys014').length!==1||
- !targetWindow.name().includes('KiraBridge_test_nonce'))
- throw Error('Created terminal identity changed');}
-function checkTag(){if(tab.customTitle()!==nonce||tab.titleDisplaysCustomTitle()!==true)
- throw Error('Created terminal tag changed');}
+const targetWindow={id:()=>window_id,tabs:()=>[tab],selectedTab:()=>tab};
+const app={running:()=>true,windows:()=>{
+ const beforeForeground=focusCalls;
+ return new Proxy([targetWindow],{get(windows,key){
+  if(focusCalls!==beforeForeground+1||!affectedFocus())return windows[key];
+  if(key==='length'&&cfg.change==='window-missing')return 0;
+  if(key==='0'&&cfg.change==='window-changed')return {
+   id:()=>window_id+1,selectedTab:()=>{throw Error('Read foreign tab');}
+  };
+  if(key==='0'&&cfg.change==='tty-changed')return {
+   ...targetWindow,selectedTab:()=>({tty:()=>'/dev/ttys990'})
+  };
+  return windows[key];
+ }});
+}};
+app.windows.byId=id=>id===window_id?targetWindow:null;
 const detach={
  name:()=>{nameCalls++;return cfg.change==='late-label'&&nameCalls>1
   ?'Other':'Tab in ein neues Fenster bewegen';},
@@ -44,68 +52,59 @@ const detach={
  click:()=>{clicks++;}
 };
 const menu={name:()=> 'Fenster',menus:()=>[{menuItems:()=>[detach]}]};
+function affectedFocus(){return cfg.phase===(focusCalls===1?'before_menu':'before_click');}
 const owner={
- frontmost:()=>!(cfg.change==='late-focus'&&++selectedCalls>1),
+ frontmost:()=>{
+  focusCalls++;
+  if(affectedFocus()&&cfg.change==='foreground-lost')return false;
+  if(affectedFocus()&&cfg.change==='foreground-missing')return null;
+  return true;
+ },
  windows:()=>{windowCalls++;return [{name:()=>cfg.change==='late-title'&&windowCalls>1
   ?'changed':nonce}];},
- menuBars:()=>[{menuBarItems:()=>[menu]}]
+ menuBars:()=>{menuReads++;return [{menuBarItems:()=>[menu]}];}
 };
-const systemEvents={processes:()=>[{unixId:()=>4321,
+const systemEvents={processes:()=>[{unixId:()=>app_pid,
  bundleIdentifier:()=> 'com.apple.Terminal',...owner}]};
 function Application(name){return name==='System Events'?systemEvents:app;}
-let error;
-try{vm.runInNewContext(cfg.source,{Application});}catch(e){error=e.message;}
-process.stdout.write(JSON.stringify({clicks,error}));
+Application.currentApplication=()=>({doShellScript:()=>app_identity});
+let error,result;
+try{result=JSON.parse(vm.runInNewContext(cfg.source,{Application}));}catch(e){error=e.message;}
+process.stdout.write(JSON.stringify({clicks,menuReads,result,error}));
 """
     )
 
 
 async def _capture_actual_source() -> str:
-    captured = []
+    transport = TerminalAppTransport(asyncio.Lock(), desktop=object())
+    transport.native = AsyncMock(return_value={"detached": True})
+    await transport.move_created_tab(RECEIPT)
+    transport.native.assert_awaited_once()
+    (source,), kwargs = transport.native.await_args
+    assert kwargs == {"mutation": True}
+    assert "receiptTagMatches()" in source
+    return source
 
-    async def native(self, source, *, mutation):
-        assert mutation is True
-        captured.append(source)
-        return {"detached": True}
 
-    transport = type(
-        "FakeTransport",
-        (),
-        {
-            "created_tab_guard": lambda self, receipt, *, require_tag=False: (
-                "const app=Application('Terminal');"
-                "const targetWindow={id:()=>12601,tabs:()=>[{tty:()=>'/dev/ttys014',"
-                "customTitle:()=> 'KiraBridge_test_nonce',titleDisplaysCustomTitle:()=>true}],"
-                "selectedTab:()=>({tty:()=>'/dev/ttys014'}),"
-                "name:()=> 'KiraBridge_test_nonce'};"
-                "function checkTargetIdentity(){};"
-                "function checkCreatedTab(){checkTargetIdentity();"
-                "if(targetWindow.tabs().length!==1||"
-                "app.windows().flatMap(w=>w.tabs()).filter(t=>t.tty()==='/dev/ttys014').length!==1||"
-                "!targetWindow.name().includes('KiraBridge_test_nonce'))"
-                "throw Error('Created terminal identity changed');}"
-                + (
-                    "function receiptTagMatches(){return targetWindow.tabs().filter(t=>"
-                    "t.tty()==='/dev/ttys014'&&t.customTitle()==='KiraBridge_test_nonce'&&"
-                    "t.titleDisplaysCustomTitle()===true).length===1;}"
-                    "if(!receiptTagMatches())throw Error('Created terminal tag changed');"
-                    if require_tag
-                    else ""
-                )
-            ),
-            "native": native,
-        },
-    )()
-    await TerminalAppTransport.move_created_tab(transport, RECEIPT)
-    assert len(captured) == 1
-    assert "receiptTagMatches()" in captured[0]
-    return captured[0]
+async def _observe_detach(change, phase=None):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js runtime unavailable")
+    source = await _capture_actual_source()
+    completed = await asyncio.to_thread(
+        subprocess.run,
+        [node, "-e", _offline_harness(source, change, phase)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    return json.loads(completed.stdout)
 
 
 @pytest.mark.parametrize(
     ("change", "expected_error"),
     [
-        ("late-focus", "Detach target focus changed"),
         ("late-title", "Detach target title changed"),
         ("late-label", "Detach target menu label changed"),
         ("late-disabled", "Detach target menu disabled"),
@@ -114,23 +113,31 @@ async def _capture_actual_source() -> str:
 )
 @pytest.mark.asyncio
 async def test_actual_detach_generator_rechecks_late_state_before_click(change, expected_error):
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js runtime unavailable")
-
-    source = await _capture_actual_source()
-
-    completed = await asyncio.to_thread(
-        subprocess.run,
-        [node, "-e", _offline_harness(source, change)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=3,
-    )
-    observed = json.loads(completed.stdout)
+    observed = await _observe_detach(change)
     assert observed["clicks"] == (1 if expected_error is None else 0)
     if expected_error is None:
         assert observed.get("error") is None
+        assert observed["result"] == {"detached": True}
     else:
         assert observed["error"] == expected_error
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("foreground-lost", "terminal_not_frontmost"),
+        ("foreground-missing", "terminal_frontmost_unavailable"),
+        ("window-missing", "scripting_window_missing"),
+        ("window-changed", "scripting_window_changed"),
+        ("tty-changed", "scripting_tty_changed"),
+    ],
+)
+@pytest.mark.parametrize("phase", ["before_menu", "before_click"])
+@pytest.mark.asyncio
+async def test_detach_focus_refusal_reports_the_failed_check_without_click(change, reason, phase):
+    observed = await _observe_detach(change, phase)
+    assert observed == {
+        "clicks": 0,
+        "menuReads": int(phase == "before_click"),
+        "result": {"detached": False, "window_observation": {"phase": phase, "reason": reason}},
+    }

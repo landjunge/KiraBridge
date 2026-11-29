@@ -341,4 +341,16 @@ def test_pilot_keeps_original_failure_codes_without_copying_raw_evidence():
         "terminal_input_attempted": False,
         "automatic_retry": False,
     }
+    provider = task["evidence"]["provider_error"]
+    provider["window_observation"] = {
+        "phase": "before_menu",
+        "reason": "scripting_window_changed",
+        "raw": "private",
+    }
+    assert report_failure(task)["detach_focus"] == {
+        "phase": "before_menu",
+        "reason": "scripting_window_changed",
+    }
+    provider["window_observation"]["reason"] = "unrecognized window title"
+    assert "detach_focus" not in report_failure(task)
     assert report_failure({"evidence": {"automatic_retry": False}}) == {}

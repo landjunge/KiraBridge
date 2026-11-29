@@ -18,7 +18,11 @@ from kirabridge.bridge_core.config import Config, PrincipalConfig
 from kirabridge.bridge_core.models import TaskRequest
 from kirabridge.discovery import live
 from kirabridge.platform_adapters.macos.system_identity import installed_source_commit
-from kirabridge.platform_adapters.macos.terminal_window import TerminalWindowProof, logical_windows
+from kirabridge.platform_adapters.macos.terminal_window import (
+    TerminalWindowProof,
+    detach_focus_observation,
+    logical_windows,
+)
 
 PILOT_SCHEMA = "kirabridge.visible-terminal-pilot.v1"
 
@@ -40,6 +44,8 @@ def pilot_task_failure(task):
         for key, value in values.items()
         if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", value)
     }
+    if detach := detach_focus_observation(provider.get("window_observation")):
+        failure["detach_focus"] = detach
     submission = provider.get("command_submission")
     if submission in ("not_requested", "confirmed", "unknown"):
         failure["command_submission"] = submission
