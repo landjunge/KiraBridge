@@ -64,6 +64,27 @@ async def test_invalid_native_inventory_raises_typed_observation_error(
     cleanup.assert_awaited_once_with(child, process_group=False)
 
 
+@pytest.mark.parametrize(
+    "windows",
+    [[], {"windows": []}, [{"window_id": 123, "busy": False}]],
+    ids=["empty-array", "non-array", "missing-tty"],
+)
+async def test_native_tab_listing_distinguishes_empty_from_invalid(monkeypatch, windows):
+    transport, _, _ = catalog_transport(monkeypatch, VALID)
+    transport.native.return_value = windows
+    if windows == []:
+        assert await transport.catalog() == []
+        assert transport.last_catalog_incomplete is False
+    else:
+        with pytest.raises(BridgeError) as error:
+            await transport.catalog()
+        assert error.value.code == "session_observation_invalid"
+        assert error.value.provider_error == {
+            "phase": "native_window_catalog",
+            "reason": "invalid_rows",
+        }
+
+
 async def test_real_mac_ps_field_layout_retains_spaced_executable_paths(monkeypatch):
     output = (
         b"    0   0    0 ?? kernel_task\n"

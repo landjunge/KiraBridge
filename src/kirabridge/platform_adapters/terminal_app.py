@@ -395,7 +395,23 @@ class TerminalAppTransport:
        /^KiraBridge_ZLE_[0-9a-f]{48}$/.test(t.customTitle())
      }));
     }) : []);""")
-            rows = attach_visual_windows(rows if isinstance(rows, list) else [])
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict)
+                or type(row.get("window_id")) is not int
+                or row["window_id"] <= 0
+                or not isinstance(row.get("tty"), str)
+                or type(row.get("busy")) is not bool
+                for row in rows
+            ):
+                failure = BridgeError(
+                    "session_observation_invalid", "Invalid native Terminal.app tab catalog"
+                )
+                failure.provider_error = {
+                    "phase": "native_window_catalog",
+                    "reason": "invalid_rows",
+                }
+                raise failure
+            rows = attach_visual_windows(rows)
             tty_counts = Counter(row.get("tty") for row in rows)
             shared = {tty for tty, count in tty_counts.items() if count > 1}
             if shared:
