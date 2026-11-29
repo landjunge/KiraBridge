@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import platform
+import re
 import shlex
+import uuid
 from pathlib import Path
 
 import kirabridge
@@ -14,6 +17,364 @@ from kirabridge.bridge_core.bridge import INPUTS, Bridge
 from kirabridge.bridge_core.config import Config, PrincipalConfig
 from kirabridge.bridge_core.models import TaskRequest
 from kirabridge.discovery import live
+from kirabridge.platform_adapters.macos.system_identity import installed_source_commit
+from kirabridge.platform_adapters.macos.terminal_window import TerminalWindowProof, logical_windows
+
+PILOT_SCHEMA = "kirabridge.visible-terminal-pilot.v1"
+
+
+def require_pilot(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+async def pilot_inventory(transport, *, owner=None):
+    logical = logical_windows(await transport.window_inventory())
+    observer = TerminalWindowProof(transport, transport.system_transport, "local")
+    await observer.application()
+    visible_ids = []
+    if observer.app is not None:
+        require_pilot(
+            owner is None or (observer.app["pid"], observer.app["started_at"]) == owner,
+            "Terminal owner generation changed during independent observation",
+        )
+        cg = await observer.page(
+            "windows.list",
+            {
+                "owner_pid": observer.app["pid"],
+                "expected_start": f"{observer.app['started_at']:.6f}",
+                "include_titles": False,
+                "include_ax": False,
+                "limit": 100,
+            },
+            "windows",
+        )
+        visible_ids = sorted(row["window_id"] for row in cg["windows"] if row["layer"] == 0)
+    else:
+        require_pilot(not logical, "Terminal application and window inventory disagree")
+    return {"logical_windows": logical, "onscreen_cg_ids": visible_ids}
+
+
+async def pilot_visible_readback(transport, opened, row, marker, command_tty):
+    pane = row["pane_id"]
+    surface = await transport.native(
+        transport.created_tab_guard(opened, require_tag=True)
+        + transport.native_focus_check(pane)
+        + """
+        checkFocus();
+        const bounds=targetWindow.bounds();
+        JSON.stringify({window_id:targetWindow.id(), tty:tab.tty(),
+         owner_pid:Application('System Events').processes.byName('Terminal').unixId(),
+         title:targetWindow.name(),
+         bounds:{x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height}});
+        """
+    )
+    physical = await transport.prove_existing_target(row, surface, principal="local")
+    screen = await transport.read(pane)
+    confirmed = await transport.native(
+        transport.created_tab_guard(opened, require_tag=True)
+        + transport.native_focus_check(pane)
+        + transport.native_window_surface_guard(physical)
+        + transport.native_screen_guard(screen)
+        + "\ncheckFocus(); JSON.stringify({confirmed:true});"
+    )
+    require_pilot(
+        confirmed.get("confirmed") is True, "Independent screen binding was not confirmed"
+    )
+    return {
+        "window_id": physical["terminal_window_id"],
+        "cg_window_id": physical["cg_window_id"],
+        "owner_pid": physical["owner_pid"],
+        "owner_start": f"{physical['application_start']:.6f}",
+        "tty": physical["tty"],
+        "command_tty": command_tty,
+        "frontmost": True,
+        "on_screen": True,
+        "marker": marker,
+        "marker_lines": screen.splitlines().count(marker),
+        "screen_sha256": hashlib.sha256(screen.encode()).hexdigest(),
+    }
+
+
+async def pilot_cleanup(bridge, opened, row, identity, workspace, evidence):
+    transport = bridge.sessions.terminal_app
+    pane, pid = row["pane_id"], row["expected_pid"]
+    live = await bridge.sessions.selected("local", pane, pid)
+    require_pilot(
+        await bridge.visible_terminal.suitable("local", live)
+        and await transport.process_working_directory(pid, expected_identity=identity)
+        == str(workspace),
+        "Owned shell no longer confirmed idle in its private workspace; preserved",
+    )
+    screen = await transport.read(pane)
+    closed = await transport.native(
+        transport.created_tab_guard(opened, require_tag=True)
+        + "\n{"
+        + transport.native_identity_guard({pid: identity})
+        + "\n}"
+        + transport.native_screen_guard(screen)
+        + """
+        if(tab.busy()) throw Error('Owned shell remains busy; preserve');
+        const windowId=targetWindow.id(), tty=tab.tty();
+        targetWindow.close(); JSON.stringify({close_sent:true,window_id:windowId,tty:tty});
+        """,
+        mutation=True,
+    )
+    cleanup = evidence["cleanup"] = {"request": closed, "tested_shell_pid": pid}
+    require_pilot(
+        closed == {"close_sent": True, "window_id": opened["window_id"], "tty": opened["tty"]},
+        "Owned-window close receipt is unconfirmed",
+    )
+    async with asyncio.timeout(10):
+        while True:  # noqa: ASYNC110 -- bounded independent close/readback
+            after = await pilot_inventory(
+                transport,
+                owner=(opened["app_pid"], opened["physical_window"]["app"]["started_at"]),
+            )
+            shell_gone = pid not in await transport.process_ids()
+            cleanup.update(after=after, shell_pid_absent=shell_gone)
+            if (
+                shell_gone
+                and opened["physical_window"]["cg_window_id"] not in after["onscreen_cg_ids"]
+                and all(
+                    window != opened["window_id"] and opened["tty"] not in ttys
+                    for window, ttys in after["logical_windows"]
+                )
+            ):
+                return
+            await asyncio.sleep(0.2)
+
+
+async def accept_pilot(root, expected_package_root, expected_source_commit):
+    package = Path(kirabridge.__file__).resolve()
+    require_pilot(platform.system() == "Darwin", "Actual macOS required")
+    require_pilot(
+        package.is_relative_to(expected_package_root.resolve())
+        and installed_source_commit(package) == expected_source_commit,
+        "Imported package does not match the approved installed release",
+    )
+    root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    workspace = root / "workspace"
+    workspace.mkdir(mode=0o700)
+    run_id = uuid.uuid4().hex
+    marker = "KB_VISIBLE_PILOT_" + run_id
+    task_id = "visible-pilot-" + run_id
+    tty_file = workspace / "command-tty.txt"
+    evidence = {
+        "schema": PILOT_SCHEMA,
+        "scope": "isolated",
+        "source_commit": expected_source_commit,
+        "version": kirabridge.__version__,
+        "os": "darwin",
+        "os_version": platform.mac_ver()[0],
+        "architecture": platform.machine(),
+        "run_id": run_id,
+        "status": "incomplete",
+        "open_calls": 0,
+    }
+
+    def checkpoint():
+        target = root / "evidence.json"
+        pending = root / ".evidence.tmp"
+        pending.write_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        pending.replace(target)
+
+    checkpoint()
+    bridge = Bridge(
+        Config(
+            data_dir=str(root / "state"),
+            principals={
+                "local": PrincipalConfig(
+                    capabilities=[
+                        "terminal.execute",
+                        "session.open",
+                        "session.inspect",
+                        "session.input",
+                        "task.read",
+                    ],
+                    roots=[str(workspace)],
+                    terminal_roots=[str(workspace)],
+                    executables=["/bin/zsh"],
+                    approval_mode="automatic",
+                )
+            },
+        )
+    )
+    transport = bridge.sessions.terminal_app
+    original_catalog, original_open, original_ended = (
+        transport.catalog,
+        transport.open,
+        transport.ended_windows,
+    )
+    opened = owned = identity = None
+
+    async def open_once(command, **options):
+        nonlocal opened
+        evidence["open_calls"] += 1
+        checkpoint()
+        require_pilot(evidence["open_calls"] == 1, "Pilot permits one native open attempt")
+        prior_callback = options.get("on_created")
+
+        async def observed_creation(receipt):
+            evidence["native_open_return"] = {
+                key: receipt.get(key)
+                for key in ("opened", "window_id", "tty", "app_pid", "creation_bound")
+            }
+            checkpoint()
+            if prior_callback is not None:
+                await prior_callback(receipt)
+
+        options["on_created"] = observed_creation
+        result = await original_open(command, **options)
+        require_pilot(
+            result.get("separate_window") is True
+            and result.get("tagged") is True
+            and all(
+                window != result["window_id"] and result["tty"] not in ttys
+                for window, ttys in evidence["before"]["logical_windows"]
+            )
+            and result["physical_window"]["cg_window_id"]
+            not in evidence["before"]["onscreen_cg_ids"],
+            "New standalone native window identity was not proven",
+        )
+        opened = result
+        return result
+
+    async def catalog_owned():
+        nonlocal owned, identity
+        if opened is None:
+            return []
+        matches = [row for row in await original_catalog() if row["tty"] == opened["tty"]]
+        if not matches:
+            return []
+        require_pilot(
+            len(matches) == 1
+            and matches[0]["window_id"] == opened["window_id"]
+            and matches[0]["tab_count"] == 1
+            and matches[0]["controlled_shell"] is True
+            and not matches[0]["identity_ambiguous"]
+            and matches[0]["process_owner_verified"] is True,
+            "Pilot window or TTY is ambiguous",
+        )
+        row = matches[0]
+        if owned is None:
+            identity = await transport.process_identity(row["expected_pid"], detailed=True)
+            owned = row
+            evidence["window"] = {
+                "pane_id": row["pane_id"],
+                "tty": row["tty"],
+                "window_id": row["window_id"],
+                "shell_pid": row["expected_pid"],
+                "owner_pid": opened["app_pid"],
+                "tab_count": 1,
+                "separate": True,
+                "cg_window_id": opened["physical_window"]["cg_window_id"],
+                "owner_start": f"{opened['physical_window']['app']['started_at']:.6f}",
+            }
+            checkpoint()
+        require_pilot(owned["expected_pid"] == row["expected_pid"], "Pilot shell PID changed")
+        return [row]
+
+    async def owned_ended_windows(window_ids):
+        if opened and opened["window_id"] in window_ids:
+            return await original_ended([opened["window_id"]])
+        return set()
+
+    transport.catalog, transport.open, transport.ended_windows = (
+        catalog_owned,
+        open_once,
+        owned_ended_windows,
+    )
+    try:
+        async with bridge:
+            settled = False
+            try:
+                before = evidence["before"] = await pilot_inventory(transport)
+                require_pilot(
+                    not before["logical_windows"] or before["onscreen_cg_ids"],
+                    "Existing Terminal windows are outside the observable desktop",
+                )
+                argv = [
+                    "/bin/zsh",
+                    "-f",
+                    "-c",
+                    'set -e; /usr/bin/tty > "$1"; /usr/bin/printf "\\n%s\\n" "$2"',
+                    "visible-pilot",
+                    str(tty_file),
+                    marker,
+                ]
+                request = TaskRequest(
+                    task_id=task_id,
+                    idempotency_key=task_id,
+                    operation="terminal.visible",
+                    arguments={
+                        "cwd": str(workspace),
+                        "argv": argv,
+                        "timeout": 25,
+                        "create_if_needed": True,
+                    },
+                )
+                bridge.prepare("local", request)
+                task = await bridge.tasks.wait("local", task_id, 45)
+                settled = task["state"] in {"completed", "failed", "cancelled", "blocked"}
+                result = task.get("result") or {}
+                evidence["exit"] = {
+                    key: result.get(key)
+                    for key in (
+                        "pane_id",
+                        "expected_pid",
+                        "tty",
+                        "exit_code",
+                        "execution_route",
+                        "success",
+                    )
+                }
+                evidence["exit"].update(
+                    state=task["state"],
+                    task_id=task["id"],
+                    operation=task["operation"],
+                    target_route=result.get("terminal_target", {}).get("route"),
+                )
+                require_pilot(
+                    task["state"] == "completed"
+                    and result.get("exit_code") == 0
+                    and result.get("success") is True
+                    and opened
+                    and owned
+                    and result.get("terminal_target", {}).get("route")
+                    == "new_controlled_visible_shell"
+                    and (result.get("pane_id"), result.get("expected_pid"), result.get("tty"))
+                    == (owned["pane_id"], owned["expected_pid"], owned["tty"]),
+                    "Exact isolated visible command completion unproven",
+                )
+                observed = await pilot_visible_readback(
+                    transport, opened, owned, marker, tty_file.read_text().removesuffix("\n")
+                )
+                evidence["readback"] = observed
+                require_pilot(
+                    observed["marker_lines"] == 1
+                    and observed["tty"] == observed["command_tty"] == owned["tty"]
+                    and observed["cg_window_id"] == opened["physical_window"]["cg_window_id"],
+                    "Independent Terminal screen, window or command TTY evidence differs",
+                )
+                checkpoint()
+                # Leave the observed result available for the on-site operator to see.
+                await asyncio.sleep(5)
+            finally:
+                if opened and owned and identity:
+                    if settled:
+                        await pilot_cleanup(bridge, opened, owned, identity, workspace, evidence)
+                    else:
+                        evidence["cleanup"] = {"preserved": "task_outcome_unconfirmed"}
+        evidence["status"] = "complete"
+    except Exception as exc:
+        evidence["error"] = {"type": type(exc).__name__, "code": getattr(exc, "code", None)}
+        raise
+    finally:
+        checkpoint()
+    print(root / "evidence.json")
 
 
 async def accept(root, expected_package_root=None):
@@ -201,5 +562,26 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--expected-package-root", type=Path)
+    parser.add_argument(
+        "--pilot", action="store_true", help="One exact isolated visible Terminal workflow"
+    )
+    parser.add_argument(
+        "--expected-source-commit", help="Full approved installed source commit for --pilot"
+    )
     opts = parser.parse_args()
-    asyncio.run(accept(opts.root.resolve(), opts.expected_package_root))
+    if opts.pilot:
+        if not opts.expected_package_root or not re.fullmatch(
+            r"[a-f0-9]{40}", opts.expected_source_commit or ""
+        ):
+            parser.error(
+                "--pilot requires --expected-package-root and a full --expected-source-commit"
+            )
+        asyncio.run(
+            accept_pilot(
+                opts.root.resolve(), opts.expected_package_root, opts.expected_source_commit
+            )
+        )
+    else:
+        if opts.expected_source_commit:
+            parser.error("--expected-source-commit requires --pilot")
+        asyncio.run(accept(opts.root.resolve(), opts.expected_package_root))

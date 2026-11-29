@@ -18,12 +18,14 @@ METRIC_KEYS = ("duration_ms", "tool_calls", "steps", "limits")
 ENVIRONMENT_SCOPES = {"fixture", "isolated", "installed"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,79}\Z")
 REPORT = "report.json"
+PILOT_SCHEMA = "kirabridge.visible-terminal-pilot.v1"
+TTY = re.compile(r"/dev/ttys[0-9]+\Z")
 
 # These IDs are part of the perspective versions. Bump the affected version when changing
 # check identity, evidence requirements, or measurements in an incompatible way.
 KIRABRIDGE = {
     "user": (
-        1,
+        2,
         {
             "operator_mcp": (
                 "discoverability",
@@ -195,7 +197,6 @@ def normalize_kirabridge(perspective: str, source: Path | None) -> dict:
             state = legacy_state({"ok": isolation})
         checks["mailbox_isolation"]["status"] = state
 
-    counts = {state: sum(check["status"] == state for check in checks.values()) for state in STATES}
     return {
         "version": version,
         "source": provenance,
@@ -205,11 +206,153 @@ def normalize_kirabridge(perspective: str, source: Path | None) -> dict:
             "tool_calls": None,
             "steps": None,
             "limits": None,
-            "planned_checks": len(checks),
-            "observed_checks": counts["pass"] + counts["fail"],
-            **counts,
+            **check_counts(checks),
         },
     }
+
+
+def check_counts(checks):
+    counts = {state: sum(check["status"] == state for check in checks.values()) for state in STATES}
+    return {
+        "planned_checks": len(checks),
+        "observed_checks": counts["pass"] + counts["fail"],
+        **counts,
+    }
+
+
+def positive_pid(value):
+    return type(value) is int and value > 0
+
+
+def inventory_excludes(inventory, window):
+    logical, physical = inventory["logical_windows"], inventory["onscreen_cg_ids"]
+    if not isinstance(logical, list) or not isinstance(physical, list):
+        return False
+    seen = set()
+    for window_id, ttys in logical:
+        if (
+            not positive_pid(window_id)
+            or window_id in seen
+            or window_id == window["window_id"]
+            or not isinstance(ttys, list)
+            or any(not isinstance(tty, str) or not TTY.fullmatch(tty) for tty in ttys)
+            or window["tty"] in ttys
+        ):
+            return False
+        seen.add(window_id)
+    return (
+        all(positive_pid(value) for value in physical)
+        and len(physical) == len(set(physical))
+        and window["cg_window_id"] not in physical
+    )
+
+
+def complete_pilot(raw):
+    if (
+        raw.get("status") != "complete"
+        or raw.get("error") is not None
+        or type(raw.get("open_calls")) is not int
+        or raw["open_calls"] != 1
+    ):
+        return False
+    try:
+        run = raw["run_id"]
+        if not re.fullmatch(r"[a-f0-9]{32}", run):
+            return False
+        window, opened = raw["window"], raw["native_open_return"]
+        tty, logical_id, shell_pid = window["tty"], window["window_id"], window["shell_pid"]
+        if not (
+            TTY.fullmatch(tty)
+            and all(
+                positive_pid(window[key])
+                for key in ("window_id", "cg_window_id", "owner_pid", "shell_pid")
+            )
+            and shell_pid != window["owner_pid"]
+            and re.fullmatch(r"[0-9]+\.[0-9]{6}", window["owner_start"])
+            and window["pane_id"] == f"terminal:{logical_id}:{tty.removeprefix('/dev/')}"
+            and type(window["tab_count"]) is int
+            and window["tab_count"] == 1
+            and window["separate"] is True
+            and opened
+            == {
+                "opened": True,
+                "creation_bound": True,
+                "window_id": logical_id,
+                "tty": tty,
+                "app_pid": window["owner_pid"],
+            }
+            and opened["opened"] is True
+            and opened["creation_bound"] is True
+            and inventory_excludes(raw["before"], window)
+        ):
+            return False
+        result = raw["exit"]
+        if not (
+            result["state"] == "completed"
+            and result["task_id"] == "visible-pilot-" + run
+            and result["operation"] == "terminal.visible"
+            and result["execution_route"] == "visible_terminal"
+            and result["target_route"] == "new_controlled_visible_shell"
+            and result["success"] is True
+            and type(result["exit_code"]) is int
+            and result["exit_code"] == 0
+            and (result["pane_id"], result["tty"], result["expected_pid"])
+            == (window["pane_id"], tty, shell_pid)
+        ):
+            return False
+        readback, cleanup = raw["readback"], raw["cleanup"]
+        return (
+            all(
+                readback[key] == window[key]
+                for key in ("window_id", "cg_window_id", "tty", "owner_pid", "owner_start")
+            )
+            and readback["command_tty"] == tty
+            and readback["frontmost"] is True
+            and readback["on_screen"] is True
+            and readback["marker"] == "KB_VISIBLE_PILOT_" + run
+            and type(readback["marker_lines"]) is int
+            and readback["marker_lines"] == 1
+            and bool(re.fullmatch(r"[a-f0-9]{64}", readback["screen_sha256"]))
+            and cleanup["request"] == {"close_sent": True, "window_id": logical_id, "tty": tty}
+            and cleanup["request"]["close_sent"] is True
+            and cleanup["tested_shell_pid"] == shell_pid
+            and cleanup["shell_pid_absent"] is True
+            and inventory_excludes(cleanup["after"], window)
+        )
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+def import_visible_terminal(report, path):
+    if report["product"] != "kirabridge":
+        raise ValueError("Visible Terminal pilot evidence is specific to KiraBridge")
+    data = path.read_bytes()
+    raw = json.loads(data)
+    if not isinstance(raw, dict) or raw.get("schema") != PILOT_SCHEMA:
+        raise ValueError("Invalid visible Terminal pilot evidence schema")
+    environment, release = report["environment"], report["release"]
+    if (
+        environment["scope"] != "isolated"
+        or environment["os"] != "darwin"
+        or any(raw.get(key) != environment[key] for key in ("scope", "os", "architecture"))
+        or environment["os_version"] is not None
+        and raw.get("os_version") != environment["os_version"]
+        or not release["source_commit"]
+        or raw.get("source_commit") != release["source_commit"]
+        or release["version"] is not None
+        and raw.get("version") != release["version"]
+    ):
+        raise ValueError(
+            "Visible Terminal pilot evidence does not match the isolated release context"
+        )
+    user = report["perspectives"]["user"]
+    status = "pass" if complete_pilot(raw) else "unknown"
+    user["checks"]["visible_terminal_workflow"]["status"] = status
+    user["visible_terminal_evidence"] = {
+        "format": PILOT_SCHEMA,
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+    user["metrics"].update(check_counts(user["checks"]))
 
 
 ADAPTERS = {"kirabridge": normalize_kirabridge}
@@ -307,10 +450,15 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="New run directory")
     parser.add_argument("--user-summary", type=Path)
     parser.add_argument("--chatgpt-summary", type=Path)
+    parser.add_argument("--visible-terminal-evidence", type=Path)
     parser.add_argument("--previous", type=Path, help="Specific earlier report.json")
     args = parser.parse_args(argv)
-    if args.user_summary is None and args.chatgpt_summary is None:
-        parser.error("Provide at least one perspective summary")
+    if (
+        args.user_summary is None
+        and args.chatgpt_summary is None
+        and args.visible_terminal_evidence is None
+    ):
+        parser.error("Provide at least one perspective summary or visible Terminal pilot evidence")
     try:
         adapter = ADAPTERS[args.product]
         report = {
@@ -324,6 +472,8 @@ def main(argv=None) -> int:
                 "chatgpt": adapter("chatgpt", args.chatgpt_summary),
             },
         }
+        if args.visible_terminal_evidence is not None:
+            import_visible_terminal(report, args.visible_terminal_evidence)
         previous = (
             read_object(args.previous)
             if args.previous

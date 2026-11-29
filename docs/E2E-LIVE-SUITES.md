@@ -34,11 +34,32 @@ Either summary can be omitted. Its perspective remains in `report.json` with che
 
 The runner compares with the latest compatible sibling report by default. A repeated artifact, or the same source commit when an artifact comparison is unavailable, is labeled `within_release`. Use `--previous` with a specific earlier release's `report.json` to compare across repeated runs of a release. Schema, product and environment must match. Each perspective also needs the same version. Regressions and recoveries require two observations of the same check through the same evidence tier. A missing, skipped or unknown observation is a coverage change. Numeric deltas require matching coverage and two measurements. Changes in check outcome are recorded in the report. The command's exit status concerns successful report creation.
 
+## Visible macOS Terminal pilot
+
+Use an authorized, observable macOS desktop and the interpreter from the verified release. Set `$release` to the release directory, `$source_commit` to its full installed source SHA, and `$pilot_output` to a fresh private path. Run from the source checkout containing this script:
+
+```sh
+"$release/source/.venv/bin/python" -I scripts/accept_visible_terminal.py \
+  --pilot --root "$pilot_output" --expected-package-root "$release" \
+  --expected-source-commit "$source_commit"
+```
+
+The in-process Bridge uses private state. It sends one harmless command through `terminal.visible` in one newly owned Terminal window. The command writes its TTY to a private file and prints a unique marker. Terminal metadata, a fresh on-screen Core Graphics observation, the independent display readback and command TTY are checked against the same window. The marker stays visible briefly for an on-site observer. Cleanup closes only the exact idle test window and independently verifies absence of its logical window, TTY, on-screen surface and shell process. If ownership or completion is uncertain, use the checkpoint evidence before any further action. The pilot sends no test messages and makes no clipboard change. The original multi-window harness remains a separate mode.
+
+Use a collector context with `environment.scope` set to `isolated`, the observed macOS architecture, and `release.source_commit` pinned to the same full installed SHA. Import the resulting `evidence.json` independently or with either legacy summary:
+
+```sh
+python3 scripts/run_e2e_perspectives.py --context "$context_file" \
+  --visible-terminal-evidence "$pilot_output/evidence.json" --output "$report_output"
+```
+
+The importer checks the raw proof against the declared source and environment. Only a complete window, exit, readback and cleanup chain passes `visible_terminal_workflow`. Partial or inconsistent proof stays `unknown`. Keep the raw evidence private. The collector records its digest and check status. User perspective version 2 recognizes this proof. The visible desktop and real ChatGPT-host checks still need their own evidence.
+
 ## Release runner integration
 
 An authorized release runner can create an isolated candidate environment after package verification, record the verified release identity and target in `context.json`, and invoke the authorized product probes. Pass the resulting private summaries to the collector and store the normalized report with the acceptance artifact. Keep histories per target and isolation scope. The existing package workflows stay independent of this collector. This change adds no trigger, product intake, or release gate.
 
-To extend the collector, register a product adapter in `ADAPTERS`. It takes a perspective and optional evidence path and returns the version, explicit evidence scope for every check, provenance and normalized metrics. New evidence tiers need their own product-specific parser and proof. The KiraBridge legacy adapter deliberately leaves real ChatGPT-host and visible-user workflow checks as `not_run`. See [the current adapter and comparison rules](../scripts/run_e2e_perspectives.py).
+To extend the collector, register a product adapter in `ADAPTERS`. It takes a perspective and optional evidence path and returns the version, explicit evidence scope for every check, provenance and normalized metrics. New evidence tiers need a product-specific parser and proof. Legacy summaries leave real ChatGPT-host and visible-user workflow checks as `not_run`. See [the current adapter and comparison rules](../scripts/run_e2e_perspectives.py).
 
 ## Storage/data-growth audit
 

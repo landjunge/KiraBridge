@@ -106,7 +106,7 @@ def test_legacy_summaries_keep_their_real_evidence_scope(tmp_path, evidence):
     assert report["environment"]["architecture"] == "x86_64"
     assert report["environment"]["os"] == "darwin"
     user, chatgpt = (report["perspectives"][key] for key in ("user", "chatgpt"))
-    assert (user["version"], chatgpt["version"]) == (1, 1)
+    assert (user["version"], chatgpt["version"]) == (2, 1)
     assert user["checks"]["terminal_control"] == {
         "status": "pass",
         "observation": "interactive_tool",
@@ -184,3 +184,131 @@ def test_swapping_perspective_sources_or_reusing_output_fails(tmp_path, evidence
     result = run(tmp_path, "swapped", evidence, succeed=False)
     assert "No distinguishing checks in user summary" in result.stderr
     assert not (tmp_path / "swapped").exists()
+
+
+@pytest.fixture
+def pilot(evidence):
+    # Synthetic proof of the parser contract. No test creates or addresses a native window.
+    evidence["context"]["environment"]["scope"] = "isolated"
+    evidence["user-summary"] = evidence["chatgpt-summary"] = None
+    run_id, tty, pane = "d" * 32, "/dev/ttys148", "terminal:1402:ttys148"
+    evidence["visible-terminal-evidence"] = {
+        "schema": "kirabridge.visible-terminal-pilot.v1",
+        "source_commit": "a" * 40,
+        "scope": "isolated",
+        "os": "darwin",
+        "architecture": "x86_64",
+        "version": "0.8.0rc1",
+        "status": "complete",
+        "run_id": run_id,
+        "open_calls": 1,
+        "before": {"logical_windows": [[101, ["/dev/ttys140"]]], "onscreen_cg_ids": [104]},
+        "native_open_return": {
+            "opened": True,
+            "window_id": 1402,
+            "tty": tty,
+            "app_pid": 881,
+            "creation_bound": True,
+        },
+        "window": {
+            "pane_id": pane,
+            "tty": tty,
+            "window_id": 1402,
+            "cg_window_id": 202,
+            "tab_count": 1,
+            "separate": True,
+            "shell_pid": 2204,
+            "owner_pid": 881,
+            "owner_start": "1700000000.000001",
+        },
+        "exit": {
+            "pane_id": pane,
+            "tty": tty,
+            "expected_pid": 2204,
+            "exit_code": 0,
+            "state": "completed",
+            "success": True,
+            "task_id": "visible-pilot-" + run_id,
+            "operation": "terminal.visible",
+            "target_route": "new_controlled_visible_shell",
+            "execution_route": "visible_terminal",
+        },
+        "readback": {
+            "window_id": 1402,
+            "cg_window_id": 202,
+            "owner_pid": 881,
+            "owner_start": "1700000000.000001",
+            "tty": tty,
+            "command_tty": tty,
+            "frontmost": True,
+            "on_screen": True,
+            "marker": "KB_VISIBLE_PILOT_" + run_id,
+            "marker_lines": 1,
+            "screen_sha256": "b" * 64,
+        },
+        "cleanup": {
+            "request": {"close_sent": True, "window_id": 1402, "tty": tty},
+            "tested_shell_pid": 2204,
+            "shell_pid_absent": True,
+            "after": {"logical_windows": [[101, ["/dev/ttys140"]]], "onscreen_cg_ids": [104]},
+        },
+    }
+    return evidence
+
+
+def test_native_pilot_import_fills_only_its_versioned_check(tmp_path, pilot):
+    report = run(tmp_path, "native", pilot)
+    user = report["perspectives"]["user"]
+    assert user["version"] == 2 and user["source"] is None
+    assert user["checks"]["visible_terminal_workflow"] == {
+        "observation": "visible_user_e2e",
+        "status": "pass",
+    }
+    assert all(
+        row["status"] == "not_run"
+        for name, row in user["checks"].items()
+        if name != "visible_terminal_workflow"
+    )
+    assert all(
+        row["status"] == "not_run" for row in report["perspectives"]["chatgpt"]["checks"].values()
+    )
+    assert user["metrics"]["observed_checks"] == 1 and user["metrics"]["duration_ms"] is None
+    assert len(user["visible_terminal_evidence"]["sha256"]) == 64
+    assert "/dev/ttys148" not in json.dumps(report)
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("native_open_return", "creation_bound"), False),
+        (("open_calls",), 2),
+        (("status",), "incomplete"),
+        (("before", "onscreen_cg_ids"), [202]),
+        (("exit", "exit_code"), False),
+        (("readback", "command_tty"), "/dev/ttys149"),
+        (("readback", "marker_lines"), 0),
+        (("readback", "on_screen"), False),
+        (("cleanup", "shell_pid_absent"), False),
+        (("cleanup", "after", "logical_windows"), [[1550, ["/dev/ttys148"]]]),
+        (("cleanup", "after", "onscreen_cg_ids"), [202]),
+    ],
+)
+def test_incomplete_or_conflicting_proof_is_not_a_pass(tmp_path, pilot, path, value):
+    raw = pilot["visible-terminal-evidence"]
+    for key in path[:-1]:
+        raw = raw[key]
+    raw[path[-1]] = value
+    report = run(tmp_path, "incomplete", pilot)
+    user = report["perspectives"]["user"]
+    assert user["checks"]["visible_terminal_workflow"]["status"] == "unknown"
+    assert user["metrics"]["observed_checks"] == 0
+
+
+def test_pilot_context_requires_exact_installed_source_and_isolated_scope(tmp_path, pilot):
+    pilot["visible-terminal-evidence"]["source_commit"] = "b" * 40
+    result = run(tmp_path, "wrong-source", pilot, succeed=False)
+    assert "does not match the isolated release context" in result.stderr
+    pilot["visible-terminal-evidence"]["source_commit"] = "a" * 40
+    pilot["context"]["environment"]["scope"] = "fixture"
+    result = run(tmp_path, "wrong-scope", pilot, succeed=False)
+    assert "does not match the isolated release context" in result.stderr
