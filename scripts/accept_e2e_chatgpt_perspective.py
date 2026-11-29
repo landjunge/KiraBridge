@@ -1,7 +1,7 @@
 """Reusable live E2E smoke suite — "ChatGPT/Kira" perspective (principal=chatgpt).
 
-Exercises the INSTALLED, PRODUCTION bridge exactly as ChatGPT/Kira's own MCP
-connection would, covering:
+Directly connects to the running local daemon as the chatgpt principal.
+Covers the principal's behavior on that connection:
 
   1. function: connection check, channel status, and the addressed-message
      round trip (send as chatgpt -> read as the recipient -> ack), which is
@@ -17,8 +17,8 @@ connection would, covering:
 Every message this suite sends is tagged "[E2E-TEST]" with a fresh
 conversation/idempotency id per run, uses dispatch=false and
 request_reply=false (a passive inbox post — it never wakes or steers an
-active session, never opens a window), and is acknowledged (cleaned up) by
-the recipient before the run ends. The isolation check connects briefly as
+active session, never opens a window). The suite attempts to acknowledge its
+own notes, which remain in the journal. The isolation check connects briefly as
 a third, normally-idle principal (qwen3) purely to confirm the test message
 is absent there too; if that connection fails for any reason the isolation
 check is skipped, never treated as a hard failure of the rest of the suite.
@@ -210,7 +210,7 @@ async def recipient_not_rewritten_check(pool, root: Path) -> dict:
     "coordinator" for messages sent by chatgpt. A message explicitly
     addressed to THIRD_PARTY_RECIPIENT (not RECIPIENT, which is the
     coordinator role in this suite's own config) must land only in that
-    third party's own mailbox — never in the coordinator's ("local")."""
+    third party's own mailbox and remain absent from the local mailbox."""
     run_tag = secrets.token_hex(6)
     conversation_id = "e2e-recip-" + run_tag
     body = f"[E2E-TEST] recipient-rewrite-check {run_tag} — safe to ignore/delete"

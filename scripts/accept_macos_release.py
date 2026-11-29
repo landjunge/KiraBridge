@@ -261,6 +261,15 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def candidate_provenance(candidate, archive_sha256, *, release_download):
+    # The release-download command owns its downloaded archive. Its bytes
+    # are not observable here and must not inherit the local preflight hash.
+    if release_download:
+        return {}
+    manifest = json.loads((candidate / "release.json").read_text())
+    return {"source_commit": manifest["commit"], "archive_sha256": archive_sha256}
+
+
 def accept(
     artifacts,
     root,
@@ -287,7 +296,8 @@ def accept(
     extracted = root / "extracted"
     extracted.mkdir()
     bundle = artifacts / "KiraBridge-macos.tar.gz"
-    assert digest(bundle) == (artifacts / (bundle.name + ".sha256")).read_text().split()[0]
+    archive_sha256 = digest(bundle)
+    assert archive_sha256 == (artifacts / (bundle.name + ".sha256")).read_text().split()[0]
     with tarfile.open(bundle) as archive:
         assert all(
             m.isfile() and not Path(m.name).is_absolute() and ".." not in Path(m.name).parts
@@ -400,6 +410,7 @@ def accept(
         "os": platform.platform(),
         "architecture": platform.machine(),
         "version": version,
+        **candidate_provenance(candidate, archive_sha256, release_download=release_download),
         "scope": "isolated real launchd label, config, port, runtime and data; no production paths",
         "tested_command": shlex.join(command),
         "cwd": str(extracted),

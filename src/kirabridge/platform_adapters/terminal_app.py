@@ -452,6 +452,7 @@ class TerminalAppTransport:
                     "tty": row["tty"],
                     "transport": "terminal_app",
                     "busy": row["busy"],
+                    "controlled_shell": row.get("controlled_shell") is True,
                     "agent_identity_verified": False,
                     "processes": [
                         {"pid": p, "ppid": parent, "name": _process_name(comm), "image": comm}
@@ -1132,6 +1133,11 @@ class TerminalAppTransport:
         )
 
     async def move_created_tab(self, receipt):
+        from kirabridge.platform_adapters.macos.terminal_window import (
+            detach_focus_observation,
+            require,
+        )
+
         source = (
             self.created_tab_guard(receipt, require_tag=True)
             + """
@@ -1140,24 +1146,42 @@ if(owners.length!==1||owners[0].bundleIdentifier()!=='com.apple.Terminal')
  throw Error('Created Terminal owner changed');
 const owner=owners[0];
 function named(item){try{return item.name();}catch(error){return '';}}
-function selected(){const ws=app.windows();return owner.frontmost()&&ws.length&&
- ws[0].id()===__WINDOW__&&ws[0].selectedTab().tty()===__TTY__;}
-if(!selected())throw Error('Created terminal focus changed');
-const visible=owner.windows().filter(w=>named(w).includes(__NONCE__));
-if(visible.length!==1)throw Error('Created UI window is ambiguous');
-const menus=owner.menuBars()[0].menuBarItems().filter(m=>['Window','Fenster'].includes(named(m)));
-if(menus.length!==1)throw Error('Detach menu is unavailable');
-const entries=menus[0].menus()[0].menuItems().filter(m=>
- ['Move Tab to New Window','Tab in ein neues Fenster bewegen'].includes(named(m)));
-if(entries.length!==1||!entries[0].enabled())throw Error('Detach menu is unavailable');
-checkCreatedTab();
-if(!selected())throw Error('Detach target focus changed');
-if(owner.windows().filter(w=>named(w).includes(__NONCE__)).length!==1)
- throw Error('Detach target title changed');
-if(!['Move Tab to New Window','Tab in ein neues Fenster bewegen'].includes(named(entries[0])))
- throw Error('Detach target menu label changed');
-if(!entries[0].enabled())throw Error('Detach target menu disabled');
-entries[0].click();JSON.stringify({detached:true});
+function focusFailure(phase){
+ const ws=app.windows(), foreground=owner.frontmost();
+ let reason;
+ if(foreground!==true){
+  reason=foreground===false?'terminal_not_frontmost':'terminal_frontmost_unavailable';
+ }else if(!ws.length){
+  reason='scripting_window_missing';
+ }else{
+  const front=ws[0];
+  if(front.id()!==__WINDOW__)reason='scripting_window_changed';
+  else if(front.selectedTab().tty()!==__TTY__)reason='scripting_tty_changed';
+ }
+ return reason?{detached:false,window_observation:{phase:phase,reason:reason}}:null;
+}
+function detach(){
+ const initialFocus=focusFailure('before_menu');
+ if(initialFocus)return initialFocus;
+ const visible=owner.windows().filter(w=>named(w).includes(__NONCE__));
+ if(visible.length!==1)throw Error('Created UI window is ambiguous');
+ const menus=owner.menuBars()[0].menuBarItems().filter(m=>['Window','Fenster'].includes(named(m)));
+ if(menus.length!==1)throw Error('Detach menu is unavailable');
+ const entries=menus[0].menus()[0].menuItems().filter(m=>
+  ['Move Tab to New Window','Tab in ein neues Fenster bewegen'].includes(named(m)));
+ if(entries.length!==1||!entries[0].enabled())throw Error('Detach menu is unavailable');
+ checkCreatedTab();
+ const finalFocus=focusFailure('before_click');
+ if(finalFocus)return finalFocus;
+ if(owner.windows().filter(w=>named(w).includes(__NONCE__)).length!==1)
+  throw Error('Detach target title changed');
+ if(!['Move Tab to New Window','Tab in ein neues Fenster bewegen'].includes(named(entries[0])))
+  throw Error('Detach target menu label changed');
+ if(!entries[0].enabled())throw Error('Detach target menu disabled');
+ entries[0].click();
+ return {detached:true};
+}
+JSON.stringify(detach());
 """
         )
         source = (
@@ -1167,6 +1191,12 @@ entries[0].click();JSON.stringify({detached:true});
             .replace("__NONCE__", json.dumps(receipt["nonce"]))
         )
         result = await self.native(source, mutation=True)
+        if result.get("detached") is False:
+            observation = detach_focus_observation(result.get("window_observation"))
+            if observation:
+                require(
+                    False, "Created Terminal detach focus is unconfirmed", observation=observation
+                )
         if result.get("detached") is not True:
             raise UncertainExecution("session_open_unknown", "Detach result unknown; never replay")
 

@@ -65,7 +65,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: landjunge/ThreadDesk
-          ref: abb8fa5ace1e25de9c48ad693201fa780344ae09
+          ref: 410af5cac55e5cc638b6c01c06a502fdd3952a24
           path: .ci-threaddesk
           persist-credentials: false
       - name: Check out fixed M4 ThreadDesk source for remote R2 and R3
@@ -82,7 +82,7 @@ jobs:
           ref: 53fc57cc2e082d022e65e5929cb2a1e186fba852
           path: .ci-tollgate
           persist-credentials: false
-      - name: Legacy tests in a fresh process bound to TD 235d643 (headless sync status peer)
+      - name: Legacy tests in a fresh process bound to TD 410af5c
         run: >-
           uv run --locked --group remote-ci python scripts/ci_remote_tests.py legacy
           --expected-kb "${{ github.sha }}" --td .ci-threaddesk --tollgate .ci-tollgate

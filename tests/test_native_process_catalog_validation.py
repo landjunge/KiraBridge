@@ -77,6 +77,37 @@ async def test_real_mac_ps_field_layout_retains_spaced_executable_paths(monkeypa
     cleanup.assert_awaited_once_with(child, process_group=False)
 
 
+@pytest.mark.parametrize(
+    "native_tag", [{"controlled_shell": True}, {"controlled_shell": "true"}, {}]
+)
+async def test_native_catalog_preserves_only_the_observed_controlled_shell_flag(
+    monkeypatch, native_tag
+):
+    transport, _, _ = catalog_transport(monkeypatch, VALID)
+    transport.native.return_value = [
+        {
+            "window_id": 123,
+            "index": 1,
+            "frontmost": True,
+            "miniaturized": False,
+            "bounds": {"x": 0, "y": 0, "width": 720, "height": 440},
+            "script_tab_count": 1,
+            "tab_index_in_script_window": 1,
+            "tty": "/dev/ttys004",
+            "busy": False,
+            "selected": True,
+            **native_tag,
+        }
+    ]
+    [session] = await transport.catalog()
+    assert (session["pane_id"], session["tty"], session["expected_pid"]) == (
+        "terminal:123:ttys004",
+        "/dev/ttys004",
+        345,
+    )
+    assert session["controlled_shell"] is (native_tag.get("controlled_shell") is True)
+
+
 async def test_grouped_catalog_keeps_live_views_legacy_root_and_foreign_boundaries(monkeypatch):
     output = (
         b"0 344 1 ttys000 /usr/bin/login\n"

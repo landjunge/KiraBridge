@@ -86,3 +86,29 @@ def test_cleanup_observation_error_is_not_absence(harness, monkeypatch, tmp_path
     with pytest.raises(RuntimeError, match="observe"):
         finish(harness, tmp_path, evidence)
     assert json.loads((tmp_path / "evidence.json").read_text())["passed"] is False
+
+
+def test_candidate_provenance_uses_prepared_pin_and_exact_archive_bytes(harness, tmp_path):
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    candidate_commit = "a" * 40
+    (candidate / "release.json").write_text(json.dumps({"commit": candidate_commit}))
+    archive = tmp_path / "KiraBridge-macos.tar.gz"
+    archive.write_bytes(b"candidate archive bytes")
+    previous_wheel = tmp_path / "previous.whl"
+    previous_wheel.write_bytes(b"previous wheel bytes")
+    archive_hash = harness.digest(archive)
+    assert archive_hash != harness.digest(previous_wheel)
+    assert harness.candidate_provenance(candidate, archive_hash, release_download=False) == {
+        "source_commit": candidate_commit,
+        "archive_sha256": archive_hash,
+    }
+
+
+def test_download_mode_cannot_inherit_a_local_archive_pin(harness, tmp_path):
+    assert (
+        harness.candidate_provenance(
+            tmp_path / "no-local-manifest", "f" * 64, release_download=True
+        )
+        == {}
+    )

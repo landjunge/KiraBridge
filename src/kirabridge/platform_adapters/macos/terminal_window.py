@@ -22,6 +22,22 @@ def require(value, message, *, observation=None):
         raise error
 
 
+def detach_focus_observation(value):
+    """Expose only the known phase and predicate from the native detach guard."""
+    if not isinstance(value, dict):
+        return None
+    phase, reason = value.get("phase"), value.get("reason")
+    if phase in ("before_menu", "before_click") and reason in (
+        "terminal_not_frontmost",
+        "terminal_frontmost_unavailable",
+        "scripting_window_missing",
+        "scripting_window_changed",
+        "scripting_tty_changed",
+    ):
+        return {"phase": phase, "reason": reason}
+    return None
+
+
 def fingerprint(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
