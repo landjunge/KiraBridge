@@ -16,13 +16,17 @@ def test_native_navigation_opens_existing_console_destinations():
     if not node:
         pytest.skip("Node required to evaluate the desktop console navigation script")
     root = Path(__file__).resolve().parents[1]
-    source = (root / "integrations/desktop/FamilyData.swift").read_text()
+    source = (root / "src/kirabridge/console_assets/center.js").read_text()
     html = (root / "src/kirabridge/console_assets/center.html").read_text()
-    script = source.split('static let navigationScript = """', 1)[1].split('"""', 1)[0]
+    script = source.split("if(nativeConsole)window.kbShowWorkspace=", 1)[1].split(
+        "\nasync function act", 1
+    )[0]
     views = {
         "overview": "cli-cards",
         "agents": "",
         "terminals": "",
+        "keyboard": "",
+        "doctor": "",
         "permissions": "",
         "settings": "",
     }
@@ -34,25 +38,22 @@ def test_native_navigation_opens_existing_console_destinations():
 
     fixture = """
     const assert = require('node:assert/strict');
-    const args = ['selector', 'viewID', 'sectionID', 'location', 'document'];
-    const navigate = new Function(...args, script);
     for (const [view, section] of Object.entries(views)) {
-        const selector = `[data-${view === 'settings' ? 'go' : 'view'}="${view}"]`;
-        const page = {hidden: true};
         const actions = [];
-        const button = {click() {page.hidden = false; actions.push('click');}};
-        const anchor = {scrollIntoView() {actions.push('scroll');}};
-        const document = {
-            querySelector: candidate => candidate === selector ? button : null,
-            getElementById: id => id === view ? page : section && id === section ? anchor : null,
+        const heading = {setAttribute() {}, focus() {actions.push('focus');}};
+        const anchor = {...heading, scrollIntoView() {actions.push('scroll');}};
+        const page = {hidden: true, querySelector: () => heading};
+        const get = id => id === view ? page : section && id === section ? anchor : null;
+        const show = (name, fromHost) => {
+            if (name !== view || !fromHost) return false;
+            page.hidden = false; actions.push('navigate'); return true;
         };
-        const local = {origin: 'http://127.0.0.1:8766'};
-        const foreign = {origin: 'http://127.0.0.1:8765'};
-        assert.equal(navigate(selector, view, section, foreign, document), false);
-        assert.equal(navigate('[data-go="restart"]', view, section, local, document), false);
+        const navigate = new Function('$', 'showView', 'return ' + script)(get, show);
+        assert.equal(navigate('restart', '', true), false);
+        assert.equal(navigate(view, 'arbitrary', true), false);
         assert.deepEqual(actions, []);
-        assert.equal(navigate(selector, view, section, local, document), true);
-        assert.deepEqual(actions, section ? ['click', 'scroll'] : ['click']);
+        assert.equal(navigate(view, section, true), true);
+        assert.deepEqual(actions, section ? ['navigate','scroll','focus'] : ['navigate','focus']);
     }
     """
     prelude = f"const script = {json.dumps(script)}, views = {json.dumps(views)};\n"

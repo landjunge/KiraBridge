@@ -47,7 +47,7 @@ final class AgentSidebarViewController: NSViewController {
     private(set) var agents: [AgentInfo] = []
     var onSettings: (() -> Void)?
     var onSystemHost: (() -> Void)?
-    var onSelect: ((AgentInfo?, Bool) -> Void)?
+    var onSelect: ((AgentInfo, Bool) -> Void)?
     private var heading: NSTextField!
     private let notice = wrapping("")
     private let scroll = NSScrollView()
@@ -92,14 +92,9 @@ final class AgentSidebarViewController: NSViewController {
         status = data
         updateNotice()
         let list = data.value ?? []
-        if list == agents {
-            onSelect?(list.first { $0.id == selectedID }, status.isStale)
-            return
-        }
+        if list == agents { return }
         let focusedID = rows.firstIndex { view.window?.firstResponder === $0 }.map { agents[$0].id }
         agents = list
-        let selection = list.first { $0.id == selectedID } ?? list.first
-        selectedID = selection?.id
         rows.forEach { $0.removeFromSuperview() }
         rows = []; names = []
         for (i, agent) in list.enumerated() {
@@ -109,7 +104,7 @@ final class AgentSidebarViewController: NSViewController {
             row.setAccessibilityRole(.button)
             row.setAccessibilityLabel(agent.name + ", " + agent.stateText)
             row.onKey = { [weak self] delta in self?.move(from: i, delta) }
-            row.onChoose = { [weak self] in self?.select(agent) }
+            row.onChoose = { [weak self] in self?.select(agent, activate: true) }
             let dot = SurfaceView(frame: NSRect(x: 14, y: 11, width: 7, height: 7))
             dot.color = agent.dotColor; dot.rounded = 3.5
             let name = NSTextField(labelWithString: agent.name)
@@ -124,7 +119,6 @@ final class AgentSidebarViewController: NSViewController {
         if let focusedID, let i = agents.firstIndex(where: { $0.id == focusedID }) {
             view.window?.makeFirstResponder(rows[i])
         }
-        onSelect?(selection, status.isStale)
         view.needsLayout = true
     }
 
@@ -138,20 +132,29 @@ final class AgentSidebarViewController: NSViewController {
     @objc private func rowClicked(_ g: NSClickGestureRecognizer) {
         guard let id = g.view?.identifier?.rawValue, let i = Int(id), agents.indices.contains(i) else { return }
         view.window?.makeFirstResponder(rows[i])
-        select(agents[i])
+        select(agents[i], activate: true)
     }
 
-    private func select(_ agent: AgentInfo) {
-        selectedID = agent.id
-        for (i, row) in rows.enumerated() { row.isSelected = agents[i].id == agent.id }
-        onSelect?(agent, status.isStale)
+    private func select(_ agent: AgentInfo, activate: Bool) {
+        setSelection(agent.id)
+        onSelect?(agent, activate)
+    }
+
+    func setSelection(_ id: String?) {
+        selectedID = id
+        for (i, row) in rows.enumerated() { row.isSelected = agents[i].id == id }
+    }
+
+    func focusAgent(_ id: String) -> Bool {
+        guard let index = agents.firstIndex(where: { $0.id == id }) else { return false }
+        return view.window?.makeFirstResponder(rows[index]) == true
     }
 
     private func move(from index: Int, _ delta: Int) {
         guard !rows.isEmpty else { return }
         let target = delta == Int.max ? rows.count - 1 : delta == Int.min ? 0 : min(max(index + delta, 0), rows.count - 1)
         view.window?.makeFirstResponder(rows[target])
-        select(agents[target])
+        select(agents[target], activate: false)
     }
 
     private func navigationButton(_ text: String, symbol: String, action: Selector) -> NSButton {

@@ -73,14 +73,9 @@
 @media(max-width:760px){.process-compact-row{grid-template-columns:minmax(0,1fr) 8px auto}.family-overview .summary-row{grid-template-columns:1fr}.app-footer #notice{max-width:38vw}.kb-header-actions{flex-wrap:wrap}}
 @media(max-width:1180px){.workspace.family-workspace{position:relative}.workspace.family-workspace.right-user-expanded>.details-panel{display:flex;position:absolute;z-index:20;top:0;right:0;bottom:0;width:min(var(--family-right),90vw);box-shadow:0 0 0 9999px #0006}}
 
-/* Native shell embedding (?shell=native): the desktop window draws the family header, the
-   process sidebar and the details column natively, so the console keeps only its middle. */
-.native-shell .kb-wordmark,.native-shell .np-appbar-host,.native-shell .kb-language,.native-shell .panel-toggle{display:none}
-.native-shell .app-shell{min-height:0}
+/* AppKit owns desktop navigation and window chrome; retain the full browser shell elsewhere. */
 .native-shell{--np-control:28px;--np-control-touch:28px}
-.native-shell button,.native-shell select,.native-shell input{min-height:28px}
-.native-shell button{padding:4px 10px}
-.native-shell .workspace.family-workspace{grid-template-columns:minmax(0,1fr);min-width:0;overflow:hidden}
+.native-shell .kb-product-header,.native-shell .main-panel>.tabs,.native-shell #footer-state,
 .native-shell .workspace.family-workspace>.process-panel,.native-shell .workspace.family-workspace>.panel-resizer,
 .native-shell .workspace.family-workspace>.details-panel,.native-shell .workspace.family-workspace.right-user-expanded>.details-panel{display:none}
 
@@ -128,19 +123,48 @@
 .agent-facts dd { margin: 0; overflow-wrap: anywhere; }
 #inline-agent-details { display: none; }
 .family-workspace.right-collapsed #inline-agent-details:not([hidden]),
-.native-shell #inline-agent-details:not([hidden]) { display: flex; }
+.native-shell:not(.native-inspector-visible) #inline-agent-details:not([hidden]) { display: flex; }
 .app-footer { flex-wrap: wrap; align-items: baseline; }
 .app-footer #notice { flex: 1 1 18ch; max-width: none; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
 .app-footer #notice:empty { display: none; }
-.native-shell .kb-header-actions > [data-go],
-.native-shell .kb-header-actions > p,
-.native-shell .kb-header-actions .bridge-indicator,
 .native-shell .family-settings [data-kb-text="displaySettingsHelp"],
 .native-shell .family-settings .settings-row:has([data-panel-toggle], [data-kb-language], #reset-family-layout) { display: none; }
-.native-shell .kb-product-header.topbar { display: flex; justify-content: flex-end; position: static; padding: 0; border: 0; }
-.native-shell .app-shell.family-console-shell { block-size: 100dvh; padding: var(--np-space-2); }
-.native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; }
+.native-shell,.native-shell body { block-size: 100%; background: var(--np-surface); }
+.native-shell .app-shell.family-console-shell {
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0;
+  gap: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--np-surface);
+}
+.native-shell .workspace.family-workspace { grid-template-columns: minmax(0,1fr); overflow: hidden; }
+.native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; border: 0; }
+.native-shell .app-footer { min-block-size: 0; padding: 4px var(--np-space-4); justify-content: flex-end; }
+.native-shell .app-footer:not(:has(#notice:not(:empty), #footer-version:not([hidden]))) { display: none; }
 .native-shell .workspace.family-workspace .view { overflow: auto; }
+.native-shell .view :where(button,.np-button) {
+  min-height: 28px;
+  height: auto;
+  border: 1px solid var(--np-control-border);
+  border-radius: 5px;
+  padding: 4px 10px;
+  font: 500 12px/1.4 var(--np-font);
+  color: var(--np-text);
+  background: var(--np-hover);
+}
+.native-shell .view :where(button,.np-button):hover:not(:disabled) { background: var(--np-divider); }
+.native-shell .view :where(button,a,select,input,textarea):focus-visible {
+  outline: 2px solid var(--np-focus);
+  outline-offset: 2px;
+}
+.native-shell .view :where(button,.np-button):focus-visible { outline-offset: -4px; }
+.native-shell .view [data-theme-choice][aria-pressed="true"] {
+  color: var(--np-action-text);
+  background: var(--np-action);
+}
+.native-shell .view :where(button,.np-button):disabled { opacity: .45; }
+.native-shell .view select { min-height: 28px; }
 .native-shell .cli-card-title { overflow-wrap: anywhere; }
 .native-shell .cli-controls select {
   /* WebKit lets a long selected option contribute overflow outside the native picker. */

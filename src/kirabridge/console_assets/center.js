@@ -1,7 +1,15 @@
 "use strict";
 // Native shell embedding: the desktop app draws the family header, the process sidebar and
 // the details column itself, so the console keeps only its middle part.
-if(typeof location!=="undefined"&&document.documentElement&&new URLSearchParams(location.search).get("shell")==="native")document.documentElement.classList.add("native-shell");
+const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
+if(nativeConsole)document.documentElement.classList.add("native-shell");
+const consoleViews=new Set(["overview","terminals","agents","keyboard","doctor","permissions","settings"]);
+function reportWorkspace(event){
+ const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
+ if(!bridge)return false;
+ bridge.postMessage(event);
+ return true;
+}
 const $=id=>document.getElementById(id);
 function localized(de,en){return document.documentElement?.lang==="en"?en:de;}
 function renderVersion(data){
@@ -45,7 +53,24 @@ async function api(path,options={}){
  return data;
 }
 function uuid(){return crypto.randomUUID().replaceAll("-","");}
-function showView(name){activeView=name;document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));if(name==="terminals")loadTerminals();if(name==="doctor")perform(()=>doctor(false));if(name==="permissions")loadApprovals();}
+function showView(name, fromHost=false){
+ if(!consoleViews.has(name)||!$(name))return false;
+ if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
+ activeView=name;
+ document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
+ document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
+ if(name==="terminals")loadTerminals();
+ if(name==="doctor")perform(()=>doctor(false));
+ if(name==="permissions")loadApprovals();
+ return true;
+}
+if(nativeConsole)window.kbShowWorkspace=(name,section,focus)=>{
+ if((section!==""&&(name!=="overview"||section!=="cli-cards"))||!showView(name,true))return false;
+ const target=section?$(section):$(name).querySelector("h2");
+ if(section)target.scrollIntoView({block:"start"});
+ if(focus&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:Boolean(section)});}
+ return !$(name).hidden;
+};
 async function act(service,action){notice((action==="restart"?"Neustart":"Start")+" wird angefordert …");const result=await api("/api/control/action",{method:"POST",body:JSON.stringify({service,action,action_id:uuid()})});if(result.error)throw Error(result.error.message);notice(result.message||"Aktion angefordert. Der tatsächliche Zustand wird geprüft.");await refresh(true);return result;}
 const serviceLabels={Aktiv:"Active",Inaktiv:"Inactive","Nicht verfügbar":"Unavailable","Nicht installiert":"Not installed",Neustart:"Restart"};
 function serviceLabel(value){return localized(value,serviceLabels[value]||value);}
@@ -221,7 +246,7 @@ function renderConnections(){
   return card;
  }));
 }
-function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));}
+function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));reportWorkspace({type:"theme",theme:selected});}
 function initTheme(){let theme="dark";try{theme=localStorage.getItem("kirabridge.theme")||theme;}catch(_){/* Appearance preference is optional. */}setTheme(theme);document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>setTheme(button.dataset.themeChoice)));}
 function addOption(select,value,label){const option=node("option",label);option.value=value;select.append(option);}
 const effortChoices={codex:["low","medium","high","xhigh"],claude:["low","medium","high","xhigh","max"]};
@@ -280,7 +305,15 @@ function updateCard(card,agent){
  mark.setAttribute("aria-label",mark.title);
  const cardReason=card.querySelector(".cli-action-status");
  cardReason.textContent=!role.current&&!role.type&&coordinatorSnapshot?role.reason:(agent.active||agent.retired||!agent.configured?startReason:"");
- card.querySelector(".agent-details-trigger").setAttribute("aria-expanded",String(selectedAgent===agent.id));
+ const details=card.querySelector(".agent-details-trigger"),selected=String(selectedAgent===agent.id);
+ if(nativeConsole&&document.documentElement.classList.contains("native-inspector-visible")){
+  details.removeAttribute("aria-controls");details.removeAttribute("aria-expanded");
+  details.setAttribute("aria-pressed",selected);
+ }else{
+  details.removeAttribute("aria-pressed");
+  details.setAttribute("aria-controls",nativeConsole?"inline-agent-details":"inline-agent-details details-panel");
+  details.setAttribute("aria-expanded",selected);
+ }
 }
 function agentCard(agent){
  const card=node("article",undefined,"cli-card np-card");
@@ -301,6 +334,7 @@ function agentCard(agent){
  const selected=launchChoices.get(agent.id)||{};
  function control(key,label,choices){
   const select=node("select",undefined,"np-dropdown");
+  select.dataset.choiceKey=key;
   select.setAttribute("aria-label",label);
   for(const [value,caption] of choices)addOption(select,value,caption);
   if(choices.some(([value])=>value===selected[key]))select.value=selected[key];
@@ -326,7 +360,6 @@ function agentCard(agent){
  const play=node("button",localized("Starten","Start"),"play np-button");
  const role=node("button","K","coordinator np-button");
  const details=node("button",localized("Details","Details"),"agent-details-trigger np-button");
- details.setAttribute("aria-controls","inline-agent-details details-panel");
  for(const button of [play,role,details])button.type="button";
  play.addEventListener("click",()=>startAgent(agent,{
   model:model.value,effort:effort.value,permission:permission?.value||"policy",
@@ -347,6 +380,10 @@ function renderAgentDetails(){
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
+ if(agent)reportWorkspace({
+  type:"context", id:agent.id, role:coordinatorPrincipal===agent.id?"coordinator":member?.role||"",
+  session:session?.session_id||"", host:session?.host_label||"", effort:agent.effort||""
+ });
  for(const host of document.querySelectorAll("[data-agent-inspector]")){
   if(!agent){host.replaceChildren(node("p",localized("Öffne die Details einer Agentenkarte.","Open details on an agent card."),"small"));continue;}
   const roles={coordinator:localized("Koordinator","Coordinator"),worker:localized("Bearbeitung","Worker"),reviewer:localized("Prüfung","Reviewer"),observer:localized("Beobachtung","Observer")};
@@ -371,6 +408,7 @@ function renderAgentDetails(){
 }
 function selectAgent(agent,trigger){
  if(selectedAgent===agent.id){clearDetails();return;}
+ if(reportWorkspace({type:"selection",id:agent.id})){detailsTrigger=trigger;return;}
  selectedAgent=agent.id;detailsTrigger=trigger;
  updateAgentCardStatuses();
  const inline=$("inline-agent-heading");
@@ -381,18 +419,37 @@ function selectAgent(agent,trigger){
  }
 }
 function clearDetails(){
+ if(reportWorkspace({type:"selection",id:null}))return;
  selectedAgent=null;
  updateAgentCardStatuses();
  detailsTrigger?.focus();detailsTrigger=null;
 }
+if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
+ document.documentElement.classList.toggle("native-inspector-visible",inspectorVisible===true);
+ const previous=selectedAgent;
+ selectedAgent=typeof id==="string"?id:null;
+ updateAgentCardStatuses();
+ if(!focus)return;
+ if(selectedAgent&&!inspectorVisible&&activeView==="overview"){
+  const heading=$("inline-agent-heading");
+  if(heading.getClientRects().length)heading.focus();
+ }else if(!selectedAgent&&previous){
+  const priorCard=[...$("cli-cards").children].find(card=>card.dataset.agentId===previous);
+  (priorCard?.querySelector(".agent-details-trigger")||$("agents-reload")).focus();
+  detailsTrigger=null;
+ }
+};
 function renderAgentCards(){
  const summary=$("coordinator-summary"),host=$("cli-cards"),status=$("cli-status");
  summary.textContent=coordinatorSnapshot?(coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected")):localized("Teamstatus nicht verfügbar","Team status unavailable");
  const lastFocus=document.activeElement;
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
  const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
+ const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
  host.replaceChildren(...(agentCatalog?.agents||[]).map(agentCard));
- if(focusCard&&focusKey)[...host.children].find(card=>card.dataset.agentId===focusCard)?.querySelector("."+focusKey)?.focus();
+ const newFocusCard=[...host.children].find(card=>card.dataset.agentId===focusCard);
+ if(focusKey)newFocusCard?.querySelector("."+focusKey)?.focus({preventScroll:true});
+ if(focusField)[...(newFocusCard?.querySelectorAll("select")||[])].find(select=>select.dataset.choiceKey===focusField)?.focus({preventScroll:true});
  if(selectedAgent){
   detailsTrigger=[...host.children].find(card=>card.dataset.agentId===selectedAgent)?.querySelector(".agent-details-trigger")||null;
  }
@@ -757,7 +814,7 @@ $("terminal-select").addEventListener("change",()=>{
 for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
 $("inline-agent-details").addEventListener("keydown",event=>{if(event.key==="Escape")clearDetails();});
-bindTerminalInput();initTheme();initFamilyLayout();
+bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true));
 window.addEventListener("np-kirabridge-language",()=>{
  $("terminal-text").placeholder=localized("Text eingeben und mit Enter senden …","Enter text and press Enter …");

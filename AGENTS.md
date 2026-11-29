@@ -1,5 +1,7 @@
 # Repository work context
 
+Update [docs/UI-SCHEMA.md](docs/UI-SCHEMA.md) in the same pull request when a change alters UI ownership, layout, responsive behavior, or control roles.
+
 Use the ThreadDesk board **“KiraBridge Arbeiten”**, thread ID **ba619be9cbf4**, only for
 KiraBridge itself (its plan, decisions and current state). The thread **“Big Plan”**
 (`7fb455b083f7`) is overarching and holds the plan of all five tools. Do not create a

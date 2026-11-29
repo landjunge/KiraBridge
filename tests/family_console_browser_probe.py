@@ -251,6 +251,8 @@ async def run():
                         f"{errors=} status={await page.locator('#cli-status').text_content()}"
                     ) from error
                 assert await page.locator(".np-appbar-button").count() == 5
+                await expect(page.locator("#protocol-open")).to_be_visible()
+                await expect(page.locator(".main-panel>.tabs")).to_be_visible()
                 assert (
                     "Koordinator: local" in await page.locator("#coordinator-summary").inner_text()
                 )
@@ -397,28 +399,64 @@ async def run():
                     "localStorage.setItem('kirabridge.locale','en');"
                     % json.dumps(signed_token(KEY, "session"))
                 )
+                await compact.add_init_script(
+                    """window.workspaceEvents=[];window.webkit={messageHandlers:{workspace:{
+                      postMessage(event){
+                        window.workspaceEvents.push(event);
+                        queueMicrotask(()=>{
+                          if(event.type==='selection'){
+                            window.kbSetWorkspaceAgent(event.id,false,true);
+                          }
+                          if(event.type==='view') window.kbShowWorkspace(event.view,'',true);
+                        });
+                      }
+                    }}};"""
+                )
                 await compact.goto(url + "/?shell=native&lang=de", wait_until="networkidle")
                 await expect(compact.locator("html")).to_have_attribute("lang", "de")
-                await expect(compact.locator("#bridge-indicator")).to_be_hidden()
-                await expect(compact.locator('[data-go="permissions"]').first).to_be_hidden()
-                await expect(compact.locator("#protocol-open")).to_be_visible()
+                for chrome in (".kb-product-header", ".main-panel>.tabs", "#footer-state"):
+                    await expect(compact.locator(chrome)).to_be_hidden()
+                assert await compact.locator(".main-panel").evaluate(
+                    "e=>getComputedStyle(e).borderWidth==='0px' && e.scrollHeight===e.clientHeight"
+                )
+                await expect(compact.locator("#footer-version")).to_be_visible()
                 await expect(compact.locator(".cli-card")).to_have_count(3)
                 assert await compact.locator("body").evaluate("e=>e.scrollWidth===innerWidth")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-de.png"))
-                await compact.locator('.cli-card[data-agent="qwen"] .agent-details-trigger').click()
+                qwen_details = compact.locator(
+                    '.cli-card[data-agent="qwen"] .agent-details-trigger'
+                )
+                await qwen_details.click()
+                assert await compact.evaluate(
+                    "window.workspaceEvents.some(e=>e.type==='selection'&&e.id==='qwen')"
+                )
                 await expect(compact.locator("#inline-agent-details")).to_be_visible()
                 await expect(compact.locator("#inline-agent-details")).to_contain_text(
                     "qwen3.8-flash"
                 )
+                await expect(compact.locator("#inline-agent-heading")).to_be_focused()
                 await compact.screenshot(
                     path=str(OUTPUT / "kirabridge-native-compact-details-de.png")
                 )
+                await compact.evaluate("window.kbSetWorkspaceAgent('qwen',true,false)")
+                await expect(compact.locator("#inline-agent-details")).to_be_hidden()
+                await expect(qwen_details).to_have_attribute("aria-pressed", "true")
+                await compact.evaluate("window.kbSetWorkspaceAgent('qwen',false,false)")
+                await expect(compact.locator("#inline-agent-details")).to_be_visible()
                 await compact.evaluate("window.kbSetLanguage('en')")
                 await expect(compact.locator("html")).to_have_attribute("lang", "en")
                 await expect(compact.locator("#inline-agent-details")).to_contain_text(
                     "Configured model"
                 )
-                await compact.locator('[data-view="permissions"]').click()
+                await compact.locator("#inline-agent-heading").press("Escape")
+                await expect(qwen_details).to_be_focused()
+                for name in ("overview", "terminals", "agents", "keyboard", "doctor", "settings"):
+                    assert await compact.evaluate(
+                        "(name)=>window.kbShowWorkspace(name,'',false)", name
+                    )
+                    await expect(compact.locator(f"#{name}")).to_be_visible()
+                assert not await compact.evaluate("window.kbShowWorkspace('arbitrary','',false)")
+                assert await compact.evaluate("window.kbShowWorkspace('permissions','',true)")
                 await expect(compact.locator("#permissions")).to_contain_text("Full access")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-en.png"))
 
@@ -447,7 +485,7 @@ async def run():
 
                 await compact.set_viewport_size({"width": 820, "height": 522})
                 await compact.route("**/api/cli*", compact_profiles)
-                await compact.locator('[data-view="overview"]').click()
+                assert await compact.evaluate("window.kbShowWorkspace('overview','',false)")
                 await compact.locator("#agents-reload").click()
                 await expect(compact.locator(".cli-card")).to_have_count(6)
                 assert await compact.locator("#overview").evaluate(

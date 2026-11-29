@@ -308,8 +308,15 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     var familySwitchInProgress = false
     var familySwitchUnknown = false
     var mainNavigationGeneration: UInt64 = 0
-    private var requestedConsoleDestination: ConsoleDestination?
+    private var workspaceDestination: ConsoleDestination = .overview
+    private var workspaceFocusPending = false
+    private var workspaceAgentFocusPending = false
     private var consoleNavigationID: UUID?
+    private var workspaceAgents: ConsoleRead<[AgentInfo]> = .loading
+    private var selectedWorkspaceAgent: String?
+    private var selectedAgentContext: AgentContext?
+    private var detailOpenedFromSidebar = false
+    private var inspectorWasVisible: Bool?
     var navigationPolicy = DesktopNavigationPolicy()
     let openRequests = DesktopOpenRequests()
     /// Set before application.run() by the --snapshot entry; suppresses the login bootstrap.
@@ -339,22 +346,54 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         // Only the exact main console view, its main frame and the fixed console
         // origin may drive a family switch; subframes, popups and foreign origins
         // are ignored (the reply is bound to this same main view).
-        guard message.name == "familySwitch",
-              let view = mainView,
+        guard let view = mainView,
               userContentController === view.configuration.userContentController,
               message.webView === mainView,
               !view.isLoading, Self.isConsoleURL(view.url),
+              message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.protocol == "http",
+              message.frameInfo.securityOrigin.host == "127.0.0.1",
+              message.frameInfo.securityOrigin.port == 8766,
+              let body = message.body as? [String: Any] else { return }
+        if message.name == "workspace", view.url?.path == "/" {
+            receiveWorkspace(body)
+            return
+        }
+        guard message.name == "familySwitch",
               familySwitchAdmits(sameView: message.webView === view,
                   mainFrame: message.frameInfo.isMainFrame,
                   scheme: message.frameInfo.securityOrigin.protocol,
                   host: message.frameInfo.securityOrigin.host,
                   port: message.frameInfo.securityOrigin.port, body: message.body),
-              let body = message.body as? [String: Any],
               let id = body["id"] as? String,
               let appId = body["appId"] as? String else {
             return
         }
         performFamilySwitch(id: id, appId: appId, view: view, generation: mainNavigationGeneration)
+    }
+
+    private func receiveWorkspace(_ body: [String: Any]) {
+        switch body["type"] as? String {
+        case "view":
+            if let id = body["view"] as? String, let destination = ConsoleDestination(viewID: id) {
+                openConsoleView(destination)
+            }
+        case "selection":
+            if body["id"] is NSNull {
+                selectWorkspaceAgent(nil, fromCard: true)
+            } else if let id = body["id"] as? String, !id.isEmpty, id.utf8.count <= 256 {
+                selectWorkspaceAgent(id, fromCard: true)
+            }
+        case "context":
+            if let id = body["id"] as? String, id == selectedWorkspaceAgent,
+               let context = AgentContext(message: body), context != selectedAgentContext {
+                selectedAgentContext = context
+                refreshInspector()
+            }
+        case "theme":
+            if let theme = body["theme"] as? String { applyWorkspaceTheme(theme) }
+        default: break
+        }
     }
 
     static func isConsoleURL(_ url: URL?) -> Bool {
@@ -493,11 +532,20 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
         split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
-        split.sidebar.onSelect = { [weak split] agent, stale in split?.inspector.show(agent, stale: stale) }
+        split.sidebar.onSelect = { [weak self] agent, activate in
+            self?.selectWorkspaceAgent(agent.id, fromCard: false, activate: activate)
+        }
         split.main.api = ConsoleAPI(webView: view)
-        split.main.onAgents = { [weak split] in split?.sidebar.setAgents($0) }
+        split.main.onAgents = { [weak self, weak split] agents in
+            split?.sidebar.setAgents(agents)
+            self?.workspaceAgents = agents
+            self?.refreshInspector()
+        }
         split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
         split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
+        split.main.onWorkspaceResume = { [weak self] in self?.navigateConsoleDestination() }
+        split.main.onProtocol = { [weak self] in self?.openProtocol() }
+        split.onPanelsChanged = { [weak self] in self?.syncPanels() }
         split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
         split.inspector.onPermissions = { [weak self] in self?.openConsoleView(.permissions) }
         split.inspector.onTerminals = { [weak self] in self?.openConsoleView(.terminals) }
@@ -524,6 +572,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         mainSplit = split
         familyContent = content
         windows.append(window)
+        syncPanels()
         return view
     }
 
@@ -537,6 +586,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             item.image?.accessibilityDescription = title
         }
         syncConsoleLanguage(code)
+        if mainSplit?.main.page == .workspace { mainSplit?.main.showWorkspaceDestination(workspaceDestination) }
+        syncPanels()
     }
 
     private func syncConsoleLanguage(_ code: String) {
@@ -592,32 +643,113 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     @objc func openConsolePermissions() { openConsoleView(.permissions) }
     @objc func openConsoleSettings() { openConsoleView(.settings) }
 
-    /// Drives the console's own data-go tab buttons through the existing showView
-    /// mechanism; no URL, no reload of the one-use login view.
+    private func syncPanels() {
+        guard let split = mainSplit else { return }
+        for item in windows.first?.toolbar?.items ?? [] {
+            let id = item.itemIdentifier.rawValue
+            guard id == "toolbar.sidebar" || id == "toolbar.inspector" else { continue }
+            let isSidebar = id == "toolbar.sidebar"
+            let isVisible = isSidebar ? split.sidebarVisible : split.inspectorVisible
+            item.autovalidates = false
+            item.isEnabled = isSidebar ? split.canToggleSidebar : split.canToggleInspector
+            let title = L(id + (item.isEnabled ? (isVisible ? "Hide" : "Show") : "Narrow"))
+            item.label = title; item.toolTip = title
+            item.image?.accessibilityDescription = title
+        }
+        if inspectorWasVisible != split.inspectorVisible {
+            inspectorWasVisible = split.inspectorVisible
+            syncWorkspaceAgent(focus: false)
+        }
+    }
+
     func openConsoleView(_ destination: ConsoleDestination) {
-        requestedConsoleDestination = destination
+        workspaceDestination = destination
+        workspaceFocusPending = true
+        workspaceAgentFocusPending = false
         mainSplit?.main.show(.workspace)
         navigateConsoleDestination()
     }
 
     private func navigateConsoleDestination() {
-        guard let destination = requestedConsoleDestination, let web = mainView,
-              !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        guard let web = mainView, !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        let destination = workspaceDestination
         let generation = mainNavigationGeneration, id = UUID()
         consoleNavigationID = id
-        mainSplit?.main.setConsoleState(.loading)
-        web.callAsyncJavaScript(ConsoleDestination.navigationScript,
-            arguments: ["selector": destination.selector, "viewID": destination.viewID, "sectionID": destination.sectionID],
+        web.callAsyncJavaScript("return window.kbShowWorkspace?.(viewID, sectionID, focus) === true;",
+            arguments: ["viewID": destination.viewID, "sectionID": destination.sectionID, "focus": workspaceFocusPending],
             in: nil, in: .page) { [weak self, weak web] result in
             guard let self, let web, self.mainView === web, self.mainNavigationGeneration == generation,
                   self.consoleNavigationID == id, Self.isConsoleURL(web.url) else { return }
             if case .success(let value) = result, value as? Bool == true {
-                self.requestedConsoleDestination = nil
+                self.workspaceFocusPending = false
                 self.mainSplit?.main.setConsoleState(.ready)
+                if self.mainSplit?.main.page == .workspace {
+                    self.mainSplit?.main.showWorkspaceDestination(destination)
+                    let focusAgent = self.workspaceAgentFocusPending
+                    self.workspaceAgentFocusPending = false
+                    self.syncWorkspaceAgent(focus: focusAgent)
+                }
             } else {
                 self.mainSplit?.main.setConsoleState(.destinationUnavailable)
             }
         }
+    }
+
+    private func selectWorkspaceAgent(_ id: String?, fromCard: Bool, activate: Bool = true) {
+        guard let split = mainSplit else { return }
+        let sidebarOrigin = fromCard && id == nil && detailOpenedFromSidebar ? selectedWorkspaceAgent : nil
+        if activate || selectedWorkspaceAgent != id {
+            detailOpenedFromSidebar = activate && id != nil && !fromCard
+        }
+        if selectedWorkspaceAgent != id { selectedAgentContext = nil }
+        selectedWorkspaceAgent = id
+        split.sidebar.setSelection(id)
+        refreshInspector()
+        if activate && id != nil && !split.inspectorVisible
+            && (split.main.page != .workspace || workspaceDestination.viewID != "overview") {
+            openConsoleView(.overview)
+            workspaceAgentFocusPending = true
+            return
+        }
+        let returnedToSidebar = sidebarOrigin.map { split.sidebarVisible && split.sidebar.focusAgent($0) } ?? false
+        syncWorkspaceAgent(focus: !returnedToSidebar && activate && (fromCard || !split.inspectorVisible))
+        if fromCard && id != nil && split.inspectorVisible { split.inspector.focusActions() }
+    }
+
+    private func refreshInspector() {
+        let agent = workspaceAgents.value?.first { $0.id == selectedWorkspaceAgent }
+        mainSplit?.inspector.show(agent, context: selectedAgentContext, stale: workspaceAgents.isStale)
+    }
+
+    private func syncWorkspaceAgent(focus: Bool) {
+        guard let web = mainView, let split = mainSplit, !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        if focus && !split.inspectorVisible && split.main.page == .workspace {
+            web.window?.makeFirstResponder(web)
+        }
+        web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus);",
+            arguments: ["agentID": selectedWorkspaceAgent as Any? ?? NSNull(),
+                        "inspectorVisible": split.inspectorVisible, "focus": focus],
+            in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func applyWorkspaceTheme(_ theme: String) {
+        guard ["light", "dark"].contains(theme) else { return }
+        NSApp.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+    }
+
+    private func openProtocol() {
+        guard let origin = mainView?.url,
+              Self.isConsoleURL(origin), let url = URL(string: "/protocol", relativeTo: origin)?.absoluteURL,
+              navigationPolicy.allowsPopup(url) else { return }
+        if let existing = windows.dropFirst().first, let web = existing.contentView as? WKWebView {
+            web.load(URLRequest(url: url))
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = mainView.configuration.websiteDataStore
+        makeWindow(title: "KiraBridge · " + L("workspace.protocol"), width: 1000, height: 750,
+                   suppliedConfiguration: configuration).load(URLRequest(url: url))
     }
 
     private func retryConsole() {
@@ -632,6 +764,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         configuration.websiteDataStore = snapshot == nil ? .default() : .nonPersistent()
         // Only the main console window bridges the catalog-ID family switch.
         configuration.userContentController.add(self, name: "familySwitch")
+        configuration.userContentController.add(self, name: "workspace")
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.familyBridgeScript, injectionTime: .atDocumentStart,
                          forMainFrameOnly: true))
@@ -732,8 +865,14 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             }
             self.mainSplit?.main.setConsoleState(.ready, newPage: true)
             self.syncConsoleLanguage(FamilyLocalization.language)
+            self.syncWorkspaceAgent(focus: false)
+            webView.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak webView] result, _ in
+                guard let self, let webView, self.mainView === webView, self.mainNavigationGeneration == generation,
+                      Self.isConsoleURL(webView.url), let theme = result as? String else { return }
+                self.applyWorkspaceTheme(theme)
+            }
             self.mainSplit?.main.refresh()
-            self.navigateConsoleDestination()
+            if self.mainSplit?.main.page == .workspace { self.navigateConsoleDestination() }
         }
     }
 

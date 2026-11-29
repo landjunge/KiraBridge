@@ -1,0 +1,43 @@
+# KiraBridge UI schema
+
+This document records the current source contract for the macOS app and the standalone browser console.
+
+## Layout and ownership
+
+| Surface | Structure and owner |
+| --- | --- |
+| macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
+| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. |
+| Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
+| Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
+| Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
+| Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
+| Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
+
+The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
+
+See [the window and route bridge](../integrations/desktop/main.swift), [the center controller](../integrations/desktop/FamilyCenter.swift), [the console page](../src/kirabridge/console_assets/center.html), and [the native-mode styles](../src/kirabridge/console_assets/family-console.css).
+
+## Desktop control roles
+
+| Role | Appearance, state and keyboard |
+| --- | --- |
+| Compact command | 28-point native frame or 28-pixel web minimum, 12-point/pixel medium system text, 5-point/pixel corners, a 1-point/pixel border, and a 2-point/pixel inset focus ring. Disabled commands are subdued and cannot be activated. |
+| Navigation and language | AppKit segmented controls keep one item selected. Main segments use a 25-point frame. DE and EN each have a 44-point segment. Tools uses a 28-point frame and native menu keyboard behavior. |
+| Model, effort, and permission picker | Real HTML select controls use at least a 28-pixel layout height in embedded CLI cards. The closed value fits its control. The native menu retains the full option text and standard keyboard selection. Unavailable choices use the disabled state. |
+| Sidebar and detail selection | Arrow keys, Home, and End move within the native list and keep its focus. Return, Space, click, or assistive activation can open inline details when the inspector is folded. Escape or Close returns focus to the originating native row when available or to the corresponding visible card control. Wide card selection exposes pressed state and compact inline details expose expanded state. |
+| Coordinator and links | The K control names the role action and exposes the current pressed state. Verified coordinator color is paired with a role label. Voice-assistant actions are links. Service restart retains its confirmation dialog. |
+
+## Responsive layout
+
+The minimum desktop content size is 820 × 600 points. The center reserves 670 points. The process panel spans 176–220 points and the inspector 292–370 points, independently resizable. AppKit accounts for divider thickness. When a panel cannot fit, its toolbar control is unavailable and the stored width and visibility preference are retained. Widening restores the applicable preference.
+
+Verify the compact 820 × 680-point window, a middle width with only the process panel, and a 1728 × 1240-point wide window. Check DE/EN and both appearances. At 820 × 680, the voice-assistant heading should start within the upper 200 points. The content width must fit the viewport. Confirm the same selected agent, visible focus, menu selection, view restoration, and access to loading, error, and empty states.
+
+## Verification and references
+
+- Type-check AppKit with `swiftc -typecheck integrations/desktop/*.swift`.
+- Run `pytest -q tests/test_desktop_builder.py tests/test_desktop_navigation_native.py tests/test_console_design.py tests/test_family_switch_host_native.py` for the desktop route policy and source contracts.
+- Run `python tests/family_console_browser_probe.py` with Playwright and Chrome for the synthetic standalone and embedded fixture. The probe emits screenshots and viewport checks. For native reviews, capture the corresponding synthetic fixture with AppKit and the WKWebView content included. Attach current narrow and wide captures to the change review.
+- Compare the wide capture with the [1728 × 1240 Agent Authority reference](evidence/family-console-p1-20261126/agent-authority-reference-20261012.png). The reference supplies the Family header, compact controls, and split geometry. KiraBridge supplies its own cards and tools.
+- ThreadDesk references are **KiraBridge Arbeiten** `ba619be9cbf4`, decision `06c66a448aa1`, and **Agent Authority Arbeiten** `dc7564478949`, reference `3f91e047ba0b`.

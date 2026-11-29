@@ -10,18 +10,56 @@ enum FamilyLayout {
     static let inspectorMin: CGFloat = 292, inspectorMax: CGFloat = 370
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
-    static let headerHeight: CGFloat = 68
+    static let headerHeight: CGFloat = 64
     // Controls
     static let buttonHeight: CGFloat = 28, fieldHeight: CGFloat = 25
     static let rowHeight: CGFloat = 29, rowPitch: CGFloat = 34
     static let pad: CGFloat = 16
 }
 
-/// Agent Authority button: rounded, small, optional leading symbol.
+private final class CompactActionButton: NSButton {
+    private var hovering = false
+    private var hoverArea: NSTrackingArea?
+    private static let normal = Palette.adaptive("25282e", "dce1e8")
+    private static let hover = Palette.adaptive("353940", "c3cad4")
+    private static let outline = Palette.adaptive("808996", "687381")
+    private static let focus = Palette.adaptive("edf0f4", "174ea6")
+
+    override func draw(_ dirtyRect: NSRect) {
+        let bezel = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+        let fill = isEnabled && (hovering || cell?.isHighlighted == true) ? Self.hover : Self.normal
+        (isEnabled ? fill : fill.withAlphaComponent(0.45)).setFill()
+        bezel.fill()
+        (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45)).setStroke()
+        bezel.stroke()
+        super.draw(dirtyRect)
+        if isEnabled && window?.firstResponder === self {
+            Self.focus.setStroke()
+            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)
+            ring.lineWidth = 2; ring.stroke()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area); hoverArea = area
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+}
+
+/// Compact command shared by the native status, header and inspector surfaces.
 func compactButton(_ title: String, target: AnyObject?, action: Selector, symbol: String? = nil) -> NSButton {
-    let b = NSButton(title: title, target: target, action: action)
-    b.bezelStyle = .rounded
+    let b = CompactActionButton(title: title, target: target, action: action)
+    b.isBordered = false
     b.controlSize = .small
+    b.font = .systemFont(ofSize: 12, weight: .medium)
+    b.focusRingType = .none
     if let symbol {
         b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         b.imagePosition = .imageLeading

@@ -35,35 +35,44 @@ enum ConsoleRead<Value: Equatable>: Equatable {
     }
 }
 
-enum ConsoleDestination {
-    case cards, team, terminals, permissions, settings
+enum ConsoleDestination: Equatable {
+    case overview, cards, team, terminals, keyboard, doctor, permissions, settings
+
+    static let tools: [Self] = [.overview, .terminals, .team, .keyboard, .doctor]
 
     var viewID: String {
         switch self {
-        case .cards: return "overview"
+        case .overview, .cards: return "overview"
         case .team: return "agents"
         case .terminals: return "terminals"
+        case .keyboard: return "keyboard"
+        case .doctor: return "doctor"
         case .permissions: return "permissions"
         case .settings: return "settings"
         }
     }
 
-    var selector: String { "[data-\(self == .settings ? "go" : "view")=\"\(viewID)\"]" }
     var sectionID: String { self == .cards ? "cli-cards" : "" }
+    var label: String { L("workspace." + viewID) }
 
-    static let navigationScript = """
-    if (location.origin !== "http://127.0.0.1:8766") return false;
-    const button = document.querySelector(selector), page = document.getElementById(viewID);
-    if (!button || !page) return false;
-    button.click();
-    if (page.hidden) return false;
-    if (sectionID) {
-        const section = document.getElementById(sectionID);
-        if (!section) return false;
-        section.scrollIntoView({block: "start"});
+    init?(viewID: String) {
+        guard let destination = ([Self.settings, .permissions] + Self.tools)
+            .first(where: { $0.viewID == viewID }) else { return nil }
+        self = destination
     }
-    return true;
-    """
+}
+
+struct AgentContext: Equatable {
+    let role: String, session: String, host: String, effort: String
+
+    init?(message: [String: Any]) {
+        guard let role = message["role"] as? String,
+              ["", "coordinator", "worker", "reviewer", "observer"].contains(role),
+              let session = message["session"] as? String, session.utf8.count <= 512,
+              let host = message["host"] as? String, host.utf8.count <= 512,
+              let effort = message["effort"] as? String, effort.utf8.count <= 128 else { return nil }
+        self.role = role; self.session = session; self.host = host; self.effort = effort
+    }
 }
 
 struct AgentInfo: Equatable {

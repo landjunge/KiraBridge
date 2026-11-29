@@ -82,6 +82,17 @@ enum FamilyLocalization {
         "restart.confirm": ("Neustart", "Restart"),
         "toolbar.permissions": ("Rechte", "Permissions"),
         "toolbar.settings": ("Einstellungen", "Settings"),
+        "toolbar.sidebarNarrow": ("Prozessleiste braucht ein breiteres Fenster", "Processes need a wider window"),
+        "toolbar.inspectorNarrow": ("Detailleiste braucht ein breiteres Fenster", "Details need a wider window"),
+        "toolbar.sidebarShow": ("Prozessleiste einblenden", "Show processes"),
+        "toolbar.sidebarHide": ("Prozessleiste ausblenden", "Hide processes"),
+        "toolbar.inspectorShow": ("Detailleiste einblenden", "Show details"),
+        "toolbar.inspectorHide": ("Detailleiste ausblenden", "Hide details"),
+        "workspace.tools": ("Werkzeuge", "Tools"), "workspace.protocol": ("Protokoll", "Activity log"),
+        "workspace.overview": ("Arbeitsfläche", "Workspace"), "workspace.terminals": ("Terminals", "Terminals"),
+        "workspace.agents": ("Agentensitzungen", "Agent sessions"), "workspace.keyboard": ("Tastatur", "Keyboard"),
+        "workspace.doctor": ("Diagnose", "Diagnostics"), "workspace.permissions": ("Rechte", "Permissions"),
+        "workspace.settings": ("Einstellungen", "Settings"),
         "center.workspace": ("Arbeitsfläche", "Workspace"), "center.inbox": ("Postfach", "Inbox"),
         "center.status": ("Status", "Status"), "center.refresh": ("Aktualisieren", "Refresh"),
         "center.agents": ("Laufende Agentenprozesse", "Agent processes running"),
@@ -99,6 +110,10 @@ enum FamilyLocalization {
         "center.retryConsole": ("Konsole neu laden", "Reload console"),
         "inspector.state": ("Prozessstatus", "Process status"), "inspector.model": ("Konfiguriertes Modell", "Configured model"),
         "inspector.kind": ("Typ", "Type"), "inspector.version": ("Version", "Version"),
+        "inspector.effort": ("Denkstufe", "Reasoning effort"), "inspector.role": ("Teamrolle", "Team role"),
+        "inspector.session": ("Sitzung", "Session"), "inspector.host": ("Rechner", "Host"),
+        "inspector.role.coordinator": ("Koordinator", "Coordinator"), "inspector.role.worker": ("Bearbeitung", "Worker"),
+        "inspector.role.reviewer": ("Prüfung", "Reviewer"), "inspector.role.observer": ("Beobachtung", "Observer"),
         "inspector.none": ("Keinen Agenten gewählt.", "No agent selected."),
         "inspector.permissions": ("Rechte und Freigaben", "Permissions and approvals"),
         "inspector.terminals": ("Terminals öffnen", "Open terminals"),
@@ -356,7 +371,7 @@ final class FamilyHeaderView: LayoutView {
     /// Service state sits between the product icons and the DE/EN switch.
     let statusDot = SurfaceView(frame: .zero)
     let statusText = NSTextField(labelWithString: "")
-    let restartButton = NSButton(title: L("header.restart"), target: nil, action: nil)
+    let restartButton = compactButton(L("header.restart"), target: nil, action: #selector(restartService))
     var onLanguage: ((String) -> Void)?
     private var bridgeStatus: ConsoleRead<Bool> = .loading
     override init(frame: NSRect) {
@@ -378,8 +393,6 @@ final class FamilyHeaderView: LayoutView {
         statusText.lineBreakMode = .byTruncatingTail
         statusText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         restartButton.target = self; restartButton.action = #selector(restartService)
-        restartButton.controlSize = .small
-        restartButton.font = .systemFont(ofSize: 11)
         restartButton.toolTip = L("restart.title")
         [wordmark, products, statusDot, statusText, restartButton, language, detail].forEach { addSubview($0) }
         localize()
@@ -391,17 +404,17 @@ final class FamilyHeaderView: LayoutView {
             let limit = rect.width - 120
             let restartWidth: CGFloat = 74
             self.statusDot.frame = NSRect(x: self.products.frame.maxX + 14, y: 17, width: 9, height: 9)
-            self.restartButton.frame = NSRect(x: limit - restartWidth, y: 10, width: restartWidth, height: 24)
+            self.restartButton.frame = NSRect(x: limit - restartWidth, y: 8, width: restartWidth, height: FamilyLayout.buttonHeight)
             let textX = self.products.frame.maxX + 29
             if rect.width < 1080 {
-                self.statusText.frame = NSRect(x: rect.width - 274, y: 49, width: 258, height: 16)
+                self.statusText.frame = NSRect(x: rect.width - 274, y: 45, width: 258, height: 16)
                 self.statusText.alignment = .right
-                self.detail.frame = NSRect(x: 16, y: 49, width: rect.width - 306, height: 16)
+                self.detail.frame = NSRect(x: 16, y: 45, width: rect.width - 306, height: 16)
             } else {
                 self.statusText.frame = NSRect(x: textX, y: 13,
                                                width: max(0, limit - restartWidth - 10 - textX), height: 16)
                 self.statusText.alignment = .left
-                self.detail.frame = NSRect(x: 16, y: 49, width: rect.width - 32, height: 16)
+                self.detail.frame = NSRect(x: 16, y: 45, width: rect.width - 32, height: 16)
             }
         }
     }
@@ -487,6 +500,7 @@ final class MainSplitController: NSSplitViewController {
     private var leftWidth: CGFloat, rightWidth: CGFloat
     private var lastFit: CGFloat = 0
     private var applyingLayout = false
+    var onPanelsChanged: (() -> Void)?
 
     init(webView: WKWebView, preferences: UserDefaults?) {
         sidebar = AgentSidebarViewController(); main = CenterViewController(webView: webView)
@@ -515,19 +529,29 @@ final class MainSplitController: NSSplitViewController {
     }
     func localize() { sidebar.localize(); main.localize(); inspector.localize() }
 
+    private func panelAvailability(at width: CGFloat) -> (left: Bool, right: Bool) {
+        let room = width - FamilyLayout.mainMin, divider = splitView.dividerThickness
+        let left = room >= FamilyLayout.sidebarMin + divider
+        let occupied = left && !leftCollapsed ? FamilyLayout.sidebarMin + divider : 0
+        return (left, room - occupied >= FamilyLayout.inspectorMin + divider)
+    }
+    var canToggleSidebar: Bool { panelAvailability(at: view.bounds.width).left }
+    var canToggleInspector: Bool { panelAvailability(at: view.bounds.width).right }
+    var sidebarVisible: Bool { splitViewItems.count == 3 && !splitViewItems[0].isCollapsed }
+    var inspectorVisible: Bool { splitViewItems.count == 3 && !splitViewItems[2].isCollapsed }
+
     func fitColumns(to width: CGFloat) {
         guard width > 0, width != lastFit, splitViewItems.count == 3 else { return }
         let firstFit = lastFit == 0
         lastFit = width
         applyingLayout = true
-        defer { applyingLayout = false }
+        defer { applyingLayout = false; onPanelsChanged?() }
         let left = splitViewItems[0], right = splitViewItems[2]
         let divider = splitView.dividerThickness
         let room = width - FamilyLayout.mainMin
-        let leftFits = room >= FamilyLayout.sidebarMin + divider
-        let leftHidden = leftCollapsed || !leftFits
-        let leftMinimum = leftHidden ? 0 : FamilyLayout.sidebarMin + divider
-        let rightHidden = rightCollapsed || room - leftMinimum < FamilyLayout.inspectorMin + divider
+        let available = panelAvailability(at: width)
+        let leftHidden = leftCollapsed || !available.left
+        let rightHidden = rightCollapsed || !available.right
         let changed = left.isCollapsed != leftHidden || right.isCollapsed != rightHidden
         if left.isCollapsed != leftHidden { left.isCollapsed = leftHidden }
         if right.isCollapsed != rightHidden { right.isCollapsed = rightHidden }
@@ -564,6 +588,7 @@ final class MainSplitController: NSSplitViewController {
     }
 
     func toggleSidebar() {
+        guard canToggleSidebar else { return }
         leftCollapsed.toggle()
         preferences?.set(leftCollapsed, forKey: "family_left_collapsed")
         lastFit = 0
@@ -571,6 +596,7 @@ final class MainSplitController: NSSplitViewController {
     }
 
     func toggleInspector() {
+        guard canToggleInspector else { return }
         rightCollapsed.toggle()
         preferences?.set(rightCollapsed, forKey: "family_right_collapsed")
         lastFit = 0

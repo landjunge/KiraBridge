@@ -5,6 +5,7 @@ final class InspectorViewController: NSViewController {
     var onPermissions: (() -> Void)?
     var onTerminals: (() -> Void)?
     private var agent: AgentInfo?
+    private var context: AgentContext?
     private var stale = false
     private let staleNotice = wrapping("")
     private var heading: NSTextField!, subtitle: NSTextField!
@@ -16,7 +17,7 @@ final class InspectorViewController: NSViewController {
         heading = label("family.details", size: 18, weight: .semibold)
         subtitle = wrapping(L("inspector.none"))
         root.addSubview(heading); root.addSubview(subtitle); root.addSubview(staleNotice)
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             let k = NSTextField(labelWithString: ""), v = NSTextField(labelWithString: "")
             k.font = .systemFont(ofSize: 11); k.textColor = Palette.muted
             v.font = .systemFont(ofSize: 12); v.textColor = Palette.accent
@@ -40,15 +41,16 @@ final class InspectorViewController: NSViewController {
         for i in keys.indices {
             keys[i].frame = NSRect(x: pad, y: y, width: keyWidth, height: 17)
             values[i].frame = NSRect(x: pad + keyWidth + 8, y: y, width: max(0, w - keyWidth - 8), height: 17)
-            y += FamilyLayout.rowHeight
+            if !keys[i].stringValue.isEmpty { y += FamilyLayout.rowHeight }
         }
         let h = FamilyLayout.buttonHeight
         advanced.frame = NSRect(x: pad, y: max(y, r.height - h - pad), width: w, height: h)
         permissions.frame = NSRect(x: pad, y: max(y, r.height - 2 * h - pad - 8), width: w, height: h)
     }
 
-    func show(_ agent: AgentInfo?, stale: Bool) {
+    func show(_ agent: AgentInfo?, context: AgentContext? = nil, stale: Bool) {
         self.agent = agent
+        self.context = context
         self.stale = stale
         render()
     }
@@ -59,10 +61,15 @@ final class InspectorViewController: NSViewController {
         subtitle.stringValue = a?.name ?? L("inspector.none")
         staleNotice.stringValue = L("center.stale")
         staleNotice.isHidden = !stale || a == nil
-        let rows: [(String, String)] = a.map {
+        var rows: [(String, String)] = a.map {
             [("inspector.state", $0.stateText), ("inspector.model", $0.model.isEmpty ? "—" : $0.model),
              ("inspector.kind", $0.kindText), ("inspector.version", $0.version.isEmpty ? "—" : $0.version)]
         } ?? []
+        if a != nil, let c = context {
+            rows += [("inspector.effort", c.effort),
+                     ("inspector.role", c.role.isEmpty ? "" : L("inspector.role." + c.role)),
+                     ("inspector.session", c.session), ("inspector.host", c.host)].filter { !$0.1.isEmpty }
+        }
         for i in keys.indices {
             keys[i].stringValue = i < rows.count ? L(rows[i].0) : ""
             values[i].stringValue = i < rows.count ? rows[i].1 : ""
@@ -70,6 +77,7 @@ final class InspectorViewController: NSViewController {
         }
         view.needsLayout = true
     }
+    func focusActions() { view.window?.makeFirstResponder(permissions) }
     @objc private func permissionsPressed() { onPermissions?() }
     @objc private func terminalsPressed() { onTerminals?() }
     func localize() {

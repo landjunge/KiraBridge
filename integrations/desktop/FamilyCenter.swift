@@ -48,7 +48,7 @@ final class MetricCard: SurfaceView {
         super.layout()
         title.frame = NSRect(x: 12, y: 8, width: max(0, bounds.width - 24), height: 15)
         value.frame = NSRect(x: 12, y: 28, width: max(0, bounds.width - 24), height: 26)
-        actionButton.frame = NSRect(x: 10, y: 55, width: min(max(0, bounds.width - 20), actionButton.fittingSize.width), height: 26)
+        actionButton.frame = NSRect(x: 10, y: 55, width: min(max(0, bounds.width - 20), actionButton.fittingSize.width + 16), height: FamilyLayout.buttonHeight)
     }
 }
 
@@ -98,6 +98,7 @@ final class CenterViewController: NSViewController {
     let webView: WKWebView
     var api: ConsoleAPI?
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
+    let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
     private var refreshButton: NSButton!
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
@@ -113,6 +114,8 @@ final class CenterViewController: NSViewController {
     var onAgents: ((ConsoleRead<[AgentInfo]>) -> Void)?
     var onBridge: ((ConsoleRead<Bool>) -> Void)?
     var onDestination: ((ConsoleDestination) -> Void)?
+    var onWorkspaceResume: (() -> Void)?
+    var onProtocol: (() -> Void)?
     var onConsoleRetry: (() -> Void)?
 
     init(webView: WKWebView) { self.webView = webView; super.init(nibName: nil, bundle: nil) }
@@ -123,6 +126,8 @@ final class CenterViewController: NSViewController {
         tabs.segmentCount = 3; tabs.controlSize = .small; tabs.segmentStyle = .rounded
         tabs.target = self; tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
+        toolsMenu.controlSize = .small
+        toolsMenu.target = self; toolsMenu.action = #selector(toolChanged)
         refreshButton = compactButton(L("center.refresh"), target: self, action: #selector(refreshPressed), symbol: "arrow.clockwise")
         for index in 0..<3 {
             let card = MetricCard(frame: .zero)
@@ -139,7 +144,7 @@ final class CenterViewController: NSViewController {
         webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
         webFallback.addSubview(webNotice)
         webFallback.addSubview(webRetry)
-        for v in [tabs, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
+        for v in [tabs, toolsMenu, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.workspace)
@@ -148,7 +153,9 @@ final class CenterViewController: NSViewController {
     private func arrange(_ r: NSRect) {
         let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
         tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
-        refreshButton.frame = NSRect(x: r.width - pad - 100, y: 11, width: 100, height: FamilyLayout.buttonHeight)
+        let toolsWidth: CGFloat = 160
+        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: 11, width: toolsWidth, height: FamilyLayout.buttonHeight)
+        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 108, y: 11, width: 100, height: FamilyLayout.buttonHeight)
         let top: CGFloat = 12 + FamilyLayout.buttonHeight + 12
         if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
@@ -181,7 +188,27 @@ final class CenterViewController: NSViewController {
         renderConsole()
         view.needsLayout = true
     }
-    @objc private func tabChanged() { show(Page(rawValue: tabs.selectedSegment) ?? .workspace) }
+    @objc private func tabChanged() {
+        let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
+        show(destination)
+        if destination == .workspace { onWorkspaceResume?() }
+        else { showWorkspaceDestination(nil) }
+    }
+    @objc private func toolChanged() {
+        let index = toolsMenu.indexOfSelectedItem - 1
+        if ConsoleDestination.tools.indices.contains(index) { onDestination?(ConsoleDestination.tools[index]) }
+        else if index == ConsoleDestination.tools.count { onProtocol?() }
+        toolsMenu.selectItem(at: 0)
+    }
+    func showWorkspaceDestination(_ destination: ConsoleDestination?) {
+        let title = destination.flatMap {
+            $0 != .overview && ConsoleDestination.tools.contains($0) ? $0.label : nil
+        } ?? L("workspace.tools")
+        toolsMenu.item(at: 0)?.title = title
+        toolsMenu.synchronizeTitleAndSelectedItem()
+        toolsMenu.setAccessibilityLabel(L("workspace.tools"))
+        toolsMenu.setAccessibilityValue(title)
+    }
     @objc private func refreshPressed() {
         if consoleState == .unavailable || !KiraBridgeApp.isConsoleURL(webView.url) {
             onConsoleRetry?()
@@ -201,6 +228,9 @@ final class CenterViewController: NSViewController {
         tabs.setLabel(L("center.workspace"), forSegment: Page.workspace.rawValue)
         tabs.setLabel(L("center.status"), forSegment: Page.status.rawValue)
         tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
+        toolsMenu.removeAllItems()
+        toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label) + [L("workspace.protocol")])
+        showWorkspaceDestination(nil)
         refreshButton.title = L("center.refresh")
         refreshButton.toolTip = refreshButton.title
         webRetry.title = L("center.retryConsole")
