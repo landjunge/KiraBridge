@@ -85,12 +85,21 @@ def handoff(domain, principal="grok", *, key="handoff"):
 
 def finish(domain, transfer, reply=None, session=None):
     claim = domain.claim(transfer["work_id"])
-    assert claim["resume_session"] == transfer["session_id"]
+    worker = domain.config.team.workers[claim["assignee"]]
+    assert claim["resume_session"] == (
+        transfer["session_id"] if worker.execution_scope == "separate_managed_session" else None
+    )
+    evidence = {
+        "adapter": domain.config.agents[worker.agent].kind,
+        "session_id": session or transfer["session_id"],
+    }
+    if worker.execution_scope == "existing_native_codex_root":
+        evidence["thread_id"] = evidence["session_id"]
     result = reply or "ACCEPT COORDINATOR " + transfer["id"]
     observed = core(
         domain,
         claim,
-        evidence={"adapter": "codex", "session_id": session or transfer["session_id"]},
+        evidence=evidence,
         result={"success": True, "text": result},
     )
     domain.bind_task(claim["id"], observed)
@@ -433,6 +442,74 @@ def test_confirmed_handoff_restarts_without_promoting_then_changes_role_route(do
         assert roles["grok"]["role"] == "coordinator"
     finally:
         reopened.store.close()
+
+
+def test_coordinator_roundtrip_between_native_codex_and_visible_claude(domain, tmp_path):
+    setup_team(domain, coordinator="codex")
+    allow_direct_messages(domain)
+    config = domain.config
+    claude = config.principals["local"]
+    claude.agents = ["local"]
+    claude.capabilities = sorted(set(claude.capabilities) | {"message.read"})
+    claude.message_peers = ["chatgpt"]
+    config.agents["local"] = AgentConfig(kind="claude_code")
+    config.team.workers["local"] = TeamWorkerConfig(
+        agent="local", cwd=claude.roots[0], execution_scope="existing_visible_terminal"
+    )
+    config.team.workers["codex"].execution_scope = "existing_native_codex_root"
+    codex_thread = "11111111-1111-7111-8111-111111111111"
+    config.visible_handoffs.enabled = True
+    config.visible_handoffs.native_codex = NativeCodexBinding(
+        session_id=codex_thread,
+        thread_id=codex_thread,
+        source="cli",
+        codex_home=str(tmp_path / "codex-state"),
+        host_executable=str(tmp_path / "codex"),
+    )
+    config.visible_handoffs.bindings["local"] = VisibleTerminalBinding(
+        pane_id="terminal:1234:ttys001",
+        expected_pid=1001,
+        agent_pid=1002,
+        ready_pattern="^❯",
+    )
+    record(domain, "codex", session=codex_thread)
+    record(domain, "local", session="claude-visible")
+    initial = status(domain)
+    assert initial["session"]["session_id"] == codex_thread
+
+    previous = initial
+    for principal, session_id in [("local", "claude-visible"), ("codex", codex_thread)]:
+        previous_route = domain.coordinator_roles.resolve_global()
+        request = handoff(domain, principal=principal, key=f"switch-to-{principal}")
+        transfer = domain.request_coordinator_handoff("local", request)
+        assert transfer["state"] == "pending"
+        assert domain.coordinator_roles.resolve_global() == previous_route
+
+        finish(domain, transfer)
+        observed = status(domain)
+        assert observed["coordinator"] == principal
+        assert observed["session"]["session_id"] == session_id
+        assert observed["revision"] == previous["revision"] + 1
+        assert observed["pending"] is None and observed["last_handoff"]["state"] == "accepted"
+        route = domain.coordinator_roles.resolve_global()
+        assert route["principal"] == principal
+        assert route["session"] == domain.coordinator_roles.binding(TEAM)
+        assert route["session"]["session_id"] == session_id
+        sent = domain.bridge.messages.send(
+            "chatgpt",
+            MessageSend(
+                recipient="coordinator",
+                conversation_id="fixture-roundtrip",
+                idempotency_key=f"route-to-{principal}",
+                body="Fixture role route",
+                kind="note",
+                dispatch=False,
+            ),
+        )
+        assert sent["recipient"] == principal
+        previous = observed
+
+    assert previous["session"] == initial["session"]
 
 
 @pytest.mark.parametrize("mode", ["bare_ack", "foreign_session"])
