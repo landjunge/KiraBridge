@@ -21,8 +21,9 @@ aktuelles Modell aus deren Katalog.
 [Qwen 0.28.6 Abo-Sitzung](https://github.com/QwenLM/qwen-code/blob/v0.28.6/packages/core/src/qwen/subscription-session.ts) ·
 [Qwen 0.29.0 Abo-Sitzung](https://github.com/QwenLM/qwen-code/blob/v0.29.0/packages/core/src/qwen/subscription-session.ts)
 
-Die ACP-Identität wird gegen diese exakten Versionen geprüft und die beobachtete
-Version im Ergebnis gespeichert. Jede Kontextantwort muss die eigene `sessionId`,
+Der Adapter prüft die ACP-Identität `qwen-code`, die Protokollversion ACP v1 und
+die für den Auftrag benötigten Fähigkeiten. Das Ergebnis hält die beobachtete
+CLI-Version fest. Jede Kontextantwort muss die eigene `sessionId`,
 das kanonische Arbeitsverzeichnis und die native `state._meta.authType` bestätigen.
 Neue und geladene Sitzungen müssen Modell, Authroute, Berechtigungsmodus und
 angeforderte Denkstufe im letzten gebundenen Snapshot vor dem Prompt bestätigen.
