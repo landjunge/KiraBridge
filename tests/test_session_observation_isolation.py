@@ -172,6 +172,8 @@ async def test_native_ps_timeout_is_typed_and_reaps_once_without_input(monkeypat
 
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin", exc_info=sys.exc_info))
     process = SimpleNamespace(communicate=AsyncMock(side_effect=TimeoutError()), returncode=None)
+    if phase == "catalog":
+        process.stdout = SimpleNamespace(read=AsyncMock(side_effect=TimeoutError()))
     spawn = AsyncMock(return_value=process)
     reap = AsyncMock()
     monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
@@ -191,7 +193,7 @@ async def test_native_ps_timeout_is_typed_and_reaps_once_without_input(monkeypat
             await transport.shell_process_snapshot("/dev/ttys004")
 
     assert error.value.code == "session_observation_timeout"
-    assert error.value.provider_error == {
+    expected_error = {
         "phase": {
             "catalog": "native_process_catalog",
             "identity": "native_process_identity",
@@ -199,6 +201,15 @@ async def test_native_ps_timeout_is_typed_and_reaps_once_without_input(monkeypat
         }[phase],
         "reason": "timeout",
     }
+    provider_error = error.value.provider_error.copy()
+    if phase == "catalog":
+        expected_error.update(
+            stage="stdout_read", stdout_bytes=0, stdout_eof=False, exit_status=None
+        )
+        for field in ("elapsed_ms", "cleanup_ms"):
+            duration = provider_error.pop(field)
+            assert type(duration) is int and duration >= 0
+    assert provider_error == expected_error
     spawn.assert_awaited_once()
     reap.assert_awaited_once_with(process, process_group=False)
     transport.insert.assert_not_awaited()
@@ -214,6 +225,8 @@ async def test_native_ps_cancellation_propagates_without_retry(monkeypatch, phas
     process = SimpleNamespace(
         communicate=AsyncMock(side_effect=asyncio.CancelledError()), returncode=None
     )
+    if phase == "catalog":
+        process.stdout = SimpleNamespace(read=AsyncMock(side_effect=asyncio.CancelledError()))
     spawn, reap = AsyncMock(return_value=process), AsyncMock()
     monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(module, "reap_process", reap)

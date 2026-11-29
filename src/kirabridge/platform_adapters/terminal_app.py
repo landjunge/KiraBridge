@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from kirabridge.platform_adapters import reap_process
 from kirabridge.platform_adapters.clipboard_lease import clipboard_lease
 from kirabridge.platform_adapters.desktop import MacDesktop
 from kirabridge.timing import timed, timed_async
+
+MAX_PROCESS_CATALOG_BYTES = 1024 * 1024
 
 _PASTE_DIAG_INTS = (
     "before_field",
@@ -73,20 +76,21 @@ def _process_name(comm):
     return name
 
 
-def _parse_process_catalog(output, returncode):
-    def invalid(reason):
-        error = BridgeError(
-            "session_observation_invalid", "Complete native process catalog unavailable"
-        )
-        error.provider_error = {"phase": "native_process_catalog", "reason": reason}
-        return error
+def _process_catalog_invalid(reason):
+    error = BridgeError(
+        "session_observation_invalid", "Complete native process catalog unavailable"
+    )
+    error.provider_error = {"phase": "native_process_catalog", "reason": reason}
+    return error
 
+
+def _parse_process_catalog(output, returncode):
     if returncode != 0:
-        raise invalid("process_failed")
+        raise _process_catalog_invalid("process_failed")
     try:
         lines = output.decode("utf-8").splitlines()
     except UnicodeDecodeError:
-        raise invalid("invalid_encoding") from None
+        raise _process_catalog_invalid("invalid_encoding") from None
     processes, pids = [], set()
     for line in lines:
         if not line.strip():
@@ -99,14 +103,14 @@ def _parse_process_catalog(output, returncode):
             or not re.fullmatch(r"-?[0-9]+", parts[0])
             or any(not re.fullmatch(r"[0-9]+", part) for part in parts[1:3])
         ):
-            raise invalid("malformed_row")
+            raise _process_catalog_invalid("malformed_row")
         pid = int(parts[1])
         if pid in pids:
-            raise invalid("duplicate_pid")
+            raise _process_catalog_invalid("duplicate_pid")
         pids.add(pid)
         processes.append(parts)
     if not processes:
-        raise invalid("empty_inventory")
+        raise _process_catalog_invalid("empty_inventory")
     return processes
 
 
@@ -334,14 +338,41 @@ class TerminalAppTransport:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
+            started = time.monotonic()
+            output = bytearray()
+            eof = False
+            timeout_error = None
             try:
                 async with asyncio.timeout(3):
-                    output, _ = await child.communicate()
+                    # Allow one byte beyond the limit to distinguish exact size from overflow.
+                    while chunk := await child.stdout.read(
+                        min(65536, MAX_PROCESS_CATALOG_BYTES + 1 - len(output))
+                    ):
+                        output.extend(chunk)
+                        if len(output) > MAX_PROCESS_CATALOG_BYTES:
+                            raise _process_catalog_invalid("output_limit")
+                    eof = True
+                    await child.wait()
             except TimeoutError:
-                raise _process_observation_timeout("native_process_catalog") from None
+                timeout_error = _process_observation_timeout("native_process_catalog")
+                timeout_error.provider_error.update(
+                    stage="exit_wait" if eof else "stdout_read",
+                    stdout_bytes=len(output),
+                    stdout_eof=eof,
+                    exit_status=child.returncode,
+                    elapsed_ms=int((time.monotonic() - started) * 1000),
+                )
+                raise timeout_error from None
             finally:
-                await reap_process(child, process_group=False)
-        return output, child.returncode
+                cleanup_started = time.monotonic()
+                try:
+                    await reap_process(child, process_group=False)
+                finally:
+                    if timeout_error is not None:
+                        timeout_error.provider_error["cleanup_ms"] = int(
+                            (time.monotonic() - cleanup_started) * 1000
+                        )
+        return bytes(output), child.returncode
 
     @timed_async("terminal_catalog")
     async def catalog(self):

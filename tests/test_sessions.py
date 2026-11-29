@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -15,6 +16,13 @@ from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionInput, SessionManager, SessionOpen
 
 
+def _catalog_process(output):
+    stdout = asyncio.StreamReader()
+    stdout.feed_data(output.encode())
+    stdout.feed_eof()
+    return SimpleNamespace(stdout=stdout, returncode=0, wait=AsyncMock(return_value=0))
+
+
 async def test_native_catalog_binds_window_tty_and_unambiguous_root_pid(bridge, monkeypatch):
     monkeypatch.setattr(
         "kirabridge.platform_adapters.terminal_app.sys", SimpleNamespace(platform="darwin")
@@ -27,21 +35,14 @@ async def test_native_catalog_binds_window_tty_and_unambiguous_root_pid(bridge, 
             {"window_id": 124, "tty": "/dev/ttys005", "busy": False},
         ]
 
-    async def communicate():
-        return (
-            (
-                f"{__import__('os').getuid()} 345 1 ttys004 /usr/bin/login\n"
-                f"{__import__('os').getuid()} 346 345 ttys004 /bin/zsh\n"
-                f"{__import__('os').getuid()} 347 346 ttys004 /private/path/codex\n"
-                f"{__import__('os').getuid()} 400 1 ttys005 /bin/zsh\n"
-                f"{__import__('os').getuid()} 401 1 ttys005 /bin/zsh\n"
-            ).encode(),
-            b"",
-        )
-
     async def process(*args, **kwargs):
-        return SimpleNamespace(
-            communicate=communicate, returncode=0, wait=AsyncMock(return_value=0)
+        uid = os.getuid()
+        return _catalog_process(
+            f"{uid} 345 1 ttys004 /usr/bin/login\n"
+            f"{uid} 346 345 ttys004 /bin/zsh\n"
+            f"{uid} 347 346 ttys004 /private/path/codex\n"
+            f"{uid} 400 1 ttys005 /bin/zsh\n"
+            f"{uid} 401 1 ttys005 /bin/zsh\n"
         )
 
     monkeypatch.setattr(manager.terminal_app, "native", native)
@@ -408,15 +409,9 @@ async def test_ended_shell_windows_do_not_make_the_catalog_incomplete(bridge, mo
             {"window_id": 124, "tty": "/dev/ttys005", "busy": False, "miniaturized": True},
         ]
 
-    async def communicate():
-        uid = __import__("os").getuid()
-        # ttys005 has no process at all: its shell ended and the window only remains.
-        return (f"{uid} 400 1 ttys004 /bin/zsh\n".encode(), b"")
-
     async def process(*args, **kwargs):
-        return SimpleNamespace(
-            communicate=communicate, returncode=0, wait=AsyncMock(return_value=0)
-        )
+        # ttys005 has no process at all: its shell ended and the window only remains.
+        return _catalog_process(f"{os.getuid()} 400 1 ttys004 /bin/zsh\n")
 
     monkeypatch.setattr(manager.terminal_app, "native", native)
     monkeypatch.setattr(
@@ -437,21 +432,13 @@ async def test_orphaned_background_job_is_not_a_second_shell_root(bridge, monkey
     async def native(*args, **kwargs):
         return [{"window_id": 123, "tty": "/dev/ttys004", "busy": False}]
 
-    async def communicate():
-        uid = __import__("os").getuid()
-        return (
-            (
-                f"{uid} 345 1 ttys004 /usr/bin/login\n"
-                f"{uid} 346 345 ttys004 /bin/zsh\n"
-                # nohup/ssh -f job handed over to launchd: parent 1, not a second shell
-                f"{uid} 777 1 ttys004 /usr/bin/ssh\n"
-            ).encode(),
-            b"",
-        )
-
     async def process(*args, **kwargs):
-        return SimpleNamespace(
-            communicate=communicate, returncode=0, wait=AsyncMock(return_value=0)
+        uid = os.getuid()
+        return _catalog_process(
+            f"{uid} 345 1 ttys004 /usr/bin/login\n"
+            f"{uid} 346 345 ttys004 /bin/zsh\n"
+            # nohup/ssh -f job handed over to launchd: parent 1, not a second shell
+            f"{uid} 777 1 ttys004 /usr/bin/ssh\n"
         )
 
     monkeypatch.setattr(manager.terminal_app, "native", native)
