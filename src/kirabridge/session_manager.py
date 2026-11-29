@@ -850,14 +850,17 @@ class SessionManager:
         failure.provider_error = {"reason": reason, "sessions": len(catalog["sessions"])}
         raise failure
 
-    async def focus(self, principal, pane_id, expected_pid):
-        self.authorization.principal(principal, "session.input")
-        selected = await self.selected(principal, pane_id, expected_pid)
-        if not pane_id.startswith("terminal:"):
-            raise BridgeError("visible_terminal_required", "Focus requires a Terminal.app tab")
-        before = await self.terminal_app.front_tab()
-        await self.terminal_app.focus(pane_id)
-        after = await self.terminal_app.front_tab()
+    async def focus(self, principal, pane_id, expected_pid, *, before_transport=None):
+        async with self.lock:
+            self.authorization.principal(principal, "session.input")
+            selected = await self.selected(principal, pane_id, expected_pid)
+            if not pane_id.startswith("terminal:"):
+                raise BridgeError("visible_terminal_required", "Focus requires a Terminal.app tab")
+            before = await self.terminal_app.front_tab()
+            if before_transport is not None:
+                await before_transport()
+            await self.terminal_app.focus(pane_id)
+            after = await self.terminal_app.front_tab()
         return {
             "pane_id": pane_id,
             "expected_pid": expected_pid,
@@ -869,19 +872,24 @@ class SessionManager:
             and after.get("window_id") == selected.get("window_id"),
         }
 
-    async def close_tab(self, principal, pane_id, expected_pid):
-        self.authorization.principal(principal, "session.input")
-        selected = await self.selected(principal, pane_id, expected_pid)
-        if pane_id.startswith("linux:"):
-            await self.linux.close(pane_id)
-            return {"pane_id": pane_id, "expected_pid": expected_pid, "closed": True}
-        if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
-            raise BridgeError(
-                "terminal_window_required", "Refusing to close the only visible terminal"
-            )
-        if not pane_id.startswith("terminal:"):
-            raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
-        result = await self.terminal_app.close_tab(pane_id)
+    async def close_tab(self, principal, pane_id, expected_pid, *, before_transport=None):
+        async with self.lock:
+            self.authorization.principal(principal, "session.input")
+            selected = await self.selected(principal, pane_id, expected_pid)
+            if pane_id.startswith("linux:"):
+                if before_transport is not None:
+                    await before_transport()
+                await self.linux.close(pane_id)
+                return {"pane_id": pane_id, "expected_pid": expected_pid, "closed": True}
+            if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
+                raise BridgeError(
+                    "terminal_window_required", "Refusing to close the only visible terminal"
+                )
+            if not pane_id.startswith("terminal:"):
+                raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
+            if before_transport is not None:
+                await before_transport()
+            result = await self.terminal_app.close_tab(pane_id)
         return {
             "pane_id": pane_id,
             "expected_pid": expected_pid,

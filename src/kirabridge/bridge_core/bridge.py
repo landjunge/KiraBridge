@@ -908,12 +908,24 @@ class Bridge:
             return await self.terminal_queries.execute(
                 principal, operation, arguments, task_id=task["id"]
             )
-        if operation == "session.focus":
-            await running({"evidence_type": "terminal_focus", "pane_id": args.pane_id})
-            return await self.sessions.focus(principal, args.pane_id, args.expected_pid)
-        if operation == "session.close":
-            await running({"evidence_type": "terminal_close", "pane_id": args.pane_id})
-            return await self.sessions.close_tab(principal, args.pane_id, args.expected_pid)
+        if operation in {"session.focus", "session.close"}:
+            focus = operation == "session.focus"
+            control = self.sessions.focus if focus else self.sessions.close_tab
+
+            async def session_control_attempted():
+                await running(
+                    {
+                        "evidence_type": "terminal_focus" if focus else "terminal_close",
+                        "pane_id": args.pane_id,
+                    }
+                )
+
+            return await control(
+                principal,
+                args.pane_id,
+                args.expected_pid,
+                before_transport=session_control_attempted,
+            )
         if visible_execution(
             self.config,
             principal,
