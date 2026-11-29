@@ -1272,6 +1272,47 @@ def restore_threaddesk_config(args, plan):
     write_config(args, restored)
 
 
+def ensure_macos_family_folder():
+    """Create the visible KiraBridge folder without granting access to it."""
+    locator = (
+        'ObjC.import("Foundation");'
+        "const urls = $.NSFileManager.defaultManager.URLsForDirectoryInDomains("
+        "$.NSDocumentDirectory, $.NSUserDomainMask);"
+        "JSON.stringify(ObjC.unwrap(urls.firstObject.path))"
+    )
+    value = json.loads(
+        run(["/usr/bin/osascript", "-l", "JavaScript", "-e", locator], capture=True, timeout=5)
+    )
+    documents = Path(value) if isinstance(value, str) else Path()
+    if not documents.is_absolute() or not documents.name or ".." in documents.parts:
+        raise RuntimeError("Cannot locate macOS Documents")
+
+    folder = documents / "KiraBridge Family" / "KiraBridge"
+    validate_destination(folder)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(documents.anchor, flags)
+    try:
+        for depth, part in enumerate(folder.parts[1:], 1):
+            if depth >= len(documents.parts):
+                # Only create under the observed Documents/Family directory.
+                parent = os.fstat(directory)
+                if parent.st_uid != os.getuid() or parent.st_mode & 0o022:
+                    raise RuntimeError("Unsafe Documents or Family directory; preserved")
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=directory)
+                except FileExistsError:
+                    pass
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        validate_destination(folder)
+        if not os.path.samestat(os.fstat(directory), folder.stat(follow_symlinks=False)):
+            raise RuntimeError("KiraBridge Family folder changed during installation")
+    finally:
+        os.close(directory)
+    return folder
+
+
 def fresh_config(args, release):
     if args.config.exists():
         # Never rewrite an existing policy, even if its permissions differ.
@@ -2309,6 +2350,17 @@ def activate(args, release):
         report("warn", f"Zusatzdienst {label.removeprefix(AUX_PREFIX)}", detail=problem)
     with contextlib.suppress(Exception):  # housekeeping never fails an upgrade
         prune_install_history(args, json.loads(current.read_text()))
+    if before.get("desktop"):
+        try:
+            folder = ensure_macos_family_folder()
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+            report(
+                "note",
+                "Family-Ordner konnte nicht angelegt werden",
+                detail=_safe_failure_detail(error),
+            )
+        else:
+            report("ok", "KiraBridge-Ordner im Familienverzeichnis", detail=short(folder))
     report_summary(
         f"KiraBridge {manifest['version']} ist installiert",
         [

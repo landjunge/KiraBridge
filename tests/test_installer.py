@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -626,6 +627,93 @@ def test_private_atomic_write_rejects_symlink_and_preserves_original(installer, 
     assert p.stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.parametrize(
+    "under_home", ["Documents", "Library/Mobile Documents/com~apple~CloudDocs/Documents"]
+)
+def test_macos_family_folder_uses_native_documents_and_preserves_siblings(
+    installer, monkeypatch, tmp_path, under_home
+):
+    documents = tmp_path.resolve() / under_home
+    family = documents / "KiraBridge Family"
+    other = family / "ThreadDesk"
+    other.mkdir(parents=True)
+    (other / "existing.txt").write_text("keep")
+    modes = [p.stat().st_mode for p in (documents, family, other)]
+
+    def run(argv, **kwargs):
+        assert argv[:4] == ["/usr/bin/osascript", "-l", "JavaScript", "-e"]
+        assert kwargs == {"capture": True, "timeout": 5}
+        assert "NSDocumentDirectory" in argv[-1] and "NSUserDomainMask" in argv[-1]
+        return json.dumps(str(documents)).encode()
+
+    monkeypatch.setattr(installer, "run", run)
+    folder = installer.ensure_macos_family_folder()
+    assert folder == family / "KiraBridge"
+    assert folder.is_dir() and folder.stat().st_mode & 0o777 == 0o700
+    assert {entry.name for entry in family.iterdir()} == {"KiraBridge", "ThreadDesk"}
+    (folder / "project.txt").write_text("keep too")
+    assert installer.ensure_macos_family_folder() == folder
+    assert (other / "existing.txt").read_text() == "keep"
+    assert (folder / "project.txt").read_text() == "keep too"
+    assert [p.stat().st_mode for p in (documents, family, other)] == modes
+
+
+@pytest.mark.parametrize(
+    "mode", ["desktop-default", "explicit", "full-access", "core-only", "linux"]
+)
+def test_config_workspace_and_family_discovery_are_independent(
+    installer, monkeypatch, tmp_path, mode
+):
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", lambda: home)
+    target = tmp_path / "explicit" if mode == "explicit" else home / "workspace/KiraBridge"
+    args = SimpleNamespace(
+        prefix=tmp_path / "install",
+        config=tmp_path / "config/settings.toml",
+        desktop=mode in {"desktop-default", "full-access", "explicit"},
+        full_access=mode == "full-access",
+        workspace=target,
+    )
+    monkeypatch.setattr(
+        installer,
+        "sys",
+        SimpleNamespace(platform="linux" if mode == "linux" else "darwin", stderr=sys.stderr),
+    )
+    monkeypatch.setattr(
+        installer,
+        "ensure_macos_family_folder",
+        lambda: pytest.fail("fresh policy must not discover or grant Documents"),
+    )
+    monkeypatch.setattr(installer, "run", lambda *a, **k: b'["file.read"]')
+    installer.fresh_config(args, tmp_path / "release")
+    config = tomllib.loads(args.config.read_text())
+    expected = "/" if args.full_access else str(target.resolve())
+    for principal in config["principals"].values():
+        for key in ("roots", "read_roots", "terminal_roots"):
+            assert principal[key] == [expected]
+    assert config["data_dir"] == str(args.prefix / "data")
+    assert not (home / "Documents").exists()
+
+
+@pytest.mark.parametrize("component", ["documents", "family", "project"])
+def test_macos_family_folder_refuses_links_and_preserves_their_targets(
+    installer, monkeypatch, tmp_path, component
+):
+    documents = tmp_path.resolve() / "Documents"
+    family = documents / "KiraBridge Family"
+    link = {"documents": documents, "family": family, "project": family / "KiraBridge"}[component]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    target = tmp_path / "unrelated"
+    target.mkdir()
+    (target / "existing.txt").write_text("keep")
+    link.symlink_to(target, target_is_directory=True)
+    monkeypatch.setattr(installer, "run", lambda *a, **k: json.dumps(str(documents)).encode())
+    with pytest.raises(RuntimeError, match="(?i)symlink"):
+        installer.ensure_macos_family_folder()
+    assert link.is_symlink() and set(target.iterdir()) == {target / "existing.txt"}
+    assert (target / "existing.txt").read_text() == "keep"
+
+
 def test_upgrade_never_replaces_saved_terminal_grant_or_voice_policy(installer, tmp_path):
     path = tmp_path / "config.toml"
     policy = (
@@ -911,8 +999,9 @@ def test_desktop_chatgpt_rollback_does_not_kickstart_same_service_twice(
     assert not current.exists()
 
 
+@pytest.mark.parametrize("documents_available", [True, False])
 def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
-    installer, monkeypatch, tmp_path
+    installer, monkeypatch, tmp_path, documents_available
 ):
     prefix = tmp_path / "install"
     prefix.mkdir()
@@ -932,7 +1021,11 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
         desktop=True,
     )
     services = [{"name": "chatgpt", "changed": False}]
-    observed = []
+    observed, reports = [], []
+    documents = tmp_path.resolve() / "Documents"
+    if documents_available:
+        documents.mkdir()
+    original_config = config.read_bytes()
 
     def snapshot(*args):
         return {"services": services}
@@ -959,12 +1052,21 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
         return [], []
 
     monkeypatch.setattr(installer, "sync_aux_services", sync_aux_services)
-    monkeypatch.setattr(installer, "report", lambda *args, **kwargs: None)
+
+    def locate_documents(argv, **kwargs):
+        assert services[0]["changed"], "create discovery folder after desktop activation"
+        return json.dumps(str(documents)).encode()
+
+    monkeypatch.setattr(installer, "run", locate_documents)
+    monkeypatch.setattr(installer, "report", lambda kind, label, **kwargs: reports.append(kind))
     monkeypatch.setattr(installer, "report_summary", lambda *args, **kwargs: None)
 
     installer.activate(args, release)
 
     assert observed == [False]
+    assert config.read_bytes() == original_config
+    assert (documents / "KiraBridge Family" / "KiraBridge").is_dir() is documents_available
+    assert ("note" in reports) is not documents_available
 
 
 @pytest.mark.parametrize("interrupted_path", ["launcher", "plist"])

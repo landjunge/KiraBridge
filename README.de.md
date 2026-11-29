@@ -216,6 +216,12 @@ Release um; der Rollback setzt beide Werte zurück. Andere Einstellungen bleiben
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
 
+Der Entwicklungsinstaller ergänzt bei der macOS-Desktop-Installation den Ordner
+`Dokumente/KiraBridge Family/KiraBridge`. Der Projektzugriff bleibt davon getrennt.
+Eine neue eingeschränkte Konfiguration verwendet `~/workspace/KiraBridge` oder den
+mit `--workspace PATH` gewählten Ordner. Bestehende Setups behalten ihren
+konfigurierten Projektzugriff.
+
 **Voraussetzungen:** Intel-Mac, geprüft mit macOS 15.7.4; Python 3.11 und uv 0.11.6
 bereits im Terminal verfügbar; Internet zum Laden von Abhängigkeiten.
 Installiere mit deinem normalen Benutzerkonto. KI-Konten und mögliche Anbieterkosten

@@ -217,6 +217,11 @@ Python; rollback restores both values. Other settings stay unchanged.
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.
 
+The development desktop installer adds `Documents/KiraBridge Family/KiraBridge`.
+Project access stays separate. A fresh scoped setup uses `~/workspace/KiraBridge`
+or the directory selected with `--workspace PATH`. Existing setups keep their
+configured project access.
+
 **Requirements:** Intel Mac, tested on macOS 15.7.4; Python 3.11 and uv 0.11.6
 already available in Terminal; internet access to download dependencies.
 Install with your regular user account. AI accounts and any provider charges are
