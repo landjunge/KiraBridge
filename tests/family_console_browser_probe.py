@@ -422,31 +422,54 @@ async def run():
                 await expect(compact.locator("#permissions")).to_contain_text("Full access")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-en.png"))
 
-                async def long_profile_name(route):
+                long_model = "opencode/model-preview-01234567"
+
+                async def compact_profiles(route):
                     response = await route.fetch()
                     payload = await response.json()
-                    payload["agents"].append(
+                    payload["agents"].extend(
                         {
-                            "id": "opencode_preview",
+                            "id": profile,
                             "cli": "opencode",
-                            "name": "OpenCode " + "Preview" * 18,
+                            "name": title,
                             "kind": "opencode_acp",
-                            "model": "opencode/deepseek-preview",
+                            "model": long_model,
                             "configured": True,
                             "installed": True,
                         }
+                        for profile, title in (
+                            ("opencode_preview", "OpenCode " + "Preview" * 18),
+                            ("opencode_acp", "OpenCode ACP"),
+                            ("opencode_http", "OpenCode HTTP"),
+                        )
                     )
                     await route.fulfill(response=response, json=payload)
 
-                await compact.set_viewport_size({"width": 820, "height": 487})
-                await compact.route("**/api/cli*", long_profile_name)
+                await compact.set_viewport_size({"width": 820, "height": 522})
+                await compact.route("**/api/cli*", compact_profiles)
                 await compact.locator('[data-view="overview"]').click()
                 await compact.locator("#agents-reload").click()
-                await expect(compact.locator(".cli-card")).to_have_count(4)
+                await expect(compact.locator(".cli-card")).to_have_count(6)
                 assert await compact.locator("#overview").evaluate(
                     "e=>e.scrollWidth===e.clientWidth && e.scrollHeight>e.clientHeight"
                 )
-                start = compact.locator('.cli-card[data-agent="opencode"] .play')
+                open_code = compact.locator('.cli-card[data-agent-id="opencode_http"]')
+                model = open_code.get_by_role("combobox", name="Model")
+                prior_details = compact.locator(
+                    '[data-agent-id="opencode_acp"] .agent-details-trigger'
+                )
+                await prior_details.focus()
+                await compact.keyboard.press("Tab")
+                await expect(model).to_be_focused()
+                assert await model.evaluate(
+                    "e=>e.matches(':focus-visible') && getComputedStyle(e).outlineStyle==='solid'"
+                )
+                await expect(model.locator("option")).to_have_text([long_model, "CLI default"])
+                await model.select_option("cli-default")
+                await compact.locator("#agents-reload").click()
+                await expect(compact.locator("#cli-cards")).to_have_attribute("aria-busy", "false")
+                await expect(model).to_have_value("cli-default")
+                start = open_code.locator(".play")
                 await start.scroll_into_view_if_needed()
                 await expect(start).to_be_in_viewport()
                 await expect(start).to_be_enabled()
@@ -462,7 +485,7 @@ async def run():
                 "screenshot": str(screenshot),
                 "window": "1728x1240",
                 "native_compact": "592x780",
-                "native_overview": "820x487",
+                "native_overview": "820x522",
                 "synthetic_data": True,
                 "no_cli_started": True,
                 "geometry": geometry,

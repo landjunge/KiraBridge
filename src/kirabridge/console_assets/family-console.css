@@ -142,6 +142,11 @@
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; }
 .native-shell .workspace.family-workspace .view { overflow: auto; }
 .native-shell .cli-card-title { overflow-wrap: anywhere; }
+.native-shell .cli-controls select {
+  /* WebKit lets a long selected option contribute overflow outside the native picker. */
+  overflow: clip;
+  text-overflow: ellipsis;
+}
 .family-workspace .resizer-active { background: var(--np-control-border); }
 
 @media(max-width: 1180px) {
