@@ -90,9 +90,10 @@ Each runner's existing artifact carries the archive, raw evidence and
 left by a failed acceptance and preserves that job's original result.
 
 The existing [private release candidate workflow](../.github/workflows/release-candidate.yml)
-produces an Ubuntu container smoke report on the Debian runner. Native Linux
-acceptance uses the existing authorized
-[`accept_linux_server.py`](../scripts/accept_linux_server.py) run on a systemd
+includes `normalized/report.json` in the Linux candidate artifact after its
+successful Ubuntu container smoke on the Debian runner. The format is
+`kirabridge.package-smoke.container`. Native Linux acceptance uses the existing
+authorized [`accept_linux_server.py`](../scripts/accept_linux_server.py) run on a systemd
 host. Pass the exact `--candidate` archive and its `--root/evidence.json` to the
 collector above. For `--resume-update`, import the corresponding
 `evidence-resume.json`.

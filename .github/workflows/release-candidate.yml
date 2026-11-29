@@ -46,6 +46,43 @@ jobs:
       - name: Smoke Linux package in non-root Ubuntu 24.04 userland
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
         run: sh scripts/ci_linux_release_smoke.sh dist/candidate
+      - name: Collect Linux container package smoke report
+        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
+        continue-on-error: true
+        env:
+          KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
+        run: |
+          set -- dist/candidate/KiraBridge-*-Linux-x86_64.tar.gz
+          test "$#" -eq 1
+          test -f "$1"
+          uv run --no-sync python - "$1" <<'PYTHON'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          archive = Path(sys.argv[1])
+          digest, name = archive.with_name(archive.name + ".sha256").read_text().split()
+          assert name == archive.name
+          evidence = json.loads(Path("dist/candidate/smoke-Linux-x86_64.json").read_text())
+          container = evidence["ci_container"]
+          context = {
+              "environment": {
+                  "target": os.environ["KB_RELEASE_ACCEPTANCE_TARGET"],
+                  "scope": "isolated",
+                  "os": "linux",
+                  "architecture": container["architecture"],
+                  "os_version": container["userspace"].removeprefix("Ubuntu "),
+              },
+              "release": {"source_commit": os.environ["GITHUB_SHA"], "artifact_sha256": digest},
+          }
+          Path("dist/linux-smoke-report-context.json").write_text(json.dumps(context))
+          PYTHON
+          uv run --no-sync python scripts/run_e2e_perspectives.py \
+            --context dist/linux-smoke-report-context.json \
+            --release-artifact "$1" \
+            --release-evidence dist/candidate/smoke-Linux-x86_64.json \
+            --output dist/candidate/normalized
       - name: Smoke macOS package natively
         if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
         run: uv run python scripts/release_smoke.py dist/candidate
