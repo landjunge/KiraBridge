@@ -15,7 +15,7 @@ from pathlib import Path
 import kirabridge
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_actions import action_identity
-from kirabridge.permissions import LEVELS, level_for, permission_summary
+from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
 
 # Status polling reuses one ps/launchctl observation for this long; actions and
 # fresh=True (explicit refresh) always observe again.
@@ -41,6 +41,29 @@ NAMES = {
     "console": "Steuerfenster",
 }
 INPUT_TERMINAL_STATES = {"completed", "failed", "cancelled", "unknown", "blocked", "rejected"}
+
+
+def service_plist(label):
+    return Path.home() / "Library/LaunchAgents" / (label + ".plist")
+
+
+def doctor_check(identifier, status, name, message):
+    return {
+        "id": identifier,
+        "status": status,
+        "ok": status != "attention",
+        "name": name[0],
+        "name_en": name[1],
+        "message": message[0],
+        "message_en": message[1],
+    }
+
+
+def doctor_config_loaded(config, snapshot):
+    core = snapshot["bridge"]
+    return not core.get("error") and (
+        core.get("runtime", {}).get("config_sha256") == config._source_sha256
+    )
 
 
 def release_identity():
@@ -244,10 +267,7 @@ class OperatorControl:
             "settings_loaded": health.get("runtime", {}).get("config_sha256")
             == config._source_sha256,
             "permissions_consistent": len(set(levels.values())) == 1,
-            "peers_connected": all(
-                set(p.message_peers) == set(config.principals) - {name}
-                for name, p in config.principals.items()
-            ),
+            "team_enabled": config.team.enabled,
             "level": levels.get("chatgpt", levels.get("local", "ask")),
             "pending": pending,
             "busy": self.busy(),
@@ -387,7 +407,9 @@ class OperatorControl:
             for row in catalog.get("sessions", [])
         )
 
-    async def service_action(self, name, action, action_id, *, launch_options=None):
+    async def service_action(
+        self, name, action, action_id, *, launch_options=None, installed_only=False
+    ):
         config = self.config()
         if (
             not isinstance(name, str)
@@ -543,10 +565,10 @@ class OperatorControl:
             raise BridgeError("invalid_request", "Unbekannter Prozess oder unbekannte Aktion")
         label = SERVICE_LABELS[name]
         target = f"gui/{os.getuid()}/{label}"
-        path = Path.home() / "Library/LaunchAgents" / (label + ".plist")
+        path = service_plist(label)
         code, output, _ = await self.command("/bin/launchctl", "print", target)
         loaded = code == 0
-        if name == "chatgpt":
+        if name == "chatgpt" and not installed_only:
             from kirabridge.chatgpt_service import (
                 ensure_chatgpt_service,
                 restore_chatgpt_service,
@@ -632,9 +654,18 @@ class OperatorControl:
             return await self.reload_bridge()
         if not path.is_file():
             raise BridgeError("service_missing", "Dieser Dienst ist noch nicht eingerichtet")
-        definition = plistlib.loads(path.read_bytes())
-        if definition.get("Label") != label:
+        try:
+            definition = plistlib.loads(path.read_bytes())
+        except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+            raise BridgeError("service_conflict", "Ungültige Dienstdefinition") from None
+        if not isinstance(definition, dict) or definition.get("Label") != label:
             raise BridgeError("service_conflict", "Die Dienstzuordnung stimmt nicht überein")
+        if installed_only and loaded:
+            loaded_path = re.search(r"(?m)^\s*path = (.+)$", output)
+            if not loaded_path or loaded_path[1].strip() != str(path):
+                raise BridgeError(
+                    "service_conflict", "Geladener Dienst gehört zu einer anderen Datei"
+                )
         if action == "restart" and loaded:
             argv = ["/bin/launchctl", "kickstart", "-k", target]
         elif loaded:
@@ -665,111 +696,302 @@ class OperatorControl:
                 "activation_id": health.get("activation_id"),
             }
 
+    async def doctor_services(self, snapshot):
+        config = self.config()
+        try:
+            code, output, _ = await self.command(
+                "/bin/launchctl", "print-disabled", f"gui/{os.getuid()}"
+            )
+        except (OSError, TimeoutError):
+            code, output = 1, ""
+        observed = code == 0 and "disabled services = {" in output
+        disabled = (
+            set(re.findall(r'"([^"]+)"\s*=>\s*(?:disabled|true)\b', output)) if observed else set()
+        )
+        checks, candidates = [], []
+        for row in snapshot["services"]:
+            identifier = row["id"]
+            if identifier not in SERVICE_LABELS:
+                continue
+            label = SERVICE_LABELS[identifier]
+            name = (
+                row["name"],
+                {
+                    "bridge": "KiraBridge",
+                    "grok_app": "Grok · Connection",
+                    "chatgpt": "Kira / ChatGPT · Connection",
+                    "events": "Response delivery",
+                }[identifier],
+            )
+            installed = service_plist(label).is_file()
+            configured = identifier != "grok_app" or config.grok_connector.enabled
+            if not configured:
+                status, message = (
+                    "inactive",
+                    ("In KiraBridge deaktiviert", "Disabled in KiraBridge"),
+                )
+            elif label in disabled:
+                status, message = "inactive", ("In macOS deaktiviert", "Disabled in macOS")
+            elif row["active"]:
+                status, message = "ok", ("Aktiv", "Active")
+                if identifier == "grok_app":
+                    message = (
+                        "Dienst aktiv. Verbindung nicht geprüft.",
+                        "Service running. Connection untested.",
+                    )
+                elif identifier == "bridge" and not snapshot["bridge"].get("dispatcher_active"):
+                    status, message = (
+                        "attention",
+                        ("Core antwortet nicht", "Core is not responding"),
+                    )
+            elif not installed:
+                status, message = "attention", ("Dienst nicht eingerichtet", "Service not set up")
+            elif not observed:
+                status, message = (
+                    "attention",
+                    ("Startfreigabe nicht prüfbar", "Service enablement could not be checked"),
+                )
+            else:
+                status, message = "attention", ("Inaktiv", "Inactive")
+                candidates.append(identifier)
+            checks.append(doctor_check(identifier, status, name, message))
+        return checks, candidates
+
+    async def doctor_team(self, snapshot):
+        from kirabridge.team_manager import WRITERS
+        from kirabridge.voice_channel import VOICE_PRINCIPALS
+
+        config = self.config()
+        name = "Teamnachrichten", "Team messages"
+        if not config.team.enabled:
+            return doctor_check(
+                "team", "inactive", name, ("Teamfunktion deaktiviert", "Team feature disabled")
+            )
+        try:
+            if not doctor_config_loaded(config, snapshot):
+                raise BridgeError("settings_unconfirmed", "Active settings have not been verified")
+            teams = (await self.rpc("team_list"))["teams"]
+        except (BridgeError, KeyError):
+            return doctor_check(
+                "team",
+                "attention",
+                name,
+                (
+                    "Teamrechte konnten nicht geprüft werden",
+                    "Team permissions could not be checked",
+                ),
+            )
+
+        ready = execution_only = 0
+        for team in teams:
+            active = {
+                principal
+                for principal, member in team["members"].items()
+                if member["active"] and member["role"] in WRITERS
+            }
+            policies = {
+                principal: config.principals[principal]
+                for principal in active & config.team.workers.keys() & config.principals.keys()
+            }
+            workers = active - {team["owner"]}
+            if workers and all(
+                principal in policies
+                and policies[principal].team_only_execution
+                and "team.write" not in policies[principal].capabilities
+                for principal in workers
+            ):
+                execution_only += 1
+                continue
+            participants = {
+                principal: policy
+                for principal, policy in policies.items()
+                if {"team.read", "team.write"} <= set(policy.capabilities)
+            }
+            if (
+                len(participants) >= 2
+                and participants.keys() != VOICE_PRINCIPALS
+                and any(automatic_for(policy, "team.write") for policy in participants.values())
+            ):
+                ready += 1
+        if not teams:
+            return doctor_check(
+                "team",
+                "inactive",
+                name,
+                ("Kein Team für diesen Zugang sichtbar", "No team visible to this account"),
+            )
+        messaging_teams = len(teams) - execution_only
+        detail_de = (
+            f"Sende- und Quittierungsweg in {ready} von {messaging_teams} Teams autorisiert."
+        )
+        detail_en = (
+            f"A send and acknowledgement route is authorized in {ready} of {messaging_teams} teams."
+        )
+        if not messaging_teams:
+            detail_de = "Sichtbare Teams dienen der Ausführung."
+            detail_en = "Visible teams are for execution."
+        elif execution_only == 1:
+            detail_de += " Ein weiteres Team dient der Ausführung."
+            detail_en += " One other team is for execution only."
+        elif execution_only:
+            detail_de += f" {execution_only} weitere Teams dienen der Ausführung."
+            detail_en += f" {execution_only} other teams are for execution only."
+        return doctor_check(
+            "team",
+            "info" if not messaging_teams else "ok" if ready == messaging_teams else "attention",
+            name,
+            (detail_de + " Zustellung nicht geprüft.", detail_en + " Delivery untested."),
+        )
+
+    def doctor_direct(self, snapshot):
+        config = self.config()
+        name = "Direktnachrichten", "Direct messages"
+        if not doctor_config_loaded(config, snapshot):
+            detail = (
+                "Aktive Direktrechte nicht geprüft",
+                "Active direct-message permissions unchecked",
+            )
+        else:
+            routes = sum(
+                sender in config.principals[recipient].message_peers
+                and "message.read" in config.principals[recipient].capabilities
+                for sender, policy in config.principals.items()
+                if "message.send" in policy.capabilities
+                and (policy.permission_level is not None or policy.approval_mode == "automatic")
+                for recipient in (set(policy.message_peers) & config.principals.keys()) - {sender}
+            )
+            noun_de = "Sender-Empfänger-Richtung" if routes == 1 else "Sender-Empfänger-Richtungen"
+            noun_en = "direction" if routes == 1 else "directions"
+            detail = (
+                f"{routes} {noun_de} freigegeben. Zustellung nicht geprüft.",
+                f"{routes} authorized sender-to-recipient {noun_en}. Delivery untested.",
+            )
+        return doctor_check("direct", "info", name, detail)
+
+    async def _doctor_repair(self):
+        snapshot = await self.snapshot(fresh=True)
+        checks, candidates = await self.doctor_services(snapshot)
+        maintenance = self.maintenance()
+        repaired = []
+        if "bridge" in candidates:
+            await self.service_action(
+                "bridge", "start", "doctor-core-" + secrets.token_hex(6), installed_only=True
+            )
+            repaired.append(("KiraBridge – Start angefordert", "KiraBridge – start requested"))
+            for _ in range(20):
+                try:
+                    await self.rpc("bridge_health", timeout=2)
+                    break
+                except BridgeError:
+                    await asyncio.sleep(0.2)
+            else:
+                raise BridgeError("service_start_pending", "KiraBridge antwortet noch nicht")
+        if self._doctor_can_recover(maintenance, snapshot, checks, candidates):
+            if await self.operations.recover():
+                repaired.append(
+                    ("Vorherige Einstellungen wiederhergestellt", "Previous settings restored")
+                )
+        if repaired:
+            checks, candidates = await self.doctor_services(await self.snapshot(fresh=True))
+        for item in checks:
+            identifier = item["id"]
+            if identifier == "bridge" or identifier not in candidates:
+                continue
+            try:
+                await self.service_action(
+                    identifier, "start", "doctor-" + secrets.token_hex(6), installed_only=True
+                )
+                repaired.append(
+                    (f"{item['name']} – Start angefordert", f"{item['name_en']} – start requested")
+                )
+            except BridgeError as exc:
+                repaired.append((f"{item['name']} – {exc}", f"{item['name_en']} – start failed"))
+        return repaired
+
+    @staticmethod
+    def _doctor_can_recover(maintenance, snapshot, checks, candidates):
+        return bool(maintenance) and (
+            "bridge" in candidates
+            or not snapshot["bridge"].get("error")
+            and any(check["id"] == "bridge" and check["status"] != "inactive" for check in checks)
+        )
+
     async def doctor(self, *, repair=False):
         repaired = []
         if repair:
             async with self.lock:
-                try:
-                    await self.rpc("bridge_health", timeout=2)
-                except BridgeError:
-                    # Bring up only the existing core service so that its
-                    # durable barrier and prior configuration can be inspected.
-                    await self.service_action(
-                        "bridge", "start", "doctor-core-" + secrets.token_hex(6)
-                    )
-                    for _ in range(20):
-                        try:
-                            await self.rpc("bridge_health", timeout=2)
-                            break
-                        except BridgeError:
-                            await asyncio.sleep(0.2)
-                    else:
-                        raise BridgeError(
-                            "service_start_pending", "KiraBridge antwortet noch nicht"
-                        )
-                if self.maintenance():
-                    await self.operations.recover()
-                    repaired.append(
-                        "Fehlgeschlagene Aktivierung mit vorherigen Einstellungen wiederhergestellt"
-                    )
-                else:
-                    await self.operations.configure()
-                    repaired.append("Konfiguration und geladener Dienst geprüft und aktiviert")
-                snapshot = await self.snapshot(fresh=True)
-                for item in snapshot["services"]:
-                    if item["id"] in SERVICE_LABELS and not item["active"]:
-                        try:
-                            await self.service_action(
-                                item["id"], "start", "doctor-" + secrets.token_hex(6)
-                            )
-                            repaired.append(item["name"] + ": Start angefordert")
-                        except BridgeError as exc:
-                            repaired.append(item["name"] + ": " + str(exc))
+                repaired = await self._doctor_repair()
         snapshot = await self.snapshot(fresh=True)
-        checks = [
-            {"name": row["name"], "ok": row["active"], "message": row["detail"]}
-            for row in snapshot["services"]
-            if row["id"] in SERVICE_LABELS
-        ]
+        checks, candidates = await self.doctor_services(snapshot)
         maintenance = self.maintenance()
+        repair_available = bool(candidates) or self._doctor_can_recover(
+            maintenance, snapshot, checks, candidates
+        )
         if maintenance:
-            checks.append(
-                {
-                    "name": "Konfigurationsaktivierung",
-                    "ok": False,
-                    "message": "Aktivierung "
-                    + maintenance["id"]
-                    + ": "
-                    + maintenance["state"]
-                    + (" · " + maintenance["error"] if maintenance["error"] else ""),
-                }
+            detail = " · ".join(
+                filter(None, (maintenance["id"], maintenance["state"], maintenance["error"]))
             )
+            checks.append(
+                doctor_check(
+                    "activation",
+                    "attention",
+                    ("Konfigurationsaktivierung", "Configuration activation"),
+                    (detail, detail),
+                )
+            )
+        terminal_name = "Terminalzugriff", "Terminal access"
         try:
             catalog = await self.rpc("session_catalog")
             native_error = catalog.get("transport_errors", {}).get("terminal_app", {})
-            checks.append(
-                {
-                    "name": "Terminalzugriff",
-                    "ok": catalog.get("status") == "available" and not native_error,
-                    "message": native_error.get("message")
-                    or "Terminaltransport nicht verfügbar: " + catalog.get("status", "unbekannt")
-                    if catalog.get("status") != "available" or native_error
-                    else str(len(catalog.get("sessions", []))) + " Sitzungen erreichbar",
-                }
-            )
+            if catalog.get("status") == "available" and not native_error:
+                count = len(catalog.get("sessions", []))
+                check = doctor_check(
+                    "terminal",
+                    "ok",
+                    terminal_name,
+                    (f"{count} Sitzungen erreichbar", f"{count} sessions available"),
+                )
+            else:
+                message = native_error.get("message") or "Terminaltransport nicht verfügbar"
+                check = doctor_check(
+                    "terminal",
+                    "attention",
+                    terminal_name,
+                    (message, "Terminal transport unavailable"),
+                )
         except BridgeError as exc:
-            checks.append({"name": "Terminalzugriff", "ok": False, "message": str(exc)})
-        config = self.config()
-        all_names = set(config.principals)
-        peers_ok = all(
-            set(p.message_peers) == all_names - {n} for n, p in config.principals.items()
-        )
-        checks.append(
-            {
-                "name": "Agenten untereinander",
-                "ok": peers_ok,
-                "message": "Gegenseitige Nachrichtenrechte eingerichtet"
-                if peers_ok
-                else "Nachrichtenrechte fehlen",
-            }
-        )
+            check = doctor_check(
+                "terminal", "attention", terminal_name, (str(exc), "Terminal status unavailable")
+            )
+        checks.extend([check, await self.doctor_team(snapshot), self.doctor_direct(snapshot)])
+        settings_name = "Aktuelle Einstellungen", "Current settings"
         try:
             policy = await self.rpc("policy_inspect")
             fresh = not policy.get("source_files", {}).get(
                 "changed_on_disk", True
             ) and not policy.get("configuration_file", {}).get("changed_on_disk", True)
+            message = (
+                ("Geladen", "Loaded")
+                if fresh
+                else ("Neustart der Bridge erforderlich", "Bridge restart required")
+            )
             checks.append(
-                {
-                    "name": "Aktuelle Einstellungen",
-                    "ok": fresh,
-                    "message": "Geladen" if fresh else "Neustart der Bridge erforderlich",
-                }
+                doctor_check("settings", "ok" if fresh else "attention", settings_name, message)
             )
         except BridgeError as exc:
-            checks.append({"name": "Aktuelle Einstellungen", "ok": False, "message": str(exc)})
+            checks.append(
+                doctor_check(
+                    "settings",
+                    "attention",
+                    settings_name,
+                    (str(exc), "Settings status unavailable"),
+                )
+            )
         return {
             "checks": checks,
-            "repaired": repaired,
+            "repair_available": repair_available,
+            "repaired": [action[0] for action in repaired],
+            "repaired_en": [action[1] for action in repaired],
             "observed_at": time.time(),
             "all_ok": all(c["ok"] for c in checks),
         }

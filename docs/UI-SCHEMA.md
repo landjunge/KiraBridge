@@ -18,6 +18,10 @@ The desktop bridge accepts known section IDs, bounded agent IDs and display fiel
 
 See [the window and route bridge](../integrations/desktop/main.swift), [the center controller](../integrations/desktop/FamilyCenter.swift), [the console page](../src/kirabridge/console_assets/center.html), and [the native-mode styles](../src/kirabridge/console_assets/family-console.css).
 
+## Diagnostics
+
+Diagnostics counts checks that need attention. Explicitly disabled services use a neutral state. Team messages checks for an authorized send and acknowledgement route in visible teams with messaging roles and identifies execution-only teams. Direct messages reports authorized sender-to-recipient directions as optional information. Both checks leave delivery untested. Restore services starts eligible installed services with their existing settings and skips services disabled by configuration or macOS. Journaled recovery restores the settings recorded before the failed activation.
+
 ## Desktop control roles
 
 | Role | Appearance, state and keyboard |

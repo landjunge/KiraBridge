@@ -25,6 +25,7 @@ let statusData=null,connections=null,sessions=[],activeView="overview",busy=fals
 let displayedTerminal=null,terminalIntent=null,terminalLastIntent=null,terminalDraftVersion=0,terminalComposing=false,terminalComposeEnter=false,terminalSelected=false;
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,agentLoad=null,agentError=false,teamMembers={};
+let doctorResult=null,doctorBusy=false;
 let selectedAgent=null,detailsTrigger=null,detailsFingerprint="";
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
 const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok · App",codex:"Codex",grok:"Grok · Terminal"};
@@ -144,9 +145,8 @@ function renderStatus(data){
    localized("Terminalrechte fehlen. Prüfe die Freigaben.","Terminal permissions are missing. Check access."));
  }
  renderPermissionExceptions(data);
- $("peer-summary").textContent=data.peers_connected===true?localized("Nachrichtenwege bereit","Message routes ready"):
-  data.peers_connected===false?localized("Verbindungen im Doktor prüfen","Check connections in Doctor"):
-  localized("Noch nicht geprüft","Not checked yet");
+ $("peer-summary").textContent=data.team_enabled===false?localized("Teamfunktion deaktiviert","Team feature disabled"):
+  localized("Teamrechte im Doktor prüfen","Check team permissions in Doctor");
  const pending=$("pending-summary"),count=data.pending?.length||0;
  pending.replaceChildren();
  if(count){
@@ -573,7 +573,48 @@ function refresh(announce=false){
  return refreshPromise;
 }
 let actionQueue=Promise.resolve();function perform(callback){const pending=actionQueue.then(async()=>{busy=true;try{await callback();}catch(e){notice(e.message,true);}finally{busy=false;}});actionQueue=pending.catch(()=>{});return pending;}
-async function doctor(repair){notice(repair?"Der Doktor behebt erreichbare Probleme …":"Der Doktor prüft …");const result=await api("/api/control/doctor",repair?{method:"POST",body:"{}"}:{});$("doctor-checks").replaceChildren(...result.checks.map(c=>{const n=node("div",undefined,"doctor-check");n.append(node("span",c.ok?"✓":"!",c.ok?"ok":"problem"));const t=node("div");t.append(node("strong",c.name),node("p",c.message));n.append(t);return n;}));const missing=result.checks.filter(c=>!c.ok).length;$("doctor-summary").textContent=missing?missing+" Punkt(e) brauchen Aufmerksamkeit.":"Alle geprüften Punkte funktionieren.";const peers=result.checks.find(c=>c.name==="Agenten untereinander");if(peers)$("peer-summary").textContent=peers.message;notice(result.repaired.length?result.repaired.join(" · "):missing?"Prüfung abgeschlossen. Fehlende Punkte sind sichtbar.":"Prüfung abgeschlossen: Alles Geprüfte funktioniert.");if(repair)await refresh(true);}
+function renderDoctor(){
+ const repairButton=$("doctor-repair");
+ repairButton.disabled=doctorBusy||doctorResult?.repair_available!==true;
+ if(!doctorResult)return;
+ let attention=0;
+ $("doctor-checks").replaceChildren(...doctorResult.checks.map(check=>{
+  const state=check.status||(check.ok?"ok":"attention");
+  const row=node("div",undefined,"doctor-check");
+  if(check.id)row.dataset.check=check.id;
+  if(state==="attention")attention++;
+  const icon=node("span",state==="attention"?"!":state==="ok"?"✓":"–",state);
+  icon.setAttribute("aria-hidden","true");
+  const content=node("div");
+  content.append(node("strong",localized(check.name,check.name_en||check.name)),
+   node("p",localized(check.message,check.message_en||check.message)));
+  row.append(icon,content);
+  return row;
+ }));
+ $("doctor-summary").textContent=attention===1?localized("1 Punkt braucht Aufmerksamkeit.","1 item needs attention."):
+  attention?localized(`${attention} Punkte brauchen Aufmerksamkeit.`,`${attention} items need attention.`):
+  localized("Kein Handlungsbedarf bei den geprüften Punkten.","No action needed for the checks shown.");
+}
+async function doctor(repair){
+ if(repair&&doctorResult?.repair_available!==true)return;
+ doctorBusy=true;
+ renderDoctor();
+ notice(repair?localized("Dienste werden wiederhergestellt …","Restoring services …"):localized("Prüfung läuft …","Checking …"));
+ try{
+  doctorResult=await api("/api/control/doctor",repair?{method:"POST",body:"{}"}:{});
+  const actions=localized(doctorResult.repaired,doctorResult.repaired_en||doctorResult.repaired)||[];
+  notice(actions.length?actions.join(" · "):localized("Prüfung abgeschlossen.","Check complete."));
+  if(repair)await refresh();
+ }catch(error){
+  doctorResult=null;
+  $("doctor-checks").replaceChildren(node("p",localized("Prüfung nicht verfügbar.","Checks unavailable.")));
+  $("doctor-summary").textContent="";
+  throw error;
+ }finally{
+  doctorBusy=false;
+  renderDoctor();
+ }
+}
 const terminalPlaceholderText=()=>localized("Wähle eine erreichbare Sitzung aus.","Select an available session.");
 async function loadTerminals(){
  displayedTerminal=null;
@@ -822,6 +863,7 @@ window.addEventListener("np-kirabridge-language",()=>{
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
  renderConnections();
  if(statusData&&!statusError)renderStatus(statusData);else renderServices();
+ renderDoctor();
  if(agentCatalog||agentError)renderAgentCards();
 });
 setInterval(()=>{
