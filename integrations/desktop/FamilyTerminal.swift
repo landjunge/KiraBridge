@@ -9,12 +9,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         let launcher: URL
         let executable: URL
         let arguments: [String]
-        let environment: [String: String]
+        let environment: [String: String]?
     }
 
     let view: WKWebView
     private let document: URL
     private let command: Command
+    private let verifyStart: () -> Bool
     private var session: OpaquePointer?
     private var timer: Timer?
     private var ready = false
@@ -22,10 +23,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var outputInFlight = false
     private var input = Data()
     var onFailure: (() -> Void)?
+    var onExit: ((String) -> Void)?
+    private(set) var exitMessage: String?
 
-    init(document: URL, command: Command) {
+    init(document: URL, command: Command, verifyStart: @escaping () -> Bool = { true }) {
         self.document = document.resolvingSymlinksInPath()
         self.command = command
+        self.verifyStart = verifyStart
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         view = WKWebView(frame: .zero, configuration: configuration)
@@ -97,24 +101,28 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     private func start() {
         let arguments = [command.executable.path] + command.arguments
-        let environment = command.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        guard verifyStart() else { finish("family.kirosInstallUnavailable"); return }
         var owned: OpaquePointer?
         let error = withCStringArray(arguments) { argv in
-            withCStringArray(environment) { env in
-                family_pty_start(&owned, command.launcher.path, command.executable.path, argv, env, 80, 24)
+            if let environment = command.environment {
+                let entries = environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                return withCStringArray(entries) { env in
+                    family_pty_start(&owned, command.launcher.path, command.executable.path, argv, env, 80, 24)
+                }
             }
+            return family_pty_start(&owned, command.launcher.path, command.executable.path, argv, nil, 80, 24)
         }
-        guard error == 0, let owned else { fail(); return }
+        guard error == 0, let owned else { finish("family.kirosExecFailed"); return }
         session = owned
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in self?.pump() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func withCStringArray<T>(_ strings: [String], _ use: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> T) -> T {
+    private func withCStringArray(_ strings: [String], _ use: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> Int32) -> Int32 {
         let values = strings.map { strdup($0) }
         defer { values.forEach { free($0) } }
-        precondition(values.allSatisfy { $0 != nil })
+        guard values.allSatisfy({ $0 != nil }) else { return ENOMEM }
         return (values + [nil]).withUnsafeBufferPointer { use($0.baseAddress!) }
     }
 
@@ -138,8 +146,28 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 if case .failure = result { self?.fail() }
             }
         } else if count == 0 || (errno != EAGAIN && errno != EINTR) {
-            if family_pty_poll_exit(session, nil) != EAGAIN { close() }
+            var status: Int32 = 0
+            let result = family_pty_poll_exit(session, &status)
+            if result != EAGAIN {
+                // Darwin wait status: low seven bits are the terminating
+                // signal, upper byte is the normal exit code.
+                let code = status & 0x7f == 0 ? (status >> 8) & 0xff : -1
+                if result != 0 || code == 126 || code == 127 {
+                    finish("family.kirosExecFailed")
+                } else {
+                    finish(code == 0 ? "family.kirosEnded" : "family.kirosChildFailed")
+                }
+            }
         }
+    }
+
+    private func finish(_ key: String) {
+        close()
+        exitMessage = key
+        view.callAsyncJavaScript("window.finishTerminal(message);",
+                                 arguments: ["message": L(key)], in: nil, in: .page,
+                                 completionHandler: nil)
+        onExit?(key)
     }
 
     private func fail() {

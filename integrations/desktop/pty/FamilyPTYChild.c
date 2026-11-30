@@ -17,7 +17,8 @@ int main(int argc, char **argv) {
     }
     const struct winsize size = {.ws_col = dimension(argv[1]), .ws_row = dimension(argv[2])};
     if (size.ws_col == 0 || size.ws_row == 0 || ioctl(STDIN_FILENO, TIOCSCTTY, 0) != 0 ||
-        ioctl(STDIN_FILENO, TIOCSWINSZ, &size) != 0) {
+        ioctl(STDIN_FILENO, TIOCSWINSZ, &size) != 0 ||
+        setenv("TERM", "xterm-256color", 1) != 0) {
         return 126;
     }
     execve(argv[3], &argv[4], environ);

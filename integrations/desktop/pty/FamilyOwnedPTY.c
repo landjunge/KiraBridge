@@ -11,6 +11,8 @@
 #include <time.h>
 #include <unistd.h>
 
+extern char **environ;
+
 struct FamilyOwnedPTY {
     int master;
     pid_t child;
@@ -73,7 +75,7 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
                      char *const argv[], char *const envp[], unsigned short cols, unsigned short rows) {
     if (result == NULL || *result != NULL || launcher == NULL || launcher[0] != '/' ||
         path == NULL || path[0] != '/' ||
-        argv == NULL || argv[0] == NULL || envp == NULL || cols == 0 || rows == 0) {
+        argv == NULL || argv[0] == NULL || cols == 0 || rows == 0) {
         return EINVAL;
     }
     size_t count = 0;
@@ -112,7 +114,8 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
         error = errno;
     }
     if (error == 0) {
-        error = spawn_on_slave(&session->child, slave, launcher, (char *const *)launch_args, envp);
+        error = spawn_on_slave(&session->child, slave, launcher, (char *const *)launch_args,
+                               envp != NULL ? envp : environ);
     }
     free(launch_args);
     if (error != 0) {

@@ -520,6 +520,17 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         exit(0)
     }
 
+    private static func installedKirOSTerminal() -> FamilyTerminal? {
+        let bundle = Bundle.main
+        guard bundle.bundleIdentifier == "de.netzwerkpunkt.kirabridge",
+              let version = bundle.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
+              let commit = bundle.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String else { return nil }
+        let resolver = FamilyInstalledKirOS(home: FileManager.default.homeDirectoryForCurrentUser,
+                                            bundle: bundle.bundleURL.resolvingSymlinksInPath(),
+                                            version: version, commit: commit)
+        return resolver.makeTerminal()
+    }
+
     /// The Agent Authority shell: native family header, native process sidebar, the
     /// console web view in the middle column and a native details placeholder on the right.
     func makeMainWindow(title: String, width: CGFloat, height: CGFloat) -> WKWebView {
@@ -528,7 +539,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         view.uiDelegate = self
         view.navigationDelegate = self
         let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
-        let content = FamilyContentController(split: split)
+        let content = FamilyContentController(split: split, makeTerminal: snapshot == nil ? {
+            Self.installedKirOSTerminal()
+        } : nil)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
@@ -913,7 +926,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         familyContent?.header.products.refreshInstallations()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { openRequests.failAll() }
+    func applicationWillTerminate(_ notification: Notification) {
+        familyContent?.closeTerminal()
+        openRequests.failAll()
+    }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard navigationPolicy.allowsPopup(navigationAction.request.url) else { return nil }

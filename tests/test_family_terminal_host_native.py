@@ -1,5 +1,7 @@
 """Detached native Family header and terminal fixture. No app, vault or model."""
 
+import hashlib
+import json
 import platform
 import shutil
 import subprocess
@@ -64,8 +66,78 @@ def test_family_header_retains_own_terminal(tmp_path):
             str(binary),
         ]
     )
+    home = tmp_path / "home"
+    install = home / ".local/share/kirabridge/install"
+    version, commit = "0.8.0rc83", "b" * 40
+    release = install / "releases" / (version + "-" + commit[:12])
+    entrypoint = release / "source/.venv/bin/kiros"
+    entrypoint.parent.mkdir(parents=True)
+    for directory in (install, release.parent, release):
+        directory.chmod(0o700)
+    entrypoint.write_text(
+        """#!/bin/sh
+test -t 0 && test "$TERM" = xterm-256color && test -d "$HOME" || exit 126
+printf 'own-pty Grüße: %s\n' "$$"
+while IFS= read -r line; do
+    case "$line" in fail) exit 127;; quit) exit 0;; esac
+    printf 'echoed: %s\n' "$line"
+done
+"""
+    )
+    entrypoint.chmod(0o700)
+
+    signature = {}
+    bundle = tmp_path / "KiraBridge.app"
+    app_path = "native/KiraBridge.app"
+    executable = "Contents/MacOS/KiraBridge"
+    members = {
+        executable: binary,
+        "Contents/MacOS/FamilyPTYChild": launcher,
+        **{
+            "Contents/Resources/FamilyTerminal/" + name: pty / "web" / name
+            for name in ("index.html", "terminal.js", "terminal.css", "xterm.js", "xterm.css")
+        },
+    }
+    for member, source in members.items():
+        target = bundle / member
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        signature[app_path + "/" + member] = hashlib.sha256(source.read_bytes()).hexdigest()
+    pin = "a" * 40
+    common = {
+        "commit": commit,
+        "version": version,
+        "files": signature,
+        "native_app": {
+            "schema": "kirabridge.native-app.v1",
+            "path": app_path,
+            "source_commit": commit,
+            "binary_sha256": signature[app_path + "/" + executable],
+        },
+    }
+    active = {**common, "release": str(release), "kiros": {"commit": pin}}
+    installed = {
+        **common,
+        "kiros": pin,
+        "kiros_launcher_sha256": hashlib.sha256(entrypoint.read_bytes()).hexdigest(),
+    }
+    for path, content in (
+        (install / "current.json", active),
+        (release / "release.json", installed),
+    ):
+        path.write_text(json.dumps(content))
+        path.chmod(0o600)
     output = checked(
-        [str(binary), str(launcher), str(pty / "web/index.html")],
+        [
+            str(binary),
+            str(home),
+            str(bundle),
+            version,
+            commit,
+            str(entrypoint),
+            str(release / "release.json"),
+        ],
         cwd=tmp_path,
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin", "TERM": "dumb"},
     )
     assert "retained genuine terminal renderer and PTY, no windows opened" in output

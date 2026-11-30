@@ -15,6 +15,11 @@ window.writeTerminal = (base64) => new Promise((resolve) => {
     terminal.write(bytes, resolve);
 });
 
+window.finishTerminal = (message) => {
+    terminal.options.disableStdin = true;
+    terminal.writeln("\r\n" + message);
+};
+
 const screen = element.querySelector(".xterm-screen");
 new ResizeObserver(() => {
     if (!screen.clientWidth || !screen.clientHeight || !element.clientWidth || !element.clientHeight) {

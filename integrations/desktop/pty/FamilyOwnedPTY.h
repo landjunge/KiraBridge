@@ -5,7 +5,8 @@
 
 /* Internal Family host transport. One serialized owner, with no external PID or
  * terminal adoption and no competing waitpid caller. Functions return errno
- * values on failure. The child receives only the explicitly supplied environment. */
+ * values on failure. A nonnull envp supplies the child environment. A null
+ * envp explicitly requests ordinary environment inheritance from the host. */
 typedef struct FamilyOwnedPTY FamilyOwnedPTY;
 
 /* launcher is the host's bundled FamilyPTYChild executable, never user input.

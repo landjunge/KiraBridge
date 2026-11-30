@@ -68,7 +68,12 @@ enum FamilyLocalization {
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
+        "family.kirosInstallUnavailable": ("KirOS · Passende aktive Desktop-Installation mit geprüftem Launcher erforderlich", "KirOS · A matching active desktop installation with a verified launcher is required"),
+        "family.kirosExecFailed": ("KirOS konnte nicht gestartet werden. Zum erneuten Öffnen KirOS wählen.", "KirOS could not start. Select KirOS again to reopen it."),
+        "family.kirosChildFailed": ("KirOS wurde mit einem Fehler beendet. Hinweise stehen oben. Zum erneuten Öffnen KirOS wählen.", "KirOS exited with an error. See the output above. Select KirOS again to reopen it."),
+        "family.kirosEnded": ("KirOS-Sitzung beendet. Zum erneuten Öffnen KirOS wählen.", "KirOS session ended. Select KirOS again to reopen it."),
         "family.kirosUnavailable": ("KirOS · Terminalansicht nicht verfügbar", "KirOS · Terminal view unavailable"),
+        "family.kirosOpen": ("KirOS · Terminalchat öffnen", "KirOS · Open terminal chat"),
         "family.kirosPending": ("KirOS · Eingebetteter Terminalchat noch nicht verfügbar", "KirOS · Embedded terminal chat is not available yet"),
         "family.notInstalled": ("nicht installiert", "not installed"),
         "status.running": ("KiraBridge läuft", "KiraBridge running"),
@@ -201,7 +206,7 @@ final class ProductHeaderView: NSStackView {
     /// The KiraBridge desktop app is the first catalog entry.
     private let selfIndex = 0
     var onOpen: ((String) -> Void)?
-    var onOpenKirOS: (() -> Bool)?
+    var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
     var onDetail: ((String) -> Void)?
 
 
@@ -278,7 +283,7 @@ final class ProductHeaderView: NSStackView {
             // No collector runs in this app, so an installed product honestly reports "unknown".
             let version = index == selfIndex
                 ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
-            let text = ids[index] == "kiros" ? L("family.kirosPending") : installed
+            let text = ids[index] == "kiros" ? L(onOpenKirOS == nil ? "family.kirosPending" : "family.kirosOpen") : installed
                 ? names[index] + " · " + L("family.unknown") + " · "
                     + (version.map { L("family.version", ["version": $0]) } ?? L("family.versionUnknown"))
                 : names[index] + " · " + L("family.notInstalled")
@@ -509,36 +514,61 @@ final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
     var onOpenStandalone: ((String) -> Void)?
-    private let makeTerminal: (() -> FamilyTerminal)?
+    private let makeTerminal: (() -> FamilyTerminal?)?
     private var terminal: FamilyTerminal?
 
-    init(split: MainSplitController, makeTerminal: (() -> FamilyTerminal)? = nil) {
+    init(split: MainSplitController, makeTerminal: (() -> FamilyTerminal?)? = nil) {
         self.split = split
         self.makeTerminal = makeTerminal
         super.init(nibName: nil, bundle: nil)
-        header.products.onOpenKirOS = { [weak self] in self?.showTerminal() ?? false }
+        if makeTerminal != nil {
+            header.products.onOpenKirOS = { [weak self] in self?.showTerminal() ?? false }
+        }
         header.products.onOpen = { [weak self] product in
             guard let self else { return }
-            if product == "kirabridge", self.split.main.returnFromTerminal() { return }
+            if product == "kirabridge", self.split.main.returnFromTerminal() {
+                self.header.showDetail(L("app.tagline"))
+                return
+            }
             self.onOpenStandalone?(product)
         }
     }
 
     private func showTerminal() -> Bool {
+        guard let makeTerminal else { return false }
+        if let terminal, terminal.exitMessage != nil, !terminal.view.isHidden {
+            split.main.discardTerminal()
+            self.terminal = nil
+        }
         if terminal == nil {
-            terminal = makeTerminal?()
+            terminal = makeTerminal()
             terminal?.onFailure = { [weak self] in
                 guard let self else { return }
                 self.terminal = nil
                 self.split.main.discardTerminal()
                 self.header.showDetail(L("family.kirosUnavailable"))
             }
+            terminal?.onExit = { [weak self] key in
+                guard let self, self.terminal?.view.isHidden == false else { return }
+                self.header.showDetail(L(key))
+            }
         }
-        guard let terminal else { return false }
+        guard let terminal else {
+            header.showDetail(L("family.kirosInstallUnavailable"))
+            return true
+        }
         split.main.showTerminal(terminal.view)
         terminal.show()
+        if let message = terminal.exitMessage { header.showDetail(L(message)) }
         return true
     }
+
+    func closeTerminal() {
+        terminal?.close()
+        terminal = nil
+        split.main.discardTerminal()
+    }
+
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
         let root = LayoutView(); root.color = Palette.background; view = root
