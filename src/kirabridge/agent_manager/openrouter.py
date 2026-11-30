@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import os
 import re
@@ -30,26 +29,6 @@ _MAX_RESPONSE_BYTES = 1048576
 _MAX_CATALOG_BYTES = 4194304
 _MAX_TOOL_CATALOG_BYTES = 65536
 _FREE_RATE = Decimal("0")
-_IN_PROCESS_TOOLS = object()
-
-
-class _InProcessToolPool:
-    """MCPClientPool-shaped wrapper around a caller-owned in-process tool host."""
-
-    def __init__(self, host):
-        self.host = host
-
-    async def connect(self, _peer):
-        return None
-
-    async def list_tools(self, _peer_id):
-        return list(await self.host.list_tools())
-
-    async def call(self, _peer_id, name, arguments, *, task_id=None):
-        return await self.host.call(name, arguments)
-
-    async def disconnect(self, _peer_id):
-        return None
 
 
 def _credential(config) -> str:
@@ -60,14 +39,6 @@ def _credential(config) -> str:
         raise BridgeError("agent_auth", "OpenRouter credential is unavailable")
     if config.openrouter_credential_source == "macos_keychain":
         return keychain_or_opencode_credential()
-    if config.openrouter_credential_source == "memory":
-        # Programmatic callers only (KirOS): a zero-argument callable keeps the
-        # value out of config reprs, argv and the process environment.
-        provider = getattr(config, "openrouter_credential_provider", None)
-        key = provider() if callable(provider) else None
-        if isinstance(key, str) and key:
-            return key
-        raise BridgeError("agent_auth", "OpenRouter credential is unavailable")
     raise BridgeError("agent_auth", "OpenRouter credential source is unsupported")
 
 
@@ -116,18 +87,8 @@ class OpenRouterAdapter:
 
     interface_version = "1"
 
-    def __init__(
-        self, bridge_config=None, *, client_factory=None, pool_factory=None, tool_host=None
-    ):
-        """``tool_host`` is an in-process tool executor for callers outside the daemon
-        (KirOS). It provides ``async list_tools()`` returning MCP-shaped tools (``name``,
-        ``description``, ``inputSchema``) and ``async call(name, arguments)`` returning an
-        MCP-shaped result (``isError``, ``structuredContent``, ``content``). The same
-        catalog approval, 16-tool and byte bounds, turn/call budgets and paid cost bounds
-        apply as for the task-scoped MCP proxy; it cannot be combined with MCP grants.
-        """
+    def __init__(self, bridge_config=None, *, client_factory=None, pool_factory=None):
         self.bridge_config = bridge_config
-        self.tool_host = tool_host
         self.client_factory = client_factory or httpx.AsyncClient
         self.pool_factory = pool_factory or MCPClientPool
 
@@ -154,13 +115,8 @@ class OpenRouterAdapter:
                 "provider_paid_disabled", "OpenRouter model is not explicitly enabled"
             )
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
-        in_process = self.tool_host is not None
-        if in_process and has_tool_scope:
-            raise BridgeError("agent_config", "In-process tools cannot be combined with MCP grants")
-        if (has_tool_scope or in_process) and model not in OPENROUTER_TOOL_MODELS:
+        if has_tool_scope and model not in OPENROUTER_TOOL_MODELS:
             raise BridgeError("agent_tools_denied", "Selected model is not approved for tool calls")
-        if in_process and any(item not in OPENROUTER_TOOL_MODELS for item in fallbacks):
-            raise BridgeError("agent_config", "Tool fallbacks must be approved tool models")
         output_limit = config.openrouter_max_output_tokens
         input_limit = config.openrouter_max_prompt_bytes
         input_rate = output_rate = None
@@ -214,13 +170,7 @@ class OpenRouterAdapter:
                             "provider_paid_budget", "DeepSeek price exceeds the approved ceiling"
                         )
                 tool_context = None
-                if in_process:
-                    if not config.openrouter_mcp_tools:
-                        raise BridgeError(
-                            "agent_tools_denied", "OpenRouter tool profile is not configured"
-                        )
-                    tool_context = contextlib.nullcontext(_IN_PROCESS_TOOLS)
-                elif has_tool_scope:
+                if has_tool_scope:
                     if self.bridge_config is None or not config.openrouter_mcp_tools:
                         raise BridgeError(
                             "agent_tools_denied", "OpenRouter MCP profile is not configured"
@@ -463,24 +413,21 @@ class OpenRouterAdapter:
 
     async def _connect_task_proxy(self, server_spec, args, config):
         peer_id = "kirabridge-openrouter-task"
-        if server_spec is _IN_PROCESS_TOOLS:
-            pool, peer = _InProcessToolPool(self.tool_host), None
-        else:
-            env = minimal_environment()
-            env["HOME"] = str(Path.home())
-            env.update({item["name"]: item["value"] for item in server_spec.get("env", [])})
-            pool = self.pool_factory(
-                max_connections=1,
-                call_timeout=min(args.timeout, 30),
-                max_catalog_bytes=_MAX_TOOL_CATALOG_BYTES,
-            )
-            peer = Peer(
-                id=peer_id,
-                command=server_spec["command"],
-                args=tuple(server_spec["args"]),
-                env=env,
-                cwd=args.cwd,
-            )
+        env = minimal_environment()
+        env["HOME"] = str(Path.home())
+        env.update({item["name"]: item["value"] for item in server_spec.get("env", [])})
+        pool = self.pool_factory(
+            max_connections=1,
+            call_timeout=min(args.timeout, 30),
+            max_catalog_bytes=_MAX_TOOL_CATALOG_BYTES,
+        )
+        peer = Peer(
+            id=peer_id,
+            command=server_spec["command"],
+            args=tuple(server_spec["args"]),
+            env=env,
+            cwd=args.cwd,
+        )
         try:
             await pool.connect(peer)
             tools = await pool.list_tools(peer_id)
