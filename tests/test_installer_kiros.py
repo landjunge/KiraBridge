@@ -200,6 +200,38 @@ def test_desktop_activation_creates_kiros_launcher_next_to_kirabridge(
     assert not kiros.exists()
 
 
+def test_managed_rollback_reconciles_a_published_previous_shim(installer, monkeypatch, tmp_path):
+    args, previous = activate(installer, monkeypatch, tmp_path, "rc84")
+    activate(installer, monkeypatch, tmp_path, "rc85")
+    kiros = args.launcher.with_name("kiros")
+    real_replace = os.replace
+    proof = []
+
+    def lost_observation(source, destination, *a, **kw):
+        answer = real_replace(source, destination, *a, **kw)
+        if destination == kiros and not proof:
+            record = json.loads((args.prefix / "current.json").read_text())
+            info = kiros.stat()
+            proof.append((record["kiros_restore"], [info.st_dev, info.st_ino, info.st_mtime_ns]))
+            raise RuntimeError("restored before observation")
+        return answer
+
+    monkeypatch.setattr(installer.os, "replace", lost_observation)
+    with pytest.raises(RuntimeError, match="restored before observation"):
+        installer.rollback(args)
+
+    record, actual = proof[0]
+    assert record == {"planned": actual, "observed": None}
+    assert kiros.read_text() == launcher_of(previous)
+
+    installer.rollback(args)
+    current = json.loads((args.prefix / "current.json").read_text())
+    assert current["kiros_write"] == {"planned": actual, "observed": actual}
+    assert kiros.stat().st_ino == actual[1]
+    installer.rollback(args)
+    assert not kiros.exists()
+
+
 def test_server_activation_creates_no_kiros_launcher(installer, monkeypatch, tmp_path):
     activate(installer, monkeypatch, tmp_path, "rc84", kiros=False)
     assert (tmp_path / "bin/kirabridge").exists()
@@ -289,12 +321,92 @@ def test_managed_update_preserves_a_path_changed_since_planning(installer, monke
     assert kiros.is_symlink() and os.readlink(kiros) == str(tool)
 
 
+@pytest.mark.parametrize("failure_stage", ["stop", "core_wrapper"])
+def test_failed_activation_keeps_an_independent_identical_kiros_file(
+    installer, monkeypatch, tmp_path, failure_stage
+):
+    args, release = activation(installer, monkeypatch, tmp_path, "rc84")
+    kiros = args.launcher.with_name("kiros")
+    created = []
+    real_atomic = installer.atomic
+
+    def fail_once():
+        kiros.parent.mkdir(exist_ok=True)
+        kiros.write_text(launcher_of(release))
+        kiros.chmod(0o700)
+        created.append(kiros.stat().st_ino)
+        raise RuntimeError("injected failure before KiROS install")
+
+    def stop(_):
+        if not created:
+            fail_once()
+
+    def write(path, *a, **kw):
+        if path == args.launcher and not created:
+            fail_once()
+        return real_atomic(path, *a, **kw)
+
+    if failure_stage == "stop":
+        monkeypatch.setattr(installer, "stop_service", stop)
+    else:
+        monkeypatch.setattr(installer, "atomic", write)
+
+    with pytest.raises(RuntimeError, match="injected failure before KiROS install"):
+        installer.activate(args, release)
+
+    assert created and kiros.stat().st_ino == created[0]
+    assert kiros.read_text() == launcher_of(release)
+
+
+def test_rollback_keeps_a_post_activation_identical_kiros_replacement(
+    installer, monkeypatch, tmp_path
+):
+    args, release = activate(installer, monkeypatch, tmp_path, "rc84")
+    kiros = args.launcher.with_name("kiros")
+    incoming = kiros.with_name("my-kiros")
+    incoming.write_text(launcher_of(release))
+    incoming.chmod(0o700)
+    inode = incoming.stat().st_ino
+    assert kiros.stat().st_ino != inode
+    incoming.replace(kiros)
+
+    installer.rollback(args)
+
+    assert kiros.stat().st_ino == inode
+    assert kiros.read_text() == launcher_of(release)
+
+
+def test_pending_own_generation_can_be_rolled_back_after_publish(installer, monkeypatch, tmp_path):
+    args, release = activation(installer, monkeypatch, tmp_path, "rc84")
+    kiros = args.launcher.with_name("kiros")
+    real_link = os.link
+    proof = []
+
+    def lost_observation(source, destination, *a, **kw):
+        answer = real_link(source, destination, *a, **kw)
+        if destination == kiros:
+            record = json.loads((args.prefix / "current.json").read_text())
+            info = kiros.stat()
+            proof.append((record.get("kiros_write"), [info.st_dev, info.st_ino, info.st_mtime_ns]))
+            raise RuntimeError("published before observation")
+        return answer
+
+    monkeypatch.setattr(installer.os, "link", lost_observation)
+    with pytest.raises(RuntimeError, match="published before observation"):
+        installer.activate(args, release)
+
+    record, actual = proof[0]
+    assert record == {"planned": actual, "observed": None}
+    assert not kiros.exists()
+
+
 @pytest.mark.parametrize("previous_type", ["file", "symlink"])
 def test_rollback_restores_a_legacy_kiros_backup(installer, monkeypatch, tmp_path, previous_type):
     args, _ = activate(installer, monkeypatch, tmp_path, "rc84")
     current = args.prefix / "current.json"
     journal = json.loads(current.read_text())
     journal["had_kiros"] = previous_type
+    journal.pop("kiros_write", None)
     current.write_text(json.dumps(journal))
     backup = Path(journal["backup"])
     kiros = args.launcher.with_name("kiros")
