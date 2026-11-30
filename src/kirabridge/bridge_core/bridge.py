@@ -244,6 +244,9 @@ class Bridge:
                 readiness=lambda principal, result: self.visible_handoffs.observe_readiness(
                     principal, result
                 ),
+                readiness_read=lambda principal, selected, read, assess: (
+                    self.visible_handoffs.read_ready_observation(principal, selected, read, assess)
+                ),
                 agent_started=lambda principal, target, selected: (
                     self.visible_handoffs.started_binding(principal, target, selected)
                 ),

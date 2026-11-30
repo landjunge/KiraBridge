@@ -5,9 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from pydantic import ValidationError
+from test_mcp import http_bridge  # noqa: F401
 
+from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import (
@@ -17,6 +20,8 @@ from kirabridge.bridge_core.config import (
     VisibleTerminalBinding,
 )
 from kirabridge.bridge_core.models import BridgeError, State, TaskRequest, canonical, digest
+from kirabridge.mcp_gateway.client import MCPClientPool, Peer
+from kirabridge.operator_application import operator_application
 from kirabridge.team_manager import TeamManager
 from kirabridge.team_manager.models import (
     TeamCreate,
@@ -206,10 +211,15 @@ def test_assignment_busy_excludes_expired_or_foreign_core_lease(domain):
         assert active() is None
 
 
-async def test_assignment_readiness_requires_current_exact_checked_binding(domain, monkeypatch):
+async def test_assignment_readiness_requires_current_exact_checked_binding(
+    http_bridge,  # noqa: F811
+    domain,
+    monkeypatch,
+):
     bridge = domain.bridge
     handoffs = bridge.visible_handoffs
     domain.config.visible_handoffs.enabled = True
+    domain.config.principals["local"].capabilities.append("session.inspect")
     domain.config.principals["codex"].capabilities += [
         "agent.execute",
         "session.inspect",
@@ -233,6 +243,7 @@ async def test_assignment_readiness_requires_current_exact_checked_binding(domai
                     "pane_id": binding.pane_id,
                     "expected_pid": binding.expected_pid,
                     "transport": "terminal_app",
+                    "process_owner_verified": True,
                     "tty": "/dev/ttys004",
                     "processes": [{"pid": binding.agent_pid, "name": "codex"}],
                 }
@@ -254,13 +265,44 @@ async def test_assignment_readiness_requires_current_exact_checked_binding(domai
     await handoffs.check_target("codex", "codex", binding, ready=True)
     assert availability()["status"] == "unknown"  # Widget alone proves no process generation.
     birth = "100"
-    await handoffs.check_target("codex", "codex", binding, ready=True)
-    evidence = availability()
-    assert evidence["status"] == "reachable_when_checked"
-    assert evidence["receiver_observed_at"] > 0 and not evidence["usable_for_input"]
-    assert handoffs.observed_ready_at("grok", binding) is None
-    assert terminal.read.await_count == 2, "Team reads may not probe the terminal"
+    _, endpoint = http_bridge
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        handle = {"pane_id": binding.pane_id, "expected_pid": binding.expected_pid}
+        result = await pool.call("local", "session_read", handle)
+        assert result.structuredContent["input_readiness"]["ready"] is True
+        assert availability()["status"] == "unknown"
+        assert handoffs.recorded_generations(binding, "codex") is None  # No read-path bootstrap.
 
+        before = handoffs.fresh_pair(binding)
+        handoffs._store_generation("codex", binding, before, "exact_match_bootstrap")
+        app = operator_application(bridge)
+
+        async def console_rpc(tool, arguments):
+            return (await pool.call("local", tool, arguments)).structuredContent
+
+        monkeypatch.setattr(app.control, "rpc", console_rpc)
+        key = "receiver-readiness-fixture-" + "a" * 40
+        headers = {"Origin": ORIGIN, "Authorization": "Bearer " + signed_token(key, "session")}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=ApprovalConsole(app, key)), base_url=ORIGIN
+        ) as client:
+            response = await client.post("/api/control/terminal/read", json=handle, headers=headers)
+            assert response.status_code == 200 and response.json()["input_readiness"]["ready"]
+            response = await client.get("/api/team/test-team", headers=headers)
+            evidence = response.json()["members"]["codex"]["availability"]
+        team = await pool.call("local", "team_get", {"team_id": "test-team"})
+        assert team.structuredContent["members"]["codex"]["availability"] == evidence
+        assert evidence["status"] == "reachable_when_checked"
+        assert evidence["receiver_observed_at"] > 0 and not evidence["usable_for_input"]
+        assert handoffs.observed_ready_at("grok", binding) is None
+        assert terminal.read.await_count == 3, "Team reads may not probe the terminal"
+
+        observed = await pool.call("local", "session_catalog", {"transport": "terminal_app"})
+        assert observed.structuredContent["catalog_status"] == "complete"
+        assert availability()["status"] == "unknown"  # Catalog PIDs do not prove a generation.
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
     changed = binding.model_copy(update={"ready_pattern": "changed-profile"})
     domain.config.visible_handoffs.bindings["codex"] = changed
     assert availability()["status"] == "unavailable"

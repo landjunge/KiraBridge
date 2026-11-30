@@ -1119,11 +1119,18 @@ class SessionManager:
     async def read_observed(self, principal, pane_id, expected_pid, *, max_bytes=65536, since=""):
         selected = await self.selected(principal, pane_id, expected_pid)
         with self.observation_scope(principal, selected):
-            result = await self.read(principal, pane_id, expected_pid, max_bytes=max_bytes)
-            if self.readiness:
-                observation = await self.readiness(principal, result)
-                if observation is not None:
-                    result = {**result, "input_readiness": observation}
+
+            async def read():
+                return await self.read(principal, pane_id, expected_pid, max_bytes=max_bytes)
+
+            if self.ports.readiness_read and self.readiness:
+                result = await self.ports.readiness_read(principal, selected, read, self.readiness)
+            else:
+                result = await read()
+                if self.readiness:
+                    observation = await self.readiness(principal, result)
+                    if observation is not None:
+                        result = {**result, "input_readiness": observation}
             previous = None
             if since and hasattr(self.audit, "captured_text"):
                 previous = self.audit.captured_text(

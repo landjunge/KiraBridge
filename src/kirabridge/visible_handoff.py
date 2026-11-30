@@ -2138,6 +2138,59 @@ class VisibleHandoffs:
                 },
             )
 
+    def _record_ready_observation(self, target, binding, catalog_generation, generations):
+        if (
+            catalog_generation is None
+            or self.config.visible_handoffs.bindings.get(target) != binding
+            or self.sessions.observed_binding_generation(target, binding) != catalog_generation
+            or generations is None
+            or self.recorded_generations(binding, target) != generations
+        ):
+            return
+        current = self.fresh_pair(binding)
+        pids = (binding.expected_pid, binding.agent_pid)
+        if current is not None and all(
+            same_generation(generations.get(pid), current.get(pid)) for pid in pids
+        ):
+            self._ready_observations[target] = (
+                catalog_generation,
+                digest(binding.model_dump()),
+                digest(generations),
+                time.time(),
+            )
+
+    async def read_ready_observation(self, principal, selected, read, assess):
+        """Publish readiness from one explicit read of an already generation-bound target."""
+        try:
+            target, binding = self.sessions.explicit_agent_binding(selected)
+        except BridgeError:
+            target, binding = None, None
+        catalog_generation = generations = None
+        if (
+            target is not None
+            and binding == self.config.visible_handoffs.bindings.get(target)
+            and selected.get("transport") == "terminal_app"
+            and selected.get("process_owner_verified") is True
+            and selected.get("expected_pid") == binding.expected_pid
+        ):
+            self._ready_observations.pop(target, None)
+            catalog_generation = self.sessions.observed_binding_generation(target, binding)
+            recorded = self.recorded_generations(binding, target)
+            if catalog_generation is not None and recorded is not None:
+                before = self.fresh_pair(binding)
+                pids = (binding.expected_pid, binding.agent_pid)
+                if before is not None and all(
+                    same_generation(recorded.get(pid), before.get(pid)) for pid in pids
+                ):
+                    generations = recorded
+        result = await read()
+        observation = await assess(principal, result)
+        if observation is not None:
+            result = {**result, "input_readiness": observation}
+            if observation.get("ready") is True and generations is not None:
+                self._record_ready_observation(target, binding, catalog_generation, generations)
+        return result
+
     def observed_ready_at(self, target, binding):
         """A previous exact ready observation, never an input grant or an idle claim."""
         proof = self._ready_observations.get(target)
@@ -2237,28 +2290,13 @@ class VisibleHandoffs:
                             "output_ref": observed.get("output_ref"),
                         }
                     )
-                if (
-                    generation_verified
-                    and catalog_generation is not None
-                    and self.config.visible_handoffs.bindings.get(target) == binding
-                    and self.sessions.observed_binding_generation(target, binding)
-                    == catalog_generation
-                ):
-                    generations = self.recorded_generations(binding, target)
-                    current = self.fresh_pair(binding)
-                    if (
-                        generations is not None
-                        and current is not None
-                        and all(
-                            same_generation(generations.get(pid), current.get(pid)) for pid in pids
-                        )
-                    ):
-                        self._ready_observations[target] = (
-                            catalog_generation,
-                            digest(binding.model_dump()),
-                            digest(generations),
-                            time.time(),
-                        )
+                if generation_verified and row.get("process_owner_verified") is True:
+                    self._record_ready_observation(
+                        target,
+                        binding,
+                        catalog_generation,
+                        self.recorded_generations(binding, target),
+                    )
             return output
 
     async def submit_inserted(
