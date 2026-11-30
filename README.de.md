@@ -36,6 +36,8 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
