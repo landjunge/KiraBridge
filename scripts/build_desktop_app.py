@@ -57,6 +57,7 @@ def build(destination=None):
         root / "integrations/desktop/SystemMouse.swift",
         root / "integrations/desktop/FamilyWindowBroker.swift",
         root / "integrations/desktop/FamilyWindowNative.swift",
+        root / "integrations/desktop/TollGateFamily.swift",
     ]
     binary = bundle / "Contents/MacOS/KiraBridge"
     binary.parent.mkdir(parents=True, exist_ok=True)

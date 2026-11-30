@@ -121,6 +121,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "SystemMouse.swift",
             "FamilyWindowBroker.swift",
             "FamilyWindowNative.swift",
+            "TollGateFamily.swift",
         )
     ]
     for source in sources:

@@ -7,20 +7,38 @@ This document records the current source contract for the macOS app and the stan
 | Surface | Structure and owner |
 | --- | --- |
 | macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
-| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The five controls remain in the AppKit header across KiraBridge destinations. |
+| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The five controls remain in the AppKit header across KiraBridge destinations and the TollGate pilot view. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
+| TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
 | Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
-installation indicators when it becomes active. Each AppKit icon submits its
-catalog ID to the authorized window broker even while the embedded console is
-loading or unavailable. The WebKit bridge continues to bind its request and
-response to the owned console document. The broker opens the exact registered
-bundle on a cold start and focuses the same process when it is already running.
+installation indicators when it becomes active. AppKit product icons submit
+their catalog IDs to the authorized window broker while the console loads or is
+unavailable. The broker opens the exact registered bundle on a cold start and
+focuses the same process when it is already running. The WebKit bridge binds
+requests and responses to the owned console document.
+
+The TollGate icon uses the broker by default. For the macOS pilot, set
+`KIRABRIDGE_TOLLGATE_PILOT_HOME` to a canonical, private test home outside
+the account home. Place an owner-only `family-tollgate.json` alongside the
+test home's Family registry with schema `kirabridge.tollgate-embedding.pilot.v1`
+and `binary_sha256` containing the exact signed `TollGateHost` hash.
+The code seal covers the bundle, including its reference to an external Python
+runtime. That interpreter and its dependencies use the existing host trust.
+The test registry and policy authorize the KiraBridge host and TollGate bundle.
+The pilot uses the existing TollGate layout `~/.tollgate/User` inside that
+test home. The host checks for a running TollGate owner before spawning the
+registered helper, then binds its dashboard to the helper's authenticated-mode
+IPv4 loopback instance. A configuration or ownership error appears in the
+Family header. Turning back to KiraBridge keeps both views in memory and leaves
+the same helper running. An initial dashboard load failure or loss of its WebKit
+content process restores KiraBridge and releases the helper. Quitting KiraBridge
+also closes the helper's lifetime pipe.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
 

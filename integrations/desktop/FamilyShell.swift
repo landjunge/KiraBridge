@@ -64,6 +64,10 @@ enum FamilyLocalization {
         "family.version": ("Version [version]", "Version [version]"),
         "family.versionUnknown": ("Version unbekannt", "Version unknown"),
         "family.switching": ("Wechsel wird ausgeführt …", "Switching …"),
+        "family.tollgateNotConfigured": ("TollGate ist für diese Ansicht nicht freigegeben.", "TollGate is not configured for this view."),
+        "family.tollgateInUse": ("TollGate wird bereits verwendet.", "TollGate is already in use."),
+        "family.tollgateUnavailable": ("TollGate konnte nicht angezeigt werden. Wähle TollGate erneut.", "TollGate could not be displayed. Select TollGate again."),
+        "family.tollgateEnded": ("Die eingebettete TollGate-Sitzung ist beendet.", "The embedded TollGate session ended."),
         "family.focused": ("Fenster fokussiert.", "Window focused."),
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
@@ -275,6 +279,12 @@ final class ProductHeaderView: NSStackView {
         setAccessibilityLabel(L("family.products"))
     }
 
+    func selectProduct(_ id: String) {
+        for (index, button) in buttons.enumerated() {
+            button.isActive = ids[index] == id
+        }
+    }
+
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         onOpen?(ids[button.tag])
@@ -479,6 +489,7 @@ final class FamilyHeaderView: LayoutView {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
+    private weak var productView: NSView?
     init(split: MainSplitController) { self.split = split; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
@@ -488,9 +499,23 @@ final class FamilyContentController: NSViewController {
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
             self.split.view.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: max(0, rect.height - FamilyLayout.headerHeight))
+            self.productView?.frame = self.split.view.frame
             self.split.view.layoutSubtreeIfNeeded()
             self.split.fitColumns(to: rect.width)
         }
+    }
+
+    func showTollGate(_ dashboard: NSView?) {
+        if productView !== dashboard {
+            productView?.removeFromSuperview()
+            productView = dashboard
+            if let dashboard {
+                view.addSubview(dashboard)
+                dashboard.frame = split.view.frame
+            }
+        }
+        split.view.isHidden = dashboard != nil
+        header.products.selectProduct(dashboard == nil ? "kirabridge" : "tollgate")
     }
 }
 
