@@ -144,10 +144,15 @@ async def test_missing_agent_restart_never_issues_window_grant_or_starts_replace
 
 
 @pytest.mark.parametrize("observed_pid", [182, 183])
-async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_pid):
+async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_pid, tmp_path):
+    executable = tmp_path / "qwen"
+    executable.write_text("#!/bin/sh\nexit 1\n")
+    executable.chmod(0o700)
     binding = SimpleNamespace(pane_id="terminal:78:ttys004", expected_pid=181, agent_pid=182)
     config = SimpleNamespace(
-        agents={"qwen": AgentConfig(kind="qwen_acp", executable="/bin/echo")},
+        agents={
+            "qwen": AgentConfig(kind="qwen_acp", executable=str(executable), model="qwen-model")
+        },
         visible_handoffs=SimpleNamespace(bindings={"qwen": binding}),
     )
     observed = {
@@ -166,7 +171,14 @@ async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_
         calls.append(tool)
         if tool == "session_catalog":
             return {"status": "available", "sessions": [observed]}
-        assert tool == "session_open" and arguments["argv"] == ["/bin/echo"]
+        assert tool == "session_open"
+        assert arguments["argv"] == [
+            str(executable),
+            "--model",
+            "qwen-model",
+            "--approval-mode",
+            "plan",
+        ]
         return {"state": "starting"}
 
     def grant(*args):
@@ -189,14 +201,18 @@ async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_
         connectors=None,
     )
     control.snapshot = snapshot
+    result = await control.service_action(
+        "qwen",
+        "start",
+        "manual-qwen-binding",
+        launch_options={"model": "configured", "effort": "default", "permission": "plan"},
+    )
     if observed_pid == binding.agent_pid:
-        result = await control.service_action("qwen", "start", "manual-qwen-binding")
         assert result["existing_session_preserved"] is True
+        assert calls == ["session_catalog"]
     else:
-        with pytest.raises(BridgeError) as caught:
-            await control.service_action("qwen", "start", "manual-qwen-binding")
-        assert caught.value.code == "visible_launch_unsupported"
-    assert calls == ["session_catalog"]
+        assert result["state"] == "starting"
+        assert calls == ["session_catalog", "grant", "session_open"]
 
 
 def test_http_presenters_do_not_know_sql_tables_core_or_process_apis():

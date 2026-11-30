@@ -389,7 +389,11 @@ async def test_agent_card_launch_options_are_restricted_and_applied_to_visible_t
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("kind", "command"),
-    [("claude_acp", "claude-agent-acp"), ("opencode_acp", "opencode"), ("qwen_acp", "qwen")],
+    [
+        ("claude_acp", "claude-agent-acp"),
+        ("opencode_acp", "opencode"),
+        ("qwen_acp", "qwen-acp-wrapper"),
+    ],
 )
 async def test_acp_profile_rejects_visible_start_before_window_grant(
     bridge, monkeypatch, tmp_path, kind, command
@@ -398,20 +402,21 @@ async def test_acp_profile_rejects_visible_start_before_window_grant(
     executable = tmp_path / command
     executable.write_text("#!/bin/sh\nexit 1\n")
     executable.chmod(0o700)
-    bridge.config.agents["profile"] = AgentConfig(
+    agent_id = "qwen" if kind == "qwen_acp" else "profile"
+    bridge.config.agents[agent_id] = AgentConfig(
         kind=kind, executable=str(executable), model="configured-model"
     )
     monkeypatch.setattr(
         control,
         "snapshot",
-        AsyncMock(return_value={"services": [{"id": "profile", "active": False}]}),
+        AsyncMock(return_value={"services": [{"id": agent_id, "active": False}]}),
     )
     rpc, grant = AsyncMock(), AsyncMock()
     monkeypatch.setattr(control, "rpc", rpc)
     monkeypatch.setattr(control, "grant_window", grant)
     with pytest.raises(BridgeError) as caught:
         await control.service_action(
-            "profile", "start", "unsupported-acp", launch_options={"model": "configured"}
+            agent_id, "start", "unsupported-acp", launch_options={"model": "configured"}
         )
     assert caught.value.code == "visible_launch_unsupported"
     rpc.assert_not_called()

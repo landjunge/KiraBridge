@@ -165,7 +165,9 @@ class ControlCenter:
             "executable": row["executable"],
             "probe_status": row.get("probe_status", "not_observed"),
             "compatibility": row.get("compatibility", {"status": "unknown"}),
-            "launch_choices": visible_launch_choices(profile) if profile is not None else {},
+            "launch_choices": visible_launch_choices(agent_id, profile)
+            if profile is not None
+            else {},
         }
 
     async def terminal_read(self, request):

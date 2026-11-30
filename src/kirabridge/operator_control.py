@@ -57,23 +57,27 @@ VISIBLE_EFFORTS = {
 }
 
 
-def visible_cli_kind(profile):
+def visible_cli_kind(agent_id, profile):
     cli = VISIBLE_CLI_KINDS.get(profile.kind)
     executable = profile.executable or ""
+    # The existing Qwen terminal profile uses the dual-mode Qwen Code CLI.
+    # Its managed adapter explicitly adds --acp; the visible launch never does.
+    if agent_id == "qwen" and profile.kind == "qwen_acp":
+        return "qwen" if cli_for_command(executable) == "qwen" else None
     if not cli or Path(executable).name == "claude-agent-acp":
         return None
     detected_cli = cli_for_command(executable)
     return cli if detected_cli in (None, cli) else None
 
 
-def visible_launch_choices(profile):
-    cli = visible_cli_kind(profile)
+def visible_launch_choices(agent_id, profile):
+    cli = visible_cli_kind(agent_id, profile)
     if cli is None:
         return {}
     return {
         "model": ["configured", "cli-default"] if profile.model else ["cli-default"],
         "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
-        "permission": ["policy", "plan"] if cli in VISIBLE_EFFORTS else ["policy"],
+        "permission": ["policy", "plan"] if cli in {"claude", "codex", "qwen"} else ["policy"],
     }
 
 
@@ -512,13 +516,13 @@ class OperatorControl:
                 "permission",
             }:
                 raise BridgeError("invalid_request", "Unbekannte Agentenvorgabe")
-            choices = visible_launch_choices(profile)
+            choices = visible_launch_choices(name, profile)
             if not choices:
                 raise BridgeError(
                     "visible_launch_unsupported",
                     "Für dieses Profil ist kein sichtbarer Start hinterlegt",
                 )
-            cli = visible_cli_kind(profile)
+            cli = visible_cli_kind(name, profile)
             model_choice = launch_options.get("model", choices["model"][0])
             effort = launch_options.get("effort", "default")
             permission = launch_options.get("permission", "policy")
@@ -585,6 +589,8 @@ class OperatorControl:
                     argv += ["--permission-mode", "plan"]
                 elif cli == "codex":
                     argv += ["--sandbox", "read-only"]
+                elif cli == "qwen":
+                    argv += ["--approval-mode", "plan"]
             from kirabridge.session_manager import SessionOpen
 
             window_task_id = "control-" + action_id

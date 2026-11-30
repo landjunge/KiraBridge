@@ -293,6 +293,13 @@ async def run():
                 await expect(qwen.locator('.cli-controls [aria-label="Denkstufe"]')).to_have_count(
                     0
                 )
+                await expect(qwen.locator(".play")).to_be_enabled()
+                await expect(
+                    qwen.get_by_role("combobox", name="Startmodell").locator("option")
+                ).to_have_text(["qwen3.8-flash", "CLI-Standard"])
+                await expect(
+                    qwen.get_by_role("combobox", name="Rechte").locator("option")
+                ).to_have_text(["Eingerichtete Rechte", "Nur lesen"])
                 assert await page.locator('.cli-card[data-agent="codex"] .play').is_enabled()
                 await codex.locator('.cli-controls [aria-label="Denkstufe"]').select_option("low")
                 await page.locator("#agents-reload").click()
