@@ -18,6 +18,7 @@ from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
+from kirabridge.session_manager import SessionCatalogTransport
 from kirabridge.team_manager.models import (
     TeamCoordinatorHandoff,
     TeamCreate,
@@ -139,7 +140,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "agent_status includes existing interactive_terminal_sessions. Cached clients can use "
         "live_logs for bounded live logs/status of bridge-run CLIs and agents (omit source_id "
         "for all owned sources; then pass source_id plus next_cursor for newer lines), or "
-        "task_request operations session.catalog (empty arguments) and session.read "
+        "task_request operations session.catalog (optional transport) and session.read "
         "(pane_id, expected_pid, optional max_bytes, optional since) wait and return the "
         "resolved text. next_cursor plus since reads only newer output in appended; "
         "follow is full, append, unchanged, or reset. text remains the current screen. "
@@ -408,7 +409,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Page budgets do not limit total file size. Text is a display preview;
         text_lossless=false never means the original data_base64 bytes were lost.
         file.list (path; at most 100 entries), terminal.output (owned task_id,
-        max_bytes<=65536). session.catalog lists existing terminal handles;
+        max_bytes<=65536). session.catalog lists existing terminal handles.
+        Pass transport=terminal_app, tmux, or linux to observe just that source.
         catalog_status, observed_at, last_complete_at and transport_observations
         describe the recency and completeness of those observations.
         session.read requires exact pane_id and expected_pid, max_bytes<=65536.
@@ -504,17 +506,24 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": {"code": "invalid_arguments", "message": "Invalid read batch"}}
 
     @server.tool(annotations=read)
-    async def session_catalog(ctx: Context) -> dict[str, Any]:
+    async def session_catalog(
+        ctx: Context, transport: SessionCatalogTransport | None = None
+    ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
 
-        Check catalog_status (complete, incomplete, stale, unavailable) and the
-        selected source in transport_observations. observed_at and last_complete_at
+        Omit transport for the combined catalog or pass terminal_app, tmux, or
+        linux to inspect just that source. Check catalog_status (complete, incomplete,
+        stale, unavailable) and the selected source in transport_observations.
+        observed_at and last_complete_at
         are UTC timestamps or null. Treat a missing row as confirmed absent only
         within a complete source observation. Use read_query with
         operation="session.catalog" if this tool is missing from a cached tool list.
         """
         try:
-            return await bridge.terminal_queries.execute(identity(ctx), "session.catalog", {})
+            arguments = {"transport": transport} if transport is not None else {}
+            return await bridge.terminal_queries.execute(
+                identity(ctx), "session.catalog", arguments
+            )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 

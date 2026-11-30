@@ -71,6 +71,7 @@ from kirabridge.process_output_store import OutputRangeInput, ProcessOutputStore
 from kirabridge.queue_management.models import QueueControl
 from kirabridge.security_manager import SecurityManager
 from kirabridge.session_manager import (
+    SessionCatalog,
     SessionInput,
     SessionManager,
     SessionOpen,
@@ -112,7 +113,7 @@ INPUTS = {
     "connection.check": ConnectionCheckInput,
     "session.open": SessionOpen,
     "session.input": SessionInput,
-    "session.catalog": EmptyInput,
+    "session.catalog": SessionCatalog,
     "session.read": SessionRead,
     "session.focus": SessionSelect,
     "session.close": SessionSelect,

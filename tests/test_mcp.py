@@ -3,6 +3,8 @@ import json
 import socket
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -130,6 +132,92 @@ async def test_cached_tools_expose_existing_terminal_targets_over_real_http(
                 if operation == "session.catalog"
                 else completed["result"]["text"] == "READ_FROM_EXACT_WINDOW"
             )
+
+
+async def test_session_catalog_discovers_and_observes_only_the_selected_transport(
+    http_bridge, config, monkeypatch
+):
+    bridge, endpoint = http_bridge
+    policy = config.principals["local"]
+    policy.capabilities.append("session.inspect")
+    policy.permission_level = "full"
+    monkeypatch.setattr("kirabridge.session_manager.sys", SimpleNamespace(platform="darwin"))
+    native = SimpleNamespace(available=True, catalog=AsyncMock(return_value=[]))
+    tmux = SimpleNamespace(
+        catalog=AsyncMock(side_effect=BridgeError("session_transport_unavailable", "no server"))
+    )
+    linux = SimpleNamespace(catalog=AsyncMock(return_value=[]))
+    monkeypatch.setattr(bridge.sessions, "terminal_app", native)
+    monkeypatch.setattr(bridge.sessions, "tmux", tmux)
+    monkeypatch.setattr(bridge.sessions, "linux", linux)
+
+    async with MCPClientPool() as clients:
+        await clients.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        selected = (
+            await clients.call("local", "session_catalog", {"transport": "terminal_app"})
+        ).structuredContent
+        assert selected["catalog_status"] == "complete"
+        assert set(selected["transport_observations"]) == {"terminal_app"}
+        native.catalog.assert_awaited_once()
+        tmux.catalog.assert_not_awaited()
+        linux.catalog.assert_not_awaited()
+
+        tools = await clients.list_tools("local")
+        direct = next(tool.inputSchema for tool in tools if tool.name == "session_catalog")
+        op = (
+            await clients.call(
+                "local", "operation_catalog", {"operations": ["session.catalog"], "compact": True}
+            )
+        ).structuredContent
+        queued = op["operations"]["session.catalog"]["arguments"]
+        for schema in (direct, queued):
+            assert "transport" not in schema.get("required", [])
+            typed = schema["properties"]["transport"]["anyOf"]
+            assert {"terminal_app", "tmux", "linux"} == set(
+                next(x["enum"] for x in typed if "enum" in x)
+            )
+
+        combined = (await clients.call("local", "session_catalog", {})).structuredContent
+        assert combined["catalog_status"] == "incomplete"
+        assert combined["transport_observations"]["tmux"]["catalog_status"] == "unavailable"
+        assert tmux.catalog.await_count == 1
+
+        explicit_linux = (
+            await clients.call("local", "session_catalog", {"transport": "linux"})
+        ).structuredContent
+        assert explicit_linux["catalog_status"] == "unavailable"
+        assert set(explicit_linux["transport_observations"]) == {"linux"}
+        linux.catalog.assert_not_awaited()
+
+        native.last_catalog_incomplete = True
+        fallback = (
+            await clients.call(
+                "local",
+                "read_query",
+                {"query": {"operation": "session.catalog", "transport": "terminal_app"}},
+            )
+        ).structuredContent
+        assert fallback["catalog_status"] == "incomplete"
+        assert set(fallback["transport_observations"]) == {"terminal_app"}
+        assert tmux.catalog.await_count == 1
+
+        policy.capabilities.remove("session.inspect")
+        denied = (
+            await clients.call("local", "session_catalog", {"transport": "terminal_app"})
+        ).structuredContent
+        assert denied["error"]["code"] == "forbidden"
+        assert native.catalog.await_count == 3
+        assert not bridge.store.db.execute("SELECT 1 FROM tasks").fetchone()
+
+        policy.capabilities.append("session.inspect")
+        native.last_catalog_incomplete = False
+        value = request("session.catalog", {"transport": "terminal_app"}, task_id="scoped-catalog")
+        await clients.call("local", "task_request", {"request": value.model_dump()})
+        completed = await bridge.tasks.wait("local", value.task_id, timeout=5)
+        assert completed["state"] == "completed", completed
+        assert completed["result"]["catalog_status"] == "complete"
+        assert set(completed["result"]["transport_observations"]) == {"terminal_app"}
+        assert tmux.catalog.await_count == 1
 
 
 async def test_compact_selected_operation_catalog_is_small_and_scoped(http_bridge):

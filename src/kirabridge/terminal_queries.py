@@ -4,8 +4,8 @@ import asyncio
 
 from pydantic import ValidationError
 
-from kirabridge.bridge_core.models import BridgeError, EmptyInput
-from kirabridge.session_manager import SessionRead
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.session_manager import SessionCatalog, SessionRead
 
 TERMINAL_QUERY_SECONDS = 8.0
 
@@ -20,9 +20,9 @@ class TerminalQueries:
         if operation not in {"session.catalog", "session.read"}:
             raise BridgeError("unknown_operation", "Not a terminal read operation")
         try:
-            args = (EmptyInput if operation == "session.catalog" else SessionRead).model_validate(
-                arguments
-            )
+            args = (
+                SessionCatalog if operation == "session.catalog" else SessionRead
+            ).model_validate(arguments)
         except ValidationError:
             raise BridgeError(
                 "invalid_arguments", "Arguments do not match the operation schema"
@@ -52,7 +52,7 @@ class TerminalQueries:
         try:
             async with asyncio.timeout(TERMINAL_QUERY_SECONDS):
                 if operation == "session.catalog":
-                    return await self.sessions.catalog(principal)
+                    return await self.sessions.catalog(principal, transport=args.transport)
                 return await self.sessions.read_observed(
                     principal,
                     args.pane_id,
