@@ -2287,12 +2287,8 @@ def publish_kiros_launcher(path, release, record, persist, *, replace_guard=None
     return True
 
 
-def restore_legacy_kiros_launcher(path, release, previous, backup):
-    """Older transactions may have saved a separate command during activation."""
-    present = os.path.lexists(path)
-    owned = kiros_launcher_identity(path, release) if present else None
-    if present and owned is None:
-        return
+def restore_kiros_backup(path, release, previous, backup, owned):
+    """Restore a legacy backup or remove a shim whose ownership was established."""
 
     def unchanged():
         require_kiros_launcher(path, release, owned)
@@ -2312,11 +2308,11 @@ def restore_legacy_kiros_launcher(path, release, previous, backup):
             target = (backup / "kiros.before.symlink").read_text()
             if owned:
                 unchanged()
-                path.unlink()
+                path.unlink(missing_ok=True)
             path.symlink_to(target)
         elif owned:
             unchanged()
-            path.unlink()
+            path.unlink(missing_ok=True)
     except FileExistsError:
         # A separate command appeared before the mutation was admitted.
         return
@@ -2328,15 +2324,19 @@ def restore_kiros_launcher(active, backup, persist):
         return
     release = Path(active["release"])
     if "kiros_write" not in active:
-        restore_legacy_kiros_launcher(path, release, previous, backup)
+        # Old installer journals had no generation. Preserve their recorded recovery.
+        present = os.path.lexists(path)
+        owned = kiros_launcher_identity(path, release) if present else None
+        if owned or not present:
+            restore_kiros_backup(path, release, previous, backup, owned)
         return
 
     owned = recorded_kiros_launcher(path, release, active["kiros_write"])
-
-    def unchanged():
-        require_kiros_launcher(path, release, owned)
-
     if previous == "managed":
+
+        def unchanged():
+            require_kiros_launcher(path, release, owned)
+
         earlier = active["previous"]
         earlier_release = Path(earlier["release"])
         recovery = active.setdefault("kiros_restore", {"planned": None, "observed": None})
@@ -2347,15 +2347,10 @@ def restore_kiros_launcher(active, backup, persist):
             ):
                 return
         recovery["observed"] = recovery["planned"]
-        if "kiros_write" in earlier:
-            earlier["kiros_write"] = dict(recovery)
+        earlier["kiros_write"] = dict(recovery)
         persist()
     elif owned:
-        try:
-            unchanged()
-            path.unlink()
-        except (FileExistsError, FileNotFoundError):
-            pass
+        restore_kiros_backup(path, release, previous, backup, owned)
 
 
 def db_backup_needed(dbpath, release):

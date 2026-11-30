@@ -400,31 +400,76 @@ def test_pending_own_generation_can_be_rolled_back_after_publish(installer, monk
     assert not kiros.exists()
 
 
-@pytest.mark.parametrize("previous_type", ["file", "symlink"])
-def test_rollback_restores_a_legacy_kiros_backup(installer, monkeypatch, tmp_path, previous_type):
-    args, _ = activate(installer, monkeypatch, tmp_path, "rc84")
+def legacy_kiros_backup(args, previous_type, tmp_path):
     current = args.prefix / "current.json"
     journal = json.loads(current.read_text())
     journal["had_kiros"] = previous_type
     journal.pop("kiros_write", None)
     current.write_text(json.dumps(journal))
     backup = Path(journal["backup"])
-    kiros = args.launcher.with_name("kiros")
     if previous_type == "file":
         saved = backup / "kiros.before"
         saved.write_bytes(b"legacy independent executable\n")
         saved.chmod(0o750)
-    else:
+        return saved
+    if previous_type == "symlink":
         saved = backup / "kiros.before.symlink"
         saved.write_text(str(tmp_path / "legacy-tool"))
+        return saved
+    return None
 
-    installer.rollback(args)
 
+def assert_legacy_kiros_restored(kiros, saved, previous_type):
     if previous_type == "file":
         assert kiros.read_bytes() == saved.read_bytes()
         assert kiros.stat().st_mode & 0o777 == 0o750
-    else:
+    elif previous_type == "symlink":
         assert kiros.is_symlink() and os.readlink(kiros) == saved.read_text()
+    else:
+        assert not os.path.lexists(kiros)
+
+
+@pytest.mark.parametrize("previous_type", ["file", "symlink", None])
+def test_rollback_restores_a_legacy_kiros_backup(installer, monkeypatch, tmp_path, previous_type):
+    args, _ = activate(installer, monkeypatch, tmp_path, "rc84")
+    saved = legacy_kiros_backup(args, previous_type, tmp_path)
+
+    installer.rollback(args)
+
+    assert_legacy_kiros_restored(args.launcher.with_name("kiros"), saved, previous_type)
+
+
+@pytest.mark.parametrize("previous_type", ["file", "symlink", None])
+@pytest.mark.parametrize("independent_replacement", [True, False])
+def test_rollback_retains_the_generation_of_a_recreated_legacy_shim(
+    installer, monkeypatch, tmp_path, previous_type, independent_replacement
+):
+    args, early = activate(installer, monkeypatch, tmp_path, "rc84")
+    saved = legacy_kiros_backup(args, previous_type, tmp_path)
+    activate(installer, monkeypatch, tmp_path, "rc85")
+    kiros = args.launcher.with_name("kiros")
+    installer.rollback(args)
+
+    restored = json.loads((args.prefix / "current.json").read_text())
+    assert kiros.read_text() == launcher_of(early)
+    info = kiros.stat()
+    generation = [info.st_dev, info.st_ino, info.st_mtime_ns]
+    if independent_replacement:
+        incoming = kiros.with_name("my-kiros")
+        incoming.write_text(launcher_of(early))
+        incoming.chmod(0o700)
+        inode = incoming.stat().st_ino
+        assert inode != info.st_ino
+        incoming.replace(kiros)
+
+    installer.rollback(args)
+
+    if independent_replacement:
+        assert kiros.stat().st_ino == inode
+        assert kiros.read_text() == launcher_of(early)
+    else:
+        assert_legacy_kiros_restored(kiros, saved, previous_type)
+    assert restored.get("kiros_write") == {"planned": generation, "observed": generation}
 
 
 def test_rollback_keeps_a_kiros_launcher_changed_after_activation(installer, monkeypatch, tmp_path):
