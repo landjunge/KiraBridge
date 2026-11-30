@@ -31,6 +31,7 @@ from kirabridge.openrouter_models import (
     OPENROUTER_DEFAULT_MODEL,
     OPENROUTER_FREE_MODELS,
     OPENROUTER_PAID_MODELS,
+    OPENROUTER_TOOL_MODELS,
 )
 
 # Credential source for ``OpenRouterAdapter`` configs built in memory: set
@@ -45,6 +46,7 @@ __all__ = [
     "OPENROUTER_FREE_MODELS",
     "OPENROUTER_MEMORY_CREDENTIAL_SOURCE",
     "OPENROUTER_PAID_MODELS",
+    "OPENROUTER_TOOL_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",

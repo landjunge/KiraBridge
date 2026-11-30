@@ -5,7 +5,7 @@ OPENROUTER_DEFAULT_FALLBACKS = ("baidu/ernie-5.5-flash-preview:free",)
 
 # The :free suffix is required. These IDs were present in OpenRouter's public
 # model catalog on 2026-11-22 and both advertised $0 prompt/completion pricing.
-# Tool support is catalog metadata only; this adapter does not dispatch tools.
+# Tool calls are allowed only for OPENROUTER_TOOL_MODELS below.
 OPENROUTER_FREE_MODELS = frozenset(
     {
         OPENROUTER_DEFAULT_MODEL,

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from kirabridge import kiros_api
@@ -17,6 +19,7 @@ EXPECTED_NAMES = {
     "OPENROUTER_FREE_MODELS",
     "OPENROUTER_MEMORY_CREDENTIAL_SOURCE",
     "OPENROUTER_PAID_MODELS",
+    "OPENROUTER_TOOL_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",
@@ -61,6 +64,7 @@ def test_facade_reexports_are_canonical_objects():
     assert kiros_api.record_completion is canonical_record
     assert kiros_api.OPENROUTER_FREE_MODELS is openrouter_models.OPENROUTER_FREE_MODELS
     assert kiros_api.OPENROUTER_PAID_MODELS is openrouter_models.OPENROUTER_PAID_MODELS
+    assert kiros_api.OPENROUTER_TOOL_MODELS is openrouter_models.OPENROUTER_TOOL_MODELS
     assert kiros_api.OPENROUTER_DEFAULT_MODEL == openrouter_models.OPENROUTER_DEFAULT_MODEL
     assert kiros_api.OPENROUTER_DEEPSEEK_MAX_PRICE == (
         openrouter_models.OPENROUTER_DEEPSEEK_MAX_PRICE
@@ -89,6 +93,152 @@ def test_facade_exports_are_callable_or_data():
 @pytest.mark.parametrize("name", sorted(EXPECTED_NAMES))
 def test_name_importable_via_from_import(name):
     assert getattr(__import__("kirabridge.kiros_api", fromlist=[name]), name) is not None
+
+
+class _Host:
+    def __init__(self, names=("read_file",)):
+        self.names = names
+        self.calls = []
+
+    async def list_tools(self):
+        return [
+            SimpleNamespace(
+                name=name,
+                description="synthetic",
+                inputSchema={"type": "object", "properties": {"path": {"type": "string"}}},
+            )
+            for name in self.names
+        ]
+
+    async def call(self, name, arguments):
+        self.calls.append((name, arguments))
+        return SimpleNamespace(isError=False, structuredContent={"ok": True}, content=[])
+
+
+def _tool_config(**overrides):
+    values = dict(
+        model=kiros_api.OPENROUTER_DEFAULT_MODEL,
+        openrouter_fallback_models=[],
+        openrouter_max_prompt_bytes=65536,
+        openrouter_max_output_tokens=256,
+        openrouter_max_turns=4,
+        openrouter_max_tool_calls=4,
+        openrouter_max_tool_result_bytes=4096,
+        openrouter_allow_paid=False,
+        openrouter_credential_source="environment",
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_mcp_tools=["read_file"],
+        openrouter_mcp_operations=[],
+        openrouter_mcp_read_roots=[],
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _tool_args(**overrides):
+    values = dict(
+        agent="kiros",
+        prompt="read it",
+        timeout=15,
+        cwd="/tmp",
+        mcp_grants=[],
+        mcp_operations=[],
+        mcp_read_roots=[],
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+async def _noop(_event):
+    return None
+
+
+def _client(handler):
+    def factory(**kwargs):
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
+
+    return factory
+
+
+async def test_in_process_tool_host_reuses_bounded_tool_loop(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-host-key")
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "read_file", "arguments": '{"path":"a.txt"}'},
+                    }
+                ],
+            }
+            finish = "tool_calls"
+        else:
+            message, finish = {"role": "assistant", "content": "done"}, "stop"
+        return httpx.Response(
+            200,
+            json={
+                "id": "req",
+                "model": kiros_api.OPENROUTER_DEFAULT_MODEL,
+                "choices": [{"message": message, "finish_reason": finish}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0},
+            },
+        )
+
+    host = _Host()
+    adapter = kiros_api.OpenRouterAdapter(client_factory=_client(handler), tool_host=host)
+    result = await adapter.execute({}, _tool_args(), _tool_config(), [], _noop, _noop)
+    assert result["success"] and result["text"] == "done"
+    assert host.calls == [("read_file", {"path": "a.txt"})]
+    assert bodies[0]["tools"][0]["function"]["name"] == "read_file"
+    assert bodies[1]["messages"][-1] == {
+        "role": "tool",
+        "tool_call_id": "call_1",
+        "content": '{"ok":true}',
+    }
+    assert result["evidence"]["tool_call_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("host", "config", "args", "code"),
+    [
+        (_Host(("unlisted",)), {}, {}, "agent_tools_denied"),
+        (
+            _Host(tuple(f"t{i}" for i in range(17))),
+            {"openrouter_mcp_tools": [f"t{i}" for i in range(17)]},
+            {},
+            "agent_tools_denied",
+        ),
+        (_Host(), {"openrouter_mcp_tools": []}, {}, "agent_tools_denied"),
+        (_Host(), {"model": "nvidia/nemotron-3-ultra-550b-a55b:free"}, {}, "agent_tools_denied"),
+        (
+            _Host(),
+            {"openrouter_fallback_models": ["nvidia/nemotron-3-ultra-550b-a55b:free"]},
+            {},
+            "agent_config",
+        ),
+        (_Host(), {}, {"mcp_operations": ["file.read"]}, "agent_config"),
+    ],
+)
+async def test_in_process_tool_host_keeps_catalog_and_model_gates(
+    monkeypatch, host, config, args, code
+):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-host-key")
+
+    def handler(_request):
+        raise AssertionError("no tool call may be dispatched")
+
+    adapter = kiros_api.OpenRouterAdapter(client_factory=_client(handler), tool_host=host)
+    with pytest.raises(BridgeError) as exc:
+        await adapter.execute({}, _tool_args(**args), _tool_config(**config), [], _noop, _noop)
+    assert exc.value.code == code
+    assert host.calls == []
 
 
 def test_memory_credential_source_reads_caller_provider_only(monkeypatch):

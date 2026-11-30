@@ -4,7 +4,11 @@ Zweck: einzige, schmale Importfläche für das Modul KirOS
 (Spezifikation: KirOS `docs/SPEC.md`, Abschnitt 8, Punkt 1). Die Fassade enthält
 keine eigene Logik, sondern re-exportiert nur die stabilen Bausteine:
 
-- `OpenRouterAdapter` — OpenAI-kompatible Text-/Tool-Turns über OpenRouter
+- `OpenRouterAdapter` — OpenAI-kompatible Text-/Tool-Turns über OpenRouter; mit
+  `tool_host=` führt derselbe Werkzeugkreis (Katalogprüfung, 16 Werkzeuge,
+  Bytegrenzen, Zug-/Aufrufbudget, Kostenobergrenze) Werkzeuge im Prozess des
+  Aufrufers aus, ohne Daemon und ohne MCP-Proxy
+- `OPENROUTER_TOOL_MODELS` — Modelle, die Werkzeugaufrufe nutzen dürfen
 - `keychain_credential`, `keychain_status`, `credential_status` — lokaler Keychain-Zugriff
 - `opencode_credential` — OpenRouter-Eintrag aus OpenCode `auth.json` (gleiche Dateiprüfungen)
 - `OPENROUTER_MEMORY_CREDENTIAL_SOURCE` — Quelle `memory` für `OpenRouterAdapter`
