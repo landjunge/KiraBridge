@@ -13,6 +13,7 @@ Laufzeitabhängigkeit und kein dauerhaft laufender Anbieter-Dispatcher sind nöt
 | Claude Code | `claude_code` | 2.1.236 | Vorhandener nativer Login oder ausdrücklich gewählter Anthropic-Key; kein kostenloser Zugang angenommen | [Claude](CLAUDE.md) |
 | Claude ACP | `claude_acp` | Adapter 0.113.0, ACP v1 | Vorhandene native Claude-Anmeldung im Dienstkonto für verwaltete Textaufträge | [Claude ACP](CLAUDE.md#claude-acp) |
 | GitHub Copilot CLI | `copilot_cli` | 1.0.67 | Ausdrücklich ausgewählter Copilot-Token; Installation beweist weder Anmeldung noch verfügbaren Tarif | [Copilot](COPILOT.md) |
+| KirOS | `kiros` | KirOS 0.1.0, Zeilenprotokoll 1 | KiraBridge-eigene CLI über OpenRouter; standardmäßig nur kostenlose Modelle, Schlüssel über 4AllPass, Keychain oder OpenCode | [KirOS-Fassade](../KIROS-API.md#kiros-als-worker-art-kiros) |
 
 Die Tabelle beschreibt die lokal geprüften Versionen. Sie behauptet keine
 Kompatibilität mit jeder künftigen CLI-Version. Die verlinkten Anbieterberichte
