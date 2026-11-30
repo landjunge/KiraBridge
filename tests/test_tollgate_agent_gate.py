@@ -257,3 +257,140 @@ def test_native_codex_result_gets_an_evidence_dict():
     assert result["evidence"]["tollgate"] == note and result["evidence"]["tollgate_unavailable"]
     plain = AgentManager.with_budget_note({"text": "x"}, note)
     assert "evidence" not in plain
+
+
+# Shipped TollGate: release fingerprint and cost booking
+
+
+def test_release_fingerprint_approves_the_shipped_package(tmp_path, monkeypatch):
+    import importlib.machinery
+    import sys
+
+    package = tmp_path / "site" / "tollgate"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "agent_gate.py").write_text("def agent_gate(consumer):\n    return {}\n")
+    (package / "usage_ledger.py").write_text("def record_usage(*a, **k):\n    return {}\n")
+    from kirabridge.configured_workflow import package_fingerprint
+
+    fingerprint = package_fingerprint(package)
+    spec = importlib.machinery.ModuleSpec("tollgate", None, is_package=True)
+    spec.submodule_search_locations = [str(package)]
+    monkeypatch.setattr(tollgate_gate.importlib.util, "find_spec", lambda name: spec)
+    monkeypatch.syspath_prepend(str(package.parent))
+    for name in ("tollgate", "tollgate.agent_gate", "tollgate.usage_ledger"):
+        sys.modules.pop(name, None)
+    settings = SimpleNamespace(source_package_sha256="")
+    monkeypatch.setattr(tollgate_gate, "_release_tollgate_fingerprint", lambda: None)
+    with pytest.raises(ValueError, match="pinned TollGate source required"):
+        tollgate_gate.load_pinned_agent_gate(settings)
+    monkeypatch.setattr(tollgate_gate, "_release_tollgate_fingerprint", lambda: "0" * 64)
+    with pytest.raises(ValueError, match="differs"):
+        tollgate_gate.load_pinned_agent_gate(settings)
+    monkeypatch.setattr(tollgate_gate, "_release_tollgate_fingerprint", lambda: fingerprint)
+    assert callable(tollgate_gate.load_pinned_agent_gate(settings))
+    assert callable(tollgate_gate.load_pinned_usage_recorder(settings))
+    # An operator pin in the config is still approved on its own.
+    monkeypatch.setattr(tollgate_gate, "_release_tollgate_fingerprint", lambda: None)
+    assert callable(
+        tollgate_gate.load_pinned_agent_gate(SimpleNamespace(source_package_sha256=fingerprint))
+    )
+    for name in ("tollgate", "tollgate.agent_gate", "tollgate.usage_ledger"):
+        sys.modules.pop(name, None)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "booked"),
+    [
+        (
+            {"reported_cost_usd": "0.0021", "prompt_tokens": 10, "completion_tokens": 5},
+            (0.0021, 10, 5),
+        ),
+        ({"reported_cost_usd": "0", "prompt_tokens": 10, "completion_tokens": 5}, (0.0, 0, 0)),
+        ({"reported_cost_usd": None, "prompt_tokens": 10, "completion_tokens": 5}, (0.0, 10, 5)),
+        ({"reported_cost_usd": "nan", "prompt_tokens": 3}, (0.0, 3, 0)),
+        ({"reported_cost_usd": True}, None),
+        ({}, None),
+        ("junk", None),
+    ],
+)
+def test_spend_rules_never_invent_a_cost(evidence, booked):
+    assert tollgate_gate._spend(evidence) == booked
+
+
+async def test_finished_run_is_booked_in_the_tollgate_ledger(tmp_path):
+    booked = []
+
+    def recorder(provider, **kwargs):
+        booked.append((provider, kwargs))
+
+    h = Harness(tmp_path, verdict("allow", "user_envelope"))
+
+    class Adapter:
+        interface_version = "1"
+
+        async def execute(self, task, args, config, roots, running, progress):
+            return {
+                "success": True,
+                "text": "ok",
+                "evidence": {
+                    "adapter": "openrouter_api",
+                    "reported_cost_usd": "0.5",
+                    "prompt_tokens": 7,
+                    "completion_tokens": 3,
+                },
+            }
+
+    h.manager.adapters["opencode_http"] = Adapter()
+    h.manager.tollgate_recorder = lambda: recorder
+    result = await h.run()
+    assert booked == [
+        (
+            "openrouter",
+            {
+                "op": "agent_run",
+                "usd": 0.5,
+                "tokens_in": 7,
+                "tokens_out": 3,
+                "consumer": "grok",
+                "meta": {"source": "kirabridge"},
+            },
+        )
+    ]
+    assert result["evidence"]["tollgate_booking"] == "recorded"
+
+
+async def test_booking_is_skipped_when_tollgate_is_unavailable_and_never_raises(tmp_path):
+    def recorder(*_a, **_k):
+        raise RuntimeError("ledger broken")
+
+    h = Harness(tmp_path, verdict("allow", "user_envelope"))
+    h.manager.tollgate_recorder = lambda: recorder
+    result = await h.run()
+    assert "tollgate_booking" not in result["evidence"]
+    assert (
+        await tollgate_gate.record_spend(
+            lambda: recorder, "grok", {"evidence": {"reported_cost_usd": "1"}}
+        )
+        == "skipped"
+    )
+
+    calls = []
+    h2 = Harness(tmp_path, RuntimeError("no tollgate"))
+    h2.manager.tollgate_recorder = lambda: calls.append(1)
+    await h2.run()
+    assert calls == []
+
+
+async def test_booking_timeout_is_unknown_and_never_repeated(monkeypatch):
+    calls = []
+
+    def slow(*_a, **_k):
+        calls.append(1)
+        time.sleep(0.3)
+
+    monkeypatch.setattr(tollgate_gate, "GATE_TIMEOUT_SECONDS", 0.05)
+    outcome = await tollgate_gate.record_spend(
+        lambda: slow, "grok", {"evidence": {"reported_cost_usd": "0.1"}}
+    )
+    assert outcome == "unknown" and calls == [1]

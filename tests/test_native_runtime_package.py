@@ -447,6 +447,9 @@ def builder_fixture(tmp_path, monkeypatch, host):
     monkeypatch.setattr(
         module, "kiros_wheel", lambda repo: {"kiros/kiros-0.1.0-py3-none-any.whl": b"k"}
     )
+    monkeypatch.setattr(
+        module, "tollgate_wheel", lambda repo: {"tollgate/tollgate-1.0.12-py3-none-any.whl": b"t"}
+    )
     return module, builds
 
 

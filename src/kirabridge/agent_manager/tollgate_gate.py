@@ -2,8 +2,9 @@
 
 Only a user-set daily envelope reached by measured spend can deny a run. Every
 other outcome (missing/unpinned TollGate, import error, exception, timeout)
-lets the run go ahead and is recorded as evidence. Only the consumer name is
-passed; no keys, prompts or paths.
+lets the run go ahead and is recorded as evidence. After the run its reported
+cost is booked in TollGate's own ledger, so the envelope sees KiraBridge's spend.
+Only the consumer name and numbers are passed; no keys, prompts or paths.
 """
 
 from __future__ import annotations
@@ -17,11 +18,28 @@ from kirabridge.bridge_core.models import BridgeError
 GATE_TIMEOUT_SECONDS = 2.0
 
 
-def load_pinned_agent_gate(settings):
-    """Load tollgate.agent_gate only from the pinned, fingerprint-checked package."""
+def _release_tollgate_fingerprint():
+    """The fingerprint the installer recorded for the TollGate it shipped, or None."""
+    import kirabridge
+    from kirabridge.platform_adapters.macos.system_identity import _release_document
+
+    _, manifest, _ = _release_document(kirabridge.__file__)
+    pin = (manifest or {}).get("tollgate")
+    value = pin.get("package_sha256") if isinstance(pin, dict) else None
+    return value if isinstance(value, str) and len(value) == 64 else None
+
+
+def load_pinned_tollgate(settings):
+    """Import the TollGate package only when its source matches an approved fingerprint.
+
+    An operator pin in ``workflow_control`` takes precedence; only without one does the
+    fingerprint the installer recorded in this release's release.json approve the
+    TollGate it shipped.
+    """
     from kirabridge.configured_workflow import package_fingerprint
 
-    if not settings.source_package_sha256:
+    approved = settings.source_package_sha256 or _release_tollgate_fingerprint()
+    if not approved:
         raise ValueError("pinned TollGate source required")
     spec = importlib.util.find_spec("tollgate")
     if (
@@ -31,11 +49,83 @@ def load_pinned_agent_gate(settings):
     ):
         raise ValueError("installed source package required")
     root = Path(next(iter(spec.submodule_search_locations))).resolve(strict=True)
-    if package_fingerprint(root) != settings.source_package_sha256:
+    if package_fingerprint(root) != approved:
         raise ValueError("installed source differs from approved package")
+    import tollgate
+
+    return tollgate
+
+
+def load_pinned_agent_gate(settings):
+    """Load tollgate.agent_gate only from the pinned, fingerprint-checked package."""
+    load_pinned_tollgate(settings)
     from tollgate import agent_gate as module
 
     return module.agent_gate
+
+
+def load_pinned_usage_recorder(settings):
+    """TollGate's own ledger writer, from the same fingerprint-checked package."""
+    load_pinned_tollgate(settings)
+    from tollgate import usage_ledger
+
+    return usage_ledger.record_usage
+
+
+def _spend(evidence):
+    """(usd, tokens_in, tokens_out) to book, or None when the run reported nothing.
+
+    A reported 0 USD books no tokens, so TollGate never estimates a cost for free runs;
+    an unknown cost books the tokens and lets TollGate estimate conservatively.
+    """
+    if not isinstance(evidence, dict):
+        return None
+    tin, tout = evidence.get("prompt_tokens"), evidence.get("completion_tokens")
+    tin = tin if type(tin) is int and tin >= 0 else 0
+    tout = tout if type(tout) is int and tout >= 0 else 0
+    raw = evidence.get("reported_cost_usd")
+    try:
+        usd = float(raw) if raw is not None and not isinstance(raw, bool) else None
+    except (TypeError, ValueError):
+        usd = None
+    if usd is not None and not (usd >= 0 and usd < 1e6):
+        usd = None
+    if usd is None:
+        return (0.0, tin, tout) if tin or tout else None
+    return (usd, tin, tout) if usd > 0 else (0.0, 0, 0)
+
+
+async def record_spend(loader, consumer, result):
+    """Book one finished run once in TollGate's ledger; never raises or blocks the result.
+
+    Returns "recorded", "skipped" (nothing reported or TollGate refused) or "unknown"
+    (timeout: the booking may or may not have happened; it is never repeated).
+    """
+    evidence = result.get("evidence") if isinstance(result, dict) else None
+    spend = _spend(evidence)
+    if spend is None:
+        return "skipped"
+    usd, tin, tout = spend
+    provider = "openrouter" if evidence.get("adapter") == "openrouter_api" else "kirabridge"
+
+    def call():
+        loader()(
+            provider,
+            op="agent_run",
+            usd=usd,
+            tokens_in=tin,
+            tokens_out=tout,
+            consumer=consumer,
+            meta={"source": "kirabridge"},
+        )
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(call), timeout=GATE_TIMEOUT_SECONDS)
+    except TimeoutError:
+        return "unknown"
+    except Exception:  # noqa: BLE001 - bookkeeping never changes a finished run
+        return "skipped"
+    return "recorded"
 
 
 def _unavailable(reason):
