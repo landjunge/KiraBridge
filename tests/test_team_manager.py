@@ -293,15 +293,25 @@ async def test_assignment_readiness_requires_current_exact_checked_binding(domai
             "request",
             canonical(binding.model_dump()),
             "fixture-message",
-            "planned",
-            now,
-            now,
+            "unknown",
+            now - 60,
+            now - 60,
             "{}",
         ),
     )
     assert availability()["status"] == "unknown"
     domain.store.db.execute("DELETE FROM visible_handoffs WHERE id='active-handoff'")
     assert availability()["status"] == "unknown"
+
+    async def replace_after_catalog(_pane):
+        nonlocal birth
+        birth = "200"
+        return "› "
+
+    terminal.read.side_effect = replace_after_catalog
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # Replacement during the async read.
+    terminal.read.side_effect = None
     birth = "200"
     with pytest.raises(BridgeError, match="different kernel process generation"):
         await handoffs.check_target("codex", "codex", binding, ready=True)

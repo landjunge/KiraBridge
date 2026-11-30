@@ -2155,7 +2155,7 @@ class VisibleHandoffs:
         reservation = self.store.db.execute(
             "SELECT 1 FROM visible_handoffs WHERE target=? AND "
             "(updated>=? OR state IN ('planned','inserting','inserted','submitting',"
-            "'return_sent','sent','confirmed')) LIMIT 1",
+            "'return_sent','sent','confirmed','unknown')) LIMIT 1",
             (target, checked_at),
         ).fetchone()
         if reservation:
@@ -2245,7 +2245,14 @@ class VisibleHandoffs:
                     == catalog_generation
                 ):
                     generations = self.recorded_generations(binding, target)
-                    if generations is not None:
+                    current = self.fresh_pair(binding)
+                    if (
+                        generations is not None
+                        and current is not None
+                        and all(
+                            same_generation(generations.get(pid), current.get(pid)) for pid in pids
+                        )
+                    ):
                         self._ready_observations[target] = (
                             catalog_generation,
                             digest(binding.model_dump()),
