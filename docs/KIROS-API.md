@@ -15,7 +15,11 @@ keine eigene Logik, sondern re-exportiert nur die stabilen Bausteine:
 - `OPENROUTER_FREE_MODELS`, `OPENROUTER_PAID_MODELS` — verifizierte Modellsammenstellungen
 - `OPENROUTER_DEEPSEEK_MAX_PRICE`, `OPENROUTER_DEFAULT_MODEL` — Preis-Obergrenze, Standardmodell
 - `ACPClient` — ACP-v1-stdio-Client
-- `record_completion` — Abschluss-Meldung mit Handoff
+- `record_completion`, `CompletionInput` — Abschluss-Meldung mit Rücklese-Bestätigung und Handoff
+- `load_bridge_config`, `local_peer`, `MCPClientPool` — derselbe Weg zum MCP-Server des
+  lokalen Daemons, den `kirabridge team` und `kirabridge message` nutzen (Teamkanal,
+  Arbeit, alle freigegebenen MCP-Werkzeuge); das Prinzipal-Token bleibt im Peer
+- `KIROS_WORKER_PROTOCOL` — Version des Zeilenprotokolls von `kiros worker`
 
 Stabilitätszusage: Nur die Namen in `__all__` sind die unterstützte Fläche.
 **Aenderungen an diesen Namen brauchen einen Test aus KirOS-Sicht**
@@ -31,3 +35,26 @@ Schlüssel liefert. Der Wert gelangt so weder in Argumente noch in die
 Prozessumgebung noch in `repr()` der Konfiguration. Fehlt die Funktion oder liefert
 sie keinen Text, bricht der Adapter mit `agent_auth` ab. Konfigurationsdateien
 können diese Quelle nicht wählen.
+
+## KirOS als Worker (Art `kiros`)
+
+KiraBridge startet KirOS wie die anderen CLIs über den Adapter
+`agent_manager/kiros.py`: ein Lauf `kiros worker --json [--model M]` je Auftrag,
+Prompt über stdin, nie in den Argumenten. KirOS antwortet mit JSON-Zeilen
+`{"kiros_worker": "1", "type": "started"}` und genau einer Zeile
+`{"kiros_worker": "1", "type": "result", "success": …, "text": …}`. Fehlt sie oder
+kommt sie doppelt, bleibt der Ausgang unbekannt; nichts wird wiederholt.
+Werkzeuge (`--tools --auto-approve`) bekommt KirOS nur, wenn Core `local_tools` für
+den Auftrag schon erlaubt hat (Prinzipal mit `permission_level`, `agent.local_tools`,
+Profil mit `bridge_tools` und `allow_local_tools`). Die Art läuft kopflos wie
+`openrouter_api`, also nicht über sichtbare Terminal-Übergaben.
+
+```toml
+[agents.kiros]
+kind = "kiros"
+executable = "/Users/NAME/.local/bin/kiros"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+```
+
+Als Team-Worker: `[team.workers.NAME] agent = "kiros"`, `execution_scope =
+"separate_managed_session"`, `cwd` innerhalb der Prinzipal-Wurzeln.
