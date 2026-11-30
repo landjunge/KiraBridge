@@ -324,7 +324,6 @@ class AgentConfig(BaseModel):
             "claude_code": "ANTHROPIC_API_KEY",
             "claude_acp": "",
             "copilot_cli": "COPILOT_GITHUB_TOKEN",
-            "kiros": "",
         }
         if (
             isinstance(value, dict)

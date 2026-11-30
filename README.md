@@ -36,6 +36,8 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. While Windows shows **Coming soon**, no public installer is available here. The Windows setup guide is for users who already have a package. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+
 <sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
@@ -209,11 +211,10 @@ environment. The installer creates or updates `~/.local/bin/kiros` when the path
 free or KiraBridge already manages it. An independent `kiros` command stays in place,
 and the installer shows the path to the bundled command in the release environment.
 
-KiraBridge can hand tasks to KirOS like to the other CLIs: an agent with
-`kind = "kiros"` runs one headless `kiros worker` per task (prompt on stdin, free models
-by default). KirOS gets its file and command tools only when the task already holds the
-local-tools grant. As coordinator, KirOS uses the same team channel and MCP tools as
-`kirabridge team` ([KirOS facade](docs/KIROS-API.md)).
+KirOS is the terminal chat of the tool family. It sends and reads team messages
+through the same team channel and MCP tools as `kirabridge team`
+([KirOS facade](docs/KIROS-API.md)). Agents with tools, including an OpenRouter agent
+(`kind = "openrouter_api"`), stay in KiraBridge.
 
 ## Get started
 

@@ -19,7 +19,6 @@ from kirabridge.agent_manager.codex_package import inspect_codex_package
 from kirabridge.agent_manager.copilot import CopilotCLIAdapter
 from kirabridge.agent_manager.gemini import GeminiAdapter
 from kirabridge.agent_manager.grok_structured import GrokStructuredAdapter
-from kirabridge.agent_manager.kiros import KirosAdapter
 from kirabridge.agent_manager.opencode import OpenCodeAdapter
 from kirabridge.agent_manager.opencode_acp import OpenCodeACPAdapter
 from kirabridge.agent_manager.opencode_http import OpenCodeHTTPAdapter
@@ -597,7 +596,6 @@ class AgentManager:
             "claude_code": ClaudeCodeAdapter(terminal),
             "claude_acp": ClaudeACPAdapter(terminal),
             "copilot_cli": CopilotCLIAdapter(terminal),
-            "kiros": KirosAdapter(terminal),
         }
         host = getattr(config, "acp_pap_host", None)
         if host is not None and host.enabled:
@@ -615,7 +613,7 @@ class AgentManager:
     NON_CLI_ADAPTERS = frozenset(
         {"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"}
     )
-    VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2", "kiros"})
+    VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2"})
 
     @staticmethod
     def executable_runnable(profile):
@@ -664,7 +662,6 @@ class AgentManager:
                             "claude_code",
                             "claude_acp",
                             "copilot_cli",
-                            "kiros",
                         }
                         else {}
                     ),

@@ -204,10 +204,12 @@ class OpenRouterAdapter:
                         ) from None
                     # A UTF-8 byte is a conservative upper bound for a text token;
                     # reserve framing overhead, and budget the full completion cap.
+                    # The catalog prices one token; the approved ceiling is per 1M tokens.
                     ceiling = OPENROUTER_DEEPSEEK_MAX_PRICE
-                    if input_rate > Decimal(str(ceiling["prompt"])) or output_rate > Decimal(
-                        str(ceiling["completion"])
-                    ):
+                    million = Decimal(1000000)
+                    if input_rate * million > Decimal(
+                        str(ceiling["prompt"])
+                    ) or output_rate * million > Decimal(str(ceiling["completion"])):
                         raise BridgeError(
                             "provider_paid_budget", "DeepSeek price exceeds the approved ceiling"
                         )

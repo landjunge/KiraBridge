@@ -71,8 +71,8 @@ KirOS is part of the desktop package. The installer puts the pinned KirOS wheel
 (`KIROS` in `scripts/build_release.py`) into the release venv with `--no-deps`
 and checks it offline with `import kirabridge.kiros_api` and `kiros models`.
 A failed check stops preparation before activation. The workflow
-`.github/workflows/kiros-pin.yml` keeps the pin current: every hour it takes the
-newest KirOS main commit with green KirOS CI, builds and checks the wheel like the
+`.github/workflows/kiros-pin.yml` keeps the pin current: KirOS CI starts it after each green
+KirOS main push (hourly as a fallback), and it takes the newest KirOS main commit with green KirOS CI, builds and checks the wheel like the
 installer, runs the KirOS tests against this KiraBridge and then Verify (Linux and Windows, no
 hosted macOS), and merges only after that. A machine still gets the new version with its next KiraBridge update. If `~/.local/bin/kiros` is free
 or already managed by KiraBridge, the launcher follows the KiraBridge release through
