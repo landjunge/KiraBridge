@@ -7,6 +7,59 @@ import ApplicationServices
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario.hasPrefix("retry_") {
+            var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
+            var calls = 0, clock = 0.0
+            do {
+                let read = try SystemControl.treeRead(deadline: 1, now: { clock }) { () -> (AXError, Int) in
+                    calls += 1
+                    if scenario == "retry_deadline" { clock = 1 }
+                    if scenario == "retry_invalid" { return (.invalidUIElement, calls) }
+                    if calls == 1 || scenario == "retry_persistent" { return (.cannotComplete, calls) }
+                    return (.success, calls)
+                }
+                result["status"] = read.0.rawValue
+                result["value"] = read.1
+            } catch SystemControl.TreeReadLimit.deadline { result["error"] = "deadline" }
+            catch { result["error"] = "unexpected" }
+            result["calls"] = calls
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
+        if scenario.hasPrefix("webkit_") {
+            var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
+            var reads: [String] = []
+            do {
+                result["scroll_area"] = try SystemControl.observedWebKitScrollArea(2, parent: 1, owner: 100,
+                    pid: { node in node == 4 && scenario == "webkit_foreign_scroll" ? 200 : 100 },
+                    role: { node in
+                        reads.append("role:\(node)")
+                        return [2: kAXGroupRole, 3: kAXWindowRole, 4: kAXScrollAreaRole][node]
+                    }, relation: { node, relationship in
+                        reads.append("relation:\(node)")
+                        if relationship == kAXParentAttribute {
+                            if node == 2 { return scenario == "webkit_foreign_parent" ? 5 : 1 }
+                            return node == 4 ? 2 : nil
+                        }
+                        if relationship == kAXWindowAttribute {
+                            if node == 2 && scenario == "webkit_other_connector_window" { return 5 }
+                            if node == 4 && scenario == "webkit_other_scroll_window" { return 5 }
+                            return 3
+                        }
+                        return nil
+                    }, children: { _ in
+                        reads.append("children:2")
+                        return scenario == "webkit_injected_sibling" ? [4, 5] : [4]
+                    }, attested: { scenario != "webkit_unsigned" },
+                       stillAttested: { scenario != "webkit_replaced" })
+            } catch let failure as SystemBridgeFailure { result["error"] = failure.code }
+            catch { result["error"] = "unexpected" }
+            result["structural_reads"] = reads
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
         if scenario.hasPrefix("decode_") {
             var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
             do {

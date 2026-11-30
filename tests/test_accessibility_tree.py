@@ -66,6 +66,7 @@ def tree_harness(tmp_path_factory):
             "SystemKeyboard.swift",
             "SystemShortcuts.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
         )
     ]
     command = [
@@ -127,6 +128,52 @@ def test_cycles_and_shared_children_do_not_loop_or_repeat_nodes(tree_harness):
     assert result["reads"] == result["tree"]["node_count"] == 3
     assert result["tree"]["complete"] is True
     assert all(not row["children_truncated"] for row in result["tree"]["nodes"])
+
+
+def test_only_the_host_scroll_area_continues_the_webkit_tree(tree_harness):
+    result = observation(tree_harness, "webkit_host_scroll")
+    assert result["scroll_area"] == 4
+    assert "error" not in result
+
+
+@pytest.mark.parametrize(
+    "scenario,calls,status",
+    [("transient", 2, 0), ("persistent", 2, -25204), ("invalid", 1, -25202)],
+)
+def test_native_read_reattempts_only_transport_cannot_complete(
+    tree_harness, scenario, calls, status
+):
+    result = observation(tree_harness, "retry_" + scenario)
+    assert (result["calls"], result["status"], result["value"]) == (calls, status, calls)
+
+
+def test_native_read_does_not_reattempt_after_tree_deadline(tree_harness):
+    result = observation(tree_harness, "retry_deadline")
+    assert (result["calls"], result["error"]) == (1, "deadline")
+    assert "value" not in result
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "unsigned",
+        "foreign_parent",
+        "other_connector_window",
+        "other_scroll_window",
+        "foreign_scroll",
+        "injected_sibling",
+        "replaced",
+    ],
+)
+def test_webkit_route_rejects_spoofed_or_changed_connector_edges(tree_harness, scenario):
+    result = observation(tree_harness, "webkit_" + scenario)
+    assert result["error"] == "macos_target_changed"
+    assert "scroll_area" not in result
+    if scenario == "unsigned":
+        assert result["structural_reads"] == []
+    if scenario == "foreign_scroll":
+        assert "role:4" not in result["structural_reads"]
+    assert not any(read.endswith(":5") for read in result["structural_reads"])
 
 
 @pytest.mark.parametrize(
