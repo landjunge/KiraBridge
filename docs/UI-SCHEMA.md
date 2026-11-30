@@ -26,6 +26,16 @@ The sixth target uses the original KirOS artwork and green accent. It shows a
 localized pending status for the embedded terminal chat. Its action stays in the
 header and sends no broker command. The five-bundle registry stays unchanged.
 
+A local test host can supply an owned terminal destination. It mounts one
+retained xterm.js view in the center while the common header and split stay in
+place. The KirOS and KiraBridge buttons switch between the retained center
+surfaces. The terminal reads and writes only the host-owned Darwin PTY. Its
+dedicated WebKit view loads the bundled document and accepts terminal input only
+from that document’s main frame. The renderer does not choose a program, use
+console permissions, or connect to a network endpoint. The standard desktop
+host still shows the pending status until an installed KirOS launcher and its
+credential route can be verified.
+
 Both native sidebars start open when the display has room for their existing
 minimum widths and the center. Startup expands smaller saved window sizes up to
 that threshold where the work area permits and retains saved divider widths.

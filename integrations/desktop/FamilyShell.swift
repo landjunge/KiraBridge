@@ -68,6 +68,7 @@ enum FamilyLocalization {
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
+        "family.kirosUnavailable": ("KirOS · Terminalansicht nicht verfügbar", "KirOS · Terminal view unavailable"),
         "family.kirosPending": ("KirOS · Eingebetteter Terminalchat noch nicht verfügbar", "KirOS · Embedded terminal chat is not available yet"),
         "family.notInstalled": ("nicht installiert", "not installed"),
         "status.running": ("KiraBridge läuft", "KiraBridge running"),
@@ -200,6 +201,7 @@ final class ProductHeaderView: NSStackView {
     /// The KiraBridge desktop app is the first catalog entry.
     private let selfIndex = 0
     var onOpen: ((String) -> Void)?
+    var onOpenKirOS: (() -> Bool)?
     var onDetail: ((String) -> Void)?
 
 
@@ -291,7 +293,7 @@ final class ProductHeaderView: NSStackView {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
         if id == "kiros" {
-            onDetail?(L("family.kirosPending"))
+            if onOpenKirOS?() != true { onDetail?(L("family.kirosPending")) }
         } else {
             onOpen?(id)
         }
@@ -506,7 +508,37 @@ final class FamilyHeaderView: LayoutView {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
-    init(split: MainSplitController) { self.split = split; super.init(nibName: nil, bundle: nil) }
+    var onOpenStandalone: ((String) -> Void)?
+    private let makeTerminal: (() -> FamilyTerminal)?
+    private var terminal: FamilyTerminal?
+
+    init(split: MainSplitController, makeTerminal: (() -> FamilyTerminal)? = nil) {
+        self.split = split
+        self.makeTerminal = makeTerminal
+        super.init(nibName: nil, bundle: nil)
+        header.products.onOpenKirOS = { [weak self] in self?.showTerminal() ?? false }
+        header.products.onOpen = { [weak self] product in
+            guard let self else { return }
+            if product == "kirabridge", self.split.main.returnFromTerminal() { return }
+            self.onOpenStandalone?(product)
+        }
+    }
+
+    private func showTerminal() -> Bool {
+        if terminal == nil {
+            terminal = makeTerminal?()
+            terminal?.onFailure = { [weak self] in
+                guard let self else { return }
+                self.terminal = nil
+                self.split.main.discardTerminal()
+                self.header.showDetail(L("family.kirosUnavailable"))
+            }
+        }
+        guard let terminal else { return false }
+        split.main.showTerminal(terminal.view)
+        terminal.show()
+        return true
+    }
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
         let root = LayoutView(); root.color = Palette.background; view = root

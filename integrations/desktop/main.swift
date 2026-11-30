@@ -529,7 +529,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         view.navigationDelegate = self
         let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
         let content = FamilyContentController(split: split)
-        content.header.products.onOpen = { [weak self] target in self?.switchFamilyProduct(target) }
+        content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
         split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
