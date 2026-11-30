@@ -24,7 +24,7 @@ from pathlib import Path
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this hourly once KirOS CI is green);
 # scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "a1cf6254894f75d5bbf81fe7ae04437a80f7a66f"
+KIROS = "93fe59818fede148c9b417df8544f68e4133e0dc"
 
 
 def git(*args):
