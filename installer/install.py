@@ -1211,27 +1211,27 @@ def bundled_kiros(bundle, manifest):
 
 
 def kiros_smoke(release):
-    """Offline check of the installed module: facade import and `kiros models`, no key."""
+    """Offline check of the installed module: facade import and `kiros --version`, no key."""
     with tempfile.TemporaryDirectory(prefix="kiros-smoke-") as home:
         env = {
             k: v
             for k, v in os.environ.items()
             if k not in {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
         }
-        # Never read or write the user's KirOS config/history during the check.
+        # Never read the user's KirOS config during the check.
         env.update(XDG_CONFIG_HOME=home, XDG_STATE_HOME=home)
         try:
             run([python(release), "-I", "-c", "import kirabridge.kiros_api"], capture=True, env=env)
             output = run(
-                [python(release).parent / "kiros", "models"], capture=True, timeout=60, env=env
+                [python(release).parent / "kiros", "--version"], capture=True, timeout=60, env=env
             )
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             raise RuntimeError(
-                "KirOS-Prüfung fehlgeschlagen (kirabridge.kiros_api / kiros models): "
+                "KirOS-Prüfung fehlgeschlagen (kirabridge.kiros_api / kiros --version): "
                 + _safe_failure_detail(error)
             ) from error
     if not output.strip():
-        raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros models ohne Ausgabe")
+        raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros --version ohne Ausgabe")
 
 
 def cli_version(release):

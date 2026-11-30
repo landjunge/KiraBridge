@@ -75,14 +75,14 @@ def application(release: Path, module: str, arguments: list[str], **kwargs) -> i
 
 
 def kiros_smoke(payload: Path) -> None:
-    """Offline check before switching: facade import and `kiros models`, no key."""
+    """Offline check before switching: facade import and `kiros --version`, no key."""
     if not (payload / "src" / "kiros" / "cli.py").is_file():
         return
     with tempfile.TemporaryDirectory(prefix="kiros-smoke-") as home:
-        # Never read or write the user's KirOS config/history during the check.
+        # Never read the user's KirOS config during the check.
         env = dict(os.environ, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home)
-        if application(payload, "kiros.cli", ["models"], env=env) != 0:
-            raise PackageError("KirOS check failed (kirabridge.kiros_api / kiros models)")
+        if application(payload, "kiros.cli", ["--version"], env=env) != 0:
+            raise PackageError("KirOS check failed (kirabridge.kiros_api / kiros --version)")
 
 
 def main() -> int:

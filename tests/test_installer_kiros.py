@@ -68,12 +68,12 @@ def prepare(installer, monkeypatch, tmp_path, *, desktop=True, smoke_fails=False
     def fake_run(argv, *, capture=False, **kwargs):
         argv = [str(x) for x in argv]
         calls.append((argv, kwargs.get("env")))
+        if argv[0].endswith("/kiros") and argv[1:] == ["--version"]:
+            if smoke_fails:
+                raise RuntimeError("command failed (1): kiros")
+            return b"kiros 0.1.0\n"
         if argv[1:] == ["--version"]:
             return b"uv 0.11.6 (fake)"
-        if argv[1:] == ["models"] and smoke_fails:
-            raise RuntimeError("command failed (1): kiros")
-        if argv[1:] == ["models"]:
-            return b"Kostenlos:\n  model:free\n"
         if argv[1:3] == ["sync", "--project"]:
             venv = Path(argv[3]) / ".venv/bin"
             venv.mkdir(parents=True)
@@ -103,8 +103,12 @@ def test_desktop_bundle_installs_kiros_no_deps_into_release_venv_and_smokes(
     assert "--no-deps" in kiros and kiros[kiros.index("--python") + 1] == python
     smoke = [(argv, env) for argv, env in calls if argv[0] == python and "-I" in argv]
     assert smoke[0][0][-1] == "import kirabridge.kiros_api"
-    (models, env), *_ = [(argv, env) for argv, env in calls if argv[1:] == ["models"]]
-    assert models[0] == str(release / "source/.venv/bin/kiros")
+    (check, env), *_ = [
+        (argv, env)
+        for argv, env in calls
+        if argv[0].endswith("/kiros") and argv[1:] == ["--version"]
+    ]
+    assert check[0] == str(release / "source/.venv/bin/kiros")
     # The check never reads the operator's KirOS config/history.
     assert env["XDG_CONFIG_HOME"] == env["XDG_STATE_HOME"] != str(Path.home())
     assert json.loads((release / "release.json").read_text())["kiros"] == PIN
@@ -114,7 +118,7 @@ def test_server_package_skips_kiros(installer, monkeypatch, tmp_path):
     args, calls = prepare(installer, monkeypatch, tmp_path, desktop=False)
     release = installer.prepare_bundle(args)
     assert len(pip_installs(calls)) == 1
-    assert not [argv for argv, _ in calls if argv[1:] == ["models"]]
+    assert not [argv for argv, _ in calls if argv[0].endswith("/kiros")]
     assert "kiros" not in json.loads((release / "release.json").read_text())
 
 
@@ -122,7 +126,7 @@ def test_smoke_failure_fails_install_step_clearly_and_keeps_nothing(
     installer, monkeypatch, tmp_path
 ):
     args, _ = prepare(installer, monkeypatch, tmp_path, smoke_fails=True)
-    with pytest.raises(RuntimeError, match="KirOS-Prüfung fehlgeschlagen.*kiros models"):
+    with pytest.raises(RuntimeError, match="KirOS-Prüfung fehlgeschlagen.*kiros --version"):
         installer.prepare_bundle(args)
     assert list((args.prefix / "releases").iterdir()) == []
 
