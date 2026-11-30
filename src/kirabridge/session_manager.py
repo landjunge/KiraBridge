@@ -245,6 +245,12 @@ class SessionManager:
             return "stale"
         return "matched" if matches.get(target) == digest(binding.model_dump()) else "not_matched"
 
+    def observed_binding_generation(self, target, binding):
+        """Identity of the current complete observation, for read-only evidence."""
+        if self.observed_binding(target, binding) != "matched":
+            return None
+        return self._latest_catalog[self._catalog_transport(binding.pane_id)][0]
+
     def _require_current_transport(self, transport):
         latest = self._latest_catalog.get(transport)
         if latest is None or latest[1] == "complete":

@@ -500,6 +500,15 @@ class TeamManager:
                 return {**evidence, "status": "unavailable", "reason": "visible_binding_missing"}
             observed = self.bridge.sessions.observed_binding(worker.agent, binding)
             evidence["catalog_status"] = observed
+            ready_at = self.bridge.visible_handoffs.observed_ready_at(worker.agent, binding)
+            if ready_at is not None and activity_observed_at is None:
+                return {
+                    **evidence,
+                    "status": "reachable_when_checked",
+                    "reason": "visible_readiness_observed",
+                    "receiver_readiness": "ready_when_checked",
+                    "receiver_observed_at": ready_at,
+                }
             return {
                 **evidence,
                 "status": "unavailable" if observed == "not_matched" else "unknown",

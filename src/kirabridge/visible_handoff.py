@@ -230,6 +230,7 @@ class VisibleHandoffs:
     def __init__(self, config, store, security, sessions, messages):
         self.config, self.store, self.security = config, store, security
         self.sessions, self.messages = sessions, messages
+        self._ready_observations: dict[str, tuple[int, str, str, float]] = {}
         from kirabridge.platform_adapters.codex_reply import CodexReplyObserver
         from kirabridge.platform_adapters.codex_state import CodexTurnState
 
@@ -2137,7 +2138,33 @@ class VisibleHandoffs:
                 },
             )
 
+    def observed_ready_at(self, target, binding):
+        """A previous exact ready observation, never an input grant or an idle claim."""
+        proof = self._ready_observations.get(target)
+        if proof is None or self.config.visible_handoffs.bindings.get(target) != binding:
+            return None
+        generation, binding_hash, process_hash, checked_at = proof
+        if (
+            refresh_state(self.refresh_ambiguities.get(target)) is not None
+            or self.sessions.observed_binding_generation(target, binding) != generation
+            or digest(binding.model_dump()) != binding_hash
+            or digest(self.recorded_generations(binding, target)) != process_hash
+        ):
+            self._ready_observations.pop(target, None)
+            return None
+        reservation = self.store.db.execute(
+            "SELECT 1 FROM visible_handoffs WHERE target=? AND "
+            "(updated>=? OR state IN ('planned','inserting','inserted','submitting',"
+            "'return_sent','sent','confirmed')) LIMIT 1",
+            (target, checked_at),
+        ).fetchone()
+        if reservation:
+            self._ready_observations.pop(target, None)
+            return None
+        return checked_at
+
     async def check_target(self, principal, target, binding, *, ready=False):
+        self._ready_observations.pop(target, None)
         unresolved = refresh_state(self.refresh_ambiguities.get(target))
         if unresolved is not None:
             self._refuse_unresolved_refresh(principal, target, binding, unresolved)
@@ -2147,6 +2174,10 @@ class VisibleHandoffs:
         except Exception:  # noqa: BLE001 - unverifiable, never "same"
             before = None
         row = await self.sessions.selected(principal, binding.pane_id, binding.expected_pid)
+        catalog_generation = (
+            self.sessions.observed_binding_generation(target, binding) if ready else None
+        )
+        generation_verified = False
         with self.sessions.observation_scope(principal, row):
             matches = [
                 p
@@ -2164,7 +2195,9 @@ class VisibleHandoffs:
                 except Exception:  # noqa: BLE001
                     after = None
                 try:
-                    self.verify_generation(target, binding, before, after)
+                    generation_verified = (
+                        self.verify_generation(target, binding, before, after) == "verified"
+                    )
                 except BridgeError as error:
                     # A previously persisted "available" must not survive this.
                     self.record_presence(
@@ -2204,6 +2237,21 @@ class VisibleHandoffs:
                             "output_ref": observed.get("output_ref"),
                         }
                     )
+                if (
+                    generation_verified
+                    and catalog_generation is not None
+                    and self.config.visible_handoffs.bindings.get(target) == binding
+                    and self.sessions.observed_binding_generation(target, binding)
+                    == catalog_generation
+                ):
+                    generations = self.recorded_generations(binding, target)
+                    if generations is not None:
+                        self._ready_observations[target] = (
+                            catalog_generation,
+                            digest(binding.model_dump()),
+                            digest(generations),
+                            time.time(),
+                        )
             return output
 
     async def submit_inserted(

@@ -374,6 +374,7 @@ const words = {
     replyTo: "Antwort auf Nachrichten-ID (optional)", send: "Nachricht senden",
     inboxNote: "Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.",
     activeWork: "In Bearbeitung bei Prüfung",
+    receiverReadyChecked: "Empfangsweg bei Prüfung bereit",
     availability: {available: "Empfangsweg beobachtet", unavailable: "Nicht verfügbar",
       unknown: "Verfügbarkeit ungeklärt", manualUnknown: "Nur Warteschlange · Empfang ungeklärt",
       manualReceipt: "Empfang belegt · aktuell ungeklärt",
@@ -439,6 +440,7 @@ const words = {
     replyTo: "Reply to message ID (optional)", send: "Send message",
     inboxNote: "Messages go to the team inbox. Only an explicitly assigned task starts a worker.",
     activeWork: "Working when checked",
+    receiverReadyChecked: "Receive route ready when checked",
     availability: {available: "Receive route observed", unavailable: "Unavailable",
       unknown: "Availability unknown", manualUnknown: "Queue only · receipt unverified",
       manualReceipt: "Receipt observed · current reachability unknown",
@@ -637,7 +639,11 @@ function renderTeam() {
     const identity = node("div");
     const evidence = member.availability || {};
     const availability = words[language].availability;
-    const routeLabel = evidence.reason === "managed_cli_runnable" ? availability.managedRunnable :
+    const readyCheckedAt = evidence.status === "reachable_when_checked" &&
+      Number.isFinite(evidence.receiver_observed_at)
+      ? new Date(evidence.receiver_observed_at * 1000).toLocaleString(language) : null;
+    const routeLabel = readyCheckedAt ? t("receiverReadyChecked") + " (" + readyCheckedAt + ")" :
+      evidence.reason === "managed_cli_runnable" ? availability.managedRunnable :
       evidence.reason === "authenticated_receipt_observed" ? availability.manualReceipt :
       evidence.reason === "visible_binding_matched" ? availability.visibleObserved :
       evidence.route === "manual_inbox" && evidence.status === "unknown" ? availability.manualUnknown :

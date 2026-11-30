@@ -2,13 +2,20 @@ import hashlib
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
 
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
-from kirabridge.bridge_core.config import AgentConfig, TeamConfig, TeamWorkerConfig
+from kirabridge.bridge_core.config import (
+    AgentConfig,
+    TeamConfig,
+    TeamWorkerConfig,
+    VisibleTerminalBinding,
+)
 from kirabridge.bridge_core.models import BridgeError, State, TaskRequest, canonical, digest
 from kirabridge.team_manager import TeamManager
 from kirabridge.team_manager.models import (
@@ -197,6 +204,108 @@ def test_assignment_busy_excludes_expired_or_foreign_core_lease(domain):
             "UPDATE tasks SET lease_owner=?,lease_until=? WHERE id=?", (owner, expires, task_id)
         )
         assert active() is None
+
+
+async def test_assignment_readiness_requires_current_exact_checked_binding(domain, monkeypatch):
+    bridge = domain.bridge
+    handoffs = bridge.visible_handoffs
+    domain.config.visible_handoffs.enabled = True
+    domain.config.principals["codex"].capabilities += [
+        "agent.execute",
+        "session.inspect",
+        "session.input",
+        "terminal.execute",
+    ]
+    binding = VisibleTerminalBinding(
+        pane_id="terminal:123:ttys004",
+        expected_pid=345,
+        agent_pid=789,
+        ready_pattern="›",
+    )
+    domain.config.visible_handoffs.bindings["codex"] = binding
+    terminal = SimpleNamespace(
+        available=True,
+        last_catalog_incomplete=False,
+        read=AsyncMock(return_value="› "),
+        catalog=AsyncMock(
+            return_value=[
+                {
+                    "pane_id": binding.pane_id,
+                    "expected_pid": binding.expected_pid,
+                    "transport": "terminal_app",
+                    "tty": "/dev/ttys004",
+                    "processes": [{"pid": binding.agent_pid, "name": "codex"}],
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(bridge.sessions, "terminal_app", terminal)
+    birth = "invalid"
+    monkeypatch.setattr(
+        handoffs,
+        "generation_observer",
+        lambda pids: {pid: {"boot": "fixture-boot", "pid": pid, "birth": birth} for pid in pids},
+    )
+
+    def availability():
+        return domain.get("local", "test-team")["members"]["codex"]["availability"]
+
+    assert availability()["status"] == "unknown"
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # Widget alone proves no process generation.
+    birth = "100"
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    evidence = availability()
+    assert evidence["status"] == "reachable_when_checked"
+    assert evidence["receiver_observed_at"] > 0 and not evidence["usable_for_input"]
+    assert handoffs.observed_ready_at("grok", binding) is None
+    assert terminal.read.await_count == 2, "Team reads may not probe the terminal"
+
+    changed = binding.model_copy(update={"ready_pattern": "changed-profile"})
+    domain.config.visible_handoffs.bindings["codex"] = changed
+    assert availability()["status"] == "unavailable"
+    domain.config.visible_handoffs.bindings["codex"] = binding
+    assert availability()["status"] == "unknown"
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    _, matches = bridge.sessions._catalog_bindings["terminal_app"]
+    bridge.sessions._catalog_bindings["terminal_app"] = (time.monotonic() - 31, matches)
+    assert availability()["catalog_status"] == "stale"
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    terminal.last_catalog_incomplete = True
+    await bridge.sessions.catalog("codex", transport="terminal_app")
+    assert availability()["status"] == "unknown"
+    assert availability()["catalog_status"] == "incomplete"
+    terminal.last_catalog_incomplete = False
+    await bridge.sessions.catalog("codex", transport="terminal_app")
+    assert availability()["status"] == "unknown"  # Mere identity matching gives no readiness.
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    now = time.time()
+    domain.store.db.execute(
+        "INSERT INTO visible_handoffs(id,principal,target,request_hash,binding,message_id,state,"
+        "created,updated,evidence) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (
+            "active-handoff",
+            "local",
+            "codex",
+            "request",
+            canonical(binding.model_dump()),
+            "fixture-message",
+            "planned",
+            now,
+            now,
+            "{}",
+        ),
+    )
+    assert availability()["status"] == "unknown"
+    domain.store.db.execute("DELETE FROM visible_handoffs WHERE id='active-handoff'")
+    assert availability()["status"] == "unknown"
+    birth = "200"
+    with pytest.raises(BridgeError, match="different kernel process generation"):
+        await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"
 
 
 def test_maintenance_drains_only_sealed_existing_team_work(domain):
