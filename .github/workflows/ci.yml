@@ -140,8 +140,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     env:
-      PACKAGE_REF: '9a12cfb4dac24fb55d0bb74f952574ee365459f7'
-      KIROS_REF: '3078399ba59b179b91d4baf527448c7d20f3649c'
+      PACKAGE_REF: '7a1352b3825e295ac506f619ed327164e9d83eea'
+      KIROS_REF: '1d9e0855939c5456063866d74e270c7841815bc4'
       LOCK_SHA256: 'f9e33bd1358b2ddd114b286963d27756096a39cffcb4a370966a1149a8e27202'
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.autocrlf
@@ -200,7 +200,7 @@ jobs:
 
           $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
           New-Item -ItemType Directory -Path $artifact | Out-Null
-          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-9a12cfb4-Windows-x86_64-Standalone.zip'
+          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-7a1352b3-Windows-x86_64-Standalone.zip'
           $receipt = python -I -B scripts/build_windows_standalone.py --runtime $runtime --output $zip --kiros-repo ../kiros
           if ($LASTEXITCODE -ne 0) { throw 'Standalone archive build failed' }
           $build = $receipt | ConvertFrom-Json
@@ -211,7 +211,7 @@ jobs:
         shell: pwsh
         run: |
           $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
-          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-9a12cfb4-Windows-x86_64-Standalone.zip'
+          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-7a1352b3-Windows-x86_64-Standalone.zip'
           $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
           $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -cne $expected) { throw 'ZIP hash mismatch before extraction' }
@@ -249,7 +249,7 @@ jobs:
           } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $artifact 'windows-standalone-acceptance.json') -Encoding utf8
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: windows-x64-standalone-9a12cfb4
+          name: windows-x64-standalone-7a1352b3
           path: ${{ runner.temp }}/windows-standalone-artifact/
           if-no-files-found: error
           retention-days: 7
