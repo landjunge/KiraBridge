@@ -444,6 +444,9 @@ def builder_fixture(tmp_path, monkeypatch, host):
     monkeypatch.setattr(module, "build_native_app", native_build)
     # The ThreadDesk library has its own builder test; no real ThreadDesk checkout here.
     monkeypatch.setattr(module, "threaddesk_library", lambda *a: ("b" * 40, {}))
+    monkeypatch.setattr(
+        module, "kiros_wheel", lambda repo: {"kiros/kiros-0.1.0-py3-none-any.whl": b"k"}
+    )
     return module, builds
 
 

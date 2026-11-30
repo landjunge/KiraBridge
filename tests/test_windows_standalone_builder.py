@@ -107,3 +107,28 @@ def test_default_version_comes_from_selected_source_not_checkout(
         assert provenance["version"] == expected
         assert provenance["source_archive_sha256"] == digest
         assert zipped.read("pyproject.toml") == metadata
+
+
+def test_kiros_source_is_added_at_the_packaged_pin(tmp_path):
+    import subprocess
+
+    repo = tmp_path / "kiros"
+    (repo / "src/kiros").mkdir(parents=True)
+    (repo / "src/kiros/cli.py").write_text("def main():\n    return 0\n")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_x.py").write_text("")
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    for argv in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
+    pin = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    payload = tmp_path / "payload"
+    (payload / "scripts").mkdir(parents=True)
+    assert builder.add_kiros(payload, repo) is None  # older source without the pin
+    (payload / "scripts/build_release.py").write_text(f'x = 1\nKIROS = "{pin}"\n')
+    assert builder.add_kiros(payload, repo) == pin
+    assert (payload / "src/kiros/cli.py").read_text() == "def main():\n    return 0\n"
+    assert not (payload / "tests").exists()
