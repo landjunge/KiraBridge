@@ -209,11 +209,10 @@ environment. The installer creates or updates `~/.local/bin/kiros` when the path
 free or KiraBridge already manages it. An independent `kiros` command stays in place,
 and the installer shows the path to the bundled command in the release environment.
 
-KiraBridge can hand tasks to KirOS like to the other CLIs: an agent with
-`kind = "kiros"` runs one headless `kiros worker` per task (prompt on stdin, free models
-by default). KirOS gets its file and command tools only when the task already holds the
-local-tools grant. As coordinator, KirOS uses the same team channel and MCP tools as
-`kirabridge team` ([KirOS facade](docs/KIROS-API.md)).
+KirOS is the terminal chat of the tool family. It sends and reads team messages
+through the same team channel and MCP tools as `kirabridge team`
+([KirOS facade](docs/KIROS-API.md)). Agents with tools, including an OpenRouter agent
+(`kind = "openrouter_api"`), stay in KiraBridge.
 
 ## Get started
 

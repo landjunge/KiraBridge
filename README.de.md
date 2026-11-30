@@ -209,12 +209,10 @@ und aktualisiert ihn, wenn KiraBridge ihn bereits verwaltet. Ein eigenständiger
 `kiros`-Befehl bleibt erhalten. Der Installer zeigt dann den Pfad zum
 mitgelieferten Befehl in der Release-Umgebung.
 
-KiraBridge kann Aufträge wie an die anderen CLIs an KirOS geben: Ein Agent mit
-`kind = "kiros"` startet je Auftrag ein kopfloses `kiros worker` (Prompt über stdin,
-standardmäßig kostenlose Modelle). Datei- und Befehlswerkzeuge bekommt KirOS nur, wenn
-der Auftrag die Freigabe für lokale Werkzeuge schon hat. Als Koordinator nutzt KirOS
-denselben Teamkanal und dieselben MCP-Werkzeuge wie `kirabridge team`
-([KirOS-Fassade](docs/KIROS-API.md)).
+KirOS ist der Terminal-Chat der Werkzeugfamilie. Er schreibt und liest
+Teamnachrichten über denselben Teamkanal und dieselben MCP-Werkzeuge wie
+`kirabridge team` ([KirOS-Fassade](docs/KIROS-API.md)). Agenten mit Werkzeugen, auch ein
+OpenRouter-Agent (`kind = "openrouter_api"`), bleiben in KiraBridge.
 
 ## Loslegen
 
