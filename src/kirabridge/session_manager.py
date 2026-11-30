@@ -994,6 +994,18 @@ class SessionManager:
                     await before_transport()
                 await self.linux.close(pane_id)
                 return {"pane_id": pane_id, "expected_pid": expected_pid, "closed": True}
+            if pane_id.startswith("terminal:") and (
+                type(selected.get("visual_window_id")) is not int
+                or selected["visual_window_id"] <= 0
+                or type(selected.get("tab_count")) is not int
+                or selected["tab_count"] != 1
+                or selected.get("identity_ambiguous") is not False
+                or selected.get("selection_ambiguous") is not False
+            ):
+                raise BridgeError(
+                    "terminal_window_unsupported",
+                    "Close requires an unambiguous physical single-tab terminal",
+                )
             if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
                 raise BridgeError(
                     "terminal_window_required", "Refusing to close the only visible terminal"
@@ -1002,7 +1014,10 @@ class SessionManager:
                 raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
             if before_transport is not None:
                 await before_transport()
+            self.require_current_catalog(pane_id)
             result = await self.terminal_app.close_tab(pane_id)
+        if result.get("success") is False:
+            return {"pane_id": pane_id, "expected_pid": expected_pid, **result}
         return {
             "pane_id": pane_id,
             "expected_pid": expected_pid,

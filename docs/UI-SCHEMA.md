@@ -29,6 +29,8 @@ Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath t
 
 The authenticated console reads `/api/control/terminals`. MCP clients can call the read-only `session_catalog` tool or `read_query` with `operation: "session.catalog"`. The result includes catalog status, UTC observation times, and per-transport observations. `kirabridge terminals` is a separate maintenance command for orphaned agents and stale bindings.
 
+On macOS, `session.close` requires an idle, unambiguous single-tab Terminal window and another visible window to preserve. Terminal.app must report stable geometry and a unique TTY for the target. When scripting cannot distinguish windows with identical bounds, closing is refused. A verified refusal before the close is reported as failed. Success requires the target to be absent and the existing tabs in other windows to remain. An unconfirmed result after the close stays unknown.
+
 ## Diagnostics
 
 Grok Chat names the app connection (`grok_app`). Grok Build (CLI) names the terminal agent (`grok`). The agent cards, service list, team selection, inbox and activity log use these display names. The separate informational CLI check reports the configured executable file and any detected process. Provider sign-in stays untested. Eve names the voice context.

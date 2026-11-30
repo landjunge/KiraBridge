@@ -275,6 +275,32 @@ async def test_catalog_change_is_checked_at_transport_boundary(
             getattr(native, operation).assert_awaited_once()
 
 
+async def test_close_refuses_catalog_downgrade_during_dispatch_callback(catalog_manager):
+    manager = catalog_manager
+    native = manager.terminal_app
+    native.catalog.return_value = [
+        {
+            **NATIVE,
+            "visual_window_id": 123,
+            "tab_count": 1,
+            "ui_window_count": 2,
+            "identity_ambiguous": False,
+            "selection_ambiguous": False,
+        }
+    ]
+
+    async def before_transport():
+        native.last_catalog_incomplete = True
+        await manager.catalog("local", transport="terminal_app")
+
+    with pytest.raises(BridgeError) as rejected:
+        await manager.close_tab(
+            "local", NATIVE["pane_id"], NATIVE["expected_pid"], before_transport=before_transport
+        )
+    assert rejected.value.code == "session_catalog_incomplete"
+    native.close_tab.assert_not_awaited()
+
+
 async def test_owned_window_keeps_its_receipt_if_first_catalog_is_partial(
     catalog_manager, config, monkeypatch
 ):
