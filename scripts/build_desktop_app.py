@@ -214,7 +214,7 @@ def build(destination=None):
         if member.is_symlink():
             raise RuntimeError("Unexpected symlink in the generated companion")
         if member.is_file():
-            member.chmod(0o755 if member == binary else 0o644)
+            member.chmod(0o755 if member in {binary, child} else 0o644)
     subprocess.run(
         ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)],
         check=True,
