@@ -13,16 +13,11 @@ from kirabridge import kiros_api
 from kirabridge.bridge_core.models import BridgeError
 
 EXPECTED_NAMES = {
-    "ACPClient",
-    "CompletionInput",
-    "KIROS_WORKER_PROTOCOL",
     "MCPClientPool",
     "OPENROUTER_DEFAULT_MODEL",
-    "OPENROUTER_DEEPSEEK_MAX_PRICE",
     "OPENROUTER_FREE_MODELS",
     "OPENROUTER_MEMORY_CREDENTIAL_SOURCE",
     "OPENROUTER_PAID_MODELS",
-    "OPENROUTER_TOOL_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",
@@ -30,7 +25,6 @@ EXPECTED_NAMES = {
     "load_bridge_config",
     "local_peer",
     "opencode_credential",
-    "record_completion",
 }
 
 _SECRET_SHAPE = re.compile(r"sk-[A-Za-z0-9_-]{8,}|[A-Za-z0-9_-]{32,}")
@@ -49,7 +43,6 @@ def test_all_matches_stability_contract():
 def test_exported_types_unchanged():
     assert isinstance(kiros_api.OPENROUTER_FREE_MODELS, frozenset)
     assert isinstance(kiros_api.OPENROUTER_PAID_MODELS, frozenset)
-    assert isinstance(kiros_api.OPENROUTER_DEEPSEEK_MAX_PRICE, dict)
     assert isinstance(kiros_api.OPENROUTER_DEFAULT_MODEL, str)
     assert kiros_api.OPENROUTER_DEFAULT_MODEL in kiros_api.OPENROUTER_FREE_MODELS
     assert not (kiros_api.OPENROUTER_FREE_MODELS & kiros_api.OPENROUTER_PAID_MODELS)
@@ -57,33 +50,23 @@ def test_exported_types_unchanged():
 
 def test_facade_reexports_are_canonical_objects():
     from kirabridge import openrouter_models
-    from kirabridge.agent_manager import acp, openrouter, openrouter_credentials
-    from kirabridge.completion_handoff import record_completion as canonical_record
+    from kirabridge.agent_manager import openrouter, openrouter_credentials
 
     assert kiros_api.OpenRouterAdapter is openrouter.OpenRouterAdapter
-    assert kiros_api.ACPClient is acp.ACPClient
     assert kiros_api.keychain_credential is openrouter_credentials.keychain_credential
     assert kiros_api.credential_status is openrouter_credentials.credential_status
     assert kiros_api.keychain_status is openrouter_credentials.keychain_status
     assert kiros_api.opencode_credential is openrouter_credentials.opencode_credential
-    assert kiros_api.record_completion is canonical_record
-    from kirabridge import completion_handoff, local_runtime
-    from kirabridge.agent_manager import kiros
+    from kirabridge import local_runtime
     from kirabridge.bridge_core import config
     from kirabridge.mcp_gateway import client
 
-    assert kiros_api.CompletionInput is completion_handoff.CompletionInput
     assert kiros_api.MCPClientPool is client.MCPClientPool
     assert kiros_api.load_bridge_config is config.load_config
     assert kiros_api.local_peer is local_runtime.peer
-    assert kiros_api.KIROS_WORKER_PROTOCOL == kiros.KIROS_WORKER_PROTOCOL == "1"
     assert kiros_api.OPENROUTER_FREE_MODELS is openrouter_models.OPENROUTER_FREE_MODELS
     assert kiros_api.OPENROUTER_PAID_MODELS is openrouter_models.OPENROUTER_PAID_MODELS
-    assert kiros_api.OPENROUTER_TOOL_MODELS is openrouter_models.OPENROUTER_TOOL_MODELS
     assert kiros_api.OPENROUTER_DEFAULT_MODEL == openrouter_models.OPENROUTER_DEFAULT_MODEL
-    assert kiros_api.OPENROUTER_DEEPSEEK_MAX_PRICE == (
-        openrouter_models.OPENROUTER_DEEPSEEK_MAX_PRICE
-    )
 
 
 def test_no_export_is_a_secret_string():

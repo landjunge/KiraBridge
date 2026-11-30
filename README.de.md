@@ -62,7 +62,8 @@ lokalen Konsole.
 | Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
 
 Das macOS-Entwicklungspaket enthält eine festgelegte KirOS-CLI. Deren
-Quellstand kann vom aktuellen eigenständigen KirOS abweichen. [KirOS-Schnittstelle](docs/KIROS-API.md)
+Quellstand kann vom aktuellen eigenständigen KirOS abweichen. KirOS ist der
+Terminal-Chat. KiraBridge führt Agenten mit Werkzeugen aus, darunter `openrouter_api`. [KirOS-README](https://github.com/landjunge/KirOS/blob/main/README.de.md)
 
 ## Downloads
 
@@ -108,7 +109,7 @@ Ein aktueller öffentlicher Windows-Installer fehlt. [macOS-Builds auf main](htt
 ## Dokumentation
 
 - [ChatGPT verbinden und den ersten Auftrag prüfen](docs/CHATGPT.md)
-- [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md) · [KirOS-Schnittstelle](docs/KIROS-API.md)
+- [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Technische Referenz, Release-Verlauf und Plattformnachweise](docs/README-REFERENCE.de.md)
 
 ## Lizenz

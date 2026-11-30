@@ -60,7 +60,8 @@ rules. The local console shows requests, messages and results.
 | Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
 
 The macOS development package includes a pinned KirOS CLI. The bundled version
-can differ from the current standalone KirOS source. [KirOS facade](docs/KIROS-API.md)
+can differ from the current standalone KirOS source. KirOS is the terminal chat.
+KiraBridge runs tool-enabled agents, including `openrouter_api`. [KirOS README](https://github.com/landjunge/KirOS#readme)
 
 ## Downloads
 
@@ -103,7 +104,7 @@ Windows installer. [macOS builds on main](https://github.com/landjunge/KiraBridg
 ## Documentation
 
 - [ChatGPT connection and first verification](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task)
-- [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md) · [KirOS facade](docs/KIROS-API.md)
+- [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Technical reference, release history and platform evidence](docs/README-REFERENCE.md)
 
 ## License

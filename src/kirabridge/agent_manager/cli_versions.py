@@ -37,7 +37,6 @@ KIND_CLI = {
     "opencode_http_v2": "opencode",
     "gemini_cli": "gemini",
     "copilot_cli": "copilot",
-    "kiros": "kiros",
 }
 
 
