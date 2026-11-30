@@ -887,6 +887,46 @@ async def test_paid_cost_guard_checks_live_metadata_before_chat_request(monkeypa
     assert calls == ["GET"]
 
 
+@pytest.mark.parametrize(
+    "pricing",
+    [
+        {"prompt": "0.000000051", "completion": "0.0000001992"},
+        {"prompt": "0.0000000498", "completion": "0.000000567"},
+    ],
+)
+async def test_paid_price_above_the_per_million_ceiling_is_refused_before_chat(
+    monkeypatch, pricing
+):
+    """Catalog prices are per token; the approved ceiling is per 1M tokens."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        return httpx.Response(
+            200, json={"data": [{"id": "deepseek/deepseek-v4.1-flash", "pricing": pricing}]}
+        )
+
+    _mock_client(monkeypatch, handler)
+    config = AgentConfig(
+        kind="openrouter_api",
+        model="deepseek/deepseek-v4.1-flash",
+        openrouter_fallback_models=[],
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_credential_source="environment",
+        openrouter_allow_paid=True,
+        openrouter_max_output_tokens=50,
+        openrouter_paid_max_prompt_bytes=100,
+        openrouter_paid_max_output_tokens=50,
+        openrouter_paid_max_cost_usd=Decimal("10"),
+    )
+
+    with pytest.raises(BridgeError) as exc:
+        await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
+    assert exc.value.code == "provider_paid_budget"
+    assert calls == ["GET"]
+
+
 async def test_provider_error_body_and_key_are_never_returned(monkeypatch):
     secret = "synthetic-api-key-never-echo"
     monkeypatch.setenv("OPENROUTER_API_KEY", secret)
