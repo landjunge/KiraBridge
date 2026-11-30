@@ -189,13 +189,14 @@ async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_
         connectors=None,
     )
     control.snapshot = snapshot
-    result = await control.service_action("qwen", "start", "manual-qwen-binding")
     if observed_pid == binding.agent_pid:
+        result = await control.service_action("qwen", "start", "manual-qwen-binding")
         assert result["existing_session_preserved"] is True
-        assert calls == ["session_catalog"]
     else:
-        assert result["state"] == "starting"
-        assert calls == ["session_catalog", "grant", "session_open"]
+        with pytest.raises(BridgeError) as caught:
+            await control.service_action("qwen", "start", "manual-qwen-binding")
+        assert caught.value.code == "visible_launch_unsupported"
+    assert calls == ["session_catalog"]
 
 
 def test_http_presenters_do_not_know_sql_tables_core_or_process_apis():

@@ -107,7 +107,14 @@ class ControlCenter:
 
         for cli, card in cards.items():
             if card["profiles"]:
-                card["fallback"] = card["profiles"][0]
+                card["fallback"] = next(
+                    (
+                        agent_id
+                        for agent_id in card["profiles"]
+                        if agents[agent_id]["launch_choices"]
+                    ),
+                    card["profiles"][0],
+                )
                 continue
             agent_id = "inventory-" + cli
             while agent_id in config.agents or agent_id in agents:

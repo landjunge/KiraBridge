@@ -311,7 +311,9 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(
     assert {row["cli"] for row in rows} == {*groups, "codex"}
     agents = {profile["id"]: profile for profile in data["agents"]}
     assert agents["qwen_review"]["model"] == "review-model"
-    assert agents["qwen_review"]["launch_choices"]["model"] == ["configured", "cli-default"]
+    assert agents["qwen_review"]["launch_choices"] == {}
+    assert agents["claude_acp"]["launch_choices"] == {}
+    assert groups["claude"]["fallback"] == "claude_code"
     assert agents["claude_code"]["launch_choices"]["effort"] == [
         "default",
         "low",
@@ -382,6 +384,38 @@ async def test_agent_card_launch_options_are_restricted_and_applied_to_visible_t
             "family-card-invalid",
             launch_options={"model": "configured", "effort": "turbo", "permission": "policy"},
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "command"),
+    [("claude_acp", "claude-agent-acp"), ("opencode_acp", "opencode"), ("qwen_acp", "qwen")],
+)
+async def test_acp_profile_rejects_visible_start_before_window_grant(
+    bridge, monkeypatch, tmp_path, kind, command
+):
+    control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
+    executable = tmp_path / command
+    executable.write_text("#!/bin/sh\nexit 1\n")
+    executable.chmod(0o700)
+    bridge.config.agents["profile"] = AgentConfig(
+        kind=kind, executable=str(executable), model="configured-model"
+    )
+    monkeypatch.setattr(
+        control,
+        "snapshot",
+        AsyncMock(return_value={"services": [{"id": "profile", "active": False}]}),
+    )
+    rpc, grant = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(control, "rpc", rpc)
+    monkeypatch.setattr(control, "grant_window", grant)
+    with pytest.raises(BridgeError) as caught:
+        await control.service_action(
+            "profile", "start", "unsupported-acp", launch_options={"model": "configured"}
+        )
+    assert caught.value.code == "visible_launch_unsupported"
+    rpc.assert_not_called()
+    grant.assert_not_called()
 
 
 @pytest.mark.asyncio

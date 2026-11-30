@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import kirabridge
-from kirabridge.agent_manager.cli_versions import KIND_CLI, NON_CLI_ADAPTERS
+from kirabridge.agent_manager.cli_versions import cli_for_command
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
@@ -42,27 +42,38 @@ NAMES = {
     "console": "Steuerfenster",
 }
 INPUT_TERMINAL_STATES = {"completed", "failed", "cancelled", "unknown", "blocked", "rejected"}
-VISIBLE_MODEL_CLIS = frozenset({"claude", "codex", "copilot", "gemini", "grok", "opencode", "qwen"})
+# CLI family identity is also used for ACP inventory, so it cannot authorize
+# interactive launch flags. Only these native profile kinds have that path.
+VISIBLE_CLI_KINDS = {
+    "claude_code": "claude",
+    "codex": "codex",
+    "copilot_cli": "copilot",
+    "gemini_cli": "gemini",
+    "opencode": "opencode",
+}
 VISIBLE_EFFORTS = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
     "codex": ("low", "medium", "high", "xhigh"),
 }
-VISIBLE_PLAN_CLIS = frozenset({"claude", "codex", "qwen"})
 
 
 def visible_cli_kind(profile):
-    return KIND_CLI.get(profile.kind, profile.kind)
+    cli = VISIBLE_CLI_KINDS.get(profile.kind)
+    executable = profile.executable or ""
+    if not cli or Path(executable).name == "claude-agent-acp":
+        return None
+    detected_cli = cli_for_command(executable)
+    return cli if detected_cli in (None, cli) else None
 
 
 def visible_launch_choices(profile):
     cli = visible_cli_kind(profile)
-    models = ["cli-default"]
-    if profile.model and cli in VISIBLE_MODEL_CLIS:
-        models.insert(0, "configured")
+    if cli is None:
+        return {}
     return {
-        "model": models,
+        "model": ["configured", "cli-default"] if profile.model else ["cli-default"],
         "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
-        "permission": ["policy", "plan"] if cli in VISIBLE_PLAN_CLIS else ["policy"],
+        "permission": ["policy", "plan"] if cli in VISIBLE_EFFORTS else ["policy"],
     }
 
 
@@ -501,12 +512,13 @@ class OperatorControl:
                 "permission",
             }:
                 raise BridgeError("invalid_request", "Unbekannte Agentenvorgabe")
-            if profile.kind in NON_CLI_ADAPTERS:
+            choices = visible_launch_choices(profile)
+            if not choices:
                 raise BridgeError(
-                    "invalid_request", "Dieses Profil startet kein lokales Terminalprogramm"
+                    "visible_launch_unsupported",
+                    "Für dieses Profil ist kein sichtbarer Start hinterlegt",
                 )
             cli = visible_cli_kind(profile)
-            choices = visible_launch_choices(profile)
             model_choice = launch_options.get("model", choices["model"][0])
             effort = launch_options.get("effort", "default")
             permission = launch_options.get("permission", "policy")
@@ -531,8 +543,6 @@ class OperatorControl:
                     ]
                     if full and permission != "plan":
                         argv += ["--sandbox", "danger-full-access", "-c", 'approval_policy="never"']
-                elif name == cli == "grok" and full:
-                    argv += ["--permission-mode", "bypassPermissions"]
                 elif name == cli == "claude":
                     argv += ["--mcp-config", servers]
                     if full and permission != "plan":
@@ -575,8 +585,6 @@ class OperatorControl:
                     argv += ["--permission-mode", "plan"]
                 elif cli == "codex":
                     argv += ["--sandbox", "read-only"]
-                elif cli == "qwen":
-                    argv += ["--approval-mode", "plan"]
             from kirabridge.session_manager import SessionOpen
 
             window_task_id = "control-" + action_id

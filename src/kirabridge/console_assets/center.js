@@ -277,6 +277,7 @@ function launchReason(agent){
  if(agent.active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  if(!agent.configured)return localized("Für diesen Agenten fehlt die Einrichtung.","This agent has not been configured.");
  if(!agent.installed)return localized("Das Terminalprogramm ist nicht verfügbar.","The terminal program is unavailable.");
+ if(!agent.launch_choices?.model?.length)return localized("Für dieses Profil ist kein sichtbarer Start hinterlegt.","This profile has no supported visible launch.");
  return "";
 }
 function coordinatorAction(agent){
@@ -307,7 +308,7 @@ function updateCard(card,agent){
  mark.title=role.reason||localized("Als Koordinator wählen","Set as coordinator");
  mark.setAttribute("aria-label",mark.title);
  const cardReason=card.querySelector(".cli-action-status");
- cardReason.textContent=!role.current&&!role.type&&coordinatorSnapshot?role.reason:(agent.active||agent.retired||!agent.configured?startReason:"");
+ cardReason.textContent=startReason||(!role.current&&!role.type&&coordinatorSnapshot?role.reason:"");
  const details=card.querySelector(".agent-details-trigger"),selected=String(selectedAgent===agent.id);
  if(nativeConsole&&document.documentElement.classList.contains("native-inspector-visible")){
   details.removeAttribute("aria-controls");details.removeAttribute("aria-expanded");
@@ -477,7 +478,7 @@ function renderAgentCards(){
  const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
  host.replaceChildren(...(groups||[]).flatMap(group=>{
   const preferred=selectedCLIProfiles.get(group.cli);
-  const id=group.profiles.includes(preferred)?preferred:group.profiles[0]||group.fallback;
+  const id=group.profiles.includes(preferred)?preferred:group.fallback;
   const profile=agents.find(agent=>agent.id===id);
   if(!profile)return [];
   return [agentCard(profile,group)];

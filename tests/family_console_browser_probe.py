@@ -79,12 +79,17 @@ async def run():
             agents={
                 "codex": AgentConfig(kind="codex", executable=stub("codex"), model="gpt-5-codex"),
                 "claude": AgentConfig(kind="claude_code", executable=claude, model="sonnet"),
-                "claude_review": AgentConfig(kind="claude_acp", executable=claude, model="opus"),
+                "claude_review": AgentConfig(
+                    kind="claude_acp", executable=stub("claude-agent-acp"), model="opus"
+                ),
                 "qwen": AgentConfig(
                     kind="qwen_acp", executable=stub("qwen", "0.28.0"), model="qwen3.8-flash"
                 ),
                 "opencode_missing": AgentConfig(kind="opencode", executable=str(root / "vanished")),
                 "opencode_preview": AgentConfig(
+                    kind="opencode", executable=opencode, model=long_model
+                ),
+                "opencode_acp": AgentConfig(
                     kind="opencode_acp", executable=opencode, model=long_model
                 ),
                 "gemini": AgentConfig(kind="gemini_cli", executable=stub("gemini", runnable=False)),
@@ -498,9 +503,19 @@ async def run():
                     "combobox", name="Execution profile"
                 ).select_option("claude_review")
                 await expect(claude_compact).to_have_attribute("data-agent-id", "claude_review")
+                await expect(claude_compact.locator(".play")).to_be_disabled()
+                await expect(
+                    claude_compact.get_by_role("combobox", name="Launch model")
+                ).to_have_count(0)
+                await expect(claude_compact).to_contain_text(
+                    "This profile has no supported visible launch"
+                )
+                await claude_compact.get_by_role(
+                    "combobox", name="Execution profile"
+                ).select_option("claude")
                 await expect(
                     claude_compact.get_by_role("combobox", name="Launch model").locator("option")
-                ).to_have_text(["opus", "CLI default"])
+                ).to_have_text(["sonnet", "CLI default"])
                 await claude_compact.get_by_role("combobox", name="Reasoning effort").select_option(
                     "high"
                 )
@@ -510,9 +525,9 @@ async def run():
                 await claude_compact.locator(".play").click()
                 await expect(compact.locator("#notice")).to_contain_text("Launch unconfirmed")
                 assert launched[-1] == [
-                    config.agents["claude_review"].executable,
+                    config.agents["claude"].executable,
                     "--model",
-                    "opus",
+                    "sonnet",
                     "--effort",
                     "high",
                     "--permission-mode",
