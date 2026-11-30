@@ -55,6 +55,8 @@ fall back to static Unicode/plain text. Human graphics never enter MCP or status
 Reuse one confirmed owned visible work/install window. Verify front window,
 selected tab, TTY and current process identities before activation. Never type
 into a live Codex/Grok session and never substitute a hidden terminal.
+Finished Terminal windows ("[Process completed]") are ignored by this check:
+their tab keeps an old TTY name that macOS may reuse, so only live tabs can match.
 
 Fresh installation creates user-owned state. The versioned updater preserves
 configuration, credentials, rights, Whiteboards, database and user files, checks

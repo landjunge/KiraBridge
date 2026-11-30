@@ -26,7 +26,7 @@ def visible(monkeypatch):
             "window_id": 700,
             "visible": True,
             "frontmost_window": True,
-            "tabs": [{"tab_index": 0, "tty": "/dev/ttys010", "selected": True}],
+            "tabs": [{"tab_index": 0, "tty": "/dev/ttys010", "live": True, "selected": True}],
         }
     ]
     monkeypatch.setattr(module, "inventory", lambda: windows)
@@ -50,6 +50,11 @@ def test_visible_install_requires_same_fresh_window_tab_tty_and_processes(visibl
         "duplicate",
         "different_tty",
         "target_changed",
+        "finished_only",
+        "two_live_same_tty",
+        "live_missing",
+        "live_not_bool",
+        "tabs_missing",
     ],
 )
 def test_visibility_uncertainty_never_permits_activation(visible, monkeypatch, case):
@@ -67,10 +72,79 @@ def test_visibility_uncertainty_never_permits_activation(visible, monkeypatch, c
         windows.append(dict(windows[0]))
     elif case == "different_tty":
         windows[0]["tabs"][0]["tty"] = "/dev/ttys011"
+    elif case == "finished_only":
+        windows[0]["tabs"][0]["live"] = False
+    elif case == "two_live_same_tty":
+        windows[0]["tabs"].append({**windows[0]["tabs"][0], "tab_index": 1})
+    elif case == "live_missing":
+        del windows[0]["tabs"][0]["live"]
+    elif case == "live_not_bool":
+        windows[0]["tabs"][0]["live"] = 1
+    elif case == "tabs_missing":
+        windows.append({"window_id": 701, "visible": True, "frontmost_window": False})
     else:
         expected = {"window_id": 701, "tab_index": 0, "tty": "/dev/ttys010"}
     with pytest.raises(module.VisibilityError):
         module.confirm_visible_terminal(expected)
+
+
+def test_finished_windows_with_reused_tty_never_match(visible):
+    # Live 30.11.2026: finished ".command" windows keep their old tty name, and macOS
+    # reuses it. Only the live tab may match; stale tabs neither block nor substitute.
+    module, _, windows = visible
+    for window_id in (701, 702):
+        windows.append(
+            {
+                "window_id": window_id,
+                "visible": True,
+                "frontmost_window": False,
+                "tabs": [{"tab_index": 0, "tty": "/dev/ttys010", "live": False, "selected": True}],
+            }
+        )
+    windows[0]["tabs"].insert(
+        0, {"tab_index": 0, "tty": "/dev/ttys010", "live": False, "selected": False}
+    )
+    windows[0]["tabs"][1]["tab_index"] = 1
+    assert module.confirm_visible_terminal() == {
+        "window_id": 700,
+        "tab_index": 1,
+        "tty": "/dev/ttys010",
+    }
+
+
+def test_window_without_tabs_is_ignored_but_never_matches(visible):
+    module, _, windows = visible
+    windows.insert(0, {"window_id": 699, "visible": True, "frontmost_window": False, "tabs": []})
+    assert module.confirm_visible_terminal()["window_id"] == 700
+    del windows[1]
+    with pytest.raises(module.VisibilityError, match="eindeutige"):
+        module.confirm_visible_terminal()
+
+
+def test_live_tab_in_background_is_rejected_even_if_stale_tab_is_in_front(visible):
+    module, _, windows = visible
+    windows[0]["frontmost_window"] = False
+    windows.insert(
+        0,
+        {
+            "window_id": 701,
+            "visible": True,
+            "frontmost_window": True,
+            "tabs": [{"tab_index": 0, "tty": "/dev/ttys010", "live": False, "selected": True}],
+        },
+    )
+    with pytest.raises(module.VisibilityError, match="nicht sichtbar"):
+        module.confirm_visible_terminal()
+
+
+def test_native_inventory_marks_live_tabs_and_tolerates_missing_tabs():
+    path = Path(__file__).parents[1] / "installer/visible_terminal.py"
+    source = path.read_text()
+    assert "safe(()=>w.tabs(),[])" in source
+    assert "live:live(t)" in source
+    assert "t.processes().length>0" in source
+    # A selected tab only counts when the window's selected tab itself is live.
+    assert "sel&&live(sel)" in source
 
 
 def test_pid_reuse_or_exec_during_inventory_is_rejected(visible):
