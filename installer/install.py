@@ -362,9 +362,20 @@ def private_dir(path):
         raise RuntimeError(f"owner-only directory required, permissions not changed: {path}")
 
 
-def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None):
+def atomic(
+    path,
+    data,
+    mode=0o600,
+    *,
+    exact_mode=False,
+    before_replace=None,
+    no_replace=False,
+    before_publish=None,
+):
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_symlink():
+    if not no_replace and path.is_symlink():
+        if before_replace is not None:
+            before_replace()
         raise RuntimeError(f"symlink destination refused: {path}")
     temporary = path.with_name("." + path.name + "-" + uuid.uuid4().hex)
     fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, mode)
@@ -376,9 +387,14 @@ def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None):
             stream.write(data.encode() if isinstance(data, str) else data)
             stream.flush()
             os.fsync(stream.fileno())
+            if before_publish is not None:
+                before_publish(os.fstat(stream.fileno()))
         if before_replace is not None:
             before_replace()
-        os.replace(temporary, path)
+        if no_replace:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -2194,43 +2210,147 @@ def kiros_launcher_text(release):
     return "#!/bin/sh\nexec " + shlex.quote(str(python(release).parent / "kiros")) + ' "$@"\n'
 
 
-def snapshot_kiros_launcher(path, backup):
-    """Keep whatever `kiros` exists (uv tool link, earlier or foreign file) restorable."""
-    if path.is_symlink():
-        atomic(backup / "kiros.before.symlink", os.readlink(path))
-        return "symlink"
-    if path.is_file():
-        snapshot_file(path, backup, "kiros.before")
-        return "file"
-    return "unsupported" if path.exists() else None
+def kiros_generation(info):
+    # Publishing with link/rename may change ctime. The write timestamp is stable.
+    return [info.st_dev, info.st_ino, info.st_mtime_ns]
 
 
-def write_kiros_launcher(path, release):
-    if path.is_symlink():  # e.g. uv tool shim; its target is saved in the backup
-        path.unlink()
-    atomic(path, kiros_launcher_text(release), 0o700)
+def kiros_launcher_identity(path, release):
+    """Identify only the exact regular shim for a recorded KiraBridge release."""
+    expected = kiros_launcher_text(release).encode()
+
+    def identity(info):
+        return (
+            kiros_generation(info),
+            info.st_uid,
+            info.st_mode,
+            info.st_size,
+            info.st_ctime_ns,
+        )
+
+    try:
+        info = path.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+            or info.st_size != len(expected)
+        ):
+            return None
+        saved = identity(info)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if identity(os.fstat(stream.fileno())) != saved:
+                return None
+            if stream.read(len(expected) + 1) == expected and identity(path.lstat()) == saved:
+                return saved
+    except OSError:
+        pass
+    return None
 
 
-def restore_kiros_launcher(active, backup):
-    """Undo only our own launcher; anything changed after activation stays."""
+def require_kiros_launcher(path, release, identity):
+    if kiros_launcher_identity(path, release) != identity:
+        raise FileExistsError(path)
+
+
+def recorded_kiros_launcher(path, release, record):
+    identity = kiros_launcher_identity(path, release)
+    planned = record.get("planned")
+    if identity and identity[0] == planned and record.get("observed") in (None, planned):
+        return identity
+    return None
+
+
+def publish_kiros_launcher(path, release, record, persist, *, replace_guard=None):
+    def plan(info):
+        record["planned"] = kiros_generation(info)
+        record["observed"] = None
+        persist()
+
+    try:
+        atomic(
+            path,
+            kiros_launcher_text(release),
+            0o700,
+            exact_mode=True,
+            before_replace=replace_guard,
+            no_replace=replace_guard is None,
+            before_publish=plan,
+        )
+    except FileExistsError:
+        return False
+    if not recorded_kiros_launcher(path, release, record):
+        return False
+    record["observed"] = record["planned"]
+    persist()
+    return True
+
+
+def restore_kiros_backup(path, release, previous, backup, owned):
+    """Restore a legacy backup or remove a shim whose ownership was established."""
+
+    def unchanged():
+        require_kiros_launcher(path, release, owned)
+
+    try:
+        if previous == "file":
+            saved = backup / "kiros.before"
+            atomic(
+                path,
+                saved.read_bytes(),
+                stat.S_IMODE(saved.stat().st_mode),
+                exact_mode=True,
+                before_replace=unchanged if owned else None,
+                no_replace=not owned,
+            )
+        elif previous == "symlink":
+            target = (backup / "kiros.before.symlink").read_text()
+            if owned:
+                unchanged()
+                path.unlink(missing_ok=True)
+            path.symlink_to(target)
+        elif owned:
+            unchanged()
+            path.unlink(missing_ok=True)
+    except FileExistsError:
+        # A separate command appeared before the mutation was admitted.
+        return
+
+
+def restore_kiros_launcher(active, backup, persist):
     path, previous = Path(active["kiros_launcher"]), active.get("had_kiros")
-    if previous == "unsupported":
+    if previous in {"preserved", "unsupported"}:
         return
-    ours = (
-        not path.is_symlink()
-        and path.is_file()
-        and path.read_text(errors="replace") == kiros_launcher_text(Path(active["release"]))
-    )
-    if (path.exists() or path.is_symlink()) and not ours:
+    release = Path(active["release"])
+    if "kiros_write" not in active:
+        # Old installer journals had no generation. Preserve their recorded recovery.
+        present = os.path.lexists(path)
+        owned = kiros_launcher_identity(path, release) if present else None
+        if owned or not present:
+            restore_kiros_backup(path, release, previous, backup, owned)
         return
-    if previous == "file":
-        saved = backup / "kiros.before"
-        atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
-    elif previous == "symlink":
-        path.unlink(missing_ok=True)
-        path.symlink_to((backup / "kiros.before.symlink").read_text())
-    else:
-        path.unlink(missing_ok=True)
+
+    owned = recorded_kiros_launcher(path, release, active["kiros_write"])
+    if previous == "managed":
+
+        def unchanged():
+            require_kiros_launcher(path, release, owned)
+
+        earlier = active["previous"]
+        earlier_release = Path(earlier["release"])
+        recovery = active.setdefault("kiros_restore", {"planned": None, "observed": None})
+        # A retry may find the previous shim already published by this rollback.
+        if not recorded_kiros_launcher(path, earlier_release, recovery):
+            if not owned or not publish_kiros_launcher(
+                path, earlier_release, recovery, persist, replace_guard=unchanged
+            ):
+                return
+        recovery["observed"] = recovery["planned"]
+        earlier["kiros_write"] = dict(recovery)
+        persist()
+    elif owned:
+        restore_kiros_backup(path, release, previous, backup, owned)
 
 
 def db_backup_needed(dbpath, release):
@@ -2323,15 +2443,29 @@ def activate(args, release):
     private_dir(backup)
     had_wrapper = snapshot_file(args.launcher, backup, "launcher.before")
     kiros_path = args.launcher.with_name("kiros") if manifest.get("kiros") else None
-    had_kiros = snapshot_kiros_launcher(kiros_path, backup) if kiros_path else None
-    if had_kiros == "unsupported":
-        report(
-            "warn", "kiros-Befehl nicht angelegt", detail=f"{short(kiros_path)} bleibt unverändert"
-        )
-    elif had_kiros == "symlink" or (
-        had_kiros == "file" and kiros_path.read_bytes() != kiros_launcher_text(release).encode()
-    ):
-        report("note", "Bisheriger kiros-Befehl gesichert", detail=short(backup))
+    had_kiros = None
+    prior_kiros_release = None
+    prior_kiros_identity = None
+    if kiros_path and os.path.lexists(kiros_path):
+        had_kiros = "preserved"
+        if (
+            old
+            and old.get("kiros")
+            and old.get("kiros_launcher") == str(kiros_path)
+            and "had_kiros" in old
+            and old["had_kiros"] not in {"preserved", "unsupported"}
+        ):
+            prior_kiros_release = Path(old["release"])
+            if "kiros_write" in old:
+                record = old["kiros_write"]
+                if record.get("observed") is not None:
+                    prior_kiros_identity = recorded_kiros_launcher(
+                        kiros_path, prior_kiros_release, record
+                    )
+            else:
+                prior_kiros_identity = kiros_launcher_identity(kiros_path, prior_kiros_release)
+            if prior_kiros_identity is not None:
+                had_kiros = "managed"
     had_plist = (
         snapshot_file(args.plist, backup, "service.before.plist")
         if args.service != "none"
@@ -2403,7 +2537,15 @@ def activate(args, release):
         "plist": str(args.plist),
         "service": args.service,
         **({"threaddesk_config": threaddesk_plan} if threaddesk_plan else {}),
-        **({"kiros_launcher": str(kiros_path), "had_kiros": had_kiros} if kiros_path else {}),
+        **(
+            {
+                "kiros_launcher": str(kiros_path),
+                "had_kiros": had_kiros,
+                "kiros_write": {"planned": None, "observed": None},
+            }
+            if kiros_path
+            else {}
+        ),
     }
     jwrite(backup / "transaction.json", before)
     if getattr(args, "desktop", False):
@@ -2444,8 +2586,26 @@ def activate(args, release):
                 + ' "$@"\n'
             )
             atomic(args.launcher, wrapper, 0o700)
-            if kiros_path and had_kiros != "unsupported":
-                write_kiros_launcher(kiros_path, release)
+            if kiros_path and had_kiros != "preserved":
+
+                def unchanged_kiros():
+                    require_kiros_launcher(kiros_path, prior_kiros_release, prior_kiros_identity)
+
+                def persist_kiros():
+                    jwrite(current, before)
+                    jwrite(backup / "transaction.json", before)
+
+                if not publish_kiros_launcher(
+                    kiros_path,
+                    release,
+                    before["kiros_write"],
+                    persist_kiros,
+                    replace_guard=unchanged_kiros if prior_kiros_identity else None,
+                ):
+                    had_kiros = before["had_kiros"] = "preserved"
+                    persist_kiros()
+            if had_kiros == "preserved":
+                report("note", "Globaler kiros-Pfad unverändert", detail=short(kiros_path))
             if args.service == "systemd-user":
                 atomic(
                     args.plist,
@@ -2569,6 +2729,7 @@ def activate(args, release):
                     "Finder-Ordnericon konnte nicht bestätigt werden",
                     detail=_safe_failure_detail(error),
                 )
+    kiros_command = python(release).parent / "kiros" if had_kiros == "preserved" else kiros_path
     report_summary(
         f"KiraBridge {manifest['version']} ist installiert",
         [
@@ -2580,8 +2741,8 @@ def activate(args, release):
                 else []
             ),
             *(
-                [("KirOS", f"{short(kiros_path)} · {manifest['kiros'][:12]}")]
-                if kiros_path and had_kiros != "unsupported"
+                [("KirOS", f"{short(kiros_command)} · {manifest['kiros'][:12]}")]
+                if kiros_path
                 else []
             ),
             *([("Zusatzdienste", f"{len(aux_records)} umgestellt")] if aux_records else []),
@@ -2716,6 +2877,13 @@ def rollback(args, *, _compensating=False):
                 result = _systemctl(args, "disable", "--", args.plist.name)
                 if result.returncode:
                     raise RuntimeError("Cannot disable owned new user unit; recovery retained")
+            if active.get("kiros_launcher"):
+
+                def persist_kiros():
+                    jwrite(current, active)
+                    jwrite(backup / "transaction.json", active)
+
+                restore_kiros_launcher(active, backup, persist_kiros)
             for path, flag, name in [
                 (args.launcher, "had_wrapper", "launcher.before"),
                 (args.plist, "had_plist", "service.before.plist"),
@@ -2727,8 +2895,6 @@ def rollback(args, *, _compensating=False):
                     atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
                 else:
                     path.unlink(missing_ok=True)
-            if active.get("kiros_launcher"):
-                restore_kiros_launcher(active, backup)
             if active.get("threaddesk_config"):
                 restore_threaddesk_config(args, active["threaddesk_config"])
             active["rollback_core_restored"] = True
