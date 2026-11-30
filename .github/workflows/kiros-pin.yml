@@ -4,6 +4,8 @@ name: KirOS pin
 # this job checks the bump itself, dispatches Verify (Linux plus Windows, no hosted macOS) on its branch, merges only after
 # Verify passed on an unchanged main, and then dispatches the main package build a
 # merge by a person would have started. Nothing is installed on any machine.
+# KirOS CI dispatches this job after a green main push; the hourly run is a fallback
+# because GitHub starts schedules late or not at all.
 on:
   schedule:
     - cron: '17 * * * *'
@@ -50,9 +52,14 @@ jobs:
             echo "KirOS main $head does not descend from the pin $pin; nothing changed." >&2
             exit 1
           fi
-          # KirOS CI must have finished green on exactly this commit.
-          states=$(gh api "repos/landjunge/KirOS/commits/$head/check-runs" \
-            --jq '[.check_runs[] | .status + ":" + (.conclusion // "")] | join(" ")')
+          # KirOS CI must have finished green on exactly this commit. KirOS CI starts
+          # this job from its last step, so wait up to 10 minutes for running checks.
+          for _ in $(seq 20); do
+            states=$(gh api "repos/landjunge/KirOS/commits/$head/check-runs" \
+              --jq '[.check_runs[] | .status + ":" + (.conclusion // "")] | join(" ")')
+            echo "$states" | tr ' ' '\n' | grep -qv '^completed:' || break
+            sleep 30
+          done
           echo "KirOS $head checks: ${states:-none}"
           if [ -z "$states" ] || echo "$states" | tr ' ' '\n' \
               | grep -qv -E '^completed:(success|skipped|neutral)$'; then
