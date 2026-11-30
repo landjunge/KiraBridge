@@ -33,6 +33,17 @@ class NativeCodexTurns(CodexHost):
 
         options = {"output_schema": output_schema} if output_schema is not None else {}
         sent = await self.deliver(binding, prepared, message_id, body, before_send, **options)
+        await running(
+            {
+                "evidence_type": "native_codex_turn_accepted",
+                "session_id": sent["session_id"],
+                "thread_id": sent["thread_id"],
+                "turn_id": sent["turn_id"],
+                "native_input_attempted": True,
+                "terminal_input_attempted": False,
+                "automatic_retry": False,
+            }
+        )
         try:
             text = await self.wait_reply(
                 binding, sent["turn_id"], body, timeout, cwd=sent["thread_cwd"]

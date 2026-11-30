@@ -364,8 +364,9 @@ class TeamManager:
     def publish_chatgpt_status(self):
         return self.chatgpt_status.publish()
 
-    def _live_work_started(self, member, agent):
+    def _active_work_observed_at(self, member, worker):
         """Read positive start evidence under the exact current Core lease."""
+        checked_at = time.time()
         rows = self.store.db.execute(
             "SELECT t.id,t.receipt,t.started,t.state FROM team_work w "
             "JOIN tasks t ON t.id=w.core_task_id "
@@ -375,7 +376,13 @@ class TeamManager:
             "AND t.state='running' AND t.started IS NOT NULL AND t.receipt<>'' "
             "AND t.finished IS NULL "
             "AND t.lease_owner=? AND t.lease_until>?",
-            (member["team_id"], member["principal"], agent, self.bridge.tasks.owner, time.time()),
+            (
+                member["team_id"],
+                member["principal"],
+                worker.agent,
+                self.bridge.tasks.owner,
+                checked_at,
+            ),
         )
         for task in rows:
             observations = self.store.db.execute(
@@ -386,13 +393,24 @@ class TeamManager:
                 evidence = json.loads(observation["evidence"])
                 if not isinstance(evidence, dict):
                     continue
+                if evidence.get("evidence_type") == "native_codex_turn_accepted":
+                    binding = self.config.visible_handoffs.native_codex
+                    if (
+                        worker.execution_scope == "existing_native_codex_root"
+                        and binding is not None
+                        and evidence.get("session_id") == binding.session_id
+                        and evidence.get("thread_id") == binding.thread_id
+                        and isinstance(evidence.get("turn_id"), str)
+                        and evidence["turn_id"]
+                    ):
+                        return checked_at
                 if (
                     evidence.get("evidence_type") == "local_process_spawned"
                     and type(evidence.get("pid")) is int
                     and 0 < evidence["pid"] <= 2**31 - 1
                 ) or self.chatgpt_status.confirmed_start(dict(task), evidence):
-                    return True
-        return False
+                    return checked_at
+        return None
 
     def _member_availability(self, member):
         principal = member["principal"]
@@ -422,9 +440,13 @@ class TeamManager:
                 }
             return {**evidence, "status": "unknown", "reason": "no_authenticated_receipt"}
 
-        if self._live_work_started(member, worker.agent):
-            evidence["activity"] = "busy"
-            evidence["activity_reason"] = "active_team_work_verified"
+        activity_observed_at = self._active_work_observed_at(member, worker)
+        if activity_observed_at is not None:
+            evidence.update(
+                activity="busy",
+                activity_reason="active_team_work_verified",
+                activity_observed_at=activity_observed_at,
+            )
 
         agents = self.bridge.agents
         profile = self.config.agents.get(worker.agent)

@@ -373,7 +373,7 @@ const words = {
     sendTitle: "Nachricht senden", recipient: "An", kind: "Art", body: "Inhalt",
     replyTo: "Antwort auf Nachrichten-ID (optional)", send: "Nachricht senden",
     inboxNote: "Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.",
-    activeWork: "Bearbeitung läuft",
+    activeWork: "In Bearbeitung bei Prüfung",
     availability: {available: "Empfangsweg beobachtet", unavailable: "Nicht verfügbar",
       unknown: "Verfügbarkeit ungeklärt", manualUnknown: "Nur Warteschlange · Empfang ungeklärt",
       manualReceipt: "Empfang belegt · aktuell ungeklärt",
@@ -438,7 +438,7 @@ const words = {
     sendTitle: "Send message", recipient: "To", kind: "Kind", body: "Body",
     replyTo: "Reply to message ID (optional)", send: "Send message",
     inboxNote: "Messages go to the team inbox. Only an explicitly assigned task starts a worker.",
-    activeWork: "Working",
+    activeWork: "Working when checked",
     availability: {available: "Receive route observed", unavailable: "Unavailable",
       unknown: "Availability unknown", manualUnknown: "Queue only · receipt unverified",
       manualReceipt: "Receipt observed · current reachability unknown",
@@ -642,7 +642,9 @@ function renderTeam() {
       evidence.reason === "visible_binding_matched" ? availability.visibleObserved :
       evidence.route === "manual_inbox" && evidence.status === "unknown" ? availability.manualUnknown :
       availability[evidence.status] || availability.unknown;
-    const assignmentLabel = evidence.activity === "busy" ? t("activeWork") + " · " + routeLabel : routeLabel;
+    const checkedAt = evidence.activity === "busy" && Number.isFinite(evidence.activity_observed_at)
+      ? new Date(evidence.activity_observed_at * 1000).toLocaleString(language) : null;
+    const assignmentLabel = checkedAt ? t("activeWork") + " (" + checkedAt + ") · " + routeLabel : routeLabel;
     identity.append(node("strong", principalName(id)),
       node("p", profile ? t(profile.execution) + " · " + assignmentLabel : t("blocked"), "meta"));
     row.append(identity);

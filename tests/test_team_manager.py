@@ -131,6 +131,7 @@ def test_assignment_availability_distinguishes_registration_receipt_and_adapter(
     "started_evidence, positive",
     [
         ({"evidence_type": "native_codex_turn_dispatch"}, False),
+        ({"event": "agent_message_chunk", "session_id": "unqualified-acp-stream"}, False),
         ({"evidence_type": "local_process_spawned", "pid": 777}, True),
         ({"event": "turn.started", "session_id": "fixture-session"}, True),
     ],
