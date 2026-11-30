@@ -39,6 +39,14 @@ Ein vorhandener Pfad bleibt erhalten und der Start schlägt fehl. Nach einem
 harten Abbruch kann ein verwaister Socket liegenbleiben. Dieser Modus bietet
 dafür keinen unbeaufsichtigten Neustart oder automatische Wiederherstellung.
 
+Auf macOS setzt der Betrieb ein Dateisystem mit aktivierter
+Dateieigentümerschaft voraus. Prüfe vor der Inbetriebnahme die wirksamen ACLs
+aller Pfadkomponenten und des Sockets. Erweiterte ACLs dürfen anderen Benutzern
+keinen zusätzlichen Zugang zum privaten Socket-Verzeichnis und keine Rechte zum
+Ändern des Sockets oder der übergeordneten Verzeichnisse geben. POSIX-Modi
+allein belegen diesen Schutz auf einem Volume mit abweichenden ACLs oder
+deaktivierter Eigentümerschaft nicht.
+
 Für ein separat geprüftes Tunnelprofil ersetzt eine HTTP-Bindung den
 Stdio-Befehl des Kanals `main`. Der Wert für `--mcp.server-url` bzw.
 `MCP_SERVER_URL` lautet beispielsweise:
