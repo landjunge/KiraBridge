@@ -1,0 +1,220 @@
+"""Isolated MCP-2 stdio and private HTTP compatibility against the exact tunnel binary."""
+
+import argparse
+import asyncio
+import contextlib
+import json
+import os
+import secrets
+import stat
+import tempfile
+from pathlib import Path
+
+import httpx
+from accept_chat_events import META, REPO, Wire, isolated_http
+
+from kirabridge.bridge_core.bridge import Bridge
+from kirabridge.bridge_core.config import Config, PrincipalConfig
+
+LEGACY, MODERN = "2025-11-25", "2026-07-28"
+INITIALIZE = {
+    "protocolVersion": LEGACY,
+    "capabilities": {},
+    "clientInfo": META["io.modelcontextprotocol/clientInfo"],
+}
+
+
+@contextlib.asynccontextmanager
+async def owned(*argv, quiet=False):
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL if quiet else None,
+    )
+    try:
+        yield process
+    finally:
+        if process.returncode is None:
+            process.terminate()
+        try:
+            await asyncio.wait_for(process.wait(), 8)
+        except TimeoutError:
+            process.kill()
+            await process.wait()
+            raise
+
+
+async def wait_for(path, process):
+    async with asyncio.timeout(12):
+        while not path.exists():
+            if process.returncode is not None:
+                raise RuntimeError("Owned test process stopped before readiness")
+            await asyncio.sleep(0.04)
+
+
+def denial(result):
+    return (
+        result.get("structuredContent", {}).get("error", {}).get("code"),
+        result.get("isError", False),
+    )
+
+
+async def stdio_cases(adapter, config, root):
+    baseline = {}
+    for mode in ("legacy", "modern", "interleaved"):
+        wire = Wire(adapter, config, root / mode, legacy=mode == "legacy")
+        await wire.start()
+        try:
+            if mode == "legacy":
+                initialized = await wire.rpc("initialize", INITIALIZE)
+                assert initialized["protocolVersion"] == LEGACY
+                wire.child.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+                await wire.child.stdin.drain()
+            else:
+                assert MODERN in (await wire.rpc("server/discover"))["supportedVersions"]
+                if mode == "interleaved":
+                    wire.legacy = True
+                    error = await wire.rpc("initialize", INITIALIZE, allow_error=True)
+                    assert error["error"]["code"] == -32022
+                    wire.legacy = False
+            assert (await wire.rpc("events/list"))["events"]
+            assert (await wire.call("bridge_health", {}))["structuredContent"]["dispatcher_active"]
+            denied = denial(await wire.call("agent_inventory", {}))
+            assert denied[0] == "forbidden"
+            baseline[LEGACY if mode == "legacy" else MODERN] = denied
+        finally:
+            await wire.close()
+    return baseline
+
+
+async def http_case(client, url, baseline, *, label):
+    async def request(method, version, params=None, *, session=None, notify=False):
+        headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": version}
+        body = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+        if not notify:
+            body["id"] = secrets.token_hex(12)
+        if session:
+            headers["Mcp-Session-Id"] = session
+        if version == MODERN:
+            headers["Mcp-Method"] = method
+            if method == "tools/call":
+                headers["Mcp-Name"] = params["name"]
+            body["params"] = {**body["params"], "_meta": META}
+        response = await client.post(url, headers=headers, json=body)
+        if notify:
+            assert response.status_code in {200, 202, 204}
+            return None, response.headers
+        assert response.status_code == 200, (label, method, response.status_code)
+        return response.json()["result"], response.headers
+
+    discovery, _ = await request("server/discover", MODERN)
+    assert MODERN in discovery["supportedVersions"] and discovery["capabilities"]["events"] == {}
+    modern_events, _ = await request("events/list", MODERN)
+    initialized, headers = await request("initialize", LEGACY, INITIALIZE)
+    session = headers["Mcp-Session-Id"]
+    assert initialized["protocolVersion"] == LEGACY and initialized["capabilities"]["events"] == {}
+    await request("notifications/initialized", LEGACY, session=session, notify=True)
+    legacy_events, _ = await request("events/list", LEGACY, session=session)
+    assert legacy_events["events"] == modern_events["events"]
+    for version, binding in ((LEGACY, session), (MODERN, None)):
+        result, _ = await request(
+            "tools/call", version, {"name": "bridge_health", "arguments": {}}, session=binding
+        )
+        assert not result.get("isError") and result["structuredContent"]["dispatcher_active"]
+        denied, _ = await request(
+            "tools/call", version, {"name": "agent_inventory", "arguments": {}}, session=binding
+        )
+        assert denial(denied) == baseline[version], (label, version, denial(denied))
+    print(f"{label} passed legacy/modern interleaving, Events parity, and principal authorization")
+
+
+async def run(adapter, tunnel):
+    with tempfile.TemporaryDirectory(prefix="kb-mcp-http-") as directory:
+        root = Path(directory).resolve()
+        token_env = "KIRABRIDGE_ISOLATED_HTTP_ACCEPTANCE_TOKEN"
+        os.environ[token_env] = secrets.token_hex(32)
+        config = Config(
+            data_dir=str(root / "bridge"),
+            principals={
+                "local": PrincipalConfig(
+                    approval_mode="automatic",
+                    roots=[str(root)],
+                    token_env=token_env,
+                    capabilities=["bridge.health", "task.read"],
+                )
+            },
+        )
+        bridge = Bridge(config)
+        async with isolated_http(bridge) as backend:
+            config_file = root / "fixture.toml"
+            config_file.write_text(
+                f"data_dir={json.dumps(config.data_dir)}\nport={config.port}\n"
+                '[principals.local]\ncapabilities=["bridge.health","task.read"]\n'
+                f'roots=[{json.dumps(str(root))}]\napproval_mode="automatic"\n'
+                f'token_env="{token_env}"\n'
+            )
+            config_file.chmod(0o600)
+            baseline = await stdio_cases(adapter, config_file, root)
+            path = root / "m"
+            local_url = "http://127.0.0.1:9080/mcp"  # Logical URL, no TCP listener.
+            command = [
+                adapter,
+                str(REPO / "integrations/chat-events/serve.py"),
+                "--principal",
+                "local",
+                "--config",
+                str(config_file),
+                "--state",
+                str(root / "http-events"),
+                "--external-sender",
+                "--http-unix-socket",
+                str(path),
+            ]
+            path.write_text("owned collision fixture")
+            async with owned(*command, quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert path.read_text() == "owned collision fixture"
+            path.unlink()
+
+            unsafe = root / "shared"
+            unsafe.mkdir()
+            unsafe.chmod(0o755)
+            async with owned(*command[:-1], str(unsafe / "m"), quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert not (unsafe / "m").exists()
+
+            async with owned(*command) as server:
+                await wait_for(path, server)
+                assert stat.S_IMODE(path.stat().st_mode) == 0o600
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
+                ) as direct:
+                    await http_case(direct, local_url, baseline, label="Private SDK2 socket")
+                url_file = root / "tunnel.json"
+                async with owned(
+                    tunnel,
+                    "dev",
+                    "proxy",
+                    "--mcp-server-url",
+                    f"url={local_url},channel=main,unix-socket={path}",
+                    "--url-file",
+                    str(url_file),
+                    "--duration",
+                    "45s",
+                ) as proxy:
+                    await wait_for(url_file, proxy)
+                    url = json.loads(url_file.read_text())["mcp_url"]
+                    async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
+                        await http_case(client, url, baseline, label="Exact local tunnel")
+                        assert (await client.post(backend, json={})).status_code == 401
+            assert not path.exists(), "owned socket survives graceful SIGTERM"
+            assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
+        bridge.store.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adapter-python", required=True)
+    parser.add_argument("--tunnel-client", required=True)
+    args = parser.parse_args()
+    asyncio.run(run(args.adapter_python, args.tunnel_client))

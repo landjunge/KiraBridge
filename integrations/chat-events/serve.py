@@ -1,4 +1,4 @@
-"""Isolated MCP-2 stdio facade. No changes to the production MCP-1 environment.
+"""Isolated MCP-2 facade. No changes to the production MCP-1 environment.
 
 Configure only in a private plugin/tunnel profile after reviewing README.md.
 Callback hosts are operator supplied; the URL/secret must arrive in events/subscribe.
@@ -12,6 +12,8 @@ import fcntl
 import json
 import logging
 import os
+import socket
+import stat
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -427,6 +429,57 @@ async def make_server(
     return server, push, lifespan
 
 
+async def serve_private_http(server, path):
+    """Serve stateful Streamable HTTP only through an owner-private Unix socket."""
+    import uvicorn
+
+    if not path.is_absolute():
+        raise RuntimeError("http_socket_path_must_be_absolute")
+    parent = path.parent.stat(follow_symlinks=False)
+    if (
+        not stat.S_ISDIR(parent.st_mode)
+        or parent.st_uid != os.getuid()
+        or stat.S_IMODE(parent.st_mode) & 0o077
+    ):
+        raise RuntimeError("private_http_socket_directory_required")
+
+    app = server.streamable_http_app(json_response=True, stateless_http=False)
+    app_lifespan = app.router.lifespan_context
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        # bind does not overwrite a live listener, stale socket, regular file or symlink.
+        listener.bind(str(path))
+        identity = path.stat(follow_symlinks=False)
+
+        def cleanup():
+            try:
+                current = path.stat(follow_symlinks=False)
+                if stat.S_ISSOCK(current.st_mode) and os.path.samestat(identity, current):
+                    path.unlink()
+            except FileNotFoundError:
+                pass
+
+        @asynccontextmanager
+        async def lifespan(application):
+            try:
+                async with app_lifespan(application) as state:
+                    yield state
+            finally:
+                # Run on normal uvicorn shutdown, before it restores and re-raises signals.
+                cleanup()
+
+        try:
+            path.chmod(0o600)
+            listener.listen()
+            app.router.lifespan_context = lifespan
+            config = uvicorn.Config(app, access_log=False, log_level="critical")
+            runner = uvicorn.Server(config)
+            await runner.serve(sockets=[listener])
+            if not runner.started:
+                raise RuntimeError("private_http_start_failed")
+        finally:
+            cleanup()
+
+
 async def main_async(args):
     config = load_config(str(args.config))
     if args.sender_only:
@@ -438,13 +491,16 @@ async def main_async(args):
         raise RuntimeError("completion_event_sender_stopped")
     from mcp.server.stdio import stdio_server
 
-    server, _, lifecycle = await make_server(
+    server, _, _ = await make_server(
         config,
         args.principal,
         args.state,
         args.allow_callback_host,
         external_sender=args.external_sender,
     )
+    if args.http_unix_socket is not None:
+        await serve_private_http(server, args.http_unix_socket)
+        return
     async with stdio_server() as (read, write):
         await server.run(read, write, server.create_initialization_options())
 
@@ -460,7 +516,14 @@ def main():
     modes.add_argument(
         "--external-sender", action="store_true", help="Frontend for standalone sender"
     )
+    parser.add_argument(
+        "--http-unix-socket",
+        type=Path,
+        help="Opt in to Streamable HTTP on a new private Unix socket (requires --external-sender)",
+    )
     args = parser.parse_args()
+    if args.http_unix_socket is not None and not args.external_sender:
+        parser.error("--http-unix-socket requires --external-sender")
     logging.basicConfig(level=logging.CRITICAL, stream=sys.stderr)
     asyncio.run(main_async(args))
 

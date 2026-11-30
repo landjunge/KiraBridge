@@ -24,3 +24,39 @@ Niemals diesen Testadapter mit der echten App verbinden.
 Normale Task-Schemas bleiben unverändert. Push ist optional über das bestehende
 `completion_target=push:<echte bestätigte Subscription-ID>`; kein neues Pflichtfeld.
 [Aktueller Betrieb und Abnahmegrenze](../../docs/MCP-SCHEMA-CACHE-20261019.md).
+
+## Optionaler privater HTTP-Transport
+
+`--external-sender --http-unix-socket /absoluter/pfad/mcp.sock` startet die
+gleiche Fassade mit dem Streamable-HTTP-Transport des SDK. Die Fassade legt
+keinen TCP-Listener an. Das Socket-Verzeichnis muss dem Dienstbenutzer gehören
+und darf für Gruppe und andere keine Rechte haben (zum Beispiel Modus 0700).
+Der Socket erhält Modus 0600. Ein vorhandener Pfad wird weder übernommen noch
+überschrieben. Beim regulären Beenden entfernt der Dienst seinen eigenen Socket.
+
+Für ein separat geprüftes Tunnelprofil ersetzt eine HTTP-Bindung den
+Stdio-Befehl des Kanals `main`. Der Wert für `--mcp.server-url` bzw.
+`MCP_SERVER_URL` lautet beispielsweise:
+
+```text
+url=http://127.0.0.1:9080/mcp,channel=main,unix-socket=/absoluter/pfad/mcp.sock
+```
+
+Die URL gibt HTTP-Host und MCP-Pfad an. Der Tunnel wählt den Unix-Socket als
+Transport. Fassade und Tunnel laufen unter demselben lokalen Benutzer. Die
+Fassade verwendet dieselbe `--config`, denselben Principal, den vorhandenen
+separaten Sender und dieselben Callback-Hostfreigaben. Die bestehende
+Stdio-Einrichtung bleibt der Standard. Der opt-in Transport ändert kein
+vorhandenes Tunnelprofil und startet keinen Dienst neu.
+
+Über HTTP kann `server/discover` mit MCP 2026-07-28 ohne Legacy-Sitzung laufen,
+während ein anschließendes `initialize` für MCP 2025-11-25 seine eigene
+HTTP-Sitzung erhält. Beide verwenden dieselben Werkzeuge und Events. Die
+isolierte Abnahme nutzt den installierten Tunnel-Client mit `dev proxy`,
+einen Test-Principal und keinen echten Chat:
+
+```sh
+PYTHONPATH=src python scripts/accept_chat_protocol.py \
+  --adapter-python integrations/chat-events/.venv/bin/python \
+  --tunnel-client /pfad/zum/tunnel-client
+```
