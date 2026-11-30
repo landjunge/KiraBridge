@@ -388,6 +388,9 @@ Diese Quelllieferung belegt keinen neuen Download oder installierten Laufzeitsta
 Die vorhandenen fünf Icon-Hosts können `kirabridge --principal local family switch
 TARGET --source-pid EIGENER_NATIVE_PID` aufrufen. Der macOS-Broker verwendet den
 installierten nativen Systemhelper und die bestehende Policy ohne Taskdatenbank.
+Die AppKit-Icons funktionieren auch beim Laden der Konsole. Gibt es zwei
+Installationen mit derselben Produkt-ID, wählt `family registration --app
+PRODUCT=PATH` das genaue App-Bundle für die deaktivierte Registrierungsvorlage.
 Vor Launch/Reopen gelten weiter die freigegebenen `roots` und State-Ausschlüsse;
 Registrierung und automatische Capabilities erweitern keinen Pfadzugriff.
 Er prüft registrierte Installation/PID/Start/UID und die tatsächliche Aufruferkette,

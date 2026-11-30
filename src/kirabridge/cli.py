@@ -1147,7 +1147,15 @@ def main() -> None:
     migrate.add_argument("--apply", action="store_true", help="Not released")
     family = sub.add_parser("family", help="Fixed native five-product window adapter; no Store")
     family_actions = family.add_subparsers(dest="action", required=True)
-    family_actions.add_parser("registration", help="Print disabled registration; no writes")
+    family_registration = family_actions.add_parser(
+        "registration", help="Print disabled registration; no writes"
+    )
+    family_registration.add_argument(
+        "--app",
+        action="append",
+        metavar="PRODUCT=PATH",
+        help="Select one exact installed bundle when a product has multiple copies",
+    )
     family_path = family_actions.add_parser("path-check", help="Read-only native path scope check")
     family_path.add_argument("target")
     for action in ("switch", "inspect"):

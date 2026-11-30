@@ -11,6 +11,7 @@ import json
 import math
 import os
 import plistlib
+import stat
 import sys
 from pathlib import Path
 from typing import Literal
@@ -48,7 +49,10 @@ def registry_path() -> Path:
 
 
 def read_registry() -> dict:
-    raw, info = _private_file(registry_path(), 65536)
+    try:
+        raw, info = _private_file(registry_path(), 65536)
+    except FileNotFoundError:
+        raise BridgeError("family_registry_missing", "Family windows are not registered") from None
     if info.st_mode & 0o077 or info.st_uid != os.getuid():
         raise BridgeError("family_registry_invalid", "Registration must be owner-only")
     value = json.loads(raw)
@@ -78,15 +82,82 @@ def policy_snapshot(config, principal: str) -> dict:
     }
 
 
-def registration_template(config, principal: str) -> dict:
+def _installed_bundle(path: Path, bundle_id: str) -> bool:
+    try:
+        raw, _ = _private_file(path / "Contents/Info.plist", 65536)
+        info = plistlib.loads(raw)
+        name = info.get("CFBundleExecutable") if isinstance(info, dict) else None
+        if (
+            not isinstance(name, str)
+            or info.get("CFBundleIdentifier") != bundle_id
+            or name in {"", ".", ".."}
+            or "/" in name
+        ):
+            return False
+        executable = path / "Contents/MacOS" / name
+        file_info = executable.lstat()
+        return (
+            path.resolve(strict=True) == path
+            and executable.resolve(strict=True) == executable
+            and stat.S_ISREG(file_info.st_mode)
+            and file_info.st_uid in {0, os.getuid()}
+            and not file_info.st_mode & 0o022
+            and os.access(executable, os.X_OK)
+        )
+    except (OSError, ValueError):
+        return False
+
+
+def _registration_apps(overrides: list[str]) -> dict:
+    selected = {}
+    for override in overrides:
+        product, mark, value = override.partition("=")
+        if not mark or product not in PRODUCTS or product in selected:
+            raise BridgeError(
+                "family_registration_override_invalid", "Use one --app PRODUCT=PATH per catalog ID"
+            )
+        path = Path(value)
+        if (
+            not path.is_absolute()
+            or path.suffix != ".app"
+            or not _installed_bundle(path, PRODUCTS[product][1])
+        ):
+            raise BridgeError(
+                "family_registration_override_invalid",
+                f"{product} needs an exact installed application bundle",
+            )
+        selected[product] = path
+
+    for product, (default, bundle_id) in PRODUCTS.items():
+        if product in selected:
+            continue
+        default = Path(default).expanduser()
+        candidates = [
+            Path("/Applications") / default.name,
+            Path.home() / "Applications" / default.name,
+        ]
+        installed = [
+            path for path in dict.fromkeys(candidates) if _installed_bundle(path, bundle_id)
+        ]
+        if len(installed) > 1:
+            raise BridgeError(
+                "family_registration_ambiguous",
+                f"Select an exact installation with --app {product}=PATH",
+            )
+        selected[product] = installed[0] if installed else default
+
+    return {
+        product: {"path": str(selected[product]), "bundle_id": bundle_id}
+        for product, (_, bundle_id) in PRODUCTS.items()
+    }
+
+
+def registration_template(config, principal: str, overrides: list[str] | None = None) -> dict:
     return {
         "schema": SCHEMA,
         "enabled": False,
         "policy": policy_snapshot(config, principal),
-        "apps": {
-            key: {"path": str(Path(path).expanduser()), "bundle_id": bundle}
-            for key, (path, bundle) in PRODUCTS.items()
-        },
+        "apps": _registration_apps(overrides or []),
     }
 
 
@@ -169,7 +240,7 @@ async def execute_family(args, *, transport=None):
     config = load_config(args.config)
     snapshot = policy_snapshot(config, args.principal)
     if args.action == "registration":
-        return registration_template(config, args.principal)
+        return registration_template(config, args.principal, getattr(args, "app", None))
     admitted_registry = read_registry()
     validate_registry(admitted_registry, snapshot)
     if args.action == "path-check":
@@ -232,11 +303,20 @@ async def execute_family(args, *, transport=None):
 
 def failure(exc, *, mutating=True):
     unknown = mutating and isinstance(exc, UncertainExecution)
+    code = getattr(exc, "code", "family_invalid_request")
+    operator_codes = {
+        "family_registry_missing",
+        "family_registration_override_invalid",
+        "family_registration_ambiguous",
+    }
+    message = "Family window operation failed; inspect before retrying"
+    if code in operator_codes:
+        message = str(exc)
     return {
         "success": False,
         "error": {
-            "code": getattr(exc, "code", "family_invalid_request"),
-            "message": "Family window operation failed; inspect before retrying",
+            "code": code,
+            "message": message,
         },
         "execution_outcome_unknown": unknown,
     }

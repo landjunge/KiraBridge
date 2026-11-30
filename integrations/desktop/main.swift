@@ -369,7 +369,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
               let appId = body["appId"] as? String else {
             return
         }
-        performFamilySwitch(id: id, appId: appId, view: view, generation: mainNavigationGeneration)
+        let generation = mainNavigationGeneration
+        performFamilySwitch(appId: appId) { [weak self, weak view] outcome in
+            guard let self, let view else { return }
+            self.replyFamilySwitch(id: id, outcome: outcome, view: view, generation: generation)
+        }
     }
 
     private func receiveWorkspace(_ body: [String: Any]) {
@@ -402,15 +406,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             && url.user == nil && url.password == nil
     }
 
-    func performFamilySwitch(id: String, appId: String, view: WKWebView, generation: UInt64,
-                             completion: ((String) -> Void)? = nil) {
+    private func performFamilySwitch(appId: String, completion: @escaping (String) -> Void) {
+        guard familySwitchCatalogIDs.contains(appId) else { completion("failed"); return }
         guard !familySwitchUnknown else {
-            replyFamilySwitch(id: id, outcome: "uncertain", view: view, generation: generation)
-            completion?("uncertain"); return
+            completion("uncertain"); return
         }
         guard !familySwitchInProgress else {
-            replyFamilySwitch(id: id, outcome: "failed", view: view, generation: generation)
-            completion?("failed"); return
+            completion("failed"); return
         }
         familySwitchInProgress = true
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -434,8 +436,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             DispatchQueue.main.async {
                 self.familySwitchInProgress = false
                 if outcome == "uncertain" { self.familySwitchUnknown = true }
-                self.replyFamilySwitch(id: id, outcome: outcome, view: view, generation: generation)
-                completion?(outcome)
+                completion(outcome)
             }
         }
     }
@@ -597,12 +598,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     /// The family header only ever passes one catalog ID into the existing switch path.
     func switchFamilyProduct(_ appId: String) {
-        guard let view = mainView, !view.isLoading, Self.isConsoleURL(view.url) else {
-            familyContent?.header.showDetail(L("family.notReady")); return
-        }
+        guard snapshot == nil else { return }
         familyContent?.header.showDetail(L("family.switching"))
-        performFamilySwitch(id: "native-" + String(ProcessInfo.processInfo.systemUptime),
-                            appId: appId, view: view, generation: mainNavigationGeneration) { [weak self] outcome in
+        performFamilySwitch(appId: appId) { [weak self] outcome in
             self?.familyContent?.header.showDetail(L("family." + outcome))
         }
     }

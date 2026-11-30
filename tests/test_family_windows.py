@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+import plistlib
 import shutil
 import sqlite3
 import subprocess
@@ -128,6 +129,63 @@ def test_bad_receipt_is_never_success(change):
 def test_only_fixed_catalog_and_exact_pid(target, pid, start):
     with pytest.raises(ValidationError):
         family.FamilyRequest(target=target, source_pid=pid, source_start=start)
+
+
+def test_registration_uses_the_only_matching_installation_or_explicit_bundle(policy, monkeypatch):
+    home_apps = policy[0].parent / "Applications"
+    system_apps = home_apps.with_name("SystemApplications")
+    bundle_id = family.PRODUCTS["tollgate"][1]
+
+    def bundle(path, identity):
+        executable = path / "Contents/MacOS/main"
+        executable.parent.mkdir(parents=True)
+        executable.write_bytes(b"synthetic executable")
+        executable.chmod(0o700)
+        executable.parent.parent.joinpath("Info.plist").write_bytes(
+            plistlib.dumps({"CFBundleIdentifier": identity, "CFBundleExecutable": "main"})
+        )
+        return path
+
+    home = bundle(home_apps / "TollGate.app", bundle_id)
+    wrong = bundle(home_apps / "Wrong.app", "test.other")
+    # Keep the test independent of installed production bundles.
+    installed = family._installed_bundle
+    monkeypatch.setattr(
+        family,
+        "_installed_bundle",
+        lambda path, identity: installed(
+            system_apps / path.name if path.parent == Path("/Applications") else path, identity
+        ),
+    )
+    config = load_config(str(policy[0]))
+    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    system = bundle(system_apps / "TollGate.app", bundle_id)
+    with pytest.raises(BridgeError) as exc:
+        family.registration_template(config, "local")
+    assert exc.value.code == "family_registration_ambiguous"
+    assert "--app tollgate=PATH" in str(exc.value)
+    profile = family.registration_template(config, "local", [f"tollgate={system}"])
+    assert profile["enabled"] is False and profile["apps"]["tollgate"]["path"] == str(system)
+    with pytest.raises(BridgeError, match="exact installed application"):
+        family.registration_template(config, "local", [f"tollgate={wrong}"])
+    plist = system / "Contents/Info.plist"
+    plist.write_text("not a property list")
+    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    plist.chmod(0o000)
+    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    placeholder = family.registration_template(config, "local")["apps"]["agent-authority"]
+    assert placeholder["path"] == "/Applications/Agent Authority.app"
+
+
+@pytest.mark.asyncio
+async def test_missing_registration_reports_preflight_reason(policy, monkeypatch):
+    monkeypatch.setattr(family.sys, "platform", "darwin")
+    family.registry_path().unlink()
+    native = Transport()
+    with pytest.raises(BridgeError) as exc:
+        await family.execute_family(args(policy), transport=native)
+    assert family.failure(exc.value)["error"]["code"] == "family_registry_missing"
+    assert not native.calls
 
 
 @pytest.mark.asyncio
@@ -270,7 +328,7 @@ async def test_other_platform_is_honestly_unsupported(policy, monkeypatch):
 @pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS native compiler fixture"
 )
-def test_intel_native_fixture_without_product_window_effects(tmp_path):
+def test_intel_native_fixture_without_product_window_effects(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[1]
     binary = tmp_path / "family-fixture"
     names = [
@@ -280,6 +338,7 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path):
         "SystemControl.swift",
         "SystemServices.swift",
         "SystemKeyboard.swift",
+        "SystemMouse.swift",
         "SystemShortcuts.swift",
         "SystemSpecialKeys.swift",
     ]
@@ -319,6 +378,22 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path):
     value = json.loads(result.stdout.splitlines()[0])
     family.validate_receipt(value, "threaddesk")
     assert "effects_on_real_windows=0" in result.stdout
+
+    home = tmp_path / "home"
+    custom = tmp_path / "Custom Family"
+    monkeypatch.setenv("HOME", str(home))
+    for root in (home / "Library/Application Support/KiraBridge Family", custom):
+        arguments = [str(binary), "registration-path", str(home)]
+        monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+        if root == custom:
+            arguments.append(str(root))
+            monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(root))
+        marker = root / "KiraBridge/tool.json"
+        marker.parent.mkdir(parents=True)
+        for content in ("[]", '{"layout_state":"staged"}', "{invalid", '{"layout_state":"active"}'):
+            marker.write_text(content)
+            native_path = subprocess.check_output(arguments, text=True, timeout=5).strip()
+            assert native_path == str(family.registry_path())
 
 
 @pytest.mark.parametrize("action", ["registration", "path-check"])
