@@ -25,6 +25,7 @@ class SimulatedHost:
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--principal", default="local")
     parser.add_argument("--state", required=True, type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--sender-only", action="store_true")
@@ -32,7 +33,7 @@ async def main():
     args = parser.parse_args()
     server, _, lifecycle = await make_server(
         load_config(str(args.config)),
-        "local",
+        args.principal,
         args.state,
         SimulatedHost.allowed_hosts,
         sender=SimulatedHost(),

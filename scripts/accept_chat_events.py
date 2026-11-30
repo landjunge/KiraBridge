@@ -36,9 +36,10 @@ META = {
 
 
 class Wire:
-    def __init__(self, python, config, state, *, legacy=False):
+    def __init__(self, python, config, state, *, legacy=False, principal="local"):
         self.python, self.config, self.state = python, config, state
         self.legacy = legacy
+        self.principal = principal
         self.seq = 0
         self.methods = []
 
@@ -48,6 +49,8 @@ class Wire:
             str(REPO / "integrations/chat-events/check_protocol.py"),
             "--config",
             str(self.config),
+            "--principal",
+            self.principal,
             "--state",
             str(self.state),
             "--external-sender",

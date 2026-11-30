@@ -15,7 +15,7 @@ import os
 import socket
 import stat
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 # Deliberately import only SDK-independent modules from this checked-out repository.
@@ -429,32 +429,68 @@ async def make_server(
     return server, push, lifespan
 
 
+@contextmanager
+def private_socket_directory(path):
+    if path.anchor != "/" or ".." in path.parts or not path.name:
+        raise RuntimeError("http_socket_path_must_be_absolute_and_canonical")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    uid = os.getuid()
+    directory = os.open("/", flags)
+    try:
+        for part in path.parent.parts[1:]:
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+            info = os.fstat(directory)
+            writable = info.st_mode & 0o022
+            system_sticky = info.st_uid == 0 and info.st_mode & stat.S_ISVTX
+            if info.st_uid not in {0, uid} or (writable and not system_sticky):
+                raise RuntimeError("untrusted_http_socket_ancestor")
+        owner = os.fstat(directory)
+        if owner.st_uid != uid or stat.S_IMODE(owner.st_mode) & 0o077:
+            raise RuntimeError("private_http_socket_directory_required")
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def bind_private_socket(listener, directory, name):
+    # Unix bind has no dir_fd parameter. This synchronous startup section has
+    # no event-loop yield and restores both process settings before serving.
+    cwd = os.open(".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fchdir(directory)
+        umask = os.umask(0o177)
+        try:
+            # Refuse all existing entries. Create with owner-only mode from the start.
+            listener.bind(name)
+        finally:
+            os.umask(umask)
+    finally:
+        try:
+            os.fchdir(cwd)
+        finally:
+            os.close(cwd)
+
+
 async def serve_private_http(server, path):
     """Serve stateful Streamable HTTP only through an owner-private Unix socket."""
     import uvicorn
 
-    if not path.is_absolute():
-        raise RuntimeError("http_socket_path_must_be_absolute")
-    parent = path.parent.stat(follow_symlinks=False)
-    if (
-        not stat.S_ISDIR(parent.st_mode)
-        or parent.st_uid != os.getuid()
-        or stat.S_IMODE(parent.st_mode) & 0o077
-    ):
-        raise RuntimeError("private_http_socket_directory_required")
-
     app = server.streamable_http_app(json_response=True, stateless_http=False)
     app_lifespan = app.router.lifespan_context
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
-        # bind does not overwrite a live listener, stale socket, regular file or symlink.
-        listener.bind(str(path))
-        identity = path.stat(follow_symlinks=False)
+    with (
+        private_socket_directory(path) as directory,
+        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener,
+    ):
+        bind_private_socket(listener, directory, path.name)
+        identity = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
 
         def cleanup():
             try:
-                current = path.stat(follow_symlinks=False)
+                current = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
                 if stat.S_ISSOCK(current.st_mode) and os.path.samestat(identity, current):
-                    path.unlink()
+                    os.unlink(path.name, dir_fd=directory)
             except FileNotFoundError:
                 pass
 
@@ -468,7 +504,12 @@ async def serve_private_http(server, path):
                 cleanup()
 
         try:
-            path.chmod(0o600)
+            if (
+                not stat.S_ISSOCK(identity.st_mode)
+                or identity.st_uid != os.getuid()
+                or stat.S_IMODE(identity.st_mode) != 0o600
+            ):
+                raise RuntimeError("private_http_socket_identity_unverified")
             listener.listen()
             app.router.lifespan_context = lifespan
             config = uvicorn.Config(app, access_log=False, log_level="critical")
@@ -522,8 +563,10 @@ def main():
         help="Opt in to Streamable HTTP on a new private Unix socket (requires --external-sender)",
     )
     args = parser.parse_args()
-    if args.http_unix_socket is not None and not args.external_sender:
-        parser.error("--http-unix-socket requires --external-sender")
+    if args.http_unix_socket is not None and (
+        not args.external_sender or args.principal != "chatgpt"
+    ):
+        parser.error("--http-unix-socket requires --external-sender and the chatgpt principal")
     logging.basicConfig(level=logging.CRITICAL, stream=sys.stderr)
     asyncio.run(main_async(args))
 

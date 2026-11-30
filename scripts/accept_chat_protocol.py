@@ -62,7 +62,7 @@ def denial(result):
 async def stdio_cases(adapter, config, root):
     baseline = {}
     for mode in ("legacy", "modern", "interleaved"):
-        wire = Wire(adapter, config, root / mode, legacy=mode == "legacy")
+        wire = Wire(adapter, config, root / mode, legacy=mode == "legacy", principal="chatgpt")
         await wire.start()
         try:
             if mode == "legacy":
@@ -136,8 +136,9 @@ async def run(adapter, tunnel):
         config = Config(
             data_dir=str(root / "bridge"),
             principals={
-                "local": PrincipalConfig(
+                "chatgpt": PrincipalConfig(
                     approval_mode="automatic",
+                    client_type="chatgpt",
                     roots=[str(root)],
                     token_env=token_env,
                     capabilities=["bridge.health", "task.read"],
@@ -149,8 +150,9 @@ async def run(adapter, tunnel):
             config_file = root / "fixture.toml"
             config_file.write_text(
                 f"data_dir={json.dumps(config.data_dir)}\nport={config.port}\n"
-                '[principals.local]\ncapabilities=["bridge.health","task.read"]\n'
+                '[principals.chatgpt]\ncapabilities=["bridge.health","task.read"]\n'
                 f'roots=[{json.dumps(str(root))}]\napproval_mode="automatic"\n'
+                'client_type="chatgpt"\n'
                 f'token_env="{token_env}"\n'
             )
             config_file.chmod(0o600)
@@ -161,7 +163,7 @@ async def run(adapter, tunnel):
                 adapter,
                 str(REPO / "integrations/chat-events/serve.py"),
                 "--principal",
-                "local",
+                "chatgpt",
                 "--config",
                 str(config_file),
                 "--state",
@@ -183,6 +185,29 @@ async def run(adapter, tunnel):
                 assert await asyncio.wait_for(rejected.wait(), 8) != 0
             assert not (unsafe / "m").exists()
 
+            trusted = root / "trusted"
+            trusted.mkdir(mode=0o700)
+            alias = root / "aliased"
+            alias.symlink_to(trusted, target_is_directory=True)
+            async with owned(*command[:-1], str(alias / "m"), quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert not (trusted / "m").exists()
+
+            writable = root / "writable-ancestor"
+            writable.mkdir()
+            writable.chmod(0o777)
+            nested = writable / "private"
+            nested.mkdir(mode=0o700)
+            async with owned(*command[:-1], str(nested / "m"), quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert not (nested / "m").exists()
+
+            foreign = [*command]
+            foreign[foreign.index("--principal") + 1] = "local"
+            async with owned(*foreign, quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) == 2
+            assert not path.exists()
+
             async with owned(*command) as server:
                 await wait_for(path, server)
                 assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -201,6 +226,7 @@ async def run(adapter, tunnel):
                     str(url_file),
                     "--duration",
                     "45s",
+                    quiet=True,
                 ) as proxy:
                     await wait_for(url_file, proxy)
                     url = json.loads(url_file.read_text())["mcp_url"]
@@ -208,6 +234,17 @@ async def run(adapter, tunnel):
                         await http_case(client, url, baseline, label="Exact local tunnel")
                         assert (await client.post(backend, json={})).status_code == 401
             assert not path.exists(), "owned socket survives graceful SIGTERM"
+            async with owned(*command) as server:
+                await wait_for(path, server)
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
+                ) as direct:
+                    await http_case(
+                        direct, local_url, baseline, label="Replacement cleanup fixture"
+                    )
+                path.rename(root / "displaced")
+                path.write_text("different inode fixture")
+            assert path.read_text() == "different inode fixture"
             assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
         bridge.store.close()
 

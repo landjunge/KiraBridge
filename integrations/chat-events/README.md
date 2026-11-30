@@ -29,10 +29,15 @@ Normale Task-Schemas bleiben unverändert. Push ist optional über das bestehend
 
 `--external-sender --http-unix-socket /absoluter/pfad/mcp.sock` startet die
 gleiche Fassade mit dem Streamable-HTTP-Transport des SDK. Die Fassade legt
-keinen TCP-Listener an. Das Socket-Verzeichnis muss dem Dienstbenutzer gehören
-und darf für Gruppe und andere keine Rechte haben (zum Beispiel Modus 0700).
-Der Socket erhält Modus 0600. Ein vorhandener Pfad wird weder übernommen noch
-überschrieben. Beim regulären Beenden entfernt der Dienst seinen eigenen Socket.
+keinen TCP-Listener an und verwendet ausschließlich den bestehenden Principal
+`chatgpt`. Verwende einen kanonischen absoluten Pfad ohne Symlinks. Das
+Socket-Verzeichnis muss dem Dienstbenutzer gehören und für Gruppe und andere
+unzugänglich sein, etwa Modus 0700. Ein systemeigenes Sticky-Verzeichnis wie
+`/private/tmp` auf macOS darf darüber liegen. Der Socket wird mit Modus 0600
+angelegt. Beim regulären Beenden entfernt der Dienst seinen eigenen Socket.
+Ein vorhandener Pfad bleibt erhalten und der Start schlägt fehl. Nach einem
+harten Abbruch kann ein verwaister Socket liegenbleiben. Dieser Modus bietet
+dafür keinen unbeaufsichtigten Neustart oder automatische Wiederherstellung.
 
 Für ein separat geprüftes Tunnelprofil ersetzt eine HTTP-Bindung den
 Stdio-Befehl des Kanals `main`. Der Wert für `--mcp.server-url` bzw.
