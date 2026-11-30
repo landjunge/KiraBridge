@@ -426,3 +426,5 @@ def test_manual_scopes_run_windows_for_linux_windows_and_all_and_macos_only_for_
     assert "scope=all" not in pin
     # A skipped Windows job leaves the run green, so the pin checks its conclusion itself.
     assert 'startswith("Windows import and CLI startup")' in pin
+    # KirOS CI dispatches the pin from a running job: the pin waits for unfinished checks.
+    assert "grep -qv '^completed:' || break" in pin
