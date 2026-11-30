@@ -362,9 +362,11 @@ def private_dir(path):
         raise RuntimeError(f"owner-only directory required, permissions not changed: {path}")
 
 
-def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None):
+def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None, no_replace=False):
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_symlink():
+    if not no_replace and path.is_symlink():
+        if before_replace is not None:
+            before_replace()
         raise RuntimeError(f"symlink destination refused: {path}")
     temporary = path.with_name("." + path.name + "-" + uuid.uuid4().hex)
     fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, mode)
@@ -378,7 +380,10 @@ def atomic(path, data, mode=0o600, *, exact_mode=False, before_replace=None):
             os.fsync(stream.fileno())
         if before_replace is not None:
             before_replace()
-        os.replace(temporary, path)
+        if no_replace:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -2194,43 +2199,85 @@ def kiros_launcher_text(release):
     return "#!/bin/sh\nexec " + shlex.quote(str(python(release).parent / "kiros")) + ' "$@"\n'
 
 
-def snapshot_kiros_launcher(path, backup):
-    """Keep whatever `kiros` exists (uv tool link, earlier or foreign file) restorable."""
-    if path.is_symlink():
-        atomic(backup / "kiros.before.symlink", os.readlink(path))
-        return "symlink"
-    if path.is_file():
-        snapshot_file(path, backup, "kiros.before")
-        return "file"
-    return "unsupported" if path.exists() else None
+def kiros_launcher_identity(path, release):
+    """Identify only the exact regular shim for a recorded KiraBridge release."""
+    expected = kiros_launcher_text(release).encode()
+
+    def identity(info):
+        return (
+            info.st_dev,
+            info.st_ino,
+            info.st_uid,
+            info.st_mode,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+
+    try:
+        info = path.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+            or info.st_size != len(expected)
+        ):
+            return None
+        saved = identity(info)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if identity(os.fstat(stream.fileno())) != saved:
+                return None
+            if stream.read(len(expected) + 1) == expected and identity(path.lstat()) == saved:
+                return saved
+    except OSError:
+        pass
+    return None
 
 
-def write_kiros_launcher(path, release):
-    if path.is_symlink():  # e.g. uv tool shim; its target is saved in the backup
-        path.unlink()
-    atomic(path, kiros_launcher_text(release), 0o700)
+def require_kiros_launcher(path, release, identity):
+    if kiros_launcher_identity(path, release) != identity:
+        raise FileExistsError(path)
 
 
 def restore_kiros_launcher(active, backup):
-    """Undo only our own launcher; anything changed after activation stays."""
+    """Undo our shim. Older transactions may also have a saved foreign command."""
     path, previous = Path(active["kiros_launcher"]), active.get("had_kiros")
-    if previous == "unsupported":
+    if previous in {"preserved", "unsupported"}:
         return
-    ours = (
-        not path.is_symlink()
-        and path.is_file()
-        and path.read_text(errors="replace") == kiros_launcher_text(Path(active["release"]))
-    )
-    if (path.exists() or path.is_symlink()) and not ours:
+
+    release = Path(active["release"])
+    present = os.path.lexists(path)
+    owned = kiros_launcher_identity(path, release) if present else None
+    if present and owned is None:
         return
-    if previous == "file":
-        saved = backup / "kiros.before"
-        atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
-    elif previous == "symlink":
-        path.unlink(missing_ok=True)
-        path.symlink_to((backup / "kiros.before.symlink").read_text())
-    else:
-        path.unlink(missing_ok=True)
+
+    def unchanged():
+        require_kiros_launcher(path, release, owned)
+
+    try:
+        if previous in {"managed", "file"}:
+            saved = backup / "kiros.before"
+            atomic(
+                path,
+                saved.read_bytes(),
+                stat.S_IMODE(saved.stat().st_mode),
+                exact_mode=True,
+                before_replace=unchanged if owned else None,
+                no_replace=not owned,
+            )
+        elif previous == "symlink":
+            target = (backup / "kiros.before.symlink").read_text()
+            if owned:
+                unchanged()
+                path.unlink()
+            path.symlink_to(target)
+        elif owned:
+            unchanged()
+            path.unlink()
+    except FileExistsError:
+        # A separate command appeared before the mutation was admitted.
+        return
 
 
 def db_backup_needed(dbpath, release):
@@ -2323,15 +2370,23 @@ def activate(args, release):
     private_dir(backup)
     had_wrapper = snapshot_file(args.launcher, backup, "launcher.before")
     kiros_path = args.launcher.with_name("kiros") if manifest.get("kiros") else None
-    had_kiros = snapshot_kiros_launcher(kiros_path, backup) if kiros_path else None
-    if had_kiros == "unsupported":
-        report(
-            "warn", "kiros-Befehl nicht angelegt", detail=f"{short(kiros_path)} bleibt unverändert"
-        )
-    elif had_kiros == "symlink" or (
-        had_kiros == "file" and kiros_path.read_bytes() != kiros_launcher_text(release).encode()
-    ):
-        report("note", "Bisheriger kiros-Befehl gesichert", detail=short(backup))
+    had_kiros = None
+    prior_kiros_release = None
+    prior_kiros_identity = None
+    if kiros_path and os.path.lexists(kiros_path):
+        had_kiros = "preserved"
+        if (
+            old
+            and old.get("kiros")
+            and old.get("kiros_launcher") == str(kiros_path)
+            and "had_kiros" in old
+            and old["had_kiros"] not in {"preserved", "unsupported"}
+        ):
+            prior_kiros_release = Path(old["release"])
+            prior_kiros_identity = kiros_launcher_identity(kiros_path, prior_kiros_release)
+            if prior_kiros_identity is not None:
+                had_kiros = "managed"
+                atomic(backup / "kiros.before", kiros_launcher_text(prior_kiros_release), 0o700)
     had_plist = (
         snapshot_file(args.plist, backup, "service.before.plist")
         if args.service != "none"
@@ -2444,8 +2499,26 @@ def activate(args, release):
                 + ' "$@"\n'
             )
             atomic(args.launcher, wrapper, 0o700)
-            if kiros_path and had_kiros != "unsupported":
-                write_kiros_launcher(kiros_path, release)
+            if kiros_path and had_kiros != "preserved":
+
+                def unchanged_kiros():
+                    require_kiros_launcher(kiros_path, prior_kiros_release, prior_kiros_identity)
+
+                try:
+                    atomic(
+                        kiros_path,
+                        kiros_launcher_text(release),
+                        0o700,
+                        exact_mode=True,
+                        before_replace=unchanged_kiros if prior_kiros_identity else None,
+                        no_replace=prior_kiros_identity is None,
+                    )
+                except FileExistsError:
+                    had_kiros = before["had_kiros"] = "preserved"
+                    jwrite(current, before)
+                    jwrite(backup / "transaction.json", before)
+            if had_kiros == "preserved":
+                report("note", "Globaler kiros-Pfad unverändert", detail=short(kiros_path))
             if args.service == "systemd-user":
                 atomic(
                     args.plist,
@@ -2569,6 +2642,7 @@ def activate(args, release):
                     "Finder-Ordnericon konnte nicht bestätigt werden",
                     detail=_safe_failure_detail(error),
                 )
+    kiros_command = python(release).parent / "kiros" if had_kiros == "preserved" else kiros_path
     report_summary(
         f"KiraBridge {manifest['version']} ist installiert",
         [
@@ -2580,8 +2654,8 @@ def activate(args, release):
                 else []
             ),
             *(
-                [("KirOS", f"{short(kiros_path)} · {manifest['kiros'][:12]}")]
-                if kiros_path and had_kiros != "unsupported"
+                [("KirOS", f"{short(kiros_command)} · {manifest['kiros'][:12]}")]
+                if kiros_path
                 else []
             ),
             *([("Zusatzdienste", f"{len(aux_records)} umgestellt")] if aux_records else []),

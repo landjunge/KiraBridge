@@ -67,16 +67,15 @@ mitgelieferte Bibliothek `install/shared/threaddesk-<pin>/src` und das Python de
 Release. `rollback` setzt genau diese zwei Werte zurück, solange sie seitdem
 niemand geändert hat.
 
-KirOS gehört zum Desktop-Paket (nicht zu Serverpaketen). Der Installer legt das
-gepinnte KirOS-Wheel (`KIROS` in `scripts/build_release.py`) mit `--no-deps` in
-dieselbe Release-venv und prüft es offline (`import kirabridge.kiros_api`,
-`kiros models`, ohne Schlüssel); scheitert die Prüfung, bricht die Vorbereitung vor
-jeder Umschaltung ab. Danach entsteht `~/.local/bin/kiros` neben `kirabridge`. Ein
-vorhandenes `kiros` (etwa ein `uv tool`-Link) wird im Rückweg-Backup gesichert und
-ersetzt; `rollback` stellt es wieder her, solange den Launcher seitdem niemand
-geändert hat. KirOS hat keinen eigenen Updater: Ein neuer KirOS-Stand kommt mit der
-nächsten KiraBridge-Release. Eine frühere `uv tool install` von KirOS vorher mit
-`uv tool uninstall kiros` entfernen.
+KirOS gehört zum Desktop-Paket. Der Installer legt das gepinnte KirOS-Wheel
+(`KIROS` in `scripts/build_release.py`) mit `--no-deps` in die Release-venv und
+prüft es offline mit `import kirabridge.kiros_api` und `kiros models`. Scheitert die
+Prüfung, endet die Vorbereitung vor der Umschaltung. Ist `~/.local/bin/kiros` frei
+oder bereits von KiraBridge verwaltet, folgt der Launcher der jeweiligen
+KiraBridge-Release bei Aktualisierungen und Rollbacks. Eigenständige Befehle und
+Symlinks bleiben erhalten. Der mitgelieferte Befehl ist über den am Installationsende
+angezeigten Pfad erreichbar. Er liegt unter
+`~/.local/share/kirabridge/install/releases/<version>-<source-12>/source/.venv/bin/kiros`.
 
 Der launchd-Benutzerdienst läuft weiter, wenn Terminal oder Browser geschlossen
 werden. Die sichtbare Installation ist kein Fenster, das den Dienst am Leben hält.
