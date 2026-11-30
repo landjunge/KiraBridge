@@ -47,34 +47,49 @@ class TerminalCloseConfirmation(unittest.IsolatedAsyncioTestCase):
                         return [{tty}, {tty: () => '/dev/ttys003'}];
                     return id === 101 && mode === 'multi_tab' ? [{tty}, {tty}] : [{tty, busy}];
                 }
+                function closeTarget() {
+                    if (['busy', 'busy_late'].includes(mode))
+                        throw Error('Unexpected close of busy tab');
+                    if (mode === 'multi_tab')
+                        throw Error('Unexpected close of multi-tab window');
+                    if (['shared_surface', 'shared_late', 'missing_bounds', 'invalid_bounds',
+                         'bounds_changed', 'duplicate_tty', 'by_id_changed_tty'].includes(mode))
+                        throw Error('Unexpected close of unconfirmed surface');
+                    if (['closed', 'negative_origin', 'peer_tab_removed', 'by_id_required',
+                         'post_unreadable'].includes(mode))
+                        ids = [202];
+                    if (mode === 'foreign_removed') ids = [];
+                    if (mode === 'reparented') ids = [202, 303];
+                    closed = true;
+                }
                 const targetWindow = {
                     id: () => 101, bounds: () => bounds(101), tabs: () => tabs(101),
                     close: () => {
-                        if (['busy', 'busy_late'].includes(mode))
-                            throw Error('Unexpected close of busy tab');
-                        if (mode === 'multi_tab')
-                            throw Error('Unexpected close of multi-tab window');
-                        if (['shared_surface', 'shared_late', 'missing_bounds', 'invalid_bounds',
-                             'bounds_changed', 'duplicate_tty'].includes(mode))
-                            throw Error('Unexpected close of unconfirmed surface');
-                        if (['closed', 'negative_origin', 'peer_tab_removed',
-                             'post_unreadable'].includes(mode))
-                            ids = [202];
-                        if (mode === 'foreign_removed') ids = [];
-                        closed = true;
-                    }
+                        if (mode === 'by_id_required') throw Error('Inventory reference closed');
+                        closeTarget();
+                    },
                 };
+                const liveTarget = {...targetWindow, close: closeTarget};
                 const otherWindow = {
                     id: () => 202, bounds: () => bounds(202), tabs: () => tabs(202)
                 };
+                const newWindow = {
+                    id: () => 303, bounds: () => bounds(303),
+                    tabs: () => [{tty: () => '/dev/ttys001'}],
+                };
+                function windows() {
+                    if (closed && mode === 'post_unreadable') throw Error('read failed');
+                    const members = new Map([[101, targetWindow], [202, otherWindow],
+                                             [303, newWindow]]);
+                    return ids.map(id => members.get(id));
+                }
+                windows.byId = id => {
+                    if (id !== 101 || !ids.includes(id)) throw Error('Unexpected window binding');
+                    return mode === 'by_id_changed_tty'
+                        ? {...liveTarget, tabs: () => [{tty: () => '/dev/ttys999'}]} : liveTarget;
+                };
                 function Application() {
-                    return {
-                        running: () => true,
-                        windows: () => {
-                            if (closed && mode === 'post_unreadable') throw Error('read failed');
-                            return ids.map(id => id === 101 ? targetWindow : otherWindow);
-                        }
-                    };
+                    return {running: () => true, windows};
                 }
                 const delay = () => {};
             """.replace("MODE", json.dumps(mode))
@@ -135,6 +150,7 @@ class TerminalCloseConfirmation(unittest.IsolatedAsyncioTestCase):
             ("invalid_bounds", "Close surface bounds are unavailable"),
             ("bounds_changed", "Close target bounds changed"),
             ("duplicate_tty", "Close target TTY binding changed"),
+            ("by_id_changed_tty", "Close target TTY binding changed"),
             ("missing_target", "Close target window no longer exists"),
         ):
             with self.subTest(mode=mode):
@@ -155,4 +171,13 @@ class TerminalCloseConfirmation(unittest.IsolatedAsyncioTestCase):
     async def test_missing_post_close_inventory_is_unknown(self):
         with self.assertRaises(UncertainExecution) as raised:
             await self.close("post_unreadable")
+        self.assertEqual(raised.exception.code, "session_close_unconfirmed")
+
+    async def test_close_uses_native_id_specifier_not_inventory_reference(self):
+        result = await self.close("by_id_required")
+        self.assertIs(result["closed"], True)
+
+    async def test_target_tty_in_new_window_is_unknown(self):
+        with self.assertRaises(UncertainExecution) as raised:
+            await self.close("reparented")
         self.assertEqual(raised.exception.code, "session_close_unconfirmed")

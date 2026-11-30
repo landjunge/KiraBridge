@@ -22,7 +22,7 @@ from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution
 from kirabridge.cli_adapters import PROCESS_ALIASES
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters.linux.owned_terminal import LinuxOwnedTerminal
-from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
+from kirabridge.platform_adapters.terminal_app import TerminalAppTransport, terminal_close_refusal
 from kirabridge.platform_adapters.tmux import TmuxTransport
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
 from kirabridge.terminal_manager import check_executable
@@ -1014,8 +1014,19 @@ class SessionManager:
                 raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
             if before_transport is not None:
                 await before_transport()
-            self.require_current_catalog(pane_id)
-            result = await self.terminal_app.close_tab(pane_id)
+            try:
+                self.require_current_catalog(pane_id)
+            except BridgeError as error:
+                provider_error = getattr(error, "provider_error", None)
+                if not isinstance(provider_error, dict) or (
+                    provider_error.get("reason") != "catalog_downgraded"
+                ):
+                    raise
+                result = terminal_close_refusal(
+                    error.code, str(error), provider_error=provider_error
+                )
+            else:
+                result = await self.terminal_app.close_tab(pane_id)
         if result.get("success") is False:
             return {"pane_id": pane_id, "expected_pid": expected_pid, **result}
         return {

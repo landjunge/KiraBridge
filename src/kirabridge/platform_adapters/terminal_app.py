@@ -20,6 +20,24 @@ from kirabridge.timing import timed, timed_async
 
 MAX_PROCESS_CATALOG_BYTES = 1024 * 1024
 
+
+def terminal_close_refusal(code, message, *, provider_error=None):
+    """Record a confirmed refusal before Terminal.app received a close command."""
+    evidence = {
+        "side_effect_possible": False,
+        "terminal_input_attempted": False,
+        "automatic_retry": False,
+    }
+    if provider_error is not None:
+        evidence["provider_error"] = provider_error
+    return {
+        "closed": False,
+        "success": False,
+        "value": {"error": {"code": code, "message": message}},
+        "evidence": evidence,
+    }
+
+
 _PASTE_DIAG_INTS = (
     "before_field",
     "after_field",
@@ -1106,8 +1124,8 @@ class TerminalAppTransport:
                                            "Close target TTY binding changed");
                 return {target, others};
             }
-            function verifyIdle(target) {
-                const tabs = target.window.tabs();
+            function verifyIdle(window) {
+                const tabs = window.id() === id ? window.tabs() : [];
                 if (tabs.length !== 1 || tabs[0].tty() !== expectedTTY)
                     throw new CloseRefused("visible_target_changed",
                                            "Close target TTY binding changed");
@@ -1116,7 +1134,7 @@ class TerminalAppTransport:
                                            "Selected terminal is busy; no close dialog");
             }
             function closeWithProof() {
-                let proof;
+                let proof, targetWindow;
                 try {
                     const original = inventory().find(row => row.id === id);
                     if (!original)
@@ -1129,18 +1147,21 @@ class TerminalAppTransport:
                         throw new CloseRefused("visible_target_changed",
                                                "Close target TTY binding changed");
                     const initialBounds = boundsOf(original.window);
-                    verifyIdle(checkCloseSurface(initialBounds).target);
+                    verifyIdle(checkCloseSurface(initialBounds).target.window);
                     proof = checkCloseSurface(initialBounds);
-                    verifyIdle(proof.target);
+                    targetWindow = app.windows.byId(id);
+                    verifyIdle(targetWindow);
                 } catch (error) {
                     if (!(error instanceof CloseRefused)) throw error;
                     return {closed:false, close_attempted:false, code:error.code,
                             message:error.message};
                 }
-                proof.target.window.close();
+                targetWindow.close();
                 try {
                     delay(0.3);
                     const left = inventory();
+                    if (left.some(row => row.id === id || row.ttys.includes(expectedTTY)))
+                        return {closed:false};
                     for (const other of proof.others) {
                         const current = left.find(row => row.id === other.id);
                         if (!current) return {closed:false};
@@ -1150,8 +1171,7 @@ class TerminalAppTransport:
                             current.ttys.splice(index, 1);
                         }
                     }
-                    return {closed:!left.some(row => row.id === id),
-                            closed_window_id:id, remaining:left.length};
+                    return {closed:true, closed_window_id:id, remaining:left.length};
                 } catch (_) {
                     return {closed:false};
                 }
@@ -1173,16 +1193,7 @@ class TerminalAppTransport:
             )
             and isinstance(result.get("message"), str)
         ):
-            return {
-                "closed": False,
-                "success": False,
-                "value": {"error": {"code": result["code"], "message": result["message"]}},
-                "evidence": {
-                    "side_effect_possible": False,
-                    "terminal_input_attempted": False,
-                    "automatic_retry": False,
-                },
-            }
+            return terminal_close_refusal(result["code"], result["message"])
         if not isinstance(result, dict) or result.get("closed") is not True:
             raise UncertainExecution(
                 "session_close_unconfirmed",
