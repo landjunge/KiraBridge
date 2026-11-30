@@ -22,7 +22,7 @@ from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution
 from kirabridge.cli_adapters import PROCESS_ALIASES
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters.linux.owned_terminal import LinuxOwnedTerminal
-from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
+from kirabridge.platform_adapters.terminal_app import TerminalAppTransport, terminal_close_refusal
 from kirabridge.platform_adapters.tmux import TmuxTransport
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
 from kirabridge.terminal_manager import check_executable
@@ -994,6 +994,18 @@ class SessionManager:
                     await before_transport()
                 await self.linux.close(pane_id)
                 return {"pane_id": pane_id, "expected_pid": expected_pid, "closed": True}
+            if pane_id.startswith("terminal:") and (
+                type(selected.get("visual_window_id")) is not int
+                or selected["visual_window_id"] <= 0
+                or type(selected.get("tab_count")) is not int
+                or selected["tab_count"] != 1
+                or selected.get("identity_ambiguous") is not False
+                or selected.get("selection_ambiguous") is not False
+            ):
+                raise BridgeError(
+                    "terminal_window_unsupported",
+                    "Close requires an unambiguous physical single-tab terminal",
+                )
             if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
                 raise BridgeError(
                     "terminal_window_required", "Refusing to close the only visible terminal"
@@ -1002,7 +1014,21 @@ class SessionManager:
                 raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
             if before_transport is not None:
                 await before_transport()
-            result = await self.terminal_app.close_tab(pane_id)
+            try:
+                self.require_current_catalog(pane_id)
+            except BridgeError as error:
+                provider_error = getattr(error, "provider_error", None)
+                if not isinstance(provider_error, dict) or (
+                    provider_error.get("reason") != "catalog_downgraded"
+                ):
+                    raise
+                result = terminal_close_refusal(
+                    error.code, str(error), provider_error=provider_error
+                )
+            else:
+                result = await self.terminal_app.close_tab(pane_id)
+        if result.get("success") is False:
+            return {"pane_id": pane_id, "expected_pid": expected_pid, **result}
         return {
             "pane_id": pane_id,
             "expected_pid": expected_pid,

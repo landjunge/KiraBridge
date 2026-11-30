@@ -16,6 +16,8 @@
   <a href="https://github.com/landjunge/AgentAuthority#readme" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/BlockDesign#readme" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
+  &nbsp;
+  <a href="https://github.com/landjunge/KirOS#readme" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/design/wordmarks/KiraBridge-dark.svg"><img src="assets/design/wordmarks/KiraBridge-light.svg" alt="KiraBridge" width="312"></picture></p>
@@ -53,7 +55,7 @@ The [UI schema](docs/UI-SCHEMA.md) documents the layout, control roles, and veri
 
 Terminal tabs are identified by the TTY of the single tab and the process tree on it, never by the window title (the profile may show the active process and arguments, so titles change). `kirabridge terminals` lists agents that still run on a closed tab (re-parented to launchd), background agents without a TTY (never touched) and bindings whose tab or processes are gone; `--apply` sends SIGTERM to the orphaned agents and removes the stale bindings after writing a backup of `config.toml`. See `docs/TERMINAL-TAB-IDENTITY-20261126.md`.
 
-- In the current source, open **Tools → Terminals** in the desktop app or **Terminals** in the browser to see the catalog state and the last complete check. Select a session to read its output. Reopening Terminals restores a previous explicit selection if its identity still matches. Sending text or Return requires a fresh, complete check of the selected transport. Use MCP `session_catalog` or `read_query` with `operation: "session.catalog"` to read the catalog through a client. [UI schema](docs/UI-SCHEMA.md#terminal-session-catalog)
+- In the current source, open **Tools → Terminals** in the desktop app or **Terminals** in the browser to see the catalog state and the last complete check. Select a session to read its output. Reopening Terminals restores a previous explicit selection if its identity still matches. Sending text or Return requires a fresh, complete check of the selected transport. Use MCP `session_catalog` or `read_query` with `operation: "session.catalog"` to read the catalog through a client. On macOS, `session.close` refuses to close a window unless Terminal.app clearly identifies it as a separate single-tab window. [UI schema](docs/UI-SCHEMA.md#terminal-session-catalog)
 
 ## Directly control your computer
 

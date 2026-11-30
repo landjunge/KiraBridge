@@ -8,6 +8,7 @@ import pytest
 from conftest import request, submit
 
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
 
 
 @pytest.mark.parametrize(
@@ -31,6 +32,8 @@ async def test_control_waits_for_input_and_rechecks_selection(
                 "tty": "/dev/" + tty,
                 "tab_count": 1,
                 "ui_window_count": 2,
+                "identity_ambiguous": False,
+                "selection_ambiguous": False,
                 "transport": "terminal_app",
                 "busy": False,
                 "processes": [{"pid": pid, "name": "zsh"}],
@@ -151,3 +154,100 @@ async def test_control_waits_for_input_and_rechecks_selection(
             linux.catalog.assert_not_awaited()
     assert waiting_state == "accepted"
     assert not bridge.sessions.lock.locked()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"tab_count": 2},
+        {"tab_count": None},
+        {"visual_window_id": None},
+        {"selection_ambiguous": True},
+        {"selection_ambiguous": None},
+    ],
+)
+async def test_terminal_close_refuses_unconfirmed_physical_single_tab_before_effect(
+    bridge, config, change
+):
+    config.principals["local"].capabilities.append("session.inspect")
+    pane = "terminal:101:ttys001"
+    native = SimpleNamespace(
+        available=True,
+        catalog=AsyncMock(
+            return_value=[
+                {
+                    "pane_id": pane,
+                    "expected_pid": 345,
+                    "visual_window_id": 101,
+                    "tab_count": 1,
+                    "ui_window_count": 2,
+                    "identity_ambiguous": False,
+                    "selection_ambiguous": False,
+                    **change,
+                }
+            ]
+        ),
+        close_tab=AsyncMock(return_value={"closed": True, "remaining": 1}),
+    )
+    bridge.sessions.terminal_app = native
+    intent = AsyncMock()
+    with pytest.raises(BridgeError) as error:
+        await bridge.sessions.close_tab("local", pane, 345, before_transport=intent)
+    assert error.value.code == "terminal_window_unsupported"
+    intent.assert_not_awaited()
+    native.close_tab.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("receipt", "state", "code"),
+    [
+        (
+            {
+                "closed": False,
+                "close_attempted": False,
+                "code": "session_busy",
+                "message": "Selected terminal is busy; no close dialog",
+            },
+            "failed",
+            "session_busy",
+        ),
+        ({"closed": False}, "unknown", "session_close_unconfirmed"),
+    ],
+    ids=["confirmed-refusal", "unconfirmed-effect"],
+)
+async def test_close_preserves_refusal_and_unknown_through_core(
+    bridge, config, receipt, state, code
+):
+    config.principals["local"].capabilities.append("session.inspect")
+    pane = "terminal:101:ttys001"
+    transport = TerminalAppTransport(asyncio.Lock(), desktop=object())
+    transport.native = AsyncMock(return_value=receipt)
+    row = {
+        "pane_id": pane,
+        "expected_pid": 345,
+        "visual_window_id": 101,
+        "tab_count": 1,
+        "ui_window_count": 2,
+        "identity_ambiguous": False,
+        "selection_ambiguous": False,
+    }
+    bridge.sessions.terminal_app = SimpleNamespace(
+        available=True, catalog=AsyncMock(return_value=[row]), close_tab=transport.close_tab
+    )
+    bridge.tasks.preflight = None
+    value = request("session.close", {"pane_id": pane, "expected_pid": 345}, task_id="close")
+    submit(bridge, value)
+    task = bridge.store.claim_exact(bridge.tasks.owner, config.lease_seconds, value.task_id)
+    assert task
+
+    await bridge.tasks._execute(task)
+
+    result = bridge.store.get(value.task_id, "local")
+    assert result["state"] == state and result["error"]["code"] == code
+    assert result["evidence"]["automatic_retry"] is False
+    if state == "failed":
+        assert result["evidence"]["side_effect_possible"] is False
+        assert result["evidence"]["terminal_input_attempted"] is False
+    else:
+        assert result["evidence"]["safe_to_retry"] is False
+    assert transport.native.await_count == 1

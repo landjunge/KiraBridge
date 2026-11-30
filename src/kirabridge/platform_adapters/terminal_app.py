@@ -20,6 +20,24 @@ from kirabridge.timing import timed, timed_async
 
 MAX_PROCESS_CATALOG_BYTES = 1024 * 1024
 
+
+def terminal_close_refusal(code, message, *, provider_error=None):
+    """Record a confirmed refusal before Terminal.app received a close command."""
+    evidence = {
+        "side_effect_possible": False,
+        "terminal_input_attempted": False,
+        "automatic_retry": False,
+    }
+    if provider_error is not None:
+        evidence["provider_error"] = provider_error
+    return {
+        "closed": False,
+        "success": False,
+        "value": {"error": {"code": code, "message": message}},
+        "evidence": evidence,
+    }
+
+
 _PASTE_DIAG_INTS = (
     "before_field",
     "after_field",
@@ -1050,29 +1068,136 @@ class TerminalAppTransport:
 
     async def close_tab(self, pane_id):
         """Confirm target absence; a pending close dialog is not a closed tab."""
+        _, window, tty = pane_id.split(":")
         result = await self.native(
-            self.native_target(pane_id)
+            'const app = Application("Terminal"); const id = '
+            + str(int(window))
+            + "; const expectedTTY = "
+            + json.dumps("/dev/" + tty)
+            + ";"
             + """
-            const id = targetWindow.id();
-            if (targetWindow.tabs().length !== 1)
-                throw Error("Refusing to close a multi-tab Terminal window");
-            const others = app.windows().filter(w => w.id() !== id).map(w => w.id());
-            if (!others.length) throw Error("Refusing to close the only Terminal tab");
-            // A running process makes Terminal ask before closing; never leave that dialog.
-            if (tab.busy()) throw Error("Selected terminal is busy; no close dialog");
-            targetWindow.close();
-            delay(0.3);
-            const left = app.windows().map(w => w.id());
-            const missing = others.filter(value => !left.includes(value));
-            if (missing.length) throw Error("Close removed other tabs");
-            JSON.stringify({closed:!left.includes(id), closed_window_id:id, remaining:left.length});
+            class CloseRefused extends Error {
+                constructor(code, message) { super(message); this.code = code; }
+            }
+            function boundsOf(window) {
+                const value = window.bounds(), keys = ['x', 'y', 'width', 'height'];
+                if (!value || !keys.every(key => Number.isFinite(value[key]))
+                    || value.width <= 0 || value.height <= 0)
+                    throw new CloseRefused("terminal_window_unsupported",
+                                           "Close surface bounds are unavailable");
+                return keys.map(key => value[key]);
+            }
+            function inventory() {
+                if (!app.running())
+                    throw new CloseRefused("visible_target_changed",
+                                           "Close target window no longer exists");
+                const rows = app.windows().map(window => ({
+                    window, id:window.id(), ttys:window.tabs().map(item => item.tty())
+                }));
+                const ids = rows.map(row => row.id);
+                if (new Set(ids).size !== ids.length
+                    || ids.some(id => !Number.isInteger(id) || id <= 0)
+                    || rows.some(row => row.ttys.some(tty => typeof tty !== 'string')))
+                    throw new CloseRefused("terminal_window_unsupported",
+                                           "Close window identity is ambiguous");
+                return rows;
+            }
+            function checkCloseSurface(initialBounds) {
+                const sameBounds = bounds => bounds.every((value, i) => value === initialBounds[i]);
+                const rows = inventory();
+                const target = rows.find(row => row.id === id);
+                if (!target || !sameBounds(boundsOf(target.window)))
+                    throw new CloseRefused("visible_target_changed", "Close target bounds changed");
+                const others = rows.filter(row => row.id !== id);
+                if (!others.length)
+                    throw new CloseRefused("terminal_window_required",
+                                           "Refusing to close the only Terminal tab");
+                // Terminal may report each tab on a single surface as its own
+                // scripting window. Equal bounds cannot establish separation.
+                if (others.some(row => sameBounds(boundsOf(row.window))))
+                    throw new CloseRefused(
+                        "terminal_window_unsupported",
+                        "Refusing to close a shared or ambiguous Terminal surface");
+                if (target.ttys.length !== 1 || target.ttys[0] !== expectedTTY
+                    || others.some(row => row.ttys.includes(expectedTTY)))
+                    throw new CloseRefused("visible_target_changed",
+                                           "Close target TTY binding changed");
+                return {target, others};
+            }
+            function verifyIdle(window) {
+                const tabs = window.id() === id ? window.tabs() : [];
+                if (tabs.length !== 1 || tabs[0].tty() !== expectedTTY)
+                    throw new CloseRefused("visible_target_changed",
+                                           "Close target TTY binding changed");
+                if (tabs[0].busy() !== false)
+                    throw new CloseRefused("session_busy",
+                                           "Selected terminal is busy; no close dialog");
+            }
+            function closeWithProof() {
+                let proof, targetWindow;
+                try {
+                    const original = inventory().find(row => row.id === id);
+                    if (!original)
+                        throw new CloseRefused("visible_target_changed",
+                                               "Close target window no longer exists");
+                    if (original.ttys.length !== 1)
+                        throw new CloseRefused("terminal_window_unsupported",
+                                               "Refusing to close a multi-tab Terminal window");
+                    if (original.ttys[0] !== expectedTTY)
+                        throw new CloseRefused("visible_target_changed",
+                                               "Close target TTY binding changed");
+                    const initialBounds = boundsOf(original.window);
+                    verifyIdle(checkCloseSurface(initialBounds).target.window);
+                    proof = checkCloseSurface(initialBounds);
+                    targetWindow = app.windows.byId(id);
+                    verifyIdle(targetWindow);
+                } catch (error) {
+                    if (!(error instanceof CloseRefused)) throw error;
+                    return {closed:false, close_attempted:false, code:error.code,
+                            message:error.message};
+                }
+                targetWindow.close();
+                try {
+                    delay(0.3);
+                    const left = inventory();
+                    if (left.some(row => row.id === id || row.ttys.includes(expectedTTY)))
+                        return {closed:false};
+                    for (const other of proof.others) {
+                        const current = left.find(row => row.id === other.id);
+                        if (!current) return {closed:false};
+                        for (const tty of other.ttys) {
+                            const index = current.ttys.indexOf(tty);
+                            if (index < 0) return {closed:false};
+                            current.ttys.splice(index, 1);
+                        }
+                    }
+                    return {closed:true, closed_window_id:id, remaining:left.length};
+                } catch (_) {
+                    return {closed:false};
+                }
+            }
+            JSON.stringify(closeWithProof());
             """,
             mutation=True,
         )
-        if result.get("closed") is not True:
+        if (
+            isinstance(result, dict)
+            and result.get("closed") is False
+            and result.get("close_attempted") is False
+            and result.get("code")
+            in (
+                "session_busy",
+                "terminal_window_required",
+                "terminal_window_unsupported",
+                "visible_target_changed",
+            )
+            and isinstance(result.get("message"), str)
+        ):
+            return terminal_close_refusal(result["code"], result["message"])
+        if not isinstance(result, dict) or result.get("closed") is not True:
             raise UncertainExecution(
                 "session_close_unconfirmed",
-                "Terminal target is still present after close; inspect before any further action",
+                "Terminal closure could not be verified; inspect before any further action",
             )
         return result
 

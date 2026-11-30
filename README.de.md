@@ -16,6 +16,8 @@
   <a href="https://github.com/landjunge/AgentAuthority#readme" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/BlockDesign#readme" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
+  &nbsp;
+  <a href="https://github.com/landjunge/KirOS/blob/main/README.de.md" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/design/wordmarks/KiraBridge-dark.svg"><img src="assets/design/wordmarks/KiraBridge-light.svg" alt="KiraBridge" width="312"></picture></p>
@@ -53,7 +55,7 @@ Das [UI-Schema](docs/UI-SCHEMA.md) dokumentiert Aufbau, Bedienrollen und Abnahme
 
 Terminal-Tabs werden über das TTY des einzelnen Tabs und den Prozessbaum darauf erkannt, nie über den Fenstertitel (das Profil kann aktiven Prozess und Argumente anzeigen, der Titel ändert sich daher). `kirabridge terminals` listet Agenten, die auf einem geschlossenen Tab weiterlaufen (an launchd übergeben), Hintergrundagenten ohne TTY (bleiben unberührt) und Bindungen, deren Tab oder Prozesse fehlen; `--apply` sendet den verwaisten Agenten SIGTERM und entfernt die veralteten Bindungen, nachdem `config.toml` gesichert wurde. Siehe `docs/TERMINAL-TAB-IDENTITY-20261126.md`.
 
-- Im aktuellen Quellstand zeigen **Werkzeuge → Terminals** in der Desktop-App und **Terminals** im Browser den Katalogstatus und die letzte vollständige Erfassung. Wähle eine Sitzung, um ihre Ausgabe zu lesen. Beim Wiederöffnen stellt die Konsole eine frühere ausdrückliche Auswahl wieder her, wenn die Sitzungsidentität noch übereinstimmt. Text und Return erfordern eine aktuelle vollständige Prüfung des ausgewählten Transports. MCP-Clients lesen den Katalog über `session_catalog` oder `read_query` mit `operation: "session.catalog"`. [UI-Schema](docs/UI-SCHEMA.md#terminal-session-catalog)
+- Im aktuellen Quellstand zeigen **Werkzeuge → Terminals** in der Desktop-App und **Terminals** im Browser den Katalogstatus und die letzte vollständige Erfassung. Wähle eine Sitzung, um ihre Ausgabe zu lesen. Beim Wiederöffnen stellt die Konsole eine frühere ausdrückliche Auswahl wieder her, wenn die Sitzungsidentität noch übereinstimmt. Text und Return erfordern eine aktuelle vollständige Prüfung des ausgewählten Transports. MCP-Clients lesen den Katalog über `session_catalog` oder `read_query` mit `operation: "session.catalog"`. Unter macOS schließt `session.close` ein Fenster nur, wenn Terminal.app es eindeutig als separates Fenster mit einem einzelnen Tab ausweist. [UI-Schema](docs/UI-SCHEMA.md#terminal-session-catalog)
 
 ## Den Computer direkt bedienen
 
