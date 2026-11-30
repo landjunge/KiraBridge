@@ -37,12 +37,22 @@ def process_identity(pid):
 
 
 def inventory():
+    # Terminal keeps finished tabs open with their old tty name, and macOS reuses tty
+    # names. "live" marks tabs that still run a process. A value that cannot be read
+    # (e.g. tabs() of a window that is just closing) counts as no tab / not live /
+    # not selected: that can only remove a candidate, never create a match.
+    # "selected" needs a live selected tab: a live tty is held by exactly one tab, so a
+    # finished selected tab with the same stale tty name never selects the live one.
     source = """const app=Application("Terminal");
 if(!app.running()) throw Error("Terminal is not running");
+const safe=(f,d)=>{try{const v=f();return v==null?d:v}catch(e){return d}};
+const live=t=>safe(()=>t.processes().length>0,false);
 const windows=app.windows(), front=windows.length ? windows[0].id() : null;
-JSON.stringify({frontmost:app.frontmost(),windows:windows.map(w=>({window_id:w.id(),
-frontmost_window:w.id()===front,visible:w.visible()&&!w.miniaturized(),
-tabs:w.tabs().map((t,i)=>({tab_index:i,tty:t.tty(),selected:t.tty()===w.selectedTab().tty()}))}))});"""
+JSON.stringify({frontmost:app.frontmost(),windows:windows.map(w=>{
+const sel=safe(()=>w.selectedTab(),null), selTty=sel&&live(sel)?safe(()=>sel.tty(),null):null;
+return {window_id:w.id(),frontmost_window:w.id()===front,visible:w.visible()&&!w.miniaturized(),
+tabs:safe(()=>w.tabs(),[]).map((t,i)=>{const tty=safe(()=>t.tty(),null);
+return {tab_index:i,tty:tty,live:live(t),selected:tty!==null&&tty===selTty}})}})});"""
     result = subprocess.run(
         ["/usr/bin/osascript", "-l", "JavaScript", "-"],
         input=source,
@@ -101,9 +111,17 @@ def confirm_visible_terminal(expected=None):
             if not isinstance(tabs, list):
                 raise VisibilityError("Ungültige Tab-Inventur")
             for tab in tabs:
-                if not isinstance(tab, dict) or type(tab.get("tab_index")) is not int:
+                if (
+                    not isinstance(tab, dict)
+                    or type(tab.get("tab_index")) is not int
+                    or type(tab.get("live")) is not bool
+                ):
                     raise VisibilityError("Ungültige Tab-Identität")
-                if tab.get("tty") == tty:
+                # Only live tabs can match. A finished tab keeps a stale tty name that
+                # macOS may have reassigned to this installer; it holds no terminal
+                # session. The installer's own tab is live (it runs in it), and a live
+                # tty belongs to exactly one tab, so this removes only stale names.
+                if tab["live"] and tab.get("tty") == tty:
                     if (
                         window.get("visible") is not True
                         or window.get("frontmost_window") is not True

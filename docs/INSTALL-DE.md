@@ -141,6 +141,8 @@ Rückweg. Ein Timeout oder nur zurückgesetzter Versionszeiger reicht nicht.
   Codex-/Grok-Sitzung töten und keine pauschale Queue-Löschung erzwingen.
 - Sichtbarkeit/Fenster/TTY geändert: im einen eigenen bestätigten Arbeitsfenster
   fortsetzen; kein verstecktes Ersatzterminal. Keine fremde Session auswählen.
+  Beendete Terminalfenster („[Prozess beendet]“) zählen bei der Prüfung nicht:
+  Ihr Tab behält einen alten TTY-Namen, den macOS neu vergibt; nur laufende Tabs passen.
 - Prüfsumme falsch: vor Ausführung abbrechen und autorisiertes Original beziehen.
 - GitHub403/404: Anmeldung und Zugriff auf privates Repository/Entwurf prüfen.
 - Bereits belegter Port oder fremde Dienstdefinition: Besitzer klären, erhalten.
