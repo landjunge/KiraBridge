@@ -117,6 +117,8 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
     monkeypatch.setattr(module, "threaddesk_library", lambda *a: ("b" * 40, library))
     kiros = {"kiros/kiros-0.1.0-py3-none-any.whl": b"kiros wheel"}
     monkeypatch.setattr(module, "kiros_wheel", lambda repo: kiros)
+    tollgate = {"tollgate/tollgate-1.0.12-py3-none-any.whl": b"tollgate wheel"}
+    monkeypatch.setattr(module, "tollgate_wheel", lambda repo: tollgate)
     monkeypatch.chdir(tmp_path)
     inputs = {
         "LICENSE": LICENSE,
@@ -180,8 +182,12 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
             )
             assert pin["kiros"] == {"commit": module.KIROS, "wheel": next(iter(kiros))}
             assert pin["files"][next(iter(kiros))] == hashlib.sha256(b"kiros wheel").hexdigest()
+            assert pin["tollgate"] == {"commit": module.TOLLGATE, "wheel": next(iter(tollgate))}
+            assert (
+                pin["files"][next(iter(tollgate))] == hashlib.sha256(b"tollgate wheel").hexdigest()
+            )
         else:
-            assert "kiros" not in pin
+            assert "kiros" not in pin and "tollgate" not in pin
         descriptor = pin["presentation"]
         assert descriptor["schema"] == "kirabridge.installer.presentation.v1"
         assert descriptor["palette"] == "#F06DB0"

@@ -719,11 +719,23 @@ class AgentManager:
             evidence["tollgate_unavailable"] = True
         return result
 
+    def tollgate_recorder(self):
+        from kirabridge.agent_manager.tollgate_gate import load_pinned_usage_recorder
+
+        return load_pinned_usage_recorder(self.config.workflow_control)
+
     async def execute(self, task, args, principal, running, progress, **options):
         note = None
         if args.agent in principal.agents and args.agent in self.config.agents:
             note = await self.budget_note(args.agent)
         result = await self.run_agent(task, args, principal, running, progress, **options)
+        if note is not None and note["decision"] != "unavailable":
+            from kirabridge.agent_manager.tollgate_gate import record_spend
+
+            # Exactly this execution attempt's result; a timeout leaves it unknown.
+            booking = await record_spend(self.tollgate_recorder, args.agent, result)
+            if booking != "skipped":
+                result["evidence"]["tollgate_booking"] = booking
         return self.with_budget_note(result, note)
 
     async def run_agent(
