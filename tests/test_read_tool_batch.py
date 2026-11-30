@@ -3,6 +3,8 @@
 import asyncio
 import socket
 import time
+from contextlib import nullcontext
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -333,8 +335,19 @@ async def test_global_deadline_is_bounded_before_reads(bridge, monkeypatch, dead
     assert not seen
 
 
-async def test_task_observe_wait_is_clamped_to_remaining_global_budget(bridge):
+async def test_task_observe_wait_is_clamped_to_remaining_global_budget(bridge, monkeypatch):
     server, waits = create_server(bridge), []
+    # Charge a quarter second before dispatch without scheduling a real timeout.
+    ticks = iter((100.0, 100.25))
+    fake_loop = SimpleNamespace(time=lambda: next(ticks, 100.25))
+    monkeypatch.setattr(
+        module,
+        "asyncio",
+        SimpleNamespace(
+            get_running_loop=lambda: fake_loop,
+            timeout_at=lambda _deadline: nullcontext(),
+        ),
+    )
 
     async def observe(query: dict[str, Any]) -> dict[str, Any]:
         waits.append(query["wait_seconds"])
@@ -347,9 +360,10 @@ async def test_task_observe_wait_is_clamped_to_remaining_global_budget(bridge):
         bridge,
         "local",
         [{"tool": "read_query", "arguments": arguments}],
-        deadline_seconds=0.1,
+        deadline_seconds=1.0,
     )
-    assert result["complete"] and 0 <= waits[0] <= 0.1
+    assert result["complete"]
+    assert waits == [0.75]
     assert arguments["query"]["wait_seconds"] == 18
 
 
