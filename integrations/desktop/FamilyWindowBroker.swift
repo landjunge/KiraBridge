@@ -12,6 +12,10 @@ struct FamilyRect: Equatable {
     func near(_ b: FamilyRect) -> Bool {
         zip([x,y,width,height],[b.x,b.y,b.width,b.height]).allSatisfy { abs($0-$1) <= 1.0 }
     }
+    func contains(_ rect: FamilyRect) -> Bool {
+        valid && rect.valid && rect.x >= x - 1 && rect.y >= y - 1 &&
+            rect.x + rect.width <= x + width + 1 && rect.y + rect.height <= y + height + 1
+    }
     func clamped(to screens: [FamilyRect]) throws -> FamilyRect {
         guard valid, !screens.isEmpty, screens.allSatisfy(\.valid) else { throw FamilyFailure("family_geometry_invalid") }
         func area(_ r: FamilyRect) -> Double {
@@ -25,6 +29,11 @@ struct FamilyRect: Equatable {
         return FamilyRect(x:max(display.x,min(x,display.x+display.width-w)),
                           y:max(display.y,min(y,display.y+display.height-h)),width:w,height:h)
     }
+}
+struct FamilyDisplay {
+    let id: UInt32
+    let frame: FamilyRect
+    let visibleFrame: FamilyRect
 }
 struct FamilyIdentity: Equatable {
     let product: String; let pid: Int32; let start: String; let uid: UInt32
@@ -40,11 +49,12 @@ protocol FamilyWindowPort: AnyObject {
     func caller(pid: Int32, start: String?) throws -> FamilyIdentity
     func identity(_ product: String) throws -> FamilyIdentity?
     func window(_ app: FamilyIdentity) throws -> FamilyWindow?
+    func pendingWindow(_ app: FamilyIdentity) throws -> FamilyWindow?
     func invisible(_ app: FamilyIdentity) throws -> Bool
     func validate(_ app: FamilyIdentity) throws
     func policy() throws
     func destination(_ product: String) throws
-    func screens() throws -> [FamilyRect]
+    func screens() throws -> [FamilyDisplay]
     func launch(_ product: String, check: () throws -> Void) async throws -> FamilyIdentity
     func reopen(_ app: FamilyIdentity, check: () throws -> Void) async throws
     func bounds(_ app: FamilyIdentity, _ window: FamilyWindow, _ rect: FamilyRect, check: () throws -> Void) throws
@@ -73,12 +83,19 @@ final class FamilyWindowBroker {
     var bound: [String: FamilyIdentity]=[:]
     var windows: [String: FamilyWindow]=[:]
     var attempted=false
-    var displayFrames: [FamilyRect]=[]
+    private var displays: [FamilyDisplay] = []
+    private var desired: FamilyRect!
+    private var targetDisplayID: UInt32!
     var hiddenProducts=Set<String>()
     init(_ port: FamilyWindowPort, _ journal: FamilyWindowJournal) { self.port=port; self.journal=journal }
     func guardAll() throws {
         try port.policy()
-        guard try port.screens()==displayFrames else { throw FamilyFailure("family_display_changed") }
+        let currentDisplays = try port.screens()
+        guard currentDisplays.map(\.id) == displays.map(\.id),
+              currentDisplays.map(\.frame) == displays.map(\.frame),
+              currentDisplays.contains(where: { $0.id == targetDisplayID && $0.visibleFrame.contains(desired) }) else {
+            throw FamilyFailure("family_display_changed")
+        }
         guard try port.caller(pid:source.pid,start:source.start)==source else { throw FamilyFailure("family_caller_changed") }
         for product in Self.products {
             guard try port.identity(product)==bound[product] else { throw FamilyFailure("family_roster_changed") }
@@ -119,11 +136,16 @@ final class FamilyWindowBroker {
             if product != target && product != source.product {
                 if try port.invisible(app) { hiddenProducts.insert(product);continue }
             }
-            if let w=try port.window(app) { windows[product]=w }
+            let window = try product == target && product != source.product ? port.pendingWindow(app) : port.window(app)
+            if let window { windows[product] = window }
             else if product != target { throw FamilyFailure("family_main_window_unavailable") }
         }
-        displayFrames=try port.screens()
-        let desired=try main.bounds.clamped(to:displayFrames)
+        displays = try port.screens()
+        desired = try main.bounds.clamped(to: displays.map(\.visibleFrame))
+        guard let display = displays.first(where: { $0.visibleFrame.contains(desired) }) else {
+            throw FamilyFailure("family_display_unavailable")
+        }
+        targetDisplayID = display.id
         try guardAll()
         let operation=try journal.begin(source:source,target:target)
         do {
@@ -138,7 +160,7 @@ final class FamilyWindowBroker {
                 let app=bound[target]!,deadline=ProcessInfo.processInfo.systemUptime+5
                 repeat {
                     try guardAll()
-                    if let w=try port.window(app) { windows[target]=w; break }
+                    if let w=try port.pendingWindow(app) { windows[target]=w; break }
                     try await Task.sleep(nanoseconds:50_000_000)
                 } while ProcessInfo.processInfo.systemUptime<deadline
                 guard windows[target] != nil else { throw FamilyFailure("family_launch_unknown",unknown:true) }
@@ -175,7 +197,7 @@ final class FamilyWindowBroker {
                 "visible_family_windows":1,"operation_id":operation,"source_identity":source.json,
                 "target_identity":app.json,"window_identity":final.token,"automatic_retry":false,
                 "evidence":["registered_apps":bound.values.sorted { $0.product<$1.product }.map(\.json),
-                    "geometry_space":"logical_outer_desktop_points","display_visible_frames":displayFrames.map(\.json),
+                    "geometry_space":"logical_outer_desktop_points","display_visible_frames":displays.map { $0.visibleFrame.json },
                     "identities_revalidated_after_effect":true]]
             try journal.finish(result)
             return result
@@ -185,7 +207,8 @@ final class FamilyWindowBroker {
                 // changed identities never receive a compensating write.
                 try? await port.restore(source,sourceWindow) { try self.port.policy(); try self.port.validate(self.source) }
                 try? journal.unknown(operation)
-                throw FamilyFailure((error as? FamilyFailure)?.code ?? "family_effect_unknown",unknown:true)
+                let code = (error as? FamilyFailure)?.code ?? (error as? SystemBridgeFailure)?.code
+                throw FamilyFailure(code ?? "family_effect_unknown",unknown:true)
             }
             try? journal.noEffect(operation)
             throw error

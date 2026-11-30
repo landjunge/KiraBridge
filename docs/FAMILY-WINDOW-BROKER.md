@@ -6,6 +6,7 @@ The existing installed `kirabridge` CLI accepts:
 kirabridge --principal local family switch TARGET --source-pid OWN_NATIVE_PID
 kirabridge --principal local family inspect TARGET --source-pid NATIVE_PID
 kirabridge --principal local family registration
+kirabridge --principal local family registration --app "threaddesk=$HOME/Applications/ThreadDesk.app"
 ```
 
 `--source-start SECONDS.SIX_DECIMALS` is optional. The broker derives the kernel
@@ -16,11 +17,20 @@ systems return `family_unsupported`; they do not fall back to shell automation.
 
 ## Registration and policy boundary
 
-`~/.config/kirabridge/family-windows.json` is an operator-owned **0600** regular
-file, not a symlink. The `registration` command only prints a disabled template;
-it writes nothing and grants nothing. The integration operator can review and
-atomically install that template with `enabled:true` only after checking the
-existing local policy. This worker does not install a production registration.
+`family-windows.json` is an operator-owned **0600** regular file in the config
+directory reported by `kirabridge paths`. The default is `~/.config/kirabridge`.
+An active Family directory layout uses `<FAMILY>/KiraBridge/config`. The Swift
+broker and CLI resolve the same layout. An in-flight switch rechecks that its
+registration location and bytes still match. The operation lock and journal
+keep their single existing location across layout changes.
+
+`registration` prints a disabled template. It finds bundles with the matching ID
+and a local executable in `/Applications` and `~/Applications`. If both copies
+match, `--app PRODUCT=PATH` pins the exact installation. An entry that uses a
+default location with no matching installed bundle is a placeholder. Before
+enabling the template, verify all five bundle paths and the existing local
+policy. A missing registration returns `family_registry_missing` before native
+dispatch.
 
 The exact v1 schema is:
 
@@ -44,7 +54,7 @@ The exact v1 schema is:
 }
 ```
 
-The template uses the real home path and policy hash. IDs/bundle IDs are fixed;
+The template uses the resolved home path and policy hash. IDs/bundle IDs are fixed;
 installation paths can be changed only in this trusted operator file. All five
 must have distinct canonical paths. This file is a narrow native-host admission,
 not permission to broaden the principal. Python checks the existing policy's
@@ -92,8 +102,13 @@ Only one standard main window per registered application is admitted. Multiple
 instances/windows, sheets/modal dialogs and fullscreen fail closed. No title
 heuristic chooses between documents. An existing registered instance is reused;
 a missing target is launched once by its exact application URL with
-`createsNewApplicationInstance=false`. Waits only observe; unknown launch outcomes
-never issue another launch. If the existing instance has no accessible main
+`createsNewApplicationInstance=false` and `allowsRunningApplicationSubstitution=false`.
+A regular GUI instance of the same target
+bundle ID at a different path is a known refusal and never receives focus or a
+second launch. The pinned native KiraBridge helper is excluded from the GUI roster.
+Waits only observe the exact PID and may see an unavailable AX window list while
+the new GUI initializes. Unknown launch outcomes never issue another launch.
+If the existing instance has no accessible main
 window, one exact-URL Reopen is admitted; its callback must retain the original
 PID/start/path and the one retained WindowServer main-window ID. No retained
 handle, ambiguous handles or a newly created window remain UNKNOWN; the broker
@@ -108,7 +123,10 @@ absent after hiding and unchanged process identities.
 Bounds are the actual AX outer window rectangle in logical desktop points.
 NSScreen visibleFrame is converted from AppKit bottom-left coordinates to AX
 coordinates. Clamping uses the intersecting display's visible work area, including
-negative monitor coordinates. Backing pixels are not mixed with logical points
+negative monitor coordinates. The primary display, display IDs and full logical
+frames must remain stable. A Dock or menu-bar change may alter the work area
+during a switch if the intended rectangle still fits the original display.
+Backing pixels are not mixed with logical points
 on Retina displays. Size/position changes are read back, including minimum-size
 constraints; a mismatch is not reported as success.
 

@@ -22,7 +22,11 @@ final class Port: FamilyWindowPort {
     var active: Int32=100;var events: [String]=[];var missing=false;var ambiguous="";var modal=""
     var hideLosesAX=false
     var focusFailure=false;var resizeRace=false;var focusRace=false;var launchFailure=false
-    var frames=[FamilyRect(x:0,y:24,width:1600,height:850)]
+    var visibleFrame = FamilyRect(x: 0, y: 24, width: 1600, height: 850)
+    var frame = FamilyRect(x: 0, y: 0, width: 1600, height: 900)
+    var displayID: UInt32 = 1
+    var afterFocus: ((Port) -> Void)?
+    var pendingReads = 0
     init() {
         for (n,p) in FamilyWindowBroker.products.enumerated() {
             let id=make(p,n)
@@ -46,8 +50,12 @@ final class Port: FamilyWindowPort {
         if app.product==modal { throw FamilyFailure("family_modal_or_fullscreen") }
         return views[app.product]
     }
+    func pendingWindow(_ app: FamilyIdentity) throws -> FamilyWindow? {
+        if pendingReads > 0 { pendingReads -= 1; return nil }
+        return try window(app)
+    }
     func invisible(_ app: FamilyIdentity) throws -> Bool { try validate(app);return views[app.product]?.visible != true }
-    func screens() throws -> [FamilyRect] { frames }
+    func screens() throws -> [FamilyDisplay] { [FamilyDisplay(id: displayID, frame: frame, visibleFrame: visibleFrame)] }
     func launch(_ product: String,check: () throws -> Void) async throws -> FamilyIdentity {
         try check();events.append("launch:"+product)
         if launchFailure { throw FamilyFailure("family_launch_unknown",unknown:true) }
@@ -70,6 +78,7 @@ final class Port: FamilyWindowPort {
         active=app.pid;let current=views[app.product]!
         views[app.product]=FamilyWindow(token:current.token,bounds:current.bounds,visible:true)
         if focusRace { apps[app.product]=FamilyIdentity(product:app.product,pid:app.pid,start:"1900000000.000001",uid:getuid(),path:app.path,executable:app.executable,installation:app.installation) }
+        afterFocus?(self)
     }
     func hide(_ app: FamilyIdentity,_ w: FamilyWindow,check: () throws -> Void) async throws {
         try check();events.append("hide:"+app.product)
@@ -85,6 +94,12 @@ final class Port: FamilyWindowPort {
 @main
 struct FamilyFixture {
     @MainActor static func main() async throws {
+        let arguments = CommandLine.arguments
+        if arguments.count >= 3 && arguments[1] == "registration-path" {
+            print(FamilyNativePort.registrationPath(home: arguments[2],
+                  familyHome: arguments.count == 4 ? arguments[3] : nil))
+            return
+        }
         let p=Port(),j=Journal();let original=p.apps
         let result=try await FamilyWindowBroker(p,j).switchTo("threaddesk",sourcePID:100,sourceStart:nil)
         try check(result["success"] as? Bool==true,"success_receipt")
@@ -93,6 +108,24 @@ struct FamilyFixture {
         try check(p.events.prefix(2)==["bounds:threaddesk","focus:threaddesk"],"show_before_hide")
         try check(p.events.last=="hide:kirabridge","source_last")
         try check(p.events.filter { $0.hasPrefix("hide:") }.count==4,"registered_only")
+        let sameDisplay=Port()
+        sameDisplay.afterFocus = { $0.visibleFrame.y = 0 }
+        let continued = try await FamilyWindowBroker(sameDisplay,Journal()).switchTo("threaddesk",sourcePID:100,sourceStart:nil)
+        try check(continued["success"] as? Bool == true,"compatible_work_area_change")
+        for change in ["work_area", "display_id", "frame"] {
+            let changed=Port(), pending=Journal()
+            changed.afterFocus = { port in
+                if change == "work_area" { port.visibleFrame.height = 600 }
+                if change == "display_id" { port.displayID += 1 }
+                if change == "frame" { port.frame.height -= 1 }
+            }
+            do {
+                _=try await FamilyWindowBroker(changed,pending).switchTo("threaddesk",sourcePID:100,sourceStart:nil)
+                throw FamilyFailure("fixture_display_change_accepted")
+            } catch let error as FamilyFailure {
+                try check(error.code == "family_display_changed" && error.unknown && pending.pending,"incompatible_display_change_refused")
+            }
+        }
         for mode in ["foreign","stale","missing","ambiguous","modal"] {
             let p=Port(),j=Journal()
             if mode=="missing" { p.missing=true };if mode=="ambiguous" { p.ambiguous="4allpass" };if mode=="modal" { p.modal="4allpass" }
@@ -117,9 +150,22 @@ struct FamilyFixture {
             }
             try check(p.events.count==count,"no_retry_effect")
         }
-        let launch=Port(),launchJournal=Journal();launch.apps.removeValue(forKey:"threaddesk");launch.views.removeValue(forKey:"threaddesk")
-        _=try await FamilyWindowBroker(launch,launchJournal).switchTo("threaddesk",sourcePID:100,sourceStart:nil)
-        try check(launch.events.filter { $0.hasPrefix("launch:") }.count==1,"one_launch")
+        for target in FamilyWindowBroker.products {
+            let port=Port(),journal=Journal(),source=target=="kirabridge" ? "threaddesk" : "kirabridge"
+            let sourcePID=port.apps[source]!.pid
+            port.active=sourcePID
+            port.pendingReads=2
+            port.apps.removeValue(forKey:target);port.views.removeValue(forKey:target)
+            let cold=try await FamilyWindowBroker(port,journal).switchTo(target,sourcePID:sourcePID,sourceStart:nil)
+            let identity=port.apps[target]!
+            try check(cold["active_product"] as? String==target && port.active==identity.pid && port.pendingReads==0,"cold_exact_focus")
+            try check(port.events.filter { $0.hasPrefix("launch:") }==["launch:"+target],"one_launch")
+            _=try await FamilyWindowBroker(port,journal).switchTo(source,sourcePID:identity.pid,sourceStart:nil)
+            let warm=try await FamilyWindowBroker(port,journal).switchTo(target,sourcePID:sourcePID,sourceStart:nil)
+            try check(warm["active_product"] as? String==target && port.active==identity.pid && port.apps[target]==identity,
+                      "warm_exact_same_identity")
+            try check(port.events.filter { $0.hasPrefix("launch:") }==["launch:"+target],"warm_never_launches")
+        }
         let reopen=Port(),reopenJournal=Journal();let oldPID=reopen.apps["threaddesk"]!
         reopen.views.removeValue(forKey:"threaddesk")
         _=try await FamilyWindowBroker(reopen,reopenJournal).switchTo("threaddesk",sourcePID:100,sourceStart:nil)
@@ -153,6 +199,13 @@ struct FamilyFixture {
         defer { try? FileManager.default.removeItem(atPath:directory) }
         try FileManager.default.createDirectory(atPath:directory,withIntermediateDirectories:true,
             attributes:[.posixPermissions:0o700])
+        let familyDirectory=directory+"/KiraBridge"
+        let legacyRegistry=directory+"/.config/kirabridge/family-windows.json"
+        try check(FamilyNativePort.registrationPath(home:directory,familyHome:directory)==legacyRegistry,"inactive_registry")
+        try FileManager.default.createDirectory(atPath:familyDirectory,withIntermediateDirectories:false)
+        try Data(#"{"layout_state":"active"}"#.utf8).write(to:URL(fileURLWithPath:familyDirectory+"/tool.json"))
+        try check(FamilyNativePort.registrationPath(home:directory,familyHome:directory)==familyDirectory+"/config/family-windows.json",
+                  "central_registry")
         let scopedPath=directory+"/Scoped.app"
         try FileManager.default.createDirectory(atPath:scopedPath,withIntermediateDirectories:false)
         var scoped=stat();try check(lstat(scopedPath,&scoped)==0,"scope_directory")
@@ -193,6 +246,11 @@ struct FamilyFixture {
         catch let e as FamilyFailure { try check(e.code=="family_previous_unknown" && e.unknown,"restart_unknown") }
         try check(!FamilyNativePort.isRegisteredCandidate(path:source.path,regular:false,pid:31781,expectedPath:source.path,worker:getpid()),"accessory_helper_excluded")
         try check(!FamilyNativePort.isRegisteredCandidate(path:"/Applications/ThreadDesk.app",regular:true,pid:123,expectedPath:"/Users/fixture/Applications/ThreadDesk.app",worker:getpid()),"second_installation_excluded")
+        try check(FamilyNativePort.isOtherGUIInstance(path:"/Applications/ThreadDesk.app",regular:true,pid:123,expectedPath:"/Users/fixture/Applications/ThreadDesk.app",worker:getpid()),"other_gui_installation_detected")
+        try check(!FamilyNativePort.isOtherGUIInstance(path:"/Release/KiraBridge.app",regular:false,pid:123,expectedPath:source.path,worker:getpid()),"native_helper_not_a_second_installation")
+        let open = FamilyNativePort.openConfiguration()
+        try check(!open.activates && !open.createsNewApplicationInstance && !open.allowsRunningApplicationSubstitution,
+                  "launchservices_cannot_substitute_another_installation")
         try check(!FamilyNativePort.isRegisteredCandidate(path:"/System/Applications/Utilities/Terminal.app",regular:true,pid:123,expectedPath:source.path,worker:getpid()),"terminal_excluded")
         let retained=try FamilyNativePort.retainedMainID([123]);try check(retained==123,"retained_main_identity")
         for ids in [[Int](),[123,124],[124]] {

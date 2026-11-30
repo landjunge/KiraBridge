@@ -41,13 +41,33 @@ final class FamilyNativePort: FamilyWindowPort {
     let registryData: Data
     let registry: [String: Any]
     let paths: [String: String]
+    private let bundleIDs: [String: String]
+    private let pathCheckExecutable: String
     let policyPath: String
     let policySHA: String
     var elements: [String: AXUIElement]=[:]
     var changingGeometry=Set<String>()
     var reopenedWindowIDs: [String:Int]=[:]
-    init(home: String=NSHomeDirectory()) throws {
-        registryPath=home+"/.config/kirabridge/family-windows.json"
+    static func registrationPath(home: String, familyHome: String?) -> String {
+        let legacy = home + "/.config/kirabridge/family-windows.json"
+        let family = familyHome.flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
+            ?? home + "/Library/Application Support/KiraBridge Family"
+        let tool = URL(fileURLWithPath: family, isDirectory: true).appendingPathComponent("KiraBridge")
+        guard let data = try? FamilyFiles.read(tool.appendingPathComponent("tool.json").path),
+              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              manifest["layout_state"] as? String == "active" else { return legacy }
+        return tool.appendingPathComponent("config/family-windows.json").path
+    }
+    private let home: String
+    private let familyHome: String?
+    init(home: String = NSHomeDirectory(),
+         familyHome: String? = ProcessInfo.processInfo.environment["KIRABRIDGE_FAMILY_HOME"],
+         bundleIDs: [String: String]? = nil, pathCheckExecutable: String? = nil) throws {
+        self.home = home
+        self.familyHome = familyHome
+        self.bundleIDs = bundleIDs ?? Self.bundles
+        self.pathCheckExecutable = pathCheckExecutable ?? home + "/.local/bin/kirabridge"
+        registryPath = Self.registrationPath(home: home, familyHome: familyHome)
         _=try FamilyFiles.canonical(registryPath)
         registryData=try FamilyFiles.read(registryPath,privateMode:true)
         guard let r=try JSONSerialization.jsonObject(with:registryData) as? [String: Any],
@@ -58,12 +78,12 @@ final class FamilyNativePort: FamilyWindowPort {
               policy["operations"] as? [String]==["windows.focus","accessibility.set","apps.launch"],
               let pp=policy["path"] as? String,let sha=policy["sha256"] as? String,
               sha.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
-              let apps=r["apps"] as? [String: [String: String]],Set(apps.keys)==Set(Self.bundles.keys) else {
+              let apps=r["apps"] as? [String: [String: String]],Set(apps.keys)==Set(self.bundleIDs.keys) else {
             throw FamilyFailure("family_registry_invalid")
         }
         var registered: [String:String]=[:]
         for (product,item) in apps {
-            guard Set(item.keys)==Set(["path","bundle_id"]),item["bundle_id"]==Self.bundles[product],
+            guard Set(item.keys)==Set(["path","bundle_id"]),item["bundle_id"]==self.bundleIDs[product],
                   let path=item["path"],path.hasSuffix(".app") else { throw FamilyFailure("family_registry_invalid") }
             registered[product]=try FamilyFiles.canonical(path)
         }
@@ -72,13 +92,14 @@ final class FamilyNativePort: FamilyWindowPort {
         try self.policy()
     }
     func policy() throws {
-        guard try FamilyFiles.read(registryPath,privateMode:true)==registryData,
+        guard Self.registrationPath(home: home, familyHome: familyHome) == registryPath,
+              try FamilyFiles.read(registryPath,privateMode:true)==registryData,
               try FamilyFiles.hash(FamilyFiles.read(policyPath,limit:2*1024*1024))==policySHA else {
             throw FamilyFailure("family_policy_changed")
         }
     }
     func registeredBundle(_ product: String) throws -> (String,String,String) {
-        guard let path=paths[product],let expected=Self.bundles[product] else { throw FamilyFailure("family_target_invalid") }
+        guard let path=paths[product],let expected=bundleIDs[product] else { throw FamilyFailure("family_target_invalid") }
         let data=try FamilyFiles.read(path+"/Contents/Info.plist")
         guard let p=try PropertyListSerialization.propertyList(from:data,format:nil) as? [String:Any],
               p["CFBundleIdentifier"] as? String==expected,let executable=p["CFBundleExecutable"] as? String,
@@ -88,11 +109,23 @@ final class FamilyNativePort: FamilyWindowPort {
         let exe=try FamilyFiles.canonical(path+"/Contents/MacOS/"+executable)
         return (path,exe,try FamilyFiles.hash(data)+":"+FamilyFiles.fileID(exe))
     }
-    func destination(_ product: String) throws { _=try registeredBundle(product) }
+    func destination(_ product: String) throws {
+        guard let bundle = bundleIDs[product] else { throw FamilyFailure("family_target_invalid") }
+        let (path, _, _) = try registeredBundle(product)
+        if Self.liveInstances(bundle).contains(where: {
+            Self.isOtherGUIInstance(path: $0.bundleURL?.path, regular: $0.activationPolicy == .regular,
+                                    pid: $0.processIdentifier, expectedPath: path, worker: getpid())
+        }) {
+            throw FamilyFailure("family_other_installation_running")
+        }
+    }
+    static func liveInstances(_ bundle: String) -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { !$0.isTerminated }
+    }
     func identity(_ product: String) throws -> FamilyIdentity? {
-        guard let expectedPath=paths[product],let bundle=Self.bundles[product] else { throw FamilyFailure("family_target_invalid") }
-        let apps=NSRunningApplication.runningApplications(withBundleIdentifier:bundle).filter {
-            !$0.isTerminated && Self.isRegisteredCandidate(path:$0.bundleURL?.path,
+        guard let expectedPath=paths[product],let bundle=bundleIDs[product] else { throw FamilyFailure("family_target_invalid") }
+        let apps=Self.liveInstances(bundle).filter {
+            Self.isRegisteredCandidate(path:$0.bundleURL?.path,
                 regular:$0.activationPolicy == .regular,pid:$0.processIdentifier,
                 expectedPath:expectedPath,worker:getpid())
         }
@@ -108,6 +141,9 @@ final class FamilyNativePort: FamilyWindowPort {
     }
     static func isRegisteredCandidate(path: String?,regular: Bool,pid: Int32,expectedPath: String,worker: Int32) -> Bool {
         regular && pid>1 && pid != worker && path==expectedPath
+    }
+    static func isOtherGUIInstance(path: String?, regular: Bool, pid: Int32, expectedPath: String, worker: Int32) -> Bool {
+        regular && pid > 1 && pid != worker && path != expectedPath
     }
     static func processMatches(_ record: SystemServices.Record, observedExecutable: String?,expectedExecutable: String) -> Bool {
         record.uid==getuid() && record.realUID==getuid() && record.savedUID==getuid() && !record.tty &&
@@ -216,6 +252,16 @@ final class FamilyNativePort: FamilyWindowPort {
         // Boolean alone is not evidence that its window disappeared on screen.
         return FamilyWindow(token:token,bounds:rect,visible:!visible.isEmpty && coherent)
     }
+    func pendingWindow(_ identity: FamilyIdentity) throws -> FamilyWindow? {
+        do {
+            return try window(identity)
+        } catch let error as SystemBridgeFailure where error.code == "macos_ax_unavailable" {
+            // A launching or hidden exact process may have no published AX window list.
+            // The broker still requires fresh identity and a window before acting.
+            try validate(identity)
+            return nil
+        }
+    }
     func invisible(_ identity: FamilyIdentity) throws -> Bool {
         try validate(identity)
         guard let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else {
@@ -224,26 +270,41 @@ final class FamilyNativePort: FamilyWindowPort {
         return !rows.contains { ($0[kCGWindowOwnerPID as String] as? Int)==Int(identity.pid) &&
             ($0[kCGWindowLayer as String] as? Int)==0 && ($0[kCGWindowAlpha as String] as? Double ?? 1)>0 }
     }
-    func screens() throws -> [FamilyRect] {
-        guard let primary=NSScreen.screens.first else { throw FamilyFailure("family_display_unavailable") }
+    func screens() throws -> [FamilyDisplay] {
+        let screens = NSScreen.screens
+        guard let primary = screens.first else { throw FamilyFailure("family_display_unavailable") }
         // AX/CG outer window coordinates are logical desktop points from the
         // top-left; NSScreen visibleFrame uses a bottom-left AppKit origin.
-        return NSScreen.screens.map { let r=$0.visibleFrame
-            return FamilyRect(x:r.minX,y:primary.frame.maxY-r.maxY,width:r.width,height:r.height) }
+        func desktopRect(_ frame: NSRect) -> FamilyRect {
+            FamilyRect(x: frame.minX, y: primary.frame.maxY - frame.maxY,
+                       width: frame.width, height: frame.height)
+        }
+        return try screens.map { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+                throw FamilyFailure("family_display_unavailable")
+            }
+            return FamilyDisplay(id: id.uint32Value, frame: desktopRect(screen.frame),
+                                 visibleFrame: desktopRect(screen.visibleFrame))
+        }
+    }
+    static func openConfiguration() -> NSWorkspace.OpenConfiguration {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.createsNewApplicationInstance = false
+        configuration.allowsRunningApplicationSubstitution = false
+        return configuration
     }
     func launch(_ product: String, check: () throws -> Void) async throws -> FamilyIdentity {
-        _=try registeredBundle(product)
+        try destination(product)
         guard try identity(product)==nil else { throw FamilyFailure("family_roster_changed") }
         try check()
-        let scope=try await FamilyPathScope.authorize(target:product,path:paths[product]!,policyPath:policyPath,
+        let scope=try await FamilyPathScope.authorize(executable:pathCheckExecutable,target:product,path:paths[product]!,policyPath:policyPath,
             policySHA:policySHA,registrySHA:FamilyFiles.hash(registryData))
         try check()
-        _=try registeredBundle(product)
+        try destination(product)
         try FamilyPathScope.revalidate(scope,path:paths[product]!)
-        let configuration=NSWorkspace.OpenConfiguration()
-        configuration.activates=false;configuration.createsNewApplicationInstance=false
         let app: NSRunningApplication=try await withCheckedThrowingContinuation { continuation in
-            NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:paths[product]!),configuration:configuration) { app,_ in
+            NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:paths[product]!),configuration:Self.openConfiguration()) { app,_ in
                 if let app=app { continuation.resume(returning:app) }
                 else { continuation.resume(throwing:FamilyFailure("family_launch_unknown",unknown:true)) }
             }
@@ -259,16 +320,15 @@ final class FamilyNativePort: FamilyWindowPort {
         // not permission to create or silently adopt a fresh document/window.
         let retained=try Self.retainedMainID(retainedWindowIDs(expected))
         try check()
-        let scope=try await FamilyPathScope.authorize(target:expected.product,path:expected.path,policyPath:policyPath,
+        let scope=try await FamilyPathScope.authorize(executable:pathCheckExecutable,target:expected.product,path:expected.path,policyPath:policyPath,
             policySHA:policySHA,registrySHA:FamilyFiles.hash(registryData))
         try check()
         try validate(expected)
         try Self.checkRetainedMain(retained,retainedWindowIDs(expected))
         try FamilyPathScope.revalidate(scope,path:expected.path)
-        let configuration=NSWorkspace.OpenConfiguration()
-        configuration.activates=false;configuration.createsNewApplicationInstance=false
+        try destination(expected.product)
         let app: NSRunningApplication=try await withCheckedThrowingContinuation { continuation in
-            NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:expected.path),configuration:configuration) { app,_ in
+            NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:expected.path),configuration:Self.openConfiguration()) { app,_ in
                 if let app=app { continuation.resume(returning:app) }
                 else { continuation.resume(throwing:FamilyFailure("family_reopen_unknown",unknown:true)) }
             }
@@ -315,14 +375,14 @@ final class FamilyNativePort: FamilyWindowPort {
         let app=try running(identity);_=try element(identity,window)
         if try invisible(identity) { return }
         try check()
-        guard app.hide() else { throw FamilyFailure("family_hide_unknown",unknown:true) }
+        let accepted = app.hide()
         let deadline=ProcessInfo.processInfo.systemUptime+1
         repeat {
             try validate(identity)
             if try invisible(identity) { return }
             try await Task.sleep(nanoseconds:25_000_000)
         } while ProcessInfo.processInfo.systemUptime<deadline
-        throw FamilyFailure("family_hide_unknown",unknown:true)
+        throw FamilyFailure(accepted ? "family_hide_readback_unknown" : "family_hide_request_rejected",unknown:true)
     }
     func restore(_ app: FamilyIdentity, _ window: FamilyWindow, check: () throws -> Void) async throws {
         try await focus(app,window,check:check)
@@ -451,9 +511,8 @@ enum FamilyPathScope {
             throw FamilyFailure("family_path_changed")
         }
     }
-    static func authorize(target: String, path: String, policyPath: String,
+    static func authorize(executable: String, target: String, path: String, policyPath: String,
                           policySHA: String, registrySHA: String) async throws -> Proof {
-        let executable=NSHomeDirectory()+"/.local/bin/kirabridge"
         let args=["--config",policyPath,"--principal","local","family","path-check",target]
         let data=try await Task.detached(priority:.userInitiated) {
             try run(executable:executable,arguments:args)

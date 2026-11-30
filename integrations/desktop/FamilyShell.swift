@@ -64,7 +64,6 @@ enum FamilyLocalization {
         "family.version": ("Version [version]", "Version [version]"),
         "family.versionUnknown": ("Version unbekannt", "Version unknown"),
         "family.switching": ("Wechsel wird ausgeführt …", "Switching …"),
-        "family.notReady": ("Die Konsole ist noch nicht geladen.", "The console is not loaded yet."),
         "family.focused": ("Fenster fokussiert.", "Window focused."),
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),

@@ -16,8 +16,11 @@ This document records the current source contract for the macOS app and the stan
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
-installation indicators when it becomes active. Selecting another product uses
-the existing authorized window broker to switch to that product's native window.
+installation indicators when it becomes active. Each AppKit icon submits its
+catalog ID to the authorized window broker even while the embedded console is
+loading or unavailable. The WebKit bridge continues to bind its request and
+response to the owned console document. The broker opens the exact registered
+bundle on a cold start and focuses the same process when it is already running.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
 
