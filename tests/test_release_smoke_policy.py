@@ -4,6 +4,8 @@ import hashlib
 import json
 import subprocess
 import sys
+from contextlib import nullcontext
+from types import SimpleNamespace
 
 import pytest
 from test_release_package_contract import script
@@ -84,3 +86,72 @@ def test_smoke_failure_reports_operation_denial_alongside_accessible_path(monkey
         module.run(["synthetic-command"])
     assert '"codes": ["available", "approval_required"]' in str(failed.value)
     assert "private synthetic path" not in str(failed.value)
+
+
+def test_release_smoke_waits_for_socket_before_opening_the_authenticated_client(
+    tmp_path, monkeypatch
+):
+    module = script("release_smoke")
+    events = []
+    clock = 0.0
+
+    def elapsed(seconds):
+        nonlocal clock
+        clock += seconds
+
+    def connect(address, *, timeout):
+        assert address == ("127.0.0.1", 19876)
+        assert timeout <= 0.25
+        events.append("tcp")
+        if len(events) == 1:
+            raise ConnectionRefusedError
+        return nullcontext()
+
+    def status(command, **kwargs):
+        assert command == ["private-cli", "status"]
+        assert kwargs["timeout"] == pytest.approx(0.8)
+        events.append("authenticated status")
+        return subprocess.CompletedProcess(command, 0, '{"dispatcher_active":true}', "")
+
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock, sleep=elapsed))
+    monkeypatch.setattr(module, "socket", SimpleNamespace(create_connection=connect))
+    monkeypatch.setattr(module, "subprocess", SimpleNamespace(run=status))
+    process = SimpleNamespace(poll=lambda: None)
+
+    assert module.wait_for_dispatcher(
+        ["private-cli"], 19876, process, tmp_path / "stderr.log", timeout=1
+    ) == {"dispatcher_active": True}
+    assert events == ["tcp", "tcp", "authenticated status"]
+
+
+def test_release_smoke_uses_one_deadline_without_opening_status_on_a_closed_port(
+    tmp_path, monkeypatch
+):
+    module = script("release_smoke")
+    clock = 0.0
+    timeouts = []
+
+    def elapsed(seconds):
+        nonlocal clock
+        clock += seconds
+
+    def connect(address, *, timeout):
+        timeouts.append(timeout)
+        elapsed(timeout)
+        raise TimeoutError
+
+    def status(*args, **kwargs):
+        pytest.fail("Authenticated status opened before the listener")
+
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock, sleep=elapsed))
+    monkeypatch.setattr(module, "socket", SimpleNamespace(create_connection=connect))
+    monkeypatch.setattr(module, "subprocess", SimpleNamespace(run=status))
+    process = SimpleNamespace(poll=lambda: None)
+
+    with pytest.raises(RuntimeError, match="before timeout"):
+        module.wait_for_dispatcher(
+            ["private-cli"], 19876, process, tmp_path / "stderr.log", timeout=0.5
+        )
+
+    assert clock == pytest.approx(0.5)
+    assert timeouts == pytest.approx([0.25, 0.05])
