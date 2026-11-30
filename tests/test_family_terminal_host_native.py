@@ -115,12 +115,13 @@ done
             "binary_sha256": signature[app_path + "/" + executable],
         },
     }
-    active = {**common, "release": str(release), "kiros": {"commit": pin}}
     installed = {
         **common,
         "kiros": pin,
         "kiros_launcher_sha256": hashlib.sha256(entrypoint.read_bytes()).hexdigest(),
     }
+    # installer.activate copies the private release receipt into current.json.
+    active = {**installed, "release": str(release)}
     for path, content in (
         (install / "current.json", active),
         (release / "release.json", installed),

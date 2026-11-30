@@ -200,6 +200,8 @@ def test_desktop_activation_creates_kiros_launcher_next_to_kirabridge(
     assert kiros.read_text() == launcher_of(release)
     assert kiros.stat().st_mode & 0o777 == 0o700
     assert (tmp_path / "bin/kirabridge").exists()
+    active = json.loads((args.prefix / "current.json").read_text())
+    assert active["kiros"] == json.loads((release / "release.json").read_text())["kiros"] == PIN
     # Update follows the active release; rollback returns to the earlier launcher.
     _, second = activate(installer, monkeypatch, tmp_path, "rc85")
     assert kiros.read_text() == launcher_of(second)

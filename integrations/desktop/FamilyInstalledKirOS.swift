@@ -10,10 +10,6 @@ struct FamilyInstalledKirOS {
     let version: String
     let commit: String
 
-    private struct Pin: Decodable {
-        let commit: String
-    }
-
     private struct App: Decodable, Equatable {
         let schema: String
         let path: String
@@ -27,7 +23,7 @@ struct FamilyInstalledKirOS {
         let commit: String
         let native_app: App
         let files: [String: String]
-        let kiros: Pin
+        let kiros: String
     }
 
     private struct Installed: Decodable {
@@ -74,7 +70,7 @@ struct FamilyInstalledKirOS {
               active.release == release.path,
               active.commit == commit, installed.commit == commit,
               active.version == version, installed.version == version,
-              active.kiros.commit == installed.kiros,
+              active.kiros == installed.kiros,
               installed.kiros.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil,
               active.native_app == installed.native_app,
               active.native_app.schema == "kirabridge.native-app.v1",
