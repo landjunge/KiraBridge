@@ -22,6 +22,7 @@ from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.platform_adapters.codex_host import CodexHost
 from kirabridge.team_manager.continuation import REVIEW
+from kirabridge.team_manager.models import WAKING_MESSAGE_KINDS
 
 
 class MessageAction(Input):
@@ -483,7 +484,7 @@ class TeamDispatcher:
             "SELECT coordinator FROM teams WHERE id=?", (team_id,)
         ).fetchone()
         row = self.bridge.store.db.execute(
-            "SELECT sender,recipient,acknowledged,created FROM team_messages "
+            "SELECT sender,recipient,kind,acknowledged,created FROM team_messages "
             "WHERE id=? AND team_id=?",
             (message_id, team_id),
         ).fetchone()
@@ -502,6 +503,7 @@ class TeamDispatcher:
             or row is None
             or row["sender"] != sender
             or row["recipient"] != "codex"
+            or row["kind"] not in WAKING_MESSAGE_KINDS
             or row["acknowledged"] is not None
             or queued is None
             or held is not None

@@ -19,6 +19,7 @@ from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
 from kirabridge.team_manager.models import (
+    WAKING_MESSAGE_KINDS,
     TeamCreate,
     TeamMessageSend,
     TeamOnboardRegister,
@@ -1252,6 +1253,7 @@ class TeamManager:
     def _send(self, principal, request, *, message_id=None, validate_only=False):
         self._automatic(principal)
         self._size(request.body, self.config.team.max_body_bytes)
+        can_wake = request.kind in WAKING_MESSAGE_KINDS
         native_ping_enrolled = notified = False
         wake = None
         with self.store.transaction():
@@ -1321,7 +1323,8 @@ class TeamManager:
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
             if (
-                recipient == "codex"
+                can_wake
+                and recipient == "codex"
                 and team["coordinator"] == "codex"
                 and native_binding is not None
                 and (
@@ -1346,7 +1349,7 @@ class TeamManager:
                 native_ping_enrolled = True
             elif (
                 addressed_role
-                and request.kind in {"question", "work", "note"}
+                and can_wake
                 and not self._ticket_target(principal, recipient, request.team_id)
             ):
                 notified = self.coordinator_roles.queue_notification(
@@ -1356,15 +1359,15 @@ class TeamManager:
         if native_ping_enrolled:
             self.bridge.team_dispatcher.wake_native_ping()
             wake = ("waking", "native_ping")
-        elif wake is None:
+        elif can_wake and wake is None:
             wake = self._delivery_ticket(
                 principal, request, recipient, message_id, addressed_role=addressed_role
             )
-        if wake is None:
-            wake = ("inbox_only", self._inbox_only_reason(recipient, request.kind))
-        self.wake.set()
         stored = self._message(request.team_id, message_id)
-        if request.kind in {"question", "work", "note"}:  # answers/results never wake
+        if can_wake:
+            if wake is None:
+                wake = ("inbox_only", self._inbox_only_reason(recipient, request.kind))
+            self.wake.set()
             stored["wake_state"], stored["wake_reason"] = wake
         if notes:
             stored["limit_notes"] = notes
@@ -1462,7 +1465,7 @@ class TeamManager:
         if (
             row is None
             or row["acknowledged"] is not None
-            or row["kind"] not in {"question", "work", "note"}
+            or row["kind"] not in WAKING_MESSAGE_KINDS
             or row["created"] < time.time() - self.bridge.config.queue_stale_seconds
             or self.store.db.execute(
                 "SELECT 1 FROM messages WHERE idem=? AND sender=?",
@@ -1560,7 +1563,7 @@ class TeamManager:
         """
         from kirabridge.message_manager import MessageSend, internal_ticket_keys
 
-        if request.kind not in {"question", "work", "note"}:
+        if request.kind not in WAKING_MESSAGE_KINDS:
             return None  # answers and results never wake
         if not self._ticket_target(principal, recipient, request.team_id):
             return None
@@ -1617,6 +1620,7 @@ class TeamManager:
             "SELECT e.team_id,e.object_id,m.sender,m.recipient FROM team_events e "
             "JOIN team_messages m ON m.team_id=e.team_id AND m.id=e.object_id "
             "WHERE e.kind='team.message_native_ping_queued' AND m.acknowledged IS NULL "
+            "AND m.kind IN (?, ?, ?) "
             "AND NOT EXISTS (SELECT 1 FROM team_events done WHERE done.team_id=e.team_id "
             "AND done.object_id=e.object_id AND done.kind IN ("
             "'team.message_native_ping_idle_pending','team.message_native_ping_denied',"
@@ -1650,7 +1654,7 @@ class TeamManager:
             "AND json_type(deferred.metadata,'$.retry_after') IN ('integer','real') "
             "AND json_extract(deferred.metadata,'$.retry_after')<=?) ELSE 0 END)) "
             "ORDER BY e.seq LIMIT ?",
-            (NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES - 1, time.time(), limit),
+            (*WAKING_MESSAGE_KINDS, NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES - 1, time.time(), limit),
         ).fetchall()
         return [dict(row) for row in rows]
 
