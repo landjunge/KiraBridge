@@ -100,6 +100,11 @@ def _opencode_credential() -> str | None:
     return value
 
 
+def opencode_credential() -> str | None:
+    """Public read of OpenCode's OpenRouter mapping; value stays with the caller."""
+    return _opencode_credential()
+
+
 def keychain_or_opencode_credential() -> str:
     """Prefer the exact KiraBridge Keychain item, then OpenCode's local mapping."""
     try:
