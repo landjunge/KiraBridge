@@ -342,6 +342,48 @@ async def test_assignment_readiness_requires_current_exact_checked_binding(
         ),
     )
     assert availability()["status"] == "unknown"
+    released = {
+        "prompt_format": "body_only_v1",
+        "return_sent": True,
+        "reason": "body_only_target_ready",
+        "input_reservation_released": True,
+        "target_readiness": "verified_ready_before_new_input",
+    }
+    domain.store.db.execute(
+        "UPDATE visible_handoffs SET evidence=? WHERE id='active-handoff'",
+        (canonical(released),),
+    )
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # A release requires its send event.
+    domain.store.db.execute(
+        "INSERT INTO visible_handoff_events(id,at,state,evidence) VALUES(?,?,'sent',?)",
+        (
+            "active-handoff",
+            now - 60,
+            canonical(
+                {
+                    "prompt_format": "body_only_v1",
+                    "return_sent": True,
+                    "input_field_cleared": True,
+                }
+            ),
+        ),
+    )
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "reachable_when_checked"
+
+    async def finish_during_the_read(_pane):
+        domain.store.db.execute(
+            "UPDATE visible_handoffs SET state='completed',updated=? WHERE id='active-handoff'",
+            (time.time(),),
+        )
+        return "› "
+
+    terminal.read.side_effect = finish_during_the_read
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"
+
+    domain.store.db.execute("DELETE FROM visible_handoff_events WHERE id='active-handoff'")
     domain.store.db.execute("DELETE FROM visible_handoffs WHERE id='active-handoff'")
     assert availability()["status"] == "unknown"
 

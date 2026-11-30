@@ -230,7 +230,7 @@ class VisibleHandoffs:
     def __init__(self, config, store, security, sessions, messages):
         self.config, self.store, self.security = config, store, security
         self.sessions, self.messages = sessions, messages
-        self._ready_observations: dict[str, tuple[int, str, str, float]] = {}
+        self._ready_observations: dict[str, tuple[int, str, str, float, float]] = {}
         from kirabridge.platform_adapters.codex_reply import CodexReplyObserver
         from kirabridge.platform_adapters.codex_state import CodexTurnState
 
@@ -2138,13 +2138,45 @@ class VisibleHandoffs:
                 },
             )
 
-    def _record_ready_observation(self, target, binding, catalog_generation, generations):
+    def _readiness_reservation(self, target, binding, started_at):
+        """Read-only reservation check for availability, including effects during the read."""
+        rows = self.store.db.execute(
+            "SELECT * FROM visible_handoffs WHERE target=? AND "
+            "(updated>=? OR state IN ('planned','inserting','inserted','submitting',"
+            "'return_sent','sent','confirmed','unknown'))",
+            (target, started_at),
+        )
+        for row in rows:
+            if row["updated"] >= started_at or row["state"] != "unknown":
+                return True
+            try:
+                status = self._status_record(row)
+                released = status["binding"] == binding.model_dump() and (
+                    self.body_only_input_released(status)
+                    or (
+                        status["evidence"].get("reason") == "reply_unconfirmed_target_ready"
+                        and status["evidence"].get("input_reservation_released") is True
+                        and status["evidence"].get("target_readiness")
+                        == "verified_ready_before_new_input"
+                        and self.body_only_delivery(status)
+                    )
+                )
+            except (TypeError, ValueError, AttributeError):
+                return True
+            if not released:
+                return True
+        return False
+
+    def _record_ready_observation(
+        self, target, binding, catalog_generation, generations, started_at
+    ):
         if (
             catalog_generation is None
             or self.config.visible_handoffs.bindings.get(target) != binding
             or self.sessions.observed_binding_generation(target, binding) != catalog_generation
             or generations is None
             or self.recorded_generations(binding, target) != generations
+            or self._readiness_reservation(target, binding, started_at)
         ):
             return
         current = self.fresh_pair(binding)
@@ -2156,11 +2188,13 @@ class VisibleHandoffs:
                 catalog_generation,
                 digest(binding.model_dump()),
                 digest(generations),
+                started_at,
                 time.time(),
             )
 
     async def read_ready_observation(self, principal, selected, read, assess):
         """Publish readiness from one explicit read of an already generation-bound target."""
+        started_at = time.time()
         try:
             target, binding = self.sessions.explicit_agent_binding(selected)
         except BridgeError:
@@ -2188,7 +2222,9 @@ class VisibleHandoffs:
         if observation is not None:
             result = {**result, "input_readiness": observation}
             if observation.get("ready") is True and generations is not None:
-                self._record_ready_observation(target, binding, catalog_generation, generations)
+                self._record_ready_observation(
+                    target, binding, catalog_generation, generations, started_at
+                )
         return result
 
     def observed_ready_at(self, target, binding):
@@ -2196,7 +2232,7 @@ class VisibleHandoffs:
         proof = self._ready_observations.get(target)
         if proof is None or self.config.visible_handoffs.bindings.get(target) != binding:
             return None
-        generation, binding_hash, process_hash, checked_at = proof
+        generation, binding_hash, process_hash, started_at, checked_at = proof
         if (
             refresh_state(self.refresh_ambiguities.get(target)) is not None
             or self.sessions.observed_binding_generation(target, binding) != generation
@@ -2205,18 +2241,13 @@ class VisibleHandoffs:
         ):
             self._ready_observations.pop(target, None)
             return None
-        reservation = self.store.db.execute(
-            "SELECT 1 FROM visible_handoffs WHERE target=? AND "
-            "(updated>=? OR state IN ('planned','inserting','inserted','submitting',"
-            "'return_sent','sent','confirmed','unknown')) LIMIT 1",
-            (target, checked_at),
-        ).fetchone()
-        if reservation:
+        if self._readiness_reservation(target, binding, started_at):
             self._ready_observations.pop(target, None)
             return None
         return checked_at
 
     async def check_target(self, principal, target, binding, *, ready=False):
+        started_at = time.time()
         self._ready_observations.pop(target, None)
         unresolved = refresh_state(self.refresh_ambiguities.get(target))
         if unresolved is not None:
@@ -2296,6 +2327,7 @@ class VisibleHandoffs:
                         binding,
                         catalog_generation,
                         self.recorded_generations(binding, target),
+                        started_at,
                     )
             return output
 
