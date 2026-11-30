@@ -69,7 +69,7 @@ restores exactly these two values unless someone changed them since.
 
 KirOS is part of the desktop package. The installer puts the pinned KirOS wheel
 (`KIROS` in `scripts/build_release.py`) into the release venv with `--no-deps`
-and checks it offline with `import kirabridge.kiros_api` and `kiros models`.
+and checks it offline with `import kirabridge.kiros_api` and `kiros --version`.
 A failed check stops preparation before activation. The workflow
 `.github/workflows/kiros-pin.yml` keeps the pin current: KirOS CI starts it after each green
 KirOS main push (hourly as a fallback), and it takes the newest KirOS main commit with green KirOS CI, builds and checks the wheel like the
