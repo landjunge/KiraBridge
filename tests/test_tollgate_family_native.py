@@ -1,4 +1,5 @@
 """Exercise the native TollGate route and, with an approved bundle, its isolated host."""
+
 import hashlib
 import json
 import os
@@ -101,7 +102,9 @@ def test_missing_registry_cannot_start(host, tmp_path):
 
 def test_synthetic_views_keep_form_values_and_header(host, tmp_path):
     result = invoke(host, "retained", tmp_path)
-    assert result.returncode == 0 and result.stdout.strip() == "two_retained_synthetic_views", result.stderr
+    assert result.returncode == 0 and result.stdout.strip() == "two_retained_synthetic_views", (
+        result.stderr
+    )
 
 
 def test_legacy_owner_outside_registry_is_detected(host, tmp_path):
@@ -121,7 +124,8 @@ def test_legacy_owner_outside_registry_is_detected(host, tmp_path):
 
 
 @pytest.mark.skipif(
-    not os.environ.get("TOLLGATE_FAMILY_TEST_BUNDLE"), reason="Needs a verified Intel TollGate bundle"
+    not os.environ.get("TOLLGATE_FAMILY_TEST_BUNDLE"),
+    reason="Needs a verified Intel TollGate bundle",
 )
 def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, monkeypatch):
     bundle = Path(os.environ["TOLLGATE_FAMILY_TEST_BUNDLE"]).resolve(strict=True)
@@ -171,22 +175,32 @@ def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, mon
     cli.chmod(0o700)
     missing = invoke(host, "verify", tmp_path)
     assert missing.returncode == 1 and missing.stderr.strip() == "family_file_unavailable"
-    pin.write_text(json.dumps({"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": "0" * 64}))
+    pin.write_text(
+        json.dumps({"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": "0" * 64})
+    )
     pin.chmod(0o600)
     assert invoke(host, "requested", tmp_path).stdout.strip() == "true"
     wrong = invoke(host, "verify", tmp_path)
     assert wrong.returncode == 1 and wrong.stderr.strip() == "family_tollgate_pin_changed"
     assert not list((data / "User").iterdir())
-    pin.write_text(json.dumps({"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": approved_sha}))
+    pin.write_text(
+        json.dumps(
+            {"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": approved_sha}
+        )
+    )
     correct = invoke(host, "verify", tmp_path)
     assert correct.returncode == 0 and correct.stdout.strip() == "sealed", correct.stderr
     failure = invoke(host, "dashboard-failure", tmp_path)
-    assert failure.returncode == 0 and failure.stdout.strip() == "dashboard_failure_closed_lifetime", failure.stderr
+    assert (
+        failure.returncode == 0 and failure.stdout.strip() == "dashboard_failure_closed_lifetime"
+    ), failure.stderr
     result = invoke(host, "views", tmp_path)
     if result.returncode == 1 and result.stderr.strip() == "family_tollgate_in_use":
         assert not list((data / "User").iterdir())
         pytest.skip("Current foreign TollGate owner refused; positive signed-bundle start held")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "two_retained_views same_helper separate_store in_use eof_cleanup"
+    assert (
+        result.stdout.strip() == "two_retained_views same_helper separate_store in_use eof_cleanup"
+    )
     assert not (tmp_path / "never-created").exists()
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)], check=True)
