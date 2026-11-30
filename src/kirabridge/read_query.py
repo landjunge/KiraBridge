@@ -8,6 +8,7 @@ from kirabridge.bridge_core.models import BridgeError, Input
 from kirabridge.file_ranges import read_file_range
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.permissions import state_exclusions
+from kirabridge.session_manager import SessionCatalogTransport
 
 
 class ReadQuery(Input):
@@ -34,6 +35,7 @@ class ReadQuery(Input):
         default=None, pattern=r"^(%[0-9]+|terminal:[0-9]+:ttys[0-9]+|linux:[1-9][0-9]*)$"
     )
     expected_pid: int | None = Field(default=None, gt=0)
+    transport: SessionCatalogTransport | None = None
     since: str = Field(default="", max_length=64, pattern=r"^$|[0-9a-f]{64}")
     check_helpers: bool = False
     limit: int = Field(default=100, ge=1, le=1000, strict=True)
@@ -49,6 +51,8 @@ class ReadQuery(Input):
 
     @model_validator(mode="after")
     def selector(self):
+        if self.transport is not None and self.operation != "session.catalog":
+            raise ValueError("transport requires session.catalog")
         if self.challenge is not None and self.operation != "windows.setup.verify":
             raise ValueError("Setup challenge requires windows.setup.verify")
         if self.operation == "windows.setup.verify":
@@ -150,9 +154,10 @@ async def read_query_async(bridge, principal: str, query: ReadQuery) -> dict:
     if query.operation == "platform.status":
         return await bridge.platform_status(principal, check_helpers=query.check_helpers)
     if query.operation == "session.catalog":
+        arguments = {"transport": query.transport} if query.transport is not None else {}
         return {
             "operation": query.operation,
-            **await bridge.terminal_queries.execute(principal, query.operation, {}),
+            **await bridge.terminal_queries.execute(principal, query.operation, arguments),
         }
     if query.operation == "session.read":
         result = await bridge.terminal_queries.execute(

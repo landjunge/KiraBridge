@@ -62,6 +62,8 @@ def test_direct_reads_reject_invalid_or_mutating_requests(values):
         {"operation": "session.read", "pane_id": "terminal:123:ttys004", "expected_pid": 0},
         {"operation": "session.read", "pane_id": "%1", "expected_pid": 1, "text": "must not send"},
         {"operation": "session.catalog", "pane_id": "%1", "expected_pid": 1},
+        {"operation": "session.catalog", "transport": "unrecognized"},
+        {"operation": "file.read", "path": "/tmp/file", "transport": "terminal_app"},
         {"operation": "file.read", "path": "/tmp/file", "pane_id": "%1"},
     ],
 )

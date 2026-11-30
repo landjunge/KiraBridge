@@ -71,6 +71,13 @@ def launch_command(principal, launched_agent, argv):
     return " ".join([*assignments, line])
 
 
+SessionCatalogTransport = Literal["terminal_app", "tmux", "linux"]
+
+
+class SessionCatalog(Input):
+    transport: SessionCatalogTransport | None = None
+
+
 class SessionReference(Input):
     pane_id: str = Field(pattern=r"^(%[0-9]+|terminal:[0-9]+:ttys[0-9]+|linux:[1-9][0-9]*)$")
     expected_pid: int = Field(gt=0)
@@ -240,7 +247,7 @@ class SessionManager:
         raise error
 
     @timed_async("session_catalog")
-    async def catalog(self, principal, *, transport=None):
+    async def catalog(self, principal, *, transport: SessionCatalogTransport | None = None):
         """Observe an exact transport or discover all supported transports."""
         self.authorization.principal(principal, "session.inspect")
         if transport not in {None, "terminal_app", "tmux", "linux"}:
@@ -273,6 +280,11 @@ class SessionManager:
             elif transport == "tmux":
                 backend = self.tmux
             else:
+                if not sys.platform.startswith("linux"):
+                    raise BridgeError(
+                        "session_transport_unavailable",
+                        "Owned Linux terminal catalog is unavailable",
+                    )
                 backend = self.linux
             rows = await backend.catalog()
             # Capture the adapter flags for this response before yielding to another read.
