@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from conftest import request, submit
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.session_manager import SessionInput, SessionOpen
@@ -273,6 +274,61 @@ async def test_catalog_change_is_checked_at_transport_boundary(
             await pending
             before_transport.assert_awaited_once()
             getattr(native, operation).assert_awaited_once()
+
+
+async def test_close_catalog_downgrade_after_running_fails_without_effect(
+    catalog_manager, bridge, config, monkeypatch
+):
+    manager = catalog_manager
+    native = manager.terminal_app
+    native.catalog.return_value = [
+        {
+            **NATIVE,
+            "visual_window_id": 123,
+            "tab_count": 1,
+            "ui_window_count": 2,
+            "identity_ambiguous": False,
+            "selection_ambiguous": False,
+        }
+    ]
+
+    args = {key: NATIVE[key] for key in ("pane_id", "expected_pid")}
+    pending = request("session.close", args, task_id="close-downgrade")
+    bridge.tasks.preflight = None
+    submit(bridge, pending)
+    task = bridge.store.claim_exact(bridge.tasks.owner, config.lease_seconds, pending.task_id)
+    assert task
+    close_tab = manager.close_tab
+
+    async def close_with_changing_catalog(principal, pane_id, expected_pid, *, before_transport):
+        async def downgrade_after_running():
+            await before_transport()
+            assert bridge.store.get(pending.task_id, principal)["state"] == "running"
+            native.last_catalog_incomplete = True
+            await manager.catalog(principal, transport="terminal_app")
+
+        return await close_tab(
+            principal, pane_id, expected_pid, before_transport=downgrade_after_running
+        )
+
+    monkeypatch.setattr(manager, "close_tab", close_with_changing_catalog)
+    await bridge.tasks._execute(task)
+
+    result = bridge.store.get(pending.task_id, "local")
+    assert result["state"] == "failed"
+    assert result["error"]["code"] == "session_catalog_incomplete"
+    assert result["error"]["retry_safe"] is False
+    assert result["evidence"] == {
+        "side_effect_possible": False,
+        "terminal_input_attempted": False,
+        "automatic_retry": False,
+        "provider_error": {
+            "reason": "catalog_downgraded",
+            "catalog_status": "incomplete",
+            "last_complete_at": manager._last_complete_at["terminal_app"],
+        },
+    }
+    native.close_tab.assert_not_awaited()
 
 
 async def test_owned_window_keeps_its_receipt_if_first_catalog_is_partial(
