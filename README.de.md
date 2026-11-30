@@ -232,6 +232,8 @@ Kostenbuch; nur ein dort selbst gesetztes Tagesbudget kann einen Lauf ablehnen.
    bleiben erhalten; der Installer erstellt eine Rückfallsicherung.
    Im aktuellen Quellstand aktualisiert ein Desktop-Update auch den Senderpfad
    für ChatGPT Events und erhält die separate MCP-2-Laufzeit und die Tunneleinstellungen.
+   Der Entwicklungsquellstand bietet einen optionalen privaten Socket für MCP-2-Protokollkompatibilität.
+   [Transport für ChatGPT Events](integrations/chat-events/README.md#optionaler-privater-http-transport)
 3. **Chat verbinden.** Folge der [ChatGPT-Verbindungsanleitung](docs/CHATGPT.md).
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
