@@ -218,6 +218,37 @@ def preparation(extracted, installed, folder, pin, target):
     )
 
 
+def wait_for_dispatcher(base, port, process, dispatcher_log, *, timeout=30):
+    deadline = time.monotonic() + timeout
+    listening = False
+    while (remaining := deadline - time.monotonic()) > 0:
+        if process.poll() is not None:
+            tail = dispatcher_log.read_bytes()[-4000:].decode("utf-8", "replace")
+            raise RuntimeError(
+                f"Isolated dispatcher exited before readiness (exit {process.returncode})"
+                + (":\n" + tail if tail.strip() else "; no error output")
+            )
+        if not listening:
+            # CLI status starts an audit Store before connecting. Wait until
+            # Uvicorn accepts connections and Bridge has initialized its Store.
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=min(0.25, remaining)):
+                    listening = True
+            except OSError:
+                time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+                continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        reply = subprocess.run(
+            [*base, "status"], capture_output=True, text=True, timeout=min(7, remaining)
+        )
+        if reply.returncode == 0:
+            return json.loads(reply.stdout)
+        time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+    raise RuntimeError("Isolated dispatcher did not reach authenticated readiness before timeout")
+
+
 def smoke(artifacts: Path):
     target = platform.system() + "-" + platform.machine()
     with tempfile.TemporaryDirectory(prefix="kirabridge-release-") as tmp:
@@ -253,19 +284,7 @@ def smoke(artifacts: Path):
         )
         log_stream.close()
         try:
-            health = None
-            for _ in range(30):
-                if process.poll() is not None:
-                    tail = dispatcher_log.read_bytes()[-4000:].decode("utf-8", "replace")
-                    raise RuntimeError(
-                        f"Isolated dispatcher exited before readiness (exit {process.returncode})"
-                        + (":\n" + tail if tail.strip() else "; no error output")
-                    )
-                reply = subprocess.run([*base, "status"], capture_output=True, text=True, timeout=7)
-                if reply.returncode == 0:
-                    health = json.loads(reply.stdout)
-                    break
-                time.sleep(0.2)
+            health = wait_for_dispatcher(base, port, process, dispatcher_log)
             assert health and health["version"] == pin["version"] and health["dispatcher_active"]
             ready = json.loads(
                 run(

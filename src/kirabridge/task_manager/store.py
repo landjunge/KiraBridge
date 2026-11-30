@@ -15,6 +15,7 @@ from kirabridge.operations import RESERVED_READ_OPERATIONS, STOP_OPERATIONS, lan
 
 SCHEMA_VERSION = 2
 DRAIN_CONTROL = STOP_OPERATIONS
+_BUSY_TIMEOUT_MS = 5000
 
 MESSAGE_SCHEMA = """
 CREATE TABLE conversations (
@@ -72,6 +73,24 @@ PRAGMA user_version=1;
 """
 
 
+def _enable_wal(db: sqlite3.Connection) -> None:
+    # SQLite can return BUSY immediately when a second connection is changing
+    # the file's journal mode. Keep the same budget even on those fast failures.
+    deadline = time.monotonic() + _BUSY_TIMEOUT_MS / 1000
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode=WAL").close()
+            return
+        except sqlite3.OperationalError as error:
+            code = getattr(error, "sqlite_errorcode", 0)
+            remaining = deadline - time.monotonic()
+            if code & 0xFF != sqlite3.SQLITE_BUSY or remaining <= 0:
+                raise
+            time.sleep(min(0.05, remaining))
+            if time.monotonic() >= deadline:
+                raise
+
+
 class Store:
     """Short synchronous WAL transactions; no network or await inside a transaction."""
 
@@ -98,12 +117,15 @@ class Store:
             os.close(fd)
         if os.name != "nt" and path.stat().st_mode & 0o077:
             raise BridgeError("unsafe_state", "Database must be owner-only")
-        self.db = sqlite3.connect(path, isolation_level=None, timeout=5)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=FULL")
-        self.db.execute("PRAGMA foreign_keys=ON")
+        # The mode transition owns its retry deadline. Restore SQLite's
+        # native busy timeout before applying any other PRAGMA or migration.
+        self.db = sqlite3.connect(path, isolation_level=None, timeout=0)
         try:
+            self.db.row_factory = sqlite3.Row
+            _enable_wal(self.db)
+            self.db.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}").close()
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA foreign_keys=ON")
             # Re-read under the write lock: concurrent daemon/client starts must not migrate twice.
             with self.transaction():
                 version = self.db.execute("PRAGMA user_version").fetchone()[0]
