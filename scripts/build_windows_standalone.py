@@ -23,11 +23,11 @@ from kirabridge.windows_package import _copy_regular_tree, _digest_tree  # noqa:
 from kirabridge.windows_runtime import validate_bundled_runtime  # noqa: E402
 
 
-def add_kiros(payload: Path, repo: Path) -> str | None:
-    """Desktop module KirOS at the source's pin (scripts/build_release.py KIROS)."""
+def add_pinned(payload: Path, repo: Path, name: str, variable: str, marker: str) -> str | None:
+    """Desktop module source at the source's pin (``<variable>`` in scripts/build_release.py)."""
     recipe = payload / "scripts" / "build_release.py"
     pin = (
-        re.search(r'^KIROS = "([0-9a-f]{40})"$', recipe.read_text(), re.M)
+        re.search(rf'^{variable} = "([0-9a-f]{{40}})"$', recipe.read_text(), re.M)
         if recipe.is_file()
         else None
     )
@@ -35,13 +35,28 @@ def add_kiros(payload: Path, repo: Path) -> str | None:
         return None
     pin = pin[1]
     archive = subprocess.check_output(
-        ["git", "-C", str(repo), "archive", "--format=tar", pin, "src/kiros"]
+        ["git", "-C", str(repo), "archive", "--format=tar", pin, f"src/{name}"]
     )
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(payload, filter="data")
-    if not (payload / "src/kiros/cli.py").is_file():
-        raise ValueError("KirOS source at the pin is incomplete")
+    if not (payload / "src" / name / marker).is_file():
+        raise ValueError(f"{name} source at the pin is incomplete")
     return pin
+
+
+def add_kiros(payload: Path, repo: Path) -> str | None:
+    """Desktop module KirOS at the source's pin (scripts/build_release.py KIROS)."""
+    return add_pinned(payload, repo, "kiros", "KIROS", "cli.py")
+
+
+def add_tollgate(payload: Path, repo: Path) -> dict | None:
+    """TollGate at the source's pin; its fingerprint approves it for the budget gate."""
+    from kirabridge.configured_workflow import package_fingerprint
+
+    pin = add_pinned(payload, repo, "tollgate", "TOLLGATE", "agent_gate.py")
+    if pin is None:
+        return None
+    return {"commit": pin, "package_sha256": package_fingerprint(payload / "src" / "tollgate")}
 
 
 def build(
@@ -52,6 +67,7 @@ def build(
     source_sha256: str | None = None,
     commit: str | None = None,
     kiros_repo: Path | None = None,
+    tollgate_repo: Path | None = None,
 ) -> dict:
     if source_export is not None:
         if not source_sha256 or not commit:
@@ -84,6 +100,7 @@ def build(
                 raise ValueError("Source project version must be a nonempty string")
             zipped.extractall(payload)
         kiros = add_kiros(payload, kiros_repo) if kiros_repo is not None else None
+        tollgate = add_tollgate(payload, tollgate_repo) if tollgate_repo is not None else None
         _copy_regular_tree(runtime, payload / "runtime")
         # The development runtime can contain an older KiraBridge. Child Python
         # processes must resolve this release's source too, including under -I.
@@ -119,7 +136,8 @@ def build(
             'Manage.cmd --root "%LOCALAPPDATA%\\KiraBridge" install\n'
             'Installed: "%LOCALAPPDATA%\\KiraBridge\\KiraBridge.cmd" status\n'
             "Start: KiraBridge.cmd run --help (then setup/serve using an explicit config).\n"
-            "KirOS: kiros.cmd models (installed next to KiraBridge.cmd).\n"
+            "KirOS: kiros.cmd (terminal chat, installed next to KiraBridge.cmd).\n"
+            "TollGate is bundled: KiraBridge asks its budget gate before each agent run.\n"
             "Update: extract a newer package, then Manage.cmd --root <same-root> update.\n"
             "KiraBridge.cmd rollback. Uninstall from the extracted package with:\n"
             "Manage.cmd --root <root> uninstall. Data stays in <root>\\data.\n"
@@ -137,6 +155,7 @@ def build(
             "kind": "offline-bundled-cpython-windows-x64",
             "runtime": runtime_identity,
             **({"kiros": kiros} if kiros else {}),
+            **({"tollgate": tollgate} if tollgate else {}),
             "files": inventory,
         }
         (payload / "provenance.json").write_text(
@@ -170,6 +189,12 @@ if __name__ == "__main__":
         default=Path.home() / "KirOS",
         help="KirOS Git checkout containing the pinned commit (only Git objects are read)",
     )
+    parser.add_argument(
+        "--tollgate-repo",
+        type=Path,
+        default=Path.home() / "tollgate",
+        help="TollGate Git checkout containing the pinned commit (only Git objects are read)",
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -181,6 +206,7 @@ if __name__ == "__main__":
                 args.source_sha256,
                 args.commit,
                 args.kiros_repo.expanduser().resolve(),
+                args.tollgate_repo.expanduser().resolve(),
             ),
             sort_keys=True,
         )

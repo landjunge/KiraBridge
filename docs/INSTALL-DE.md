@@ -76,6 +76,9 @@ Laufs im Kostenbuch von TollGate (Consumer = Agentname). Nur ein selbst gesetzte
 Tagesbudget (`consumer_envelopes.<agent>.max_usd_day` in TollGate) kann einen Lauf
 ablehnen. Ein Paket-Pin in `[workflow_control]` hat Vorrang vor dem Fingerabdruck der
 Release.
+Das Windows-Offlinepaket (`scripts/build_windows_standalone.py --tollgate-repo`) bringt
+TollGate als Quelle mit und trägt den Fingerabdruck in `provenance.json` ein;
+`Install.cmd`/`Update.cmd` prüfen ihn und den Import vor dem Umschalten.
 
 KirOS gehört zum Desktop-Paket. Der Installer legt das gepinnte KirOS-Wheel
 (`KIROS` in `scripts/build_release.py`) mit `--no-deps` in die Release-venv und

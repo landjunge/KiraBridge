@@ -299,6 +299,28 @@ def test_release_fingerprint_approves_the_shipped_package(tmp_path, monkeypatch)
         sys.modules.pop(name, None)
 
 
+def test_windows_release_pin_needs_a_verified_provenance(tmp_path):
+    import json
+
+    release = tmp_path / "KiraBridge" / "releases" / "1.0-abc"
+    module = release / "src" / "kirabridge" / "__init__.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("")
+    pin = {"commit": "b" * 40, "package_sha256": "c" * 64}
+    (release / "provenance.json").write_text(json.dumps({"tollgate": pin}))
+    assert tollgate_gate._windows_release_tollgate(module) is None
+    (release / "manifest.json").write_text(json.dumps({"provenance_verified": False}))
+    assert tollgate_gate._windows_release_tollgate(module) is None
+    (release / "manifest.json").write_text(json.dumps({"provenance_verified": True}))
+    assert tollgate_gate._windows_release_tollgate(module) == pin
+    (release / "manifest.json").write_text("[]")
+    assert tollgate_gate._windows_release_tollgate(module) is None
+    # Any other layout (development checkout, macOS release venv) is not a Windows release.
+    other = tmp_path / "checkout" / "src" / "kirabridge" / "__init__.py"
+    other.parent.mkdir(parents=True)
+    assert tollgate_gate._windows_release_tollgate(other) is None
+
+
 @pytest.mark.parametrize(
     ("evidence", "booked"),
     [
