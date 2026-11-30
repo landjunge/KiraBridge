@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution, digest
 from kirabridge.cli_adapters import PROCESS_ALIASES
 from kirabridge.filesystem_manager import PathScope
@@ -196,6 +197,7 @@ class SessionManager:
         self._catalog_generations = count(1)
         self._latest_catalog: dict[str, tuple[int, str]] = {}
         self._last_complete_at: dict[str, str] = {}
+        self._catalog_bindings: dict[str, tuple[float, dict[str, str]]] = {}
         self.terminal_app = (
             terminal_app if terminal_app is not None else TerminalAppTransport(ports.clipboard_lock)
         )
@@ -227,6 +229,27 @@ class SessionManager:
     def require_current_catalog(self, pane_id):
         """Reject a recorded downgrade at dispatch after an independently checked selection."""
         self._require_current_transport(self._catalog_transport(pane_id))
+
+    def observed_binding(self, target, binding):
+        """Inventory evidence for a bound process from the latest complete catalog."""
+        if not isinstance(binding, VisibleTerminalBinding):
+            return "not_observed"
+        transport = self._catalog_transport(binding.pane_id)
+        latest = self._latest_catalog.get(transport)
+        if latest is None:
+            return "not_observed"
+        if latest[1] != "complete":
+            return latest[1]
+        observed_at, matches = self._catalog_bindings[transport]
+        if time.monotonic() - observed_at > 30:
+            return "stale"
+        return "matched" if matches.get(target) == digest(binding.model_dump()) else "not_matched"
+
+    def observed_binding_generation(self, target, binding):
+        """Identity of the current complete observation, for read-only evidence."""
+        if self.observed_binding(target, binding) != "matched":
+            return None
+        return self._latest_catalog[self._catalog_transport(binding.pane_id)][0]
 
     def _require_current_transport(self, transport):
         latest = self._latest_catalog.get(transport)
@@ -324,6 +347,17 @@ class SessionManager:
             elif error is None:
                 status = "complete"
                 self._last_complete_at[transport] = observed_at
+                _, bindings = self.agent_registry()
+                self._catalog_bindings[transport] = (
+                    time.monotonic(),
+                    {
+                        target: digest(binding.model_dump())
+                        for target, binding in bindings.items()
+                        if isinstance(binding, VisibleTerminalBinding)
+                        and self._catalog_transport(binding.pane_id) == transport
+                        and sum(self.binding_matches(row, binding, target) for row in rows) == 1
+                    },
+                )
             else:
                 status = "stale" if transport in self._last_complete_at else "unavailable"
             self._latest_catalog[transport] = (generation, status)
@@ -420,8 +454,17 @@ class SessionManager:
         }
 
     def describe(self, rows):
+        from kirabridge.agent_manager.cli_versions import cli_for_command
+        from kirabridge.cli_adapters import default_registry
+
         agents, bindings = self.agent_registry()
+        registry = default_registry()
         for row in rows:
+            row["cli_processes"] = [
+                {"cli": cli, "pid": process["pid"], "terminal_adapter": registry.describe(cli)}
+                for process in row.get("processes", [])
+                if (cli := cli_for_command(process["name"])) is not None
+            ]
             observed = [p for p in row.get("processes", []) if p["name"] in agents]
             row["agent_identity_verified"] = False
             row["agent_identity_scope"] = (
@@ -432,9 +475,7 @@ class SessionManager:
                 _, binding = self._exact_agent_binding(row, process["name"], bindings)
                 row["agent_candidate"] = process["name"]
                 row["agent_pid"] = process["pid"]
-                from kirabridge.cli_adapters import default_registry
-
-                row["cli_adapter"] = default_registry().describe(process["name"])
+                row["cli_adapter"] = registry.describe(process["name"])
                 row["configured_binding_current"] = binding is not None
                 row["agent_activity"] = "not_probed"
                 row["busy_scope"] = "transport process presence; not an agent-turn activity result"
@@ -1078,11 +1119,18 @@ class SessionManager:
     async def read_observed(self, principal, pane_id, expected_pid, *, max_bytes=65536, since=""):
         selected = await self.selected(principal, pane_id, expected_pid)
         with self.observation_scope(principal, selected):
-            result = await self.read(principal, pane_id, expected_pid, max_bytes=max_bytes)
-            if self.readiness:
-                observation = await self.readiness(principal, result)
-                if observation is not None:
-                    result = {**result, "input_readiness": observation}
+
+            async def read():
+                return await self.read(principal, pane_id, expected_pid, max_bytes=max_bytes)
+
+            if self.ports.readiness_read and self.readiness:
+                result = await self.ports.readiness_read(principal, selected, read, self.readiness)
+            else:
+                result = await read()
+                if self.readiness:
+                    observation = await self.readiness(principal, result)
+                    if observation is not None:
+                        result = {**result, "input_readiness": observation}
             previous = None
             if since and hasattr(self.audit, "captured_text"):
                 previous = self.audit.captured_text(

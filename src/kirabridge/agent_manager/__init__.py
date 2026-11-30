@@ -610,6 +610,16 @@ class AgentManager:
             )
         self.adapters[kind] = adapter
 
+    VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2"})
+
+    @staticmethod
+    def executable_runnable(profile):
+        return bool(
+            profile.executable
+            and Path(profile.executable).is_file()
+            and os.access(profile.executable, os.X_OK)
+        )
+
     def inventory(self, allowed: list[str]) -> dict:
         return {
             "agents": [
@@ -666,12 +676,9 @@ class AgentManager:
                         if config.kind == "qwen_acp"
                         else {}
                     ),
-                    "executable_runnable": bool(
-                        config.executable
-                        and Path(config.executable).is_file()
-                        and os.access(config.executable, os.X_OK)
-                    ),
+                    "executable_runnable": self.executable_runnable(config),
                     "adapter_available": config.kind in self.adapters,
+                    "configured_model": config.model,
                     "daemon_status": "unknown",
                     "session_status": "unknown",
                     "task_status": "unknown",
@@ -741,7 +748,7 @@ class AgentManager:
         if (
             self.config.visible_handoffs.enabled
             and not separate_managed
-            and config.kind not in {"opencode_http", "opencode_http_v2", "openrouter_api"}
+            and config.kind not in self.VISIBLE_EXCEPTIONS
         ):
             if owned_resume_session is not None or handoff_reply or args.resume_session:
                 raise BridgeError(

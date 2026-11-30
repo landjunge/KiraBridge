@@ -171,6 +171,95 @@ async def _send_codex_ping(clients, *, key="pre-attempt-ping"):
     return result.structuredContent
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "recipient"), [("answer", "codex"), ("result", "coordinator")])
+async def test_http_team_reply_stays_in_codex_inbox_without_native_wake(
+    http_bridge, config, monkeypatch, tmp_path, kind, recipient
+):
+    bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
+    dispatcher = bridge.team_dispatcher
+    host = FakeNativeHost(config.visible_handoffs.native_codex, operation="turn/start")
+    dispatcher.codex_host = host
+    try:
+        original = await clients.call(
+            "codex",
+            "team_message_send",
+            {
+                "request": {
+                    "team_id": "team-codex",
+                    "recipient": "local",
+                    "kind": "question",
+                    "body": "Original addressed fixture question",
+                    "idempotency_key": "original",
+                }
+            },
+        )
+        original_id = original.structuredContent["id"]
+        request = {
+            "team_id": "team-codex",
+            "recipient": recipient,
+            "kind": kind,
+            "body": "Passive Team return",
+            "reply_to": original_id,
+            "idempotency_key": "passive-return",
+        }
+        bridge.teams.wake.clear()
+        dispatcher.ping_wake.clear()
+        returned = (
+            await clients.call("local", "team_message_send", {"request": request})
+        ).structuredContent
+        message_id = returned["id"]
+        assert returned["recipient"] == "codex"
+        assert returned["reply_to"] == original_id
+        assert returned["acknowledged"] is None
+        repeated = (
+            await clients.call("local", "team_message_send", {"request": request})
+        ).structuredContent
+        assert repeated == returned
+        assert not bridge.teams.wake.is_set()
+        assert not dispatcher.ping_wake.is_set()
+        events = bridge.store.db.execute(
+            "SELECT kind FROM team_events WHERE object_id=? ORDER BY seq", (message_id,)
+        ).fetchall()
+        assert [row["kind"] for row in events] == ["team.message_queued"]
+        assert bridge.teams.pending_native_pings() == []
+        assert (
+            bridge.store.db.execute(
+                "SELECT 1 FROM messages WHERE idem=?", ("team:" + message_id,)
+            ).fetchone()
+            is None
+        )
+
+        # A marker persisted by the older release may still exist after upgrade.
+        bridge.teams._event(
+            "team-codex", "local", "team.message_native_ping_queued", message_id, recipient="codex"
+        )
+        assert bridge.teams.pending_native_pings() == []
+        await dispatcher._run_native_ping(
+            {
+                "team_id": "team-codex",
+                "object_id": message_id,
+                "sender": "local",
+                "recipient": "codex",
+            }
+        )
+        assert host.prepare_calls == 0 and not host.deliveries
+
+        inbox = (
+            await clients.call("codex", "team_messages", {"team_id": "team-codex"})
+        ).structuredContent
+        exact = next(row for row in inbox["messages"] if row["id"] == message_id)
+        assert exact["body"] == request["body"] and exact["acknowledged"] is None
+        ack = (
+            await clients.call(
+                "codex", "team_message_ack", {"team_id": "team-codex", "message_id": message_id}
+            )
+        ).structuredContent
+        assert ack["id"] == message_id and ack["acknowledged"] is not None
+    finally:
+        await clients.__aexit__(None, None, None)
+
+
 def _record_pre_attempt_host_failure(bridge, message_id, **overrides):
     metadata = {
         "error_code": "native_codex_host_unavailable",

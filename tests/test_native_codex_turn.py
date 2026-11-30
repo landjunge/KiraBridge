@@ -202,7 +202,9 @@ async def test_team_chain_runs_on_the_native_root_without_any_terminal(
     config.team.workers["codex"].execution_scope = "existing_native_codex_root"
     config.visible_handoffs.native_codex = template(tmp_path)
     state = FakeApp(
-        root, answer=json.dumps({"kirabridge_team": "1", "result": "NATIVE_DONE", "actions": []})
+        root,
+        answer=json.dumps({"kirabridge_team": "1", "result": "NATIVE_DONE", "actions": []}),
+        finish=False,
     )
 
     @asynccontextmanager
@@ -226,6 +228,17 @@ async def test_team_chain_runs_on_the_native_root_without_any_terminal(
                 }
             },
         )
+        async with asyncio.timeout(20):
+            while True:
+                team = (
+                    await clients.call("local", "team_get", {"team_id": "e2e"})
+                ).structuredContent
+                activity = team["members"]["codex"]["availability"]
+                if activity.get("activity") == "busy":
+                    assert activity["activity_observed_at"] > 0
+                    break
+                await asyncio.sleep(0.05)
+        state.finish = True
         async with asyncio.timeout(20):
             while True:
                 listed = (

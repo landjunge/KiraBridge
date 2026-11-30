@@ -180,40 +180,50 @@ async def inventory(bridge, principal):
     policy = bridge.security.principal(principal, "agent.inspect")
     discovery = await live(bridge, principal)
     result = bridge.agents.inventory(policy.agents)
-    rows = discovery["terminal_observation"].get("sessions", [])
+    observation = discovery["terminal_observation"]
+    rows = observation.get("sessions", [])
     from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
+    from kirabridge.session_manager import SessionManager
+
+    transport_observations = observation.get("transport_observations", {})
 
     process_names = {
         Path(str(process.get("name", ""))).name.lower()
         for row in rows
+        if transport_observations.get(SessionManager._catalog_transport(row["pane_id"]), {}).get(
+            "catalog_status"
+        )
+        == "complete"
         for process in row.get("processes", [])
         if isinstance(process, dict) and process.get("name")
     }
-    cli_rows = await cli_inventory(bridge.config.agents, policy.agents, process_names)
+    cli_rows = await cli_inventory(
+        bridge.config.agents,
+        policy.agents,
+        process_names,
+        process_catalog_complete=observation.get("catalog_status") == "complete",
+    )
     # CLI versions are audit observations only; they never notify, gate or block.
     _record_cli_versions(bridge, cli_rows)
     for agent in result["agents"]:
         binding = bridge.config.visible_handoffs.bindings.get(agent["id"])
-        matches = [
-            row
-            for row in rows
-            if binding
-            and row["pane_id"] == binding.pane_id
-            and row["expected_pid"] == binding.expected_pid
-            and any(
-                p["pid"] == binding.agent_pid and p["name"] == agent["id"]
-                for p in row.get("processes", [])
+        if observation["status"] in {"not_authorized", "approval_required"}:
+            binding_state = observation["status"]
+        elif binding is None:
+            binding_state = "unbound"
+        else:
+            transport = SessionManager._catalog_transport(binding.pane_id)
+            binding_state = transport_observations.get(transport, {}).get(
+                "catalog_status", "not_observed"
             )
-        ]
+            if binding_state == "complete":
+                matches = sum(
+                    SessionManager.binding_matches(row, binding, agent["id"]) for row in rows
+                )
+                binding_state = "identity_observed" if matches == 1 else "visible_target_changed"
         agent["visible_handoff"] = {
             "binding_configured": binding is not None,
-            "state": "not_probed"
-            if discovery["terminal_observation"]["status"] != "available"
-            else "unbound"
-            if binding is None
-            else "identity_confirmed"
-            if len(matches) == 1
-            else "visible_target_changed",
+            "state": binding_state,
             "input_readiness": "not_probed; read the exact current session before input",
             "permission": decision(bridge.config, principal, "agent.execute"),
             "next_step": "Use terminal_control for direct shell work. Agent handoffs require "

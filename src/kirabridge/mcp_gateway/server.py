@@ -1706,7 +1706,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     def team_get(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Read team members, actual roles and configuration revision."""
+        """Read Team roles, configuration revision and observed assignment routes."""
         return safe(lambda: bridge.teams.get(identity(ctx), team_id))
 
     @server.tool(annotations=read)
@@ -1841,7 +1841,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=write)
     def team_work_create(request: TeamWorkCreate, ctx: Context) -> dict[str, Any]:
-        """Assign work to an enabled teammate; own ancestry and idempotency prevent loops."""
+        """Queue work for an enabled teammate and report current route evidence."""
         return safe(lambda: bridge.teams.delegate(identity(ctx), request))
 
     @server.tool(annotations=read)

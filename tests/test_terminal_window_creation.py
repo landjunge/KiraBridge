@@ -262,26 +262,38 @@ async def test_native_creation_binds_only_doscript_returned_new_tty(product):
     source = leaf.native_open_source(
         "cd -- /private/work", TITLE, SimpleNamespace(logical_before=prior, app=None)
     )
-    for change in (None, "reused", "duplicate"):
+    for change in (
+        None,
+        "reused",
+        "duplicate",
+        "ended-recycle",
+        "live-recycle",
+        "occupied-recycle",
+    ):
         code = (
             "const cfg="
             + json.dumps({"source": source, "prior": prior, "change": change})
             + ";"
             + r"""
 const vm=require('node:vm');let opens=0,tags=0;
-function make(id,tty){const tab={tty:()=>tty};
+function make(id,tty,ended=false){
+ const tab={tty:()=>tty,busy:()=>false,contents:()=>ended?'[Process completed]':'live prompt'};
  Object.defineProperty(tab,'customTitle',{set:()=>{tags++;}});
  return {id:()=>id,tabs:()=>[tab],tab};}
-const wins=cfg.prior.map(([id,ttys])=>make(id,ttys[0]));
+const recycle=cfg.change?.endsWith('-recycle');
+const wins=cfg.prior.map(([id,ttys],i)=>make(id,ttys[0],i===0&&cfg.change!=='live-recycle'));
+const tty=recycle?cfg.prior[0][1][0]:'/dev/ttys004';
 const app={running:()=>true,windows:()=>wins,doScript:()=>{opens++;
  if(cfg.change==='reused')return wins[0].tab;
- const own=make(123,'/dev/ttys004');wins.push(own);
+ const own=make(123,tty);wins.push(own);
  if(cfg.change==='duplicate')wins.push(make(124,'/dev/ttys004'));
  return own.tab;}};
 const owner={bundleIdentifier:()=>'com.apple.Terminal',unixId:()=>775};
 function Application(name){return name==='Terminal'?app:{processes:()=>[owner]};}
 Application.currentApplication=()=>({
- doShellScript:()=> '501 ?? Sun Nov 1 10:00:00 2026 1 /Terminal'});
+ doShellScript:(cmd)=> cmd==='/bin/ps -axo tty='
+  ? '??\n'+(cfg.change==='occupied-recycle'?tty.slice(5):'ttys008')
+  : '501 ?? Sun Nov 1 10:00:00 2026 1 /Terminal'});
 const receipt=JSON.parse(vm.runInNewContext(cfg.source,{Application}));
 process.stdout.write(JSON.stringify({receipt,opens,tags}));
 """
@@ -301,6 +313,11 @@ process.stdout.write(JSON.stringify({receipt,opens,tags}));
                 result["receipt"]["creation_bound"] and result["receipt"]["tty"] == "/dev/ttys004"
             )
             assert result["tags"] == 0
+        elif change == "ended-recycle":
+            assert result["receipt"]["creation_bound"]
+            assert result["receipt"]["window_id"] == 123
+            assert result["receipt"]["ended_tty_windows"] == [prior[0][0]]
+            assert result["tags"] == 0
         else:
             assert not result["receipt"]["creation_bound"] and result["tags"] == 0
 
@@ -314,6 +331,7 @@ async def test_created_tab_guard_uses_returned_tab_identity_not_lagging_window_n
         "tty": "/dev/ttys004",
         "nonce": TITLE,
         "app_pid": 775,
+        "ended_tty_windows": [122],
         "app_identity": "501 ?? Sun Nov 1 10:00:00 2026 1 /Terminal",
     }
     transport = TerminalAppTransport(asyncio.Lock(), desktop=object())
@@ -327,11 +345,13 @@ async def test_created_tab_guard_uses_returned_tab_identity_not_lagging_window_n
         + r"""
 const tty=cfg.receipt.tty, nonce=cfg.receipt.nonce;
 let customTitle=nonce, displayCustomTitle=true;
-let observedTty=tty;
+let observedTty=tty, previousEnded=true;
+const previous={tty:()=>tty,busy:()=>false,
+ contents:()=>previousEnded?'[Prozess beendet]':'live prompt'};
 const tab={tty:()=>observedTty,customTitle:()=>customTitle,
  titleDisplaysCustomTitle:()=>displayCustomTitle};
 const win={id:()=>cfg.receipt.window_id,tabs:()=>[tab],name:()=> 'stale derived window name'};
-const windows=[win];windows.byId=id=>windows.find(w=>w.id()===id);
+const windows=[win,{id:()=>122,tabs:()=>[previous]}];windows.byId=id=>windows.find(w=>w.id()===id);
 const app={running:()=>true,windows:()=>windows};app.windows.byId=windows.byId;
 const host={includeStandardAdditions:true,doShellScript:()=>cfg.receipt.app_identity};
 function Application(name){return name==='Terminal'?app:host;}
@@ -340,6 +360,7 @@ function run(change){
  customTitle=change==='wrong-title'?'Other':nonce;
  observedTty=change==='wrong-tty'?'/dev/ttys005':tty;
  displayCustomTitle=change!=='hidden-title';
+ previousEnded=change!=='previous-live';
  if(change==='duplicate-title'){
   const other={tty:()=>'/dev/ttys005',customTitle:()=>nonce,
    titleDisplaysCustomTitle:()=>true};
@@ -347,14 +368,15 @@ function run(change){
  }
  try{vm.runInNewContext(cfg.source,{Application});return null;}
  catch(e){return e.message;}
- finally{windows.splice(1);}
+ finally{windows.splice(2);}
 }
 process.stdout.write(JSON.stringify({
  lagging_window_name:run(null),
  wrong_tty:run('wrong-tty'),
  wrong_title:run('wrong-title'),
  hidden_title:run('hidden-title'),
- duplicate_title:run('duplicate-title')
+ duplicate_title:run('duplicate-title'),
+ previous_live:run('previous-live')
 }));
 """
     )
@@ -369,6 +391,7 @@ process.stdout.write(JSON.stringify({
     observed = json.loads(completed.stdout)
     assert observed["lagging_window_name"] is None
     assert observed["wrong_tty"] == "Selected tab no longer exists"
+    assert observed["previous_live"] == "Prior TTY tab has no exit marker"
     for key in ("wrong_title", "hidden_title", "duplicate_title"):
         assert observed[key] is None
 

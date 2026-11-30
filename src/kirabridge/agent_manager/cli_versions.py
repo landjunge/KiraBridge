@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import shutil
 from pathlib import Path
 
 VERSION = re.compile(r"(?<![0-9])v?(\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?)(?![0-9])")
@@ -23,6 +24,8 @@ CLI_COMMANDS = {
     "qwen": ("qwen", "qwen-code"),
     "grok": ("grok",),
 }
+NON_CLI_ADAPTERS = frozenset({"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"})
+
 KIND_CLI = {
     "codex": "codex",
     "grok_acp": "grok",
@@ -38,6 +41,23 @@ KIND_CLI = {
     "gemini_cli": "gemini",
     "copilot_cli": "copilot",
 }
+
+
+def command_name(value: str) -> str:
+    name = Path(value).name.lower()
+    if name.endswith((".exe", ".cmd", ".bat")):
+        return name.rsplit(".", 1)[0]
+    return name
+
+
+def cli_for_command(value: str) -> str | None:
+    name = command_name(value)
+    return next((cli for cli, aliases in CLI_COMMANDS.items() if name in aliases), None)
+
+
+def cli_for_profile(agent_id: str, profile) -> str:
+    """Group a known CLI by family and retain the configured identity for custom tools."""
+    return KIND_CLI.get(profile.kind) or cli_for_command(profile.executable or "") or agent_id
 
 
 def _version_text(output: bytes) -> str | None:
@@ -104,82 +124,45 @@ async def inventory(
     cache: dict | None = None,
     force: bool = False,
     sequential: bool = False,
+    process_catalog_complete: bool = True,
 ) -> list[dict]:
     """Observe every configured/PATH executable without invoking a shell."""
-    configured_by_path: dict[str, dict] = {}
+    configured_profiles = {}
+    pending_by_key: dict[tuple[str, str], tuple[str, str, str, dict, int]] = {}
     for agent_id, config in configs.items():
-        if agent_id not in allowed or not config.executable:
+        if agent_id not in allowed or config.kind in NON_CLI_ADAPTERS or not config.executable:
             continue
-        executable = str(Path(config.executable).expanduser())
+        path = Path(config.executable).expanduser()
+        canonical = cli_for_profile(agent_id, config)
         try:
-            resolved = str(Path(executable).resolve(strict=True))
-        except OSError:
-            resolved = executable
-        profile = {"agent_id": agent_id, "kind": config.kind}
-        configured_by_path.setdefault(resolved, profile)
+            executable = str(path.resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue
+        profile = {
+            "agent_id": agent_id,
+            "kind": config.kind,
+            "configured_model": getattr(config, "model", None),
+        }
+        configured_profiles.setdefault((canonical, executable), []).append(profile)
+        _remember_candidate(pending_by_key, canonical, path.name, executable, profile, -1)
 
     search_path = os.environ.get("PATH", os.defpath).split(os.pathsep)
-    pending_by_key: dict[tuple[str, str], tuple[str, str, str, dict, int]] = {}
     for canonical, aliases in CLI_COMMANDS.items():
         for path_index, directory in enumerate(search_path):
             if not directory:
                 continue
             for alias_index, alias in enumerate(aliases):
-                candidate = Path(directory) / alias
-                if not candidate.is_file() or not os.access(candidate, os.X_OK):
+                # A single-directory search keeps alternate installations visible.
+                # Qualify the path on Windows so its current directory is excluded.
+                candidate = shutil.which(str(Path(directory).absolute() / alias), path=directory)
+                if candidate is None:
                     continue
                 try:
-                    resolved = str(candidate.resolve(strict=True))
-                except OSError:
+                    resolved = str(Path(candidate).resolve(strict=True))
+                except (OSError, RuntimeError):
                     continue
-                profile = configured_by_path.get(resolved, {})
-                search_order = path_index * max(len(aliases), 1) + alias_index
-                _remember_candidate(
-                    pending_by_key,
-                    canonical,
-                    alias,
-                    resolved,
-                    profile,
-                    search_order,
-                )
-
-        for agent_id, config in configs.items():
-            if agent_id not in allowed or not config.executable:
-                continue
-            executable = str(Path(config.executable).expanduser())
-            if Path(executable).name.lower() not in aliases:
-                continue
-            try:
-                resolved = str(Path(executable).resolve(strict=True))
-            except OSError:
-                continue
-            _remember_candidate(
-                pending_by_key,
-                canonical,
-                Path(executable).name.lower(),
-                resolved,
-                {"agent_id": agent_id, "kind": config.kind},
-                -1,
-            )
-
-    for agent_id, config in configs.items():
-        if agent_id not in allowed or not config.executable:
-            continue
-        executable = str(Path(config.executable).expanduser())
-        try:
-            executable = str(Path(executable).resolve(strict=True))
-        except OSError:
-            continue
-        canonical = KIND_CLI.get(config.kind, agent_id)
-        if (canonical, executable) not in pending_by_key:
-            _remember_candidate(
-                pending_by_key,
-                canonical,
-                Path(executable).name.lower(),
-                executable,
-                {"agent_id": agent_id, "kind": config.kind},
-                -1,
-            )
+                search_order = path_index * len(aliases) + alias_index
+                _remember_candidate(pending_by_key, canonical, alias, resolved, {}, search_order)
 
     pending = sorted(
         pending_by_key.values(),
@@ -204,7 +187,11 @@ async def inventory(
     for (canonical, _alias, executable, profile, search_order), probe in zip(
         pending, probes, strict=True
     ):
-        aliases = set(CLI_COMMANDS.get(canonical, ()))
+        profiles = sorted(
+            configured_profiles.get((canonical, executable), ()), key=lambda item: item["agent_id"]
+        )
+        physical = Path(executable).is_file() and os.access(executable, os.X_OK)
+        cli_observed = any(cli_for_command(name) == canonical for name in running_process_names)
         candidates.append(
             {
                 "cli": canonical,
@@ -214,8 +201,13 @@ async def inventory(
                 "search_order": search_order,
                 "version": probe["version"],
                 "probe_status": probe["status"],
-                "running": bool(aliases.intersection(running_process_names))
-                or Path(executable).name.lower() in running_process_names,
+                "executable_runnable": physical,
+                "profiles": profiles,
+                # The terminal catalog provides process names, not executable paths.
+                "running": None,
+                "cli_process_observed": True
+                if cli_observed
+                else (False if process_catalog_complete else None),
                 "compatibility": compatibility(
                     profile.get("kind"), probe["version"], cli=canonical
                 ),
@@ -231,7 +223,7 @@ def _remember_candidate(pending, canonical, alias, executable, profile, search_o
         pending[key] = (canonical, alias, executable, profile, search_order)
         return
     _canonical, old_alias, _executable, old_profile, old_order = previous
-    preferred_profile = profile if search_order == -1 else old_profile
+    preferred_profile = old_profile or profile
     pending[key] = (
         canonical,
         old_alias if old_order <= search_order else alias,
