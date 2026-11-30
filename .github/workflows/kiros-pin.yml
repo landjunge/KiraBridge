@@ -1,7 +1,7 @@
 name: KirOS pin
 # Keeps KIROS in scripts/build_release.py on the newest KirOS main commit whose own
 # CI passed. Pushes and pull requests made with GITHUB_TOKEN start no workflows, so
-# this job checks the bump itself, dispatches Verify on its branch, merges only after
+# this job checks the bump itself, dispatches Verify (Linux plus Windows, no hosted macOS) on its branch, merges only after
 # Verify passed on an unchanged main, and then dispatches the main package build a
 # merge by a person would have started. Nothing is installed on any machine.
 on:
@@ -132,14 +132,15 @@ jobs:
             "" \
             "Checked in this job: KirOS wheel built from the pin, installed without dependencies," \
             "\`import kirabridge.kiros_api\` and \`kiros models\`, release package contract tests," \
-            "and the full KirOS test suite against this KiraBridge. Verify (linux) runs on the" \
-            "branch; the job merges only after it passed and main did not move.")
+            "and the full KirOS test suite against this KiraBridge. Verify (Linux 3.11 and 3.13 plus" \
+            "Windows import and CLI startup, no hosted macOS) runs on the branch; the job merges" \
+            "only after it passed and main did not move.")
           if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
             gh pr edit "$BRANCH" --title "$title" --body "$body"
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
           fi
-          gh workflow run ci.yml --ref "$BRANCH" -f scope=linux
+          gh workflow run ci.yml --ref "$BRANCH" -f scope=linux-windows
           run_id=""
           for _ in $(seq 1 30); do
             run_id=$(gh run list --workflow ci.yml --branch "$BRANCH" --event workflow_dispatch \
@@ -154,6 +155,12 @@ jobs:
           fi
           if ! gh run watch "$run_id" --exit-status --interval 30 > /dev/null; then
             echo "Verify failed on $BRANCH (run $run_id); the pull request stays open." >&2
+            exit 1
+          fi
+          # A skipped Windows job would not fail the run: require it to have succeeded.
+          if [ "$(gh run view "$run_id" --json jobs \
+              --jq '[.jobs[] | select(.name | startswith("Windows import and CLI startup")) | .conclusion] | join(",")')" != success ]; then
+            echo "Windows job did not succeed in Verify (run $run_id); the pull request stays open." >&2
             exit 1
           fi
           if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$BASE" ]; then

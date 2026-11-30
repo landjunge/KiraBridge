@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: 'Verification scope; linux omits hosted macOS and is not full-platform acceptance'
+        description: 'Verification scope; linux omits Windows and hosted macOS, linux-windows adds Windows only; neither is full-platform acceptance'
         type: choice
         default: linux
         required: true
-        options: [linux, all]
+        options: [linux, linux-windows, all]
 permissions:
   contents: read
 concurrency:
@@ -111,7 +111,7 @@ jobs:
       - run: uv build
   windows-startup:
     name: Windows import and CLI startup (3.11)
-    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all'
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'linux-windows'
     runs-on: windows-2025
     timeout-minutes: 5
     env:
