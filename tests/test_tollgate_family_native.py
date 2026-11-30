@@ -107,6 +107,23 @@ def test_synthetic_views_keep_form_values_and_header(host, tmp_path):
     )
 
 
+def test_startup_messages_distinguish_owner_and_configuration_failures(host, tmp_path):
+    result = invoke(host, "startup-messages", tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "TollGate is already running. Use that instance.",
+        "Could not check for a running TollGate instance. Try again.",
+        "Could not check for a running TollGate instance. Try again.",
+        "TollGate is not configured for this view.",
+        "Switch outcome unknown.",
+        "TollGate läuft bereits. Nutze diese Instanz.",
+        "TollGate-Instanz ungeklärt. Erneut versuchen.",
+        "TollGate-Instanz ungeklärt. Erneut versuchen.",
+        "TollGate ist für diese Ansicht nicht freigegeben.",
+        "Ausgang des Wechsels unklar.",
+    ]
+
+
 def test_legacy_owner_outside_registry_is_detected(host, tmp_path):
     # Running a renamed local sleep fixture creates an old-style kernel process
     # identity without registering, launching, or stopping a product.

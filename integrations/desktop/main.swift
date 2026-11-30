@@ -682,12 +682,25 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 let failure = error as? FamilyFailure
                 tollGateCleanupUnknown = failure?.unknown == true
                 if tollGateRequested {
-                    let message = tollGateCleanupUnknown ? "family.uncertain"
-                        : failure?.code == "family_tollgate_in_use" ? "family.tollgateInUse" : "family.tollgateNotConfigured"
-                    familyContent?.header.showDetail(L(message))
+                    familyContent?.header.showDetail(Self.tollGateStartupMessage(error))
                 }
                 tollGateRequested = false
             }
+        }
+    }
+
+    static func tollGateStartupMessage(_ error: Error) -> String {
+        let familyFailure = error as? FamilyFailure
+        if familyFailure?.unknown == true { return L("family.uncertain") }
+        let code = familyFailure?.code ?? (error as? SystemBridgeFailure)?.code
+        switch code {
+        case "family_tollgate_in_use":
+            return L("family.tollgateInUse")
+        case "family_tollgate_owner_unresolved", "macos_process_unavailable",
+             "macos_process_limit", "macos_process_changed":
+            return L("family.tollgateOwnerUnresolved")
+        default:
+            return L("family.tollgateNotConfigured")
         }
     }
 

@@ -57,6 +57,20 @@ struct TollGateFamilyFixture {
             return
         }
 
+        if mode == "startup-messages" {
+            let errors: [Error] = [
+                FamilyFailure("family_tollgate_in_use"),
+                FamilyFailure("family_tollgate_owner_unresolved"),
+                SystemBridgeFailure(code: "macos_process_unavailable", message: ""),
+                FamilyFailure("family_tollgate_pin_invalid"),
+                FamilyFailure("family_tollgate_cleanup_unknown", unknown: true),
+            ]
+            for language in ["en", "de"] {
+                FamilyLocalization.choose(language)
+                for error in errors { print(KiraBridgeApp.tollGateStartupMessage(error)) }
+            }
+            return
+        }
         if mode == "requested" {
             print(TollGateFamilyAdmission.requested(home: home))
             return

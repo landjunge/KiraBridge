@@ -34,9 +34,11 @@ The test registry and policy authorize the KiraBridge host and TollGate bundle.
 The pilot uses the existing TollGate layout `~/.tollgate/User` inside that
 test home. The host checks for a running TollGate owner before spawning the
 registered helper, then binds its dashboard to the helper's authenticated-mode
-IPv4 loopback instance. A configuration or ownership error appears in the
-Family header. Turning back to KiraBridge keeps both views in memory and leaves
-the same helper running. An initial dashboard load failure or loss of its WebKit
+IPv4 loopback instance. The Family header directs users to an already running
+TollGate instance. If KiraBridge cannot complete the owner check, the header
+reports the uncertainty and asks users to try again. Turning back to KiraBridge
+keeps both views in memory and leaves the same helper running. An initial
+dashboard load failure or loss of its WebKit
 content process restores KiraBridge and releases the helper. Quitting KiraBridge
 also closes the helper's lifetime pipe.
 
