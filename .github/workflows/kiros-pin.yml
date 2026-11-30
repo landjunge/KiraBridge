@@ -1,0 +1,165 @@
+name: KirOS pin
+# Keeps KIROS in scripts/build_release.py on the newest KirOS main commit whose own
+# CI passed. Pushes and pull requests made with GITHUB_TOKEN start no workflows, so
+# this job checks the bump itself, dispatches Verify on its branch, merges only after
+# Verify passed on an unchanged main, and then dispatches the main package build a
+# merge by a person would have started. Nothing is installed on any machine.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+concurrency:
+  group: kiros-pin
+  cancel-in-progress: false
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: auto/kiros-pin
+      KIROS_URL: https://github.com/landjunge/KirOS.git
+      UV_PYTHON: '3.11'
+      UV_PYTHON_DOWNLOADS: never
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Find the newest green KirOS main commit
+        id: pick
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse HEAD)
+          pin=$(sed -n 's/^KIROS = "\([0-9a-f]\{40\}\)"$/\1/p' scripts/build_release.py)
+          head=$(git ls-remote "$KIROS_URL" refs/heads/main | cut -f1)
+          [[ "$pin" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]]
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [ "$head" = "$pin" ]; then
+            echo "KIROS is current ($pin)."
+            exit 0
+          fi
+          git clone --quiet "$KIROS_URL" "$RUNNER_TEMP/kiros"
+          # Only forward: a rewritten KirOS main is left to a person.
+          if ! git -C "$RUNNER_TEMP/kiros" merge-base --is-ancestor "$pin" "$head"; then
+            echo "KirOS main $head does not descend from the pin $pin; nothing changed." >&2
+            exit 1
+          fi
+          # KirOS CI must have finished green on exactly this commit.
+          states=$(gh api "repos/landjunge/KirOS/commits/$head/check-runs" \
+            --jq '[.check_runs[] | .status + ":" + (.conclusion // "")] | join(" ")')
+          echo "KirOS $head checks: ${states:-none}"
+          if [ -z "$states" ] || echo "$states" | tr ' ' '\n' \
+              | grep -qv -E '^completed:(success|skipped|neutral)$'; then
+            echo "KirOS CI is not green (yet) on $head; trying again next hour."
+            exit 0
+          fi
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+          echo "short=${head:0:7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        if: steps.pick.outputs.sha != ''
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        if: steps.pick.outputs.sha != ''
+        with:
+          version: '0.11.6'
+      - name: Build the pinned KirOS wheel and run the installer smoke check
+        if: steps.pick.outputs.sha != ''
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^KIROS = \"[0-9a-f]{40}\"$/KIROS = \"$SHA\"/" scripts/build_release.py
+          test "$(git diff --name-only)" = scripts/build_release.py
+          grep -qx "KIROS = \"$SHA\"" scripts/build_release.py
+          uv sync --locked --dev
+          wheel_dir="$RUNNER_TEMP/kiros-wheel"
+          uv run --locked python -I - "$RUNNER_TEMP/kiros" "$wheel_dir" <<'PY'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          import build_release
+
+          out = Path(sys.argv[2])
+          out.mkdir()
+          for name, data in build_release.kiros_wheel(Path(sys.argv[1])).items():
+              (out / Path(name).name).write_bytes(data)
+          PY
+          # Same shape as the desktop release venv: wheel without dependencies.
+          uv pip install --python .venv/bin/python --no-deps "$wheel_dir"/kiros-*.whl
+          home=$(mktemp -d)
+          XDG_CONFIG_HOME="$home" XDG_STATE_HOME="$home" .venv/bin/python -I -c "import kirabridge.kiros_api"
+          XDG_CONFIG_HOME="$home" XDG_STATE_HOME="$home" .venv/bin/kiros models | grep -q .
+          uv run --locked pytest -q tests/test_release_package_contract.py tests/test_windows_standalone_builder.py
+      - name: Run the KirOS tests against this KiraBridge
+        if: steps.pick.outputs.sha != ''
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        working-directory: ${{ runner.temp }}/kiros
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          uv sync --locked --all-groups
+          # The shipped KirOS runs on this KiraBridge, not on the rev KirOS locks.
+          uv pip install --python .venv/bin/python --no-deps "$GITHUB_WORKSPACE"
+          uv run --no-sync pytest -q
+      - name: Open the pull request, verify it and merge
+        if: steps.pick.outputs.sha != ''
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          SHORT: ${{ steps.pick.outputs.short }}
+          BASE: ${{ steps.pick.outputs.base }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --quiet -C "$BRANCH"
+          git add scripts/build_release.py
+          git commit --quiet -m "Pin KirOS to $SHORT" \
+            -m "Automatic: newest KirOS main commit with green KirOS CI ($SHA)."
+          commit=$(git rev-parse HEAD)
+          git push --quiet --force origin "HEAD:refs/heads/$BRANCH"
+          title="Pin KirOS to $SHORT"
+          body=$(printf '%s\n' \
+            "Automatic KIROS bump to landjunge/KirOS@$SHA (KirOS CI green)." \
+            "" \
+            "Checked in this job: KirOS wheel built from the pin, installed without dependencies," \
+            "\`import kirabridge.kiros_api\` and \`kiros models\`, release package contract tests," \
+            "and the full KirOS test suite against this KiraBridge. Verify (linux) runs on the" \
+            "branch; the job merges only after it passed and main did not move.")
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi
+          gh workflow run ci.yml --ref "$BRANCH" -f scope=linux
+          run_id=""
+          for _ in $(seq 1 30); do
+            run_id=$(gh run list --workflow ci.yml --branch "$BRANCH" --event workflow_dispatch \
+              --json databaseId,headSha --jq ".[] | select(.headSha == \"$commit\") | .databaseId" \
+              | head -n 1)
+            [ -n "$run_id" ] && break
+            sleep 10
+          done
+          if [ -z "$run_id" ]; then
+            echo "Verify did not start for $commit." >&2
+            exit 1
+          fi
+          if ! gh run watch "$run_id" --exit-status --interval 30 > /dev/null; then
+            echo "Verify failed on $BRANCH (run $run_id); the pull request stays open." >&2
+            exit 1
+          fi
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$BASE" ]; then
+            echo "main moved during Verify; the next run rebuilds the bump on the new main."
+            exit 0
+          fi
+          gh pr merge "$BRANCH" --merge --delete-branch --match-head-commit "$commit"
+          # A merge by GITHUB_TOKEN starts no push workflows: start the main package build.
+          gh workflow run macos-build-main.yml --ref main
