@@ -2,14 +2,26 @@ import hashlib
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from pydantic import ValidationError
+from test_mcp import http_bridge  # noqa: F401
 
+from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
-from kirabridge.bridge_core.config import AgentConfig, TeamConfig, TeamWorkerConfig
-from kirabridge.bridge_core.models import BridgeError, TaskRequest, canonical, digest
+from kirabridge.bridge_core.config import (
+    AgentConfig,
+    TeamConfig,
+    TeamWorkerConfig,
+    VisibleTerminalBinding,
+)
+from kirabridge.bridge_core.models import BridgeError, State, TaskRequest, canonical, digest
+from kirabridge.mcp_gateway.client import MCPClientPool, Peer
+from kirabridge.operator_application import operator_application
 from kirabridge.team_manager import TeamManager
 from kirabridge.team_manager.models import (
     TeamCreate,
@@ -91,6 +103,303 @@ def work(**changes):
             **changes,
         }
     )
+
+
+def test_assignment_availability_distinguishes_registration_receipt_and_adapter(domain):
+    domain.config.principals["qwen3"] = domain.config.principals["chatgpt"].model_copy(deep=True)
+    domain.config.team.workers["qwen3"] = TeamWorkerConfig()
+    domain.store.db.execute(
+        "INSERT INTO team_members VALUES(?,?,?,?)", ("test-team", "qwen3", "worker", 1)
+    )
+    domain.config.agents["grok"] = AgentConfig(kind="fixture_missing_adapter")
+
+    before = domain.get("local", "test-team")["members"]
+    assert before["qwen3"]["availability"]["status"] == "unknown"
+    assert not before["qwen3"]["availability"]["usable_for_input"]
+    assert before["grok"]["availability"]["status"] == "unavailable"
+    assert before["grok"]["availability"]["reason"] == "adapter_unavailable"
+
+    queued = domain.delegate("local", work(assignee="chatgpt"))
+    assert queued["state"] == "queued_manual"
+    assert queued["assignee_availability"]["status"] == "unknown"
+    domain.work_claim(
+        "chatgpt",
+        TeamWorkClaim(team_id="test-team", work_id=queued["id"], idempotency_key="claim-proof"),
+    )
+    available = domain.get("local", "test-team")["members"]["chatgpt"]["availability"]
+    assert available["status"] == "unknown"
+    assert available["reason"] == "authenticated_receipt_observed"
+    assert available["receipt_observed_at"] > 0
+    assert not available["usable_for_input"]
+
+    stale = time.time() - domain.config.queue_stale_seconds - 1
+    domain.store.db.execute("UPDATE team_events SET at=? WHERE kind='team.work_received'", (stale,))
+    members = domain.get("local", "test-team")["members"]
+    assert members["chatgpt"]["availability"]["status"] == "unknown"
+    assert members["chatgpt"]["availability"]["receipt_observed_at"] == stale
+
+
+@pytest.mark.parametrize(
+    "started_evidence, positive",
+    [
+        ({"evidence_type": "native_codex_turn_dispatch"}, False),
+        ({"event": "agent_message_chunk", "session_id": "unqualified-acp-stream"}, False),
+        ({"evidence_type": "local_process_spawned", "pid": 777}, True),
+        ({"event": "turn.started", "session_id": "fixture-session"}, True),
+    ],
+)
+def test_assignment_busy_requires_current_sealed_started_run(domain, started_evidence, positive):
+    def activity(principal="codex"):
+        view = domain.get("local", "test-team")
+        return view["members"][principal]["availability"].get("activity")
+
+    assignment = domain.delegate("local", work())
+    assert activity() is None
+    claimed = domain.claim(assignment["id"])
+    agent = domain.config.team.workers["codex"]
+    request = TaskRequest(
+        task_id=claimed["core_task_id"],
+        idempotency_key=claimed["core_task_id"],
+        operation="agent.execute",
+        arguments={"agent": agent.agent, "cwd": agent.cwd, "prompt": "fixture task"},
+    )
+    domain.seal_request(assignment["id"], request)
+    domain.bridge.prepare("codex", request)
+    owner = domain.bridge.tasks.owner
+    accepted = domain.store.claim_exact(owner, 30, request.task_id)
+    domain.bind_task(assignment["id"], accepted)
+    assert activity() is None
+
+    domain.store.transition(request.task_id, State.RUNNING, started_evidence, owner=owner)
+    domain.bind_task(assignment["id"], domain.store.get(request.task_id))
+    assert activity() == ("busy" if positive else None)
+    assert activity("grok") is None
+
+    # Finishing Core first must clear the label even if the Team observer still says running.
+    domain.store.transition(request.task_id, State.COMPLETED, {"result": "done"}, owner=owner)
+    assert activity() is None
+
+
+def test_assignment_busy_excludes_expired_or_foreign_core_lease(domain):
+    assignment = domain.delegate("local", work())
+    claimed = domain.claim(assignment["id"])
+    observation = core(domain, claimed, state="running")
+    task_id = observation["id"]
+    now = time.time()
+    db = domain.store.db
+    db.execute(
+        "UPDATE tasks SET receipt=?,started=?,lease_owner=?,lease_until=? WHERE id=?",
+        ("fixture-receipt", now, domain.bridge.tasks.owner, now + 30, task_id),
+    )
+    db.execute(
+        "INSERT INTO events(task_id,at,state,evidence) VALUES(?,?,'running',?)",
+        (task_id, now, canonical({"event": "turn.started", "session_id": "fixture-session"})),
+    )
+    domain.bind_task(assignment["id"], domain.store.get(task_id))
+
+    def active():
+        return domain.get("local", "test-team")["members"]["codex"]["availability"].get("activity")
+
+    assert active() == "busy"
+    db.execute("UPDATE events SET at=? WHERE task_id=? AND state='running'", (now - 1, task_id))
+    assert active() is None
+    db.execute("UPDATE events SET at=? WHERE task_id=? AND state='running'", (now, task_id))
+    for owner, expires in [("other-owner", now + 30), (domain.bridge.tasks.owner, now - 1)]:
+        db.execute(
+            "UPDATE tasks SET lease_owner=?,lease_until=? WHERE id=?", (owner, expires, task_id)
+        )
+        assert active() is None
+
+
+async def test_assignment_readiness_requires_current_exact_checked_binding(
+    http_bridge,  # noqa: F811
+    domain,
+    monkeypatch,
+):
+    bridge = domain.bridge
+    handoffs = bridge.visible_handoffs
+    domain.config.visible_handoffs.enabled = True
+    domain.config.principals["local"].capabilities.append("session.inspect")
+    domain.config.principals["codex"].capabilities += [
+        "agent.execute",
+        "session.inspect",
+        "session.input",
+        "terminal.execute",
+    ]
+    binding = VisibleTerminalBinding(
+        pane_id="terminal:123:ttys004",
+        expected_pid=345,
+        agent_pid=789,
+        ready_pattern="›",
+    )
+    domain.config.visible_handoffs.bindings["codex"] = binding
+    terminal = SimpleNamespace(
+        available=True,
+        last_catalog_incomplete=False,
+        read=AsyncMock(return_value="› "),
+        catalog=AsyncMock(
+            return_value=[
+                {
+                    "pane_id": binding.pane_id,
+                    "expected_pid": binding.expected_pid,
+                    "transport": "terminal_app",
+                    "process_owner_verified": True,
+                    "tty": "/dev/ttys004",
+                    "processes": [{"pid": binding.agent_pid, "name": "codex"}],
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(bridge.sessions, "terminal_app", terminal)
+    birth = "invalid"
+    monkeypatch.setattr(
+        handoffs,
+        "generation_observer",
+        lambda pids: {pid: {"boot": "fixture-boot", "pid": pid, "birth": birth} for pid in pids},
+    )
+
+    def availability():
+        return domain.get("local", "test-team")["members"]["codex"]["availability"]
+
+    assert availability()["status"] == "unknown"
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # Widget alone proves no process generation.
+    birth = "100"
+    _, endpoint = http_bridge
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        handle = {"pane_id": binding.pane_id, "expected_pid": binding.expected_pid}
+        result = await pool.call("local", "session_read", handle)
+        assert result.structuredContent["input_readiness"]["ready"] is True
+        assert availability()["status"] == "unknown"
+        assert handoffs.recorded_generations(binding, "codex") is None  # No read-path bootstrap.
+
+        before = handoffs.fresh_pair(binding)
+        handoffs._store_generation("codex", binding, before, "exact_match_bootstrap")
+        app = operator_application(bridge)
+
+        async def console_rpc(tool, arguments):
+            return (await pool.call("local", tool, arguments)).structuredContent
+
+        monkeypatch.setattr(app.control, "rpc", console_rpc)
+        key = "receiver-readiness-fixture-" + "a" * 40
+        headers = {"Origin": ORIGIN, "Authorization": "Bearer " + signed_token(key, "session")}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=ApprovalConsole(app, key)), base_url=ORIGIN
+        ) as client:
+            response = await client.post("/api/control/terminal/read", json=handle, headers=headers)
+            assert response.status_code == 200 and response.json()["input_readiness"]["ready"]
+            response = await client.get("/api/team/test-team", headers=headers)
+            evidence = response.json()["members"]["codex"]["availability"]
+        team = await pool.call("local", "team_get", {"team_id": "test-team"})
+        assert team.structuredContent["members"]["codex"]["availability"] == evidence
+        assert evidence["status"] == "reachable_when_checked"
+        assert evidence["receiver_observed_at"] > 0 and not evidence["usable_for_input"]
+        assert handoffs.observed_ready_at("grok", binding) is None
+        assert terminal.read.await_count == 3, "Team reads may not probe the terminal"
+
+        observed = await pool.call("local", "session_catalog", {"transport": "terminal_app"})
+        assert observed.structuredContent["catalog_status"] == "complete"
+        assert availability()["status"] == "unknown"  # Catalog PIDs do not prove a generation.
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    changed = binding.model_copy(update={"ready_pattern": "changed-profile"})
+    domain.config.visible_handoffs.bindings["codex"] = changed
+    assert availability()["status"] == "unavailable"
+    domain.config.visible_handoffs.bindings["codex"] = binding
+    assert availability()["status"] == "unknown"
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    _, matches = bridge.sessions._catalog_bindings["terminal_app"]
+    bridge.sessions._catalog_bindings["terminal_app"] = (time.monotonic() - 31, matches)
+    assert availability()["catalog_status"] == "stale"
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    terminal.last_catalog_incomplete = True
+    await bridge.sessions.catalog("codex", transport="terminal_app")
+    assert availability()["status"] == "unknown"
+    assert availability()["catalog_status"] == "incomplete"
+    terminal.last_catalog_incomplete = False
+    await bridge.sessions.catalog("codex", transport="terminal_app")
+    assert availability()["status"] == "unknown"  # Mere identity matching gives no readiness.
+
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    now = time.time()
+    domain.store.db.execute(
+        "INSERT INTO visible_handoffs(id,principal,target,request_hash,binding,message_id,state,"
+        "created,updated,evidence) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (
+            "active-handoff",
+            "local",
+            "codex",
+            "request",
+            canonical(binding.model_dump()),
+            "fixture-message",
+            "unknown",
+            now - 60,
+            now - 60,
+            "{}",
+        ),
+    )
+    assert availability()["status"] == "unknown"
+    released = {
+        "prompt_format": "body_only_v1",
+        "return_sent": True,
+        "reason": "body_only_target_ready",
+        "input_reservation_released": True,
+        "target_readiness": "verified_ready_before_new_input",
+    }
+    domain.store.db.execute(
+        "UPDATE visible_handoffs SET evidence=? WHERE id='active-handoff'",
+        (canonical(released),),
+    )
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # A release requires its send event.
+    domain.store.db.execute(
+        "INSERT INTO visible_handoff_events(id,at,state,evidence) VALUES(?,?,'sent',?)",
+        (
+            "active-handoff",
+            now - 60,
+            canonical(
+                {
+                    "prompt_format": "body_only_v1",
+                    "return_sent": True,
+                    "input_field_cleared": True,
+                }
+            ),
+        ),
+    )
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "reachable_when_checked"
+
+    async def finish_during_the_read(_pane):
+        domain.store.db.execute(
+            "UPDATE visible_handoffs SET state='completed',updated=? WHERE id='active-handoff'",
+            (time.time(),),
+        )
+        return "› "
+
+    terminal.read.side_effect = finish_during_the_read
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"
+
+    domain.store.db.execute("DELETE FROM visible_handoff_events WHERE id='active-handoff'")
+    domain.store.db.execute("DELETE FROM visible_handoffs WHERE id='active-handoff'")
+    assert availability()["status"] == "unknown"
+
+    async def replace_after_catalog(_pane):
+        nonlocal birth
+        birth = "200"
+        return "› "
+
+    terminal.read.side_effect = replace_after_catalog
+    await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"  # Replacement during the async read.
+    terminal.read.side_effect = None
+    birth = "200"
+    with pytest.raises(BridgeError, match="different kernel process generation"):
+        await handoffs.check_target("codex", "codex", binding, ready=True)
+    assert availability()["status"] == "unknown"
 
 
 def test_maintenance_drains_only_sealed_existing_team_work(domain):

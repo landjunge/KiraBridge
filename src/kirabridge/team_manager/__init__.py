@@ -12,6 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
+from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, canonical, digest
 from kirabridge.permissions import automatic_for
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
@@ -365,6 +366,176 @@ class TeamManager:
     def publish_chatgpt_status(self):
         return self.chatgpt_status.publish()
 
+    def _active_work_observed_at(self, member, worker):
+        """Read positive start evidence under the exact current Core lease."""
+        checked_at = time.time()
+        rows = self.store.db.execute(
+            "SELECT t.id,t.receipt,t.started,t.state FROM team_work w "
+            "JOIN tasks t ON t.id=w.core_task_id "
+            "WHERE w.team_id=? AND w.assignee=? AND w.state='running' "
+            "AND t.principal=w.assignee AND t.operation='agent.execute' "
+            "AND json_extract(t.args,'$.agent')=? AND t.request_hash=w.core_request_hash "
+            "AND t.state='running' AND t.started IS NOT NULL AND t.receipt<>'' "
+            "AND t.finished IS NULL "
+            "AND t.lease_owner=? AND t.lease_until>?",
+            (
+                member["team_id"],
+                member["principal"],
+                worker.agent,
+                self.bridge.tasks.owner,
+                checked_at,
+            ),
+        )
+        for task in rows:
+            observations = self.store.db.execute(
+                "SELECT evidence FROM events WHERE task_id=? AND state='running' AND at>=?",
+                (task["id"], task["started"]),
+            )
+            for observation in observations:
+                evidence = json.loads(observation["evidence"])
+                if not isinstance(evidence, dict):
+                    continue
+                if evidence.get("evidence_type") == "native_codex_turn_accepted":
+                    binding = self.config.visible_handoffs.native_codex
+                    if (
+                        worker.execution_scope == "existing_native_codex_root"
+                        and binding is not None
+                        and evidence.get("session_id") == binding.session_id
+                        and evidence.get("thread_id") == binding.thread_id
+                        and isinstance(evidence.get("turn_id"), str)
+                        and evidence["turn_id"]
+                    ):
+                        return checked_at
+                if (
+                    evidence.get("evidence_type") == "local_process_spawned"
+                    and type(evidence.get("pid")) is int
+                    and 0 < evidence["pid"] <= 2**31 - 1
+                ) or self.chatgpt_status.confirmed_start(dict(task), evidence):
+                    return checked_at
+        return None
+
+    def _member_availability(self, member):
+        principal = member["principal"]
+        worker = self.config.team.workers.get(principal)
+        policy = self.config.principals.get(principal)
+        automatic = bool(worker and worker.agent)
+        evidence = {
+            "route": "automatic" if automatic else "manual_inbox",
+            "usable_for_input": False,
+        }
+        if not worker or not policy or not member["active"] or member["role"] not in WRITERS:
+            return {**evidence, "status": "unavailable", "reason": "member_cannot_receive_work"}
+        if not automatic:
+            if not {"team.read", "team.write"}.issubset(policy.capabilities):
+                return {**evidence, "status": "unavailable", "reason": "missing_inbox_access"}
+            receipt = self.store.db.execute(
+                "SELECT at FROM team_events WHERE team_id=? AND principal=? AND kind IN "
+                "('team.message_acknowledged','team.work_received') ORDER BY seq DESC LIMIT 1",
+                (member["team_id"], principal),
+            ).fetchone()
+            if receipt:
+                return {
+                    **evidence,
+                    "status": "unknown",
+                    "reason": "authenticated_receipt_observed",
+                    "receipt_observed_at": receipt["at"],
+                }
+            return {**evidence, "status": "unknown", "reason": "no_authenticated_receipt"}
+
+        activity_observed_at = self._active_work_observed_at(member, worker)
+        if activity_observed_at is not None:
+            evidence.update(
+                activity="busy",
+                activity_reason="active_team_work_verified",
+                activity_observed_at=activity_observed_at,
+            )
+
+        agents = self.bridge.agents
+        profile = self.config.agents.get(worker.agent)
+        if profile is None or profile.kind not in agents.adapters:
+            return {**evidence, "status": "unavailable", "reason": "adapter_unavailable"}
+        evidence["adapter"] = profile.kind
+        evidence["executable_runnable"] = agents.executable_runnable(profile)
+        if (
+            "agent.execute" not in policy.capabilities
+            or not automatic_for(policy, "agent.execute")
+            or worker.agent not in policy.agents
+        ):
+            return {
+                **evidence,
+                "status": "unavailable",
+                "reason": "worker_execution_not_authorized",
+            }
+        if not worker.cwd or not Path(worker.cwd).is_dir():
+            return {**evidence, "status": "unavailable", "reason": "worker_directory_unavailable"}
+
+        handoffs = self.config.visible_handoffs
+        if worker.execution_scope == "existing_native_codex_root":
+            evidence["route"] = "native_codex_root"
+            if profile.kind != "codex" or worker.agent != "codex" or handoffs.native_codex is None:
+                return {**evidence, "status": "unavailable", "reason": "native_root_unconfigured"}
+            return {**evidence, "status": "unknown", "reason": "native_root_not_probed"}
+        if (
+            worker.execution_scope == "existing_visible_terminal"
+            and handoffs.enabled
+            and profile.kind not in agents.VISIBLE_EXCEPTIONS
+        ):
+            from kirabridge.cli_adapters import adapter_for
+
+            evidence["route"] = "visible_terminal"
+            if not {"session.inspect", "session.input", "terminal.execute"}.issubset(
+                policy.capabilities
+            ):
+                return {
+                    **evidence,
+                    "status": "unavailable",
+                    "reason": "visible_route_not_authorized",
+                }
+            if not adapter_for(worker.agent).capabilities.text:
+                return {
+                    **evidence,
+                    "status": "unavailable",
+                    "reason": "visible_adapter_unavailable",
+                }
+            binding = handoffs.bindings.get(worker.agent)
+            if binding is None:
+                return {**evidence, "status": "unavailable", "reason": "visible_binding_missing"}
+            observed = self.bridge.sessions.observed_binding(worker.agent, binding)
+            evidence["catalog_status"] = observed
+            ready_at = self.bridge.visible_handoffs.observed_ready_at(worker.agent, binding)
+            if ready_at is not None and activity_observed_at is None:
+                return {
+                    **evidence,
+                    "status": "reachable_when_checked",
+                    "reason": "visible_readiness_observed",
+                    "receiver_readiness": "ready_when_checked",
+                    "receiver_observed_at": ready_at,
+                }
+            return {
+                **evidence,
+                "status": "unavailable" if observed == "not_matched" else "unknown",
+                "reason": "visible_binding_" + observed,
+                "receiver_readiness": "not_probed",
+            }
+        if profile.kind in NON_CLI_ADAPTERS:
+            return {
+                **evidence,
+                "route": "provider_endpoint",
+                "status": "unknown",
+                "reason": "provider_endpoint_not_probed",
+            }
+        evidence["route"] = "managed_cli"
+        if not evidence["executable_runnable"] or not Path(profile.executable).is_absolute():
+            return {**evidence, "status": "unavailable", "reason": "executable_not_runnable"}
+        if profile.kind == "qwen_acp" and (not profile.model or not profile.qwen_auth_type):
+            return {**evidence, "status": "unavailable", "reason": "qwen_profile_incomplete"}
+        return {
+            **evidence,
+            "status": "unknown",
+            "reason": "managed_cli_runnable",
+            "provider_readiness": "not_probed",
+        }
+
     def _view_team(self, team_id):
         result = dict(
             self.store.db.execute("SELECT * FROM teams WHERE id=?", (team_id,)).fetchone()
@@ -375,6 +546,7 @@ class TeamManager:
             row["principal"]: {
                 "role": row["role"],
                 "active": bool(row["active"]),
+                "availability": self._member_availability(row),
                 "execution": "automatic"
                 if self.config.team.workers.get(row["principal"])
                 and self.config.team.workers[row["principal"]].agent
@@ -1711,10 +1883,13 @@ class TeamManager:
         self._size(request.title, 256)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            self._member(request.team_id, request.assignee, writable=True)
+            member = self._member(request.team_id, request.assignee, writable=True)
             prior = self._previous(principal, request.team_id, "work", request)
             if prior:
-                return self._work(prior)
+                return {
+                    **self._work(prior),
+                    "assignee_availability": self._member_availability(member),
+                }
             self.store.assert_accepting()
             work_id = "tw-" + uuid.uuid4().hex
             root_id, depth = work_id, 0
@@ -1784,7 +1959,7 @@ class TeamManager:
                 **({"limit_notes": notes} if notes else {}),
             )
         self.wake.set()
-        return self._work(work_id)
+        return {**self._work(work_id), "assignee_availability": self._member_availability(member)}
 
     def work_get(self, principal, team_id, work_id):
         self._team(principal, team_id)
