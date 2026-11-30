@@ -209,6 +209,10 @@ async def run(adapter, tunnel):
                 assert await asyncio.wait_for(rejected.wait(), 8) == 2
             assert not path.exists()
 
+            # An interrupted O_EXCL left an empty owner record. Only restart
+            # when the socket itself is absent.
+            empty_owner = path.with_suffix(".owner")
+            assert empty_owner.stat().st_size == 0
             async with owned(*command) as server:
                 await wait_for(path, server)
                 assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -242,9 +246,14 @@ async def run(adapter, tunnel):
                 foreign_listener.bind(str(foreign_socket))
                 foreign_socket.chmod(0o600)
             foreign_identity = foreign_socket.stat()
+            foreign_owner = foreign_socket.with_suffix(".owner")
+            foreign_owner.touch(mode=0o600)
+            owner_identity = foreign_owner.stat()
             async with owned(*command[:-1], str(foreign_socket), quiet=True) as rejected:
                 assert await asyncio.wait_for(rejected.wait(), 8) != 0
             assert os.path.samestat(foreign_identity, foreign_socket.stat())
+            assert os.path.samestat(owner_identity, foreign_owner.stat())
+            assert foreign_owner.read_bytes() == b""
 
             live_socket = root / "externally-live"
             with socket.socket(socket.AF_UNIX) as live_listener:

@@ -40,8 +40,10 @@ Dafür speichert der Dienst neben dem Socket eine Datei `<socket>.owner` mit
 Modus 0600 und hält darauf während der Laufzeit eine exklusive Sperre. Nur wenn
 der Socket zur aufgezeichneten Dateiidentität passt und eine Verbindung mit
 `ECONNREFUSED` abgewiesen wird, ersetzt der Dienst ihn. Lebende oder
-unbekannte Endpunkte bleiben erhalten. Nach einem Startabbruch vor dem
-Speichern der Identität kann weiter eine manuelle Prüfung nötig sein.
+unbekannte Endpunkte bleiben erhalten. Ein leerer Eigentümerbeleg kann beim
+Start ergänzt werden, solange es noch keinen Socket gibt. Bleibt nach einem
+Startabbruch ein Socket ohne gespeicherte Identität zurück, ist eine manuelle
+Prüfung nötig.
 Ältere Socket-Dateien ohne passenden Eigentümerbeleg bleiben ebenfalls erhalten.
 
 Auf macOS setzt der Betrieb ein Dateisystem mit aktivierter

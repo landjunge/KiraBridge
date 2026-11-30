@@ -474,10 +474,8 @@ def private_socket_owner(directory, name):
     flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
     try:
         fd = os.open(state, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
-        created = True
     except FileExistsError:
         fd = os.open(state, flags, dir_fd=directory)
-        created = False
     try:
         info = os.fstat(fd)
         if (
@@ -488,21 +486,35 @@ def private_socket_owner(directory, name):
         ):
             raise RuntimeError("private_http_socket_owner_unverified")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if created:
-            write_socket_owner(fd, None)
         try:
-            record = json.loads(os.pread(fd, 512, 0))
-            identity = record["socket"]
-            if record["schema"] != 1 or (
-                identity is not None
-                and (
+            raw = os.pread(fd, 513, 0)
+            if len(raw) > 512 or len(raw) != os.fstat(fd).st_size:
+                raise ValueError
+            if not raw:
+                try:
+                    os.stat(name, dir_fd=directory, follow_symlinks=False)
+                except FileNotFoundError:
+                    write_socket_owner(fd, None)
+                    identity = None
+                else:
+                    raise RuntimeError("private_http_socket_owner_record_missing")
+            else:
+                record = json.loads(raw)
+                if (
+                    not isinstance(record, dict)
+                    or record.keys() != {"schema", "socket"}
+                    or type(record["schema"]) is not int
+                    or record["schema"] != 1
+                ):
+                    raise ValueError
+                identity = record["socket"]
+                if identity is not None and (
                     not isinstance(identity, list)
                     or len(identity) != 3
                     or any(type(value) is not int for value in identity)
-                )
-            ):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
+                ):
+                    raise ValueError
+        except ValueError:
             raise RuntimeError("private_http_socket_owner_record_invalid") from None
         yield fd, identity
     finally:
