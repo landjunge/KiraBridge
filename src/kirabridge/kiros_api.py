@@ -14,17 +14,15 @@ secret string that stays in memory for the caller only. Never log, print, or
 persist any key value obtained through this facade. The ``memory`` credential
 source is for programmatic callers; config files cannot select it.
 
-Coordinator note (KirOS K1): ``load_bridge_config``, ``local_peer`` and
-``MCPClientPool`` are the same path ``kirabridge team``/``message`` use to reach the
-local daemon's MCP tools (team channel, work, completion). The principal token is
-read by ``local_peer`` and stays inside the returned peer; never print it.
-``CompletionInput`` is the record type ``record_completion`` takes.
+Team channel note: ``load_bridge_config``, ``local_peer`` and ``MCPClientPool`` are
+the same path ``kirabridge team`` uses to reach the local daemon's MCP tools. The
+principal token is read by ``local_peer`` and stays inside the returned peer; never
+print it. KirOS is the terminal chat only: agents, tools and approvals stay in
+KiraBridge, so the facade exports no agent or worker building blocks.
 """
 
 from __future__ import annotations
 
-from kirabridge.agent_manager.acp import ACPClient
-from kirabridge.agent_manager.kiros import KIROS_WORKER_PROTOCOL
 from kirabridge.agent_manager.openrouter import OpenRouterAdapter
 from kirabridge.agent_manager.openrouter_credentials import (
     credential_status,
@@ -33,15 +31,12 @@ from kirabridge.agent_manager.openrouter_credentials import (
     opencode_credential,
 )
 from kirabridge.bridge_core.config import load_config as load_bridge_config
-from kirabridge.completion_handoff import CompletionInput, record_completion
 from kirabridge.local_runtime import peer as local_peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.openrouter_models import (
-    OPENROUTER_DEEPSEEK_MAX_PRICE,
     OPENROUTER_DEFAULT_MODEL,
     OPENROUTER_FREE_MODELS,
     OPENROUTER_PAID_MODELS,
-    OPENROUTER_TOOL_MODELS,
 )
 
 # Credential source for ``OpenRouterAdapter`` configs built in memory: set
@@ -50,16 +45,11 @@ from kirabridge.openrouter_models import (
 OPENROUTER_MEMORY_CREDENTIAL_SOURCE = "memory"
 
 __all__ = [
-    "ACPClient",
-    "CompletionInput",
-    "KIROS_WORKER_PROTOCOL",
     "MCPClientPool",
-    "OPENROUTER_DEEPSEEK_MAX_PRICE",
     "OPENROUTER_DEFAULT_MODEL",
     "OPENROUTER_FREE_MODELS",
     "OPENROUTER_MEMORY_CREDENTIAL_SOURCE",
     "OPENROUTER_PAID_MODELS",
-    "OPENROUTER_TOOL_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",
@@ -67,5 +57,4 @@ __all__ = [
     "load_bridge_config",
     "local_peer",
     "opencode_credential",
-    "record_completion",
 ]
