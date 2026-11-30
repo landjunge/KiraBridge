@@ -3,20 +3,25 @@
 from __future__ import annotations
 
 import re
+from types import SimpleNamespace
 
 import pytest
 
 from kirabridge import kiros_api
+from kirabridge.bridge_core.models import BridgeError
 
 EXPECTED_NAMES = {
     "ACPClient",
     "OPENROUTER_DEFAULT_MODEL",
     "OPENROUTER_DEEPSEEK_MAX_PRICE",
     "OPENROUTER_FREE_MODELS",
+    "OPENROUTER_MEMORY_CREDENTIAL_SOURCE",
     "OPENROUTER_PAID_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",
+    "keychain_status",
+    "opencode_credential",
     "record_completion",
 }
 
@@ -51,6 +56,8 @@ def test_facade_reexports_are_canonical_objects():
     assert kiros_api.ACPClient is acp.ACPClient
     assert kiros_api.keychain_credential is openrouter_credentials.keychain_credential
     assert kiros_api.credential_status is openrouter_credentials.credential_status
+    assert kiros_api.keychain_status is openrouter_credentials.keychain_status
+    assert kiros_api.opencode_credential is openrouter_credentials.opencode_credential
     assert kiros_api.record_completion is canonical_record
     assert kiros_api.OPENROUTER_FREE_MODELS is openrouter_models.OPENROUTER_FREE_MODELS
     assert kiros_api.OPENROUTER_PAID_MODELS is openrouter_models.OPENROUTER_PAID_MODELS
@@ -82,3 +89,35 @@ def test_facade_exports_are_callable_or_data():
 @pytest.mark.parametrize("name", sorted(EXPECTED_NAMES))
 def test_name_importable_via_from_import(name):
     assert getattr(__import__("kirabridge.kiros_api", fromlist=[name]), name) is not None
+
+
+def test_memory_credential_source_reads_caller_provider_only(monkeypatch):
+    from kirabridge.agent_manager import openrouter
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-env-must-not-win")
+    config = SimpleNamespace(
+        openrouter_credential_source=kiros_api.OPENROUTER_MEMORY_CREDENTIAL_SOURCE,
+        openrouter_credential_provider=lambda: "synthetic-memory-key",
+        api_key_env="OPENROUTER_API_KEY",
+    )
+    assert openrouter._credential(config) == "synthetic-memory-key"
+
+
+@pytest.mark.parametrize("provider", [None, "synthetic-plain-value", lambda: "", lambda: None])
+def test_memory_credential_source_fails_closed_without_callable_key(provider):
+    from kirabridge.agent_manager import openrouter
+
+    config = SimpleNamespace(
+        openrouter_credential_source="memory", openrouter_credential_provider=provider
+    )
+    with pytest.raises(BridgeError) as exc:
+        openrouter._credential(config)
+    assert exc.value.code == "agent_auth"
+    assert "synthetic-plain-value" not in str(exc.value)
+
+
+def test_opencode_credential_is_public_alias_of_private_reader(monkeypatch):
+    from kirabridge.agent_manager import openrouter_credentials
+
+    monkeypatch.setattr(openrouter_credentials, "_opencode_credential", lambda: None)
+    assert kiros_api.opencode_credential() is None
