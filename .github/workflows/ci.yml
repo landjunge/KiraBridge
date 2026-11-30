@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: 'Verification scope; linux omits Windows and hosted macOS, linux-windows adds Windows only; neither is full-platform acceptance'
+        description: 'Verification scope; windows-standalone runs only the pinned offline package smoke'
         type: choice
         default: linux
         required: true
-        options: [linux, linux-windows, all]
+        options: [linux, linux-windows, all, windows-standalone]
 permissions:
   contents: read
 concurrency:
@@ -23,6 +23,7 @@ concurrency:
 jobs:
   verify:
     name: verify (${{ matrix.os }}, ${{ matrix.python }})${{ github.event_name == 'workflow_dispatch' && format(' [manual {0}]', inputs.scope) || '' }}
+    if: github.event_name != 'workflow_dispatch' || inputs.scope != 'windows-standalone'
     strategy:
       fail-fast: false
       matrix:
@@ -132,3 +133,123 @@ jobs:
         run: uv run --locked python -B -m pytest -q -p no:cacheprovider tests/test_windows_import_boundary.py tests/test_windows_launcher_native.py
       - run: uv run --locked python -B -m kirabridge.cli --help
       - run: uv run --locked python -B -m kirabridge.cli setup --help
+
+  windows-standalone:
+    name: Native Windows x64 offline package smoke
+    if: github.event_name == 'workflow_dispatch' && inputs.scope == 'windows-standalone'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PACKAGE_REF: '9a12cfb4dac24fb55d0bb74f952574ee365459f7'
+      KIROS_REF: '3078399ba59b179b91d4baf527448c7d20f3649c'
+      LOCK_SHA256: 'f9e33bd1358b2ddd114b286963d27756096a39cffcb4a370966a1149a8e27202'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      UV_LINK_MODE: copy
+      UV_PYTHON_DOWNLOADS: never
+      PYTHONNOUSERSITE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.PACKAGE_REF }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: landjunge/KirOS
+          ref: ${{ env.KIROS_REF }}
+          path: kiros
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.14.10'
+          architecture: x64
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.11.6'
+          enable-cache: false
+      - name: Build pinned standalone archive
+        working-directory: candidate
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:PACKAGE_REF) { throw 'Candidate commit mismatch' }
+          if ((git -C ../kiros rev-parse HEAD) -cne $env:KIROS_REF) { throw 'KirOS commit mismatch' }
+          if ((Get-FileHash -LiteralPath uv.lock -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:LOCK_SHA256) { throw 'Lock mismatch' }
+          python -I -B -c "import platform, sys; assert sys.version_info[:3] == (3, 14, 10) and platform.machine() == 'AMD64'"
+          if ($LASTEXITCODE -ne 0) { throw 'Expected official x64 CPython 3.14.10' }
+
+          $runtime = Join-Path $env:RUNNER_TEMP 'Standalone Runtime'
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path $env:RUNNER_TEMP 'Locked Dependencies'
+          $env:UV_CACHE_DIR = Join-Path $env:RUNNER_TEMP 'Standalone UV Cache'
+          $python = (Get-Command python).Source
+          uv sync --locked --no-dev --no-install-project --python $python
+          if ($LASTEXITCODE -ne 0) { throw 'Locked dependency staging failed' }
+
+          $base = python -I -B -c "import sys; print(sys.base_prefix)"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not locate native CPython runtime' }
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          Get-ChildItem -LiteralPath $base -File | Where-Object Name -Match '^(python(w)?\.exe|python\d+\.dll|vcruntime\d+(_\d+)?\.dll|LICENSE\.txt)$' |
+            Copy-Item -Destination $runtime
+          Copy-Item -LiteralPath (Join-Path $base 'DLLs') -Destination $runtime -Recurse
+          New-Item -ItemType Directory -Path (Join-Path $runtime 'Lib') | Out-Null
+          Get-ChildItem -LiteralPath (Join-Path $base 'Lib') -Exclude 'site-packages' |
+            Copy-Item -Destination (Join-Path $runtime 'Lib') -Recurse
+          Copy-Item -LiteralPath (Join-Path $env:UV_PROJECT_ENVIRONMENT 'Lib/site-packages') -Destination (Join-Path $runtime 'Lib') -Recurse
+
+          $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
+          New-Item -ItemType Directory -Path $artifact | Out-Null
+          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-9a12cfb4-Windows-x86_64-Standalone.zip'
+          $receipt = python -I -B scripts/build_windows_standalone.py --runtime $runtime --output $zip --kiros-repo ../kiros
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone archive build failed' }
+          $build = $receipt | ConvertFrom-Json
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($build.commit -cne $env:PACKAGE_REF -or $build.sha256 -cne $hash) { throw 'Standalone archive receipt mismatch' }
+          "$hash  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+      - name: Install bundled application and verify authenticated MCP startup
+        shell: pwsh
+        run: |
+          $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
+          $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-9a12cfb4-Windows-x86_64-Standalone.zip'
+          $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $expected) { throw 'ZIP hash mismatch before extraction' }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'Extracted Standalone Package'
+          $root = Join-Path $env:RUNNER_TEMP 'KiraBridge Installed Smoke'
+          $report = Join-Path $env:RUNNER_TEMP 'windows-standalone-health.json'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $provenance = Get-Content -LiteralPath (Join-Path $unpacked 'provenance.json') -Raw | ConvertFrom-Json
+          if ($provenance.commit -cne $env:PACKAGE_REF -or $provenance.kiros -cne $env:KIROS_REF) { throw 'Package provenance mismatch' }
+
+          & (Join-Path $unpacked 'Manage.cmd') --root $root install
+          if ($LASTEXITCODE -ne 0) { throw 'Offline installation failed' }
+          $version = (& (Join-Path $root 'KiraBridge.cmd') run --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.8\.0rc83\b') { throw "Installed launcher check failed: $version" }
+          $current = Get-Content -LiteralPath (Join-Path $root 'current.json') -Raw | ConvertFrom-Json
+          $release = Join-Path (Join-Path $root 'releases') $current.release
+          & (Join-Path $release 'runtime/python.exe') -I -B (Join-Path $release 'scripts/accept_windows_standalone.py') --root (Join-Path $root 'data') --output $report --health-only
+          if ($LASTEXITCODE -ne 0) { throw 'Installed MCP startup harness failed' }
+          $health = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          $unauthenticated = $health.mcp_sessions[-1].unauthenticated_http_status
+          if (!$health.passed -or $health.authenticated_health.error -or !$health.authenticated_health.version -or $unauthenticated -ne 401) { throw 'MCP startup evidence incomplete' }
+          if (!$health.full_access_child_health -or !$health.release_inventory_unchanged_after_agent_child) { throw 'Bundled child startup evidence incomplete' }
+          [ordered]@{
+            commit = $provenance.commit
+            kiros = $provenance.kiros
+            lock_sha256 = $env:LOCK_SHA256
+            archive_sha256 = $actual
+            bundled_cpython = '3.14.10 x64'
+            runtime = $provenance.runtime
+            launcher_version = $version
+            authenticated_mcp_version = $health.authenticated_health.version
+            unauthenticated_http_status = $unauthenticated
+            isolated_child_import = [bool]$health.isolated_child_import
+            full_access_child_mcp = [bool]$health.full_access_child_health
+          } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $artifact 'windows-standalone-acceptance.json') -Encoding utf8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-x64-standalone-9a12cfb4
+          path: ${{ runner.temp }}/windows-standalone-artifact/
+          if-no-files-found: error
+          retention-days: 7
