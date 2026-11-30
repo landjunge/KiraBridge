@@ -204,6 +204,11 @@ The desktop package also ships **KirOS** as a fixed module: the pinned KirOS whe
 into the same release environment and the command `kiros` sits next to `kirabridge`
 (`~/.local/bin/kiros`). It updates and rolls back with KiraBridge; server packages do not
 include it.
+KiraBridge can hand tasks to KirOS like to the other CLIs: an agent with
+`kind = "kiros"` runs one headless `kiros worker` per task (prompt on stdin, free models
+by default). KirOS gets its file and command tools only when the task already holds the
+local-tools grant. As coordinator, KirOS uses the same team channel and MCP tools as
+`kirabridge team` ([KirOS facade](docs/KIROS-API.md)).
 
 ## Get started
 

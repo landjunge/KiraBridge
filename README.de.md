@@ -203,6 +203,12 @@ Das Desktop-Paket bringt außerdem **KirOS** als festes Modul mit: Das gepinnte 
 kommt in dieselbe Release-Umgebung, der Befehl `kiros` liegt neben `kirabridge`
 (`~/.local/bin/kiros`). Es wird mit KiraBridge aktualisiert und zurückgesetzt;
 Serverpakete enthalten es nicht.
+KiraBridge kann Aufträge wie an die anderen CLIs an KirOS geben: Ein Agent mit
+`kind = "kiros"` startet je Auftrag ein kopfloses `kiros worker` (Prompt über stdin,
+standardmäßig kostenlose Modelle). Datei- und Befehlswerkzeuge bekommt KirOS nur, wenn
+der Auftrag die Freigabe für lokale Werkzeuge schon hat. Als Koordinator nutzt KirOS
+denselben Teamkanal und dieselben MCP-Werkzeuge wie `kirabridge team`
+([KirOS-Fassade](docs/KIROS-API.md)).
 
 ## Loslegen
 
