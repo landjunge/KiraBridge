@@ -60,6 +60,14 @@ def _credential(config) -> str:
         raise BridgeError("agent_auth", "OpenRouter credential is unavailable")
     if config.openrouter_credential_source == "macos_keychain":
         return keychain_or_opencode_credential()
+    if config.openrouter_credential_source == "memory":
+        # Programmatic callers only (KirOS): a zero-argument callable keeps the
+        # value out of config reprs, argv and the process environment.
+        provider = getattr(config, "openrouter_credential_provider", None)
+        key = provider() if callable(provider) else None
+        if isinstance(key, str) and key:
+            return key
+        raise BridgeError("agent_auth", "OpenRouter credential is unavailable")
     raise BridgeError("agent_auth", "OpenRouter credential source is unsupported")
 
 
