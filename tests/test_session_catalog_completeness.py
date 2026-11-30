@@ -84,6 +84,34 @@ async def test_binding_inventory_replaces_proof_after_an_incomplete_observation(
     assert manager.observed_binding("qwen", binding) == "incomplete"
 
 
+async def test_binding_inventory_skips_legacy_ports_and_detects_changed_protocol(catalog_manager):
+    manager = catalog_manager
+    binding = VisibleTerminalBinding(
+        pane_id=NATIVE["pane_id"],
+        expected_pid=NATIVE["expected_pid"],
+        agent_pid=789,
+        ready_pattern="fixture",
+        codex_thread_id="9c129320-5ff8-4c51-a405-e6c910197c10",
+        codex_rollout_path="/fixture/first.jsonl",
+    )
+    legacy = SimpleNamespace(**binding.model_dump())
+    manager.agent_registry = lambda: ({}, {"codex": legacy})
+    manager.terminal_app.catalog.return_value = [
+        {**NATIVE, "processes": [{"pid": 789, "name": "codex"}]}
+    ]
+
+    result = await manager.catalog("local", transport="terminal_app")
+    assert result["catalog_status"] == "complete"
+    assert manager.observed_binding("codex", legacy) == "not_observed"
+    assert manager.observed_binding("codex", binding) == "not_matched"
+
+    manager.agent_registry = lambda: ({}, {"codex": binding})
+    await manager.catalog("local", transport="terminal_app")
+    assert manager.observed_binding("codex", binding) == "matched"
+    replacement = binding.model_copy(update={"codex_rollout_path": "/fixture/second.jsonl"})
+    assert manager.observed_binding("codex", replacement) == "not_matched"
+
+
 @pytest.mark.parametrize("code", ["session_observation_invalid", "output_limit"])
 async def test_rejected_observation_is_incomplete(catalog_manager, code):
     manager = catalog_manager

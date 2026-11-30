@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution, digest
 from kirabridge.cli_adapters import PROCESS_ALIASES
 from kirabridge.filesystem_manager import PathScope
@@ -196,7 +197,7 @@ class SessionManager:
         self._catalog_generations = count(1)
         self._latest_catalog: dict[str, tuple[int, str]] = {}
         self._last_complete_at: dict[str, str] = {}
-        self._catalog_bindings: dict[str, tuple[float, dict]] = {}
+        self._catalog_bindings: dict[str, tuple[float, dict[str, str]]] = {}
         self.terminal_app = (
             terminal_app if terminal_app is not None else TerminalAppTransport(ports.clipboard_lock)
         )
@@ -231,6 +232,8 @@ class SessionManager:
 
     def observed_binding(self, target, binding):
         """Inventory evidence for a bound process from the latest complete catalog."""
+        if not isinstance(binding, VisibleTerminalBinding):
+            return "not_observed"
         transport = self._catalog_transport(binding.pane_id)
         latest = self._latest_catalog.get(transport)
         if latest is None:
@@ -240,7 +243,7 @@ class SessionManager:
         observed_at, matches = self._catalog_bindings[transport]
         if time.monotonic() - observed_at > 30:
             return "stale"
-        return "matched" if matches.get(target) == binding.model_dump() else "not_matched"
+        return "matched" if matches.get(target) == digest(binding.model_dump()) else "not_matched"
 
     def _require_current_transport(self, transport):
         latest = self._latest_catalog.get(transport)
@@ -342,9 +345,10 @@ class SessionManager:
                 self._catalog_bindings[transport] = (
                     time.monotonic(),
                     {
-                        target: binding.model_dump()
+                        target: digest(binding.model_dump())
                         for target, binding in bindings.items()
-                        if self._catalog_transport(binding.pane_id) == transport
+                        if isinstance(binding, VisibleTerminalBinding)
+                        and self._catalog_transport(binding.pane_id) == transport
                         and sum(self.binding_matches(row, binding, target) for row in rows) == 1
                     },
                 )
