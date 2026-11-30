@@ -364,6 +364,108 @@ class TeamManager:
     def publish_chatgpt_status(self):
         return self.chatgpt_status.publish()
 
+    def _member_availability(self, member):
+        principal = member["principal"]
+        worker = self.config.team.workers.get(principal)
+        policy = self.config.principals.get(principal)
+        automatic = bool(worker and worker.agent)
+        evidence = {
+            "route": "automatic" if automatic else "manual_inbox",
+            "usable_for_input": False,
+        }
+        if not worker or not policy or not member["active"] or member["role"] not in WRITERS:
+            return {**evidence, "status": "unavailable", "reason": "member_cannot_receive_work"}
+        if not automatic:
+            if not {"team.read", "team.write"}.issubset(policy.capabilities):
+                return {**evidence, "status": "unavailable", "reason": "missing_inbox_access"}
+            receipt = self.store.db.execute(
+                "SELECT at FROM team_events WHERE team_id=? AND principal=? AND kind IN "
+                "('team.message_acknowledged','team.work_received') AND at>=? "
+                "ORDER BY seq DESC LIMIT 1",
+                (member["team_id"], principal, time.time() - self.config.queue_stale_seconds),
+            ).fetchone()
+            if receipt:
+                return {
+                    **evidence,
+                    "status": "available",
+                    "reason": "authenticated_receipt",
+                    "observed_at": receipt["at"],
+                }
+            return {**evidence, "status": "unknown", "reason": "no_recent_authenticated_receipt"}
+
+        agents = self.bridge.agents
+        profile = self.config.agents.get(worker.agent)
+        if profile is None or profile.kind not in agents.adapters:
+            return {**evidence, "status": "unavailable", "reason": "adapter_unavailable"}
+        evidence["adapter"] = profile.kind
+        evidence["executable_runnable"] = agents.executable_runnable(profile)
+        if (
+            "agent.execute" not in policy.capabilities
+            or not automatic_for(policy, "agent.execute")
+            or worker.agent not in policy.agents
+        ):
+            return {
+                **evidence,
+                "status": "unavailable",
+                "reason": "worker_execution_not_authorized",
+            }
+        if not worker.cwd or not Path(worker.cwd).is_dir():
+            return {**evidence, "status": "unavailable", "reason": "worker_directory_unavailable"}
+
+        handoffs = self.config.visible_handoffs
+        if worker.execution_scope == "existing_native_codex_root":
+            evidence["route"] = "native_codex_root"
+            if profile.kind != "codex" or worker.agent != "codex" or handoffs.native_codex is None:
+                return {**evidence, "status": "unavailable", "reason": "native_root_unconfigured"}
+            return {**evidence, "status": "unknown", "reason": "native_root_not_probed"}
+        if (
+            worker.execution_scope == "existing_visible_terminal"
+            and handoffs.enabled
+            and profile.kind not in agents.VISIBLE_EXCEPTIONS
+        ):
+            from kirabridge.cli_adapters import adapter_for
+
+            evidence["route"] = "visible_terminal"
+            if not {"session.inspect", "session.input", "terminal.execute"}.issubset(
+                policy.capabilities
+            ):
+                return {
+                    **evidence,
+                    "status": "unavailable",
+                    "reason": "visible_route_not_authorized",
+                }
+            if not adapter_for(worker.agent).capabilities.text:
+                return {
+                    **evidence,
+                    "status": "unavailable",
+                    "reason": "visible_adapter_unavailable",
+                }
+            binding = handoffs.bindings.get(worker.agent)
+            if binding is None:
+                return {**evidence, "status": "unavailable", "reason": "visible_binding_missing"}
+            observed = self.bridge.sessions.observed_binding(worker.agent, binding)
+            evidence["catalog_status"] = observed
+            status = {"matched": "available", "not_matched": "unavailable"}.get(observed, "unknown")
+            return {**evidence, "status": status, "reason": "visible_binding_" + observed}
+        if profile.kind in agents.NON_CLI_ADAPTERS:
+            return {
+                **evidence,
+                "route": "provider_endpoint",
+                "status": "unknown",
+                "reason": "provider_endpoint_not_probed",
+            }
+        evidence["route"] = "managed_cli"
+        if not evidence["executable_runnable"] or not Path(profile.executable).is_absolute():
+            return {**evidence, "status": "unavailable", "reason": "executable_not_runnable"}
+        if profile.kind == "qwen_acp" and (not profile.model or not profile.qwen_auth_type):
+            return {**evidence, "status": "unavailable", "reason": "qwen_profile_incomplete"}
+        return {
+            **evidence,
+            "status": "unknown",
+            "reason": "managed_cli_runnable",
+            "provider_readiness": "not_probed",
+        }
+
     def _view_team(self, team_id):
         result = dict(
             self.store.db.execute("SELECT * FROM teams WHERE id=?", (team_id,)).fetchone()
@@ -374,6 +476,7 @@ class TeamManager:
             row["principal"]: {
                 "role": row["role"],
                 "active": bool(row["active"]),
+                "availability": self._member_availability(row),
                 "execution": "automatic"
                 if self.config.team.workers.get(row["principal"])
                 and self.config.team.workers[row["principal"]].agent
@@ -1707,10 +1810,13 @@ class TeamManager:
         self._size(request.title, 256)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            self._member(request.team_id, request.assignee, writable=True)
+            member = self._member(request.team_id, request.assignee, writable=True)
             prior = self._previous(principal, request.team_id, "work", request)
             if prior:
-                return self._work(prior)
+                return {
+                    **self._work(prior),
+                    "assignee_availability": self._member_availability(member),
+                }
             self.store.assert_accepting()
             work_id = "tw-" + uuid.uuid4().hex
             root_id, depth = work_id, 0
@@ -1780,7 +1886,7 @@ class TeamManager:
                 **({"limit_notes": notes} if notes else {}),
             )
         self.wake.set()
-        return self._work(work_id)
+        return {**self._work(work_id), "assignee_availability": self._member_availability(member)}
 
     def work_get(self, principal, team_id, work_id):
         self._team(principal, team_id)

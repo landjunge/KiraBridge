@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from conftest import request, submit
 
+from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.session_manager import SessionInput, SessionOpen
 
@@ -58,6 +59,29 @@ async def test_empty_catalog_is_complete_and_error_preserves_only_the_timestamp(
     assert stale["last_complete_at"] == complete["observed_at"] < stale["observed_at"]
     assert recovered["catalog_status"] == "complete"
     assert recovered["last_complete_at"] == recovered["observed_at"] > stale["observed_at"]
+
+
+async def test_binding_inventory_replaces_proof_after_an_incomplete_observation(catalog_manager):
+    manager = catalog_manager
+    binding = VisibleTerminalBinding(
+        pane_id=NATIVE["pane_id"],
+        expected_pid=NATIVE["expected_pid"],
+        agent_pid=789,
+        ready_pattern="fixture",
+    )
+    manager.agent_registry = lambda: ({}, {"qwen": binding})
+    manager.terminal_app.catalog.return_value = [
+        {**NATIVE, "processes": [{"pid": 789, "name": "qwen"}, {"pid": 790, "name": "qwen-code"}]}
+    ]
+
+    assert manager.observed_binding("qwen", binding) == "not_observed"
+    complete = await manager.catalog("local", transport="terminal_app")
+    assert manager.observed_binding("qwen", binding) == "matched"
+    assert [item["cli"] for item in complete["sessions"][0]["cli_processes"]] == ["qwen", "qwen"]
+
+    manager.terminal_app.last_catalog_incomplete = True
+    await manager.catalog("local", transport="terminal_app")
+    assert manager.observed_binding("qwen", binding) == "incomplete"
 
 
 @pytest.mark.parametrize("code", ["session_observation_invalid", "output_limit"])

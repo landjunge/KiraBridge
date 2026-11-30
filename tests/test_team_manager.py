@@ -93,6 +93,38 @@ def work(**changes):
     )
 
 
+def test_assignment_availability_distinguishes_registration_receipt_and_adapter(domain):
+    domain.config.principals["qwen3"] = domain.config.principals["chatgpt"].model_copy(deep=True)
+    domain.config.team.workers["qwen3"] = TeamWorkerConfig()
+    domain.store.db.execute(
+        "INSERT INTO team_members VALUES(?,?,?,?)", ("test-team", "qwen3", "worker", 1)
+    )
+    domain.config.agents["grok"] = AgentConfig(kind="fixture_missing_adapter")
+
+    before = domain.get("local", "test-team")["members"]
+    assert before["qwen3"]["availability"]["status"] == "unknown"
+    assert not before["qwen3"]["availability"]["usable_for_input"]
+    assert before["grok"]["availability"]["status"] == "unavailable"
+    assert before["grok"]["availability"]["reason"] == "adapter_unavailable"
+
+    queued = domain.delegate("local", work(assignee="chatgpt"))
+    assert queued["state"] == "queued_manual"
+    assert queued["assignee_availability"]["status"] == "unknown"
+    domain.work_claim(
+        "chatgpt",
+        TeamWorkClaim(team_id="test-team", work_id=queued["id"], idempotency_key="claim-proof"),
+    )
+    available = domain.get("local", "test-team")["members"]["chatgpt"]["availability"]
+    assert available["status"] == "available"
+    assert available["reason"] == "authenticated_receipt"
+    assert not available["usable_for_input"]
+
+    stale = time.time() - domain.config.queue_stale_seconds - 1
+    domain.store.db.execute("UPDATE team_events SET at=? WHERE kind='team.work_received'", (stale,))
+    members = domain.get("local", "test-team")["members"]
+    assert members["chatgpt"]["availability"]["status"] == "unknown"
+
+
 def test_maintenance_drains_only_sealed_existing_team_work(domain):
     shared = domain.delegate("local", work())
     now = time.time()

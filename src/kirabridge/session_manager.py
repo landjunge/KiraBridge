@@ -196,6 +196,7 @@ class SessionManager:
         self._catalog_generations = count(1)
         self._latest_catalog: dict[str, tuple[int, str]] = {}
         self._last_complete_at: dict[str, str] = {}
+        self._catalog_bindings: dict[str, tuple[float, dict]] = {}
         self.terminal_app = (
             terminal_app if terminal_app is not None else TerminalAppTransport(ports.clipboard_lock)
         )
@@ -227,6 +228,19 @@ class SessionManager:
     def require_current_catalog(self, pane_id):
         """Reject a recorded downgrade at dispatch after an independently checked selection."""
         self._require_current_transport(self._catalog_transport(pane_id))
+
+    def observed_binding(self, target, binding):
+        """Inventory evidence for a bound process from the latest complete catalog."""
+        transport = self._catalog_transport(binding.pane_id)
+        latest = self._latest_catalog.get(transport)
+        if latest is None:
+            return "not_observed"
+        if latest[1] != "complete":
+            return latest[1]
+        observed_at, matches = self._catalog_bindings[transport]
+        if time.monotonic() - observed_at > 30:
+            return "stale"
+        return "matched" if matches.get(target) == binding.model_dump() else "not_matched"
 
     def _require_current_transport(self, transport):
         latest = self._latest_catalog.get(transport)
@@ -324,6 +338,16 @@ class SessionManager:
             elif error is None:
                 status = "complete"
                 self._last_complete_at[transport] = observed_at
+                _, bindings = self.agent_registry()
+                self._catalog_bindings[transport] = (
+                    time.monotonic(),
+                    {
+                        target: binding.model_dump()
+                        for target, binding in bindings.items()
+                        if self._catalog_transport(binding.pane_id) == transport
+                        and sum(self.binding_matches(row, binding, target) for row in rows) == 1
+                    },
+                )
             else:
                 status = "stale" if transport in self._last_complete_at else "unavailable"
             self._latest_catalog[transport] = (generation, status)
@@ -420,8 +444,17 @@ class SessionManager:
         }
 
     def describe(self, rows):
+        from kirabridge.agent_manager.cli_versions import cli_for_command
+        from kirabridge.cli_adapters import default_registry
+
         agents, bindings = self.agent_registry()
+        registry = default_registry()
         for row in rows:
+            row["cli_processes"] = [
+                {"cli": cli, "pid": process["pid"], "terminal_adapter": registry.describe(cli)}
+                for process in row.get("processes", [])
+                if (cli := cli_for_command(process["name"])) is not None
+            ]
             observed = [p for p in row.get("processes", []) if p["name"] in agents]
             row["agent_identity_verified"] = False
             row["agent_identity_scope"] = (
@@ -432,9 +465,7 @@ class SessionManager:
                 _, binding = self._exact_agent_binding(row, process["name"], bindings)
                 row["agent_candidate"] = process["name"]
                 row["agent_pid"] = process["pid"]
-                from kirabridge.cli_adapters import default_registry
-
-                row["cli_adapter"] = default_registry().describe(process["name"])
+                row["cli_adapter"] = registry.describe(process["name"])
                 row["configured_binding_current"] = binding is not None
                 row["agent_activity"] = "not_probed"
                 row["busy_scope"] = "transport process presence; not an agent-turn activity result"

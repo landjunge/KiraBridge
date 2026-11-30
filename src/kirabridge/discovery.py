@@ -194,26 +194,20 @@ async def inventory(bridge, principal):
     _record_cli_versions(bridge, cli_rows)
     for agent in result["agents"]:
         binding = bridge.config.visible_handoffs.bindings.get(agent["id"])
-        matches = [
-            row
-            for row in rows
-            if binding
-            and row["pane_id"] == binding.pane_id
-            and row["expected_pid"] == binding.expected_pid
-            and any(
-                p["pid"] == binding.agent_pid and p["name"] == agent["id"]
-                for p in row.get("processes", [])
-            )
-        ]
+        observation = discovery["terminal_observation"]
+        if observation["status"] in {"not_authorized", "approval_required"}:
+            binding_state = observation["status"]
+        elif binding is None:
+            binding_state = "unbound"
+        else:
+            binding_state = bridge.sessions.observed_binding(agent["id"], binding)
+            binding_state = {
+                "matched": "identity_confirmed",
+                "not_matched": "visible_target_changed",
+            }.get(binding_state, binding_state)
         agent["visible_handoff"] = {
             "binding_configured": binding is not None,
-            "state": "not_probed"
-            if discovery["terminal_observation"]["status"] != "available"
-            else "unbound"
-            if binding is None
-            else "identity_confirmed"
-            if len(matches) == 1
-            else "visible_target_changed",
+            "state": binding_state,
             "input_readiness": "not_probed; read the exact current session before input",
             "permission": decision(bridge.config, principal, "agent.execute"),
             "next_step": "Use terminal_control for direct shell work. Agent handoffs require "

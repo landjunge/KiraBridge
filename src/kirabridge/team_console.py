@@ -373,6 +373,10 @@ const words = {
     sendTitle: "Nachricht senden", recipient: "An", kind: "Art", body: "Inhalt",
     replyTo: "Antwort auf Nachrichten-ID (optional)", send: "Nachricht senden",
     inboxNote: "Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.",
+    availability: {available: "Empfangsweg beobachtet", unavailable: "Nicht verfügbar",
+      unknown: "Verfügbarkeit ungeklärt", manualUnknown: "Nur Warteschlange · Empfang ungeklärt",
+      managedRunnable: "CLI startbar · Anbieterstatus ungeklärt"},
+    chooseAssignee: "Verantwortlichen auswählen",
     delegateTitle: "Auftrag vergeben", assignee: "Verantwortlich", workTitle: "Titel",
     parent: "Übergeordneter Teamauftrag (optional)", delegate: "Auftrag erteilen",
     workList: "Gemeinsame Aufträge und Ergebnisse", messages: "Adressierte Nachrichten",
@@ -431,6 +435,10 @@ const words = {
     sendTitle: "Send message", recipient: "To", kind: "Kind", body: "Body",
     replyTo: "Reply to message ID (optional)", send: "Send message",
     inboxNote: "Messages go to the team inbox. Only an explicitly assigned task starts a worker.",
+    availability: {available: "Receive route observed", unavailable: "Unavailable",
+      unknown: "Availability unknown", manualUnknown: "Queue only · receipt unverified",
+      managedRunnable: "CLI runnable · provider status unknown"},
+    chooseAssignee: "Select an assignee",
     delegateTitle: "Assign work", assignee: "Assignee", workTitle: "Title",
     parent: "Parent team work ID (optional)", delegate: "Assign work",
     workList: "Shared work and results", messages: "Addressed messages",
@@ -612,7 +620,7 @@ function renderTeam() {
     t("revision") + ": " + current.revision;
   const roster = new Map(catalog.roster.map(value => [value.principal, value]));
   const legacyCoordinatorControls = coordinatorLifecycle === false;
-  const active = [];
+  const active = [], assignees = [];
   const container = $("members"); container.replaceChildren();
   const present = new Set(members().map(memberId));
   const all = [...members(), ...catalog.roster.filter(value => !present.has(value.principal))
@@ -621,9 +629,18 @@ function renderTeam() {
     const id = memberId(member), profile = roster.get(id);
     const row = node("div", undefined, "member-row");
     const identity = node("div");
-    identity.append(node("strong", principalName(id)), node("p", profile ? t(profile.execution) : t("blocked"), "meta"));
+    const evidence = member.availability || {};
+    const availability = words[language].availability;
+    const routeLabel = evidence.reason === "managed_cli_runnable" ? availability.managedRunnable :
+      evidence.route === "manual_inbox" && evidence.status === "unknown" ? availability.manualUnknown :
+      availability[evidence.status] || availability.unknown;
+    identity.append(node("strong", principalName(id)),
+      node("p", profile ? t(profile.execution) + " · " + routeLabel : t("blocked"), "meta"));
     row.append(identity);
-    if (isActive(member) && member.role !== "observer") active.push({id});
+    if (isActive(member) && member.role !== "observer") {
+      active.push({id});
+      assignees.push({id, label: principalName(id) + " · " + routeLabel});
+    }
     const form = node("form", undefined, "np-actions");
     const role = node("select"); role.setAttribute("aria-label", principalName(id) + " · " + t("roles"));
     selectOptions(role, Object.entries(words[language].rolesMap)
@@ -650,7 +667,7 @@ function renderTeam() {
     [{id: "coordinator", label: t("coordinatorAddress")}, ...others.filter(value =>
       value.id !== current.coordinator && value.id !== "coordinator")] : others;
   selectOptions($("message-recipient"), recipients);
-  selectOptions($("work-assignee"), active);
+  selectOptions($("work-assignee"), [{id: "", label: t("chooseAssignee")}, ...assignees]);
   for (const id of ["send-message", "delegate-work"]) {
     for (const control of $(id).elements) control.disabled = !canWrite();
   }

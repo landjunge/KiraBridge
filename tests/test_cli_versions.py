@@ -87,6 +87,8 @@ async def test_inventory_keeps_custom_configured_cli_path(monkeypatch, tmp_path)
             "search_order": -1,
             "version": "2.1.319",
             "probe_status": "observed",
+            "executable_runnable": True,
+            "profiles": [{"agent_id": "claude", "kind": "claude_code", "configured_model": None}],
             "running": True,
             "compatibility": {
                 "status": "unknown",
@@ -94,6 +96,33 @@ async def test_inventory_keeps_custom_configured_cli_path(monkeypatch, tmp_path)
             },
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_inventory_groups_profiles_for_one_cli_alias_without_inventing_model_ids(
+    monkeypatch, tmp_path
+):
+    executable = tmp_path / "qwen-code"
+    executable.write_text("fixture")
+    executable.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    async def probe(_path):
+        return {"status": "observed", "version": "0.28.0"}
+
+    monkeypatch.setattr(cli_versions, "_probe", probe)
+    profiles = {
+        "worker-" + str(index): SimpleNamespace(
+            executable=str(executable), kind="qwen_acp", model=model
+        )
+        for index, model in enumerate(("qwen3", "qwen3-coder"))
+    }
+    [row] = await cli_versions.inventory(profiles, list(profiles), {"qwen-code"})
+
+    assert row["cli"] == "qwen"
+    assert row["running"] and row["executable_runnable"]
+    assert [profile["agent_id"] for profile in row["profiles"]] == list(profiles)
+    assert [profile["configured_model"] for profile in row["profiles"]] == ["qwen3", "qwen3-coder"]
 
 
 @pytest.mark.asyncio
