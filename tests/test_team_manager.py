@@ -115,14 +115,16 @@ def test_assignment_availability_distinguishes_registration_receipt_and_adapter(
         TeamWorkClaim(team_id="test-team", work_id=queued["id"], idempotency_key="claim-proof"),
     )
     available = domain.get("local", "test-team")["members"]["chatgpt"]["availability"]
-    assert available["status"] == "available"
-    assert available["reason"] == "authenticated_receipt"
+    assert available["status"] == "unknown"
+    assert available["reason"] == "authenticated_receipt_observed"
+    assert available["receipt_observed_at"] > 0
     assert not available["usable_for_input"]
 
     stale = time.time() - domain.config.queue_stale_seconds - 1
     domain.store.db.execute("UPDATE team_events SET at=? WHERE kind='team.work_received'", (stale,))
     members = domain.get("local", "test-team")["members"]
     assert members["chatgpt"]["availability"]["status"] == "unknown"
+    assert members["chatgpt"]["availability"]["receipt_observed_at"] == stale
 
 
 def test_maintenance_drains_only_sealed_existing_team_work(domain):

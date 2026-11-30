@@ -180,31 +180,47 @@ async def inventory(bridge, principal):
     policy = bridge.security.principal(principal, "agent.inspect")
     discovery = await live(bridge, principal)
     result = bridge.agents.inventory(policy.agents)
-    rows = discovery["terminal_observation"].get("sessions", [])
+    observation = discovery["terminal_observation"]
+    rows = observation.get("sessions", [])
     from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
+    from kirabridge.session_manager import SessionManager
+
+    transport_observations = observation.get("transport_observations", {})
 
     process_names = {
         Path(str(process.get("name", ""))).name.lower()
         for row in rows
+        if transport_observations.get(SessionManager._catalog_transport(row["pane_id"]), {}).get(
+            "catalog_status"
+        )
+        == "complete"
         for process in row.get("processes", [])
         if isinstance(process, dict) and process.get("name")
     }
-    cli_rows = await cli_inventory(bridge.config.agents, policy.agents, process_names)
+    cli_rows = await cli_inventory(
+        bridge.config.agents,
+        policy.agents,
+        process_names,
+        process_catalog_complete=observation.get("catalog_status") == "complete",
+    )
     # CLI versions are audit observations only; they never notify, gate or block.
     _record_cli_versions(bridge, cli_rows)
     for agent in result["agents"]:
         binding = bridge.config.visible_handoffs.bindings.get(agent["id"])
-        observation = discovery["terminal_observation"]
         if observation["status"] in {"not_authorized", "approval_required"}:
             binding_state = observation["status"]
         elif binding is None:
             binding_state = "unbound"
         else:
-            binding_state = bridge.sessions.observed_binding(agent["id"], binding)
-            binding_state = {
-                "matched": "identity_confirmed",
-                "not_matched": "visible_target_changed",
-            }.get(binding_state, binding_state)
+            transport = SessionManager._catalog_transport(binding.pane_id)
+            binding_state = transport_observations.get(transport, {}).get(
+                "catalog_status", "not_observed"
+            )
+            if binding_state == "complete":
+                matches = sum(
+                    SessionManager.binding_matches(row, binding, agent["id"]) for row in rows
+                )
+                binding_state = "identity_observed" if matches == 1 else "visible_target_changed"
         agent["visible_handoff"] = {
             "binding_configured": binding is not None,
             "state": binding_state,

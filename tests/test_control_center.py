@@ -1,4 +1,5 @@
 import json
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -293,6 +294,68 @@ async def test_agent_cards_list_every_configured_agent_and_mark_grok_retired(bri
     grok = next(agent for agent in data["agents"] if agent["id"] == "grok")
     assert grok["name"] == "Grok Build (CLI)"
     assert grok["retired"] is True and grok["active"] is False and grok["state"] == "retired"
+
+
+@pytest.mark.asyncio
+async def test_agent_cards_group_installations_and_keep_profile_actions(bridge, monkeypatch):
+    app = ApprovalConsole(operator_application(bridge), KEY)
+    control = app.control_center.service
+    bridge.config.agents.clear()
+    bridge.config.agents.update(
+        {
+            "qwen": AgentConfig(kind="qwen_acp", executable="/opt/qwen", model="first-model"),
+            "qwen_review": AgentConfig(
+                kind="qwen_acp", executable="/opt/qwen", model="review-model"
+            ),
+        }
+    )
+    monkeypatch.setattr(control, "snapshot", AsyncMock(return_value={"services": []}))
+    monkeypatch.setattr(
+        control,
+        "rpc",
+        AsyncMock(
+            return_value={
+                "cli_inventory": [
+                    {
+                        "cli": "qwen",
+                        "executable": "/opt/qwen",
+                        "version": "1.0",
+                        "executable_runnable": True,
+                        "cli_process_observed": True,
+                        "profiles": [{"agent_id": "qwen"}, {"agent_id": "qwen_review"}],
+                    },
+                    {
+                        "cli": "qwen",
+                        "executable": "/other/qwen",
+                        "version": "2.0",
+                        "executable_runnable": True,
+                        "cli_process_observed": True,
+                    },
+                    {
+                        "cli": "aider",
+                        "executable": "/opt/aider",
+                        "version": "0.1",
+                        "executable_runnable": True,
+                        "cli_process_observed": False,
+                    },
+                ]
+            }
+        ),
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        data = (await client.get("/api/cli", headers=headers())).json()
+
+    assert [group["cli"] for group in data["cli_cards"]].count("qwen") == 1
+    groups = {group["cli"]: group for group in data["cli_cards"]}
+    assert groups["qwen"]["profiles"] == ["qwen", "qwen_review"]
+    assert [item["executable"] for item in groups["qwen"]["installations"]] == [
+        "/opt/qwen",
+        "/other/qwen",
+    ]
+    profiles = {profile["id"]: profile for profile in data["agents"]}
+    assert profiles["qwen_review"]["model"] == "review-model"
+    aider = profiles[groups["aider"]["fallback"]]
+    assert aider["installed"] and not aider["configured"] and not aider["active"]
 
 
 @pytest.mark.asyncio

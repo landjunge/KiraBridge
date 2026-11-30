@@ -375,6 +375,8 @@ const words = {
     inboxNote: "Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.",
     availability: {available: "Empfangsweg beobachtet", unavailable: "Nicht verfügbar",
       unknown: "Verfügbarkeit ungeklärt", manualUnknown: "Nur Warteschlange · Empfang ungeklärt",
+      manualReceipt: "Empfang belegt · aktuell ungeklärt",
+      visibleObserved: "Sitzung beobachtet · Empfangsbereitschaft ungeklärt",
       managedRunnable: "CLI startbar · Anbieterstatus ungeklärt"},
     chooseAssignee: "Verantwortlichen auswählen",
     delegateTitle: "Auftrag vergeben", assignee: "Verantwortlich", workTitle: "Titel",
@@ -437,6 +439,8 @@ const words = {
     inboxNote: "Messages go to the team inbox. Only an explicitly assigned task starts a worker.",
     availability: {available: "Receive route observed", unavailable: "Unavailable",
       unknown: "Availability unknown", manualUnknown: "Queue only · receipt unverified",
+      manualReceipt: "Receipt observed · current reachability unknown",
+      visibleObserved: "Session observed · readiness unknown",
       managedRunnable: "CLI runnable · provider status unknown"},
     chooseAssignee: "Select an assignee",
     delegateTitle: "Assign work", assignee: "Assignee", workTitle: "Title",
@@ -632,6 +636,8 @@ function renderTeam() {
     const evidence = member.availability || {};
     const availability = words[language].availability;
     const routeLabel = evidence.reason === "managed_cli_runnable" ? availability.managedRunnable :
+      evidence.reason === "authenticated_receipt_observed" ? availability.manualReceipt :
+      evidence.reason === "visible_binding_matched" ? availability.visibleObserved :
       evidence.route === "manual_inbox" && evidence.status === "unknown" ? availability.manualUnknown :
       availability[evidence.status] || availability.unknown;
     identity.append(node("strong", principalName(id)),

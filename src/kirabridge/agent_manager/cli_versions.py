@@ -118,6 +118,7 @@ async def inventory(
     cache: dict | None = None,
     force: bool = False,
     sequential: bool = False,
+    process_catalog_complete: bool = True,
 ) -> list[dict]:
     """Observe every configured/PATH executable without invoking a shell."""
     configured_profiles = {}
@@ -184,6 +185,7 @@ async def inventory(
             configured_profiles.get((canonical, executable), ()), key=lambda item: item["agent_id"]
         )
         physical = Path(executable).is_file() and os.access(executable, os.X_OK)
+        cli_observed = any(cli_for_command(name) == canonical for name in running_process_names)
         candidates.append(
             {
                 "cli": canonical,
@@ -195,11 +197,11 @@ async def inventory(
                 "probe_status": probe["status"],
                 "executable_runnable": physical,
                 "profiles": profiles,
-                "running": any(
-                    cli_for_command(name) == canonical
-                    or command_name(name) == command_name(executable)
-                    for name in running_process_names
-                ),
+                # The terminal catalog provides process names, not executable paths.
+                "running": None,
+                "cli_process_observed": True
+                if cli_observed
+                else (False if process_catalog_complete else None),
                 "compatibility": compatibility(
                     profile.get("kind"), probe["version"], cli=canonical
                 ),

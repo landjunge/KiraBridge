@@ -52,7 +52,8 @@ async def test_inventory_finds_path_cli_and_marks_running(monkeypatch, tmp_path)
 
     assert len(rows) == 1
     assert rows[0]["cli"] == "qwen"
-    assert rows[0]["running"] is True
+    assert rows[0]["running"] is None
+    assert rows[0]["cli_process_observed"] is True
     assert rows[0]["version"] == "0.28.0"
     assert rows[0]["search_order"] == -1  # Explicit configured executable wins over PATH.
     assert rows[0]["compatibility"] == {
@@ -89,7 +90,8 @@ async def test_inventory_keeps_custom_configured_cli_path(monkeypatch, tmp_path)
             "probe_status": "observed",
             "executable_runnable": True,
             "profiles": [{"agent_id": "claude", "kind": "claude_code", "configured_model": None}],
-            "running": True,
+            "running": None,
+            "cli_process_observed": False,
             "compatibility": {
                 "status": "unknown",
                 "reason": "version_policy_not_declared_for_adapter",
@@ -120,7 +122,8 @@ async def test_inventory_groups_profiles_for_one_cli_alias_without_inventing_mod
     [row] = await cli_versions.inventory(profiles, list(profiles), {"qwen-code"})
 
     assert row["cli"] == "qwen"
-    assert row["running"] and row["executable_runnable"]
+    assert row["cli_process_observed"] and row["executable_runnable"]
+    assert row["running"] is None
     assert [profile["agent_id"] for profile in row["profiles"]] == list(profiles)
     assert [profile["configured_model"] for profile in row["profiles"]] == ["qwen3", "qwen3-coder"]
 
@@ -141,8 +144,10 @@ async def test_inventory_observes_all_path_installations_in_search_order(monkeyp
         return {"status": "observed", "version": version}
 
     monkeypatch.setattr(cli_versions, "_probe", probe)
-    rows = await cli_versions.inventory({}, [], set())
+    rows = await cli_versions.inventory({}, [], {"claude"})
 
+    assert {row["cli_process_observed"] for row in rows} == {True}
+    assert {row["running"] for row in rows} == {None}
     assert [row["executable"] for row in rows] == [str(first.resolve()), str(second.resolve())]
     assert [row["version"] for row in rows] == ["2.1.332", "2.1.236"]
     assert [row["search_order"] for row in rows] == [0, 1]

@@ -380,18 +380,17 @@ class TeamManager:
                 return {**evidence, "status": "unavailable", "reason": "missing_inbox_access"}
             receipt = self.store.db.execute(
                 "SELECT at FROM team_events WHERE team_id=? AND principal=? AND kind IN "
-                "('team.message_acknowledged','team.work_received') AND at>=? "
-                "ORDER BY seq DESC LIMIT 1",
-                (member["team_id"], principal, time.time() - self.config.queue_stale_seconds),
+                "('team.message_acknowledged','team.work_received') ORDER BY seq DESC LIMIT 1",
+                (member["team_id"], principal),
             ).fetchone()
             if receipt:
                 return {
                     **evidence,
-                    "status": "available",
-                    "reason": "authenticated_receipt",
-                    "observed_at": receipt["at"],
+                    "status": "unknown",
+                    "reason": "authenticated_receipt_observed",
+                    "receipt_observed_at": receipt["at"],
                 }
-            return {**evidence, "status": "unknown", "reason": "no_recent_authenticated_receipt"}
+            return {**evidence, "status": "unknown", "reason": "no_authenticated_receipt"}
 
         agents = self.bridge.agents
         profile = self.config.agents.get(worker.agent)
@@ -445,8 +444,12 @@ class TeamManager:
                 return {**evidence, "status": "unavailable", "reason": "visible_binding_missing"}
             observed = self.bridge.sessions.observed_binding(worker.agent, binding)
             evidence["catalog_status"] = observed
-            status = {"matched": "available", "not_matched": "unavailable"}.get(observed, "unknown")
-            return {**evidence, "status": status, "reason": "visible_binding_" + observed}
+            return {
+                **evidence,
+                "status": "unavailable" if observed == "not_matched" else "unknown",
+                "reason": "visible_binding_" + observed,
+                "receiver_readiness": "not_probed",
+            }
         if profile.kind in agents.NON_CLI_ADAPTERS:
             return {
                 **evidence,

@@ -8,6 +8,7 @@ from pathlib import Path
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
+from kirabridge.agent_manager.cli_versions import KIND_CLI, cli_for_command
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
@@ -85,8 +86,13 @@ class ControlCenter:
                 if match:
                     claimed.add(match)
         extras = [
-            (config.agents[name].kind.removesuffix("_cli").removesuffix("_acp"), name)
-            for name in config.agents
+            (
+                KIND_CLI.get(profile.kind)
+                or cli_for_command(profile.executable or "")
+                or profile.kind,
+                name,
+            )
+            for name, profile in config.agents.items()
             if name not in claimed
         ]
         for cli, extra_id in [(cli, None) for cli in fixed] + extras:
@@ -107,8 +113,19 @@ class ControlCenter:
             retired = cli == "grok"  # retired by the user: shown, never active or startable
             candidates = [row for row in cli_rows if row.get("cli") == cli]
             preferred = next(
-                (row for row in candidates if row.get("agent_id") == agent_id), None
-            ) or next(iter(sorted(candidates, key=lambda row: row.get("search_order", 10**6))), {})
+                (
+                    row
+                    for row in candidates
+                    if row.get("agent_id") == agent_id
+                    or any(item["agent_id"] == agent_id for item in row.get("profiles", []))
+                ),
+                None,
+            )
+            if preferred is None and profile is None:
+                preferred = min(
+                    candidates, key=lambda row: row.get("search_order", 10**6), default={}
+                )
+            preferred = preferred or {}
             agents.append(
                 {
                     "id": agent_id,
@@ -123,7 +140,11 @@ class ControlCenter:
                         )
                     ),
                     "configured": profile is not None,
-                    "installed": bool(service.get("installed")),
+                    "installed": (
+                        bool(service.get("installed"))
+                        if profile is not None
+                        else any(row.get("executable_runnable") is True for row in candidates)
+                    ),
                     "active": bool(service.get("active")) and not retired,
                     "retired": retired,
                     "state": "retired" if retired else service.get("state", "unconfigured"),
@@ -144,9 +165,54 @@ class ControlCenter:
                     "compatibility": preferred.get("compatibility", {"status": "unknown"}),
                 }
             )
+        cards = {}
+        for agent in agents:
+            card = cards.setdefault(
+                agent["cli"], {"cli": agent["cli"], "profiles": [], "installations": []}
+            )
+            if agent["configured"]:
+                card["profiles"].append(agent["id"])
+            card.setdefault("fallback", agent["id"])
+        ids = {agent["id"] for agent in agents}
+        for row in cli_rows:
+            cli = row["cli"]
+            if cli not in cards:
+                # Inventory-only entries are usable in the inspector, with no launch identity.
+                agent_id = "inventory-" + cli
+                while agent_id in ids:
+                    agent_id += "-"
+                ids.add(agent_id)
+                cards[cli] = {"cli": cli, "profiles": [], "installations": [], "fallback": agent_id}
+                retired = cli == "grok"
+                agents.append(
+                    {
+                        "id": agent_id,
+                        "cli": cli,
+                        "name": "Grok Build (CLI)"
+                        if retired
+                        else cli.replace("-", " ").capitalize(),
+                        "configured": False,
+                        "installed": row.get("executable_runnable") is True,
+                        "active": False,
+                        "retired": retired,
+                        "state": "retired" if retired else "unconfigured",
+                        "version": row.get("version"),
+                        "executable": row["executable"],
+                        "compatibility": row.get("compatibility", {"status": "unknown"}),
+                    }
+                )
+            cards[cli]["installations"].append(
+                {
+                    "executable": row["executable"],
+                    "version": row.get("version"),
+                    "runnable": row.get("executable_runnable"),
+                }
+            )
+            cards[cli]["cli_process_observed"] = row.get("cli_process_observed")
         return JSONResponse(
             {
                 "agents": agents,
+                "cli_cards": list(cards.values()),
                 "cli_inventory_available": inventory_error is None,
                 "inventory_error": inventory_error,
                 "observed_at": snapshot.get("observed_at"),

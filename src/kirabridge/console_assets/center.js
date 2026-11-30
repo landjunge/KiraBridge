@@ -29,6 +29,7 @@ let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,agentLoad=null,agentError=false,teamMembers={};
 let doctorResult=null,doctorBusy=false;
 let selectedAgent=null,detailsTrigger=null,detailsFingerprint="";
+const selectedCLIProfiles=new Map();
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
 const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok Chat",codex:"Codex",grok:"Grok Build (CLI)"};
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
@@ -264,7 +265,8 @@ function compatibilityText(agent){
 function agentStatus(agent){
  if(agentError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
  if(agent.retired)return ["neutral",localized("Außer Betrieb","Retired")];
- if(!agent.configured)return ["neutral",localized("Nicht eingerichtet","Not configured")];
+ if(!agent.configured)return ["neutral",agent.installed?
+  localized("Installiert · kein Profil","Installed · no profile"):localized("Nicht eingerichtet","Not configured")];
  if(agent.active)return ["success",localized("Aktiv","Active")];
  if(agent.installed)return ["neutral",localized("Bereit","Ready")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
@@ -318,7 +320,8 @@ function updateCard(card,agent){
   details.setAttribute("aria-expanded",selected);
  }
 }
-function agentCard(agent){
+function agentCard(agent,group){
+ const profiles=group?.profiles||[];
  const card=node("article",undefined,"cli-card np-card");
  card.dataset.agent=agent.cli;card.dataset.agentId=agent.id;
  const kindNames={codex:"OpenAI Codex",claude_code:"Claude Code",qwen_acp:"Qwen Code"};
@@ -333,6 +336,22 @@ function agentCard(agent){
  const version=node("div",agent.version?"v"+agent.version:localized("Version nicht ermittelt","Version not available"),"model-detail");
  version.title=agent.executable||"";
  card.append(version);
+ if(group?.cli_process_observed===true)card.append(node("div",
+  localized("CLI-Prozess beobachtet","CLI process observed"),"model-detail"));
+ if(profiles.length>1){
+  const select=node("select",undefined,"np-dropdown");
+  select.setAttribute("aria-label",localized("Ausführungsprofil","Execution profile"));
+  for(const id of profiles)addOption(select,id,id);
+  select.value=agent.id;
+  select.addEventListener("change",()=>{
+   selectedCLIProfiles.set(group.cli,select.value);
+   renderAgentCards();
+   [...$("cli-cards").children].find(item=>item.dataset.agentId===select.value)
+    ?.querySelector("select").focus({preventScroll:true});
+  });
+  const field=node("label",undefined,"cli-profile");
+  field.append(node("span",localized("Profil","Profile")),select);card.append(field);
+ }
  const controls=node("div",undefined,"cli-controls");
  const selected=launchChoices.get(agent.id)||{};
  function control(key,label,choices){
@@ -379,7 +398,8 @@ function renderAgentDetails(){
  const session=agent&&(coordinatorSnapshot?.session?.principal===agent.id?coordinatorSnapshot.session:
   (coordinatorSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
  const member=agent&&teamMembers[agent.id];
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,agentError,coordinatorPrincipal]);
+ const installations=agentCatalog?.cli_cards?.find(group=>group.cli===agent?.cli)?.installations||[];
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,installations,agentError,coordinatorPrincipal]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
@@ -402,6 +422,12 @@ function renderAgentDetails(){
   const list=node("dl",undefined,"agent-facts");
   for(const [label,value] of values)if(value)list.append(node("dt",label),node("dd",String(value)));
   host.replaceChildren(node("h3",agent.name),list);
+  if(installations.length){
+   const paths=node("ul",undefined,"small");
+   for(const item of installations)paths.append(node("li",item.executable+
+    (item.version?" · v"+item.version:"")));
+   host.append(node("h4",localized("Beobachtete Installationen","Observed installations")),paths);
+  }
   if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
   if(agent.active){
    const go=node("button",localized("Terminals öffnen","Open terminals"),"np-button");
@@ -431,7 +457,11 @@ if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
  document.documentElement.classList.toggle("native-inspector-visible",inspectorVisible===true);
  const previous=selectedAgent;
  selectedAgent=typeof id==="string"?id:null;
- updateAgentCardStatuses();
+ const group=agentCatalog?.cli_cards?.find(item=>item.profiles.includes(selectedAgent));
+ if(group&&selectedCLIProfiles.get(group.cli)!==selectedAgent){
+  selectedCLIProfiles.set(group.cli,selectedAgent);
+  renderAgentCards();
+ }else updateAgentCardStatuses();
  if(!focus)return;
  if(selectedAgent&&!inspectorVisible&&activeView==="overview"){
   const heading=$("inline-agent-heading");
@@ -449,7 +479,14 @@ function renderAgentCards(){
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
  const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
  const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
- host.replaceChildren(...(agentCatalog?.agents||[]).map(agentCard));
+ const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
+ host.replaceChildren(...(groups?groups.flatMap(group=>{
+  const preferred=selectedCLIProfiles.get(group.cli);
+  const id=group.profiles.includes(preferred)?preferred:group.profiles[0]||group.fallback;
+  const profile=agents.find(agent=>agent.id===id);
+  if(!profile)return [];
+  return [agentCard(profile,group)];
+ }):agents.map(agent=>agentCard(agent))));
  const newFocusCard=[...host.children].find(card=>card.dataset.agentId===focusCard);
  if(focusKey)newFocusCard?.querySelector("."+focusKey)?.focus({preventScroll:true});
  if(focusField)[...(newFocusCard?.querySelectorAll("select")||[])].find(select=>select.dataset.choiceKey===focusField)?.focus({preventScroll:true});
@@ -459,7 +496,7 @@ function renderAgentCards(){
  status.textContent=agentError?localized("Agentenstatus nicht verfügbar. Nutze „Neu laden“.","Agent status is unavailable. Use Reload to try again."):
   !agentCatalog?localized("Agentenstatus wird geladen …","Loading agent status …"):
   !agentCatalog.agents.length?localized("Keine Agenten gefunden.","No agents found."):
-  !agentCatalog.cli_inventory_available?localized("CLI-Versionen konnten nicht geprüft werden.","CLI versions could not be checked."):"";
+  !agentCatalog.cli_inventory_available?localized("CLI-Installationen konnten nicht geprüft werden.","CLI installations could not be checked."):"";
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
@@ -541,7 +578,7 @@ function updateAgentCardStatuses(){
  for(const card of document.querySelectorAll(".cli-card[data-agent-id]")){
   const agent=agentCatalog.agents.find(item=>item.id===card.dataset.agentId);
   if(!agent)continue;
-  const service=statusData?.services?.find(item=>item.id===agent.id);
+  const service=agent.configured&&statusData?.services?.find(item=>item.id===agent.id);
   if(service&&!agent.retired&&!agentError&&!statusError){
    agent.active=service.active===true;
    if(typeof service.installed==="boolean")agent.installed=service.installed;
