@@ -67,6 +67,15 @@ Exception from RC46: in an existing `[threaddesk]` section (started with
 library `install/shared/threaddesk-<pin>/src` and the release's Python. `rollback`
 restores exactly these two values unless someone changed them since.
 
+TollGate ships with the desktop package too. The installer puts the pinned TollGate
+wheel (`TOLLGATE` in `scripts/build_release.py`) into the release venv with
+`--no-deps`, imports `tollgate.agent_gate` and `tollgate.usage_ledger` offline and
+records the package fingerprint in `release.json`. Before each agent run KiraBridge
+asks TollGate's budget gate; afterwards it books the run's reported cost in TollGate's
+ledger (consumer = agent name). Only a daily budget you set
+(`consumer_envelopes.<agent>.max_usd_day` in TollGate) can refuse a run. A package pin
+in `[workflow_control]` takes precedence over the release fingerprint.
+
 KirOS is part of the desktop package. The installer puts the pinned KirOS wheel
 (`KIROS` in `scripts/build_release.py`) into the release venv with `--no-deps`
 and checks it offline with `import kirabridge.kiros_api` and `kiros --version`.
