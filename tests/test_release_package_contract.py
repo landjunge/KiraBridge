@@ -115,6 +115,8 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
     monkeypatch.setattr(module, "native_payload", lambda *a: ({}, {}, {}))
     library = {"threaddesk/pyproject.toml": b"[project]\n"}
     monkeypatch.setattr(module, "threaddesk_library", lambda *a: ("b" * 40, library))
+    kiros = {"kiros/kiros-0.1.0-py3-none-any.whl": b"kiros wheel"}
+    monkeypatch.setattr(module, "kiros_wheel", lambda repo: kiros)
     monkeypatch.chdir(tmp_path)
     inputs = {
         "LICENSE": LICENSE,
@@ -176,6 +178,10 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
                 pin["files"]["threaddesk/pyproject.toml"]
                 == hashlib.sha256(b"[project]\n").hexdigest()
             )
+            assert pin["kiros"] == {"commit": module.KIROS, "wheel": next(iter(kiros))}
+            assert pin["files"][next(iter(kiros))] == hashlib.sha256(b"kiros wheel").hexdigest()
+        else:
+            assert "kiros" not in pin
         descriptor = pin["presentation"]
         assert descriptor["schema"] == "kirabridge.installer.presentation.v1"
         assert descriptor["palette"] == "#F06DB0"
@@ -348,3 +354,49 @@ def test_builder_bundles_threaddesk_library_at_the_ci_pin(tmp_path, monkeypatch)
     monkeypatch.setattr(module, "git_blob", lambda c, n: b'LEGACY_TD = "' + b"c" * 40 + b'"\n')
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
         module.threaddesk_library(COMMIT, repo)
+
+
+def test_builder_builds_kiros_wheel_at_the_pin_reproducibly(tmp_path, monkeypatch):
+    import subprocess
+
+    module = script("build_release")
+    repo = tmp_path / "kiros"
+    (repo / "src/kiros").mkdir(parents=True)
+    (repo / "src/kiros/cli.py").write_text("def main():\n    return 0\n")
+    (repo / "pyproject.toml").write_text('[project]\nname = "kiros"\n')
+    (repo / "LICENSE").write_text("license\n")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_x.py").write_text("")
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    for argv in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
+    pin = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    epoch = subprocess.check_output(
+        ["git", "-C", str(repo), "show", "-s", "--format=%ct", pin], text=True
+    ).strip()
+    monkeypatch.setattr(module, "KIROS", pin)
+    seen = []
+
+    real_run = subprocess.run
+
+    def fake_uv(argv, **kwargs):
+        if argv[0] != "uv":
+            return real_run(argv, **kwargs)
+        env = kwargs["env"]
+        source, out = Path(argv[-1]), Path(argv[argv.index("--out-dir") + 1])
+        seen.append((sorted(p.relative_to(source).as_posix() for p in source.rglob("*")), env))
+        out.mkdir()
+        (out / "kiros-0.1.0-py3-none-any.whl").write_bytes(b"built")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_uv)
+    assert module.kiros_wheel(repo) == {"kiros/kiros-0.1.0-py3-none-any.whl": b"built"}
+    files, uv_env = seen[0]
+    assert files == ["LICENSE", "pyproject.toml", "src", "src/kiros", "src/kiros/cli.py"]
+    assert uv_env["SOURCE_DATE_EPOCH"] == epoch
+    monkeypatch.setattr(module, "KIROS", "c" * 40)
+    with pytest.raises((SystemExit, subprocess.CalledProcessError)):
+        module.kiros_wheel(repo)

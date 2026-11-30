@@ -199,6 +199,11 @@ Ist ThreadDesk eingerichtet, bringt das Paket die gepinnte ThreadDesk-Bibliothek
 Installer stellt `[threaddesk]` `source_root` und `command` auf sie und auf das Python der
 Release um; der Rollback setzt beide Werte zurück. Andere Einstellungen bleiben unverändert.
 
+Das Desktop-Paket bringt außerdem **KirOS** als festes Modul mit: Das gepinnte KirOS-Wheel
+kommt in dieselbe Release-Umgebung, der Befehl `kiros` liegt neben `kirabridge`
+(`~/.local/bin/kiros`). Es wird mit KiraBridge aktualisiert und zurückgesetzt;
+Serverpakete enthalten es nicht.
+
 ## Loslegen
 
 1. **Installieren oder aktualisieren.** Wenn dein Download ein DMG ist, öffne es,

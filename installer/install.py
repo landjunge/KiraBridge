@@ -913,6 +913,7 @@ def prepare_bundle(args):
         detail=f"{len(manifest['files'])} Dateien · Version {version} · Quelle {ref[:12]}",
     )
     library = threaddesk_library(args, bundle, manifest)
+    kiros, kiros_wheel = bundled_kiros(bundle, manifest)
     releases = args.prefix / "releases"
     private_dir(releases)
     destination = releases / (version + "-" + ref[:12])
@@ -928,6 +929,8 @@ def prepare_bundle(args):
             native_contract(destination, saved, ref, version)
         if saved.get("threaddesk") != library:
             raise RuntimeError("Existing release ThreadDesk library differs; preserved")
+        if saved.get("kiros") != kiros:
+            raise RuntimeError("Existing release KirOS differs; preserved")
         report("ok", "Diese Version ist bereits vorbereitet", detail=short(destination))
         return destination
     uv = shutil.which("uv")
@@ -973,6 +976,24 @@ def prepare_bundle(args):
         )
         if cli_version(destination) != version:
             raise RuntimeError("Installed wheel version mismatch")
+        if kiros:
+            # Same venv, one update: kirabridge is already installed, so --no-deps.
+            run(
+                [
+                    uv,
+                    "pip",
+                    "install",
+                    "--quiet",
+                    "--python",
+                    python(destination),
+                    "--no-deps",
+                    "--cache-dir",
+                    args.cache_dir,
+                    kiros_wheel,
+                ]
+            )
+            kiros_smoke(destination)
+            report("ok", "KirOS eingerichtet", detail=f"Befehl kiros · Quelle {kiros[:12]}")
         jwrite(
             destination / "release.json",
             {
@@ -982,6 +1003,7 @@ def prepare_bundle(args):
                 "lock_sha256": sha(source / "uv.lock"),
                 **(native or {}),
                 **({"threaddesk": library} if library else {}),
+                **({"kiros": kiros} if kiros else {}),
             },
         )
     except BaseException:
@@ -1153,6 +1175,47 @@ def prepare(args):
         detail="Bisherige Installation unverändert",
     )
     return destination
+
+
+def bundled_kiros(bundle, manifest):
+    """Desktop bundles carry the pinned KirOS wheel; server packages have none."""
+    pin = manifest.get("kiros")
+    if pin is None:
+        return None, None
+    wheel = pin.get("wheel") if isinstance(pin, dict) else None
+    if (
+        not isinstance(pin.get("commit") if isinstance(pin, dict) else None, str)
+        or not re.fullmatch("[a-f0-9]{40}", pin["commit"])
+        or not isinstance(wheel, str)
+        or not re.fullmatch(r"kiros/kiros-[A-Za-z0-9_.]+-py3-none-any\.whl", wheel)
+        or wheel not in manifest["files"]
+    ):
+        raise RuntimeError("Invalid bundled KirOS pin")
+    return pin["commit"], bundle_member(bundle, wheel)
+
+
+def kiros_smoke(release):
+    """Offline check of the installed module: facade import and `kiros models`, no key."""
+    with tempfile.TemporaryDirectory(prefix="kiros-smoke-") as home:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
+        }
+        # Never read or write the user's KirOS config/history during the check.
+        env.update(XDG_CONFIG_HOME=home, XDG_STATE_HOME=home)
+        try:
+            run([python(release), "-I", "-c", "import kirabridge.kiros_api"], capture=True, env=env)
+            output = run(
+                [python(release).parent / "kiros", "models"], capture=True, timeout=60, env=env
+            )
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError(
+                "KirOS-Prüfung fehlgeschlagen (kirabridge.kiros_api / kiros models): "
+                + _safe_failure_detail(error)
+            ) from error
+    if not output.strip():
+        raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros models ohne Ausgabe")
 
 
 def cli_version(release):
@@ -2127,6 +2190,49 @@ def validate_launcher_owner(args):
         raise RuntimeError("Unrecognized existing launcher preserved; manual migration required")
 
 
+def kiros_launcher_text(release):
+    return "#!/bin/sh\nexec " + shlex.quote(str(python(release).parent / "kiros")) + ' "$@"\n'
+
+
+def snapshot_kiros_launcher(path, backup):
+    """Keep whatever `kiros` exists (uv tool link, earlier or foreign file) restorable."""
+    if path.is_symlink():
+        atomic(backup / "kiros.before.symlink", os.readlink(path))
+        return "symlink"
+    if path.is_file():
+        snapshot_file(path, backup, "kiros.before")
+        return "file"
+    return "unsupported" if path.exists() else None
+
+
+def write_kiros_launcher(path, release):
+    if path.is_symlink():  # e.g. uv tool shim; its target is saved in the backup
+        path.unlink()
+    atomic(path, kiros_launcher_text(release), 0o700)
+
+
+def restore_kiros_launcher(active, backup):
+    """Undo only our own launcher; anything changed after activation stays."""
+    path, previous = Path(active["kiros_launcher"]), active.get("had_kiros")
+    if previous == "unsupported":
+        return
+    ours = (
+        not path.is_symlink()
+        and path.is_file()
+        and path.read_text(errors="replace") == kiros_launcher_text(Path(active["release"]))
+    )
+    if (path.exists() or path.is_symlink()) and not ours:
+        return
+    if previous == "file":
+        saved = backup / "kiros.before"
+        atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
+    elif previous == "symlink":
+        path.unlink(missing_ok=True)
+        path.symlink_to((backup / "kiros.before.symlink").read_text())
+    else:
+        path.unlink(missing_ok=True)
+
+
 def db_backup_needed(dbpath, release):
     """Back the database up only when the target release changes its schema_version.
 
@@ -2216,6 +2322,16 @@ def activate(args, release):
     backup = args.prefix / "backups" / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
     private_dir(backup)
     had_wrapper = snapshot_file(args.launcher, backup, "launcher.before")
+    kiros_path = args.launcher.with_name("kiros") if manifest.get("kiros") else None
+    had_kiros = snapshot_kiros_launcher(kiros_path, backup) if kiros_path else None
+    if had_kiros == "unsupported":
+        report(
+            "warn", "kiros-Befehl nicht angelegt", detail=f"{short(kiros_path)} bleibt unverändert"
+        )
+    elif had_kiros == "symlink" or (
+        had_kiros == "file" and kiros_path.read_bytes() != kiros_launcher_text(release).encode()
+    ):
+        report("note", "Bisheriger kiros-Befehl gesichert", detail=short(backup))
     had_plist = (
         snapshot_file(args.plist, backup, "service.before.plist")
         if args.service != "none"
@@ -2287,6 +2403,7 @@ def activate(args, release):
         "plist": str(args.plist),
         "service": args.service,
         **({"threaddesk_config": threaddesk_plan} if threaddesk_plan else {}),
+        **({"kiros_launcher": str(kiros_path), "had_kiros": had_kiros} if kiros_path else {}),
     }
     jwrite(backup / "transaction.json", before)
     if getattr(args, "desktop", False):
@@ -2327,6 +2444,8 @@ def activate(args, release):
                 + ' "$@"\n'
             )
             atomic(args.launcher, wrapper, 0o700)
+            if kiros_path and had_kiros != "unsupported":
+                write_kiros_launcher(kiros_path, release)
             if args.service == "systemd-user":
                 atomic(
                     args.plist,
@@ -2458,6 +2577,11 @@ def activate(args, release):
             *(
                 [("ThreadDesk", Path(threaddesk_plan["installed"]["source_root"]).parent.name)]
                 if threaddesk_plan
+                else []
+            ),
+            *(
+                [("KirOS", f"{short(kiros_path)} · {manifest['kiros'][:12]}")]
+                if kiros_path and had_kiros != "unsupported"
                 else []
             ),
             *([("Zusatzdienste", f"{len(aux_records)} umgestellt")] if aux_records else []),
@@ -2603,6 +2727,8 @@ def rollback(args, *, _compensating=False):
                     atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
                 else:
                     path.unlink(missing_ok=True)
+            if active.get("kiros_launcher"):
+                restore_kiros_launcher(active, backup)
             if active.get("threaddesk_config"):
                 restore_threaddesk_config(args, active["threaddesk_config"])
             active["rollback_core_restored"] = True
@@ -2717,6 +2843,7 @@ def rollback(args, *, _compensating=False):
                 "files",
                 "file_modes",
                 "threaddesk",
+                "kiros",
                 "release",
             ):
                 if key in restored_identity:

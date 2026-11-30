@@ -20,6 +20,11 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+# KirOS ships with every desktop package: a fixed KiraBridge module in the same
+# release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
+# here; scripts/build_windows_standalone.py reads this line from the packaged source.
+KIROS = "a762f34f2c53e1a1cce6eb3330e0e727733a4079"
+
 
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
@@ -133,6 +138,37 @@ def threaddesk_library(commit, repo):
                 raise SystemExit("ThreadDesk archive member type refused: " + item.name)
             files["threaddesk/" + item.name] = tar.extractfile(item).read()
     return pin, files
+
+
+def kiros_wheel(repo):
+    """KirOS wheel built from `git archive` of the pin; reproducible via its commit time."""
+    if git("-C", str(repo), "rev-parse", "--verify", KIROS + "^{commit}") != KIROS:
+        raise SystemExit(f"KirOS {KIROS} not in {repo}")
+    archive = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "archive",
+            "--format=tar",
+            KIROS,
+            "src",
+            "pyproject.toml",
+            "LICENSE",
+        ]
+    )
+    epoch = git("-C", str(repo), "show", "-s", "--format=%ct", KIROS)
+    with tempfile.TemporaryDirectory(prefix="kiros-build-") as temporary:
+        source, out = Path(temporary) / "source", Path(temporary) / "wheel"
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(source, filter="data")
+        subprocess.run(
+            ["uv", "build", "--wheel", "--quiet", "--out-dir", str(out), str(source)],
+            check=True,
+            env=dict(os.environ, SOURCE_DATE_EPOCH=epoch),
+        )
+        (wheel,) = out.glob("kiros-*.whl")
+        return {"kiros/" + wheel.name: wheel.read_bytes()}
 
 
 def presentation_for(commit):
@@ -282,7 +318,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
-def build(output, *, target=None, threaddesk_repo=None):
+def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None):
     if output.is_symlink() or (output.exists() and any(output.iterdir())):
         raise SystemExit("Use a new empty output directory; existing artifacts are preserved")
     if git("status", "--porcelain"):
@@ -332,11 +368,15 @@ def build(output, *, target=None, threaddesk_repo=None):
         }:
             member = name if name.startswith("docs/") else "payload/" + name
             files[member] = subprocess.check_output(["git", "show", f"{commit}:{name}"])
-    threaddesk_pin = None
+    threaddesk_pin = kiros = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
         threaddesk_pin, threaddesk_files = threaddesk_library(commit, threaddesk_repo)
         files.update(threaddesk_files)
+        # Desktop only: installed --no-deps into the release venv, launcher `kiros`.
+        kiros_files = kiros_wheel(kiros_repo)
+        files.update(kiros_files)
+        kiros = {"commit": KIROS, "wheel": next(iter(kiros_files))}
     for name in (
         "installer/install.py",
         "installer/desktop.py",
@@ -401,6 +441,8 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         manifest.update(native_app=native_app, file_modes=file_modes)
     if threaddesk_pin is not None:
         manifest["threaddesk"] = threaddesk_pin
+    if kiros is not None:
+        manifest["kiros"] = kiros
     files["release.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     bundle = bootstrap = None
     if sys.platform == "darwin":
@@ -477,9 +519,16 @@ if __name__ == "__main__":
         default=Path.home() / "threaddesk",
         help="ThreadDesk Git checkout containing the pinned commit (only Git objects are read)",
     )
+    parser.add_argument(
+        "--kiros-repo",
+        type=Path,
+        default=Path.home() / "KirOS",
+        help="KirOS Git checkout containing the KIROS commit (only Git objects are read)",
+    )
     args = parser.parse_args()
     build(
         args.out.resolve(),
         target=None if args.target == "host" else args.target,
         threaddesk_repo=args.threaddesk_repo.expanduser().resolve(),
+        kiros_repo=args.kiros_repo.expanduser().resolve(),
     )

@@ -65,6 +65,16 @@ Exception from RC46: in an existing `[threaddesk]` section (started with
 library `install/shared/threaddesk-<pin>/src` and the release's Python. `rollback`
 restores exactly these two values unless someone changed them since.
 
+KirOS is part of the desktop package (not of server packages). The installer puts
+the pinned KirOS wheel (`KIROS` in `scripts/build_release.py`) into the same release
+venv with `--no-deps` and checks it offline (`import kirabridge.kiros_api`,
+`kiros models`, no key); a failed check stops preparation before any switch. It then
+writes `~/.local/bin/kiros` next to `kirabridge`. An existing `kiros` (for example a
+`uv tool` link) is saved in the recovery backup and replaced; `rollback` restores it
+unless someone changed the launcher since. KirOS has no updater of its own: a new
+KirOS state arrives with the next KiraBridge release. Remove an earlier
+`uv tool install` of KirOS with `uv tool uninstall kiros` before installing.
+
 The launchd user service continues when Terminal/browser windows close; login,
 logout, sleep and shutdown are distinct. Presentation does not own the daemon.
 
