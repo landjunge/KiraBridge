@@ -403,3 +403,26 @@ def test_workflow_checkout_pins_match_the_gate_constants():
     )
     assert pinned == {"tollgate": gate.TOLLGATE}
     assert thread_desk == [gate.LEGACY_TD, gate.REMOTE_TD]
+
+
+def test_manual_scopes_run_windows_for_linux_windows_and_all_and_macos_only_for_all():
+    """The automatic KirOS pin gets Linux and Windows, never hosted macOS."""
+    root = Path(__file__).resolve().parents[1] / ".github/workflows"
+    ci = (root / "ci.yml").read_text()
+    pin = (root / "kiros-pin.yml").read_text()
+    assert "options: [linux, linux-windows, all]" in ci
+    windows = ci.split("  windows-startup:\n", 1)[1].split("    runs-on:", 1)[0]
+    assert "name: Windows import and CLI startup (3.11)" in windows
+    assert (
+        "if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all'"
+        " || inputs.scope == 'linux-windows'" in windows
+    )
+    assert "'linux'" not in windows  # plain linux scope still skips Windows
+    # Hosted macOS legs stay behind the explicitly authorized scope 'all' only.
+    matrix = ci.split("include: >-", 1)[1].split("runs-on:", 1)[0]
+    assert matrix.count("macos-") == 4 and matrix.count("inputs.scope == 'all'") == 1
+    assert "linux-windows" not in matrix
+    assert "-f scope=linux-windows" in pin
+    assert "scope=all" not in pin
+    # A skipped Windows job leaves the run green, so the pin checks its conclusion itself.
+    assert 'startswith("Windows import and CLI startup")' in pin
