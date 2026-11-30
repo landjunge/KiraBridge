@@ -253,8 +253,6 @@ function renderConnections(){
 function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));reportWorkspace({type:"theme",theme:selected});}
 function initTheme(){let theme="dark";try{theme=localStorage.getItem("kirabridge.theme")||theme;}catch(_){/* Appearance preference is optional. */}setTheme(theme);document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>setTheme(button.dataset.themeChoice)));}
 function addOption(select,value,label){const option=node("option",label);option.value=value;select.append(option);}
-const effortChoices={codex:["low","medium","high","xhigh"],claude:["low","medium","high","xhigh","max"]};
-const permissionChoices=new Set(["codex","claude","qwen"]);
 function compatibilityText(agent){
  const status=agent.compatibility?.status;
  if(status==="compatible")return localized("Version kompatibel","Version compatible");
@@ -268,7 +266,7 @@ function agentStatus(agent){
  if(!agent.configured)return ["neutral",agent.installed?
   localized("Installiert · kein Profil","Installed · no profile"):localized("Nicht eingerichtet","Not configured")];
  if(agent.active)return ["success",localized("Aktiv","Active")];
- if(agent.installed)return ["neutral",localized("Bereit","Ready")];
+ if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
 }
 function launchReason(agent){
@@ -333,11 +331,6 @@ function agentCard(agent,group){
  state.append(node("span",undefined,"dot np-status-dot"),node("span"));
  head.append(identity,state);
  card.append(head);
- const version=node("div",agent.version?"v"+agent.version:localized("Version nicht ermittelt","Version not available"),"model-detail");
- version.title=agent.executable||"";
- card.append(version);
- if(group?.cli_process_observed===true)card.append(node("div",
-  localized("CLI-Prozess beobachtet","CLI process observed"),"model-detail"));
  if(profiles.length>1){
   const select=node("select",undefined,"np-dropdown");
   select.setAttribute("aria-label",localized("Ausführungsprofil","Execution profile"));
@@ -361,30 +354,28 @@ function agentCard(agent,group){
   for(const [value,caption] of choices)addOption(select,value,caption);
   if(choices.some(([value])=>value===selected[key]))select.value=selected[key];
   select.addEventListener("change",()=>{selected[key]=select.value;launchChoices.set(agent.id,selected);});
-  const field=node("label");field.append(node("span",label),select);controls.append(field);
+  if(choices.length>1){
+   const field=node("label");field.append(node("span",label),select);controls.append(field);
+  }
   return select;
  }
  const standard=localized("CLI-Standard","CLI default");
- const model=control("model",localized("Modell","Model"),[
-  ...(agent.model?[["configured",agent.model]]:[]),["cli-default",standard]
- ]);
- const effort=control("effort",localized("Denkstufe","Reasoning effort"),[
-  ["default",standard],...(effortChoices[agent.id]||[]).map(value=>[value,value])
- ]);
- const permission=permissionChoices.has(agent.id)?control("permission",localized("Rechte","Permissions"),[
-  ["policy",localized("Eingerichtete Rechte","Configured access")],["plan",localized("Nur lesen","Read-only")]
- ]):null;
- if(agent.configured&&!agent.retired)card.append(controls);
- const compatibility=node("div",compatibilityText(agent),"compatibility");
- compatibility.dataset.state=agent.compatibility?.status==="unsupported"?"warning":"neutral";
- card.append(compatibility);
+ const choices=agent.launch_choices||{};
+ const model=control("model",localized("Startmodell","Launch model"),
+  (choices.model||[]).map(value=>[value,value==="configured"?agent.model:standard]));
+ const effort=control("effort",localized("Denkstufe","Reasoning effort"),
+  (choices.effort||[]).map(value=>[value,value==="default"?standard:value]));
+ const permission=control("permission",localized("Rechte","Permissions"),
+  (choices.permission||[]).map(value=>[value,value==="plan"?
+   localized("Nur lesen","Read-only"):localized("Eingerichtete Rechte","Configured access")]));
+ if(controls.children.length&&!agent.retired)card.append(controls);
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
  const role=node("button","K","coordinator np-button");
  const details=node("button",localized("Details","Details"),"agent-details-trigger np-button");
  for(const button of [play,role,details])button.type="button";
  play.addEventListener("click",()=>startAgent(agent,{
-  model:model.value,effort:effort.value,permission:permission?.value||"policy",
+  model:model.value,effort:effort.value,permission:permission.value,
  }));
  role.addEventListener("click",()=>requestCoordinatorHandoff(agent));
  details.addEventListener("click",()=>selectAgent(agent,details));
@@ -398,8 +389,9 @@ function renderAgentDetails(){
  const session=agent&&(coordinatorSnapshot?.session?.principal===agent.id?coordinatorSnapshot.session:
   (coordinatorSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
  const member=agent&&teamMembers[agent.id];
- const installations=agentCatalog?.cli_cards?.find(group=>group.cli===agent?.cli)?.installations||[];
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,installations,agentError,coordinatorPrincipal]);
+ const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
+ const installations=group?.installations||[];
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,coordinatorPrincipal]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
@@ -413,6 +405,8 @@ function renderAgentDetails(){
   const values=[
    [localized("Status","Status"),agentStatus(agent)[1]],
    [localized("Version","Version"),agent.version],
+   [localized("Kompatibilität","Compatibility"),compatibilityText(agent)],
+   [localized("Schnittstelle","Interface"),agent.kind],
    [localized("Eingerichtetes Modell","Configured model"),agent.model],
    [localized("Eingerichtete Denkstufe","Configured reasoning effort"),agent.effort],
    [localized("Teamrolle","Team role"),coordinatorPrincipal===agent.id?roles.coordinator:roles[member?.role]],
@@ -428,6 +422,7 @@ function renderAgentDetails(){
     (item.version?" · v"+item.version:"")));
    host.append(node("h4",localized("Beobachtete Installationen","Observed installations")),paths);
   }
+  if(group?.cli_process_observed===true)host.append(node("p",localized("CLI-Prozess beobachtet","CLI process observed"),"small"));
   if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
   if(agent.active){
    const go=node("button",localized("Terminals öffnen","Open terminals"),"np-button");
@@ -480,13 +475,13 @@ function renderAgentCards(){
  const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
  const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
  const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
- host.replaceChildren(...(groups?groups.flatMap(group=>{
+ host.replaceChildren(...(groups||[]).flatMap(group=>{
   const preferred=selectedCLIProfiles.get(group.cli);
   const id=group.profiles.includes(preferred)?preferred:group.profiles[0]||group.fallback;
   const profile=agents.find(agent=>agent.id===id);
   if(!profile)return [];
   return [agentCard(profile,group)];
- }):agents.map(agent=>agentCard(agent))));
+ }));
  const newFocusCard=[...host.children].find(card=>card.dataset.agentId===focusCard);
  if(focusKey)newFocusCard?.querySelector("."+focusKey)?.focus({preventScroll:true});
  if(focusField)[...(newFocusCard?.querySelectorAll("select")||[])].find(select=>select.dataset.choiceKey===focusField)?.focus({preventScroll:true});
@@ -495,8 +490,8 @@ function renderAgentCards(){
  }
  status.textContent=agentError?localized("Agentenstatus nicht verfügbar. Nutze „Neu laden“.","Agent status is unavailable. Use Reload to try again."):
   !agentCatalog?localized("Agentenstatus wird geladen …","Loading agent status …"):
-  !agentCatalog.agents.length?localized("Keine Agenten gefunden.","No agents found."):
-  !agentCatalog.cli_inventory_available?localized("CLI-Installationen konnten nicht geprüft werden.","CLI installations could not be checked."):"";
+  !agentCatalog.cli_inventory_available?localized("CLI-Installationen konnten nicht geprüft werden.","CLI installations could not be checked."):
+  !agentCatalog.agents.length?localized("Keine lokalen CLIs gefunden.","No local CLIs found."):"";
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
@@ -522,7 +517,7 @@ function loadAgentCards(fresh=false){
   if(!agentError){
    agentCatalog=catalog.value;
    if(fresh)uncertainLaunches.clear();
-  }
+  }else agentCatalog=null;
   const value=team.status==="fulfilled"?team.value:null;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
@@ -581,7 +576,6 @@ function updateAgentCardStatuses(){
   const service=agent.configured&&statusData?.services?.find(item=>item.id===agent.id);
   if(service&&!agent.retired&&!agentError&&!statusError){
    agent.active=service.active===true;
-   if(typeof service.installed==="boolean")agent.installed=service.installed;
   }
   updateCard(card,agent);
  }

@@ -12,6 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
+from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, canonical, digest
 from kirabridge.permissions import automatic_for
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
@@ -515,7 +516,7 @@ class TeamManager:
                 "reason": "visible_binding_" + observed,
                 "receiver_readiness": "not_probed",
             }
-        if profile.kind in agents.NON_CLI_ADAPTERS:
+        if profile.kind in NON_CLI_ADAPTERS:
             return {
                 **evidence,
                 "route": "provider_endpoint",

@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import kirabridge
+from kirabridge.agent_manager.cli_versions import KIND_CLI, NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
@@ -41,6 +42,28 @@ NAMES = {
     "console": "Steuerfenster",
 }
 INPUT_TERMINAL_STATES = {"completed", "failed", "cancelled", "unknown", "blocked", "rejected"}
+VISIBLE_MODEL_CLIS = frozenset({"claude", "codex", "copilot", "gemini", "grok", "opencode", "qwen"})
+VISIBLE_EFFORTS = {
+    "claude": ("low", "medium", "high", "xhigh", "max"),
+    "codex": ("low", "medium", "high", "xhigh"),
+}
+VISIBLE_PLAN_CLIS = frozenset({"claude", "codex", "qwen"})
+
+
+def visible_cli_kind(profile):
+    return KIND_CLI.get(profile.kind, profile.kind)
+
+
+def visible_launch_choices(profile):
+    cli = visible_cli_kind(profile)
+    models = ["cli-default"]
+    if profile.model and cli in VISIBLE_MODEL_CLIS:
+        models.insert(0, "configured")
+    return {
+        "model": models,
+        "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
+        "permission": ["policy", "plan"] if cli in VISIBLE_PLAN_CLIS else ["policy"],
+    }
 
 
 def service_plist(label):
@@ -457,7 +480,12 @@ class OperatorControl:
                     "Ein neues Fenster erfordert deinen Startauftrag.",
                 )
             profile = config.agents.get(name)
-            if not profile or not profile.executable or not Path(profile.executable).is_file():
+            if (
+                not profile.executable
+                or not Path(profile.executable).is_absolute()
+                or not Path(profile.executable).is_file()
+                or not os.access(profile.executable, os.X_OK)
+            ):
                 raise BridgeError("agent_missing", "Das Terminalprogramm ist nicht installiert")
             cwd = str(Path.home() / "workspace/KiraBridge")
             if not Path(cwd).is_dir():
@@ -465,34 +493,36 @@ class OperatorControl:
             from kirabridge.agent_manager.full_access import bridge_server
 
             argv = [profile.executable]
-            launch_options = launch_options or {}
+            if launch_options is None:
+                launch_options = {}
             if not isinstance(launch_options, dict) or set(launch_options) - {
                 "model",
                 "effort",
                 "permission",
             }:
                 raise BridgeError("invalid_request", "Unbekannte Agentenvorgabe")
-            model_choice = launch_options.get("model", "configured")
-            if model_choice not in {"configured", "cli-default"}:
-                raise BridgeError("invalid_request", "Das Modell ist keine freigegebene Auswahl")
+            if profile.kind in NON_CLI_ADAPTERS:
+                raise BridgeError(
+                    "invalid_request", "Dieses Profil startet kein lokales Terminalprogramm"
+                )
+            cli = visible_cli_kind(profile)
+            choices = visible_launch_choices(profile)
+            model_choice = launch_options.get("model", choices["model"][0])
             effort = launch_options.get("effort", "default")
-            effort_choices = {
-                "claude": {"default", "low", "medium", "high", "xhigh", "max"},
-                "codex": {"default", "low", "medium", "high", "xhigh"},
-                "qwen": {"default"},
-            }
-            if effort not in effort_choices.get(name, {"default"}):
+            permission = launch_options.get("permission", "policy")
+            if model_choice not in choices["model"]:
+                raise BridgeError("invalid_request", "Das Modell ist keine freigegebene Auswahl")
+            if effort not in choices["effort"]:
                 raise BridgeError(
                     "invalid_request", "Diese Denkstufe wird für die CLI nicht angeboten"
                 )
-            permission = launch_options.get("permission", "policy")
-            if permission not in {"policy", "plan"}:
+            if permission not in choices["permission"]:
                 raise BridgeError("invalid_request", "Unbekannter Berechtigungsmodus")
             if profile.bridge_tools:
                 spec = bridge_server(config._source_path, name)
                 servers = json.dumps({"mcpServers": {"kirabridge": spec}})
                 full = config.principals["local"].permission_level == "full"
-                if name == "codex":
+                if name == cli == "codex":
                     argv += [
                         "-c",
                         "mcp_servers.kirabridge.command=" + json.dumps(spec["command"]),
@@ -501,17 +531,17 @@ class OperatorControl:
                     ]
                     if full and permission != "plan":
                         argv += ["--sandbox", "danger-full-access", "-c", 'approval_policy="never"']
-                elif name == "grok" and full:
+                elif name == cli == "grok" and full:
                     argv += ["--permission-mode", "bypassPermissions"]
-                elif name == "claude":
+                elif name == cli == "claude":
                     argv += ["--mcp-config", servers]
                     if full and permission != "plan":
                         argv += ["--permission-mode", "bypassPermissions"]
-                elif name == "copilot":
+                elif name == cli == "copilot":
                     argv += ["--additional-mcp-config", servers]
                     if full:
                         argv += ["--allow-all"]
-                elif name == "gemini":
+                elif name == cli == "gemini":
                     from kirabridge.chatgpt_setup import replace_private
 
                     settings = Path(config._source_path).parent / "gemini-terminal.json"
@@ -523,28 +553,29 @@ class OperatorControl:
                     ]
                     if full:
                         argv += ["--approval-mode", "yolo"]
-                elif name == "opencode":
+                elif name == cli == "opencode":
                     from kirabridge.agent_manager.full_access import opencode_settings
 
                     native = opencode_settings(profile, spec, full=full)
+                    if model_choice == "cli-default":
+                        native.pop("model", None)
                     environment = ["/usr/bin/env"]
                     if profile.base_url and profile.model:
                         environment += ["-u", profile.api_key_env]
                     argv = [*environment, "OPENCODE_CONFIG_CONTENT=" + json.dumps(native), *argv]
-            if profile.model:
-                if model_choice == "configured":
-                    argv += ["--model", profile.model]
+            if model_choice == "configured":
+                argv += ["--model", profile.model]
             if effort != "default":
-                if name == "claude":
+                if cli == "claude":
                     argv += ["--effort", effort]
-                elif name == "codex":
+                elif cli == "codex":
                     argv += ["-c", f'model_reasoning_effort="{effort}"']
             if permission == "plan":
-                if name == "claude":
+                if cli == "claude":
                     argv += ["--permission-mode", "plan"]
-                elif name == "codex":
+                elif cli == "codex":
                     argv += ["--sandbox", "read-only"]
-                elif name == "qwen":
+                elif cli == "qwen":
                     argv += ["--approval-mode", "plan"]
             from kirabridge.session_manager import SessionOpen
 

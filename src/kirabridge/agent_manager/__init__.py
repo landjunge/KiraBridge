@@ -610,9 +610,6 @@ class AgentManager:
             )
         self.adapters[kind] = adapter
 
-    NON_CLI_ADAPTERS = frozenset(
-        {"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"}
-    )
     VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2"})
 
     @staticmethod

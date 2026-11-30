@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from kirabridge.audit_manager import verify
+from kirabridge.bridge_core.config import AgentConfig
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_actions import ControlActionRepository, ControlActions
 from kirabridge.operator_control import OperatorControl
@@ -146,7 +147,7 @@ async def test_missing_agent_restart_never_issues_window_grant_or_starts_replace
 async def test_qwen_start_preserves_only_the_exact_live_native_binding(observed_pid):
     binding = SimpleNamespace(pane_id="terminal:78:ttys004", expected_pid=181, agent_pid=182)
     config = SimpleNamespace(
-        agents={"qwen": SimpleNamespace(executable="/bin/echo", bridge_tools=False, model=None)},
+        agents={"qwen": AgentConfig(kind="qwen_acp", executable="/bin/echo")},
         visible_handoffs=SimpleNamespace(bindings={"qwen": binding}),
     )
     observed = {

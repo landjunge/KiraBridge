@@ -24,6 +24,8 @@ CLI_COMMANDS = {
     "qwen": ("qwen", "qwen-code"),
     "grok": ("grok",),
 }
+NON_CLI_ADAPTERS = frozenset({"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"})
+
 KIND_CLI = {
     "codex": "codex",
     "grok_acp": "grok",
@@ -128,7 +130,7 @@ async def inventory(
     configured_profiles = {}
     pending_by_key: dict[tuple[str, str], tuple[str, str, str, dict, int]] = {}
     for agent_id, config in configs.items():
-        if agent_id not in allowed or not config.executable:
+        if agent_id not in allowed or config.kind in NON_CLI_ADAPTERS or not config.executable:
             continue
         path = Path(config.executable).expanduser()
         canonical = cli_for_profile(agent_id, config)

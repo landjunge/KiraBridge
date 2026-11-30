@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import httpx
@@ -243,7 +244,8 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
                 {
                     "cli": "qwen",
                     "agent_id": "qwen",
-                    "executable": "/opt/qwen",
+                    "executable": str(Path("/bin/echo").resolve()),
+                    "executable_runnable": True,
                     "version": "0.28.0",
                     "search_order": 0,
                     "probe_status": "observed",
@@ -259,116 +261,69 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
         response = await client.get("/api/cli", headers=headers())
     assert response.status_code == 200
     data = response.json()
-    assert [agent["cli"] for agent in data["agents"]] == ["codex", "claude", "qwen"]
-    assert data["agents"][1]["active"] is True
-    qwen = data["agents"][2]
+    assert [agent["cli"] for agent in data["agents"]] == ["qwen"]
+    qwen = data["agents"][0]
     assert (qwen["version"], qwen["compatibility"]["status"]) == ("0.28.0", "unsupported")
     assert "credential" not in json.dumps(data).lower()
 
 
 @pytest.mark.asyncio
-async def test_agent_cards_list_every_configured_agent_and_mark_grok_retired(bridge, monkeypatch):
-    app = ApprovalConsole(operator_application(bridge), KEY)
-    control = app.control_center.service
-    bridge.config.agents.update(
-        {
-            "codex": AgentConfig(kind="codex", executable="/bin/echo"),
-            "claude_review": AgentConfig(kind="claude_code", executable="/bin/echo"),
-            "gemini": AgentConfig(kind="gemini", executable="/bin/echo"),
-            "grok": AgentConfig(kind="grok", executable="/bin/echo"),
-        }
-    )
-
-    async def snapshot(*, fresh=False):
-        return {"observed_at": 1, "services": [{"id": "grok", "active": True, "state": "active"}]}
-
-    async def rpc(tool, arguments):
-        return {"cli_inventory": []}
-
-    monkeypatch.setattr(control, "snapshot", snapshot)
-    monkeypatch.setattr(control, "rpc", rpc)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
-        data = (await client.get("/api/cli", headers=headers())).json()
-    ids = [agent["id"] for agent in data["agents"]]
-    assert ids == ["codex", "claude_review", "qwen", "gemini", "grok"]
-    grok = next(agent for agent in data["agents"] if agent["id"] == "grok")
-    assert grok["name"] == "Grok Build (CLI)"
-    assert grok["retired"] is True and grok["active"] is False and grok["state"] == "retired"
-
-
-@pytest.mark.asyncio
-async def test_agent_cards_group_installations_and_keep_profile_actions(bridge, monkeypatch):
+async def test_agent_cards_group_installations_and_keep_profile_actions(
+    bridge, monkeypatch, tmp_path
+):
     app = ApprovalConsole(operator_application(bridge), KEY)
     control = app.control_center.service
     bridge.config.agents.clear()
-    bridge.config.agents.update(
-        {
-            "qwen": AgentConfig(kind="qwen_acp", executable="/opt/qwen", model="first-model"),
-            "qwen_review": AgentConfig(
-                kind="qwen_acp", executable="/opt/qwen", model="review-model"
-            ),
-            "pap-worker": AgentConfig(kind="acp_pap", executable="/opt/private-name-wrapper"),
-        }
-    )
+    from kirabridge.agent_manager.cli_versions import inventory
+
+    def binary(name, *, runnable=True):
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\nprintf 'version 1.0.0\\n'\n")
+        path.chmod(0o700 if runnable else 0o600)
+        return str(path)
+
+    qwen = binary("qwen")
+    claude = binary("claude")
+    profiles = {
+        "qwen": AgentConfig(kind="qwen_acp", executable=str(tmp_path / "vanished")),
+        "qwen_review": AgentConfig(kind="qwen_acp", executable=qwen, model="review-model"),
+        "claude_code": AgentConfig(kind="claude_code", executable=claude, model="sonnet"),
+        "claude_acp": AgentConfig(kind="claude_acp", executable=claude),
+        "pap-worker": AgentConfig(kind="acp_pap", executable=binary("private-name-wrapper")),
+        "codex": AgentConfig(kind="codex", executable=binary("codex", runnable=False)),
+        "remote": AgentConfig(kind="openrouter_api", executable=binary("remote-wrapper")),
+    }
+    bridge.config.agents.update(profiles)
+    binary("aider")
+    monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.setattr(control, "snapshot", AsyncMock(return_value={"services": []}))
-    monkeypatch.setattr(
-        control,
-        "rpc",
-        AsyncMock(
-            return_value={
-                "cli_inventory": [
-                    {
-                        "cli": "qwen",
-                        "executable": "/opt/qwen",
-                        "version": "1.0",
-                        "executable_runnable": True,
-                        "cli_process_observed": True,
-                        "profiles": [{"agent_id": "qwen"}, {"agent_id": "qwen_review"}],
-                    },
-                    {
-                        "cli": "qwen",
-                        "executable": "/other/qwen",
-                        "version": "2.0",
-                        "executable_runnable": True,
-                        "cli_process_observed": True,
-                    },
-                    {
-                        "cli": "pap-worker",
-                        "agent_id": "pap-worker",
-                        "executable": "/opt/private-name-wrapper",
-                        "version": "3.2",
-                        "executable_runnable": True,
-                    },
-                    {
-                        "cli": "aider",
-                        "executable": "/opt/aider",
-                        "version": "0.1",
-                        "executable_runnable": True,
-                        "cli_process_observed": False,
-                    },
-                ]
-            }
-        ),
-    )
+    rows = await inventory(profiles, list(profiles), {"qwen"})
+    monkeypatch.setattr(control, "rpc", AsyncMock(return_value={"cli_inventory": rows}))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
         data = (await client.get("/api/cli", headers=headers())).json()
 
-    assert [group["cli"] for group in data["cli_cards"]].count("qwen") == 1
     groups = {group["cli"]: group for group in data["cli_cards"]}
-    assert groups["qwen"]["profiles"] == ["qwen", "qwen_review"]
-    assert [item["executable"] for item in groups["qwen"]["installations"]] == [
-        "/opt/qwen",
-        "/other/qwen",
+    assert set(groups) == {"aider", "claude", "pap-worker", "qwen"}
+    assert groups["qwen"]["profiles"] == ["qwen_review"]
+    assert groups["qwen"]["fallback"] == "qwen_review"
+    assert groups["claude"]["profiles"] == ["claude_acp", "claude_code"]
+    assert len(groups["claude"]["installations"]) == 1
+    assert {row["cli"] for row in rows} == {*groups, "codex"}
+    agents = {profile["id"]: profile for profile in data["agents"]}
+    assert agents["qwen_review"]["model"] == "review-model"
+    assert agents["qwen_review"]["launch_choices"]["model"] == ["configured", "cli-default"]
+    assert agents["claude_code"]["launch_choices"]["effort"] == [
+        "default",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
     ]
-    profiles = {profile["id"]: profile for profile in data["agents"]}
-    assert profiles["qwen_review"]["model"] == "review-model"
-    aider = profiles[groups["aider"]["fallback"]]
+    aider = agents[groups["aider"]["fallback"]]
     assert aider["installed"] and not aider["configured"] and not aider["active"]
-    assert "acp_pap" not in groups
-    pap = groups["pap-worker"]
-    assert pap["profiles"] == ["pap-worker"]
-    assert len(pap["installations"]) == 1
-    assert profiles["pap-worker"]["version"] == "3.2"
+    assert aider["launch_choices"] == {}
+    assert groups["pap-worker"]["profiles"] == ["pap-worker"]
 
 
 @pytest.mark.asyncio
@@ -377,13 +332,13 @@ async def test_agent_card_launch_options_are_restricted_and_applied_to_visible_t
 ):
     control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
     config = bridge.config
-    config.agents["claude"] = AgentConfig(
+    config.agents["claude_review"] = AgentConfig(
         kind="claude_code", executable="/bin/echo", model="sonnet"
     )
     monkeypatch.setattr(control, "config", lambda: config)
 
     async def snapshot(**_):
-        return {"services": [{"id": "claude", "active": False}]}
+        return {"services": [{"id": "claude_review", "active": False}]}
 
     captured = {}
 
@@ -394,7 +349,7 @@ async def test_agent_card_launch_options_are_restricted_and_applied_to_visible_t
     monkeypatch.setattr(control, "snapshot", snapshot)
     monkeypatch.setattr(control, "rpc", rpc)
     await control.service_action(
-        "claude",
+        "claude_review",
         "start",
         "family-card-start",
         launch_options={"model": "configured", "effort": "high", "permission": "plan"},
@@ -406,9 +361,23 @@ async def test_agent_card_launch_options_are_restricted_and_applied_to_visible_t
     assert argv[argv.index("--effort") + 1] == "high"
     assert argv[argv.index("--permission-mode") + 1] == "plan"
     assert "bypassPermissions" not in argv
+    await control.service_action(
+        "claude_review",
+        "start",
+        "family-card-default",
+        launch_options={"model": "cli-default", "effort": "default", "permission": "policy"},
+    )
+    assert captured["arguments"]["argv"] == ["/bin/echo"]
+    with pytest.raises(BridgeError, match="Modell"):
+        await control.service_action(
+            "claude_review",
+            "start",
+            "family-card-invalid-model",
+            launch_options={"model": "arbitrary-model"},
+        )
     with pytest.raises(BridgeError, match="Denkstufe"):
         await control.service_action(
-            "claude",
+            "claude_review",
             "start",
             "family-card-invalid",
             launch_options={"model": "configured", "effort": "turbo", "permission": "policy"},
@@ -452,6 +421,15 @@ async def test_terminal_start_keeps_configured_local_model_and_bridge(bridge, mo
     assert "opencode" in settings["mcp"]["kirabridge"]["command"]
     assert argv[argv.index("-u") + 1] == config.agents["opencode"].api_key_env
     assert argv[-2:] == ["--model", "ollama/local-model:latest"]
+    await control.service_action(
+        "opencode", "start", "default-model-start", launch_options={"model": "cli-default"}
+    )
+    argv = captured["arguments"]["argv"]
+    settings = json.loads(
+        next(a.split("=", 1)[1] for a in argv if a.startswith("OPENCODE_CONFIG_CONTENT="))
+    )
+    assert "model" not in settings and "--model" not in argv
+    assert "ollama" in settings["provider"]
 
 
 @pytest.mark.asyncio
