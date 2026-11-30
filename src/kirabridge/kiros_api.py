@@ -28,6 +28,7 @@ from kirabridge.openrouter_models import (
     OPENROUTER_DEFAULT_MODEL,
     OPENROUTER_FREE_MODELS,
     OPENROUTER_PAID_MODELS,
+    OPENROUTER_TOOL_MODELS,
 )
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
     "OPENROUTER_DEFAULT_MODEL",
     "OPENROUTER_FREE_MODELS",
     "OPENROUTER_PAID_MODELS",
+    "OPENROUTER_TOOL_MODELS",
     "OpenRouterAdapter",
     "credential_status",
     "keychain_credential",
