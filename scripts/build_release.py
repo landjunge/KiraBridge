@@ -23,7 +23,7 @@ from pathlib import Path
 # KirOS ships with every desktop package: a fixed KiraBridge module in the same
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here; scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "a762f34f2c53e1a1cce6eb3330e0e727733a4079"
+KIROS = "608597836c9629839e93c9aec7e9eae49264be5f"
 
 
 def git(*args):
