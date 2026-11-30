@@ -307,6 +307,7 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(bridge, 
             "qwen_review": AgentConfig(
                 kind="qwen_acp", executable="/opt/qwen", model="review-model"
             ),
+            "pap-worker": AgentConfig(kind="acp_pap", executable="/opt/private-name-wrapper"),
         }
     )
     monkeypatch.setattr(control, "snapshot", AsyncMock(return_value={"services": []}))
@@ -330,6 +331,13 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(bridge, 
                         "version": "2.0",
                         "executable_runnable": True,
                         "cli_process_observed": True,
+                    },
+                    {
+                        "cli": "pap-worker",
+                        "agent_id": "pap-worker",
+                        "executable": "/opt/private-name-wrapper",
+                        "version": "3.2",
+                        "executable_runnable": True,
                     },
                     {
                         "cli": "aider",
@@ -356,6 +364,11 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(bridge, 
     assert profiles["qwen_review"]["model"] == "review-model"
     aider = profiles[groups["aider"]["fallback"]]
     assert aider["installed"] and not aider["configured"] and not aider["active"]
+    assert "acp_pap" not in groups
+    pap = groups["pap-worker"]
+    assert pap["profiles"] == ["pap-worker"]
+    assert len(pap["installations"]) == 1
+    assert profiles["pap-worker"]["version"] == "3.2"
 
 
 @pytest.mark.asyncio

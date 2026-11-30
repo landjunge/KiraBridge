@@ -8,7 +8,7 @@ from pathlib import Path
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from kirabridge.agent_manager.cli_versions import KIND_CLI, cli_for_command
+from kirabridge.agent_manager.cli_versions import cli_for_profile
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
@@ -86,12 +86,7 @@ class ControlCenter:
                 if match:
                     claimed.add(match)
         extras = [
-            (
-                KIND_CLI.get(profile.kind)
-                or cli_for_command(profile.executable or "")
-                or profile.kind,
-                name,
-            )
+            (cli_for_profile(name, profile), name)
             for name, profile in config.agents.items()
             if name not in claimed
         ]
@@ -109,6 +104,8 @@ class ControlCenter:
                 )
                 if match:
                     agent_id, profile = match
+            if profile is not None:
+                cli = cli_for_profile(agent_id, profile)
             service = services.get(agent_id, {})
             retired = cli == "grok"  # retired by the user: shown, never active or startable
             candidates = [row for row in cli_rows if row.get("cli") == cli]

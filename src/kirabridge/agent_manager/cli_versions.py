@@ -54,6 +54,11 @@ def cli_for_command(value: str) -> str | None:
     return next((cli for cli, aliases in CLI_COMMANDS.items() if name in aliases), None)
 
 
+def cli_for_profile(agent_id: str, profile) -> str:
+    """Group a known CLI by family and retain the configured identity for custom tools."""
+    return KIND_CLI.get(profile.kind) or cli_for_command(profile.executable or "") or agent_id
+
+
 def _version_text(output: bytes) -> str | None:
     text = output.decode("utf-8", errors="replace")[:4096]
     match = VERSION.search(text)
@@ -127,7 +132,7 @@ async def inventory(
         if agent_id not in allowed or not config.executable:
             continue
         path = Path(config.executable).expanduser()
-        canonical = KIND_CLI.get(config.kind) or cli_for_command(path.name) or agent_id
+        canonical = cli_for_profile(agent_id, config)
         try:
             executable = str(path.resolve(strict=True))
         except (OSError, RuntimeError):
