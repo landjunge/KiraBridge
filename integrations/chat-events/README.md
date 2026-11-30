@@ -35,13 +35,18 @@ Socket-Verzeichnis muss dem Dienstbenutzer gehören und für Gruppe und andere
 unzugänglich sein, etwa Modus 0700. Ein systemeigenes Sticky-Verzeichnis wie
 `/private/tmp` auf macOS darf darüber liegen. Der Socket wird mit Modus 0600
 angelegt. Beim regulären Beenden entfernt der Dienst seinen eigenen Socket.
-Ein vorhandener Pfad bleibt erhalten und der Start schlägt fehl. Nach einem
-harten Abbruch kann ein verwaister Socket liegenbleiben. Dieser Modus bietet
-dafür keinen unbeaufsichtigten Neustart oder automatische Wiederherstellung.
+Ein Neustart nach einem harten Abbruch kann den eigenen Socket wiederverwenden.
+Dafür speichert der Dienst neben dem Socket eine Datei `<socket>.owner` mit
+Modus 0600 und hält darauf während der Laufzeit eine exklusive Sperre. Nur wenn
+der Socket zur aufgezeichneten Dateiidentität passt und eine Verbindung mit
+`ECONNREFUSED` abgewiesen wird, ersetzt der Dienst ihn. Lebende oder
+unbekannte Endpunkte bleiben erhalten. Nach einem Startabbruch vor dem
+Speichern der Identität kann weiter eine manuelle Prüfung nötig sein.
+Ältere Socket-Dateien ohne passenden Eigentümerbeleg bleiben ebenfalls erhalten.
 
 Auf macOS setzt der Betrieb ein Dateisystem mit aktivierter
 Dateieigentümerschaft voraus. Prüfe vor der Inbetriebnahme die wirksamen ACLs
-aller Pfadkomponenten und des Sockets. Erweiterte ACLs dürfen anderen Benutzern
+aller Pfadkomponenten und des Sockets samt Eigentümerdatei. Erweiterte ACLs dürfen anderen Benutzern
 keinen zusätzlichen Zugang zum privaten Socket-Verzeichnis und keine Rechte zum
 Ändern des Sockets oder der übergeordneten Verzeichnisse geben. POSIX-Modi
 allein belegen diesen Schutz auf einem Volume mit abweichenden ACLs oder

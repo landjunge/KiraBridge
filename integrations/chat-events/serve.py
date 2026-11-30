@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import fcntl
 import json
 import logging
@@ -454,7 +455,90 @@ def private_socket_directory(path):
         os.close(directory)
 
 
-def bind_private_socket(listener, directory, name):
+def socket_identity(info):
+    return [info.st_dev, info.st_ino, info.st_ctime_ns]
+
+
+def write_socket_owner(fd, identity):
+    data = json.dumps({"schema": 1, "socket": identity}).encode()
+    if os.pwrite(fd, data, 0) != len(data):
+        raise RuntimeError("private_http_socket_owner_short_write")
+    os.ftruncate(fd, len(data))
+    os.fsync(fd)
+
+
+@contextmanager
+def private_socket_owner(directory, name):
+    """Serialize starts and preserve the exact inode record across process death."""
+    state = name + ".owner"
+    flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+    try:
+        fd = os.open(state, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        created = True
+    except FileExistsError:
+        fd = os.open(state, flags, dir_fd=directory)
+        created = False
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1
+        ):
+            raise RuntimeError("private_http_socket_owner_unverified")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if created:
+            write_socket_owner(fd, None)
+        try:
+            record = json.loads(os.pread(fd, 512, 0))
+            identity = record["socket"]
+            if record["schema"] != 1 or (
+                identity is not None
+                and (
+                    not isinstance(identity, list)
+                    or len(identity) != 3
+                    or any(type(value) is not int for value in identity)
+                )
+            ):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            raise RuntimeError("private_http_socket_owner_record_invalid") from None
+        yield fd, identity
+    finally:
+        os.close(fd)
+
+
+def recover_private_socket(directory, name, identity):
+    try:
+        current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if (
+        not stat.S_ISSOCK(current.st_mode)
+        or current.st_uid != os.getuid()
+        or stat.S_IMODE(current.st_mode) != 0o600
+        or socket_identity(current) != identity
+    ):
+        raise RuntimeError("private_http_socket_identity_unverified")
+    # Use the same validated working directory as bind. A busy listener, access
+    # error, or ambiguous probe is not evidence that the endpoint has stopped.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.25)
+        try:
+            probe.connect(name)
+        except OSError as error:
+            if error.errno != errno.ECONNREFUSED:
+                raise
+        else:
+            raise RuntimeError("private_http_socket_endpoint_live")
+    checked = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    if socket_identity(checked) != identity:
+        raise RuntimeError("private_http_socket_identity_changed")
+    os.unlink(name, dir_fd=directory)
+
+
+def bind_private_socket(listener, directory, name, previous_identity):
     # Unix bind has no dir_fd parameter. This synchronous startup section has
     # no event-loop yield and restores both process settings before serving.
     cwd = os.open(".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
@@ -462,7 +546,7 @@ def bind_private_socket(listener, directory, name):
         os.fchdir(directory)
         umask = os.umask(0o177)
         try:
-            # Refuse all existing entries. Create with owner-only mode from the start.
+            recover_private_socket(directory, name, previous_identity)
             listener.bind(name)
         finally:
             os.umask(umask)
@@ -481,9 +565,10 @@ async def serve_private_http(server, path):
     app_lifespan = app.router.lifespan_context
     with (
         private_socket_directory(path) as directory,
+        private_socket_owner(directory, path.name) as (owner, previous_identity),
         socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener,
     ):
-        bind_private_socket(listener, directory, path.name)
+        bind_private_socket(listener, directory, path.name, previous_identity)
         identity = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
 
         def cleanup():
@@ -510,6 +595,7 @@ async def serve_private_http(server, path):
                 or stat.S_IMODE(identity.st_mode) != 0o600
             ):
                 raise RuntimeError("private_http_socket_identity_unverified")
+            write_socket_owner(owner, socket_identity(identity))
             listener.listen()
             app.router.lifespan_context = lifespan
             config = uvicorn.Config(app, access_log=False, log_level="critical")

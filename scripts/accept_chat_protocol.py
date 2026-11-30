@@ -1,4 +1,4 @@
-"""Isolated MCP-2 stdio and private HTTP compatibility against the exact tunnel binary."""
+"""Isolated MCP-2 compatibility over stdio, a private socket, and an optional tunnel."""
 
 import argparse
 import asyncio
@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import secrets
+import socket
 import stat
 import tempfile
 from pathlib import Path
@@ -215,25 +216,96 @@ async def run(adapter, tunnel):
                     transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
                 ) as direct:
                     await http_case(direct, local_url, baseline, label="Private SDK2 socket")
-                url_file = root / "tunnel.json"
-                async with owned(
-                    tunnel,
-                    "dev",
-                    "proxy",
-                    "--mcp-server-url",
-                    f"url={local_url},channel=main,unix-socket={path}",
-                    "--url-file",
-                    str(url_file),
-                    "--duration",
-                    "45s",
-                    quiet=True,
-                ) as proxy:
-                    await wait_for(url_file, proxy)
-                    url = json.loads(url_file.read_text())["mcp_url"]
-                    async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
-                        await http_case(client, url, baseline, label="Exact local tunnel")
-                        assert (await client.post(backend, json={})).status_code == 401
+                if tunnel:
+                    url_file = root / "tunnel.json"
+                    async with owned(
+                        tunnel,
+                        "dev",
+                        "proxy",
+                        "--mcp-server-url",
+                        f"url={local_url},channel=main,unix-socket={path}",
+                        "--url-file",
+                        str(url_file),
+                        "--duration",
+                        "45s",
+                        quiet=True,
+                    ) as proxy:
+                        await wait_for(url_file, proxy)
+                        url = json.loads(url_file.read_text())["mcp_url"]
+                        async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
+                            await http_case(client, url, baseline, label="Exact local tunnel")
+                            assert (await client.post(backend, json={})).status_code == 401
             assert not path.exists(), "owned socket survives graceful SIGTERM"
+
+            foreign_socket = root / "foreign-socket"
+            with socket.socket(socket.AF_UNIX) as foreign_listener:
+                foreign_listener.bind(str(foreign_socket))
+                foreign_socket.chmod(0o600)
+            foreign_identity = foreign_socket.stat()
+            async with owned(*command[:-1], str(foreign_socket), quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert os.path.samestat(foreign_identity, foreign_socket.stat())
+
+            live_socket = root / "externally-live"
+            with socket.socket(socket.AF_UNIX) as live_listener:
+                live_listener.bind(str(live_socket))
+                live_socket.chmod(0o600)
+                live_listener.listen()
+                identity = live_socket.stat()
+                owner_record = live_socket.with_suffix(".owner")
+                owner_record.write_text(
+                    json.dumps(
+                        {
+                            "schema": 1,
+                            "socket": [identity.st_dev, identity.st_ino, identity.st_ctime_ns],
+                        }
+                    )
+                )
+                owner_record.chmod(0o600)
+                async with owned(*command[:-1], str(live_socket), quiet=True) as rejected:
+                    assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert os.path.samestat(identity, live_socket.stat())
+
+            symlink_socket = root / "socket-symlink"
+            symlink_socket.symlink_to(foreign_socket)
+            async with owned(*command[:-1], str(symlink_socket), quiet=True) as rejected:
+                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+            assert symlink_socket.is_symlink()
+            assert os.path.samestat(foreign_identity, foreign_socket.stat())
+
+            async with owned(*command) as server:
+                await wait_for(path, server)
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
+                ) as direct:
+                    await http_case(direct, local_url, baseline, label="Before forced crash")
+                    active = path.stat()
+                    async with owned(*command, quiet=True) as competing:
+                        assert await asyncio.wait_for(competing.wait(), 8) != 0
+                    assert os.path.samestat(active, path.stat())
+                server.kill()
+                assert await asyncio.wait_for(server.wait(), 8) == -9
+            assert os.path.samestat(active, path.stat()), "forced death must leave the socket"
+            async with owned(*command) as server:
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
+                ) as direct:
+                    async with asyncio.timeout(12):
+                        while True:
+                            try:
+                                response = await direct.get(local_url)
+                                break
+                            except httpx.ConnectError:
+                                assert server.returncode is None
+                                await asyncio.sleep(0.04)
+                    assert response.status_code < 500
+                    await http_case(direct, local_url, baseline, label="After forced crash")
+                    restarted = path.stat()
+                    assert (active.st_ino, active.st_ctime_ns) != (
+                        restarted.st_ino,
+                        restarted.st_ctime_ns,
+                    )
+            assert not path.exists()
             async with owned(*command) as server:
                 await wait_for(path, server)
                 async with httpx.AsyncClient(
@@ -252,6 +324,6 @@ async def run(adapter, tunnel):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter-python", required=True)
-    parser.add_argument("--tunnel-client", required=True)
+    parser.add_argument("--tunnel-client", help="Also verify the explicitly supplied tunnel client")
     args = parser.parse_args()
     asyncio.run(run(args.adapter_python, args.tunnel_client))
