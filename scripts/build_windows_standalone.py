@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import zipfile
@@ -20,6 +23,27 @@ from kirabridge.windows_package import _copy_regular_tree, _digest_tree  # noqa:
 from kirabridge.windows_runtime import validate_bundled_runtime  # noqa: E402
 
 
+def add_kiros(payload: Path, repo: Path) -> str | None:
+    """Desktop module KirOS at the source's pin (scripts/build_release.py KIROS)."""
+    recipe = payload / "scripts" / "build_release.py"
+    pin = (
+        re.search(r'^KIROS = "([0-9a-f]{40})"$', recipe.read_text(), re.M)
+        if recipe.is_file()
+        else None
+    )
+    if pin is None:
+        return None
+    pin = pin[1]
+    archive = subprocess.check_output(
+        ["git", "-C", str(repo), "archive", "--format=tar", pin, "src/kiros"]
+    )
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(payload, filter="data")
+    if not (payload / "src/kiros/cli.py").is_file():
+        raise ValueError("KirOS source at the pin is incomplete")
+    return pin
+
+
 def build(
     runtime: Path,
     output: Path,
@@ -27,6 +51,7 @@ def build(
     source_export: Path | None = None,
     source_sha256: str | None = None,
     commit: str | None = None,
+    kiros_repo: Path | None = None,
 ) -> dict:
     if source_export is not None:
         if not source_sha256 or not commit:
@@ -58,6 +83,7 @@ def build(
             if not isinstance(version, str) or not version:
                 raise ValueError("Source project version must be a nonempty string")
             zipped.extractall(payload)
+        kiros = add_kiros(payload, kiros_repo) if kiros_repo is not None else None
         _copy_regular_tree(runtime, payload / "runtime")
         # The development runtime can contain an older KiraBridge. Child Python
         # processes must resolve this release's source too, including under -I.
@@ -93,6 +119,7 @@ def build(
             'Manage.cmd --root "%LOCALAPPDATA%\\KiraBridge" install\n'
             'Installed: "%LOCALAPPDATA%\\KiraBridge\\KiraBridge.cmd" status\n'
             "Start: KiraBridge.cmd run --help (then setup/serve using an explicit config).\n"
+            "KirOS: kiros.cmd models (installed next to KiraBridge.cmd).\n"
             "Update: extract a newer package, then Manage.cmd --root <same-root> update.\n"
             "KiraBridge.cmd rollback. Uninstall from the extracted package with:\n"
             "Manage.cmd --root <root> uninstall. Data stays in <root>\\data.\n"
@@ -109,6 +136,7 @@ def build(
             "version": version,
             "kind": "offline-bundled-cpython-windows-x64",
             "runtime": runtime_identity,
+            **({"kiros": kiros} if kiros else {}),
             "files": inventory,
         }
         (payload / "provenance.json").write_text(
@@ -136,6 +164,12 @@ if __name__ == "__main__":
     parser.add_argument("--source-export", type=Path)
     parser.add_argument("--source-sha256")
     parser.add_argument("--commit")
+    parser.add_argument(
+        "--kiros-repo",
+        type=Path,
+        default=Path.home() / "KirOS",
+        help="KirOS Git checkout containing the pinned commit (only Git objects are read)",
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -146,6 +180,7 @@ if __name__ == "__main__":
                 args.source_export,
                 args.source_sha256,
                 args.commit,
+                args.kiros_repo.expanduser().resolve(),
             ),
             sort_keys=True,
         )

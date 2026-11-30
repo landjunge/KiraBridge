@@ -18,7 +18,7 @@ def payload(path, version):
     (path / "runtime").mkdir(parents=True)
     (path / "runtime/python.exe").write_bytes(b"MZ-python")
     (path / "runtime/python314.dll").write_bytes(b"MZ-dll")
-    (path / "src").mkdir()
+    (path / "src").mkdir(exist_ok=True)
     (path / "src/source.py").write_text(version)
     files = {
         p.relative_to(path).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -95,3 +95,50 @@ def test_run_forwards_application_help_and_propagates_no_bytecode(
     assert manager.main() == 0
     assert calls[0][-len(application_args) :] == application_args
     assert manager.os.environ["PYTHONDONTWRITEBYTECODE"] == "1"
+
+
+def kiros_payload(path, version):
+    (path / "src/kiros").mkdir(parents=True)
+    (path / "src/kiros/cli.py").write_text("def main():\n    return 0\n")
+    return payload(path, version)
+
+
+def test_desktop_module_kiros_gets_launcher_after_offline_check(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        manager.subprocess, "call", lambda argv, **kw: calls.append((argv, kw)) or 0
+    )
+    root = tmp_path / "install"
+    plain = payload(tmp_path / "plain", "1.0")
+    shipped = kiros_payload(tmp_path / "shipped", "2.0")
+    invoke(monkeypatch, root, plain, "install")
+    assert not (root / "kiros.cmd").exists() and not calls
+    invoke(monkeypatch, root, shipped, "update")
+    (argv, kwargs), *_ = calls
+    assert argv[0] == str(shipped / "runtime/python.exe") and argv[-1] == "models"
+    assert "import kirabridge.kiros_api;from kiros.cli import main" in argv[4]
+    assert kwargs["env"]["XDG_CONFIG_HOME"] == kwargs["env"]["XDG_STATE_HOME"]
+    command = (root / "kiros.cmd").read_bytes()
+    assert b'--root "%~dp0." kiros %* & call exit /b %%errorlevel%%\r\n' in command
+    assert (
+        (root / "KiraBridge.cmd")
+        .read_bytes()
+        .endswith(b'--root "%~dp0." %* & call exit /b %%errorlevel%%\r\n')
+    )
+    calls.clear()
+    monkeypatch.setattr(sys, "argv", ["manager", "--root", str(root), "kiros", "models"])
+    assert manager.main() == 0
+    assert calls[0][0][-1] == "models" and "from kiros.cli import main" in calls[0][0][4]
+    invoke(monkeypatch, root, shipped, "rollback")
+    assert not (root / "kiros.cmd").exists()
+    invoke(monkeypatch, root, shipped, "uninstall")
+    assert not (root / "kiros.cmd").exists()
+
+
+def test_failed_kiros_check_never_installs(tmp_path, monkeypatch):
+    monkeypatch.setattr(manager.subprocess, "call", lambda argv, **kw: 1)
+    root = tmp_path / "install"
+    with pytest.raises(manager.PackageError, match="KirOS check failed"):
+        invoke(monkeypatch, root, kiros_payload(tmp_path / "source", "1.0"), "install")
+    assert not (root / "current.json").exists()
+    assert not (root / "kiros.cmd").exists()
