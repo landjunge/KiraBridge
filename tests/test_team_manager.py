@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import AgentConfig, TeamConfig, TeamWorkerConfig
-from kirabridge.bridge_core.models import BridgeError, TaskRequest, canonical, digest
+from kirabridge.bridge_core.models import BridgeError, State, TaskRequest, canonical, digest
 from kirabridge.team_manager import TeamManager
 from kirabridge.team_manager.models import (
     TeamCreate,
@@ -125,6 +125,77 @@ def test_assignment_availability_distinguishes_registration_receipt_and_adapter(
     members = domain.get("local", "test-team")["members"]
     assert members["chatgpt"]["availability"]["status"] == "unknown"
     assert members["chatgpt"]["availability"]["receipt_observed_at"] == stale
+
+
+@pytest.mark.parametrize(
+    "started_evidence, positive",
+    [
+        ({"evidence_type": "native_codex_turn_dispatch"}, False),
+        ({"evidence_type": "local_process_spawned", "pid": 777}, True),
+        ({"event": "turn.started", "session_id": "fixture-session"}, True),
+    ],
+)
+def test_assignment_busy_requires_current_sealed_started_run(domain, started_evidence, positive):
+    def activity(principal="codex"):
+        view = domain.get("local", "test-team")
+        return view["members"][principal]["availability"].get("activity")
+
+    assignment = domain.delegate("local", work())
+    assert activity() is None
+    claimed = domain.claim(assignment["id"])
+    agent = domain.config.team.workers["codex"]
+    request = TaskRequest(
+        task_id=claimed["core_task_id"],
+        idempotency_key=claimed["core_task_id"],
+        operation="agent.execute",
+        arguments={"agent": agent.agent, "cwd": agent.cwd, "prompt": "fixture task"},
+    )
+    domain.seal_request(assignment["id"], request)
+    domain.bridge.prepare("codex", request)
+    owner = domain.bridge.tasks.owner
+    accepted = domain.store.claim_exact(owner, 30, request.task_id)
+    domain.bind_task(assignment["id"], accepted)
+    assert activity() is None
+
+    domain.store.transition(request.task_id, State.RUNNING, started_evidence, owner=owner)
+    domain.bind_task(assignment["id"], domain.store.get(request.task_id))
+    assert activity() == ("busy" if positive else None)
+    assert activity("grok") is None
+
+    # Finishing Core first must clear the label even if the Team observer still says running.
+    domain.store.transition(request.task_id, State.COMPLETED, {"result": "done"}, owner=owner)
+    assert activity() is None
+
+
+def test_assignment_busy_excludes_expired_or_foreign_core_lease(domain):
+    assignment = domain.delegate("local", work())
+    claimed = domain.claim(assignment["id"])
+    observation = core(domain, claimed, state="running")
+    task_id = observation["id"]
+    now = time.time()
+    db = domain.store.db
+    db.execute(
+        "UPDATE tasks SET receipt=?,started=?,lease_owner=?,lease_until=? WHERE id=?",
+        ("fixture-receipt", now, domain.bridge.tasks.owner, now + 30, task_id),
+    )
+    db.execute(
+        "INSERT INTO events(task_id,at,state,evidence) VALUES(?,?,'running',?)",
+        (task_id, now, canonical({"event": "turn.started", "session_id": "fixture-session"})),
+    )
+    domain.bind_task(assignment["id"], domain.store.get(task_id))
+
+    def active():
+        return domain.get("local", "test-team")["members"]["codex"]["availability"].get("activity")
+
+    assert active() == "busy"
+    db.execute("UPDATE events SET at=? WHERE task_id=? AND state='running'", (now - 1, task_id))
+    assert active() is None
+    db.execute("UPDATE events SET at=? WHERE task_id=? AND state='running'", (now, task_id))
+    for owner, expires in [("other-owner", now + 30), (domain.bridge.tasks.owner, now - 1)]:
+        db.execute(
+            "UPDATE tasks SET lease_owner=?,lease_until=? WHERE id=?", (owner, expires, task_id)
+        )
+        assert active() is None
 
 
 def test_maintenance_drains_only_sealed_existing_team_work(domain):

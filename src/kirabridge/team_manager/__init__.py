@@ -364,6 +364,36 @@ class TeamManager:
     def publish_chatgpt_status(self):
         return self.chatgpt_status.publish()
 
+    def _live_work_started(self, member, agent):
+        """Read positive start evidence under the exact current Core lease."""
+        rows = self.store.db.execute(
+            "SELECT t.id,t.receipt,t.started,t.state FROM team_work w "
+            "JOIN tasks t ON t.id=w.core_task_id "
+            "WHERE w.team_id=? AND w.assignee=? AND w.state='running' "
+            "AND t.principal=w.assignee AND t.operation='agent.execute' "
+            "AND json_extract(t.args,'$.agent')=? AND t.request_hash=w.core_request_hash "
+            "AND t.state='running' AND t.started IS NOT NULL AND t.receipt<>'' "
+            "AND t.finished IS NULL "
+            "AND t.lease_owner=? AND t.lease_until>?",
+            (member["team_id"], member["principal"], agent, self.bridge.tasks.owner, time.time()),
+        )
+        for task in rows:
+            observations = self.store.db.execute(
+                "SELECT evidence FROM events WHERE task_id=? AND state='running' AND at>=?",
+                (task["id"], task["started"]),
+            )
+            for observation in observations:
+                evidence = json.loads(observation["evidence"])
+                if not isinstance(evidence, dict):
+                    continue
+                if (
+                    evidence.get("evidence_type") == "local_process_spawned"
+                    and type(evidence.get("pid")) is int
+                    and 0 < evidence["pid"] <= 2**31 - 1
+                ) or self.chatgpt_status.confirmed_start(dict(task), evidence):
+                    return True
+        return False
+
     def _member_availability(self, member):
         principal = member["principal"]
         worker = self.config.team.workers.get(principal)
@@ -391,6 +421,10 @@ class TeamManager:
                     "receipt_observed_at": receipt["at"],
                 }
             return {**evidence, "status": "unknown", "reason": "no_authenticated_receipt"}
+
+        if self._live_work_started(member, worker.agent):
+            evidence["activity"] = "busy"
+            evidence["activity_reason"] = "active_team_work_verified"
 
         agents = self.bridge.agents
         profile = self.config.agents.get(worker.agent)
