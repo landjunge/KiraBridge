@@ -49,6 +49,16 @@ Terminal access reports the explicit observation of the local terminal source wh
 | Sidebar and detail selection | Arrow keys, Home, and End move within the native list and keep its focus. Return, Space, click, or assistive activation can open inline details when the inspector is folded. Escape or Close returns focus to the originating native row when available or to the corresponding visible card control. Wide card selection exposes pressed state and compact inline details expose expanded state. |
 | Coordinator and links | The K control names the role action and exposes the current pressed state. Verified coordinator color is paired with a role label. Voice-assistant actions are links. Service restart retains its confirmation dialog. |
 
+## Accessibility observations
+
+On macOS a bounded `accessibility.inspect` subtree can include a WKWebView's
+host-owned scroll area and its contents. A verified Apple WebKit connector
+within the same host window is skipped in the returned hierarchy. The
+requested application retains ownership of all reported nodes and tokens.
+Secure value redaction and the reported depth, node, byte, and time limits
+still apply. Each native message is capped at 250 ms. A transport timeout can
+re-observe the attribute once within the tree's existing deadline.
+
 ## Responsive layout
 
 The minimum desktop content size is 820 × 600 points. The center reserves 670 points. The process panel spans 176–220 points and the inspector 292–370 points, independently resizable. AppKit accounts for divider thickness. When a panel cannot fit, its toolbar control is unavailable and the stored width and visibility preference are retained. Widening restores the applicable preference.

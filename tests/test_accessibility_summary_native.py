@@ -26,6 +26,7 @@ def accessibility_harness(tmp_path_factory):
             "SystemKeyboard.swift",
             "SystemShortcuts.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
         )
     ]
     command = [

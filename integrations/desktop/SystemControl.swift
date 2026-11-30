@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import CryptoKit
+import Security
 import SystemConfiguration
 import UserNotifications
 
@@ -294,10 +295,53 @@ enum SystemControl {
         return record.element
     }
     static func checkElementOwner(_ element: AXUIElement, pid: pid_t) throws {
-        var actual: pid_t = 0
-        guard AXUIElementGetPid(element, &actual) == .success, actual == pid else {
+        guard try elementOwner(element) == pid else {
             throw failure("macos_target_changed", "Accessibility child belongs to a different application")
         }
+    }
+    static func elementOwner(_ element: AXUIElement) throws -> pid_t {
+        var actual: pid_t = 0
+        guard AXUIElementGetPid(element, &actual) == .success, actual > 0 else {
+            throw failure("macos_target_changed", "Accessibility element owner cannot be confirmed")
+        }
+        return actual
+    }
+    static func webKitGuest(_ pid: pid_t, user: uid_t) -> SystemServices.Record? {
+        guard let before = try? SystemServices.kernelRecord(pid),
+              before.uid == user, before.realUID == user, before.savedUID == user, !before.tty else { return nil }
+        var requirement: SecRequirement?
+        var guest: SecCode?
+        let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+        guard SecRequirementCreateWithString("anchor apple and identifier \"com.apple.WebKit.WebContent\"" as CFString,
+                  [], &requirement) == errSecSuccess, let requirement,
+              SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess, let guest,
+              SecCodeCheckValidity(guest, [], requirement) == errSecSuccess,
+              (try? SystemServices.kernelRecord(pid)) == before else { return nil }
+        return before
+    }
+    // WKWebView can put a WebContent-owned AXGroup between the host view and
+    // the host-owned scroll area. The connector only provides these structural
+    // links. It never gets a summary, text, action list or retained token.
+    static func observedWebKitScrollArea<Node: Equatable>(_ connector: Node, parent: Node, owner: pid_t,
+        pid: (Node) throws -> pid_t, role: (Node) throws -> String?,
+        relation: (Node, String) throws -> Node?, children: (Node) throws -> [Node],
+        attested: () throws -> Bool, stillAttested: () throws -> Bool) throws -> Node {
+        guard try attested(), try role(connector) == kAXGroupRole,
+              try relation(connector, kAXParentAttribute) == parent,
+              let window = try relation(parent, kAXWindowAttribute), try pid(window) == owner,
+              try role(window) == kAXWindowRole,
+              try relation(connector, kAXWindowAttribute) == window else {
+            throw failure("macos_target_changed", "Accessibility child belongs to a different application")
+        }
+        let presented = try children(connector)
+        guard presented.count == 1, let scrollArea = presented.first, try pid(scrollArea) == owner,
+              try role(scrollArea) == kAXScrollAreaRole,
+              try relation(scrollArea, kAXParentAttribute) == connector,
+              try relation(scrollArea, kAXWindowAttribute) == window,
+              try stillAttested() else {
+            throw failure("macos_target_changed", "WebKit accessibility connector changed or crosses the target window")
+        }
+        return scrollArea
     }
     static func sameElements(_ left: [AXUIElement], _ right: [AXUIElement]) -> Bool {
         left.count == right.count && zip(left, right).allSatisfy { CFEqual($0.0, $0.1) }
@@ -324,17 +368,30 @@ enum SystemControl {
         try checkTreeDeadline(deadline)
         // One already-started AX IPC can extend the cooperative deadline by at
         // most this timeout. Every following attribute checks the deadline first.
-        let timeout = Float(max(0.001, min(0.1, deadline - treeNow())))
+        let timeout = Float(max(0.001, min(0.25, deadline - treeNow())))
         guard AXUIElementSetMessagingTimeout(element, timeout) == .success else {
             throw failure("macos_accessibility_unavailable", "Accessibility timeout could not be configured")
         }
     }
+    static func treeRead<Value>(deadline: Double, now: () -> Double = treeNow,
+                                read: () -> (AXError, Value)) throws -> (AXError, Value) {
+        guard now() < deadline else { throw TreeReadLimit.deadline }
+        let first = read()
+        guard now() < deadline else { throw TreeReadLimit.deadline }
+        if first.0 != .cannotComplete { return first }
+        // Discard the failed response. Re-observe once within the same tree
+        // deadline; an invalid element or malformed result is never retried.
+        let second = read()
+        guard now() < deadline else { throw TreeReadLimit.deadline }
+        return second
+    }
     static func treeAttribute(_ element: AXUIElement, _ name: String, deadline: Double,
                               unavailableMetadata: (String) -> Void = { _ in }) throws -> CFTypeRef? {
-        try checkTreeDeadline(deadline)
-        var value: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
-        try checkTreeDeadline(deadline)
+        let (status, value) = try treeRead(deadline: deadline) {
+            var value: CFTypeRef?
+            let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+            return (status, value)
+        }
         return try treeAttributeValue(name, status: status, value: value,
             unavailableMetadata: unavailableMetadata)
     }
@@ -373,6 +430,36 @@ enum SystemControl {
             return unsafeBitCast(item, to: AXUIElement.self)
         }
     }
+    static func treeChildReferences(_ parent: AXUIElement, owner: pid_t, deadline: Double) throws
+        -> (raw: [AXUIElement], owned: [AXUIElement]) {
+        let raw = try treeChildren(treeAttribute(parent, kAXChildrenAttribute, deadline: deadline))
+        let owned = try raw.map { child in
+            try checkTreeDeadline(deadline)
+            let pid = try elementOwner(child)
+            guard pid != owner else { return child }
+            let user = try SystemServices.kernelRecord(owner).uid
+            let guest = webKitGuest(pid, user: user)
+            try checkTreeDeadline(deadline)
+            let scrollArea = try observedWebKitScrollArea(TreeReference(element: child),
+                parent: TreeReference(element: parent), owner: owner, pid: { try elementOwner($0.element) },
+                role: { ref in
+                    try prepareTreeElement(ref.element, deadline: deadline)
+                    return try treeAttribute(ref.element, kAXRoleAttribute, deadline: deadline) as? String
+                }, relation: { ref, attribute in
+                    try prepareTreeElement(ref.element, deadline: deadline)
+                    guard let value = try treeAttribute(ref.element, attribute, deadline: deadline),
+                          CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+                    return TreeReference(element: unsafeBitCast(value, to: AXUIElement.self))
+                }, children: { ref in
+                    try treeChildren(treeAttribute(ref.element, kAXChildrenAttribute, deadline: deadline))
+                        .map { TreeReference(element: $0) }
+                }, attested: { guest != nil }, stillAttested: {
+                    (try? SystemServices.kernelRecord(pid)) == guest
+                })
+            return scrollArea.element
+        }
+        return (raw, owned)
+    }
     static func treeActionNames(_ raw: CFArray?) throws -> [String] {
         guard let value = raw else {
             throw failure("macos_accessibility_unavailable", "Accessibility action names are not an observable array")
@@ -387,6 +474,18 @@ enum SystemControl {
             throw failure("macos_resource_limit", "Accessibility action name length budget exceeded")
         }
         return names
+    }
+    static func observedTreeActionNames(_ element: AXUIElement, deadline: Double) throws -> [String]? {
+        let (status, actions) = try treeRead(deadline: deadline) {
+            var actions: CFArray?
+            let status = AXUIElementCopyActionNames(element, &actions)
+            return (status, actions)
+        }
+        if status == .notImplemented { return nil }
+        guard status == .success else {
+            throw failure("macos_accessibility_unavailable", "Accessibility actions could not be observed during subtree read")
+        }
+        return try treeActionNames(actions)
     }
     // Retained as the compatibility path when the application does not implement
     // the whole multiple-attribute API. Values are freshly observed again; no
@@ -410,17 +509,8 @@ enum SystemControl {
                     catch { readError = error; return nil }
                 }, actionNames: {
                     guard readError == nil else { return nil }
-                    do {
-                        try checkTreeDeadline(deadline)
-                        var actions: CFArray?
-                        let status = AXUIElementCopyActionNames(element, &actions)
-                        try checkTreeDeadline(deadline)
-                        if status == .notImplemented { return nil }
-                        guard status == .success else {
-                            throw failure("macos_accessibility_unavailable", "Accessibility actions could not be observed during subtree read")
-                        }
-                        return try treeActionNames(actions)
-                    } catch { readError = error; return nil }
+                    do { return try observedTreeActionNames(element, deadline: deadline) }
+                    catch { readError = error; return nil }
                 }, unavailableMetadata: { unavailable.sorted() })
             if let error = readError { throw error }
             return result
@@ -507,22 +597,13 @@ enum SystemControl {
         let result = try observedBatchedTreeSummary(
             prepare: { try prepareTreeElement(element, deadline: deadline) },
             copy: { names in
-                try checkTreeDeadline(deadline)
-                var values: CFArray?
-                let status = AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values)
-                try checkTreeDeadline(deadline)
-                return (status, values)
-            }, actionNames: {
-                try checkTreeDeadline(deadline)
-                var actions: CFArray?
-                let status = AXUIElementCopyActionNames(element, &actions)
-                try checkTreeDeadline(deadline)
-                if status == .notImplemented { return nil }
-                guard status == .success else {
-                    throw failure("macos_accessibility_unavailable", "Accessibility actions could not be observed during subtree read")
+                try treeRead(deadline: deadline) {
+                    var values: CFArray?
+                    let status = AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values)
+                    return (status, values)
                 }
-                return try treeActionNames(actions)
-            }, individual: { try individualTreeSummary(element, deadline: deadline) })
+            }, actionNames: { try observedTreeActionNames(element, deadline: deadline) },
+            individual: { try individualTreeSummary(element, deadline: deadline) })
         try checkTreeDeadline(deadline)
         return result
     }
@@ -624,25 +705,18 @@ enum SystemControl {
             try checkTreeDeadline(deadline)
             try checkElementOwner(selected, pid: app.processIdentifier)
             let before = try treeSummary(selected, deadline: deadline)
-            let children = try treeChildren(treeAttribute(selected, kAXChildrenAttribute, deadline: deadline))
-            guard children.count <= 5000 else {
-                throw failure("macos_resource_limit", "Accessibility subtree child reference budget exceeded")
-            }
-            for child in children {
-                try checkTreeDeadline(deadline)
-                try checkElementOwner(child, pid: app.processIdentifier)
-            }
+            let children = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
             let after = try treeSummary(selected, deadline: deadline)
-            let finalChildren = try treeChildren(treeAttribute(selected, kAXChildrenAttribute, deadline: deadline))
+            let finalChildren = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
             guard before["revision"] as? String == after["revision"] as? String,
-                  sameElements(children, finalChildren) else {
+                  sameElements(children.raw, finalChildren.raw), sameElements(children.owned, finalChildren.owned) else {
                 throw failure("macos_tree_changed", "Accessibility element or children changed during subtree read")
             }
             try checkTreeDeadline(deadline)
             let token = try remember(selected, app: app, messagingTimeout: 0.1)
             try checkTreeDeadline(deadline)
             return TreeObservation(node: reference, token: token, metadata: before,
-                children: children.map { TreeReference(element: $0) })
+                children: children.owned.map { TreeReference(element: $0) })
         }
         _ = try target(args); try axGranted()
         return ["application": try appIdentity(app), "element": snapshot.root.metadata,
