@@ -162,6 +162,8 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         calls.append(argv)
         if "swiftc" in argv:
             Path(argv[-1]).write_bytes(b"compiled-fixture")
+        elif argv[0] == "/usr/bin/sips":
+            Path(argv[-1]).write_bytes(b"raster-fixture")
 
     monkeypatch.setattr(builder.subprocess, "run", compile_or_sign)
     destination = tmp_path / "candidate.app"
@@ -189,5 +191,19 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         "-o",
         str(destination / "Contents/MacOS/KiraBridge"),
     ]
-    assert calls[1] == ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)]
-    assert calls[2] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]
+    kiros_png = destination / "Contents/Resources/ProductHeader/KirOS.png"
+    assert kiros_png.read_bytes() == b"raster-fixture"
+    assert calls[1] == [
+        "/usr/bin/sips",
+        "-s",
+        "format",
+        "png",
+        "-z",
+        "256",
+        "256",
+        str(root / "assets/readme/normalized/KirOS-small.svg"),
+        "--out",
+        str(kiros_png),
+    ]
+    assert calls[2] == ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)]
+    assert calls[3] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]

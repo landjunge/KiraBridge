@@ -7,7 +7,7 @@ This document records the current source contract for the macOS app and the stan
 | Surface | Structure and owner |
 | --- | --- |
 | macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
-| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The five controls remain in the AppKit header across KiraBridge destinations. |
+| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The six controls remain in the AppKit header across KiraBridge destinations. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
@@ -16,11 +16,23 @@ This document records the current source contract for the macOS app and the stan
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
-installation indicators when it becomes active. Each AppKit icon submits its
-catalog ID to the authorized window broker even while the embedded console is
+installation indicators when it becomes active. The five standalone targets submit their
+catalog IDs to the authorized window broker even while the embedded console is
 loading or unavailable. The WebKit bridge continues to bind its request and
 response to the owned console document. The broker opens the exact registered
 bundle on a cold start and focuses the same process when it is already running.
+
+The sixth target uses the original KirOS artwork and green accent. It shows a
+localized pending status for the embedded terminal chat. Its action stays in the
+header and sends no broker command. The five-bundle registry stays unchanged.
+
+Both native sidebars start open when the display has room for their existing
+minimum widths and the center. Startup expands smaller saved window sizes up to
+that threshold where the work area permits and retains saved divider widths.
+On narrower displays, panels still fold according to available width. A manual
+collapse lasts for the current window. Showing the pending status leaves the KiraBridge header, split and window
+in place. Standalone targets continue to use the broker’s separate-window
+focus and visibility behavior.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
 

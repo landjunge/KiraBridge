@@ -123,6 +123,24 @@ def build(destination=None):
     product_header.mkdir(parents=True, exist_ok=True)
     for name in PRODUCT_HEADER_ASSETS:
         (product_header / name).write_bytes((console_assets / name).read_bytes())
+    # AppKit's NSImage file loader needs a raster representation of the original SVG.
+    subprocess.run(
+        [
+            "/usr/bin/sips",
+            "-s",
+            "format",
+            "png",
+            "-z",
+            "256",
+            "256",
+            str(root / "assets/readme/normalized/KirOS-small.svg"),
+            "--out",
+            str(product_header / "KirOS.png"),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
     (bundle / "Contents/Info.plist").write_bytes(
         plistlib.dumps(
             {

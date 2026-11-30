@@ -463,9 +463,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             if appearance == "light" { NSApp.appearance = NSAppearance(named: .aqua) }
             else if appearance == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
-        let storedWidth = (preference("window_width") as? NSNumber)?.doubleValue ?? 1120
+        let storedWidth = (preference("window_width") as? NSNumber)?.doubleValue ?? 1440
         let storedHeight = (preference("window_height") as? NSNumber)?.doubleValue ?? 780
-        let width = snapshot?.width ?? (storedWidth.isFinite && (FamilyLayout.minWindowWidth...4096).contains(storedWidth) ? storedWidth : 1150)
+        let width = snapshot?.width ?? (storedWidth.isFinite && (FamilyLayout.minWindowWidth...4096).contains(storedWidth) ? storedWidth : 1440)
         let height = snapshot?.height ?? (storedHeight.isFinite && (620...4096).contains(storedHeight) ? storedHeight : 780)
         mainView = makeMainWindow(title: "KiraBridge", width: width, height: height)
         if let snapshot {
@@ -568,6 +568,18 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         window.toolbarStyle = .unifiedCompact
         if snapshot == nil {
             window.center()
+            if let screen = window.screen ?? NSScreen.main {
+                let workArea = screen.visibleFrame
+                let content = window.contentRect(forFrameRect: workArea)
+                let size = FamilyLayout.startupSize(requested: frame.size, available: content.size,
+                                                    divider: split.splitView.dividerThickness)
+                window.contentMinSize = NSSize(width: min(FamilyLayout.minWindowWidth, content.width),
+                                               height: min(FamilyLayout.minWindowHeight, content.height))
+                window.setContentSize(size)
+                let origin = NSPoint(x: workArea.midX - window.frame.width / 2,
+                                     y: workArea.midY - window.frame.height / 2)
+                window.setFrameOrigin(origin)
+            }
             window.makeKeyAndOrderFront(nil)
         }
         mainSplit = split
