@@ -15,7 +15,6 @@ jobs:
       LOCK_SHA256: 'f9e33bd1358b2ddd114b286963d27756096a39cffcb4a370966a1149a8e27202'
       TOLLGATE_REF: 'a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c'
       TOLLGATE_FINGERPRINT: 'd069109c4a6804489a2434826085a18fb9f8af6e1d48d47df4945c364f4f7ba9'
-      TOLLGATE_HOME: ${{ runner.temp }}\tg-home
       UV_LINK_MODE: copy
       UV_PYTHON_DOWNLOADS: never
       PYTHONNOUSERSITE: '1'
@@ -86,6 +85,8 @@ jobs:
           if ($build.commit -cne $env:PACKAGE_REF -or $build.sha256 -cne $hash) { throw 'Standalone archive receipt mismatch' }
           "$hash  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
       - name: Install bundled application and verify authenticated MCP startup
+        env:
+          TOLLGATE_HOME: ${{ runner.temp }}\tg-home
         shell: pwsh
         run: |
           $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
