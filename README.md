@@ -69,6 +69,8 @@ The agent kind `kiros` delivers work only into the visible KirOS session: the
 text appears at an empty `kiros>` prompt, and KirOS answers the sender.
 An `openrouter_api` request can choose one model from the reviewed list;
 `agent_inventory` lists these models and the agent's file tools.
+The KirOS card starts KirOS visibly in its work folder, with a model from that
+list and file tools on or off; a running KirOS session is never started twice.
 The macOS development package and the Windows offline package built from
 source bundle TollGate. KiraBridge checks its budget
 before an agent run and records the reported cost after the run. A daily limit

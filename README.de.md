@@ -71,7 +71,10 @@ bleibt die Sitzung offen. KirOS ist die vierte CLI; seine Modellaufrufe laufen
 sichtbare KirOS-Sitzung zu: Der Text erscheint an einem leeren Prompt `kiros>`,
 und KirOS antwortet dem Absender. Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
 Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
-Agenten. Das macOS-Entwicklungspaket und das aus dem Quellcode
+Agenten. Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
+einem Modell aus dieser Liste und Dateiwerkzeugen an oder aus; eine laufende
+KirOS-Sitzung wird nie ein zweites Mal gestartet.
+Das macOS-Entwicklungspaket und das aus dem Quellcode
 gebaute Windows-Offlinepaket enthalten TollGate. KiraBridge
 prüft dort vor jedem Agentenlauf das Budget und verbucht danach die gemeldeten
 Kosten. Ein selbst gesetztes Tageslimit in TollGate kann einen Lauf ablehnen.
