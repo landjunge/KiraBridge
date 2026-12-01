@@ -1,0 +1,73 @@
+name: RC83 published Windows visible QA
+on:
+  push:
+    branches: [review/windows-rc83-visible-20261201]
+    paths: ['.github/workflows/scratch-windows-rc83-visible.yml', 'scripts/scratch_windows_rc83_visible.py']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Fetch and verify exact published archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = 'KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip'
+          $source = 'fa6ce03bb9650472ace191afeae61d2f9f60b2ba'
+          $hash = 'f30c0706535ae418ed625242f129ff0fea151489be2e01689f38417e71360fea'
+          $api = 'https://api.github.com/repos/landjunge/KiraBridge'
+          $headers = @{ 'User-Agent' = 'KiraBridge-native-visible-QA' }
+          if ((git rev-parse HEAD^).Trim() -ne $source) { throw 'Fixture source mismatch' }
+          $tag = Invoke-RestMethod "$api/git/ref/tags/v0.8.0rc83" -Headers $headers
+          if ($tag.object.type -eq 'tag') {
+            $tag = Invoke-RestMethod "$api/git/tags/$($tag.object.sha)" -Headers $headers
+          }
+          if ($tag.object.type -ne 'commit' -or $tag.object.sha -ne $source) { throw 'Release source mismatch' }
+          $release = Invoke-RestMethod "$api/releases/tags/v0.8.0rc83" -Headers $headers
+          $asset = @($release.assets | Where-Object name -eq $name)
+          if ($release.draft -or $asset.Count -ne 1 -or $asset[0].id -ne 815172957 -or $asset[0].digest -ne "sha256:$hash") {
+            throw 'Release asset identity mismatch'
+          }
+          $scratch = Join-Path $env:RUNNER_TEMP 'rc83-visible'
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          $zip = Join-Path $scratch $name
+          Invoke-WebRequest $asset[0].browser_download_url -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Archive byte mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$scratch\archive"
+          @{ source = $source; asset_id = $asset[0].id; sha256 = $hash; archive = $name } |
+            ConvertTo-Json | Set-Content "$scratch\package-proof.json"
+      - name: Native session guard, exact installed UI and one owned key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP 'rc83-visible'
+          $env:LOCALAPPDATA = "$scratch\profile"
+          New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+          $env:PYTHONNOUSERSITE = '1'
+          $env:PYTHONDONTWRITEBYTECODE = '1'
+          $packaged = "$scratch\archive\runtime\python.exe"
+          $check = Join-Path $env:GITHUB_WORKSPACE 'scripts\scratch_windows_rc83_visible.py'
+          & $packaged -B $check --preflight "$scratch\visible-proof.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = "$scratch\profile\KiraBridge"
+          & "$scratch\archive\Manage.cmd" --root $root install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = @(Get-ChildItem "$root\releases" -Recurse -Filter python.exe | Where-Object {$_.Directory.Name -eq 'runtime'})
+          if ($installed.Count -ne 1) { throw 'Installed packaged interpreter is ambiguous or missing' }
+          & $installed[0].FullName -B $check "$scratch\visible-proof.json"
+          exit $LASTEXITCODE
+      - name: Retain limited receipt even on refusal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc83-native-visible-receipt
+          path: |
+            ${{ runner.temp }}/rc83-visible/package-proof.json
+            ${{ runner.temp }}/rc83-visible/visible-proof.json
+          if-no-files-found: warn
