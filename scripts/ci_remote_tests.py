@@ -17,7 +17,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-LEGACY_TD = "410af5cac55e5cc638b6c01c06a502fdd3952a24"
+LEGACY_TD = "7b7efa1260a7bca7a72a8e71b547660746d1686f"
 REMOTE_TD = "a0dd4c39478b031e0e31d335c2a15435dfbc52eb"
 TOLLGATE = "53fc57cc2e082d022e65e5929cb2a1e186fba852"
 REMOTE_MODULES = ("test_remote_relay", "test_remote_os_restart")
