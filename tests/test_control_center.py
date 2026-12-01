@@ -690,6 +690,68 @@ def test_control_center_footer_shows_a_small_version_tag():
     assert ".app-footer>span:last-child{display:none}" not in css
 
 
+def test_kiros_card_observes_process_without_claiming_a_terminals_target():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required to execute the control-center card script")
+    source = (Path(__file__).parents[1] / "src/kirabridge/console_assets/center.js").read_text()
+    status = source[
+        source.index("function agentActivity") : source.index("function coordinatorAction")
+    ]
+    start = source[
+        source.index("function startAgent") : source.index("function requestCoordinatorHandoff")
+    ]
+    fixture = r"""
+const assert = require("node:assert/strict");
+let statusError = false, statusData = null, agentError = false, agentLoad = false;
+let language = 0, requests = 0, lastNotice = "";
+const startingAgents = new Set(), uncertainLaunches = new Set();
+const localized = (...words) => words[language];
+const uuid = () => "synthetic";
+const refresh = async () => {}, loadAgentCards = async () => {};
+const updateAgentCardStatuses = () => {}, notice = (value) => { lastNotice = value; };
+const perform = (operation) => operation();
+const api = async () => {
+    requests++;
+    return {state: "active", existing_session_preserved: true};
+};
+""" + status + start + r"""
+const agents = ["kiros", "qwen", "codex"].map(cli => ({
+    id: cli, cli, configured: true, installed: true, launch_choices: {model: ["configured"]},
+}));
+(async () => {
+    for (language = 0; language < 2; language++) {
+        const [kiros, ...other] = agents;
+        const observed = localized("KirOS-Prozess beobachtet", "KirOS process observed");
+        const reason = localized(
+            "KirOS läuft. Prüfe den KirOS-Tab oder eine bereits sichtbare Sitzung.",
+            "KirOS is running. Check the KirOS tab or an existing visible session.");
+        statusData = {services: agents.map(agent => ({id: agent.id, active: true}))};
+        const before = requests;
+        assert.deepEqual(agentStatus(kiros), ["neutral", observed]);
+        assert.equal(launchReason(kiros), reason);
+        await startAgent(kiros, {});
+        assert.equal(requests, before);
+        for (const agent of other) {
+            assert.deepEqual(agentStatus(agent), ["success", localized("Aktiv", "Active")]);
+            assert.match(launchReason(agent), /Terminals/);
+        }
+        statusData.services[0].active = false;
+        await startAgent(kiros, {});
+        assert.equal(requests, before + 1);
+        assert.equal(lastNotice, reason);
+        statusData.services[1].active = false;
+        await startAgent(other[0], {});
+        assert.match(lastNotice, /Terminals/);
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", fixture], check=True)
+
+
 @pytest.mark.asyncio
 async def test_kiros_card_offers_kirabridge_models_and_file_tools(bridge, monkeypatch, tmp_path):
     from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS, OPENROUTER_TOOL_MODELS
