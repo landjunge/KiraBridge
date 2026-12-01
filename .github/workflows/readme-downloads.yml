@@ -3,11 +3,15 @@ name: Refresh README downloads
 # newest published release files. Same script in KiraBridge, ThreadDesk and
 # 4AllPass; only the runner and the way the change reaches main differ.
 #  - release events: immediate refresh after publishing, editing or deleting
-#  - schedule: safety net for files uploaded after the release was published
+#  - native DMG workflow completion: refresh after its release upload
+#  - schedule: safety net for other late uploads
 #  - push of the updater itself: proves a changed updater on main right away
 on:
   release:
     types: [published, edited, deleted]
+  workflow_run:
+    workflows: [Native macOS DMG installers]
+    types: [completed]
   schedule:
     - cron: '23 */6 * * *'
   workflow_dispatch:
@@ -18,23 +22,34 @@ on:
       - .github/workflows/readme-downloads.yml
 permissions:
   contents: write
-concurrency:
-  group: readme-downloads
-  cancel-in-progress: false
 jobs:
   refresh:
+    if: >-
+      ${{ github.event_name != 'workflow_run' ||
+          (github.event.workflow_run.path == '.github/workflows/native-macos-dmg.yml' &&
+           github.event.workflow_run.repository.full_name == github.repository &&
+           github.event.workflow_run.head_repository.full_name == github.repository &&
+           github.event.workflow_run.event == 'release' &&
+           github.event.workflow_run.conclusion == 'success') }}
+    # Only admitted refresh jobs can enter the write queue.
+    concurrency:
+      group: readme-downloads
+      cancel-in-progress: false
     # Public repository: GitHub-hosted runner, so a stuck self-hosted queue
     # cannot freeze README download buttons.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tag and workflow-run payloads cannot select the code to execute.
+          ref: ${{ github.event.repository.default_branch || 'main' }}
       - name: Check the updater rules
         run: python3 -I scripts/update_readme_downloads.py --self-test
       - name: Refresh, verify and push to main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Scheduled events carry no repository payload; main is the default branch.
+          # Use the same receiving repository branch as checkout.
           BASE_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
         run: |
           set -euo pipefail
