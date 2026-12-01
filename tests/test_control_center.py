@@ -704,7 +704,8 @@ def test_kiros_card_observes_process_without_claiming_a_terminals_target():
     start = source[
         source.index("function startAgent") : source.index("function requestCoordinatorHandoff")
     ]
-    fixture = r"""
+    fixture = (
+        r"""
 const assert = require("node:assert/strict");
 let statusError = false, statusData = null, agentError = false, agentLoad = false;
 let language = 0, requests = 0, lastNotice = "";
@@ -718,7 +719,10 @@ const api = async () => {
     requests++;
     return {state: "active", existing_session_preserved: true};
 };
-""" + status + start + r"""
+"""
+        + status
+        + start
+        + r"""
 const agents = ["kiros", "qwen", "codex"].map(cli => ({
     id: cli, cli, configured: true, installed: true, launch_choices: {model: ["configured"]},
 }));
@@ -749,6 +753,7 @@ const agents = ["kiros", "qwen", "codex"].map(cli => ({
     }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
+    )
     subprocess.run([node, "-e", fixture], check=True)
 
 
