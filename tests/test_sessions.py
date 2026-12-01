@@ -339,6 +339,36 @@ def test_window_grant_is_bound_to_exact_request_principal_and_task(bridge, confi
         bridge.security.consume_window("local", "explicit-window", authorized)
 
 
+def test_card_profile_identity_cannot_borrow_a_grant_or_use_the_standard_window_path(
+    bridge, config
+):
+    from kirabridge.session_manager import CardLaunchProfile
+
+    args = SessionOpen(
+        cwd=config.principals["local"].roots[0],
+        argv=["/bin/echo", "--model", "fixture"],
+        launch_profile=CardLaunchProfile(
+            id="claude", executable="/bin/echo", profile_sha256="a" * 64
+        ),
+    )
+    task_id = "explicit-profile-window"
+    with pytest.raises(BridgeError, match="local operator"):
+        bridge.security.grant_window("other", task_id, args)
+    with pytest.raises(BridgeError, match="local operator grant"):
+        bridge.security.validate_window("local", task_id, args)
+    grant = bridge.security.grant_window("local", task_id, args)
+    changed = args.launch_profile.model_copy(update={"id": "local"})
+    forged = args.model_copy(update={"launch_profile": changed, "window_authorization": grant})
+    with bridge.store.transaction(), pytest.raises(BridgeError):
+        bridge.security.consume_window("local", task_id, forged)
+    exact = args.model_copy(update={"window_authorization": grant})
+    with bridge.store.transaction():
+        bridge.security.consume_window("local", task_id, exact)
+    bridge.security.validate_window("local", task_id, exact)
+    with pytest.raises(BridgeError):
+        bridge.security.validate_window("other", task_id, exact)
+
+
 async def test_expired_window_grant_cannot_reach_the_transport(bridge, config, monkeypatch):
     args = SessionOpen(cwd=config.principals["local"].roots[0])
     token = bridge.security.grant_window("local", "expired-window", args)

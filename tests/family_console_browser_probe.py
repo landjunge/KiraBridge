@@ -202,6 +202,7 @@ async def run():
             }
 
         launched = []
+        selected_launches = []
 
         async def rpc(tool, arguments=None, **kwargs):
             if tool == "agent_inventory":
@@ -210,6 +211,11 @@ async def run():
                 return {"cli_inventory": rows}
             if tool == "session_open":
                 launched.append(arguments["argv"])
+                return {"state": "unknown"}
+            if tool == "task_request":
+                request = arguments["request"]
+                assert request["operation"] == "session.open"
+                selected_launches.append(request["arguments"])
                 return {"state": "unknown"}
             if tool == "bridge_health":
                 return health
@@ -663,27 +669,20 @@ async def run():
                     kind="opencode_acp", executable=opencode, model=long_model
                 )
 
-                async def ambiguous_open_code(route):
-                    response = await route.fetch()
-                    catalog = await response.json()
-                    profile = next(
-                        row for row in catalog["agents"] if row["id"] == "opencode_preview"
-                    )
-                    # Before the wire field is available, isolate the card contract from the server.
-                    if "launch_block" not in profile:
-                        profile["launch_block"] = "visible_target_ambiguous"
-                        profile["launch_choices"] = {}
-                    await route.fulfill(response=response, json=catalog)
-
-                await compact.route("**/api/cli*", ambiguous_open_code)
                 await compact.locator("#agents-reload").click()
-                await expect(open_code.locator(".play")).to_be_disabled()
-                await expect(open_code.locator(".cli-action-status")).to_contain_text(
-                    "Several profiles use the same executable"
+                await expect(compact.locator("#cli-cards")).to_have_attribute("aria-busy", "false")
+                await expect(open_code.locator(".play")).to_be_enabled()
+                await expect(open_code.get_by_role("combobox", name="Launch model")).to_have_value(
+                    "cli-default"
                 )
-                await expect(open_code.get_by_role("combobox", name="Launch model")).to_have_count(
-                    0
-                )
+                await open_code.locator(".play").click()
+                await expect(compact.locator("#notice")).to_contain_text("Launch unconfirmed")
+                assert len(selected_launches) == 1
+                selected = selected_launches[0]
+                assert selected["launch_profile"]["id"] == "opencode_preview"
+                assert selected["launch_profile"]["executable"] == opencode
+                assert selected["argv"] == [opencode]
+
                 assert len(launched) == 2
 
                 assert (

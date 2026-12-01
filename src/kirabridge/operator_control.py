@@ -9,12 +9,13 @@ import plistlib
 import re
 import secrets
 import shlex
+import sys
 import time
 from pathlib import Path
 
 import kirabridge
 from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
 
@@ -88,7 +89,9 @@ def visible_launch_block(agent_id, profile, agents):
     # These canonical profiles launch through env to supply their MCP config.
     wrapped = profile.bridge_tools and agent_id == cli and cli in {"gemini", "opencode"}
     executable = "/usr/bin/env" if wrapped else profile.executable
-    if len(profiles_for_executable(executable, agents)) > 1:
+    if (wrapped or sys.platform != "darwin") and len(
+        profiles_for_executable(executable, agents)
+    ) > 1:
         return "visible_target_ambiguous"
     return None
 
@@ -606,17 +609,42 @@ class OperatorControl:
                     argv += ["--sandbox", "read-only"]
                 elif cli == "qwen":
                     argv += ["--approval-mode", "plan"]
-            from kirabridge.session_manager import SessionOpen
+            from kirabridge.session_manager import CardLaunchProfile, SessionOpen
 
+            launch_profile = None
+            if (
+                sys.platform == "darwin"
+                and argv[0] == profile.executable
+                and (len(profiles_for_executable(argv[0], config.agents)) > 1)
+            ):
+                launch_profile = CardLaunchProfile(
+                    id=name,
+                    executable=str(Path(argv[0]).resolve(strict=True)),
+                    profile_sha256=digest(profile.model_dump(mode="json")),
+                )
             window_task_id = "control-" + action_id
-            window_args = SessionOpen(cwd=cwd, argv=argv)
+            window_args = SessionOpen(cwd=cwd, argv=argv, launch_profile=launch_profile)
             window_grant = self.grant_window("local", window_task_id, window_args)
+            if launch_profile:
+                return await self.rpc(
+                    "task_request",
+                    {
+                        "request": {
+                            "operation": "session.open",
+                            "task_id": window_task_id,
+                            "idempotency_key": window_task_id,
+                            "arguments": window_args.model_copy(
+                                update={"window_authorization": window_grant}
+                            ).model_dump(),
+                        }
+                    },
+                )
             return await self.rpc(
                 "session_open",
                 {
                     "cwd": cwd,
-                    "task_id": "control-" + action_id,
-                    "idempotency_key": "control-" + action_id,
+                    "task_id": window_task_id,
+                    "idempotency_key": window_task_id,
                     "argv": argv,
                     "window_authorization": window_grant,
                 },

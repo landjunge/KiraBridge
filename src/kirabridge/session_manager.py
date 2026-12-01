@@ -158,11 +158,18 @@ class SessionInput(SessionReference):
         return self
 
 
+class CardLaunchProfile(Input):
+    id: str = Field(min_length=1, max_length=128)
+    executable: str = Field(min_length=1, max_length=4096)
+    profile_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class SessionOpen(Input):
     controlled_shell: bool = False
     cwd: str = Field(min_length=1, max_length=4096)
     argv: list[str] = Field(default_factory=list, max_length=256)
     window_authorization: str = Field(default="", max_length=128)
+    launch_profile: CardLaunchProfile | None = None
 
 
 # The local coordinator principal drives the Claude TUI, whose process is called "claude".
@@ -1185,8 +1192,45 @@ class SessionManager:
             )
         return matches[0] if matches else None
 
+    def _selected_launch_profile(self, principal, args, argv):
+        selected = args.launch_profile
+        if (
+            sys.platform != "darwin"
+            or principal != RECEIVER_OWNER
+            or not args.window_authorization
+            or args.controlled_shell
+            or not argv
+        ):
+            raise BridgeError(
+                "window_request_required", "Selected profile requires a local native launch grant"
+            )
+        agents, _ = self.agent_registry()
+        profile = agents.get(selected.id)
+        if (
+            profile is None
+            or not profile.executable
+            or not Path(argv[0]).is_absolute()
+            or str(Path(argv[0]).resolve()) != selected.executable
+            or args.argv[0] != profile.executable
+            or digest(profile.model_dump(mode="json")) != selected.profile_sha256
+            or len(profiles_for_executable(argv[0], agents)) < 2
+        ):
+            raise BridgeError(
+                "visible_target_changed", "Selected launch profile or executable changed"
+            )
+        return selected.id
+
+    @staticmethod
+    def _observed_launch_image(process, executable):
+        image = process.get("image")
+        return (
+            isinstance(image, str)
+            and Path(image).is_absolute()
+            and str(Path(image).resolve()) == executable
+        )
+
     async def _confirm_started_agent(
-        self, tty, target, pane_id, expected_pid, previous_pids, deadline
+        self, tty, target, pane_id, expected_pid, previous_pids, deadline, *, executable=None
     ):
         """Wait for the launched CLI process in the returned TTY; never resend argv."""
         while time.monotonic() < deadline:
@@ -1209,7 +1253,13 @@ class SessionManager:
                         "New CLI appeared under a different window or shell PID",
                     )
                 processes = [
-                    item for item in row.get("processes", []) if item.get("name") == target
+                    item
+                    for item in row.get("processes", [])
+                    if (
+                        self._observed_launch_image(item, executable)
+                        if executable is not None
+                        else item.get("name") == target
+                    )
                 ]
                 if len(processes) > 1:
                     raise BridgeError(
@@ -1235,6 +1285,21 @@ class SessionManager:
                         and process["pid"] not in previous_pids
                         and parent == expected_pid
                     ):
+                        if executable is not None:
+                            identity = await self.terminal_app.process_identity(
+                                process["pid"], detailed=True
+                            )
+                            parts = identity.split(None, 8)
+                            self.require_current_catalog(pane_id)
+                            if (
+                                len(parts) != 9
+                                or parts[1] != Path(tty).name
+                                or parts[7] != str(process.get("ppid"))
+                                or parts[8] != process["image"]
+                            ):
+                                raise BridgeError(
+                                    "visible_target_changed", "Started profile process changed"
+                                )
                         return {**row, "agent_pid": process["pid"]}, process
             await asyncio.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
         return None, None
@@ -1256,7 +1321,12 @@ class SessionManager:
             )
         if any("\x00" in arg for arg in argv):
             raise BridgeError("invalid_arguments", "NUL in command")
-        launched_agent = self._started_agent(argv)
+        selected_profile = args.launch_profile
+        launched_agent = (
+            self._selected_launch_profile(principal, args, argv)
+            if selected_profile
+            else self._started_agent(argv)
+        )
         command_submitted = False
         command = "cd -- " + shlex.quote(cwd)
         zle_shell = None
@@ -1339,11 +1409,15 @@ class SessionManager:
                             async def verify_created(pane_id=pane_id):
                                 await self.terminal_app.verify_opened(result, principal=principal)
                                 self.require_current_catalog(pane_id)
+                                if selected_profile:
+                                    self._selected_launch_profile(principal, args, argv)
 
                             self.require_current_catalog(pane_id)
                             await self.terminal_app.send_confirmed(
                                 selected,
-                                launch_command(principal, launched_agent, argv),
+                                launch_command(
+                                    principal, None if selected_profile else launched_agent, argv
+                                ),
                                 identity,
                                 expected_cwd=cwd,
                                 before_transport=verify_created,
@@ -1376,6 +1450,11 @@ class SessionManager:
                                     if type(item.get("pid")) is int
                                 },
                                 launch_deadline,
+                                **(
+                                    {"executable": selected_profile.executable}
+                                    if selected_profile
+                                    else {}
+                                ),
                             )
                             if started is None:
                                 error = UncertainExecution(
@@ -1391,7 +1470,9 @@ class SessionManager:
                                 }
                                 raise error
                             binding_state = "unbound"
-                            if self.ports.agent_started:
+                            if self.ports.agent_started and (
+                                not selected_profile or process.get("name") == launched_agent
+                            ):
                                 bound = await self.ports.agent_started(
                                     principal, launched_agent, started
                                 )
@@ -1436,6 +1517,11 @@ class SessionManager:
                                     "command": "submitted",
                                     "agent_process": "started",
                                     "agent_pid": process["pid"],
+                                    **(
+                                        {"launch_profile": selected_profile.id}
+                                        if selected_profile
+                                        else {}
+                                    ),
                                     "binding": binding_state,
                                     "input_readiness": readiness_state,
                                 },
