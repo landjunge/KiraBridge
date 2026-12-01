@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -271,6 +272,7 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
 async def test_agent_cards_group_installations_and_keep_profile_actions(
     bridge, monkeypatch, tmp_path
 ):
+    monkeypatch.setattr("kirabridge.operator_control.sys", SimpleNamespace(platform="darwin"))
     app = ApprovalConsole(operator_application(bridge), KEY)
     control = app.control_center.service
     bridge.config.agents.clear()
@@ -314,8 +316,8 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(
     assert agents["qwen_review"]["launch_choices"] == {}
     assert agents["claude_acp"]["launch_choices"] == {}
     assert groups["claude"]["fallback"] == "claude_code"
-    assert agents["claude_code"]["launch_choices"] == {}
-    assert agents["claude_code"]["launch_block"] == "visible_target_ambiguous"
+    assert agents["claude_code"]["launch_choices"]["model"] == ["configured", "cli-default"]
+    assert agents["claude_code"]["launch_block"] is None
     assert agents["claude_acp"]["launch_block"] is None
     aider = agents[groups["aider"]["fallback"]]
     assert aider["installed"] and not aider["configured"] and not aider["active"]
@@ -420,9 +422,11 @@ async def test_acp_profile_rejects_visible_start_before_window_grant(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bridge_tools", [False, True])
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
 async def test_shared_executable_start_checks_actual_argv0(
-    bridge, monkeypatch, tmp_path, bridge_tools
+    bridge, monkeypatch, tmp_path, bridge_tools, platform
 ):
+    monkeypatch.setattr("kirabridge.operator_control.sys", SimpleNamespace(platform=platform))
     control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
     executable = tmp_path / "opencode"
     executable.symlink_to("/bin/echo")
@@ -450,6 +454,20 @@ async def test_shared_executable_start_checks_actual_argv0(
         await control.service_action("opencode", "start", "wrapped")
         assert control.rpc.call_args.args[1]["argv"][0] == "/usr/bin/env"
         assert bridge.sessions._started_agent(["/usr/bin/env"]) is None
+    elif platform == "darwin":
+        await control.service_action("opencode", "start", "shared")
+        tool, payload = control.rpc.call_args.args
+        assert tool == "task_request"
+        request = payload["request"]
+        assert request["task_id"] == "control-shared"
+        assert request["operation"] == "session.open"
+        assert request["arguments"]["argv"] == [str(executable), "--model", "provider/model"]
+        principal, task_id, granted = control.grant_window.call_args.args
+        assert principal == "local" and task_id == request["task_id"]
+        assert request["arguments"]["launch_profile"] == granted.launch_profile.model_dump()
+        assert granted.launch_profile.id == "opencode"
+        assert granted.launch_profile.executable == str(executable.resolve())
+        assert request["arguments"]["window_authorization"] == "fixture"
     else:
         with pytest.raises(BridgeError) as caught:
             await control.service_action("opencode", "start", "shared")

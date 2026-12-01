@@ -5,13 +5,15 @@ import sys
 import time
 from copy import deepcopy
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from kirabridge.bridge_core.models import BridgeError, UncertainExecution
-from kirabridge.session_manager import SessionManager, SessionOpen
+from kirabridge.bridge_core.config import AgentConfig
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
+from kirabridge.session_manager import CardLaunchProfile, SessionManager, SessionOpen
 from kirabridge.session_ports import SessionPorts
 
 
@@ -139,6 +141,106 @@ async def test_interactive_agent_start_reports_bound_process_lifecycle(
     }
     binding.assert_awaited_once_with("chatgpt", "codex", {**agent, "agent_pid": 901})
     native.send_confirmed.assert_awaited_once()
+
+
+async def test_selected_share_observes_exact_executable_without_binding_other_profile(
+    tmp_path, native_session_platform
+):
+    shell = row()
+    executable = str(Path(sys.executable).resolve())
+    agent = {
+        **shell,
+        "processes": [
+            {"pid": 901, "ppid": shell["expected_pid"], "name": "claude", "image": executable}
+        ],
+    }
+    manager, native, _ = manager_for_open(tmp_path, [shell])
+    native.catalog = AsyncMock(side_effect=[[shell], [agent]])
+    native.process_identity.side_effect = [
+        "501 ttys004 Sun Nov 1 12:00:00 2026 344 /bin/zsh",
+        f"501 ttys004 Sun Nov 1 12:01:00 2026 {shell['expected_pid']} {executable}",
+    ]
+    chosen = AgentConfig(kind="claude_code", executable=sys.executable, model="work")
+    manager.agent_registry = lambda: ({"claude": chosen, "local": chosen}, {})
+    binding = AsyncMock()
+    manager.ports = replace(manager.ports, agent_started=binding)
+    args = SessionOpen(
+        cwd=str(tmp_path),
+        argv=[sys.executable, "--model", "work"],
+        window_authorization="mock-verified-grant",
+        launch_profile=CardLaunchProfile(
+            id="local", executable=executable, profile_sha256=digest(chosen.model_dump(mode="json"))
+        ),
+    )
+    result = await manager.open("local", args, task_id="control-selected")
+    assert result["lifecycle"]["launch_profile"] == "local"
+    assert result["lifecycle"]["agent_pid"] == 901
+    assert result["lifecycle"]["binding"] == "unbound"
+    assert result["lifecycle"]["input_readiness"] == "unknown"
+    native.process_identity.assert_any_await(901, detailed=True)
+    native.send_confirmed.assert_awaited_once()
+    binding.assert_not_awaited()
+
+
+async def test_direct_shared_executable_rejects_before_open(tmp_path, native_session_platform):
+    manager, native, _ = manager_for_open(tmp_path, [])
+    chosen = AgentConfig(kind="claude_code", executable=sys.executable)
+    manager.agent_registry = lambda: ({"claude": chosen, "local": chosen}, {})
+    args = SessionOpen(cwd=str(tmp_path), argv=[sys.executable])
+    with pytest.raises(BridgeError) as error:
+        await manager.open("local", args, task_id="direct-ambiguous")
+    assert error.value.code == "visible_target_ambiguous"
+    native.open.assert_not_awaited()
+
+
+@pytest.mark.parametrize("mismatch", ["absent", "config", "executable"])
+async def test_selected_profile_mismatch_cannot_open_window(
+    tmp_path, native_session_platform, mismatch
+):
+    manager, native, _ = manager_for_open(tmp_path, [])
+    chosen = AgentConfig(kind="claude_code", executable=sys.executable, model="work")
+    manager.agent_registry = lambda: ({"local": chosen}, {})
+    args = SessionOpen(
+        cwd=str(tmp_path),
+        argv=[sys.executable, "--model", "work"],
+        window_authorization="mock-verified-grant",
+        launch_profile=CardLaunchProfile(
+            id="missing" if mismatch == "absent" else "local",
+            executable="/bin/echo"
+            if mismatch == "executable"
+            else str(Path(sys.executable).resolve()),
+            profile_sha256="a" * 64
+            if mismatch == "config"
+            else digest(chosen.model_dump(mode="json")),
+        ),
+    )
+    with pytest.raises(BridgeError) as error:
+        await manager.open("local", args, task_id="control-mismatch")
+    assert error.value.code == "visible_target_changed"
+    native.open.assert_not_awaited()
+
+
+async def test_selected_profile_will_not_confirm_same_name_on_a_different_image(
+    tmp_path, native_session_platform
+):
+    expected = Path(sys.executable).resolve()
+    selected = row(
+        processes=[
+            {"pid": 901, "ppid": 345, "name": "claude", "image": str(tmp_path / expected.name)}
+        ]
+    )
+    manager, native, _ = manager_for_open(tmp_path, [selected])
+    observed, process = await manager._confirm_started_agent(
+        "/dev/ttys004",
+        "claude",
+        selected["pane_id"],
+        345,
+        set(),
+        time.monotonic() + 0.02,
+        executable=str(expected),
+    )
+    assert observed is None and process is None
+    native.process_identity.assert_not_awaited()
 
 
 async def test_started_agent_only_matches_the_launch_executable(tmp_path, native_session_platform):
