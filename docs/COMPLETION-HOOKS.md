@@ -46,6 +46,33 @@ Eine spätere Zustellung muss den vorhandenen Team-Schreibzugang und die exakte
 Aufgabenbindung prüfen. Die separate, bestätigte ThreadDesk-Ablage soll ohne
 Übernahme des nächsten Auftrags erfolgen.
 
+
+### Quellenbeleg für die Ablage
+
+Für eine erfolgreiche Arbeit aus der gepinnten Team-Continuation kann dasselbe
+Abschlussereignis einen `completion_archive_ref` mit Schema
+`kirabridge.team.completion-archive-ref.v1` enthalten. Er referenziert den
+Workspace, das Board, den ursprünglichen Auftragseintrag samt logischer
+Auftrags-ID und dessen Inhaltshash. Die Referenz setzt genau einen
+`team.continuation_selected`-Beleg voraus, der zum ursprünglichen
+Continuation-Operationshash, Team, Delegierenden und ausführenden Mitglied passt. Normale
+Team-Aufträge ohne diesen Quellenbeleg und historisch gepinnte
+Entscheidungseinträge erhalten keine Ablagereferenz. Die Operations-ID bleibt
+für dieselbe Team-Arbeit stabil. Das Ereignis enthält keinen Berichtstext und
+führt keine Ablage oder Übernahme aus.
+
+Die spätere Ausführung benötigt einen separat autorisierten, ausdrücklich
+ausgelösten Archivschritt. Er liest den exakten Auftragseintrag unter derselben
+Workspace-Identität erneut über ThreadDesk und prüft Typ, ID und Inhaltshash.
+Er verwendet `whiteboard.append` mit aktueller bestätigter Boardrevision,
+der stabilen Operations-ID und einem reinen Ergebniseintrag. Der Rückweg
+prüft die bestätigte Operationsquittung und liest denselben Eintrag zurück.
+Ein unbekanntes Ergebnis wird über die unveränderte Originaloperation
+aufgelöst. Die Ablage übernimmt keinen Folgeauftrag und sendet nichts.
+`completion record --no-handoff` trennt Ablage und Folgeauftrag bei einer
+manuellen Eingabe. Seine frei übergebenen Pfade und Auftrags-IDs belegen
+für sich keine authentifizierte Team-Quelle.
+
 ## 3. Ablauf
 
 1. Worker arbeitet in einer Session; beim Claim wurde `session_id → work_id` registriert (siehe 5).
