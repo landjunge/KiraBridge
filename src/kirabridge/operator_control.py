@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import kirabridge
-from kirabridge.agent_manager.cli_versions import cli_for_command
+from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
@@ -79,6 +79,18 @@ def visible_launch_choices(agent_id, profile):
         "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
         "permission": ["policy", "plan"] if cli in {"claude", "codex", "qwen"} else ["policy"],
     }
+
+
+def visible_launch_block(agent_id, profile, agents):
+    cli = visible_cli_kind(agent_id, profile)
+    if cli is None or not profile.executable:
+        return None
+    # These canonical profiles launch through env to supply their MCP config.
+    wrapped = profile.bridge_tools and agent_id == cli and cli in {"gemini", "opencode"}
+    executable = "/usr/bin/env" if wrapped else profile.executable
+    if len(profiles_for_executable(executable, agents)) > 1:
+        return "visible_target_ambiguous"
+    return None
 
 
 def service_plist(label):
@@ -522,6 +534,9 @@ class OperatorControl:
                     "visible_launch_unsupported",
                     "Für dieses Profil ist kein sichtbarer Start hinterlegt",
                 )
+            block = visible_launch_block(name, profile, config.agents)
+            if block:
+                raise BridgeError(block, "Das Programm ist mehreren Profilen zugeordnet")
             cli = visible_cli_kind(name, profile)
             model_choice = launch_options.get("model", choices["model"][0])
             effort = launch_options.get("effort", "default")

@@ -60,6 +60,16 @@ def cli_for_profile(agent_id: str, profile) -> str:
     return KIND_CLI.get(profile.kind) or cli_for_command(profile.executable or "") or agent_id
 
 
+def profiles_for_executable(executable, agents):
+    """Match configured profiles by the resolved executable, including aliases."""
+    launch = Path(executable).resolve()
+    return [
+        name
+        for name, profile in agents.items()
+        if profile.executable and Path(profile.executable).resolve() == launch
+    ]
+
+
 def _version_text(output: bytes) -> str | None:
     text = output.decode("utf-8", errors="replace")[:4096]
     match = VERSION.search(text)

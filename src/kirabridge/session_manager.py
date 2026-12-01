@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from kirabridge.agent_manager.cli_versions import profiles_for_executable
 from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution, digest
 from kirabridge.cli_adapters import PROCESS_ALIASES
@@ -1176,13 +1177,8 @@ class SessionManager:
         """Resolve a configured CLI only from the actual launch executable (argv[0])."""
         if not argv:
             return None
-        launch = Path(argv[0]).resolve()
         agents, _ = self.agent_registry()
-        matches = [
-            name
-            for name, profile in agents.items()
-            if profile.executable and Path(profile.executable).resolve() == launch
-        ]
+        matches = profiles_for_executable(argv[0], agents)
         if len(matches) > 1:
             raise BridgeError(
                 "visible_target_ambiguous", "Executable maps to multiple CLI profiles"

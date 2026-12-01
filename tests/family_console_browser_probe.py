@@ -89,9 +89,6 @@ async def run():
                 "opencode_preview": AgentConfig(
                     kind="opencode", executable=opencode, model=long_model
                 ),
-                "opencode_acp": AgentConfig(
-                    kind="opencode_acp", executable=opencode, model=long_model
-                ),
                 "gemini": AgentConfig(kind="gemini_cli", executable=stub("gemini", runnable=False)),
                 "remote": AgentConfig(kind="openrouter_api", executable=stub("remote-wrapper")),
             },
@@ -157,6 +154,14 @@ async def run():
             {
                 "id": "qwen",
                 "name": "Qwen",
+                "active": False,
+                "state": "inactive",
+                "installed": True,
+                "detail": "Inaktiv",
+            },
+            {
+                "id": "opencode_preview",
+                "name": "OpenCode",
                 "active": False,
                 "state": "inactive",
                 "installed": True,
@@ -299,7 +304,7 @@ async def run():
                 ).to_have_text(["qwen3.8-flash", "CLI-Standard"])
                 await expect(
                     qwen.get_by_role("combobox", name="Rechte").locator("option")
-                ).to_have_text(["Eingerichtete Rechte", "Nur lesen"])
+                ).to_have_text(["Gemäß CLI und Profil", "Plan-Modus"])
                 assert await page.locator('.cli-card[data-agent="codex"] .play').is_enabled()
                 await codex.locator('.cli-controls [aria-label="Denkstufe"]').select_option("low")
                 await page.locator("#agents-reload").click()
@@ -371,6 +376,28 @@ async def run():
                 )
                 screenshot = OUTPUT / "kirabridge-console-p1-1728x1240.png"
                 await page.screenshot(path=str(screenshot), full_page=False)
+                team_request = asyncio.Event()
+                team_response = asyncio.Event()
+
+                async def unavailable_team(route):
+                    team_request.set()
+                    await team_response.wait()
+                    await route.fulfill(status=503, json={"error": "fixture_unavailable"})
+
+                await page.route("**/api/team/kirabridge-team/coordinator", unavailable_team)
+                await page.locator("#agents-reload").click()
+                await asyncio.wait_for(team_request.wait(), timeout=5)
+                role_disabled_during_reload = await codex.locator(".coordinator").is_disabled()
+                team_response.set()
+                await expect(page.locator("#coordinator-summary")).to_have_text(
+                    "Teamstatus nicht verfügbar"
+                )
+                assert role_disabled_during_reload
+                await expect(codex.locator(".coordinator")).to_be_disabled()
+                await expect(codex.locator(".play")).to_be_enabled()
+                await page.unroute("**/api/team/kirabridge-team/coordinator", unavailable_team)
+                await page.locator("#agents-reload").click()
+                await expect(codex.locator(".coordinator")).to_be_enabled()
                 await codex.locator(".coordinator").click()
                 await expect(page.locator("#coordinator-summary")).to_have_text(
                     "Koordinator: codex"
@@ -389,6 +416,54 @@ async def run():
                 await page.unroute("**/api/control/connections", unavailable)
                 await page.locator("#voice-retry").click()
                 await expect(page.locator("#voice-retry")).to_be_hidden()
+
+                await expect(codex.locator(".play")).to_be_enabled()
+                await page.route("**/api/control/status", unavailable)
+                await page.locator("#refresh").click()
+                await expect(page.locator("#bridge-indicator")).to_have_text(
+                    "Dienststatus nicht verfügbar"
+                )
+                await expect(codex.locator(".play")).to_be_disabled()
+                await expect(codex.get_by_role("combobox", name="Startmodell")).to_be_disabled()
+                await page.unroute("**/api/control/status", unavailable)
+
+                service = next(item for item in services if item["id"] == "codex")
+                service.update(active=True, state="active", detail="Aktiv")
+                await page.locator("#refresh").click()
+                await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
+                inspector = page.locator("#details-panel")
+                await expect(
+                    inspector.get_by_role("button", name="Terminals öffnen")
+                ).to_be_visible()
+
+                await page.route("**/api/control/status", unavailable)
+                await page.locator("#refresh").click()
+                await expect(page.locator("#bridge-indicator")).to_have_text(
+                    "Dienststatus nicht verfügbar"
+                )
+                await expect(codex.locator(".agent-state")).to_have_text("Zuvor beobachtet")
+                await expect(codex.locator(".play")).to_be_disabled()
+                await expect(
+                    inspector.get_by_role("button", name="Terminals öffnen")
+                ).to_have_count(0)
+                await page.unroute("**/api/control/status", unavailable)
+                await page.locator("#refresh").click()
+                await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
+                services.remove(service)
+                await page.locator("#refresh").click()
+                await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
+                await expect(codex.locator(".agent-state")).to_have_text("Status nicht bestätigt")
+                await expect(codex.locator(".play")).to_be_disabled()
+                await expect(codex.locator(".coordinator")).to_have_attribute(
+                    "aria-pressed", "true"
+                )
+                await expect(
+                    inspector.get_by_role("button", name="Terminals öffnen")
+                ).to_have_count(0)
+                service.update(active=False, state="inactive", detail="Inaktiv")
+                services.append(service)
+                await page.locator("#agents-reload").click()
+                await expect(codex.locator(".play")).to_be_enabled()
 
                 await page.route("**/api/cli*", unavailable)
                 await page.locator("#agents-reload").click()
@@ -540,6 +615,75 @@ async def run():
                     "--permission-mode",
                     "plan",
                 ]
+                assert len(launched) == 2
+
+                config.agents.update(
+                    copilot=AgentConfig(kind="copilot_cli", executable=stub("copilot")),
+                    gemini=AgentConfig(kind="gemini_cli", executable=stub("gemini")),
+                    grok=AgentConfig(kind="grok_acp", executable=stub("grok"), model="fixture"),
+                )
+                services.extend(
+                    {"id": family, "active": False, "state": "inactive", "installed": True}
+                    for family in ("copilot", "gemini")
+                )
+                await compact.locator("#agents-reload").click()
+                await expect(compact.locator("#cli-cards")).to_have_attribute("aria-busy", "false")
+                expected_cards = {
+                    "aider",
+                    "claude",
+                    "codex",
+                    "copilot",
+                    "gemini",
+                    "grok",
+                    "opencode",
+                    "qwen",
+                }
+                assert (
+                    set(
+                        await compact.locator(".cli-card").evaluate_all(
+                            "cards => cards.map(card => card.dataset.agent)"
+                        )
+                    )
+                    == expected_cards
+                )
+                for family in ("copilot", "gemini"):
+                    card = compact.locator(f'.cli-card[data-agent="{family}"]')
+                    await expect(card).to_contain_text("Launch model follows CLI default")
+                    await expect(card.get_by_role("combobox", name="Launch model")).to_have_count(0)
+                    await expect(card.locator(".play")).to_be_enabled()
+                grok = compact.locator('.cli-card[data-agent="grok"]')
+                await expect(grok.locator(".play")).to_be_disabled()
+                await expect(grok.locator(".agent-state")).to_have_text("Retired")
+                await expect(grok).to_contain_text("This agent has been retired.")
+                await expect(
+                    compact.locator('.cli-card[data-agent="aider"] .play')
+                ).to_be_disabled()
+
+                config.agents["opencode_acp"] = AgentConfig(
+                    kind="opencode_acp", executable=opencode, model=long_model
+                )
+
+                async def ambiguous_open_code(route):
+                    response = await route.fetch()
+                    catalog = await response.json()
+                    profile = next(
+                        row for row in catalog["agents"] if row["id"] == "opencode_preview"
+                    )
+                    # Before the wire field is available, isolate the card contract from the server.
+                    if "launch_block" not in profile:
+                        profile["launch_block"] = "visible_target_ambiguous"
+                        profile["launch_choices"] = {}
+                    await route.fulfill(response=response, json=catalog)
+
+                await compact.route("**/api/cli*", ambiguous_open_code)
+                await compact.locator("#agents-reload").click()
+                await expect(open_code.locator(".play")).to_be_disabled()
+                await expect(open_code.locator(".cli-action-status")).to_contain_text(
+                    "Several profiles use the same executable"
+                )
+                await expect(open_code.get_by_role("combobox", name="Launch model")).to_have_count(
+                    0
+                )
                 assert len(launched) == 2
 
                 assert (

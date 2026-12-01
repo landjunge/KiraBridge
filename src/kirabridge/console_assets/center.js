@@ -260,27 +260,42 @@ function compatibilityText(agent){
  if(!agent.version)return localized("Version nicht ermittelt","Version not available");
  return localized("Kompatibilität unbekannt","Compatibility unknown");
 }
+function agentActivity(agent){
+ if(!agent.configured||agent.retired)return false;
+ if(statusError)return null;
+ if(!statusData)return agent.active===true;
+ const service=statusData.services?.find(item=>item.id===agent.id);
+ return typeof service?.active==="boolean"?service.active:null;
+}
 function agentStatus(agent){
  if(agentError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
  if(agent.retired)return ["neutral",localized("Außer Betrieb","Retired")];
  if(!agent.configured)return ["neutral",agent.installed?
   localized("Installiert · kein Profil","Installed · no profile"):localized("Nicht eingerichtet","Not configured")];
- if(agent.active)return ["success",localized("Aktiv","Active")];
+ if(statusError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
+ const active=agentActivity(agent);
+ if(active===null)return ["warning",localized("Status nicht bestätigt","Status unconfirmed")];
+ if(active)return ["success",localized("Aktiv","Active")];
  if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
 }
 function launchReason(agent){
  if(startingAgents.has(agent.id))return localized("Start wird geprüft …","Checking launch …");
  if(uncertainLaunches.has(agent.id))return localized("Start unklar. Prüfe Terminals und lade den Status neu.","Launch unconfirmed. Check Terminals and reload the status.");
- if(agentError)return localized("Agentenstatus neu laden, bevor du startest.","Reload the agent status before starting.");
+ if(agentLoad)return localized("Agentenstatus wird geladen …","Loading agent status …");
+ if(agentError||statusError)return localized("Agentenstatus neu laden, bevor du startest.","Reload the agent status before starting.");
  if(agent.retired)return localized("Dieser Agent wird nicht mehr gestartet.","This agent has been retired.");
- if(agent.active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  if(!agent.configured)return localized("Für diesen Agenten fehlt die Einrichtung.","This agent has not been configured.");
  if(!agent.installed)return localized("Das Terminalprogramm ist nicht verfügbar.","The terminal program is unavailable.");
+ if(agent.launch_block==="visible_target_ambiguous")return localized("Mehrere Profile verwenden dasselbe Programm. Ein sichtbarer Start ist hier nicht eindeutig.","Several profiles use the same executable. A visible launch is ambiguous here.");
  if(!agent.launch_choices?.model?.length)return localized("Für dieses Profil ist kein sichtbarer Start hinterlegt.","This profile has no supported visible launch.");
+ const active=agentActivity(agent);
+ if(active===null)return localized("Der Status dieses Profils ist nicht bestätigt. Lade die Agentenkarten neu.","This profile's status is unconfirmed. Reload the agent cards.");
+ if(active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  return "";
 }
 function coordinatorAction(agent){
+ if(agentLoad)return {reason:localized("Teamstatus wird geladen …","Loading team status …")};
  if(coordinatorPrincipal===agent.id)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
  const blocked=reason=>({reason});
  if(!coordinatorSnapshot||!Number.isSafeInteger(coordinatorSnapshot.revision)||agentError)return blocked(localized("Teamstatus ist nicht verfügbar.","Team status is unavailable."));
@@ -364,11 +379,20 @@ function agentCard(agent,group){
  const choices=agent.launch_choices||{};
  const model=control("model",localized("Startmodell","Launch model"),
   (choices.model||[]).map(value=>[value,value==="configured"?agent.model:standard]));
+ if(choices.model?.length===1&&choices.model[0]==="cli-default")controls.append(node("span",
+  localized("Startmodell folgt dem CLI-Standard","Launch model follows CLI default"),"small"));
  const effort=control("effort",localized("Denkstufe","Reasoning effort"),
   (choices.effort||[]).map(value=>[value,value==="default"?standard:value]));
+ const codexSandbox=agent.cli==="codex";
  const permission=control("permission",localized("Rechte","Permissions"),
   (choices.permission||[]).map(value=>[value,value==="plan"?
-   localized("Nur lesen","Read-only"):localized("Eingerichtete Rechte","Configured access")]));
+   (codexSandbox?localized("Nur lesen","Read-only"):localized("Plan-Modus","Plan mode")):
+   localized("Gemäß CLI und Profil","From CLI and profile")]));
+ const permissionHelp=codexSandbox?
+  localized("„Nur lesen“ startet Codex mit einer schreibgeschützten Sandbox.","“Read-only” starts Codex in a read-only sandbox."):
+  localized("Der Plan-Modus verwendet die Regeln der jeweiligen CLI.","Plan mode uses the rules of the selected CLI.");
+ permission.title=permissionHelp;
+ permission.setAttribute("aria-description",permissionHelp);
  if(controls.children.length&&!agent.retired)card.append(controls);
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
@@ -387,17 +411,20 @@ function agentCard(agent,group){
 }
 function renderAgentDetails(){
  const agent=agentCatalog?.agents.find(item=>item.id===selectedAgent);
- const session=agent&&(coordinatorSnapshot?.session?.principal===agent.id?coordinatorSnapshot.session:
-  (coordinatorSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
- const member=agent&&teamMembers[agent.id];
+ const teamSnapshot=agentLoad?null:coordinatorSnapshot;
+ const rolePrincipal=teamSnapshot?.coordinator;
+ const session=agent&&(teamSnapshot?.session?.principal===agent.id?teamSnapshot.session:
+  (teamSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
+ const member=agent&&teamSnapshot&&teamMembers[agent.id];
  const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
  const installations=group?.installations||[];
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,coordinatorPrincipal]);
+ const activity=agent?agentActivity(agent):null;
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,activity,Boolean(agentLoad),rolePrincipal]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
  if(agent)reportWorkspace({
-  type:"context", id:agent.id, role:coordinatorPrincipal===agent.id?"coordinator":member?.role||"",
+  type:"context", id:agent.id, role:rolePrincipal===agent.id?"coordinator":member?.role||"",
   session:session?.session_id||"", host:session?.host_label||"", effort:agent.effort||""
  });
  for(const host of document.querySelectorAll("[data-agent-inspector]")){
@@ -410,7 +437,7 @@ function renderAgentDetails(){
    [localized("Schnittstelle","Interface"),agent.kind],
    [localized("Eingerichtetes Modell","Configured model"),agent.model],
    [localized("Eingerichtete Denkstufe","Configured reasoning effort"),agent.effort],
-   [localized("Teamrolle","Team role"),coordinatorPrincipal===agent.id?roles.coordinator:roles[member?.role]],
+   [localized("Teamrolle","Team role"),rolePrincipal===agent.id?roles.coordinator:roles[member?.role]],
    [localized("Sitzung","Session"),session?.session_id],
    [localized("Rechner","Host"),session?.host_label],
   ];
@@ -424,8 +451,10 @@ function renderAgentDetails(){
    host.append(node("h4",localized("Beobachtete Installationen","Observed installations")),paths);
   }
   if(group?.cli_process_observed===true)host.append(node("p",localized("CLI-Prozess beobachtet","CLI process observed"),"small"));
-  if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
-  if(agent.active){
+  if(agentLoad)host.append(node("p",localized("Teamstatus wird geladen …","Loading team status …"),"small"));
+  else if(!teamSnapshot)host.append(node("p",localized("Teamstatus nicht verfügbar.","Team status unavailable."),"small"));
+  else if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
+  if(activity===true){
    const go=node("button",localized("Terminals öffnen","Open terminals"),"np-button");
    go.type="button";go.addEventListener("click",()=>showView("terminals"));host.append(go);
   }
@@ -496,11 +525,12 @@ function renderAgentCards(){
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
-function loadAgentCards(fresh=false){
+function loadAgentCards(fresh=false,checkStatus=false){
  if(agentLoad)return agentLoad;
  const host=$("cli-cards"),reload=$("agents-reload");
  reload.setAttribute("aria-disabled","true");host.setAttribute("aria-busy","true");
  agentLoad=(async()=>{
+  if(checkStatus||(fresh&&statusError))await refresh(true);
   const [catalog,team]=await Promise.allSettled([
    api("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}),
    api("/api/team",{cache:"no-store"}).then(async data=>{
@@ -522,8 +552,12 @@ function loadAgentCards(fresh=false){
   const value=team.status==="fulfilled"?team.value:null;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
+ })().finally(()=>{
+  agentLoad=null;reload.removeAttribute("aria-disabled");host.setAttribute("aria-busy","false");
   renderAgentCards();
- })().finally(()=>{agentLoad=null;reload.removeAttribute("aria-disabled");host.setAttribute("aria-busy","false");});
+ });
+ $("coordinator-summary").textContent=localized("Teamstatus wird geladen …","Loading team status …");
+ updateAgentCardStatuses();
  return agentLoad;
 }
 function startAgent(agent,options){
@@ -574,10 +608,6 @@ function updateAgentCardStatuses(){
  for(const card of document.querySelectorAll(".cli-card[data-agent-id]")){
   const agent=agentCatalog.agents.find(item=>item.id===card.dataset.agentId);
   if(!agent)continue;
-  const service=agent.configured&&statusData?.services?.find(item=>item.id===agent.id);
-  if(service&&!agent.retired&&!agentError&&!statusError){
-   agent.active=service.active===true;
-  }
   updateCard(card,agent);
  }
  renderAgentDetails();
@@ -592,7 +622,7 @@ function refresh(announce=false){
   renderConnections();
   if(status.status==="rejected"){
    statusError=true;
-   renderServices();
+   renderServices();updateAgentCardStatuses();
    window.dispatchEvent(new Event("np-kirabridge-unreachable"));
    const label=status.reason?.unauthorized?localized("Nicht angemeldet","Signed out"):localized("Dienststatus nicht verfügbar","Service status unavailable");
    $("bridge-indicator").className="bridge-indicator inactive";
@@ -1028,7 +1058,7 @@ for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("cli
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
 $("inline-agent-details").addEventListener("keydown",event=>{if(event.key==="Escape")clearDetails();});
 bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
-$("agents-reload").addEventListener("click",()=>loadAgentCards(true));
+$("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{
  renderTerminalSessions($("terminal-select").value);
  renderTerminalCatalog();
