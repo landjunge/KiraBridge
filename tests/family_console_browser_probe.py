@@ -160,6 +160,14 @@ async def run():
                 "detail": "Inaktiv",
             },
             {
+                "id": "opencode_preview",
+                "name": "OpenCode",
+                "active": False,
+                "state": "inactive",
+                "installed": True,
+                "detail": "Inaktiv",
+            },
+            {
                 "id": "console",
                 "name": "Konsole",
                 "active": True,
@@ -439,7 +447,21 @@ async def run():
                     inspector.get_by_role("button", name="Terminals öffnen")
                 ).to_have_count(0)
                 await page.unroute("**/api/control/status", unavailable)
+                await page.locator("#refresh").click()
+                await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
+                services.remove(service)
+                await page.locator("#refresh").click()
+                await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
+                await expect(codex.locator(".agent-state")).to_have_text("Status nicht bestätigt")
+                await expect(codex.locator(".play")).to_be_disabled()
+                await expect(codex.locator(".coordinator")).to_have_attribute(
+                    "aria-pressed", "true"
+                )
+                await expect(
+                    inspector.get_by_role("button", name="Terminals öffnen")
+                ).to_have_count(0)
                 service.update(active=False, state="inactive", detail="Inaktiv")
+                services.append(service)
                 await page.locator("#agents-reload").click()
                 await expect(codex.locator(".play")).to_be_enabled()
 
@@ -599,6 +621,10 @@ async def run():
                     copilot=AgentConfig(kind="copilot_cli", executable=stub("copilot")),
                     gemini=AgentConfig(kind="gemini_cli", executable=stub("gemini")),
                     grok=AgentConfig(kind="grok_acp", executable=stub("grok"), model="fixture"),
+                )
+                services.extend(
+                    {"id": family, "active": False, "state": "inactive", "installed": True}
+                    for family in ("copilot", "gemini")
                 )
                 await compact.locator("#agents-reload").click()
                 await expect(compact.locator("#cli-cards")).to_have_attribute("aria-busy", "false")

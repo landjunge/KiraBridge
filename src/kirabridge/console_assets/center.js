@@ -260,13 +260,22 @@ function compatibilityText(agent){
  if(!agent.version)return localized("Version nicht ermittelt","Version not available");
  return localized("Kompatibilität unbekannt","Compatibility unknown");
 }
+function agentActivity(agent){
+ if(!agent.configured||agent.retired)return false;
+ if(statusError)return null;
+ if(!statusData)return agent.active===true;
+ const service=statusData.services?.find(item=>item.id===agent.id);
+ return typeof service?.active==="boolean"?service.active:null;
+}
 function agentStatus(agent){
  if(agentError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
  if(agent.retired)return ["neutral",localized("Außer Betrieb","Retired")];
  if(!agent.configured)return ["neutral",agent.installed?
   localized("Installiert · kein Profil","Installed · no profile"):localized("Nicht eingerichtet","Not configured")];
  if(statusError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
- if(agent.active)return ["success",localized("Aktiv","Active")];
+ const active=agentActivity(agent);
+ if(active===null)return ["warning",localized("Status nicht bestätigt","Status unconfirmed")];
+ if(active)return ["success",localized("Aktiv","Active")];
  if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
 }
@@ -276,11 +285,13 @@ function launchReason(agent){
  if(agentLoad)return localized("Agentenstatus wird geladen …","Loading agent status …");
  if(agentError||statusError)return localized("Agentenstatus neu laden, bevor du startest.","Reload the agent status before starting.");
  if(agent.retired)return localized("Dieser Agent wird nicht mehr gestartet.","This agent has been retired.");
- if(agent.active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  if(!agent.configured)return localized("Für diesen Agenten fehlt die Einrichtung.","This agent has not been configured.");
  if(!agent.installed)return localized("Das Terminalprogramm ist nicht verfügbar.","The terminal program is unavailable.");
  if(agent.launch_block==="visible_target_ambiguous")return localized("Mehrere Profile verwenden dasselbe Programm. Ein sichtbarer Start ist hier nicht eindeutig.","Several profiles use the same executable. A visible launch is ambiguous here.");
  if(!agent.launch_choices?.model?.length)return localized("Für dieses Profil ist kein sichtbarer Start hinterlegt.","This profile has no supported visible launch.");
+ const active=agentActivity(agent);
+ if(active===null)return localized("Der Status dieses Profils ist nicht bestätigt. Lade die Agentenkarten neu.","This profile's status is unconfirmed. Reload the agent cards.");
+ if(active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  return "";
 }
 function coordinatorAction(agent){
@@ -407,7 +418,8 @@ function renderAgentDetails(){
  const member=agent&&teamSnapshot&&teamMembers[agent.id];
  const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
  const installations=group?.installations||[];
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,Boolean(agentLoad),rolePrincipal]);
+ const activity=agent?agentActivity(agent):null;
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,activity,Boolean(agentLoad),rolePrincipal]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
@@ -442,7 +454,7 @@ function renderAgentDetails(){
   if(agentLoad)host.append(node("p",localized("Teamstatus wird geladen …","Loading team status …"),"small"));
   else if(!teamSnapshot)host.append(node("p",localized("Teamstatus nicht verfügbar.","Team status unavailable."),"small"));
   else if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
-  if(agent.active&&!statusError){
+  if(activity===true){
    const go=node("button",localized("Terminals öffnen","Open terminals"),"np-button");
    go.type="button";go.addEventListener("click",()=>showView("terminals"));host.append(go);
   }
@@ -513,12 +525,12 @@ function renderAgentCards(){
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
-function loadAgentCards(fresh=false){
+function loadAgentCards(fresh=false,checkStatus=false){
  if(agentLoad)return agentLoad;
  const host=$("cli-cards"),reload=$("agents-reload");
  reload.setAttribute("aria-disabled","true");host.setAttribute("aria-busy","true");
  agentLoad=(async()=>{
-  if(fresh&&statusError)await refresh(true);
+  if(checkStatus||(fresh&&statusError))await refresh(true);
   const [catalog,team]=await Promise.allSettled([
    api("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}),
    api("/api/team",{cache:"no-store"}).then(async data=>{
@@ -596,10 +608,6 @@ function updateAgentCardStatuses(){
  for(const card of document.querySelectorAll(".cli-card[data-agent-id]")){
   const agent=agentCatalog.agents.find(item=>item.id===card.dataset.agentId);
   if(!agent)continue;
-  const service=agent.configured&&statusData?.services?.find(item=>item.id===agent.id);
-  if(service&&!agent.retired&&!agentError&&!statusError){
-   agent.active=service.active===true;
-  }
   updateCard(card,agent);
  }
  renderAgentDetails();
@@ -1050,7 +1058,7 @@ for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("cli
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
 $("inline-agent-details").addEventListener("keydown",event=>{if(event.key==="Escape")clearDetails();});
 bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
-$("agents-reload").addEventListener("click",()=>loadAgentCards(true));
+$("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{
  renderTerminalSessions($("terminal-select").value);
  renderTerminalCatalog();
