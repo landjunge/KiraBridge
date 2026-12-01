@@ -54,6 +54,8 @@ lokalen Konsole.
 
 ## Funktionen
 
+Der optionale TollGate-Pilot für macOS zeigt das Dashboard mit einem signierten Helfer und einem isolierten Test-Benutzerordner unter dem gemeinsamen Header. KiraBridge und sein KirOS-Terminal behalten beim Ansichtswechsel ihren Zustand. Die sichtbare Abnahme mit dem echten Dashboard steht aus. [Konfiguration und Zuständigkeiten](docs/UI-SCHEMA.md#layout-and-ownership)
+
 | Stand | Was du nutzen kannst |
 | --- | --- |
 | Verfügbar | Die macOS-Intel-Veröffentlichung unterstützt die Desktop-Einrichtung und freigegebene lokale Rechnersteuerung. Auf Debian x86_64 läuft der MCP-Dienst ohne grafische Oberfläche und bietet authentifizierten Zugriff, Installation als Benutzerdienst und Rückfall. Welche Funktionen nutzbar sind, hängt vom Rechner und den Freigaben ab. |

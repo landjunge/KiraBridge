@@ -52,6 +52,8 @@ rules. The local console shows requests, messages and results.
 
 ## Features
 
+The opt-in macOS TollGate pilot uses a signed helper and an isolated test home to show the dashboard below the shared header. KiraBridge and its KirOS terminal keep their existing state when switching views. Visible acceptance with the genuine dashboard is pending. [Pilot setup and ownership](docs/UI-SCHEMA.md#layout-and-ownership)
+
 | Status | What you can use |
 | --- | --- |
 | Available | The macOS Intel release supports desktop setup and authorized local computer control. Debian x86_64 runs the headless MCP service with authenticated access, user-service installation and rollback. Capabilities depend on the host and the requested grant. |

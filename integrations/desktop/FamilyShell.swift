@@ -64,6 +64,11 @@ enum FamilyLocalization {
         "family.version": ("Version [version]", "Version [version]"),
         "family.versionUnknown": ("Version unbekannt", "Version unknown"),
         "family.switching": ("Wechsel wird ausgeführt …", "Switching …"),
+        "family.tollgateNotConfigured": ("TollGate ist für diese Ansicht nicht freigegeben.", "TollGate is not configured for this view."),
+        "family.tollgateInUse": ("TollGate läuft bereits. Nutze diese Instanz.", "TollGate is already running. Use that instance."),
+        "family.tollgateOwnerUnresolved": ("TollGate-Instanz ungeklärt. Erneut versuchen.", "Could not check for a running TollGate instance. Try again."),
+        "family.tollgateUnavailable": ("TollGate konnte nicht angezeigt werden. Wähle TollGate erneut.", "TollGate could not be displayed. Select TollGate again."),
+        "family.tollgateEnded": ("Die eingebettete TollGate-Sitzung ist beendet.", "The embedded TollGate session ended."),
         "family.focused": ("Fenster fokussiert.", "Window focused."),
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
@@ -294,6 +299,12 @@ final class ProductHeaderView: NSStackView {
         setAccessibilityLabel(L("family.products"))
     }
 
+    func selectProduct(_ id: String) {
+        for (index, button) in buttons.enumerated() {
+            button.isActive = ids[index] == id
+        }
+    }
+
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
@@ -516,6 +527,8 @@ final class FamilyContentController: NSViewController {
     var onOpenStandalone: ((String) -> Void)?
     private let makeTerminal: (() -> FamilyTerminal?)?
     private var terminal: FamilyTerminal?
+    private weak var productView: NSView?
+    var dismissTollGate: (() -> Bool)?
 
     init(split: MainSplitController, makeTerminal: (() -> FamilyTerminal?)? = nil) {
         self.split = split
@@ -526,9 +539,13 @@ final class FamilyContentController: NSViewController {
         }
         header.products.onOpen = { [weak self] product in
             guard let self else { return }
-            if product == "kirabridge", self.split.main.returnFromTerminal() {
-                self.header.showDetail(L("app.tagline"))
-                return
+            if product == "kirabridge" {
+                let leftDashboard = self.dismissTollGate?() == true
+                let leftTerminal = self.split.main.returnFromTerminal()
+                if leftDashboard || leftTerminal {
+                    self.header.showDetail(L("app.tagline"))
+                    return
+                }
             }
             self.onOpenStandalone?(product)
         }
@@ -557,6 +574,7 @@ final class FamilyContentController: NSViewController {
             header.showDetail(L("family.kirosInstallUnavailable"))
             return true
         }
+        _ = dismissTollGate?()
         split.main.showTerminal(terminal.view)
         terminal.show()
         if let message = terminal.exitMessage { header.showDetail(L(message)) }
@@ -577,9 +595,23 @@ final class FamilyContentController: NSViewController {
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
             self.split.view.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: max(0, rect.height - FamilyLayout.headerHeight))
+            self.productView?.frame = self.split.view.frame
             self.split.view.layoutSubtreeIfNeeded()
             self.split.fitColumns(to: rect.width)
         }
+    }
+
+    func showTollGate(_ dashboard: NSView?) {
+        if productView !== dashboard {
+            productView?.removeFromSuperview()
+            productView = dashboard
+            if let dashboard {
+                view.addSubview(dashboard)
+                dashboard.frame = split.view.frame
+            }
+        }
+        split.view.isHidden = dashboard != nil
+        header.products.selectProduct(dashboard == nil ? "kirabridge" : "tollgate")
     }
 }
 
