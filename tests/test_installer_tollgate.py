@@ -56,6 +56,10 @@ def prepare(installer, monkeypatch, tmp_path, *, tollgate=True, fingerprint=FING
             if isinstance(fingerprint, Exception):
                 raise fingerprint
             return fingerprint.encode() + b"\n"
+        if argv[1:3] == ["pip", "install"] and argv[-1].endswith("/" + WHEEL):
+            kiros = Path(argv[argv.index("--python") + 1]).with_name("kiros")
+            kiros.write_text("#!/bin/sh\nexit 0\n")
+            kiros.chmod(0o700)
         if argv[1:3] == ["sync", "--project"]:
             venv = Path(argv[3]) / ".venv/bin"
             venv.mkdir(parents=True)
@@ -87,6 +91,9 @@ def test_tollgate_is_installed_no_deps_and_its_fingerprint_recorded(
     assert "TOLLGATE_HOME" not in env and env["HOME"] != str(tmp_path / "home")
     saved = json.loads((release / "release.json").read_text())
     assert saved["tollgate"] == {"commit": TG_PIN, "package_sha256": FINGERPRINT}
+    assert saved["kiros"] == PIN
+    launcher = release / "source/.venv/bin/kiros"
+    assert saved["kiros_launcher_sha256"] == hashlib.sha256(launcher.read_bytes()).hexdigest()
 
 
 def test_bundle_without_tollgate_installs_none(installer, monkeypatch, tmp_path):  # noqa: F811

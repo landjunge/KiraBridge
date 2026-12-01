@@ -74,6 +74,10 @@ def prepare(installer, monkeypatch, tmp_path, *, desktop=True, smoke_fails=False
             return b"kiros 0.1.0\n"
         if argv[1:] == ["--version"]:
             return b"uv 0.11.6 (fake)"
+        if argv[1:3] == ["pip", "install"] and argv[-1].endswith("/" + WHEEL):
+            kiros = Path(argv[argv.index("--python") + 1]).with_name("kiros")
+            kiros.write_text("#!/bin/sh\nexit 0\n")
+            kiros.chmod(0o700)
         if argv[1:3] == ["sync", "--project"]:
             venv = Path(argv[3]) / ".venv/bin"
             venv.mkdir(parents=True)
@@ -111,7 +115,12 @@ def test_desktop_bundle_installs_kiros_no_deps_into_release_venv_and_smokes(
     assert check[0] == str(release / "source/.venv/bin/kiros")
     # The check never reads the operator's KirOS config/history.
     assert env["XDG_CONFIG_HOME"] == env["XDG_STATE_HOME"] != str(Path.home())
-    assert json.loads((release / "release.json").read_text())["kiros"] == PIN
+    receipt = json.loads((release / "release.json").read_text())
+    assert receipt["kiros"] == PIN
+    assert (
+        receipt["kiros_launcher_sha256"] == hashlib.sha256(Path(check[0]).read_bytes()).hexdigest()
+    )
+    assert "kiros_launcher_sha256" not in json.loads((args.bundle / "release.json").read_text())
 
 
 def test_server_package_skips_kiros(installer, monkeypatch, tmp_path):
@@ -195,6 +204,8 @@ def test_desktop_activation_creates_kiros_launcher_next_to_kirabridge(
     assert kiros.read_text() == launcher_of(release)
     assert kiros.stat().st_mode & 0o777 == 0o700
     assert (tmp_path / "bin/kirabridge").exists()
+    active = json.loads((args.prefix / "current.json").read_text())
+    assert active["kiros"] == json.loads((release / "release.json").read_text())["kiros"] == PIN
     # Update follows the active release; rollback returns to the earlier launcher.
     _, second = activate(installer, monkeypatch, tmp_path, "rc85")
     assert kiros.read_text() == launcher_of(second)

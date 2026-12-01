@@ -11,6 +11,12 @@ enum FamilyLayout {
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
     static let headerHeight: CGFloat = 64
+
+    static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat) -> NSSize {
+        let bothPanelsWidth = sidebarMin + mainMin + inspectorMin + 2 * divider
+        return NSSize(width: min(available.width, max(requested.width, bothPanelsWidth)),
+                      height: min(available.height, requested.height))
+    }
     // Controls
     static let buttonHeight: CGFloat = 28, fieldHeight: CGFloat = 25
     static let rowHeight: CGFloat = 29, rowPitch: CGFloat = 34

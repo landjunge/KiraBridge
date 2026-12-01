@@ -1012,6 +1012,8 @@ def prepare_bundle(args):
                 ]
             )
             kiros_smoke(destination)
+            launcher = bundle_member(destination, "source/.venv/bin/kiros")
+            kiros_launcher_digest = sha(launcher)
             report("ok", "KirOS eingerichtet", detail=f"Befehl kiros · Quelle {kiros[:12]}")
         tollgate_record = None
         if tollgate:
@@ -1047,7 +1049,14 @@ def prepare_bundle(args):
                 "lock_sha256": sha(source / "uv.lock"),
                 **(native or {}),
                 **({"threaddesk": library} if library else {}),
-                **({"kiros": kiros} if kiros else {}),
+                **(
+                    {
+                        "kiros": kiros,
+                        "kiros_launcher_sha256": kiros_launcher_digest,
+                    }
+                    if kiros
+                    else {}
+                ),
                 **({"tollgate": tollgate_record} if tollgate_record else {}),
             },
         )

@@ -463,9 +463,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             if appearance == "light" { NSApp.appearance = NSAppearance(named: .aqua) }
             else if appearance == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
-        let storedWidth = (preference("window_width") as? NSNumber)?.doubleValue ?? 1120
+        let storedWidth = (preference("window_width") as? NSNumber)?.doubleValue ?? 1440
         let storedHeight = (preference("window_height") as? NSNumber)?.doubleValue ?? 780
-        let width = snapshot?.width ?? (storedWidth.isFinite && (FamilyLayout.minWindowWidth...4096).contains(storedWidth) ? storedWidth : 1150)
+        let width = snapshot?.width ?? (storedWidth.isFinite && (FamilyLayout.minWindowWidth...4096).contains(storedWidth) ? storedWidth : 1440)
         let height = snapshot?.height ?? (storedHeight.isFinite && (620...4096).contains(storedHeight) ? storedHeight : 780)
         mainView = makeMainWindow(title: "KiraBridge", width: width, height: height)
         if let snapshot {
@@ -520,6 +520,17 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         exit(0)
     }
 
+    private static func installedKirOSTerminal() -> FamilyTerminal? {
+        let bundle = Bundle.main
+        guard bundle.bundleIdentifier == "de.netzwerkpunkt.kirabridge",
+              let version = bundle.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
+              let commit = bundle.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String else { return nil }
+        let resolver = FamilyInstalledKirOS(home: FileManager.default.homeDirectoryForCurrentUser,
+                                            bundle: bundle.bundleURL.resolvingSymlinksInPath(),
+                                            version: version, commit: commit)
+        return resolver.makeTerminal()
+    }
+
     /// The Agent Authority shell: native family header, native process sidebar, the
     /// console web view in the middle column and a native details placeholder on the right.
     func makeMainWindow(title: String, width: CGFloat, height: CGFloat) -> WKWebView {
@@ -528,8 +539,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         view.uiDelegate = self
         view.navigationDelegate = self
         let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
-        let content = FamilyContentController(split: split)
-        content.header.products.onOpen = { [weak self] target in self?.switchFamilyProduct(target) }
+        let content = FamilyContentController(split: split, makeTerminal: snapshot == nil ? {
+            Self.installedKirOSTerminal()
+        } : nil)
+        content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
         split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
@@ -568,6 +581,18 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         window.toolbarStyle = .unifiedCompact
         if snapshot == nil {
             window.center()
+            if let screen = window.screen ?? NSScreen.main {
+                let workArea = screen.visibleFrame
+                let content = window.contentRect(forFrameRect: workArea)
+                let size = FamilyLayout.startupSize(requested: frame.size, available: content.size,
+                                                    divider: split.splitView.dividerThickness)
+                window.contentMinSize = NSSize(width: min(FamilyLayout.minWindowWidth, content.width),
+                                               height: min(FamilyLayout.minWindowHeight, content.height))
+                window.setContentSize(size)
+                let origin = NSPoint(x: workArea.midX - window.frame.width / 2,
+                                     y: workArea.midY - window.frame.height / 2)
+                window.setFrameOrigin(origin)
+            }
             window.makeKeyAndOrderFront(nil)
         }
         mainSplit = split
@@ -901,7 +926,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         familyContent?.header.products.refreshInstallations()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { openRequests.failAll() }
+    func applicationWillTerminate(_ notification: Notification) {
+        familyContent?.closeTerminal()
+        openRequests.failAll()
+    }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard navigationPolicy.allowsPopup(navigationAction.request.url) else { return nil }

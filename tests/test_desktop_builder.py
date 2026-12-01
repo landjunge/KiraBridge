@@ -106,6 +106,8 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         for name in (
             "main.swift",
             "FamilyShell.swift",
+            "FamilyTerminal.swift",
+            "FamilyInstalledKirOS.swift",
             "FamilyComponents.swift",
             "FamilyData.swift",
             "FamilySidebar.swift",
@@ -124,6 +126,14 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         )
     ]
     for source in sources:
+        source.write_text("// isolated fixture: " + source.name + "\n")
+    pty = root / "integrations/desktop/pty"
+    (pty / "web").mkdir(parents=True)
+    (pty / "web/index.html").write_text("<html>terminal fixture</html>")
+    pty_sources = [
+        pty / name for name in ("FamilyOwnedPTY.c", "FamilyOwnedPTY.h", "FamilyPTYChild.c")
+    ]
+    for source in pty_sources:
         source.write_text("// isolated fixture: " + source.name + "\n")
     icon_source = Path(__file__).resolve().parents[1] / "assets/dock/KiraBridge-dock.icns"
     icon_bytes = icon_source.read_bytes()
@@ -160,8 +170,10 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
 
     def compile_or_sign(argv, **kwargs):
         calls.append(argv)
-        if "swiftc" in argv:
+        if "swiftc" in argv or "clang" in argv:
             Path(argv[-1]).write_bytes(b"compiled-fixture")
+        elif argv[0] == "/usr/bin/sips":
+            Path(argv[-1]).write_bytes(b"raster-fixture")
 
     monkeypatch.setattr(builder.subprocess, "run", compile_or_sign)
     destination = tmp_path / "candidate.app"
@@ -172,22 +184,49 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert info["KiraBridgeSourceCommit"] == commit
     assert info["CFBundleIconFile"] == "KiraBridge"
     assert (destination / "Contents/Resources/KiraBridge.icns").read_bytes() == icon_bytes
+    assert (destination / "Contents/Resources/FamilyTerminal/index.html").read_bytes() == (
+        pty / "web/index.html"
+    ).read_bytes()
     for name, blob in asset_bytes.items():
         assert (destination / "Contents/Resources/ProductHeader" / name).read_bytes() == blob
     assert (
         info["KiraBridgeCompanionSourceSHA256"]
         == hashlib.sha256(
-            b"".join(source.name.encode() + b"\0" + source.read_bytes() for source in sources)
+            b"".join(
+                source.name.encode() + b"\0" + source.read_bytes()
+                for source in [*sources, *pty_sources]
+            )
         ).hexdigest()
     )
     assert info["KiraBridgeSystemProtocol"] == 1
     assert info["KiraBridgeKeyboardProtocol"] == 1
     assert info["KiraBridgeMouseProtocol"] == 1
     assert info["KiraBridgeFamilyWindowProtocol"] == 1
-    assert calls[0][-(len(sources) + 2) :] == [
+    child = destination / "Contents/MacOS/FamilyPTYChild"
+    assert child.stat().st_mode & 0o777 == 0o755
+    assert calls[0][-3:] == [str(pty / "FamilyPTYChild.c"), "-o", str(child)]
+    assert calls[1][-4:-1] == ["-c", str(pty / "FamilyOwnedPTY.c"), "-o"]
+    pty_object = calls[1][-1]
+    assert calls[2][-(len(sources) + 3) :] == [
         *map(str, sources),
+        pty_object,
         "-o",
         str(destination / "Contents/MacOS/KiraBridge"),
     ]
-    assert calls[1] == ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)]
-    assert calls[2] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]
+    kiros_png = destination / "Contents/Resources/ProductHeader/KirOS.png"
+    assert kiros_png.read_bytes() == b"raster-fixture"
+    assert calls[3] == [
+        "/usr/bin/sips",
+        "-s",
+        "format",
+        "png",
+        "-z",
+        "256",
+        "256",
+        str(root / "assets/readme/normalized/KirOS-small.svg"),
+        "--out",
+        str(kiros_png),
+    ]
+    assert calls[4] == ["/usr/bin/codesign", "--force", "--sign", "-", str(child)]
+    assert calls[5] == ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)]
+    assert calls[6] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]
