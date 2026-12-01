@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import time
 from pathlib import Path
 from typing import Literal
@@ -444,6 +445,58 @@ class TeamContinuation:
             "owner": owner,
             "team_revision": team_revision,
             "session_sha256": session_sha256,
+        }
+
+    def completion_archive_ref(self, work):
+        """Reference only a verifiable original ThreadDesk task already selected for this work."""
+        rows = self.store.db.execute(
+            "SELECT o.principal AS owner,o.idem,o.request_hash,e.principal,e.metadata "
+            "FROM team_operations o JOIN team_events e "
+            "ON e.team_id=o.team_id AND e.object_id=o.object_id "
+            "AND e.kind='team.continuation_selected' "
+            "WHERE o.team_id=? AND o.object_id=? AND o.operation=? LIMIT 2",
+            (work["team_id"], work["id"], CLAIM),
+        ).fetchall()
+        if len(rows) != 1:
+            return None
+        row = rows[0]
+        try:
+            proof = json.loads(row["metadata"])
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(proof, dict):
+            return None
+        if (
+            proof.pop("operation_key", None) != row["idem"]
+            or type(proof.pop("board_revision", None)) is not int
+        ):
+            return None
+        proof.pop("predecessor_work_id", None)
+        source_fields = ("workspace_id", "board_id", "entry_id", "task_id", "source_sha256")
+        if not all(isinstance(proof.get(key), str) and proof[key] for key in source_fields):
+            return None
+        try:
+            proof_sha256 = digest(proof)
+        except (TypeError, ValueError):
+            return None
+        if (
+            proof_sha256 != row["request_hash"]
+            or proof.get("entry_type", "task") != "task"
+            or proof.get("owner") != row["owner"]
+            or proof.get("coordinator_principal") != row["principal"]
+            or row["principal"] != work["assigned_by"]
+            or proof.get("assignee") != work["assignee"]
+            or row["idem"] != "td-task-" + digest([proof.get("workspace_id"), proof.get("task_id")])
+        ):
+            return None
+        return {
+            "schema": "kirabridge.team.completion-archive-ref.v1",
+            "workspace_id": proof["workspace_id"],
+            "board_id": proof["board_id"],
+            "order_entry_id": proof["entry_id"],
+            "original_task_id": proof["task_id"],
+            "source_sha256": proof["source_sha256"],
+            "operation_id": "team-archive-" + digest([work["team_id"], work["id"]]),
         }
 
     def _verify_claim(self, work, operation):

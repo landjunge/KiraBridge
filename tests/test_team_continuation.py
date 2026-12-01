@@ -5,6 +5,7 @@ import hashlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import pytest
 from test_team_coordinator_roles import record, setup_team
 from test_team_manager import core
 from test_team_manager import domain as imported_domain
@@ -173,6 +174,49 @@ async def test_two_boards_advance_only_after_original_processed_receipt(domain, 
         assert {i[0] for i in originals} == {first["id"], second["id"]}
     finally:
         reopened.store.close()
+
+
+@pytest.mark.parametrize("tampered", [False, True])
+async def test_archive_reference_uses_original_selected_task_without_writing(
+    domain, monkeypatch, tampered
+):
+    setup_team(domain, coordinator="codex")
+    record(domain, "codex")
+    owner = Owner()
+    entry = owner.entry("product-b", "origin")
+    pinned(domain, [entry])
+    monkeypatch.setattr(continuation, "read_thread_desk", owner.read)
+    work = await select(domain)
+    assert work is not None
+    if tampered:
+        domain.store.db.execute(
+            "UPDATE team_events SET metadata=json_set(metadata,'$.board_id','product-a') "
+            "WHERE kind='team.continuation_selected' AND object_id=?",
+            (work["id"],),
+        )
+    finish(domain, work["id"], "Private fixture result", "grok-session")
+    events = domain.events("codex", TEAM)["events"]
+    completed = [
+        e for e in events if e["kind"] == "team.work_completed" and e["object_id"] == work["id"]
+    ]
+    assert len(completed) == 1
+    metadata = completed[0]["metadata"]
+    assert metadata["completion_report_intent"]["recipient"] == "codex"
+    if tampered:
+        assert "completion_archive_ref" not in metadata
+    else:
+        assert metadata["completion_archive_ref"] == {
+            "schema": "kirabridge.team.completion-archive-ref.v1",
+            "workspace_id": WORKSPACE,
+            "board_id": "product-b",
+            "order_entry_id": entry["id"],
+            "original_task_id": "origin",
+            "source_sha256": hashlib.sha256(entry["content"].encode()).hexdigest(),
+            "operation_id": "team-archive-" + digest([TEAM, work["id"]]),
+        }
+    assert len(owner.boards["product-b"]) == 1
+    assert not owner.boards["product-a"]
+    assert "Private fixture result" not in canonical(metadata)
 
 
 async def test_owner_revision_and_historic_correction_do_not_authorize_original(

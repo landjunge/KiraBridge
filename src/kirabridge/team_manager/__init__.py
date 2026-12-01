@@ -2759,14 +2759,16 @@ class TeamManager:
             return {}
         if role not in {"worker", "coordinator"} or recipient in {sender, "coordinator"}:
             return {}
+        archive_ref = self.continuation.completion_archive_ref(work)
         return {
+            **({"completion_archive_ref": archive_ref} if archive_ref is not None else {}),
             "completion_report_intent": {
                 "schema": "kirabridge.team.completion-report-intent.v1",
                 "channel": "team",
                 "role": role,
                 "team_revision": team["revision"],
                 "recipient": recipient,
-            }
+            },
         }
 
     def _fail(self, work, state, error_code, evidence):
