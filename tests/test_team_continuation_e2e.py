@@ -17,8 +17,10 @@ from test_team_dispatcher import configure_team
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import AgentConfig
+from kirabridge.bridge_core.models import digest
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.team_manager.dispatcher import TeamDispatcher
+from kirabridge.technical_entries import should_retain
 
 TEAM = "ready-e2e"
 SESSION = {
@@ -316,6 +318,75 @@ def resume_links(bridge, work_id):
     ).fetchall()
 
 
+async def assert_archive_receipt(clients, config, ref):
+    workspace, board_id = ref["workspace_id"], ref["board_id"]
+    tool = "td_whiteboard__append"
+    operation = ref["operation_id"]
+
+    async def read(name, arguments):
+        response = await rpc(
+            clients,
+            "codex",
+            "threaddesk_dynamic_call",
+            {"name": name, "arguments": {"workspace_id": workspace, "arguments": arguments}},
+        )
+        envelope = response["value"]
+        assert response["success"] and envelope["workspace_id"] == workspace
+        assert envelope["result_digest"] == digest(envelope["result"])
+        return envelope["result"]
+
+    board = await read("td_whiteboard__get", {"id": board_id})
+    original = await read(
+        "td_whiteboard__list", {"id": board_id, "entry_id": ref["order_entry_id"]}
+    )
+    (source,) = original["items"]
+    assert board["id"] == board["thread_id"] == source["thread_id"] == board_id
+    assert source["id"] == ref["order_entry_id"] and source["entry_type"] == "task"
+    assert hashlib.sha256(source["content"].encode()).hexdigest() == ref["source_sha256"]
+    assert json.loads(source["content"])["task_id"] == ref["original_task_id"]
+
+    entry_args = {
+        "id": board_id,
+        "actor": "KiraBridge archive fixture",
+        "actor_type": "system",
+        "entry_type": "result",
+        "content": "Synthetic report. Archive only.",
+        "task_id": ref["original_task_id"],
+        "external_key": operation,
+        "metadata": {"source_entry_id": source["id"], "source_sha256": ref["source_sha256"]},
+    }
+    envelope = {
+        "workspace_id": workspace,
+        "operation_id": operation,
+        "expected_revision": board["revision"],
+        "arguments": entry_args,
+    }
+    assert not should_retain(config, tool, envelope)
+    assert should_retain(
+        config, tool, {**envelope, "arguments": {**entry_args, "entry_type": "progress"}}
+    )
+    request = {"name": tool, "arguments": envelope, "operation_id": operation}
+    outcome = await rpc(clients, "codex", "threaddesk_dynamic_call", request)
+    assert outcome["success"] and outcome["scope"] == "threaddesk_dynamic_write"
+    receipt = outcome["value"]
+    assert receipt["operation_id"] == operation and receipt["workspace_id"] == workspace
+    assert receipt["result_digest"] == digest(receipt["result"])
+    entry_id = receipt["result"]["entry"]["id"]
+    replay = await rpc(clients, "codex", "threaddesk_dynamic_call", request)
+    assert (replay["task"], replay["value"]) == (outcome["task"], receipt)
+
+    status = await read("td_command__operation", {"operation_id": operation})
+    assert status["found"] and status["state"] == "complete"
+    assert status["operation_id"] == operation and status["result"]["entry"]["id"] == entry_id
+    page = await read("td_whiteboard__list", {"id": board_id, "entry_id": entry_id})
+    (entry,) = page["items"]
+    assert entry["id"] == entry_id and entry["thread_id"] == board_id
+    for field in ("entry_type", "content", "task_id", "metadata"):
+        assert entry[field] == entry_args[field]
+    updated = await read("td_whiteboard__get", {"id": board_id})
+    assert updated["entry_count"] == board["entry_count"] + 1
+
+
 async def test_continuation_parallel_selection_restart_and_exactly_one_acknowledged_followup(
     http_bridge,
     config,
@@ -388,12 +459,46 @@ async def test_continuation_parallel_selection_restart_and_exactly_one_acknowled
                 if event["kind"] == "team.continuation_selected" and event["object_id"] == row["id"]
             )
             assert proof.get("entry_type") == expected_type
+        assert board_bytes(owner_root) == before
+        events = bridge.teams.events("local", TEAM, limit=100)["events"]
+        (event,) = [
+            event
+            for event in events
+            if event["kind"] == "team.work_completed" and event["object_id"] == first["id"]
+        ]
+        ref = event["metadata"]["completion_archive_ref"]
+        assert (ref["workspace_id"], ref["board_id"], ref["order_entry_id"]) == (
+            fixture["workspace_id"],
+            fixture["boards"]["allowed"],
+            fixture["entries"][0]["entry_id"],
+        )
+        messages_before = bridge.store.db.execute("SELECT COUNT(*) FROM team_messages").fetchone()[
+            0
+        ]
+        work_before = await list_work(clients)
+        foreign_before = {
+            path: value
+            for path, value in before.items()
+            if fixture["boards"]["foreign"] in path.parts
+        }
+        config.threaddesk.dynamic_tool_proxy = True
+        config.principals["codex"].permission_level = "full"
+        await assert_archive_receipt(clients, config, ref)
+        assert await list_work(clients) == work_before
+        assert (
+            bridge.store.db.execute("SELECT COUNT(*) FROM team_messages").fetchone()[0]
+            == messages_before
+        )
+        assert {
+            path: value
+            for path, value in board_bytes(owner_root).items()
+            if fixture["boards"]["foreign"] in path.parts
+        } == foreign_before
     invocations = inspect_invocations(root)
     assert [turn["subject"] for turn in invocations if turn["principal"] == "grok"] == [
         "Fixture first",
         "Fixture next",
     ]
-    assert board_bytes(owner_root) == before
     assert verify(bridge.store)["valid"]
 
 
