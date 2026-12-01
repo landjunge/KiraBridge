@@ -195,3 +195,47 @@ def test_a_worker_reading_its_inbox_acknowledges_nothing(domain):
     result = inbox(domain.bridge, "grok")
     assert result["items"][0]["new"] and result["unread_count"] == 1
     assert inbox(domain.bridge, "grok")["items"][0]["new"]
+
+
+def test_voice_question_gets_the_newest_messages_for_us_first(domain):
+    from kirabridge.message_overview import inbox
+
+    domain.config.principals["chatgpt"].capabilities.append(OBSERVE_CAPABILITY)
+    direct(domain, "codex", "chatgpt", "d-old", body="alt")
+    team(domain, "codex", "grok", "t-mid", body="für grok")
+    team(domain, "codex", "chatgpt", "t-new", body="neu")
+    team(domain, "codex", "local", "t-other", body="nicht für uns")
+    for table, body, at in (
+        ("messages", "alt", 100.0),
+        ("team_messages", "für grok", 200.0),
+        ("team_messages", "neu", 300.0),
+        ("team_messages", "nicht für uns", 400.0),
+    ):
+        domain.store.db.execute(f"UPDATE {table} SET created=? WHERE body=?", (at, body))
+    result = inbox(domain.bridge, "chatgpt", latest_count=5, to=["chatgpt", "grok"])
+    assert [item["body"] for item in result["items"]] == ["neu", "für grok", "alt"]
+    assert result["order"] == "newest_first" and result["next"] is None
+    assert result["unread_for_recipients"] == 1  # grok's message stays unread
+    assert result["new_count"] == 2
+    # Reading acknowledged only what was addressed to the caller.
+    grok = domain.store.db.execute(
+        "SELECT acknowledged FROM team_messages WHERE body='für grok'"
+    ).fetchone()
+    assert grok["acknowledged"] is None
+    again = inbox(domain.bridge, "chatgpt", latest_count=1)
+    assert [item["body"] for item in again["items"]] == ["neu"]
+    assert again["items"][0]["read"] is True
+
+
+def test_latest_for_another_mailbox_needs_observe(domain):
+    from kirabridge.message_overview import inbox
+
+    team(domain, "codex", "grok", "t-private")
+    policy = domain.config.principals["codex"]
+    policy.capabilities = [item for item in policy.capabilities if item != OBSERVE_CAPABILITY]
+    with pytest.raises(BridgeError):
+        inbox(domain.bridge, "codex", latest_count=3, to=["grok"])
+    with pytest.raises(BridgeError):
+        inbox(domain.bridge, "codex", latest_count=3, to=[])
+    own = inbox(domain.bridge, "grok", latest_count=3)
+    assert [item["to"] for item in own["items"]] == ["grok"]
