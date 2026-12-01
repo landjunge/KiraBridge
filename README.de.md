@@ -131,6 +131,11 @@ GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.
 ## Dokumentation
 
 - [ChatGPT verbinden und den ersten Auftrag prüfen](docs/CHATGPT.md)
+  Im Entwicklungsquellstand zeigt `operation_catalog(overview=true)` erlaubte Operationen,
+  MCP-Aufrufwege und Anbieterverfügbarkeit. Die Laufzeitbereitschaft bleibt `not_probed`.
+  Das exakte Argument-Schema liefert ein separater Aufruf mit
+  `operation_catalog(operations=["file.read"], compact=true)`.
+  [Operationen und Schemas finden](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Technische Referenz, Release-Verlauf und Plattformnachweise](docs/README-REFERENCE.de.md)
 
