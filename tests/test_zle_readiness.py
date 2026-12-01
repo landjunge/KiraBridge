@@ -68,6 +68,7 @@ class _PTYZsh:
             **os.environ,
             "TERM": "xterm-256color",
             "ZDOTDIR": token["zdotdir"],
+            "PS1": "KiraBridge visible %% ",
         }
         process = await asyncio.create_subprocess_exec(
             "/usr/bin/script",
@@ -170,6 +171,9 @@ async def test_empty_zle_state_is_fresh_and_buffer_contents_are_not_retained(zsh
     assert not terminal_flags & termios.ECHO
     result = await zsh_pty.channel.probe(zsh_pty.row)
     assert result["ready"] is True
+    next_result = await zsh_pty.channel.probe(zsh_pty.row)
+    assert next_result["ready"] is True
+    assert next_result["sequence"] > result["sequence"]
     assert set(zsh_pty.session.latest) == {
         "sequence",
         "pid",
@@ -195,13 +199,26 @@ async def test_whitespace_buffer_and_cursor_positions_are_never_ready(zsh_pty, c
     with pytest.raises(BridgeError) as error:
         await zsh_pty.channel.probe(zsh_pty.row)
     assert error.value.code == "zle_input_not_empty"
+    assert error.value.provider_error == {
+        "phase": "zle_readiness",
+        "context": "start",
+        "buffer_empty": False,
+        "cursor_at_start": cursor_keys == b"\x01",
+    }
 
 
 async def test_multiline_continuation_is_never_ready(zsh_pty):
     await zsh_pty.type(b"echo 'unfinished\n")
     assert zsh_pty.session.latest["empty"] is False or zsh_pty.session.latest["context"] != "start"
-    with pytest.raises(BridgeError):
+    with pytest.raises(BridgeError) as error:
         await zsh_pty.channel.probe(zsh_pty.row)
+    assert error.value.code == "zle_input_not_empty"
+    assert error.value.provider_error == {
+        "phase": "zle_readiness",
+        "context": "cont",
+        "buffer_empty": True,
+        "cursor_at_start": True,
+    }
 
 
 @pytest.mark.parametrize("mutation", ["peer", "pid", "tty", "generation", "replay"])

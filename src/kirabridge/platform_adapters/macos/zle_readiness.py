@@ -429,8 +429,21 @@ class ZLEReadiness:
             or latest.get("challenge") != challenge
         ):
             raise BridgeError("zle_report_replay", "Fresh ZLE response was not unique")
-        if latest.get("context") != "start" or not latest.get("empty") or latest.get("cursor") != 0:
-            raise BridgeError("zle_input_not_empty", "Zsh ZLE reports existing or non-start input")
+        context = latest.get("context")
+        buffer_empty = latest.get("empty") is True
+        cursor_at_start = latest.get("cursor") == 0
+        if context != "start" or not buffer_empty or not cursor_at_start:
+            error = BridgeError(
+                "zle_input_not_empty", "Zsh ZLE reports existing or non-start input"
+            )
+            # The authenticated report contains no input text. Keep cursor position private too.
+            error.provider_error = {
+                "phase": "zle_readiness",
+                "context": context,
+                "buffer_empty": buffer_empty,
+                "cursor_at_start": cursor_at_start,
+            }
+            raise error
         return {"ready": True, "generation": session.generation, "sequence": session.sequence}
 
     async def close(self):
