@@ -941,3 +941,51 @@ async def test_provider_error_body_and_key_are_never_returned(monkeypatch):
     assert exc.value.provider_error["category"] == "rate_limit"
     assert secret not in str(exc.value)
     assert secret not in repr(exc.value.provider_error)
+
+
+async def test_request_model_is_chosen_from_the_reviewed_list(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-key")
+    observed = {}
+
+    def handler(request):
+        observed["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "id": "req-synthetic",
+                "model": "baidu/ernie-5.5-flash-preview:free",
+                "choices": [
+                    {"message": {"content": "ok", "role": "assistant"}, "finish_reason": "stop"}
+                ],
+                "usage": {"prompt_tokens": 3, "completion_tokens": 1, "cost": 0},
+            },
+        )
+
+    _mock_client(monkeypatch, handler)
+    chosen = "baidu/ernie-5.5-flash-preview:free"
+    result = await OpenRouterAdapter().execute(
+        {}, _args(model=chosen), _config(), [], _callback, _callback
+    )
+    assert result["success"] is True
+    # The chosen model leads; it never falls back to itself.
+    assert observed["body"]["models"] == [chosen]
+
+
+@pytest.mark.parametrize(
+    ("model", "code"),
+    [
+        ("deepseek/deepseek-v4.1-flash", "Paid OpenRouter models are disabled"),
+        ("openai/gpt-unknown", "not explicitly enabled"),
+    ],
+)
+async def test_request_model_outside_the_allowed_route_is_refused(monkeypatch, model, code):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-key")
+    with pytest.raises(BridgeError, match=code):
+        await OpenRouterAdapter().execute(
+            {}, _args(model=model), _config(), [], _callback, _callback
+        )
+
+
+def test_request_model_is_omitted_from_the_request_digest_when_unset():
+    assert "model" not in _args().model_dump()
+    assert _args(model=OPENROUTER_DEFAULT_MODEL).model_dump()["model"] == OPENROUTER_DEFAULT_MODEL
