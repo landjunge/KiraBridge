@@ -36,6 +36,8 @@ BACKOFF_START = 60
 BACKOFF_MAX = 1800
 LOG_BYTES = 5 * 1024 * 1024
 LOG_KEEP = 3
+LEGACY_STATE = "~/.local/state/kirabridge-remote-relay/state.json"
+TEAM_FORWARD_STATE = "~/.local/state/kirabridge-remote-relay/team-forward.json"
 
 
 def is_unauthorized(exc: BaseException) -> bool:
@@ -509,12 +511,27 @@ class Relay:
 
 def forward_once(config_path: Path, state_path: Path, team_id: str, message_id: str) -> int:
     from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.platform_adapters import RuntimeLock
     from kirabridge.private_files import private_json
     from kirabridge.team_manager.forwarder import ForwardError, forward
 
+    lock = None
     try:
         if os.name != "posix":
             raise ForwardError("forward_platform_unsupported")
+        state_path = state_path.parent.resolve() / state_path.name
+        if state_path == Path(LEGACY_STATE).expanduser().resolve():
+            raise ForwardError("forward_state_is_legacy")
+        state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        parent = state_path.parent.stat()
+        if parent.st_uid != os.getuid() or parent.st_mode & 0o022:
+            raise ForwardError("forward_state_private")
+        lock = RuntimeLock(state_path.with_name(state_path.name + ".lock"))
+        try:
+            lock.acquire()
+        except (BridgeError, OSError):
+            raise ForwardError("relay_state_lock_unavailable") from None
+
         config = private_json(config_path)
         try:
             fd = os.open(state_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -532,6 +549,13 @@ def forward_once(config_path: Path, state_path: Path, team_id: str, message_id: 
                 state = json.load(source)
         if not isinstance(state, dict):
             raise ForwardError("forward_state_invalid")
+        if any(
+            not key.startswith("team-origin-")
+            or not isinstance(entry, dict)
+            or not isinstance(entry.get("binding"), dict)
+            for key, entry in state.items()
+        ):
+            raise ForwardError("forward_state_is_legacy")
 
         def save():
             write_private(state_path, json.dumps(state, sort_keys=True), durable=True)
@@ -543,14 +567,14 @@ def forward_once(config_path: Path, state_path: Path, team_id: str, message_id: 
     except (BridgeError, OSError, ValueError, TypeError, KeyError, ExceptionGroup):
         print(json.dumps({"error": "forward_unconfirmed"}))
         return 2
+    finally:
+        if lock is not None:
+            lock.release()
     print(json.dumps(result))
     return 0
 
 
 def main() -> int:
-    from kirabridge.bridge_core.models import BridgeError
-    from kirabridge.platform_adapters import RuntimeLock
-
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         epilog=(
@@ -562,7 +586,7 @@ def main() -> int:
         ),
     )
     parser.add_argument("--config", default="~/.config/kirabridge/remote-relay.json")
-    parser.add_argument("--state", default="~/.local/state/kirabridge-remote-relay/state.json")
+    parser.add_argument("--state", help="Private state file for this relay mode")
     parser.add_argument("--once", action="store_true", help="Run one round and exit")
     parser.add_argument(
         "--team-message",
@@ -571,30 +595,16 @@ def main() -> int:
         help="Forward one locally addressed work message using the private team_forward route",
     )
     args = parser.parse_args()
-    config_path, state_path = Path(args.config).expanduser(), Path(args.state).expanduser()
-    state_path = state_path.parent.resolve() / state_path.name
-    state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.team_message and os.name == "posix":
-        info = state_path.parent.stat()
-        if info.st_uid != os.getuid() or info.st_mode & 0o022:
-            print(json.dumps({"error": "forward_state_private"}))
-            return 2
-    lock = RuntimeLock(state_path.with_name(state_path.name + ".lock"))
-    try:
-        lock.acquire()
-    except (BridgeError, OSError):
-        print(json.dumps({"error": "relay_state_lock_unavailable"}))
-        return 2
-    try:
-        if args.team_message:
-            return forward_once(config_path, state_path, *args.team_message)
-        config = json.loads(config_path.read_text())
-        setup_logging(config.get("log_file", "~/Library/Logs/kirabridge-remote-relay.log"))
-        relay = Relay(config, state_path)
-        asyncio.run(relay.run(args.once))
-        return 0
-    finally:
-        lock.release()
+    config_path = Path(args.config).expanduser()
+    if args.team_message:
+        state = TEAM_FORWARD_STATE if args.state is None else args.state
+        return forward_once(config_path, Path(state).expanduser(), *args.team_message)
+    state = LEGACY_STATE if args.state is None else args.state
+    config = json.loads(config_path.read_text())
+    setup_logging(config.get("log_file", "~/Library/Logs/kirabridge-remote-relay.log"))
+    relay = Relay(config, Path(state).expanduser())
+    asyncio.run(relay.run(args.once))
+    return 0
 
 
 if __name__ == "__main__":

@@ -156,6 +156,27 @@ async def forward(config, state, save, team_id, message_id):
         if owner != {"principal": route["owner_principal"], "session": None}:
             raise ForwardError("owner_principal_binding")
         if entry is None:
+            queue = await call(
+                pool,
+                "origin",
+                "queue_entry",
+                {"queue_id": "team-messages/" + principal, "item_id": message_id, "max_chars": 1},
+            )
+            expected = {
+                "id": message_id,
+                "target": principal,
+                "state": "queued",
+                "hold": None,
+                "withdrawal": None,
+            }
+            if (
+                original.get("acknowledged", False) is not None
+                or queue.get("delivery_active") is not True
+                or any(
+                    name not in queue or queue[name] != value for name, value in expected.items()
+                )
+            ):
+                raise ForwardError("origin_message_ineligible")
             # A crash at or after this durable write cannot cause a second submit.
             entry = state[key] = {"binding": binding}
             save()
@@ -203,6 +224,7 @@ async def return_result(pool, work, entry, save):
     reply = TeamMessageSend(
         team_id=origin["team_id"],
         recipient=origin["sender"],
+        recipient_session=origin["sender_session"],
         kind="result",
         reply_to=origin["message_id"],
         idempotency_key="team-return-" + digest([entry["binding"]["idempotency_key"], work_id]),

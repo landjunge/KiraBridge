@@ -26,6 +26,7 @@ from kirabridge.bridge_core.config import (
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.mcp_gateway.http import create_http_app
 from kirabridge.platform_adapters import RuntimeLock
+from kirabridge.queue_management.models import QueueControl
 from kirabridge.session_identity import ENVIRONMENT, header_from_environment
 from kirabridge.tls_identity import certificate_identity
 
@@ -51,6 +52,9 @@ async def checked(self, peer, tool, args, **kwargs):
         assert binding['request_sha256'] and binding['origin']['message_id']
         with state.with_suffix('.submits').open('a') as log:
             log.write('1\\n')
+    if peer == 'origin' and tool == 'team_message_send':
+        entry, = json.loads(state.read_text()).values()
+        assert args['request']['recipient_session'] == entry['binding']['origin']['sender_session']
     answer = await original(self, peer, tool, args, **kwargs)
     if mode == tool and not answer.isError and not answer.structuredContent.get('error'):
         raise BridgeError('peer_unknown', 'Fixture lost a real response after its effect')
@@ -283,6 +287,17 @@ async def test_forwarded_result_survives_lost_reply_and_is_session_addressed(tmp
             .store.db.execute("SELECT id FROM team_messages WHERE reply_to=?", (args[0],))
             .fetchone()[0]
         )
+        seen = await rpc(pool, "b-forwarder", "message_get", message_id=args[0])
+        assert seen["acknowledged"] is None
+        assert (
+            await rpc(
+                pool,
+                "b-forwarder",
+                "team_message_ack",
+                team_id="origin-team",
+                message_id=args[0],
+            )
+        )["acknowledged"]
         status, resumed = await invoke(config, state, *args)
         assert status == 0 and resumed == {
             "state": "returned",
@@ -342,7 +357,7 @@ async def test_forwarded_result_survives_lost_reply_and_is_session_addressed(tmp
 async def test_lost_submit_stays_unknown_and_cannot_switch_owner(tmp_path, monkeypatch):
     pytest.importorskip("cryptography")
     async with AsyncExitStack() as stack:
-        a, _, _, config, args, _, _ = await setup(stack, tmp_path, monkeypatch, automatic=False)
+        a, _, pool, config, args, _, _ = await setup(stack, tmp_path, monkeypatch, automatic=False)
         state = tmp_path / "state.json"
         lock = RuntimeLock(state.with_name(state.name + ".lock"))
         lock.acquire()
@@ -355,6 +370,15 @@ async def test_lost_submit_stays_unknown_and_cannot_switch_owner(tmp_path, monke
             lock.release()
         unknown = (0, {"state": "unknown", "reason": "submit_unconfirmed"})
         assert (await invoke(config, state, *args, mode="team_work_create")) == unknown
+        assert (
+            await rpc(
+                pool,
+                "b-forwarder",
+                "team_message_ack",
+                team_id="origin-team",
+                message_id=args[0],
+            )
+        )["acknowledged"]
         assert (await invoke(config, state, *args, mode="assert_no_submit")) == unknown
         route = json.loads(config.read_text())
         route["team_forward"]["owner_team"] = "elsewhere"
@@ -363,3 +387,72 @@ async def test_lost_submit_stays_unknown_and_cannot_switch_owner(tmp_path, monke
         assert state.with_suffix(".submits").read_text().splitlines() == ["1"]
         assert a[0].store.db.execute("SELECT count(*) FROM team_work").fetchone()[0] == 1
         assert a[0].store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
+
+
+@pytest.mark.skipif(os.name != "posix", reason="The opt-in relay mode uses POSIX durable state")
+async def test_first_submit_requires_active_unacknowledged_incoming_delivery(tmp_path, monkeypatch):
+    pytest.importorskip("cryptography")
+    async with AsyncExitStack() as stack:
+        a, b, pool, config, args, _, _ = await setup(stack, tmp_path, monkeypatch, automatic=False)
+        queue_id, message_id = "team-messages/forwarder", args[0]
+        state = tmp_path / "state.json"
+        legacy = tmp_path / "legacy.json"
+        legacy.write_text('{"old-handoff":{"status":"submitted"}}')
+        legacy.chmod(0o600)
+        assert (await invoke(config, legacy, *args)) == (2, {"error": "forward_state_is_legacy"})
+
+        entry = await rpc(pool, "b-forwarder", "queue_entry", queue_id=queue_id, item_id=message_id)
+        assert entry["delivery_active"] and entry["state"] == "queued"
+        held = await b[0].queues.control(
+            "origin",
+            QueueControl(
+                queue_id=queue_id,
+                item_id=message_id,
+                action="cancel",
+                revision=entry["revision"],
+                reason="Fixture sender holds this delivery",
+            ),
+        )
+        assert held["fully_removed"]
+        entry = await rpc(pool, "b-forwarder", "queue_entry", queue_id=queue_id, item_id=message_id)
+        assert entry["hold"] and not entry["delivery_active"] and entry["state"] == "queued"
+        seen = await rpc(pool, "b-forwarder", "message_get", message_id=message_id)
+        assert seen["id"] == message_id and seen["acknowledged"] is None
+        ineligible = (2, {"error": "origin_message_ineligible"})
+        assert (await invoke(config, state, *args)) == ineligible
+        await b[0].queues.control(
+            "origin",
+            QueueControl(
+                queue_id=queue_id,
+                item_id=message_id,
+                action="restore",
+                revision=entry["revision"],
+                reason="Fixture sender restores this delivery",
+            ),
+        )
+        ack = await rpc(
+            pool, "b-forwarder", "team_message_ack", team_id="origin-team", message_id=message_id
+        )
+        assert ack["acknowledged"]
+        assert (await invoke(config, state, *args)) == ineligible
+
+        worker_session, _ = await issue(pool, b, "worker", "worker", "b-worker")
+        other = await rpc(
+            pool,
+            "b-origin",
+            "team_message_send",
+            request={
+                "team_id": "origin-team",
+                "recipient": "worker",
+                "recipient_session": worker_session,
+                "kind": "work",
+                "body": "This fixture is addressed to the other member.",
+                "idempotency_key": "fixture-other-recipient",
+            },
+        )
+        assert (await invoke(config, state, other["id"], *args[1:])) == (
+            2,
+            {"error": "origin_message_binding"},
+        )
+        assert not state.exists() and not state.with_suffix(".submits").exists()
+        assert a[0].store.db.execute("SELECT count(*) FROM team_work").fetchone()[0] == 0
