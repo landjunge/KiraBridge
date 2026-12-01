@@ -11,6 +11,8 @@ permissions:
   contents: read
 jobs:
   plan:
+    # Linux server releases carry their own archive and checksums.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     # Apple Silicon runners are billed; that leg is only planned when the
     # repository variable BUILD_APPLE_SILICON is 'true'. The Intel installer is
     # always built and attached.
