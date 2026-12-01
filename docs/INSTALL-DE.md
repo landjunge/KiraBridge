@@ -1,32 +1,33 @@
-# KiraBridge installieren und aktualisieren · 0.8.0rc49
+# KiraBridge installieren und aktualisieren
 
 [English](INSTALL-EN.md) · [README](../README.de.md)
 
-Die [veröffentlichte Intel-Vorabversion](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc49)
-ist auf `edc44290831b5b79e5d1f64238bcf09e4fe8b85a` festgelegt.
-[Release- und Downloadprüfung](evidence/readme-current-20261107.json).
-Diese Anleitung installiert dieses veröffentlichte Paket. Die getrennt installierte
-lokale RC40-Laufzeit bei `d12838a` ist ein späterer Quellbuild ohne veröffentlichten RC40-Download.
+Diese Anleitung gilt für das öffentliche macOS-Intel-Release. Wähle ein
+veröffentlichtes Intel-Release mit macOS-Archiv und Prüfsummen über die
+[README](../README.de.md) oder [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+Die Voraussetzungen stehen in den Hinweisen zum gewählten Release.
 
 ## Voraussetzungen
 
-Normales Benutzerkonto ohne sudo, Python 3.11, uv 0.11.6, GitHub-Konto mit Zugriff
-auf das private Repository und Internet zu GitHub/PyPI. Der Downloadbefehl im
-Terminal benötigt zusätzlich die angemeldete GitHub CLI (`gh`).
-Tatsächlich geprüft: Intel x86_64, macOS15.7.4. AppleSilicon, macOS26 sowie ältere
-macOS-Versionen sind nicht durch diesen Intel-Nachweis abgenommen; iMac2015
-bezeichnet Hardware und ersetzt keine OS-Abnahme.
+Normales Benutzerkonto ohne sudo, Python 3.11 und uv 0.11.6 im Terminal
+sowie Internetzugang zu GitHub und PyPI. Der optionale Downloadbefehl
+verwendet die angemeldete GitHub CLI (`gh`). Frühere Installationsprüfungen
+belegen macOS 15.7.4 auf Intel. Die unterstützten macOS-Versionen und
+Architekturen stehen beim gewählten Release. Ein iMac-Modelljahr allein
+belegt keine Betriebssystemunterstützung.
 
-Die App ist ad-hoc-signiert, ohne Apple-Notarisierung; Gatekeeper nicht global deaktivieren.
-Keine automatische Änderung von OS-/TCC-Rechten, kein versteckter
-Paketmanager-/Compiler-/Pythonaufbau. Agenten/Konten separat einrichten.
-Private Downloads benötigen Anmeldung und Zugriff; für `gh` nutze `gh auth login`.
-Keine Tokens kopieren.
+Die App ist ad-hoc-signiert und ohne Apple-Notarisierung. Gatekeeper nicht
+global deaktivieren. Die Installation ändert keine OS- oder TCC-Rechte
+und installiert keine Paketmanager, Compiler oder Python automatisch.
+Agenten und Konten separat einrichten. Zugangsdaten gehören weder in
+Befehle noch in Protokolle oder Git.
 
 ## Installation / Update
 
-1. Lade **KiraBridge-macos.tar.gz** aus der [README](../README.de.md)
-   herunter und entpacke es vollständig. Das Release bietet `SHA256SUMS` zur Prüfung.
+1. Lade **KiraBridge-macos.tar.gz** und die zugehörige SHA-256-Prüfsumme aus
+   demselben veröffentlichten Intel-Release herunter. Prüfe das Archiv vor
+   dem vollständigen Entpacken mit seinem Eintrag in `SHA256SUMS` oder
+   seiner `.sha256`-Datei.
 2. Führe das enthaltene `install.sh` aus, bestätige und folge der sichtbaren
    Terminalinstallation. Keine arbeitende Codex-/Grok-Sitzung als Installationsfenster verwenden.
 3. Der Installer aktualisiert Dienst und Desktop-App gemeinsam und erstellt eine
@@ -38,14 +39,23 @@ Nur bei fehlender Verbindung im lokalen Terminal
 `~/.local/bin/kirabridge chatgpt setup --language de` starten und der
 [Verbindungsanleitung](CHATGPT.md) folgen.
 
-Für dieselbe App-/Dienstinstallation im Terminal ist der authentifizierte Bootstrap verfügbar:
+Für Download und Prüfung desselben Archivs mit der GitHub CLI setze
+`release_tag` auf den genauen Tag des gewählten Intel-Releases. Ersetze
+den Platzhalter in der ersten Zeile vor der Ausführung.
 
 ```sh
-d=$(mktemp -d) && gh release download v0.8.0rc49 -R landjunge/KiraBridge -p 'install-macos.sh*' -D "$d" && (cd "$d" && shasum -a 256 -c install-macos.sh.sha256 && sh install-macos.sh --desktop --require-visible-terminal --language de)
+release_tag='REPLACE_WITH_PUBLISHED_RELEASE_TAG'
+download_dir=$(mktemp -d) &&
+  gh release download "$release_tag" -R landjunge/KiraBridge -D "$download_dir" \
+    -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256' &&
+  (cd "$download_dir" &&
+    shasum -a 256 -c KiraBridge-macos.tar.gz.sha256 &&
+    tar -xzf KiraBridge-macos.tar.gz)
 ```
 
-Er lädt den Installer als Datei, prüft ihn und anschließend das festgelegte
-Dienstpaket. Nach dem vollständigen Entpacken des Dienstarchivs ist der direkte Einstieg:
+Fahre erst nach erfolgreicher Prüfung und Entpackung fort. Führe im
+Verzeichnis mit dem entpackten Ordner `KiraBridge` aus (bei CLI-Download
+zuerst `cd "$download_dir"`):
 
 ```sh
 sh KiraBridge/install.sh --desktop --require-visible-terminal --language de --motion full
@@ -106,7 +116,15 @@ liegt im Rückweg-Backup, der Dienst wird neu gestartet; der ChatGPT-Tunnel wird
 Neustart, bleibt diese plist unverändert und die Zusammenfassung nennt sie; das Update
 selbst gilt trotzdem. `rollback` stellt die umgestellten plists wieder her.
 
-## DMG-Installer (Quellbau, noch nicht veröffentlicht)
+## Veröffentlichtes Intel-DMG verwenden
+
+Wähle `KiraBridge-macOS-Intel.dmg` und die zugehörige `.sha256`-Datei aus
+demselben Intel-Release. Führe `shasum -a 256 KiraBridge-macOS-Intel.dmg` aus
+und vergleiche die Prüfsumme vor dem Öffnen mit dem ersten Feld der
+Prüfsummendatei. Ziehe `KiraBridge.app` nach **Programme** und starte die App. Für die
+Aktualisierung von Dienst und Desktop folge den Archivschritten oben.
+
+## DMG aus dem Quellcode bauen
 
 Für eine übliche Installation per Ziehen und Ablegen lässt sich aus demselben
 exakten Release ein Disk-Image bauen. Es veröffentlicht und installiert nichts.
@@ -157,17 +175,24 @@ Rückweg. Ein Timeout oder nur zurückgesetzter Versionszeiger reicht nicht.
   Beendete Terminalfenster („[Prozess beendet]“) zählen bei der Prüfung nicht:
   Ihr Tab behält einen alten TTY-Namen, den macOS neu vergibt; nur laufende Tabs passen.
 - Prüfsumme falsch: vor Ausführung abbrechen und autorisiertes Original beziehen.
-- GitHub403/404: Anmeldung und Zugriff auf privates Repository/Entwurf prüfen.
+- GitHub HTTP 403 oder 404: Tag, Dateiname und Anmeldung der GitHub CLI prüfen.
 - Bereits belegter Port oder fremde Dienstdefinition: Besitzer klären, erhalten.
 - Readiness-Timeout: Exitcode/Logs/Transaktion prüfen; keinen Erfolg behaupten.
 
 [Nachgewiesener Intel-Rollback und ursprünglicher Fehler](https://github.com/landjunge/KiraBridge/blob/307004e5b2e4285c19e8d7544bedf45b28297a0b/docs/RC14-ROLLBACK-20261026.md).
 
+## Historische Intel-Nachweise
+
+[RC49](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc49)
+erschien am 12. November 2026 aus dem Quellstand `edc4429`. Die
+[Nachweise vom 7. November](evidence/readme-current-20261107.json) dokumentieren
+auch die separat installierte RC40-Laufzeit aus dem Quellstand `d12838a`.
+
 ## Bekannte Einschränkungen in RC36
 
 RC36 repariert die Fenstererzeugung bei minimierten Terminalfenstern; spätere
 native Prüfungen reproduzierten aber einen Tabwechselfehler. Die lokalen
-RC37–RC40-Reparaturen sind nicht in diesem Download enthalten. Siehe [RC36-Bericht](TERMINAL-MINIMIZED-RC36-20261104.md)
+RC37–RC40-Reparaturen sind nicht in RC36 enthalten. Siehe [RC36-Bericht](TERMINAL-MINIMIZED-RC36-20261104.md)
 und [anschließende Reparatur](TERMINAL-RECOVERY-20261104.md).
 Interaktive Agentenmenüs wie `/resume` entsprechen keinem gewöhnlichen Arbeitsauftrag;
 benutze bei benötigtem Menü das eigene Terminal des Agenten.
