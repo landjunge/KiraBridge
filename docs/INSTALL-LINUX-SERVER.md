@@ -6,14 +6,19 @@ macOS desktop installation.
 
 ## Download and prerequisites
 
-RC41 uses the separate `linux-v0.8.0rc41` prerelease. The repository is private:
-Dirk needs a GitHub account with repository access (`gh auth login`), or an
-operator must provide the unchanged archive and checksums. No credentials are
-included in the package.
+Choose the published **Debian Server** download in the
+[README](https://github.com/landjunge/KiraBridge/blob/main/README.md) or an eligible `linux-*` release on
+[GitHub Releases](https://github.com/landjunge/KiraBridge/releases). Use an empty directory for the x86_64
+archive and its checksums.
+
+For the optional GitHub CLI download, replace the placeholder with your
+selected `linux-v…` tag first.
 
 ```sh
-gh release download linux-v0.8.0rc41 -R landjunge/KiraBridge \
-  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz*' -p SHA256SUMS
+release_tag='REPLACE_WITH_PUBLISHED_LINUX_TAG'
+archive="KiraBridge-${release_tag#linux-v}-Linux-x86_64.tar.gz"
+gh release download "$release_tag" -R landjunge/KiraBridge \
+  -p "$archive" -p "$archive.sha256" -p SHA256SUMS
 ```
 
 Debian 13 or Ubuntu 24.04 x86_64, a normal user, `sh`, `tar`, `curl`, CA
@@ -114,10 +119,21 @@ and no desktop session. The clipboard works only when `wl-clipboard` or
 `xclip` is installed, and the server does not require it. `platform.status`
 and `bridge_health` report these limits. They do not claim GUI parity.
 
-Native Debian package results are supplied as the prerelease's evidence and
-JUnit assets and tracked in `docs/evidence/debian-dirktest-release-20261107.json`.
-Groks earlier `linux-server-grok-20261107.json` describes the unaccepted RC40
-baseline. A macOS test or Ubuntu container run is not native Debian acceptance.
+### Earlier Debian release evidence
+
+The [RC41 archive](https://github.com/landjunge/KiraBridge/releases/tag/linux-v0.8.0rc41) is the baseline
+for the isolated Debian upgrade and rollback checks. The
+[RC41 acceptance record](evidence/debian-dirktest-release-20261107.json)
+describes that native Debian run. macOS testing and Ubuntu container smoke
+have separate coverage. To retrieve and verify the RC41 baseline in an
+empty directory:
+
+```sh
+gh release download linux-v0.8.0rc41 -R landjunge/KiraBridge \
+  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz' \
+  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz.sha256' &&
+  sha256sum -c KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz.sha256
+```
 
 ## Rollback
 

@@ -6,14 +6,19 @@ die macOS-Desktopinstallation.
 
 ## Download und Voraussetzungen
 
-RC41 verwendet das separate Prerelease `linux-v0.8.0rc41`. Das Repository ist
-privat: Dirk benötigt ein GitHub-Konto mit Repositoryzugriff (`gh auth login`),
-oder der Betreiber stellt ihm das unveränderte Archiv mit Prüfsummen bereit.
-Das Paket enthält keine Zugangsdaten.
+Wähle den veröffentlichten **Debian-Server**-Download in der
+[README](https://github.com/landjunge/KiraBridge/blob/main/README.de.md) oder ein geeignetes `linux-*`-Release unter
+[GitHub Releases](https://github.com/landjunge/KiraBridge/releases). Verwende für das x86_64-Archiv und seine
+Prüfsummen einen leeren Ordner.
+
+Für den optionalen Download per GitHub CLI ersetze zuerst den Platzhalter
+durch das gewählte Tag `linux-v…`.
 
 ```sh
-gh release download linux-v0.8.0rc41 -R landjunge/KiraBridge \
-  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz*' -p SHA256SUMS
+release_tag='REPLACE_WITH_PUBLISHED_LINUX_TAG'
+archive="KiraBridge-${release_tag#linux-v}-Linux-x86_64.tar.gz"
+gh release download "$release_tag" -R landjunge/KiraBridge \
+  -p "$archive" -p "$archive.sha256" -p SHA256SUMS
 ```
 
 Vorausgesetzt werden Debian 13 oder Ubuntu 24.04 x86_64, ein normaler Benutzer,
@@ -111,11 +116,21 @@ verfügbar, wenn `wl-clipboard` oder `xclip` vorhanden ist, und der Server
 braucht sie nicht. `platform.status` und `bridge_health` melden diese
 Grenzen. Sie behaupten keine GUI-Parität.
 
-Native Debian-Paketergebnisse stehen in den Evidence-/JUnit-Assets des
-Prereleases und in `docs/evidence/debian-dirktest-release-20261107.json`.
-Groks früherer Bericht `linux-server-grok-20261107.json` beschreibt die noch
-nicht abgenommene RC40-Basis. macOS- oder Ubuntu-Containertests sind keine
-native Debian-Abnahme.
+### Nachweise zum früheren Debian-Release
+
+Das [RC41-Archiv](https://github.com/landjunge/KiraBridge/releases/tag/linux-v0.8.0rc41) ist die Basis für die
+isolierten Debian-Upgrade- und Rollback-Prüfungen. Der
+[Abnahmebeleg für RC41](evidence/debian-dirktest-release-20261107.json)
+beschreibt diesen nativen Debian-Lauf. macOS-Prüfungen und Ubuntu-Container-Smokes
+decken andere Umgebungen ab. So rufst du die RC41-Basis in einem leeren
+Ordner ab und prüfst das Archiv:
+
+```sh
+gh release download linux-v0.8.0rc41 -R landjunge/KiraBridge \
+  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz' \
+  -p 'KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz.sha256' &&
+  sha256sum -c KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz.sha256
+```
 
 ## Rollback
 
