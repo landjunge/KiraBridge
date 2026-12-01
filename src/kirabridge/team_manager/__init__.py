@@ -2147,6 +2147,7 @@ class TeamManager:
                 request.work_id,
                 result_sha256=digest(request.result),
                 evidence="assignee_report",
+                **(self._completion_report_fields(work) if request.success else {}),
             )
             self._record_work_notice(request.work_id, event_seq)
         self.wake.set()
@@ -2721,11 +2722,52 @@ class TeamManager:
                 work_id,
                 result_sha256=digest(result),
                 evidence_sha256=digest(sanitized),
+                **({} if linked else self._completion_report_fields(work)),
             )
             self.chatgpt_status.record_review_acceptance(work, result)
             self._record_work_notice(work_id, event_seq)
         self.wake.set()
         return self._work(work_id)
+
+    def _completion_report_fields(self, work):
+        """Snapshot the Team report route inside the successful completion transaction."""
+        team_id, sender = work["team_id"], work["assignee"]
+        if self.store.db.execute(
+            "SELECT 1 FROM team_work_reprocess_history "
+            "WHERE work_id=? AND previous_state='completed'",
+            (work["id"],),
+        ).fetchone():
+            return {}
+        team = self.coordinator_roles._current(team_id)
+        if team is None:
+            return {}
+        coordinator = team["coordinator"]
+        holders = self.store.db.execute(
+            "SELECT principal FROM team_members "
+            "WHERE team_id=? AND role='coordinator' AND active=1",
+            (team_id,),
+        ).fetchall()
+        if len(holders) != 1 or holders[0]["principal"] != coordinator:
+            return {}
+        try:
+            role = self._member(team_id, sender)["role"]
+            self._member(team_id, coordinator, writable=True)
+            recipient = "chatgpt" if role == "coordinator" else coordinator
+            if recipient != coordinator:
+                self._member(team_id, recipient, writable=True)
+        except BridgeError:
+            return {}
+        if role not in {"worker", "coordinator"} or recipient in {sender, "coordinator"}:
+            return {}
+        return {
+            "completion_report_intent": {
+                "schema": "kirabridge.team.completion-report-intent.v1",
+                "channel": "team",
+                "role": role,
+                "team_revision": team["revision"],
+                "recipient": recipient,
+            }
+        }
 
     def _fail(self, work, state, error_code, evidence):
         if state not in {"blocked", "failed", "unknown", "cancelled"}:

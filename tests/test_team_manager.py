@@ -866,6 +866,88 @@ def test_completed_turn_processing_and_finish_preserve_actions_without_poll_audi
     assert not domain.inflight()
 
 
+@pytest.mark.parametrize(
+    ("next_coordinator", "sender_role", "recipient"),
+    [("grok", "worker", "grok"), ("codex", "coordinator", "chatgpt")],
+)
+def test_completion_route_uses_finish_revision_and_survives_replay(
+    domain, next_coordinator, sender_role, recipient
+):
+    item = domain.delegate("local", work())
+    native = core(domain, domain.claim(item["id"]))
+    domain.bind_task(item["id"], native)
+    revision = role(domain, next_coordinator, "coordinator")["revision"]
+    done = domain.finish(item["id"], "Fixture result", {})
+    role(domain, "local", "coordinator")
+    assert domain.finish(item["id"], "Fixture result", {}) == done
+
+    events = domain.events("local", "test-team")["events"]
+    finished = [event for event in events if event["kind"] == "team.work_completed"]
+    assert len(finished) == 1
+    assert finished[0]["object_id"] == item["id"]
+    assert finished[0]["principal"] == "codex"
+    assert finished[0]["metadata"]["completion_report_intent"] == {
+        "schema": "kirabridge.team.completion-report-intent.v1",
+        "channel": "team",
+        "team_revision": revision,
+        "role": sender_role,
+        "recipient": recipient,
+    }
+    assert domain.messages("local", "test-team")["messages"] == []
+
+
+@pytest.mark.parametrize("route", ["self", "missing", "ambiguous"])
+def test_manual_completion_skips_unusable_report_route(domain, route):
+    if route != "self":
+        role(domain, "local", "coordinator")
+    item = domain.delegate("codex", work(assignee="local" if route != "self" else "chatgpt"))
+    if route == "missing":
+        role(domain, "chatgpt", "worker", active=False)
+    if route == "ambiguous":
+        domain.store.db.execute(
+            "UPDATE team_members SET role='coordinator' WHERE team_id=? AND principal=?",
+            ("test-team", "grok"),
+        )
+    request = TeamWorkComplete(
+        team_id="test-team", work_id=item["id"], result="Done", idempotency_key="manual-report"
+    )
+    assert domain.work_complete(item["assignee"], request)["state"] == "completed"
+    events = domain.events("local", "test-team")["events"]
+    finished = [event for event in events if event["kind"] == "team.work_completed"]
+    assert len(finished) == 1
+    assert "completion_report_intent" not in finished[0]["metadata"]
+
+
+def test_manual_completion_route_rolls_back_with_completion_event(domain, monkeypatch):
+    item = domain.delegate("codex", work(assignee="local"))
+    request = TeamWorkComplete(
+        team_id="test-team", work_id=item["id"], result="Done", idempotency_key="manual-report"
+    )
+    event = domain._event
+
+    def fail_after_event(*args, **kwargs):
+        event(*args, **kwargs)
+        raise RuntimeError("fixture failure after writing the event")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(domain, "_event", fail_after_event)
+        with pytest.raises(RuntimeError, match="fixture failure"):
+            domain.work_complete("local", request)
+    assert domain.work_get("local", "test-team", item["id"])["state"] == "queued_manual"
+    assert not any(
+        e["kind"] == "team.work_completed" for e in domain.events("local", "test-team")["events"]
+    )
+    done = domain.work_complete("local", request)
+    assert domain.work_complete("local", request) == done
+    metadata = [
+        e["metadata"]
+        for e in domain.events("local", "test-team")["events"]
+        if e["kind"] == "team.work_completed"
+    ]
+    assert len(metadata) == 1
+    assert metadata[0]["completion_report_intent"]["recipient"] == "chatgpt"
+
+
 def test_native_mismatched_identity_is_rejected_and_raw_errors_not_shared(domain):
     item = domain.delegate("grok", work())
     claimed = domain.claim(item["id"])
@@ -1215,6 +1297,11 @@ def test_owner_or_coordinator_can_reprocess_exact_existing_result_without_new_co
     domain.finish(
         request.work_id, "Processed result", {"actions": [{"type": "message", "id": "sent"}]}
     )
+    events = domain.events("local", "test-team")["events"]
+    finished = [event["metadata"] for event in events if event["kind"] == "team.work_completed"]
+    assert len(finished) == 2
+    assert "completion_report_intent" in finished[0]
+    assert "completion_report_intent" not in finished[1]
     # Retrying the accepted request returns its current result, without replaying actions.
     assert domain.work_reprocess(principal, request)["result"] == "Processed result"
     assert (
