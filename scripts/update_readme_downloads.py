@@ -30,6 +30,7 @@ import re
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from html import escape
@@ -355,6 +356,24 @@ def summary(lines):
             handle.write("\n".join(lines) + "\n")
 
 
+def release_notes(chosen, source_version):
+    """Report source and public installers independently, without changing selection."""
+    notes = []
+    if source_version:
+        notes.append(f"Source version: `{source_version}`.")
+    missing = [label for label in ORDER if label not in chosen]
+    if missing:
+        notes.append("No eligible published installer: " + ", ".join(missing) + ".")
+    different = [
+        label
+        for label in ORDER
+        if label in chosen and source_version and version_of(chosen[label][0]) != source_version
+    ]
+    if different:
+        notes.append("Published version differs from source: " + ", ".join(different) + ".")
+    return notes
+
+
 def self_test():
     cases = {
         "4AllPass_0.1.2-rc.2_aarch64.dmg": ["macOS Apple Silicon"],
@@ -366,6 +385,9 @@ def self_test():
         "ThreadDesk-Windows.exe": ["Windows"],
         "KiraBridge-0.8.0rc36-Intel-Installer.zip": ["macOS Intel"],
         "KiraBridge-0.8.0rc37.dev1-Windows-Dev-Kit.zip": ["Windows"],
+        "KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip": ["Windows"],
+        "KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip.sha256": [],
+        "KiraBridge-0.8.0rc83-Windows-Source.zip": [],
         "KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz": ["Linux Desktop"],
         "App-universal.dmg": ["macOS Apple Silicon", "macOS Intel"],
         "SHA256SUMS": [],
@@ -473,6 +495,12 @@ def self_test():
     }
     if choose([foreign, *dual]) != choose(dual):
         failed.append("foreign release tag replaced the supported download lanes")
+    if release_notes(choose(dual), "0.8.0rc83") != [
+        "Source version: `0.8.0rc83`.",
+        "No eligible published installer: macOS Apple Silicon, Windows, Linux Desktop.",
+        "Published version differs from source: macOS Intel, Debian Server.",
+    ]:
+        failed.append("source and platform release report did not match selected assets")
     # All five fields stay visible; unavailable platforms never get download links.
     preview_buttons, preview_block = render("landjunge/KiraBridge", choose(dual))
     if len(preview_buttons) != len(ORDER) or preview_block.count("<a href=") != 2:
@@ -562,6 +590,14 @@ def main(argv):
     if problems:
         summary(["### README downloads: not updated", "", *[f"- {p}" for p in problems]])
         raise SystemExit("Not updating README; failed checks:\n  " + "\n  ".join(problems))
+    project = Path("pyproject.toml")
+    source_version = (
+        tomllib.loads(project.read_text(encoding="utf-8")).get("project", {}).get("version")
+        if project.is_file()
+        else None
+    )
+    notes = release_notes(chosen, source_version)
+    print("\n".join(notes))
     if dry_run:
         print(
             "Dry run: all links verified, no files written."
@@ -571,7 +607,7 @@ def main(argv):
         return
     buttons, block = render(repo, chosen)
     write(buttons, block)
-    summary(["### README downloads", "", *table])
+    summary(["### README downloads", "", *table, "", *notes])
     print(
         f"Verified {len(chosen)} direct download buttons for {repo} (tool {TOOL_VERSION})"
         if chosen
