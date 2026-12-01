@@ -316,3 +316,21 @@ readback succeeded with this compatible route. Refresh the host's connector
 metadata when possible. / Events sind optional; alte Apps-Schemas können mit dem
 leeren Legacyfeld weiterarbeiten. Ein vorhandener Empfangsbeleg ersetzt weiterhin
 weder tatsächliche Ausführung noch unabhängige Speicherbestätigung.
+
+### Find the operation and its schema / Operation und Schema finden
+
+Use the fresh MCP `tools/list` for callable tool names and their request envelopes.
+`operation_catalog(overview=true)` lists permitted operation names with their policy,
+available provider metadata and MCP route. A route's `arguments` fills in the
+operation selector. Complete the call from its MCP input schema. Technical availability
+describes the named provider. The overview reports runtime readiness as `not_probed`.
+For terminal input, obtain the separate fresh, complete observation of the selected transport. Use
+`operation_catalog(operations=["file.read"], compact=true)` to resolve the exact
+argument schema for a chosen operation in a separate call. Compare `discovery.revision` on reconnect,
+version, permission or session changes. For ThreadDesk commands, use the separate
+`threaddesk_dynamic_catalog`.
+
+`operation_catalog(overview=true)` zeigt die erlaubten Operationen, ihre Rechte,
+verfügbare Anbietermetadaten und den Aufrufweg in einer Abfrage. Laufzeitbereitschaft
+bleibt ungeprüft. `tools/list` liefert das Aufrufformat des MCP-Werkzeugs, die Auswahl
+mit `operations=[…], compact=true` das exakte Argument-Schema der Operation.

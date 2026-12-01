@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from functools import cache
 from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
@@ -740,6 +741,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         observe_terminals: bool = False,
         operations: list[str] | None = None,
         compact: bool = False,
+        overview: bool = False,
     ) -> dict[str, Any]:
         """Permitted version-1 operations and exact argument JSON schemas.
 
@@ -751,6 +753,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         schemas needed for this action; omit it for the complete permitted catalog.
         With selected operations, compact=true returns only permission context, the
         selected schemas and a lightweight discovery epoch. It cannot observe terminals.
+        Use overview=true to find operation names, policy, provider availability and
+        MCP routes in one response without generating argument schemas or probing targets.
+        Use compact=true separately with the needed operation names for exact schemas.
+        Check the advertised MCP tool's own input schema for its request envelope.
         """
 
         def action():
@@ -761,29 +767,37 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
             from kirabridge.windows_setup_verification import verification_catalog
 
-            policy = bridge.security.principal(identity(ctx))
-            setup_reads = verification_catalog(bridge, identity(ctx))
+            principal = identity(ctx)
+            policy = bridge.security.principal(principal)
+            setup_reads = verification_catalog(bridge, principal, include_schema=not overview)
             if operations is not None and (
                 not 1 <= len(operations) <= 32
                 or len(set(operations)) != len(operations)
                 or any(name not in INPUTS and name not in setup_reads for name in operations)
             ):
                 raise BridgeError("invalid_arguments", "Select 1–32 distinct known operations")
+            if overview and (compact or observe_terminals):
+                raise BridgeError(
+                    "invalid_arguments",
+                    "Overview requires compact=false and observe_terminals=false",
+                )
             if compact and (operations is None or observe_terminals):
                 raise BridgeError(
                     "invalid_arguments",
                     "Compact discovery requires selected operations and no terminal observation",
                 )
             requested = set(operations) if operations is not None else set(INPUTS)
+
+            @cache
+            def permission_for(operation):
+                return decision(bridge.config, principal, operation)
+
             platform_rows = {}
-            macos_operations = requested & set(bridge.macos.descriptors)
-            if requested & macos_operations:
+            if requested.intersection(bridge.macos.descriptors):
                 platform_rows.update(
                     {
                         row["operation"]: row
-                        for row in bridge.macos.operation_catalog(
-                            lambda op: decision(bridge.config, identity(ctx), op)
-                        )
+                        for row in bridge.macos.operation_catalog(permission_for)
                     }
                 )
             windows_keyboard_operations = {
@@ -796,13 +810,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 platform_rows.update(
                     {
                         row["operation"]: row
-                        for row in bridge.windows_keyboard.catalog(
-                            lambda op: decision(bridge.config, identity(ctx), op)
-                        )
+                        for row in bridge.windows_keyboard.catalog(permission_for)
                     }
                 )
             if current_platform().name == "linux" and "terminal.visible" in requested:
-                permission = decision(bridge.config, identity(ctx), "terminal.visible")
+                permission = permission_for("terminal.visible")
                 platform_rows["terminal.visible"] = {
                     "operation": "terminal.visible",
                     "provider_id": "linux.owned_pty",
@@ -822,9 +834,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 platform_rows.update(
                     {
                         row["operation"]: row
-                        for row in bridge.windows_windows.catalog(
-                            lambda op: decision(bridge.config, identity(ctx), op)
-                        )
+                        for row in bridge.windows_windows.catalog(permission_for)
                     }
                 )
             # Host platform is a process-lifetime fact. Do not reconstruct the
@@ -836,16 +846,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     "execution_budget_seconds": TERMINAL_QUERY_SECONDS
                     if name in {"session.catalog", "session.read"}
                     else None,
-                    "arguments": model.model_json_schema(),
-                    "approval_required": decision(bridge.config, identity(ctx), name)[
-                        "approval_required"
-                    ],
-                    "permission_decision": decision(bridge.config, identity(ctx), name),
+                    **({"arguments": model.model_json_schema()} if not overview else {}),
+                    "approval_required": permission_for(name)["approval_required"],
+                    "permission_decision": permission_for(name),
                     **({"platform": platform_rows[name]} if name in platform_rows else {}),
                 }
                 for name, model in INPUTS.items()
-                if (operations is None or name in operations)
-                and decision(bridge.config, identity(ctx), name)["authorized"]
+                if name in requested
+                and permission_for(name)["authorized"]
                 and (
                     name not in platform_rows
                     or name
@@ -868,6 +876,21 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     if operations is None or name in operations
                 }
             )
+            if overview:
+                from kirabridge.discovery import operation_overview
+
+                return {
+                    "api_version": "1",
+                    "operations": operation_overview(selected_rows),
+                    "scope": "permitted_operation_catalog",
+                    "runtime_readiness": "not_probed",
+                    "usable_for_input": False,
+                    "schema_lookup": {
+                        "tool": "operation_catalog",
+                        "arguments": {"compact": True},
+                        "operation_names_argument": "operations",
+                    },
+                }
             if compact:
                 return {
                     "api_version": "1",
@@ -916,7 +939,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                         "unauthorized or unavailable"
                     ),
                 }
-            if compact:
+            if compact or overview:
                 from kirabridge.discovery import epoch
 
                 result["discovery"] = epoch(bridge, identity(ctx))

@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from conftest import request
@@ -43,6 +44,99 @@ async def test_catalog_selection_preserves_authorization_and_rejects_bad_names(h
                 await pool.call("local", "operation_catalog", {"operations": operations})
             ).structuredContent
             assert result["error"]["code"] == "invalid_arguments"
+
+
+async def test_catalog_overview_resolves_routes_without_schemas_or_terminal_reads(
+    http_bridge,  # noqa: F811
+    monkeypatch,
+):
+    bridge, endpoint = http_bridge
+    policy = bridge.config.principals["local"]
+    policy.permission_level = "full"
+    policy.client_type = "chatgpt"
+    policy.capabilities += ["session.inspect", "session.input", "terminal.execute"]
+    observe_terminals = AsyncMock(side_effect=AssertionError("Overview must not read terminals"))
+    monkeypatch.setattr(bridge.terminal_queries, "execute", observe_terminals)
+
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        tools = {tool.name: tool for tool in await pool.list_tools("local")}
+        assert "overview" in tools["operation_catalog"].inputSchema["properties"]
+
+        async def catalog(**arguments):
+            return (await pool.call("local", "operation_catalog", arguments)).structuredContent
+
+        full = await catalog()
+        with monkeypatch.context() as no_schemas:
+
+            def unexpected_schema(*args, **kwargs):
+                pytest.fail("Overview must not generate argument schemas")
+
+            no_schemas.setattr(WriteInput, "model_json_schema", unexpected_schema)
+            result = await catalog(overview=True)
+
+        assert result["runtime_readiness"] == "not_probed"
+        assert result["usable_for_input"] is False
+        assert "terminal_observation" not in result["discovery"]
+        assert result["discovery"]["revision"] == full["discovery"]["revision"]
+        assert set(result["operations"]) == set(full["operations"])
+        for name, row in result["operations"].items():
+            assert "arguments" not in row
+            assert row["route"]["tool"] in tools
+            full_permission = full["operations"][name]["permission_decision"]
+            assert row["permission_decision"] == {
+                field: full_permission[field] for field in row["permission_decision"]
+            }
+        assert result["operations"]["terminal.visible"]["route"] == {"tool": "terminal_control"}
+        assert result["operations"]["platform.status"]["availability"] == {"state": "not_probed"}
+
+        route = result["operations"]["file.read"]["route"]
+        assert route == {"tool": "read_query", "arguments": {"query": {"operation": "file.read"}}}
+        file = Path(policy.roots[0]) / "discovery.txt"
+        file.write_text("discovery example", encoding="utf-8")
+        read = await pool.call(
+            "local", route["tool"], {"query": {**route["arguments"]["query"], "path": str(file)}}
+        )
+        assert read.structuredContent["text"] == "discovery example"
+        assert not bridge.store.db.execute("SELECT 1 FROM tasks").fetchone()
+
+        lookup = result["schema_lookup"]
+        resolved = await pool.call(
+            "local",
+            lookup["tool"],
+            {**lookup["arguments"], lookup["operation_names_argument"]: ["file.read"]},
+        )
+        schema = full["operations"]["file.read"]["arguments"]
+        assert resolved.structuredContent["operations"]["file.read"]["arguments"] == schema
+
+        policy.capabilities.remove("file.write")
+        policy.permission_level = "ask"
+        restricted = await catalog(overview=True, operations=["file.read", "file.write"])
+        assert restricted["selection"]["returned"] == ["file.read"]
+        assert restricted["discovery"]["revision"] != result["discovery"]["revision"]
+        row = restricted["operations"]["file.read"]
+        assert row["route"] == {
+            "tool": "action_request",
+            "arguments": {"request": {"operation": "file.read"}},
+        }
+        assert row["permission_decision"]["approval_required"]
+        fallback = row["route"]
+        value = request(
+            fallback["arguments"]["request"]["operation"],
+            {"path": str(file)},
+            task_id="overview-fallback",
+        )
+        pending = (
+            await pool.call("local", fallback["tool"], {"request": value.model_dump()})
+        ).structuredContent
+        assert pending["id"] == value.task_id and pending["state"] == "created"
+        assert pending["approval_required"]
+        assert (await catalog(overview=True, observe_terminals=True))["error"]["code"] == (
+            "invalid_arguments"
+        )
+        invalid = await catalog(overview=True, compact=True, operations=["file.read"])
+        assert invalid["error"]["code"] == "invalid_arguments"
+    observe_terminals.assert_not_awaited()
 
 
 async def test_cached_task_observation_combines_state_events_and_file_read(http_bridge):  # noqa: F811

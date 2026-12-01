@@ -214,6 +214,9 @@ def test_catalog_is_opt_in_authorized_windows_metadata_without_state_work(bridge
     bridge.config.principals["local"].capabilities.append(module.OPERATION)
     row = module.verification_catalog(bridge, "local")[module.OPERATION]
     assert row["transport"] == "read_query" and not row["task_submission_supported"]
+    overview = module.verification_catalog(bridge, "local", include_schema=False)
+    assert row.pop("arguments")["properties"]["challenge"]
+    assert overview[module.OPERATION] == row
     monkeypatch.setattr(module, "host_platform", lambda: "darwin")
     assert module.verification_catalog(bridge, "local") == {}
 

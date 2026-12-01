@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from typing import get_args
 
 from kirabridge import __version__
 from kirabridge.bridge_core.models import BridgeError, digest
@@ -54,6 +55,51 @@ def epoch(bridge, principal):
         "permission_revision": permissions,
         "platform_revision": platform["revision"],
     }
+
+
+def operation_overview(rows):
+    """Project current permitted operation rows without advertising runtime readiness."""
+    from kirabridge.native_queries import NATIVE_READ_OPERATIONS
+    from kirabridge.read_query import ReadQuery
+
+    direct_reads = get_args(ReadQuery.model_fields["operation"].annotation)
+    overview = {}
+    for name, row in rows.items():
+        permission = row["permission_decision"]
+        if row.get("transport") == "read_query" or (
+            permission["automatic"] and name in direct_reads
+        ):
+            route = {"tool": "read_query", "arguments": {"query": {"operation": name}}}
+        elif permission["automatic"] and name in NATIVE_READ_OPERATIONS:
+            route = {
+                "tool": "read_query",
+                "arguments": {"query": {"operation": "native.read", "native_operation": name}},
+            }
+        elif name == "terminal.visible":
+            route = {"tool": "terminal_control"}
+        else:
+            route = {"tool": "action_request", "arguments": {"request": {"operation": name}}}
+
+        provider = row.get("platform")
+        availability = {"state": "not_probed"}
+        if provider is not None:
+            technical = provider.get("technical_available", provider.get("available"))
+            availability = {
+                "state": "technically_available" if technical else "technically_unavailable",
+                "provider_id": provider["provider_id"],
+                "provider_eligible_for_submission": provider["eligible_for_submission"],
+            }
+        overview[name] = {
+            "capability": row["capability"],
+            "effect": row["effect"],
+            "permission_decision": {
+                field: permission[field]
+                for field in ("authorized", "automatic", "approval_required", "reason")
+            },
+            "availability": availability,
+            "route": route,
+        }
+    return overview
 
 
 def snapshot(bridge, principal):
