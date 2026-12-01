@@ -132,3 +132,32 @@ def test_kiros_source_is_added_at_the_packaged_pin(tmp_path):
     assert builder.add_kiros(payload, repo) == pin
     assert (payload / "src/kiros/cli.py").read_text() == "def main():\n    return 0\n"
     assert not (payload / "tests").exists()
+
+
+def test_tollgate_source_is_added_at_the_packaged_pin_with_its_fingerprint(tmp_path):
+    import subprocess
+
+    from kirabridge.configured_workflow import package_fingerprint
+
+    repo = tmp_path / "tollgate"
+    (repo / "src/tollgate/audit").mkdir(parents=True)
+    (repo / "src/tollgate/agent_gate.py").write_text("def agent_gate(c):\n    return {}\n")
+    (repo / "src/tollgate/audit/__init__.py").write_text("")
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    for argv in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
+    pin = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    payload = tmp_path / "payload"
+    (payload / "scripts").mkdir(parents=True)
+    (payload / "scripts/build_release.py").write_text(f'KIROS = "{"a" * 40}"\n')
+    assert builder.add_tollgate(payload, repo) is None  # source without a TollGate pin
+    (payload / "scripts/build_release.py").write_text(f'TOLLGATE = "{pin}"\n')
+    assert builder.add_tollgate(payload, repo) == {
+        "commit": pin,
+        "package_sha256": package_fingerprint(repo / "src/tollgate"),
+    }
+    assert (payload / "src/tollgate/audit/__init__.py").is_file()

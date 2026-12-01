@@ -214,8 +214,8 @@ mitgelieferten Befehl in der Release-Umgebung.
 KirOS ist der Terminal-Chat der Werkzeugfamilie. Er schreibt und liest
 Teamnachrichten über denselben Teamkanal und dieselben MCP-Werkzeuge wie
 `kirabridge team` ([KirOS-Fassade](docs/KIROS-API.md)). Agenten mit Werkzeugen, auch ein
-OpenRouter-Agent (`kind = "openrouter_api"`), bleiben in KiraBridge. Das Desktop-Paket
-bringt außerdem **TollGate** mit: Vor jedem Agentenlauf fragt KiraBridge dessen
+OpenRouter-Agent (`kind = "openrouter_api"`), bleiben in KiraBridge. Das macOS- und das
+Windows-Paket bringen außerdem **TollGate** mit: Vor jedem Agentenlauf fragt KiraBridge dessen
 Budgetprüfung und bucht danach die gemeldeten Kosten des Laufs in TollGates
 Kostenbuch; nur ein dort selbst gesetztes Tagesbudget kann einen Lauf ablehnen.
 

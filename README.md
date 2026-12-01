@@ -214,8 +214,8 @@ and the installer shows the path to the bundled command in the release environme
 KirOS is the terminal chat of the tool family. It sends and reads team messages
 through the same team channel and MCP tools as `kirabridge team`
 ([KirOS facade](docs/KIROS-API.md)). Agents with tools, including an OpenRouter agent
-(`kind = "openrouter_api"`), stay in KiraBridge. The desktop package also ships
-**TollGate**: before each agent run KiraBridge asks its budget gate and afterwards
+(`kind = "openrouter_api"`), stay in KiraBridge. The macOS and Windows packages also
+ship **TollGate**: before each agent run KiraBridge asks its budget gate and afterwards
 books the run's reported cost in TollGate's ledger; only a daily budget you set there
 can refuse a run.
 
