@@ -1,103 +1,144 @@
-name: Private release candidate
+name: Isolated Debian archive acceptance
 on:
   workflow_dispatch:
+    inputs:
+      source:
+        description: Exact approved product commit
+        required: true
+        type: string
+
 permissions:
   contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: rc83-native-debian-isolated-acceptance
   cancel-in-progress: false
+
 jobs:
-  package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            runner: macos-15
-          - os: ubuntu-24.04-container-on-debian-13
-            runner: kirabridge-linux-smoke
-    runs-on: ${{ matrix.runner }}
-    env:
-      UV_PYTHON: '3.11'
-    timeout-minutes: 15
+  native:
+    runs-on: [self-hosted, Linux, X64, kirabridge, debian]
+    timeout-minutes: 18
     steps:
-      - name: Prepare Linux packaging scratch on runner storage
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - name: Build and verify the exact archive on native Debian
+        id: native
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ inputs.source }}
         shell: bash
         run: |
-          test -d "$RUNNER_TEMP"
-          filesystem=$(findmnt -n -o FSTYPE --target "$RUNNER_TEMP")
-          case "$filesystem" in
-            tmpfs|ramfs|devtmpfs|hugetlbfs) echo "Linux release scratch requires disk-backed runner storage." >&2; exit 2 ;;
-          esac
+          set -euo pipefail
           umask 077
-          scratch=$(mktemp -d "$RUNNER_TEMP/kb-release.XXXXXXXX")
-          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
-        with:
-          python-version: '3.11'
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
-        with:
-          version: '0.11.6'
-      - run: uv sync --locked --dev
-      - name: Fetch ThreadDesk, KirOS and TollGate Git objects for the macOS package
-        if: ${{ matrix.runner == 'macos-15' }}
-        run: |
-          git clone --quiet https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
-          git clone --quiet https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
-          git clone --quiet https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
-      - name: Build macOS candidate
-        if: ${{ matrix.runner == 'macos-15' }}
-        run: uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
-      - run: uv run python scripts/build_release.py --out dist/candidate
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
-      - name: Smoke Linux package in non-root Ubuntu 24.04 userland
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
-        run: sh scripts/ci_linux_release_smoke.sh dist/candidate
-      - name: Collect Linux container package smoke report
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
-        continue-on-error: true
-        env:
-          KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
-        run: |
-          set -- dist/candidate/KiraBridge-*-Linux-x86_64.tar.gz
-          test "$#" -eq 1
-          test -f "$1"
-          uv run --no-sync python - "$1" <<'PYTHON'
+          [[ "$RELEASE_SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$RELEASE_SOURCE_COMMIT"
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$ID:$VERSION_ID" = debian:13
+          test "$(id -u)" -ne 0
+          fs=$(findmnt -n -o FSTYPE -T "$HOME")
+          case "$fs" in tmpfs|ramfs|hugetlbfs) exit 2 ;; esac
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+          test -S "$XDG_RUNTIME_DIR/bus"
+          test "$(systemctl --user is-system-running)" = running
+          printf 'Native host preflight passed: Debian %s, x86_64, %s, user systemd running.\n' "$VERSION_ID" "$fs"
+          work=$(mktemp -d "$HOME/kb-rc83-debian-ci.${GITHUB_RUN_ID}.XXXXXXXX")
+          root="$work/kb-debian-dirktest-${GITHUB_RUN_ID}"
+          unit=kirabridge-debian-dirktest-20261107.service
+          unit_path="$HOME/.config/systemd/user/$unit"
+          mkdir "$work/tmp" "$work/predecessor" "$work/receipt"
+          chmod 700 "$work"
+          printf 'evidence_dir=%s\n' "$work/receipt" >> "$GITHUB_OUTPUT"
+          export TMPDIR="$work/tmp" UV_CACHE_DIR="$work/uv-cache" UV_PYTHON_INSTALL_DIR="$work/uv-python" PIP_CACHE_DIR="$work/pip-cache"
+          test ! -e "$unit_path"
+          test ! -L "$unit_path"
+          test "$(systemctl --user show "$unit" -p LoadState --value)" = not-found
+          test "$(ss -H -ltn 'sport = :18765' | wc -l)" -eq 0
+          production_before=$(systemctl --user show kirabridge.service -p LoadState -p ActiveState -p MainPID)
+          fixture=KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz
+          previous="$work/predecessor/$fixture"
+          staged="$HOME/kb-rc83-debian-release.iNEzEjxF/predecessor/$fixture"
+          if test -f "$staged"; then
+            cp "$staged" "$staged.sha256" "$work/predecessor/"
+          else
+            url="https://github.com/landjunge/KiraBridge/releases/download/linux-v0.8.0rc41"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 120 "$url/$fixture" --output "$previous"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 120 "$url/$fixture.sha256" --output "$previous.sha256"
+          fi
+          (cd "$work/predecessor" && sha256sum -c "$fixture.sha256")
+          printf '%s  %s\n' 1b851236bd603fcfaf5984c075be08b52b81b9cdbc4b93ff08d1001ae3a9d41f "$previous" | sha256sum -c -
+          printf 'BUILD_START=%s SOURCE=%s\n' "$(date -u +%FT%TZ)" "$RELEASE_SOURCE_COMMIT"
+          python3 -I scripts/build_release.py --target linux-server --out "$work/candidate"
+          candidate="$work/candidate/KiraBridge-0.8.0rc83-Linux-x86_64.tar.gz"
+          (cd "$work/candidate" && sha256sum -c SHA256SUMS && sha256sum -c "${candidate##*/}.sha256")
+          printf 'ACCEPTANCE_START=%s\n' "$(date -u +%FT%TZ)"
+          set +e
+          python3 -I scripts/accept_linux_server.py --candidate "$candidate" --previous "$previous" --root "$root" --port 18765
+          outcome=$?
+          set -e
+          production_after=$(systemctl --user show kirabridge.service -p LoadState -p ActiveState -p MainPID)
+          test "$production_before" = "$production_after"
+          test ! -e "$unit_path"
+          test ! -L "$unit_path"
+          test "$(systemctl --user show "$unit" -p LoadState --value)" = not-found
+          test "$(ss -H -ltn 'sport = :18765' | wc -l)" -eq 0
+          printf 'PRODUCTION_UNIT_UNCHANGED=true\nTEST_UNIT_ABSENT=true\nTEST_PORT_UNBOUND=true\n'
+          if test -f "$root/evidence.json"; then
+            python3 -I - "$root/evidence.json" "$root/junit.xml" "$candidate" "$work/receipt" "$RELEASE_SOURCE_COMMIT" "$outcome" <<'PY'
+          import hashlib
           import json
-          import os
           import sys
           from pathlib import Path
+          import xml.etree.ElementTree as ET
 
-          archive = Path(sys.argv[1])
-          digest, name = archive.with_name(archive.name + ".sha256").read_text().split()
-          assert name == archive.name
-          evidence = json.loads(Path("dist/candidate/smoke-Linux-x86_64.json").read_text())
-          container = evidence["ci_container"]
-          context = {
-              "environment": {
-                  "target": os.environ["KB_RELEASE_ACCEPTANCE_TARGET"],
-                  "scope": "isolated",
-                  "os": "linux",
-                  "architecture": container["architecture"],
-                  "os_version": container["userspace"].removeprefix("Ubuntu "),
+          evidence_path, junit_path, candidate, receipt = map(Path, sys.argv[1:5])
+          commit, outcome = sys.argv[5:7]
+          native = json.loads(evidence_path.read_text())
+          candidate_record = native["artifacts"].get(candidate.name)
+          cleanup = native.get("cleanup", {})
+          source_sha = hashlib.sha256(candidate.read_bytes()).hexdigest()
+          if outcome == "0":
+              assert native["result"] == "passed"
+              assert candidate_record["source_commit"] == commit
+              assert candidate_record["sha256"] == source_sha
+              assert cleanup["unit_absent"] and cleanup["port_unbound"]
+              assert native["rollback_preserves_disabled_unit"]
+          digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+          suite = ET.parse(junit_path).getroot()
+          report = {
+              "schema": "kirabridge.debian-release-candidate-receipt.v1",
+              "source_commit": commit,
+              "archive_sha256": source_sha,
+              "archive": candidate.name,
+              "native_arch": native["identity"]["machine"],
+              "systemd": native["identity"].get("systemd"),
+              "result": native["result"],
+              "steps": [{"name": step["name"], "result": step["result"]} for step in native["steps"]],
+              "tests": int(suite.get("tests")),
+              "failures": int(suite.get("failures")),
+              "cleanup": {
+                  "unit_absent": cleanup.get("unit_absent", False),
+                  "port_unbound": cleanup.get("port_unbound", False),
+                  "production_unit_unchanged": True,
               },
-              "release": {"source_commit": os.environ["GITHUB_SHA"], "artifact_sha256": digest},
+              "rollback_preserves_disabled_unit": native.get("rollback_preserves_disabled_unit", False),
+              "evidence_sha256": digest(evidence_path),
+              "junit_sha256": digest(junit_path),
           }
-          Path("dist/linux-smoke-report-context.json").write_text(json.dumps(context))
-          PYTHON
-          uv run --no-sync python scripts/run_e2e_perspectives.py \
-            --context dist/linux-smoke-report-context.json \
-            --release-artifact "$1" \
-            --release-evidence dist/candidate/smoke-Linux-x86_64.json \
-            --output dist/candidate/normalized
-      - name: Smoke macOS package natively
-        if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
-        run: uv run python scripts/release_smoke.py dist/candidate
+          (receipt / "native-acceptance-receipt.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+          fi
+          if test "$outcome" -eq 0; then
+            test -f "$work/receipt/native-acceptance-receipt.json"
+            cp "$candidate" "$candidate.sha256" "$work/candidate/SHA256SUMS" "$work/candidate/LICENSE" "$work/receipt/"
+          fi
+          exit "$outcome"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() && steps.native.outputs.evidence_dir != '' }}
         with:
-          name: KiraBridge-candidate-${{ matrix.os }}
-          path: dist/candidate/
-          retention-days: 14
+          name: isolated-debian-rc83-${{ inputs.source }}
+          path: ${{ steps.native.outputs.evidence_dir }}
+          retention-days: 7
+          if-no-files-found: warn
