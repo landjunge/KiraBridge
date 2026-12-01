@@ -40,6 +40,7 @@ NAMES = {
     "gemini": "Gemini",
     "claude": "Claude",
     "copilot": "Copilot",
+    "kiros": "KirOS",
     "console": "Steuerfenster",
 }
 INPUT_TERMINAL_STATES = {"completed", "failed", "cancelled", "unknown", "blocked", "rejected"}
@@ -51,6 +52,7 @@ VISIBLE_CLI_KINDS = {
     "copilot_cli": "copilot",
     "gemini_cli": "gemini",
     "opencode": "opencode",
+    "kiros": "kiros",
 }
 VISIBLE_EFFORTS = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
@@ -71,10 +73,45 @@ def visible_cli_kind(agent_id, profile):
     return cli if detected_cli in (None, cli) else None
 
 
-def visible_launch_choices(agent_id, profile):
+def kiros_session(words):
+    """A running KirOS session: the interpreter runs .../bin/kiros with options only."""
+    if len(words) < 2 or not words[1].endswith("/bin/kiros"):
+        return False
+    if not re.fullmatch(r"[Pp]ython[0-9.]*", Path(words[0]).name):
+        return False
+    rest = words[2:]
+    return not rest or (rest[0].startswith("--") and "--version" not in rest)
+
+
+def kiros_engine(agents):
+    """The OpenRouter agent KirOS turns run on: `openrouter` first, as in KirOS itself."""
+    preferred = agents.get("openrouter")
+    if preferred is not None and preferred.kind == "openrouter_api":
+        return preferred
+    return next((item for item in agents.values() if item.kind == "openrouter_api"), None)
+
+
+def kiros_launch_choices(agents):
+    """KirOS: a model from KiraBridge's reviewed list and file tools on or off."""
+    from kirabridge.agent_manager import AgentManager
+
+    engine = kiros_engine(agents or {})
+    offered = AgentManager.openrouter_choices(engine) if engine else {}
+    models = offered.get("selectable_models", [])
+    return {
+        "model": ["cli-default", *(item["id"] for item in models)],
+        "effort": ["default"],
+        "permission": ["policy", "tools"] if offered.get("tool_operations") else ["policy"],
+        "tool_models": [item["id"] for item in models if item["tools"]],
+    }
+
+
+def visible_launch_choices(agent_id, profile, agents=None):
     cli = visible_cli_kind(agent_id, profile)
     if cli is None:
         return {}
+    if cli == "kiros":
+        return kiros_launch_choices(agents)
     return {
         "model": ["configured", "cli-default"] if profile.model else ["cli-default"],
         "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
@@ -262,13 +299,18 @@ class OperatorControl:
                 else set()
             )
 
-            def matches_process(process, agent_name=name, agent_paths=paths):
+            kiros = bool(executable and executable.kind == "kiros")
+
+            def matches_process(process, agent_name=name, agent_paths=paths, kiros=kiros):
                 if process["comm"] == agent_name:
                     return True
                 try:
-                    return bool(agent_paths.intersection(shlex.split(process["args"])[:3]))
+                    words = shlex.split(process["args"])
                 except ValueError:
                     return False
+                if kiros:
+                    return kiros_session(words)
+                return bool(agent_paths.intersection(words[:3]))
 
             pids = [
                 p["pid"]
@@ -531,7 +573,7 @@ class OperatorControl:
                 "permission",
             }:
                 raise BridgeError("invalid_request", "Unbekannte Agentenvorgabe")
-            choices = visible_launch_choices(name, profile)
+            choices = visible_launch_choices(name, profile, config.agents)
             if not choices:
                 raise BridgeError(
                     "visible_launch_unsupported",
@@ -552,6 +594,16 @@ class OperatorControl:
                 )
             if permission not in choices["permission"]:
                 raise BridgeError("invalid_request", "Unbekannter Berechtigungsmodus")
+            if cli == "kiros":
+                engine = kiros_engine(config.agents)
+                chosen = engine.model if model_choice == "cli-default" and engine else model_choice
+                if permission == "tools" and chosen not in choices["tool_models"]:
+                    raise BridgeError(
+                        "invalid_request", "Dieses Modell kann keine Dateiwerkzeuge nutzen"
+                    )
+                worker = config.team.workers.get(name)
+                if worker and worker.cwd and Path(worker.cwd).is_dir():
+                    cwd = worker.cwd  # KirOS refuses its file tools in the home folder.
             if profile.bridge_tools:
                 spec = bridge_server(config._source_path, name)
                 servers = json.dumps({"mcpServers": {"kirabridge": spec}})
@@ -597,6 +649,10 @@ class OperatorControl:
                     argv = [*environment, "OPENCODE_CONFIG_CONTENT=" + json.dumps(native), *argv]
             if model_choice == "configured":
                 argv += ["--model", profile.model]
+            elif cli == "kiros" and model_choice != "cli-default":
+                argv += ["--model", model_choice]
+            if cli == "kiros" and permission == "tools":
+                argv += ["--tools"]
             if effort != "default":
                 if cli == "claude":
                     argv += ["--effort", effort]

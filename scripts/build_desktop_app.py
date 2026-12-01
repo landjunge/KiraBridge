@@ -96,6 +96,8 @@ def build(destination=None):
                 "-framework",
                 "WebKit",
                 "-framework",
+                "Quartz",
+                "-framework",
                 "ScreenCaptureKit",
                 "-framework",
                 "UserNotifications",

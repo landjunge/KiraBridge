@@ -45,7 +45,10 @@ struct FamilyInstalledKirOS {
     func makeTerminal() -> FamilyTerminal? {
         guard let launch = resolve() else { return nil }
         return FamilyTerminal(document: launch.document, command: .init(
-            launcher: launch.launcher, executable: launch.executable, arguments: [], environment: nil
+            launcher: launch.launcher, executable: launch.executable,
+            // The KirOS work folder, where its file tools are allowed; the app's own folder is "/".
+            arguments: KirOSWorkFolder.url(home: home).map { ["--workdir", $0.path] } ?? [],
+            environment: nil
         ), verifyStart: { resolve() == launch })
     }
 
