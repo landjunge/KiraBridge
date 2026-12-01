@@ -136,6 +136,12 @@ GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.
   Das exakte Argument-Schema liefert ein separater Aufruf mit
   `operation_catalog(operations=["file.read"], compact=true)`.
   [Operationen und Schemas finden](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
+- **Experimentelles Team-Relay.** `--team-message TEAM MESSAGE_ID` leitet eine
+  Arbeitsnachricht, die an eine authentifizierte lokale Forwarder-Sitzung adressiert
+  ist, an einen ausdrücklich konfigurierten, berechtigten Eigner-Peer mit fest
+  hinterlegtem TLS-Zertifikat weiter. Das Ergebnis erreicht die Ursprungssitzung.
+  Der Modus ist auf isolierte Tests aus dem Quellcode begrenzt. Die Einrichtung
+  beschreibt `--help`. [Relay-Skript](scripts/remote_handoff_relay.py)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Technische Referenz, Release-Verlauf und Plattformnachweise](docs/README-REFERENCE.de.md)
 

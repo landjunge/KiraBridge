@@ -7,6 +7,7 @@ connects to a server or starts an agent.
 
 from __future__ import annotations
 
+import builtins
 import importlib.util
 import json
 import sys
@@ -32,6 +33,50 @@ def relay_module():
     spec.loader.exec_module(module)
     yield module
     sys.modules.pop(spec.name, None)
+
+
+def test_legacy_entrypoint_starts_without_kirabridge_and_keeps_default_state(
+    relay_module, tmp_path, monkeypatch
+):
+    config = tmp_path / "relay.json"
+    config.write_text('{"log_file":null}')
+    calls = []
+
+    class LocalRelay:
+        def __init__(self, value, state):
+            calls.append((value, state))
+
+        async def run(self, once):
+            calls.append(once)
+
+    original_import = builtins.__import__
+
+    def relay_venv_import(name, *args, **kwargs):
+        assert name.split(".", 1)[0] != "kirabridge", name
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(relay_module, "Relay", LocalRelay)
+    monkeypatch.setattr(relay_module, "setup_logging", lambda path: calls.append(path))
+    arguments = ["relay", "--config", str(config), "--once"]
+    monkeypatch.setattr(sys, "argv", arguments)
+    with monkeypatch.context() as legacy_venv:
+        legacy_venv.setattr(builtins, "__import__", relay_venv_import)
+        assert relay_module.main() == 0
+    default_dir = Path.home() / ".local/state/kirabridge-remote-relay"
+    assert calls == [None, ({"log_file": None}, default_dir / "state.json"), True]
+
+    def opt_in(value, state, team, message):
+        assert (value, state, team, message) == (
+            config,
+            default_dir / "team-forward.json",
+            "t",
+            "m",
+        )
+        return 0
+
+    monkeypatch.setattr(relay_module, "forward_once", opt_in)
+    monkeypatch.setattr(sys, "argv", [*arguments, "--team-message", "t", "m"])
+    assert relay_module.main() == 0
 
 
 class FakeThreadDesk:

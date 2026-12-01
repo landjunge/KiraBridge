@@ -16,6 +16,7 @@ import json
 import logging
 import logging.handlers
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,8 @@ BACKOFF_START = 60
 BACKOFF_MAX = 1800
 LOG_BYTES = 5 * 1024 * 1024
 LOG_KEEP = 3
+LEGACY_STATE = "~/.local/state/kirabridge-remote-relay/state.json"
+TEAM_FORWARD_STATE = "~/.local/state/kirabridge-remote-relay/team-forward.json"
 
 
 def is_unauthorized(exc: BaseException) -> bool:
@@ -71,13 +74,25 @@ def sha256(value) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
-def write_private(path: Path, text: str) -> None:
+def write_private(path: Path, text: str, *, durable: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent)
-    with os.fdopen(fd, "w") as handle:
-        handle.write(text)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            os.chmod(tmp, 0o600)
+            handle.write(text)
+            if durable:
+                handle.flush()
+                os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        if durable:
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 def read_secret(path: str) -> str:
@@ -494,15 +509,100 @@ class Relay:
             await self.td.close()
 
 
+def forward_once(config_path: Path, state_path: Path, team_id: str, message_id: str) -> int:
+    from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.platform_adapters import RuntimeLock
+    from kirabridge.private_files import private_json
+    from kirabridge.team_manager.forwarder import ForwardError, forward
+
+    lock = None
+    try:
+        if os.name != "posix":
+            raise ForwardError("forward_platform_unsupported")
+        state_path = state_path.parent.resolve() / state_path.name
+        if state_path == Path(LEGACY_STATE).expanduser().resolve():
+            raise ForwardError("forward_state_is_legacy")
+        state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        parent = state_path.parent.stat()
+        if parent.st_uid != os.getuid() or parent.st_mode & 0o022:
+            raise ForwardError("forward_state_private")
+        lock = RuntimeLock(state_path.with_name(state_path.name + ".lock"))
+        try:
+            lock.acquire()
+        except (BridgeError, OSError):
+            raise ForwardError("relay_state_lock_unavailable") from None
+
+        config = private_json(config_path)
+        try:
+            fd = os.open(state_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            state = {}
+        else:
+            with os.fdopen(fd, "r", encoding="utf-8") as source:
+                info = os.fstat(source.fileno())
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.getuid()
+                    or info.st_mode & 0o077
+                ):
+                    raise ForwardError("forward_state_private")
+                state = json.load(source)
+        if not isinstance(state, dict):
+            raise ForwardError("forward_state_invalid")
+        if any(
+            not key.startswith("team-origin-")
+            or not isinstance(entry, dict)
+            or not isinstance(entry.get("binding"), dict)
+            for key, entry in state.items()
+        ):
+            raise ForwardError("forward_state_is_legacy")
+
+        def save():
+            write_private(state_path, json.dumps(state, sort_keys=True), durable=True)
+
+        result = asyncio.run(forward(config, state, save, team_id, message_id))
+    except ForwardError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
+    except (BridgeError, OSError, ValueError, TypeError, KeyError, ExceptionGroup):
+        print(json.dumps({"error": "forward_unconfirmed"}))
+        return 2
+    finally:
+        if lock is not None:
+            lock.release()
+    print(json.dumps(result))
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog=(
+            "--team-message uses the locally issued KIRABRIDGE_SESSION_FILE. Set principal, "
+            "kirabridge_url and kirabridge_credentials in the private config. The team_forward "
+            "object must bind origin_team, origin_sender, owner_url, owner_team, owner_principal, "
+            "owner_assignee, owner_certificate, owner_leaf_sha256 and owner_token_env. "
+            "Run the same explicit command to observe a known work ID and return its result."
+        ),
+    )
     parser.add_argument("--config", default="~/.config/kirabridge/remote-relay.json")
-    parser.add_argument("--state", default="~/.local/state/kirabridge-remote-relay/state.json")
+    parser.add_argument("--state", help="Private state file for this relay mode")
     parser.add_argument("--once", action="store_true", help="Run one round and exit")
+    parser.add_argument(
+        "--team-message",
+        nargs=2,
+        metavar=("TEAM", "MESSAGE_ID"),
+        help="Forward one locally addressed work message using the private team_forward route",
+    )
     args = parser.parse_args()
-    config = json.loads(Path(args.config).expanduser().read_text())
+    config_path = Path(args.config).expanduser()
+    if args.team_message:
+        state = TEAM_FORWARD_STATE if args.state is None else args.state
+        return forward_once(config_path, Path(state).expanduser(), *args.team_message)
+    state = LEGACY_STATE if args.state is None else args.state
+    config = json.loads(config_path.read_text())
     setup_logging(config.get("log_file", "~/Library/Logs/kirabridge-remote-relay.log"))
-    relay = Relay(config, Path(args.state).expanduser())
+    relay = Relay(config, Path(state).expanduser())
     asyncio.run(relay.run(args.once))
     return 0
 
