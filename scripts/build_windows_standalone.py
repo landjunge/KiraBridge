@@ -34,8 +34,10 @@ def add_pinned(payload: Path, repo: Path, name: str, variable: str, marker: str)
     if pin is None:
         return None
     pin = pin[1]
+    # Committed bytes on every build host: no autocrlf rewrite, same fingerprint everywhere.
     archive = subprocess.check_output(
-        ["git", "-C", str(repo), "archive", "--format=tar", pin, f"src/{name}"]
+        ["git", "-C", str(repo), "-c", "core.autocrlf=false", "archive", "--format=tar", pin]
+        + [f"src/{name}"]
     )
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(payload, filter="data")
