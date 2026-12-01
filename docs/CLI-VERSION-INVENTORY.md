@@ -20,6 +20,12 @@ compatibility changes are recorded in the existing chained audit store as
 coordinator message is sent. Probe failures are reported as unknown; they do
 not stop the bridge or block work.
 
+For `probe_status: probe_failed`, the inventory can include `probe_reason`.
+`spawn_failed` means the executable could not be started. `output_timeout`
+means the process started but its first output read exceeded the existing
+three-second limit. The field contains a fixed code. Process output and
+exception details are excluded from this diagnostic.
+
 A CLI version never blocks, gates, or marks a CLI `unsupported` (CLIs update
 almost daily). Every CLI, including Qwen, reports compatibility `unknown` with
 the observed version. Adapters check concrete capabilities at runtime instead

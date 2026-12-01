@@ -1,6 +1,7 @@
 import json
 import os
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -12,6 +13,44 @@ from kirabridge.task_manager.store import Store
 def test_cli_version_parser_uses_only_bounded_version_text():
     assert cli_versions._version_text(b"Qwen Code v0.28.0\n") == "0.28.0"
     assert cli_versions._version_text(b"unknown output") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["spawn_failed", "output_timeout"])
+async def test_probe_failure_reason_is_fixed_and_keeps_inventory_status(
+    monkeypatch, tmp_path, reason
+):
+    executable = tmp_path / "gemini"
+    executable.write_text("fixture")
+    executable.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    process = SimpleNamespace(
+        stdout=SimpleNamespace(read=AsyncMock(side_effect=TimeoutError("fixture-only detail"))),
+        returncode=None,
+        kill=Mock(),
+        wait=AsyncMock(),
+    )
+    spawn = AsyncMock(return_value=process)
+    if reason == "spawn_failed":
+        spawn.side_effect = OSError("fixture-only detail")
+    monkeypatch.setattr(cli_versions.asyncio, "create_subprocess_exec", spawn)
+
+    (row,) = await cli_versions.inventory({}, [], set())
+
+    assert row["probe_status"] == "probe_failed"
+    assert row["probe_reason"] == reason
+    assert row["version"] is None
+    assert row["executable_runnable"] is True
+    assert row["compatibility"]["status"] == "unknown"
+    assert "fixture-only detail" not in json.dumps(row)
+    assert spawn.await_args.args == (str(executable.resolve()), "--version")
+    if reason == "output_timeout":
+        process.stdout.read.assert_awaited_once_with(4097)
+        process.kill.assert_called_once_with()
+        process.wait.assert_awaited_once_with()
+    else:
+        process.kill.assert_not_called()
+        process.wait.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
