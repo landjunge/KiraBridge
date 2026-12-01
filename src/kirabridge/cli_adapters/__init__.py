@@ -90,6 +90,7 @@ def default_registry():
         from .claude import ClaudeCodeAdapter
         from .codex import CodexAdapter
         from .grok import GrokBuildAdapter
+        from .kiros import KirosAdapter
         from .opencode import OpenCodeAdapter
         from .qwen import QwenCodeAdapter
 
@@ -100,6 +101,7 @@ def default_registry():
                 ClaudeCodeAdapter(),
                 OpenCodeAdapter(),
                 QwenCodeAdapter(),
+                KirosAdapter(),
             ]
         )
     return _default

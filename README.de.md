@@ -66,8 +66,10 @@ Der optionale TollGate-Pilot für macOS zeigt das Dashboard mit einem signierten
 Zum aktuellen Entwicklungsstand gehört eine fest gepinnte KirOS-CLI. Das
 sechste Familienziel öffnet den Terminal-Chat in einem Terminal der App, wenn
 die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel
-bleibt die Sitzung offen. KirOS sendet Anfragen an KiraBridge-Agenten, darunter
-`openrouter_api`. Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
+bleibt die Sitzung offen. KirOS ist die vierte CLI; seine Modellaufrufe laufen
+über `openrouter_api`. Die Agentenart `kiros` stellt Aufträge nur in die
+sichtbare KirOS-Sitzung zu: Der Text erscheint an einem leeren Prompt `kiros>`,
+und KirOS antwortet dem Absender. Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
 Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
 Agenten. Das macOS-Entwicklungspaket und das aus dem Quellcode
 gebaute Windows-Offlinepaket enthalten TollGate. KiraBridge

@@ -23,6 +23,7 @@ CLI_COMMANDS = {
     "opencode": ("opencode",),
     "qwen": ("qwen", "qwen-code"),
     "grok": ("grok",),
+    "kiros": ("kiros",),
 }
 NON_CLI_ADAPTERS = frozenset({"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"})
 
@@ -40,6 +41,7 @@ KIND_CLI = {
     "opencode_http_v2": "opencode",
     "gemini_cli": "gemini",
     "copilot_cli": "copilot",
+    "kiros": "kiros",
 }
 
 
