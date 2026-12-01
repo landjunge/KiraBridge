@@ -125,6 +125,10 @@ Release. [Platform evidence and build history](docs/README-REFERENCE.md)
 ## Documentation
 
 - [ChatGPT connection and first verification](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task)
+  In the development source, `operation_catalog(overview=true)` lists permitted operations,
+  MCP routes and provider availability. Runtime readiness is `not_probed`. For an exact argument
+  schema, use `operation_catalog(operations=["file.read"], compact=true)` in a separate call.
+  [Find operations and schemas](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
 - [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Technical reference, release history and platform evidence](docs/README-REFERENCE.md)
 

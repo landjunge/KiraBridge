@@ -258,7 +258,18 @@ async def test_cached_native_read_and_both_batches_through_real_http(http_bridge
     request = query().model_dump(exclude_unset=True)
     async with MCPClientPool() as pool:
         await pool.connect(Peer("caller", url=endpoint, token="local-test-" + "a" * 40))
-        single = (await pool.call("caller", "read_query", {"query": request})).structuredContent
+        catalog = (
+            await pool.call(
+                "caller", "operation_catalog", {"overview": True, "operations": ["apps.list"]}
+            )
+        ).structuredContent
+        route = catalog["operations"]["apps.list"]["route"]
+        routed_query = {**route["arguments"]["query"], "arguments": SAMPLES["apps.list"]}
+        assert route["tool"] == "read_query"
+        assert routed_query == request
+        single = (
+            await pool.call("caller", route["tool"], {"query": routed_query})
+        ).structuredContent
         batch = (
             await pool.call(
                 "caller", "read_query", {"query": {"operation": "read.batch", "queries": [request]}}

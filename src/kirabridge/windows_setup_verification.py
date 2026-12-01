@@ -384,7 +384,7 @@ def verify_read(bridge, principal, challenge):
     return service.answer(challenge, principal)
 
 
-def verification_catalog(bridge, principal):
+def verification_catalog(bridge, principal, *, include_schema=True):
     if not verification_available(bridge):
         return {}
     from kirabridge.permissions import decision
@@ -397,7 +397,9 @@ def verification_catalog(bridge, principal):
             "capability": OPERATION,
             "effect": "read",
             "execution_class": "read",
-            "arguments": WindowsSetupVerifyInput.model_json_schema(),
+            **(
+                {"arguments": WindowsSetupVerifyInput.model_json_schema()} if include_schema else {}
+            ),
             "approval_required": policy["approval_required"],
             "permission_decision": policy,
             "transport": "read_query",
