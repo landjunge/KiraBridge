@@ -78,7 +78,7 @@ jobs:
           $artifact = Join-Path $env:RUNNER_TEMP 'windows-standalone-artifact'
           New-Item -ItemType Directory -Path $artifact | Out-Null
           $zip = Join-Path $artifact 'KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip'
-          $receipt = python -I -B scripts/build_windows_standalone.py --runtime $runtime --output $zip --kiros-repo ../kiros --tollgate-repo ../tollgate
+          $receipt = & (Join-Path $runtime 'python.exe') -I -B scripts/build_windows_standalone.py --runtime $runtime --output $zip --kiros-repo ../kiros --tollgate-repo ../tollgate
           if ($LASTEXITCODE -ne 0) { throw 'Standalone archive build failed' }
           $build = $receipt | ConvertFrom-Json
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
