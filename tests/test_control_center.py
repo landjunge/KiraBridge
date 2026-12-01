@@ -822,3 +822,48 @@ async def test_kiros_card_offers_kirabridge_models_and_file_tools(bridge, monkey
     assert not kiros_session([python, "/r/.venv/bin/kiros", "--version"])
     assert not kiros_session([python, "/r/.venv/bin/kiros", "mcp", "tools"])
     assert not kiros_session(["/bin/sh", "/r/.venv/bin/kiros"])
+
+
+@pytest.mark.asyncio
+async def test_card_start_gives_the_cli_its_own_session(bridge, monkeypatch, tmp_path):
+    control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
+    config = bridge.config
+    executable = tmp_path / "claude"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o700)
+    config.agents["claude"] = AgentConfig(
+        kind="claude_code", executable=str(executable), bridge_tools=True
+    )
+    config.principals["claude"] = config.principals["local"].model_copy(deep=True)
+    config._source_path = str(tmp_path / "config.toml")
+    monkeypatch.setattr(control, "config", lambda: config)
+
+    async def snapshot(**_):
+        return {"services": [{"id": "claude", "active": False}]}
+
+    calls = []
+
+    async def rpc(tool, arguments):
+        calls.append((tool, arguments))
+        if tool == "session_issue":
+            return {"session": "claude#7", "file": str(tmp_path / "claude-7.json")}
+        return {"state": "completed"}
+
+    monkeypatch.setattr(control, "snapshot", snapshot)
+    monkeypatch.setattr(control, "rpc", rpc)
+    await control.service_action("claude", "start", "claude-session", launch_options={})
+    assert calls[0] == ("session_issue", {"principal_name": "claude", "agent": "claude"})
+    argv = calls[-1][1]["argv"]
+    servers = json.loads(argv[argv.index("--mcp-config") + 1])
+    assert servers["mcpServers"]["kirabridge"]["env"] == {
+        "KIRABRIDGE_SESSION_FILE": str(tmp_path / "claude-7.json")
+    }
+    assert not any("key" in item for item in argv)
+
+    async def refused(tool, arguments):
+        return {"error": {"code": "forbidden"}} if tool == "session_issue" else {}
+
+    monkeypatch.setattr(control, "rpc", refused)
+    with pytest.raises(BridgeError) as failed:
+        await control.service_action("claude", "start", "claude-no-session", launch_options={})
+    assert failed.value.code == "session_issue_failed"
