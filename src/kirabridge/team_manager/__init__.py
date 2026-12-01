@@ -365,6 +365,49 @@ class TeamManager:
             ),
         )
 
+    def _previous_message(self, principal, request, session, operation):
+        def lookup(namespace, key):
+            return self.store.db.execute(
+                "SELECT o.request_hash,m.id,m.sender_session FROM team_operations o "
+                "LEFT JOIN team_messages m ON m.id=o.object_id "
+                "AND m.team_id=o.team_id AND m.sender=o.principal "
+                "WHERE o.team_id=? AND o.principal=? AND o.operation=? AND o.idem=?",
+                (request.team_id, principal, namespace, key),
+            ).fetchone()
+
+        def conflict():
+            raise BridgeError("idempotency_conflict", "Key belongs to a different team operation")
+
+        row = lookup(operation, request.idempotency_key)
+        if row is not None:
+            if (
+                row["id"] is None
+                or row["sender_session"] != session
+                or row["request_hash"] != digest(request.model_dump())
+            ):
+                conflict()
+            return row["id"]
+
+        if session is None:
+            return None
+
+        # #436 stored a transformed key in the legacy namespace. Its digest alone
+        # cannot distinguish it from a literal legacy request with the same key.
+        old_key = f"{session}|{request.idempotency_key}"
+        old = lookup("message", old_key)
+        if old is None:
+            return None
+        old_hash = digest(request.model_copy(update={"idempotency_key": old_key}).model_dump())
+        if old["id"] is None:
+            conflict()
+        if old["sender_session"] == session:
+            if old["request_hash"] != old_hash:
+                conflict()
+            return old["id"]
+        if old["sender_session"] is not None or old["request_hash"] == old_hash:
+            conflict()
+        return None
+
     def _event(self, team_id, principal, kind, object_id=None, **metadata):
         metadata.update(self.chatgpt_status.source_fields(team_id, kind, object_id, metadata))
         event_seq = self.store.db.execute(
@@ -1281,19 +1324,13 @@ class TeamManager:
         native_ping_enrolled = notified = False
         wake = None
         sender_session = SENDER_SESSION.get()
-        # Two windows of one principal may reuse an idempotency key; each session has its own.
-        scoped = (
-            request.model_copy(
-                update={"idempotency_key": f"{sender_session}|{request.idempotency_key}"}
-            )
-            if sender_session
-            else request
-        )
+        # Select the storage namespace from the authenticated session, never the request.
+        operation = "message" if sender_session is None else f"message.session:{sender_session}"
         with self.store.transaction():
             team = self._team(principal, request.team_id, "team.write", write=True)
             addressed_role = request.recipient == "coordinator"
             if addressed_role:
-                prior = self._previous(principal, request.team_id, "message", scoped)
+                prior = self._previous_message(principal, request, sender_session, operation)
                 if prior and not validate_only:
                     self._ensure_ticket(principal, request, prior)
                     return self._message(request.team_id, prior)
@@ -1305,7 +1342,7 @@ class TeamManager:
             self._member(request.team_id, recipient, writable=True)
             if validate_only:
                 return None
-            prior = self._previous(principal, request.team_id, "message", scoped)
+            prior = self._previous_message(principal, request, sender_session, operation)
             if prior:
                 self._ensure_ticket(principal, request, prior)
                 return self._message(request.team_id, prior)
@@ -1358,7 +1395,7 @@ class TeamManager:
                     recipient_session,
                 ),
             )
-            self._remember(principal, request.team_id, "message", scoped, message_id)
+            self._remember(principal, request.team_id, operation, request, message_id)
             self._event(
                 request.team_id,
                 principal,
