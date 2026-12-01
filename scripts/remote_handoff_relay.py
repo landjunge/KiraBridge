@@ -153,12 +153,76 @@ class ThreadDesk:
             raise RuntimeError(f"ThreadDesk rejected {tool}: {call.get('code') or call}")
         return call["result"]
 
-    async def whiteboard(self, project: str, entry_type: str, key: str, content: str) -> None:
+    async def whiteboard(
+        self,
+        project: str,
+        entry_type: str,
+        key: str,
+        content: str,
+        *,
+        legacy_content: str | None = None,
+    ) -> None:
         response = await self.client.post(
             f"/api/projects/{project}/whiteboard",
             json={"content": content, "entry_type": entry_type, "external_key": key},
         )
+        if (
+            legacy_content is not None
+            and entry_type == "progress"
+            and key.startswith("remote-accepted-")
+            and response.status_code == 400
+        ):
+            try:
+                is_conflict = response.json() == {
+                    "error": "invalid",
+                    "detail": "whiteboard_conflict",
+                }
+            except ValueError:
+                is_conflict = False
+            if is_conflict and await self._legacy_team_progress_persisted(
+                project, key, legacy_content
+            ):
+                return
         response.raise_for_status()
+
+    async def _legacy_team_progress_persisted(self, project: str, key: str, content: str) -> bool:
+        try:
+            board = await self.client.get(f"/api/projects/{project}/whiteboard")
+            board.raise_for_status()
+            value = board.json()
+            entries = value.get("entries") if isinstance(value, dict) else None
+            if not isinstance(entries, list) or not all(
+                isinstance(entry, dict) for entry in entries
+            ):
+                return False
+            matches = [entry for entry in entries if entry.get("external_key") == key]
+            if len(matches) != 1:
+                return False
+            entry = matches[0]
+            # The legacy owner HTTP append supplied no structured references or metadata.
+            expected = {
+                "thread_id": project,
+                "entry_type": "progress",
+                "content": content,
+                "actor_type": "human",
+                "task_id": None,
+                "handoff_id": None,
+                "run_id": None,
+                "actor_id": None,
+                "room_id": None,
+                "metadata": {},
+            }
+            if not isinstance(entry.get("id"), str) or not entry["id"]:
+                return False
+            if any(entry.get(field) != field_value for field, field_value in expected.items()):
+                return False
+            session = await self.client.get("/api/session")
+            session.raise_for_status()
+            identity = session.json()
+        except (httpx.HTTPError, ValueError):
+            return False
+        actor = identity.get("user") if isinstance(identity, dict) else None
+        return isinstance(actor, str) and bool(actor) and entry.get("actor") == actor
 
 
 class KiraBridge:
@@ -325,12 +389,17 @@ class Relay:
             "submitted_at": time.time(),
         }
         self.save()
+        # Report queue admission, which remains true if a retry returns a later work state.
         await self.td.whiteboard(
             project,
             "progress",
             f"remote-accepted-{handoff_id}",
-            f"Auftrag „{title}“ ist auf dem Mac angekommen ({agent}) und läuft als "
-            f"Team-Arbeit {work_id} in {team['cwd']}.",
+            f"Auftrag „{title}“ wurde auf dem Mac ({agent}) als "
+            f"Team-Arbeit {work_id} in {team['cwd']} eingereiht.",
+            legacy_content=(
+                f"Auftrag „{title}“ ist auf dem Mac angekommen ({agent}) und läuft als "
+                f"Team-Arbeit {work_id} in {team['cwd']}."
+            ),
         )
         log.info("handoff %s submitted as team work %s", handoff_id, work_id)
 
