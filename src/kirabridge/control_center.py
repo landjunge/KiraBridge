@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
+from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS, cli_for_profile
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
+from kirabridge.operator_control import visible_launch_choices
 
 ASSETS = Path(__file__).with_name("console_assets")
 
@@ -59,94 +62,70 @@ class ControlCenter:
         config = self.service.config()
         try:
             inventory = await self.service.rpc("agent_inventory", {})
-            cli_rows = inventory.get("cli_inventory", [])
-            inventory_error = None
+            cli_rows = inventory.get("cli_inventory")
+            inventory_error = None if isinstance(cli_rows, list) else "inventory_unavailable"
+            if inventory_error:
+                cli_rows = []
         except BridgeError as exc:
             cli_rows = []
             inventory_error = exc.code
         services = {row["id"]: row for row in snapshot.get("services", [])}
-        aliases = {"codex": "codex", "claude": "claude_code", "qwen": "qwen_acp"}
-        agents = []
-        fixed = ("codex", "claude", "qwen")
-        # Every configured agent is listed: the three known CLIs first (even when
-        # unconfigured, so their cards stay), then all others from config.agents.
-        claimed = set(fixed)
-        for cli in fixed:
-            profile = config.agents.get(cli)
-            if profile is None:
-                match = next(
-                    (
-                        name
-                        for name, candidate in config.agents.items()
-                        if candidate.kind == aliases[cli]
-                    ),
-                    None,
-                )
-                if match:
-                    claimed.add(match)
-        extras = [
-            (config.agents[name].kind.removesuffix("_cli").removesuffix("_acp"), name)
-            for name in config.agents
-            if name not in claimed
-        ]
-        for cli, extra_id in [(cli, None) for cli in fixed] + extras:
-            profile = config.agents.get(extra_id or cli)
-            agent_id = extra_id or cli
-            if profile is None:
-                match = next(
-                    (
-                        (name, candidate)
-                        for name, candidate in config.agents.items()
-                        if candidate.kind == aliases[cli]
-                    ),
-                    None,
-                )
-                if match:
-                    agent_id, profile = match
-            service = services.get(agent_id, {})
-            retired = cli == "grok"  # retired by the user: shown, never active or startable
-            candidates = [row for row in cli_rows if row.get("cli") == cli]
-            preferred = next(
-                (row for row in candidates if row.get("agent_id") == agent_id), None
-            ) or next(iter(sorted(candidates, key=lambda row: row.get("search_order", 10**6))), {})
-            agents.append(
-                {
-                    "id": agent_id,
-                    "cli": cli,
-                    "name": (
-                        "Claude ACP"
-                        if getattr(profile, "kind", None) == "claude_acp"
-                        else service.get("name", "Grok Build (CLI)")
-                        if agent_id == "grok"
-                        else {"codex": "Codex", "claude": "Claude", "qwen": "Qwen"}.get(
-                            cli, agent_id.replace("_", " ").title()
-                        )
-                    ),
-                    "configured": profile is not None,
-                    "installed": bool(service.get("installed")),
-                    "active": bool(service.get("active")) and not retired,
-                    "retired": retired,
-                    "state": "retired" if retired else service.get("state", "unconfigured"),
-                    "detail": service.get("detail", "Nicht konfiguriert"),
-                    "kind": getattr(profile, "kind", None),
-                    "model": getattr(profile, "model", None),
-                    "effort": (
-                        getattr(profile, "qwen_reasoning_effort", None)
-                        if cli == "qwen"
-                        else getattr(profile, "grok_reasoning_effort", None)
-                        if cli == "grok"
-                        else None
-                    ),
-                    "sandbox_mode": getattr(profile, "sandbox_mode", None),
-                    "version": preferred.get("version"),
-                    "executable": preferred.get("executable"),
-                    "probe_status": preferred.get("probe_status", "not_observed"),
-                    "compatibility": preferred.get("compatibility", {"status": "unknown"}),
-                }
+        cards = {}
+        agents = {}
+        first_installations = {}
+        for row in cli_rows:
+            if row.get("executable_runnable") is not True:
+                continue
+            cli = row["cli"]
+            first_installations.setdefault(cli, row)
+            card = cards.setdefault(
+                cli, {"cli": cli, "profiles": [], "installations": [], "fallback": None}
             )
+            card["installations"].append(
+                {"executable": row["executable"], "version": row.get("version"), "runnable": True}
+            )
+            card["cli_process_observed"] = row.get("cli_process_observed")
+            associated_ids = [item["agent_id"] for item in row.get("profiles", [])]
+            if row.get("agent_id"):
+                associated_ids.append(row["agent_id"])
+            for agent_id in associated_ids:
+                if agent_id in agents:
+                    continue
+                profile = config.agents.get(agent_id)
+                if (
+                    profile is None
+                    or profile.kind in NON_CLI_ADAPTERS
+                    or cli_for_profile(agent_id, profile) != cli
+                    or not profile.executable
+                    or not os.path.isabs(profile.executable)
+                    or os.path.realpath(profile.executable) != row["executable"]
+                ):
+                    continue
+                service = services.get(agent_id, {})
+                agents[agent_id] = self.cli_card_agent(cli, agent_id, row, profile, service)
+                card["profiles"].append(agent_id)
+
+        for cli, card in cards.items():
+            if card["profiles"]:
+                card["fallback"] = next(
+                    (
+                        agent_id
+                        for agent_id in card["profiles"]
+                        if agents[agent_id]["launch_choices"]
+                    ),
+                    card["profiles"][0],
+                )
+                continue
+            agent_id = "inventory-" + cli
+            while agent_id in config.agents or agent_id in agents:
+                agent_id += "-"
+            agents[agent_id] = self.cli_card_agent(cli, agent_id, first_installations[cli])
+            card["fallback"] = agent_id
+
         return JSONResponse(
             {
-                "agents": agents,
+                "agents": list(agents.values()),
+                "cli_cards": list(cards.values()),
                 "cli_inventory_available": inventory_error is None,
                 "inventory_error": inventory_error,
                 "observed_at": snapshot.get("observed_at"),
@@ -155,6 +134,41 @@ class ControlCenter:
                 else "unknown",
             }
         )
+
+    @staticmethod
+    def cli_card_agent(cli, agent_id, row, profile=None, service=None):
+        service = service or {}
+        retired = cli == "grok"
+        return {
+            "id": agent_id,
+            "cli": cli,
+            "name": {
+                "codex": "Codex",
+                "claude": "Claude",
+                "qwen": "Qwen",
+                "grok": "Grok Build (CLI)",
+                "opencode": "OpenCode",
+            }.get(cli, cli.replace("-", " ").capitalize()),
+            "configured": profile is not None,
+            "installed": True,
+            "active": bool(service.get("active")) and not retired,
+            "retired": retired,
+            "state": "retired" if retired else service.get("state", "unconfigured"),
+            "detail": service.get("detail", "Nicht konfiguriert"),
+            "kind": getattr(profile, "kind", None),
+            "model": getattr(profile, "model", None),
+            "effort": getattr(profile, "qwen_reasoning_effort", None)
+            if cli == "qwen"
+            else (getattr(profile, "grok_reasoning_effort", None) if cli == "grok" else None),
+            "sandbox_mode": getattr(profile, "sandbox_mode", None),
+            "version": row.get("version"),
+            "executable": row["executable"],
+            "probe_status": row.get("probe_status", "not_observed"),
+            "compatibility": row.get("compatibility", {"status": "unknown"}),
+            "launch_choices": visible_launch_choices(agent_id, profile)
+            if profile is not None
+            else {},
+        }
 
     async def terminal_read(self, request):
         self.authenticate(request)

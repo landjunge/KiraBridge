@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import uvicorn
 from playwright.async_api import async_playwright, expect
 
 import kirabridge.approval_console as console
+from kirabridge.agent_manager.cli_versions import inventory
 from kirabridge.approval_console import ApprovalConsole, signed_token
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import (
@@ -36,17 +39,20 @@ CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 OUTPUT = ROOT / "docs/evidence/family-console-p1-20261126"
 
 
-def fixture_profile(kind, model=None):
-    return AgentConfig(kind=kind, executable="/bin/echo", model=model)
-
-
 async def run():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="kb-family-console-", dir="/private/tmp") as temporary:
         root = Path(temporary)
         (root / "state").mkdir()
         (root / "state").chmod(0o700)
-        capabilities = ["bridge.health", "team.read", "team.manage", "team.write", "agent.execute"]
+        capabilities = [
+            "bridge.health",
+            "session.open",
+            "team.read",
+            "team.manage",
+            "team.write",
+            "agent.execute",
+        ]
         principals = {
             name: PrincipalConfig(
                 approval_mode="automatic",
@@ -56,13 +62,38 @@ async def run():
             )
             for name in ("local", "codex", "claude", "qwen")
         }
+
+        def stub(name, version="1.0.0", *, runnable=True):
+            path = root / name
+            path.write_text(f"#!/bin/sh\nprintf '{version}\\n'\n")
+            path.chmod(0o700 if runnable else 0o600)
+            return str(path)
+
+        claude = stub("claude", "2.1.332")
+        opencode = stub("opencode")
+        stub("aider")
+        long_model = "opencode/model-preview-01234567"
         config = Config(
             data_dir=str(root / "state"),
             principals=principals,
             agents={
-                "codex": fixture_profile("codex", "gpt-5-codex"),
-                "claude": fixture_profile("claude_code", "sonnet"),
-                "qwen": fixture_profile("qwen_acp", "qwen3.8-flash"),
+                "codex": AgentConfig(kind="codex", executable=stub("codex"), model="gpt-5-codex"),
+                "claude": AgentConfig(kind="claude_code", executable=claude, model="sonnet"),
+                "claude_review": AgentConfig(
+                    kind="claude_acp", executable=stub("claude-agent-acp"), model="opus"
+                ),
+                "qwen": AgentConfig(
+                    kind="qwen_acp", executable=stub("qwen", "0.28.0"), model="qwen3.8-flash"
+                ),
+                "opencode_missing": AgentConfig(kind="opencode", executable=str(root / "vanished")),
+                "opencode_preview": AgentConfig(
+                    kind="opencode", executable=opencode, model=long_model
+                ),
+                "opencode_acp": AgentConfig(
+                    kind="opencode_acp", executable=opencode, model=long_model
+                ),
+                "gemini": AgentConfig(kind="gemini_cli", executable=stub("gemini", runnable=False)),
+                "remote": AgentConfig(kind="openrouter_api", executable=stub("remote-wrapper")),
             },
             team=TeamConfig(
                 enabled=True,
@@ -116,6 +147,14 @@ async def run():
                 "detail": "Inaktiv",
             },
             {
+                "id": "claude_review",
+                "name": "Claude review",
+                "active": False,
+                "state": "inactive",
+                "installed": True,
+                "detail": "Inaktiv",
+            },
+            {
                 "id": "qwen",
                 "name": "Qwen",
                 "active": False,
@@ -157,39 +196,16 @@ async def run():
                 "peers_connected": True,
             }
 
+        launched = []
+
         async def rpc(tool, arguments=None, **kwargs):
             if tool == "agent_inventory":
-                return {
-                    "cli_inventory": [
-                        {
-                            "cli": "codex",
-                            "agent_id": "codex",
-                            "executable": "/bin/echo",
-                            "version": "0.68.0-fixture",
-                            "search_order": 0,
-                            "probe_status": "observed",
-                            "compatibility": {"status": "unknown"},
-                        },
-                        {
-                            "cli": "claude",
-                            "agent_id": "claude",
-                            "executable": "/bin/echo",
-                            "version": "2.1.332-fixture",
-                            "search_order": 0,
-                            "probe_status": "observed",
-                            "compatibility": {"status": "unknown"},
-                        },
-                        {
-                            "cli": "qwen",
-                            "agent_id": "qwen",
-                            "executable": "/bin/echo",
-                            "version": "0.28.0-fixture",
-                            "search_order": 0,
-                            "probe_status": "observed",
-                            "compatibility": {"status": "unsupported"},
-                        },
-                    ]
-                }
+                with patch.dict(os.environ, {"PATH": str(root)}):
+                    rows = await inventory(config.agents, list(config.agents), set())
+                return {"cli_inventory": rows}
+            if tool == "session_open":
+                launched.append(arguments["argv"])
+                return {"state": "unknown"}
             if tool == "bridge_health":
                 return health
             raise BridgeError("fixture_read_only", "This visual probe does not perform actions")
@@ -245,7 +261,7 @@ async def run():
                 await page.goto(url, wait_until="networkidle")
                 await expect(page.locator(".voice-card")).to_have_count(2)
                 try:
-                    await expect(page.locator(".cli-card")).to_have_count(3)
+                    await expect(page.locator(".cli-card")).to_have_count(5)
                 except AssertionError as error:
                     raise AssertionError(
                         f"{errors=} status={await page.locator('#cli-status').text_content()}"
@@ -268,17 +284,22 @@ async def run():
                 await expect(page.locator(".voice-card").first).to_contain_text(
                     "Textzugriff bestätigt · Sprache ungeprüft"
                 )
-                assert (
-                    "Kompatibilität nicht bestätigt"
-                    in await page.locator(
-                        '.cli-card[data-agent="qwen"] .compatibility'
-                    ).inner_text()
+                await expect(page.locator('.cli-card[data-agent="aider"] .play')).to_be_disabled()
+                await expect(page.locator('.cli-card[data-agent="gemini"]')).to_have_count(0)
+                await expect(page.locator('.cli-card[data-agent="remote"]')).to_have_count(0)
+                await expect(
+                    claude.get_by_role("combobox", name="Ausführungsprofil").locator("option")
+                ).to_have_text(["claude", "claude_review"])
+                await expect(qwen.locator('.cli-controls [aria-label="Denkstufe"]')).to_have_count(
+                    0
                 )
-                effort_options = (
-                    '.cli-card[data-agent="qwen"] .cli-controls select[aria-label="Denkstufe"] '
-                    "option"
-                )
-                assert await page.locator(effort_options).count() == 1
+                await expect(qwen.locator(".play")).to_be_enabled()
+                await expect(
+                    qwen.get_by_role("combobox", name="Startmodell").locator("option")
+                ).to_have_text(["qwen3.8-flash", "CLI-Standard"])
+                await expect(
+                    qwen.get_by_role("combobox", name="Rechte").locator("option")
+                ).to_have_text(["Eingerichtete Rechte", "Nur lesen"])
                 assert await page.locator('.cli-card[data-agent="codex"] .play').is_enabled()
                 await codex.locator('.cli-controls [aria-label="Denkstufe"]').select_option("low")
                 await page.locator("#agents-reload").click()
@@ -374,7 +395,7 @@ async def run():
                 await expect(page.locator("#cli-status")).to_contain_text(
                     "Agentenstatus nicht verfügbar"
                 )
-                await expect(codex.locator(".play")).to_be_disabled()
+                await expect(page.locator(".cli-card")).to_have_count(0)
                 await page.unroute("**/api/cli*", unavailable)
                 await page.locator("#agents-reload").click()
                 await expect(codex.locator(".play")).to_be_enabled()
@@ -383,13 +404,17 @@ async def run():
 
                 async def observe_launch(route):
                     launches.append(route.request.post_data_json)
-                    await route.fulfill(json={"state": "unknown"})
+                    await route.continue_()
 
+                await codex.get_by_role("combobox", name="Startmodell").select_option("cli-default")
                 await page.route("**/api/control/action", observe_launch)
                 await codex.locator(".play").evaluate("button=>{button.click();button.click();}")
                 await expect(page.locator("#notice")).to_contain_text("Start unklar")
                 await expect(codex.locator(".play")).to_be_disabled()
                 assert len(launches) == 1 and launches[0]["launch_options"]["effort"] == "low"
+                assert launched == [
+                    [config.agents["codex"].executable, "-c", 'model_reasoning_effort="low"']
+                ]
                 await page.unroute("**/api/control/action", observe_launch)
 
                 compact = await browser.new_page(viewport={"width": 592, "height": 780})
@@ -420,7 +445,7 @@ async def run():
                     "e=>getComputedStyle(e).borderWidth==='0px' && e.scrollHeight===e.clientHeight"
                 )
                 await expect(compact.locator("#footer-version")).to_be_visible()
-                await expect(compact.locator(".cli-card")).to_have_count(3)
+                await expect(compact.locator(".cli-card")).to_have_count(5)
                 assert await compact.locator("body").evaluate("e=>e.scrollWidth===innerWidth")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-de.png"))
                 qwen_details = compact.locator(
@@ -460,48 +485,15 @@ async def run():
                 await expect(compact.locator("#permissions")).to_contain_text("Full access")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-en.png"))
 
-                long_model = "opencode/model-preview-01234567"
-
-                async def compact_profiles(route):
-                    response = await route.fetch()
-                    payload = await response.json()
-                    payload["agents"].extend(
-                        {
-                            "id": profile,
-                            "cli": "opencode",
-                            "name": title,
-                            "kind": "opencode_acp",
-                            "model": long_model,
-                            "configured": True,
-                            "installed": True,
-                        }
-                        for profile, title in (
-                            ("opencode_preview", "OpenCode " + "Preview" * 18),
-                            ("opencode_acp", "OpenCode ACP"),
-                            ("opencode_http", "OpenCode HTTP"),
-                        )
-                    )
-                    await route.fulfill(response=response, json=payload)
-
                 await compact.set_viewport_size({"width": 820, "height": 522})
-                await compact.route("**/api/cli*", compact_profiles)
                 assert await compact.evaluate("window.kbShowWorkspace('overview','',false)")
                 await compact.locator("#agents-reload").click()
-                await expect(compact.locator(".cli-card")).to_have_count(6)
+                await expect(compact.locator(".cli-card")).to_have_count(5)
                 assert await compact.locator("#overview").evaluate(
                     "e=>e.scrollWidth===e.clientWidth && e.scrollHeight>e.clientHeight"
                 )
-                open_code = compact.locator('.cli-card[data-agent-id="opencode_http"]')
-                model = open_code.get_by_role("combobox", name="Model")
-                prior_details = compact.locator(
-                    '[data-agent-id="opencode_acp"] .agent-details-trigger'
-                )
-                await prior_details.focus()
-                await compact.keyboard.press("Tab")
-                await expect(model).to_be_focused()
-                assert await model.evaluate(
-                    "e=>e.matches(':focus-visible') && getComputedStyle(e).outlineStyle==='solid'"
-                )
+                open_code = compact.locator('.cli-card[data-agent-id="opencode_preview"]')
+                model = open_code.get_by_role("combobox", name="Launch model")
                 await expect(model.locator("option")).to_have_text([long_model, "CLI default"])
                 await model.select_option("cli-default")
                 await compact.locator("#agents-reload").click()
@@ -512,6 +504,43 @@ async def run():
                 await expect(start).to_be_in_viewport()
                 await expect(start).to_be_enabled()
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-820-en.png"))
+
+                claude_compact = compact.locator('.cli-card[data-agent="claude"]')
+                await claude_compact.get_by_role(
+                    "combobox", name="Execution profile"
+                ).select_option("claude_review")
+                await expect(claude_compact).to_have_attribute("data-agent-id", "claude_review")
+                await expect(claude_compact.locator(".play")).to_be_disabled()
+                await expect(
+                    claude_compact.get_by_role("combobox", name="Launch model")
+                ).to_have_count(0)
+                await expect(claude_compact).to_contain_text(
+                    "This profile has no supported visible launch"
+                )
+                await claude_compact.get_by_role(
+                    "combobox", name="Execution profile"
+                ).select_option("claude")
+                await expect(
+                    claude_compact.get_by_role("combobox", name="Launch model").locator("option")
+                ).to_have_text(["sonnet", "CLI default"])
+                await claude_compact.get_by_role("combobox", name="Reasoning effort").select_option(
+                    "high"
+                )
+                await claude_compact.get_by_role("combobox", name="Permissions").select_option(
+                    "plan"
+                )
+                await claude_compact.locator(".play").click()
+                await expect(compact.locator("#notice")).to_contain_text("Launch unconfirmed")
+                assert launched[-1] == [
+                    config.agents["claude"].executable,
+                    "--model",
+                    "sonnet",
+                    "--effort",
+                    "high",
+                    "--permission-mode",
+                    "plan",
+                ]
+                assert len(launched) == 2
 
                 assert (
                     len(posts) == 2 and posts[0].endswith("/roles") and posts[1].endswith("/action")

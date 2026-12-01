@@ -67,9 +67,19 @@ mitgelieferte Bibliothek `install/shared/threaddesk-<pin>/src` und das Python de
 Release. `rollback` setzt genau diese zwei Werte zurück, solange sie seitdem
 niemand geändert hat.
 
+TollGate gehört ebenfalls zum Desktop-Paket. Der Installer legt das gepinnte
+TollGate-Wheel (`TOLLGATE` in `scripts/build_release.py`) mit `--no-deps` in die
+Release-venv, importiert offline `tollgate.agent_gate` und `tollgate.usage_ledger` und
+trägt den Paketfingerabdruck in `release.json` ein. Vor jedem Agentenlauf fragt
+KiraBridge die Budgetprüfung von TollGate; danach bucht es die gemeldeten Kosten des
+Laufs im Kostenbuch von TollGate (Consumer = Agentname). Nur ein selbst gesetztes
+Tagesbudget (`consumer_envelopes.<agent>.max_usd_day` in TollGate) kann einen Lauf
+ablehnen. Ein Paket-Pin in `[workflow_control]` hat Vorrang vor dem Fingerabdruck der
+Release.
+
 KirOS gehört zum Desktop-Paket. Der Installer legt das gepinnte KirOS-Wheel
 (`KIROS` in `scripts/build_release.py`) mit `--no-deps` in die Release-venv und
-prüft es offline mit `import kirabridge.kiros_api` und `kiros models`. Scheitert die
+prüft es offline mit `import kirabridge.kiros_api` und `kiros --version`. Scheitert die
 Prüfung, endet die Vorbereitung vor der Umschaltung. Den Pin hält der Workflow
 `.github/workflows/kiros-pin.yml` aktuell: Nach jedem grünen KirOS-main-Push startet
 ihn die KirOS-CI (stündlich als Rückfall), und er übernimmt den neuesten KirOS-main-Commit mit grüner KirOS-CI, baut und prüft das Wheel wie der Installer,

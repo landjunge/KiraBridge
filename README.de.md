@@ -61,23 +61,31 @@ lokalen Konsole.
 | Experimentell | Neuere Quellstand-Builds und Windows-Pakete sind Kandidaten mit eigenen Testnachweisen. Für Abschluss-Events braucht es einen eingerichteten Rückkanal und ein bestätigtes Abonnement. Eine Webhook-Bestätigung belegt den Empfang am Rückkanal. |
 | Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
 
-Das macOS-Entwicklungspaket enthält eine festgelegte KirOS-CLI. Deren
-Quellstand kann vom aktuellen eigenständigen KirOS abweichen. KirOS ist der
-Terminal-Chat. KiraBridge führt Agenten mit Werkzeugen aus, darunter `openrouter_api`. [KirOS-README](https://github.com/landjunge/KirOS/blob/main/README.de.md)
+Zum **Entwicklungsstand RC83** gehört eine fest gepinnte KirOS-CLI. Das
+sechste Familienziel öffnet den Terminal-Chat in einem Terminal der App, wenn
+die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel
+bleibt die Sitzung offen. KirOS sendet Anfragen an KiraBridge-Agenten, darunter
+`openrouter_api`. Das Entwicklungspaket enthält auch TollGate. KiraBridge
+prüft dort vor jedem Agentenlauf das Budget und verbucht danach die gemeldeten
+Kosten. Ein selbst gesetztes Tageslimit in TollGate kann einen Lauf ablehnen.
+[Desktop-Verhalten](docs/UI-SCHEMA.md) · [KirOS-Fassade](docs/KIROS-API.md)
 
 ## Downloads
 
-Die verlinkten Schaltflächen oben zeigen die geprüften öffentlichen
-Installationspakete. Am 30. November 2026 waren das die Vorabversionen
-**macOS Intel RC59** und **Debian Server RC41**. Der separate Debian-Zweig
-läuft ohne grafische Oberfläche. Für Apple Silicon, Windows und Linux Desktop
-ist derzeit kein öffentlicher Installer verlinkt.
+Oben stehen die öffentlichen Vorabversionen **macOS Intel RC59**
+(21. November 2026) und **Debian Server RC41** (7. November 2026). Das
+Debian-Paket läuft ohne grafische Oberfläche. Für Apple Silicon, Windows und
+Linux Desktop ist hier derzeit kein öffentlicher Installer verlinkt.
 [Veröffentlichungen und Prüfsummen](https://github.com/landjunge/KiraBridge/releases)
 
-macOS-Builds auf `main` sind vorübergehende Actions-Artefakte. Ein Windows
-x64-Kandidat RC83 bestand am 30. November native CI-Tests für Installation,
-installierte CLI und MCP, HTTP-401-Abweisung und den gebündelten Kindprozess.
-Ein aktueller öffentlicher Windows-Installer fehlt. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
+Der macOS-Intel-Build aus dem Quellstand RC83 hat CI einschließlich der
+Paketprüfsummen bestanden. Builds auf `main` erzeugen vorübergehende
+GitHub-Actions-Artefakte. Der öffentliche Intel-Download bleibt bis zu einer
+neuen Veröffentlichung auf RC59. Ein Windows-x64-Kandidat für RC83 bestand
+am 30. November native CI-Tests für Installation, installierte CLI und MCP,
+HTTP-401-Abweisung und den gebündelten Kindprozess. Das ist ein
+Entwicklungsnachweis für Windows.
+[macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
 [Windows-CI-Test](https://github.com/landjunge/KiraBridge/actions/runs/46482625536)
 
 ## Installation
@@ -93,6 +101,7 @@ Ein aktueller öffentlicher Windows-Installer fehlt. [macOS-Builds auf main](htt
    bleiben erhalten; der Installer erstellt eine Rückfallsicherung.
    Im aktuellen Quellstand aktualisiert ein Desktop-Update auch den Senderpfad
    für ChatGPT Events und erhält die separate MCP-2-Laufzeit und die Tunneleinstellungen.
+   Der Entwicklungsquellstand unterstützt auch einen [optionalen privaten MCP-2-Socket](integrations/chat-events/README.md#optionaler-privater-http-transport).
 3. **Chat verbinden.** Folge der [ChatGPT-Verbindungsanleitung](docs/CHATGPT.md).
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.

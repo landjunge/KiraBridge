@@ -4,6 +4,14 @@ Archived README body. Dated implementation and test records describe their origi
 
 [README](../README.md) · [Source 28c44bc](https://github.com/landjunge/KiraBridge/blob/28c44bc52a7899ae76736291abe260376d8deafa/README.md)
 
+## RC83 desktop source
+
+In the current source, the desktop app opens directly to the voice assistant and agent CLI cards in a single native Workspace. The Tools menu opens terminals, agent sessions, keyboard controls, diagnostics, and the activity log. Status shows detected agent processes, pending approvals, and the coordinator. Inbox shows recent team messages. The same selected agent appears in the inspector or within the cards when the window is narrow. The app remembers sidebar widths and applies the chosen appearance to the whole window. Both native sidebars open at startup when the display has room. The standalone browser console keeps its own navigation. The overview shows one card per verified local CLI, with profiles grouped under it. Where supported, choose the configured model or CLI default before starting a new visible session. ACP-only profiles appear in their CLI family with visible start disabled.
+
+The desktop app wraps the console in the Agent Authority shell: header with six product targets (installed standalone products in colour, others grey, the active product with a quiet glow), a bridge status dot with a confirmed restart, a title bar with sidebar, permissions and settings buttons, and `--snapshot <file.png>` to render the window chrome to an image without screen-recording permission. The five standalone targets refresh their installation status when KiraBridge comes to the foreground. In the current source, the sixth target opens the bundled KirOS terminal chat when the active desktop installation and its launcher can be verified. The session stays in the center while switching views. Older or mismatched installations show a status instead.
+
+In the development source, Workspace groups executable installations found on the current host under one card per CLI family, including tools found on PATH without a configured profile. Each profile keeps its own configured model options and launch identity. The Team assignment picker and MCP report the same evidence about the receive route. A past receipt or a matching terminal identity can be shown while current readiness remains unknown. Verified active work has a timestamp showing when it was checked. Route readiness is reported separately. For exact visible receivers, a successful readiness check can also display when that route was ready.
+
 <!-- archived-body-sha256: f6effbb3f2347aa823a260459780ac81e5fa778f36f5dace651f821cd23dd541 -->
 
 ## One tool family, one shared voice interface

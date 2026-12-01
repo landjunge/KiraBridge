@@ -23,14 +23,15 @@ jobs:
         with:
           version: '0.11.6'
       - run: uv sync --locked --dev
-      - name: Fetch ThreadDesk and KirOS Git objects (outside the work tree, which must stay clean)
+      - name: Fetch ThreadDesk, KirOS and TollGate Git objects (outside the work tree, which must stay clean)
         run: |
           git clone --quiet https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
           git clone --quiet https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
+          git clone --quiet https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
       - name: Build twice and compare all artifact hashes
         run: |
-          uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros"
-          uv run python scripts/build_release.py --out dist/rebuild --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros"
+          uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
+          uv run python scripts/build_release.py --out dist/rebuild --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
           diff dist/candidate/SHA256SUMS dist/rebuild/SHA256SUMS
       - name: Download current shipping wheel as upgrade fixture
         env:

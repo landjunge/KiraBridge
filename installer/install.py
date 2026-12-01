@@ -930,6 +930,7 @@ def prepare_bundle(args):
     )
     library = threaddesk_library(args, bundle, manifest)
     kiros, kiros_wheel = bundled_kiros(bundle, manifest)
+    tollgate, tollgate_wheel = bundled_wheel(bundle, manifest, "tollgate")
     releases = args.prefix / "releases"
     private_dir(releases)
     destination = releases / (version + "-" + ref[:12])
@@ -947,6 +948,8 @@ def prepare_bundle(args):
             raise RuntimeError("Existing release ThreadDesk library differs; preserved")
         if saved.get("kiros") != kiros:
             raise RuntimeError("Existing release KirOS differs; preserved")
+        if (saved.get("tollgate") or {}).get("commit") != tollgate:
+            raise RuntimeError("Existing release TollGate differs; preserved")
         report("ok", "Diese Version ist bereits vorbereitet", detail=short(destination))
         return destination
     uv = shutil.which("uv")
@@ -1009,7 +1012,34 @@ def prepare_bundle(args):
                 ]
             )
             kiros_smoke(destination)
+            launcher = bundle_member(destination, "source/.venv/bin/kiros")
+            kiros_launcher_digest = sha(launcher)
             report("ok", "KirOS eingerichtet", detail=f"Befehl kiros · Quelle {kiros[:12]}")
+        tollgate_record = None
+        if tollgate:
+            run(
+                [
+                    uv,
+                    "pip",
+                    "install",
+                    "--quiet",
+                    "--python",
+                    python(destination),
+                    "--no-deps",
+                    "--cache-dir",
+                    args.cache_dir,
+                    tollgate_wheel,
+                ]
+            )
+            tollgate_record = {
+                "commit": tollgate,
+                "package_sha256": tollgate_fingerprint(destination),
+            }
+            report(
+                "ok",
+                "TollGate eingerichtet",
+                detail=f"Budgetprüfung und Kostenbuch · Quelle {tollgate[:12]}",
+            )
         jwrite(
             destination / "release.json",
             {
@@ -1019,7 +1049,15 @@ def prepare_bundle(args):
                 "lock_sha256": sha(source / "uv.lock"),
                 **(native or {}),
                 **({"threaddesk": library} if library else {}),
-                **({"kiros": kiros} if kiros else {}),
+                **(
+                    {
+                        "kiros": kiros,
+                        "kiros_launcher_sha256": kiros_launcher_digest,
+                    }
+                    if kiros
+                    else {}
+                ),
+                **({"tollgate": tollgate_record} if tollgate_record else {}),
             },
         )
     except BaseException:
@@ -1193,9 +1231,9 @@ def prepare(args):
     return destination
 
 
-def bundled_kiros(bundle, manifest):
-    """Desktop bundles carry the pinned KirOS wheel; server packages have none."""
-    pin = manifest.get("kiros")
+def bundled_wheel(bundle, manifest, name):
+    """Desktop bundles carry pinned KirOS and TollGate wheels; server packages have none."""
+    pin = manifest.get(name)
     if pin is None:
         return None, None
     wheel = pin.get("wheel") if isinstance(pin, dict) else None
@@ -1203,35 +1241,68 @@ def bundled_kiros(bundle, manifest):
         not isinstance(pin.get("commit") if isinstance(pin, dict) else None, str)
         or not re.fullmatch("[a-f0-9]{40}", pin["commit"])
         or not isinstance(wheel, str)
-        or not re.fullmatch(r"kiros/kiros-[A-Za-z0-9_.]+-py3-none-any\.whl", wheel)
+        or not re.fullmatch(rf"{name}/{name}-[A-Za-z0-9_.]+-py3-none-any\.whl", wheel)
         or wheel not in manifest["files"]
     ):
-        raise RuntimeError("Invalid bundled KirOS pin")
+        label = {"kiros": "KirOS", "tollgate": "TollGate"}[name]
+        raise RuntimeError(f"Invalid bundled {label} pin")
     return pin["commit"], bundle_member(bundle, wheel)
 
 
+def bundled_kiros(bundle, manifest):
+    return bundled_wheel(bundle, manifest, "kiros")
+
+
 def kiros_smoke(release):
-    """Offline check of the installed module: facade import and `kiros models`, no key."""
+    """Offline check of the installed module: facade import and `kiros --version`, no key."""
     with tempfile.TemporaryDirectory(prefix="kiros-smoke-") as home:
         env = {
             k: v
             for k, v in os.environ.items()
             if k not in {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
         }
-        # Never read or write the user's KirOS config/history during the check.
+        # Never read the user's KirOS config during the check.
         env.update(XDG_CONFIG_HOME=home, XDG_STATE_HOME=home)
         try:
             run([python(release), "-I", "-c", "import kirabridge.kiros_api"], capture=True, env=env)
             output = run(
-                [python(release).parent / "kiros", "models"], capture=True, timeout=60, env=env
+                [python(release).parent / "kiros", "--version"], capture=True, timeout=60, env=env
             )
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             raise RuntimeError(
-                "KirOS-Prüfung fehlgeschlagen (kirabridge.kiros_api / kiros models): "
+                "KirOS-Prüfung fehlgeschlagen (kirabridge.kiros_api / kiros --version): "
                 + _safe_failure_detail(error)
             ) from error
     if not output.strip():
-        raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros models ohne Ausgabe")
+        raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros --version ohne Ausgabe")
+
+
+TOLLGATE_FINGERPRINT = (
+    "import sys,tollgate.agent_gate,tollgate.usage_ledger;from pathlib import Path;"
+    "from kirabridge.configured_workflow import package_fingerprint as f;"
+    "print(f(Path(sys.modules['tollgate'].__file__).parent))"
+)
+
+
+def tollgate_fingerprint(release):
+    """Offline import of the gate and ledger; returns the installed package fingerprint."""
+    with tempfile.TemporaryDirectory(prefix="tollgate-smoke-") as home:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in {"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "TOLLGATE_HOME", "GNOM_WS"}
+        }
+        env.update(HOME=home)  # never read the user's TollGate data during the check
+        try:
+            output = run([python(release), "-I", "-c", TOLLGATE_FINGERPRINT], capture=True, env=env)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError(
+                "TollGate-Prüfung fehlgeschlagen: " + _safe_failure_detail(error)
+            ) from error
+    fingerprint = output.decode().strip()
+    if not re.fullmatch("[a-f0-9]{64}", fingerprint):
+        raise RuntimeError("TollGate-Prüfung fehlgeschlagen: kein Paketfingerabdruck")
+    return fingerprint
 
 
 def cli_version(release):

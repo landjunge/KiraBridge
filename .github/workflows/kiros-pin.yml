@@ -103,7 +103,7 @@ jobs:
           uv pip install --python .venv/bin/python --no-deps "$wheel_dir"/kiros-*.whl
           home=$(mktemp -d)
           XDG_CONFIG_HOME="$home" XDG_STATE_HOME="$home" .venv/bin/python -I -c "import kirabridge.kiros_api"
-          XDG_CONFIG_HOME="$home" XDG_STATE_HOME="$home" .venv/bin/kiros models | grep -q .
+          XDG_CONFIG_HOME="$home" XDG_STATE_HOME="$home" .venv/bin/kiros --version | grep -q "^kiros "
           uv run --locked pytest -q tests/test_release_package_contract.py tests/test_windows_standalone_builder.py
       - name: Run the KirOS tests against this KiraBridge
         if: steps.pick.outputs.sha != ''
@@ -138,7 +138,7 @@ jobs:
             "Automatic KIROS bump to landjunge/KirOS@$SHA (KirOS CI green)." \
             "" \
             "Checked in this job: KirOS wheel built from the pin, installed without dependencies," \
-            "\`import kirabridge.kiros_api\` and \`kiros models\`, release package contract tests," \
+            "\`import kirabridge.kiros_api\` and \`kiros --version\`, release package contract tests," \
             "and the full KirOS test suite against this KiraBridge. Verify (Linux 3.11 and 3.13 plus" \
             "Windows import and CLI startup, no hosted macOS) runs on the branch; the job merges" \
             "only after it passed and main did not move.")

@@ -59,22 +59,30 @@ rules. The local console shows requests, messages and results.
 | Experimental | Newer source builds and Windows packages are candidates with their own test evidence. Completion Events require a configured callback and a verified subscription. An accepted webhook alone establishes delivery to that endpoint. |
 | Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
 
-The macOS development package includes a pinned KirOS CLI. The bundled version
-can differ from the current standalone KirOS source. KirOS is the terminal chat.
-KiraBridge runs tool-enabled agents, including `openrouter_api`. [KirOS README](https://github.com/landjunge/KirOS#readme)
+The **RC83 development source** includes a pinned KirOS CLI. The sixth
+family target opens the terminal chat in an app-owned terminal when the active
+installation and launcher are verified. The session stays open when you switch
+views. KirOS sends prompts to KiraBridge agents, including `openrouter_api`.
+The development package also bundles TollGate. KiraBridge checks its budget
+before an agent run and records the reported cost after the run. A daily limit
+you set in TollGate can block a run.
+[Desktop behavior](docs/UI-SCHEMA.md) · [KirOS facade](docs/KIROS-API.md)
 
 ## Downloads
 
-The linked buttons above show the verified public installers. On November 30,
-2026, those were **macOS Intel RC59** and **Debian Server RC41**, both
-previews. The separate Debian track runs headless. Apple Silicon, Windows and
-Linux Desktop have no currently linked public installer.
+The public previews above are **macOS Intel RC59** (November 21, 2026)
+and **Debian Server RC41** (November 7, 2026). The Debian package runs
+headless. Apple Silicon, Windows and Linux Desktop have no current public
+installer linked here.
 [Releases and checksums](https://github.com/landjunge/KiraBridge/releases)
 
-The macOS builds on `main` are temporary Actions artifacts. A November 30
-Windows x64 RC83 candidate passed native install, installed CLI/MCP, HTTP 401
-rejection and bundled-child checks in CI. There is no current public
-Windows installer. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
+The macOS Intel build for RC83 source passed CI, including package checksum
+verification. Main builds produce temporary GitHub Actions artifacts. The
+public Intel download stays on RC59 until a new release is published. A
+November 30 Windows x64 RC83 candidate passed native install, installed
+CLI/MCP, HTTP 401 rejection and bundled-child checks. It is development
+evidence for Windows.
+[macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
 [Windows CI test](https://github.com/landjunge/KiraBridge/actions/runs/46482625536)
 
 ## Installation
@@ -90,6 +98,7 @@ Windows installer. [macOS builds on main](https://github.com/landjunge/KiraBridg
    remain; the installer creates a rollback backup.
    In the current source, desktop updates also refresh the linked ChatGPT Events
    sender path and keep its separate MCP 2 runtime and existing tunnel settings.
+   The development source also supports an [optional private MCP 2 socket](integrations/chat-events/README.md#optionaler-privater-http-transport).
 3. **Connect your chat.** Follow the [ChatGPT connection guide](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task).
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.

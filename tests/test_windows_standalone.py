@@ -115,7 +115,7 @@ def test_desktop_module_kiros_gets_launcher_after_offline_check(tmp_path, monkey
     assert not (root / "kiros.cmd").exists() and not calls
     invoke(monkeypatch, root, shipped, "update")
     (argv, kwargs), *_ = calls
-    assert argv[0] == str(shipped / "runtime/python.exe") and argv[-1] == "models"
+    assert argv[0] == str(shipped / "runtime/python.exe") and argv[-1] == "--version"
     assert "import kirabridge.kiros_api;from kiros.cli import main" in argv[4]
     assert kwargs["env"]["XDG_CONFIG_HOME"] == kwargs["env"]["XDG_STATE_HOME"]
     command = (root / "kiros.cmd").read_bytes()

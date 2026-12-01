@@ -1233,6 +1233,32 @@ class TerminalAppTransport:
             + ",frontmost:app.frontmost()});"
         )
 
+    @staticmethod
+    def ended_creation_tabs_source():
+        return r"""
+// Terminal can retain a finished tab's TTY after that device name is recycled.
+function endedCreationTabs(windows, tty) {
+ const ended = [];
+ for (const w of windows) {
+  const id = w.id(), tabs = w.tabs(), ttys = tabs.map(t => t.tty());
+  const index = ttys.indexOf(tty);
+  if (index === -1) continue;
+  if (ttys.lastIndexOf(tty) !== index || tabs[index].busy())
+   throw Error('Prior TTY tab is ambiguous or busy');
+  const contents = tabs[index].contents();
+  const tail = typeof contents === 'string' && contents.replace(/\s+$/, '').split('\n').pop();
+  if (!/^\[(Prozess beendet|Process completed)\]$/.test(tail))
+   throw Error('Prior TTY tab has no exit marker');
+  const after = w.tabs();
+  if (w.id() !== id || after.length !== ttys.length ||
+      after.some((t,i) => t.tty() !== ttys[i]) || after[index].busy())
+   throw Error('Prior TTY tab changed');
+  ended.push(id);
+ }
+ return ended.sort((a,b)=>a-b);
+}
+"""
+
     def native_open_source(self, command, nonce, proof):
         prior = json.dumps(proof.logical_before)
         guard = (
@@ -1241,30 +1267,43 @@ class TerminalAppTransport:
         return (
             'const app=Application("Terminal");'
             + guard
+            + self.ended_creation_tabs_source()
+            + "const host=Application.currentApplication();host.includeStandardAdditions=true;"
+            + "const occupied=host.doShellScript('/bin/ps -axo tty=').trim().split(/\\s+/);"
+            + "if(!occupied[0])throw Error('Prior TTY process inventory is empty');"
             + "const prior=app.running()?app.windows().map(w=>[w.id(),w.tabs()."
             "map(t=>t.tty()).sort()]).sort((a,b)=>a[0]-b[0]):[];"
             + "if(JSON.stringify(prior)!==JSON.stringify("
             + prior
             + "))throw Error('Open inventory changed before creation');"
-            + "const oldTTYs=prior.flatMap(w=>w[1]);const tab=app.doScript("
+            + "const tab=app.doScript("
             + json.dumps(command)
             + ");"
             + "const receipt={opened:true,tty:tab.tty(),nonce:"
             + json.dumps(nonce)
             + ",creation_bound:false};"
-            + "try{if(!/^\\/dev\\/tty[A-Za-z0-9]+$/.test(receipt.tty)||oldTTYs.in"
-            "cludes(receipt.tty))throw Error('Returned TTY is not new');"
-            + "const matches=app.windows().filter(w=>w.tabs().some(t=>t.tty()===receipt.tty));"
-            + "if(matches.length!==1||app.windows().flatMap(w=>w.tabs()).filter"
-            "(t=>t.tty()===receipt.tty).length!==1)throw Error('Created TTY i"
-            "s ambiguous');" + "const w=matches[0];receipt.window_id=w.id();receipt.script_tab_c"
-            "ount=w.tabs().length;"
+            + r"try{if(!/^\/dev\/ttys[0-9]+$/.test(receipt.tty))"
+            "throw Error('Returned TTY is invalid');"
+            + "const priorIDs=prior.map(row=>row[0]);const windows=app.windows();"
+            + "const matches=windows.filter(w=>!priorIDs.includes(w.id())&&"
+            + "w.tabs().some(t=>t.tty()===receipt.tty));"
+            + "if(matches.length!==1||matches[0].tabs().length!==1)"
+            + "throw Error('Returned TTY does not identify a new scripting window');"
+            + "const previous=prior.filter(row=>row[1].includes(receipt.tty)).map(row=>row[0]);"
+            + "if(previous.length&&occupied.includes(receipt.tty.slice(5)))"
+            + "throw Error('Returned TTY had a process before creation');"
+            + "const aliases=endedCreationTabs("
+            "windows.filter(w=>w.id()!==matches[0].id()),receipt.tty);"
+            + "if(JSON.stringify(aliases)!==JSON.stringify(previous))"
+            + "throw Error('Prior TTY tab inventory changed');"
+            + "const w=matches[0];receipt.window_id=w.id();"
+            "receipt.script_tab_count=w.tabs().length;"
+            + "receipt.ended_tty_windows=aliases;"
             + "const se=Application('System Events'),owners=se.processes().filt"
             "er(p=>{try{return p.bundleIdentifier()==='com.apple.Terminal';}c"
             "atch(e){return false;}});"
             + "if(owners.length!==1)throw Error('Created Terminal owner is ambi"
             "guous');receipt.app_pid=owners[0].unixId();"
-            + "const host=Application.currentApplication();host.includeStandardAdditions=true;"
             + "receipt.app_identity=host.doShellScript('/usr/bin/env LC_ALL=C /"
             "bin/ps -p '+receipt.app_pid+' -o uid=,tty=,lstart=,ppid=,comm=')"
             ".trim().replace(/\\s+/g,' ');"
@@ -1277,11 +1316,14 @@ class TerminalAppTransport:
         source = (
             self.native_target(pane)
             + self.native_identity_guard({receipt["app_pid"]: receipt["app_identity"]})
+            + self.ended_creation_tabs_source()
             + "\nfunction checkCreatedTab(){checkTargetIdentity();"
-            + "if(targetWindow.tabs().length!==1||app.windows().flatMap(w=>w.ta"
-            "bs()).filter(t=>t.tty()==="
+            + "if(targetWindow.tabs().length!==1||JSON.stringify(endedCreationTabs("
+            + "app.windows().filter(w=>w.id()!==targetWindow.id()),"
             + json.dumps(receipt["tty"])
-            + ").length!==1)throw Error('Created terminal identity changed');}checkCreatedTab();"
+            + "))!==JSON.stringify("
+            + json.dumps(receipt.get("ended_tty_windows", []))
+            + "))throw Error('Created terminal identity changed');}checkCreatedTab();"
         )
         if require_tag:
             source += (

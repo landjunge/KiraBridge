@@ -52,3 +52,4 @@ class SessionPorts:
     readiness: Callable | None = None
     visible_required: Callable | None = None
     agent_started: Callable | None = None
+    readiness_read: Callable | None = None

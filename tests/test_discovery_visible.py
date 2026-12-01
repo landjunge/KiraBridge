@@ -80,6 +80,58 @@ async def test_real_http_initialization_and_fresh_catalog_agree_with_grants(
         assert (await pool.list_tools("local"))[0].meta["kirabridge"]["revision"] != before
 
 
+@pytest.mark.parametrize(
+    "transport_status, expected",
+    [("complete", "identity_observed"), ("incomplete", "incomplete"), ("stale", "stale")],
+)
+async def test_inventory_binding_uses_returned_transport_snapshot(
+    bridge,
+    config,
+    monkeypatch,
+    transport_status,
+    expected,
+):
+    from kirabridge import discovery
+    from kirabridge.bridge_core.config import AgentConfig, VisibleTerminalBinding
+
+    policy = config.principals["local"]
+    policy.capabilities.extend(["agent.inspect", "session.inspect"])
+    policy.permission_level = "full"
+    policy.agents = ["qwen"]
+    config.agents["qwen"] = AgentConfig(kind="qwen_acp")
+    binding = config.visible_handoffs.bindings["qwen"] = VisibleTerminalBinding(
+        pane_id="terminal:123:ttys004",
+        expected_pid=345,
+        agent_pid=456,
+        ready_pattern="fixture",
+    )
+    observation = {
+        "status": "available",
+        "catalog_status": transport_status,
+        "transport_observations": {"terminal_app": {"catalog_status": transport_status}},
+        "sessions": [
+            {
+                "pane_id": binding.pane_id,
+                "expected_pid": binding.expected_pid,
+                "processes": [{"pid": binding.agent_pid, "name": "qwen"}],
+            }
+        ],
+    }
+    monkeypatch.setattr(bridge.terminal_queries, "execute", AsyncMock(return_value=observation))
+
+    async def probe(_configs, _granted, process_names, *, process_catalog_complete):
+        # Simulate a conflicting observation arriving during the await.
+        bridge.sessions._latest_catalog["terminal_app"] = (42, "unavailable")
+        assert bool(process_names) == process_catalog_complete == (transport_status == "complete")
+        return []
+
+    monkeypatch.setattr(cli_versions, "inventory", probe)
+    result = await discovery.inventory(bridge, "local")
+    [agent] = result["agents"]
+    assert agent["visible_handoff"]["state"] == expected
+    assert agent["visible_handoff"]["input_readiness"].startswith("not_probed")
+
+
 async def test_passive_epoch_avoids_binary_reads_and_invalidates_on_native_file_change(
     bridge, tmp_path, monkeypatch
 ):

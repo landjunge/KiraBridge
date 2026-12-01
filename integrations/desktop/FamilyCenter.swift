@@ -103,6 +103,8 @@ final class CenterViewController: NSViewController {
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
     private let agentList = ListPage(frame: .zero), inboxList = ListPage(frame: .zero)
+    private let workspaceSurface = LayoutView()
+    private var terminalSurface: NSView?
     private let webHost = SurfaceView(frame: .zero)
     private let webFallback = SurfaceView(frame: .zero)
     private let webNotice = wrapping("")
@@ -122,7 +124,13 @@ final class CenterViewController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let root = LayoutView(); root.color = Palette.surface; view = root
+        let root = workspaceSurface
+        root.color = Palette.surface
+        let mount = NSView()
+        view = mount
+        root.frame = mount.bounds
+        root.autoresizingMask = [.width, .height]
+        mount.addSubview(root)
         tabs.segmentCount = 3; tabs.controlSize = .small; tabs.segmentStyle = .rounded
         tabs.target = self; tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
@@ -148,6 +156,31 @@ final class CenterViewController: NSViewController {
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.workspace)
+    }
+
+    func showTerminal(_ terminal: NSView) {
+        if terminal.superview !== view {
+            terminal.frame = view.bounds
+            terminal.autoresizingMask = [.width, .height]
+            view.addSubview(terminal, positioned: .above, relativeTo: nil)
+        }
+        terminalSurface = terminal
+        workspaceSurface.isHidden = true
+        terminal.isHidden = false
+    }
+
+    @discardableResult
+    func returnFromTerminal() -> Bool {
+        guard let terminalSurface, !terminalSurface.isHidden else { return false }
+        terminalSurface.isHidden = true
+        workspaceSurface.isHidden = false
+        return true
+    }
+
+    func discardTerminal() {
+        returnFromTerminal()
+        terminalSurface?.removeFromSuperview()
+        terminalSurface = nil
     }
 
     private func arrange(_ r: NSRect) {

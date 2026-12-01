@@ -24,7 +24,11 @@ from pathlib import Path
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
 # scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "6b5f1df5d53cb01eb4ee9f9ead3ffcc738962b6d"
+KIROS = "bd9e53a30afbd5f7e9ab3a1eedc293ce7eb120ff"
+# TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
+# agent_gate before each agent run and books each run's reported cost in its ledger.
+# The installer records the installed package fingerprint in release.json.
+TOLLGATE = "a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c"
 
 
 def git(*args):
@@ -141,25 +145,15 @@ def threaddesk_library(commit, repo):
     return pin, files
 
 
-def kiros_wheel(repo):
-    """KirOS wheel built from `git archive` of the pin; reproducible via its commit time."""
-    if git("-C", str(repo), "rev-parse", "--verify", KIROS + "^{commit}") != KIROS:
-        raise SystemExit(f"KirOS {KIROS} not in {repo}")
+def pinned_wheel(repo, commit, name, paths):
+    """Wheel built from `git archive` of a pinned commit; reproducible via its commit time."""
+    if git("-C", str(repo), "rev-parse", "--verify", commit + "^{commit}") != commit:
+        raise SystemExit(f"{name} {commit} not in {repo}")
     archive = subprocess.check_output(
-        [
-            "git",
-            "-C",
-            str(repo),
-            "archive",
-            "--format=tar",
-            KIROS,
-            "src",
-            "pyproject.toml",
-            "LICENSE",
-        ]
+        ["git", "-C", str(repo), "archive", "--format=tar", commit, *paths]
     )
-    epoch = git("-C", str(repo), "show", "-s", "--format=%ct", KIROS)
-    with tempfile.TemporaryDirectory(prefix="kiros-build-") as temporary:
+    epoch = git("-C", str(repo), "show", "-s", "--format=%ct", commit)
+    with tempfile.TemporaryDirectory(prefix=f"{name}-build-") as temporary:
         source, out = Path(temporary) / "source", Path(temporary) / "wheel"
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(source, filter="data")
@@ -168,8 +162,18 @@ def kiros_wheel(repo):
             check=True,
             env=dict(os.environ, SOURCE_DATE_EPOCH=epoch),
         )
-        (wheel,) = out.glob("kiros-*.whl")
-        return {"kiros/" + wheel.name: wheel.read_bytes()}
+        (wheel,) = out.glob(f"{name}-*.whl")
+        return {f"{name}/" + wheel.name: wheel.read_bytes()}
+
+
+def kiros_wheel(repo):
+    return pinned_wheel(repo, KIROS, "kiros", ("src", "pyproject.toml", "LICENSE"))
+
+
+def tollgate_wheel(repo):
+    return pinned_wheel(
+        repo, TOLLGATE, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md")
+    )
 
 
 def presentation_for(commit):
@@ -319,7 +323,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
-def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None):
+def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None, tollgate_repo=None):
     if output.is_symlink() or (output.exists() and any(output.iterdir())):
         raise SystemExit("Use a new empty output directory; existing artifacts are preserved")
     if git("status", "--porcelain"):
@@ -369,7 +373,7 @@ def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None):
         }:
             member = name if name.startswith("docs/") else "payload/" + name
             files[member] = subprocess.check_output(["git", "show", f"{commit}:{name}"])
-    threaddesk_pin = kiros = None
+    threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
         threaddesk_pin, threaddesk_files = threaddesk_library(commit, threaddesk_repo)
@@ -378,6 +382,9 @@ def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None):
         kiros_files = kiros_wheel(kiros_repo)
         files.update(kiros_files)
         kiros = {"commit": KIROS, "wheel": next(iter(kiros_files))}
+        tollgate_files = tollgate_wheel(tollgate_repo)
+        files.update(tollgate_files)
+        tollgate = {"commit": TOLLGATE, "wheel": next(iter(tollgate_files))}
     for name in (
         "installer/install.py",
         "installer/desktop.py",
@@ -444,6 +451,8 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         manifest["threaddesk"] = threaddesk_pin
     if kiros is not None:
         manifest["kiros"] = kiros
+    if tollgate is not None:
+        manifest["tollgate"] = tollgate
     files["release.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     bundle = bootstrap = None
     if sys.platform == "darwin":
@@ -526,10 +535,17 @@ if __name__ == "__main__":
         default=Path.home() / "KirOS",
         help="KirOS Git checkout containing the KIROS commit (only Git objects are read)",
     )
+    parser.add_argument(
+        "--tollgate-repo",
+        type=Path,
+        default=Path.home() / "tollgate",
+        help="TollGate Git checkout containing the TOLLGATE commit (only Git objects are read)",
+    )
     args = parser.parse_args()
     build(
         args.out.resolve(),
         target=None if args.target == "host" else args.target,
         threaddesk_repo=args.threaddesk_repo.expanduser().resolve(),
         kiros_repo=args.kiros_repo.expanduser().resolve(),
+        tollgate_repo=args.tollgate_repo.expanduser().resolve(),
     )

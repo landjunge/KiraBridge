@@ -7,7 +7,7 @@ This document records the current source contract for the macOS app and the stan
 | Surface | Structure and owner |
 | --- | --- |
 | macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
-| Family header | A 64-point header holds the wordmark, five 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The five controls remain in the AppKit header across KiraBridge destinations. |
+| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The six controls remain in the AppKit header across KiraBridge destinations. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
@@ -16,11 +16,36 @@ This document records the current source contract for the macOS app and the stan
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
-installation indicators when it becomes active. Each AppKit icon submits its
-catalog ID to the authorized window broker even while the embedded console is
+installation indicators when it becomes active. The five standalone targets submit their
+catalog IDs to the authorized window broker even while the embedded console is
 loading or unavailable. The WebKit bridge continues to bind its request and
 response to the owned console document. The broker opens the exact registered
 bundle on a cold start and focuses the same process when it is already running.
+
+The sixth target uses the original KirOS artwork and green accent and sends no
+standalone broker command. A click starts the bundled KirOS entry point only
+when the active installation record, running native bundle, renderer and exact
+installed launcher agree. The installer records the launcher's digest after its
+existing offline package check. Older or mismatched installations show a
+localized status in the header. The private receipts identify the activation
+and launcher bytes. The release Python runtime and installed modules remain
+under the existing installer’s ownership.
+
+The common header and split stay in place as the center switches between
+KiraBridge and its retained xterm.js view. The terminal reads and writes only the
+host-owned Darwin PTY. Its dedicated WebKit view accepts terminal input only
+from the bundled document's main frame. KirOS routes chat through the local
+KiraBridge daemon under its existing grants. An ended session keeps its output when switched away
+and back. Selecting KirOS again while that ended terminal is displayed starts
+one new session.
+
+Both native sidebars start open when the display has room for their existing
+minimum widths and the center. Startup expands smaller saved window sizes up to
+that threshold where the work area permits and retains saved divider widths.
+On narrower displays, panels still fold according to available width. A manual
+collapse lasts for the current window. The KirOS status leaves the KiraBridge
+header, split and window in place. Standalone targets continue to use the broker’s separate-window
+focus and visibility behavior.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
 
@@ -37,6 +62,10 @@ On macOS, `session.close` requires an idle, unambiguous single-tab Terminal wind
 ## Diagnostics
 
 Grok Chat names the app connection (`grok_app`). Grok Build (CLI) names the terminal agent (`grok`). The agent cards, service list, team selection, inbox and activity log use these display names. The separate informational CLI check reports the configured executable file and any detected process. Provider sign-in stays untested. Eve names the voice context.
+
+Workspace shows one card per verified executable local CLI family. Authenticated `/api/cli` groups runnable paths and versions under those cards. An installation found only on PATH appears with Start disabled until it has a matching configured profile. The profile selector lists runnable matching profiles, including distinct CLI and ACP profiles that share the same executable. The selector defaults to a verified profile with a supported native terminal start when one exists. ACP-only profiles remain selectable for inspection, with visible Start disabled and no launch settings. The existing `qwen` profile with the dual-mode Qwen Code CLI supports interactive start with model and approval mode, while its managed route uses ACP. A native model selection sets the configured model or CLI default for the next visible start. The server advertises and validates the choices for the selected profile, with supported effort and permission modes. The details panel lists version, compatibility, interface and installations. If inventory is unavailable, the overview reports that and clears the local cards. Remote and manual routes use Team. A CLI-family process observation refers to a name in the session catalogue, with its executable path unknown.
+
+The Team member rows and assignment selector display the same route evidence as Team MCP reads. A manual inbox without an authenticated receipt shows unverified receipt. The last receipt records past delivery and leaves current reachability unknown. A runnable managed CLI shows unknown provider readiness. Exact visible bindings use the latest complete transport observation for up to 30 seconds. When an existing visible-target check verifies the same binding, process generations and safe input readiness, the Team shows the time when the route was ready. The existing terminal read can also record readiness for an exact binding with previously verified process generations. A newer catalogue without generation proof or a later handoff invalidates that evidence. The Team row and assignment selector also show when active work was last checked. A sealed Core run must hold the current execution lease and have recorded a process spawn, a confirmed native turn start, or an exact native Codex acceptance receipt. Assignment still queues work under the existing Team rules, and these observations do not authorize terminal input.
 
 Diagnostics counts checks that need attention. Explicitly disabled services use a neutral state. Team messages checks for an authorized send and acknowledgement route in visible teams with messaging roles and identifies execution-only teams. Direct messages reports authorized sender-to-recipient directions as optional information. Both checks leave delivery untested. Restore services starts eligible installed services with their existing settings and skips services disabled by configuration or macOS. Journaled recovery restores the settings recorded before the failed activation.
 

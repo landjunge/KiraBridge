@@ -5,8 +5,10 @@ import hashlib
 import platform
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -42,6 +44,8 @@ def build(destination=None):
     native_sources = [
         source,
         root / "integrations/desktop/FamilyShell.swift",
+        root / "integrations/desktop/FamilyTerminal.swift",
+        root / "integrations/desktop/FamilyInstalledKirOS.swift",
         root / "integrations/desktop/FamilyComponents.swift",
         root / "integrations/desktop/FamilyData.swift",
         root / "integrations/desktop/FamilySidebar.swift",
@@ -60,49 +64,65 @@ def build(destination=None):
     ]
     binary = bundle / "Contents/MacOS/KiraBridge"
     binary.parent.mkdir(parents=True, exist_ok=True)
+    pty = root / "integrations/desktop/pty"
+    child = binary.parent / "FamilyPTYChild"
+    clang = ["/usr/bin/xcrun", "clang", "-arch", platform.machine(), "-mmacosx-version-min=12.0"]
     subprocess.run(
-        [
-            "/usr/bin/xcrun",
-            "swiftc",
-            "-swift-version",
-            "5",
-            "-D",
-            "FAMILY_WINDOW_BROKER",
-            "-target",
-            f"{platform.machine()}-apple-macosx12.0",
-            "-O",
-            "-framework",
-            "Cocoa",
-            "-framework",
-            "WebKit",
-            "-framework",
-            "ScreenCaptureKit",
-            "-framework",
-            "UserNotifications",
-            "-framework",
-            "ImageIO",
-            "-framework",
-            "UniformTypeIdentifiers",
-            "-framework",
-            "ApplicationServices",
-            "-framework",
-            "CryptoKit",
-            "-framework",
-            "SystemConfiguration",
-            "-framework",
-            "Security",
-            "-framework",
-            "CoreAudio",
-            "-framework",
-            "IOKit",
-            *map(str, native_sources),
-            "-o",
-            str(binary),
-        ],
-        check=True,
-        # Hosted macOS runners regularly need more than 180 s for this -O build.
-        timeout=600,
+        [*clang, str(pty / "FamilyPTYChild.c"), "-o", str(child)], check=True, timeout=60
     )
+    with tempfile.TemporaryDirectory(prefix="kirabridge-pty-") as build_dir:
+        pty_object = Path(build_dir) / "FamilyOwnedPTY.o"
+        subprocess.run(
+            [*clang, "-c", str(pty / "FamilyOwnedPTY.c"), "-o", str(pty_object)],
+            check=True,
+            timeout=60,
+        )
+        subprocess.run(
+            [
+                "/usr/bin/xcrun",
+                "swiftc",
+                "-swift-version",
+                "5",
+                "-D",
+                "FAMILY_WINDOW_BROKER",
+                "-target",
+                f"{platform.machine()}-apple-macosx12.0",
+                "-O",
+                "-import-objc-header",
+                str(pty / "FamilyOwnedPTY.h"),
+                "-framework",
+                "Cocoa",
+                "-framework",
+                "WebKit",
+                "-framework",
+                "ScreenCaptureKit",
+                "-framework",
+                "UserNotifications",
+                "-framework",
+                "ImageIO",
+                "-framework",
+                "UniformTypeIdentifiers",
+                "-framework",
+                "ApplicationServices",
+                "-framework",
+                "CryptoKit",
+                "-framework",
+                "SystemConfiguration",
+                "-framework",
+                "Security",
+                "-framework",
+                "CoreAudio",
+                "-framework",
+                "IOKit",
+                *map(str, native_sources),
+                str(pty_object),
+                "-o",
+                str(binary),
+            ],
+            check=True,
+            # Hosted macOS runners regularly need more than 180 s for this -O build.
+            timeout=600,
+        )
     binary.chmod(0o755)
     # Bundle the Dock icon: the approved dark design icon resized to ~0.89 on a transparent
     # margin so it matches the other family tools (design package bytes stay unchanged).
@@ -115,6 +135,7 @@ def build(destination=None):
         raise RuntimeError("Unexpected macOS icon bytes")
     resources = bundle / "Contents" / "Resources"
     resources.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(pty / "web", resources / "FamilyTerminal")
     (resources / "KiraBridge.icns").write_bytes(icon_bytes)
     # The reused family header resolves its five product icons through the pinned shared
     # manifest, exactly where Agent Authority's productHeaderResourceURL looks for them.
@@ -123,6 +144,24 @@ def build(destination=None):
     product_header.mkdir(parents=True, exist_ok=True)
     for name in PRODUCT_HEADER_ASSETS:
         (product_header / name).write_bytes((console_assets / name).read_bytes())
+    # AppKit's NSImage file loader needs a raster representation of the original SVG.
+    subprocess.run(
+        [
+            "/usr/bin/sips",
+            "-s",
+            "format",
+            "png",
+            "-z",
+            "256",
+            "256",
+            str(root / "assets/readme/normalized/KirOS-small.svg"),
+            "--out",
+            str(product_header / "KirOS.png"),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
     (bundle / "Contents/Info.plist").write_bytes(
         plistlib.dumps(
             {
@@ -138,7 +177,13 @@ def build(destination=None):
                 "KiraBridgeSourceCommit": commit,
                 "KiraBridgeCompanionSourceSHA256": hashlib.sha256(
                     b"".join(
-                        path.name.encode() + b"\0" + path.read_bytes() for path in native_sources
+                        path.name.encode() + b"\0" + path.read_bytes()
+                        for path in [
+                            *native_sources,
+                            pty / "FamilyOwnedPTY.c",
+                            pty / "FamilyOwnedPTY.h",
+                            pty / "FamilyPTYChild.c",
+                        ]
                     )
                 ).hexdigest(),
                 "KiraBridgeSystemProtocol": 1,
@@ -152,6 +197,12 @@ def build(destination=None):
         )
     )
     subprocess.run(
+        ["/usr/bin/codesign", "--force", "--sign", "-", str(child)],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    subprocess.run(
         ["/usr/bin/codesign", "--force", "--sign", "-", str(bundle)],
         check=True,
         capture_output=True,
@@ -163,7 +214,7 @@ def build(destination=None):
         if member.is_symlink():
             raise RuntimeError("Unexpected symlink in the generated companion")
         if member.is_file():
-            member.chmod(0o755 if member == binary else 0o644)
+            member.chmod(0o755 if member in {binary, child} else 0o644)
     subprocess.run(
         ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)],
         check=True,
