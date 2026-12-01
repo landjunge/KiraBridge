@@ -115,6 +115,7 @@ async def test_tollgate_reported_unavailable_runs_with_distinct_evidence(tmp_pat
         "reason": "tollgate_unavailable",
         "limit_source": "unavailable",
         "plan_exhausted": False,
+        "diagnostic_stage": "provider_unavailable",
     }
 
 
@@ -140,6 +141,7 @@ async def test_exception_runs_with_unavailable_evidence(tmp_path, failure):
     assert h.runs == ["t1"]
     assert result["evidence"]["tollgate_unavailable"] is True
     assert result["evidence"]["tollgate"]["decision"] == "unavailable"
+    assert "diagnostic_stage" not in result["evidence"]["tollgate"]
 
 
 async def test_loader_failure_runs_with_unavailable_evidence(tmp_path):
@@ -151,6 +153,7 @@ async def test_loader_failure_runs_with_unavailable_evidence(tmp_path):
     h.manager.tollgate_loader = broken
     result = await h.run()
     assert h.runs == ["t1"] and result["evidence"]["tollgate_unavailable"] is True
+    assert result["evidence"]["tollgate"]["diagnostic_stage"] == "load_failed"
 
 
 async def test_timeout_runs_with_unavailable_evidence(tmp_path, monkeypatch):
@@ -160,12 +163,14 @@ async def test_timeout_runs_with_unavailable_evidence(tmp_path, monkeypatch):
     result = await h.run()
     assert time.monotonic() - started < 0.4
     assert h.runs == ["t1"] and result["evidence"]["tollgate_unavailable"] is True
+    assert result["evidence"]["tollgate"]["diagnostic_stage"] == "deadline"
 
 
 async def test_malformed_answer_runs(tmp_path):
     h = Harness(tmp_path, {"nonsense": 1})
     result = await h.run()
     assert h.runs == ["t1"] and result["evidence"]["tollgate_unavailable"] is True
+    assert result["evidence"]["tollgate"]["diagnostic_stage"] == "invalid_reply"
 
 
 async def test_switch_off_makes_no_call(tmp_path):
@@ -232,6 +237,7 @@ async def test_malformed_answers_fail_open(tmp_path):
         result = await h.run()
         assert h.runs == ["t1"], answer
         assert result["evidence"]["tollgate_unavailable"] is True
+        assert result["evidence"]["tollgate"]["diagnostic_stage"] == "invalid_reply"
 
 
 async def test_slow_loader_is_inside_the_timeout(tmp_path, monkeypatch):
@@ -247,6 +253,7 @@ async def test_slow_loader_is_inside_the_timeout(tmp_path, monkeypatch):
 
     note = await tollgate_gate.check_budget(slow_loader, "codex")
     assert note["decision"] == "unavailable"
+    assert note["diagnostic_stage"] == "deadline"
 
 
 def test_native_codex_result_gets_an_evidence_dict():
