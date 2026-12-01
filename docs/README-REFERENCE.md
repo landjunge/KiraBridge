@@ -12,6 +12,12 @@ The desktop app wraps the console in the Agent Authority shell: header with six 
 
 In the development source, Workspace groups executable installations found on the current host under one card per CLI family, including tools found on PATH without a configured profile. Each profile keeps its own configured model options and launch identity. The Team assignment picker and MCP report the same evidence about the receive route. A past receipt or a matching terminal identity can be shown while current readiness remains unknown. Verified active work has a timestamp showing when it was checked. Route readiness is reported separately. For exact visible receivers, a successful readiness check can also display when that route was ready.
 
+### Publication and build status on December 1, 2026
+
+- [Public macOS Intel RC59 preview](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc59) (November 21) and [public Debian Server RC41 preview](https://github.com/landjunge/KiraBridge/releases/tag/linux-v0.8.0rc41) (November 7). The download selector found no public Apple Silicon, Windows or Linux Desktop installer in its selected releases.
+- [RC83 macOS Intel package CI](https://github.com/landjunge/KiraBridge/actions/runs/46541940391) verified the package checksums for source commit `a14864a5`. It produced a temporary Actions artifact for testing.
+- [RC83 Windows x64 candidate CI](https://github.com/landjunge/KiraBridge/actions/runs/46482625536) passed native install, installed CLI/MCP, HTTP 401 rejection and bundled-child checks on November 30. This was development evidence for that particular source revision.
+
 <!-- archived-body-sha256: f6effbb3f2347aa823a260459780ac81e5fa778f36f5dace651f821cd23dd541 -->
 
 ## One tool family, one shared voice interface

@@ -12,6 +12,12 @@ Die Desktop-App fasst die Konsole in die Agent-Authority-Shell: Header mit sechs
 
 Im Entwicklungsquellstand zeigt die Arbeitsfläche die auf dem aktuellen Rechner gefundenen ausführbaren Programme auf je einer Karte pro CLI-Familie. Dazu gehören auch über PATH erkannte Werkzeuge ohne eingerichtetes Profil. Jedes Profil behält seine konfigurierten Modelloptionen und seine Identität beim Start. Die Auftragsauswahl im Team und MCP zeigen dieselben Belege zum Empfangsweg. Ein früherer Empfang oder eine passende Terminalidentität kann belegt sein, während die aktuelle Empfangsbereitschaft ungeklärt bleibt. Bei belegter laufender Arbeit zeigt ein Zeitstempel, wann sie geprüft wurde. Die Empfangsbereitschaft wird getrennt ausgewiesen. Für exakt zugewiesene sichtbare Empfänger kann eine erfolgreiche Prüfung auch zeigen, wann der Empfangsweg bereit war.
 
+### Veröffentlichungs- und Build-Stand am 1. Dezember 2026
+
+- [Öffentliche macOS-Intel-Vorabversion RC59](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc59) (21. November) und [öffentliche Debian-Server-Vorabversion RC41](https://github.com/landjunge/KiraBridge/releases/tag/linux-v0.8.0rc41) (7. November). Die Download-Auswahl fand in den ausgewählten Releases keinen öffentlichen Installer für Apple Silicon, Windows oder Linux Desktop.
+- [RC83-Paket-CI für macOS Intel](https://github.com/landjunge/KiraBridge/actions/runs/46541940391) prüfte die Paketprüfsummen für den Quellcommit `a14864a5`. Sie erzeugte ein vorübergehendes Actions-Artefakt für Tests.
+- [RC83-Kandidaten-CI für Windows x64](https://github.com/landjunge/KiraBridge/actions/runs/46482625536) bestand am 30. November die native Installation, die Prüfungen der installierten CLI und von MCP, die HTTP-401-Abweisung und die Prüfung des gebündelten Kindprozesses. Das belegt den getesteten Entwicklungsquellstand.
+
 <!-- archived-body-sha256: 7b12738b31c83ad8239882b3e3433599753e528e4228904cb382e258f21593c7 -->
 
 ## Eine Werkzeugfamilie, eine gemeinsame Sprachsteuerung

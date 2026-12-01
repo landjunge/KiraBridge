@@ -61,7 +61,7 @@ lokalen Konsole.
 | Experimentell | Neuere Quellstand-Builds und Windows-Pakete sind Kandidaten mit eigenen Testnachweisen. Für Abschluss-Events braucht es einen eingerichteten Rückkanal und ein bestätigtes Abonnement. Eine Webhook-Bestätigung belegt den Empfang am Rückkanal. |
 | Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
 
-Zum **Entwicklungsstand RC83** gehört eine fest gepinnte KirOS-CLI. Das
+Zum aktuellen Entwicklungsstand gehört eine fest gepinnte KirOS-CLI. Das
 sechste Familienziel öffnet den Terminal-Chat in einem Terminal der App, wenn
 die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel
 bleibt die Sitzung offen. KirOS sendet Anfragen an KiraBridge-Agenten, darunter
@@ -72,21 +72,15 @@ Kosten. Ein selbst gesetztes Tageslimit in TollGate kann einen Lauf ablehnen.
 
 ## Downloads
 
-Oben stehen die öffentlichen Vorabversionen **macOS Intel RC59**
-(21. November 2026) und **Debian Server RC41** (7. November 2026). Das
-Debian-Paket läuft ohne grafische Oberfläche. Für Apple Silicon, Windows und
-Linux Desktop ist hier derzeit kein öffentlicher Installer verlinkt.
+Die Download-Schaltflächen zeigen die veröffentlichten Installer je Plattform.
+Debian Server hat einen eigenen Veröffentlichungszweig und läuft ohne
+grafische Oberfläche. **In Vorbereitung** bedeutet, dass die ausgewählte
+öffentliche Veröffentlichung für diese Plattform keinen Installer enthält.
 [Veröffentlichungen und Prüfsummen](https://github.com/landjunge/KiraBridge/releases)
 
-Der macOS-Intel-Build aus dem Quellstand RC83 hat CI einschließlich der
-Paketprüfsummen bestanden. Builds auf `main` erzeugen vorübergehende
-GitHub-Actions-Artefakte. Der öffentliche Intel-Download bleibt bis zu einer
-neuen Veröffentlichung auf RC59. Ein Windows-x64-Kandidat für RC83 bestand
-am 30. November native CI-Tests für Installation, installierte CLI und MCP,
-HTTP-401-Abweisung und den gebündelten Kindprozess. Das ist ein
-Entwicklungsnachweis für Windows.
-[macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
-[Windows-CI-Test](https://github.com/landjunge/KiraBridge/actions/runs/46482625536)
+Automatische macOS-Builds auf `main` liefern vorübergehende GitHub-Actions-Artefakte
+für Entwicklung und Tests. Öffentliche Installer stehen im jeweiligen
+GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.md)
 
 ## Installation
 

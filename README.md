@@ -59,7 +59,7 @@ rules. The local console shows requests, messages and results.
 | Experimental | Newer source builds and Windows packages are candidates with their own test evidence. Completion Events require a configured callback and a verified subscription. An accepted webhook alone establishes delivery to that endpoint. |
 | Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
 
-The **RC83 development source** includes a pinned KirOS CLI. The sixth
+The current development source includes a pinned KirOS CLI. The sixth
 family target opens the terminal chat in an app-owned terminal when the active
 installation and launcher are verified. The session stays open when you switch
 views. KirOS sends prompts to KiraBridge agents, including `openrouter_api`.
@@ -70,20 +70,14 @@ you set in TollGate can block a run.
 
 ## Downloads
 
-The public previews above are **macOS Intel RC59** (November 21, 2026)
-and **Debian Server RC41** (November 7, 2026). The Debian package runs
-headless. Apple Silicon, Windows and Linux Desktop have no current public
-installer linked here.
+The download buttons list the published installers by platform. Debian Server
+has its own release track and runs headless. A platform marked **Coming soon**
+has no installer in the selected public release.
 [Releases and checksums](https://github.com/landjunge/KiraBridge/releases)
 
-The macOS Intel build for RC83 source passed CI, including package checksum
-verification. Main builds produce temporary GitHub Actions artifacts. The
-public Intel download stays on RC59 until a new release is published. A
-November 30 Windows x64 RC83 candidate passed native install, installed
-CLI/MCP, HTTP 401 rejection and bundled-child checks. It is development
-evidence for Windows.
-[macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) ·
-[Windows CI test](https://github.com/landjunge/KiraBridge/actions/runs/46482625536)
+Automatic macOS builds on `main` provide temporary GitHub Actions artifacts
+for development and testing. Public installers are attached to a GitHub
+Release. [Platform evidence and build history](docs/README-REFERENCE.md)
 
 ## Installation
 
