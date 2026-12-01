@@ -13,7 +13,7 @@ from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS, cli_for_prof
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
-from kirabridge.operator_control import visible_launch_choices
+from kirabridge.operator_control import visible_launch_block, visible_launch_choices
 
 ASSETS = Path(__file__).with_name("console_assets")
 
@@ -102,18 +102,20 @@ class ControlCenter:
                 ):
                     continue
                 service = services.get(agent_id, {})
-                agents[agent_id] = self.cli_card_agent(cli, agent_id, row, profile, service)
+                launch_block = visible_launch_block(agent_id, profile, config.agents)
+                agents[agent_id] = self.cli_card_agent(
+                    cli, agent_id, row, profile, service, launch_block=launch_block
+                )
                 card["profiles"].append(agent_id)
 
         for cli, card in cards.items():
             if card["profiles"]:
-                card["fallback"] = next(
-                    (
-                        agent_id
-                        for agent_id in card["profiles"]
-                        if agents[agent_id]["launch_choices"]
+                card["fallback"] = max(
+                    card["profiles"],
+                    key=lambda agent_id: (
+                        bool(agents[agent_id]["launch_choices"]),
+                        bool(agents[agent_id]["launch_block"]),
                     ),
-                    card["profiles"][0],
                 )
                 continue
             agent_id = "inventory-" + cli
@@ -136,7 +138,7 @@ class ControlCenter:
         )
 
     @staticmethod
-    def cli_card_agent(cli, agent_id, row, profile=None, service=None):
+    def cli_card_agent(cli, agent_id, row, profile=None, service=None, *, launch_block=None):
         service = service or {}
         retired = cli == "grok"
         return {
@@ -166,8 +168,9 @@ class ControlCenter:
             "probe_status": row.get("probe_status", "not_observed"),
             "compatibility": row.get("compatibility", {"status": "unknown"}),
             "launch_choices": visible_launch_choices(agent_id, profile)
-            if profile is not None
+            if profile is not None and not launch_block
             else {},
+            "launch_block": launch_block,
         }
 
     async def terminal_read(self, request):

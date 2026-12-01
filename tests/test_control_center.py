@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -314,14 +314,9 @@ async def test_agent_cards_group_installations_and_keep_profile_actions(
     assert agents["qwen_review"]["launch_choices"] == {}
     assert agents["claude_acp"]["launch_choices"] == {}
     assert groups["claude"]["fallback"] == "claude_code"
-    assert agents["claude_code"]["launch_choices"]["effort"] == [
-        "default",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-    ]
+    assert agents["claude_code"]["launch_choices"] == {}
+    assert agents["claude_code"]["launch_block"] == "visible_target_ambiguous"
+    assert agents["claude_acp"]["launch_block"] is None
     aider = agents[groups["aider"]["fallback"]]
     assert aider["installed"] and not aider["configured"] and not aider["active"]
     assert aider["launch_choices"] == {}
@@ -421,6 +416,49 @@ async def test_acp_profile_rejects_visible_start_before_window_grant(
     assert caught.value.code == "visible_launch_unsupported"
     rpc.assert_not_called()
     grant.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bridge_tools", [False, True])
+async def test_shared_executable_start_checks_actual_argv0(
+    bridge, monkeypatch, tmp_path, bridge_tools
+):
+    control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
+    executable = tmp_path / "opencode"
+    executable.symlink_to("/bin/echo")
+    bridge.config._source_path = str(tmp_path / "config.toml")
+    monkeypatch.setattr(control, "config", lambda: bridge.config)
+    bridge.config.agents.update(
+        opencode=AgentConfig(
+            kind="opencode",
+            executable=str(executable),
+            model="provider/model",
+            bridge_tools=bridge_tools,
+        ),
+        opencode_acp=AgentConfig(kind="opencode_acp", executable="/bin/echo"),
+    )
+    monkeypatch.setattr(
+        control,
+        "snapshot",
+        AsyncMock(
+            return_value={"services": [{"id": "opencode", "active": False}]},
+        ),
+    )
+    monkeypatch.setattr(control, "grant_window", Mock(return_value="fixture"))
+    monkeypatch.setattr(control, "rpc", AsyncMock(return_value={"state": "completed"}))
+    if bridge_tools:
+        await control.service_action("opencode", "start", "wrapped")
+        assert control.rpc.call_args.args[1]["argv"][0] == "/usr/bin/env"
+        assert bridge.sessions._started_agent(["/usr/bin/env"]) is None
+    else:
+        with pytest.raises(BridgeError) as caught:
+            await control.service_action("opencode", "start", "shared")
+        assert caught.value.code == "visible_target_ambiguous"
+        control.grant_window.assert_not_called()
+        control.rpc.assert_not_called()
+    with pytest.raises(BridgeError) as caught:
+        bridge.sessions._started_agent([str(executable)])
+    assert caught.value.code == "visible_target_ambiguous"
 
 
 @pytest.mark.asyncio
