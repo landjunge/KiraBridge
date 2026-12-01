@@ -129,6 +129,11 @@ Release. [Platform evidence and build history](docs/README-REFERENCE.md)
   MCP routes and provider availability. Runtime readiness is `not_probed`. For an exact argument
   schema, use `operation_catalog(operations=["file.read"], compact=true)` in a separate call.
   [Find operations and schemas](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
+- **Experimental Team relay.** `--team-message TEAM MESSAGE_ID` forwards one work message
+  addressed to an authenticated local forwarder session to an explicitly configured,
+  authorized owner peer with a pinned TLS certificate. The result returns to the
+  originating session. Availability is limited to isolated testing from source.
+  The `--help` output describes setup. [Relay script](scripts/remote_handoff_relay.py)
 - [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Technical reference, release history and platform evidence](docs/README-REFERENCE.md)
 
