@@ -13,10 +13,132 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_mcp import http_bridge as live_http_fixture
 
 from kirabridge.event_push import EventError
+from kirabridge.session_identity import ENVIRONMENT, end, issue, write_file
 
 SERVE = Path(__file__).parents[1] / "integrations/chat-events/serve.py"
+
+
+http_bridge = live_http_fixture
+
+
+@pytest.fixture
+def adapter():
+    spec = importlib.util.spec_from_file_location("chat_events_test", SERVE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def pilot_fixture(config, tmp_path):
+    root = tmp_path.resolve() / "connector"
+    root.mkdir(mode=0o700)
+    state = root / "pilot-events"
+    state.mkdir(mode=0o700)
+    config.data_dir = str(Path(config.data_dir).resolve())
+    return SimpleNamespace(
+        principal="chatgpt",
+        external_sender=True,
+        sender_only=False,
+        http_unix_socket=root / "mcp.sock",
+        state=state,
+        pilot_session_file=Path(config.data_dir) / "sessions" / "chatgpt-1.json",
+        allow_callback_host=[],
+    )
+
+
+async def test_private_pilot_authenticates_the_fixed_session(
+    adapter, http_bridge, tmp_path, monkeypatch
+):
+    bridge, _ = http_bridge
+    config = bridge.config
+    config.principals["chatgpt"] = config.principals.pop("local")
+    args = pilot_fixture(config, tmp_path)
+    session, key = issue(bridge.store, "chatgpt", "chatgpt")
+    write_file(args.pilot_session_file, session, key)
+    monkeypatch.setenv(ENVIRONMENT, str(args.pilot_session_file))
+
+    # Neither a normal frontend nor the standalone sender honors the ambient file.
+    ordinary = adapter.Backend(config, "chatgpt")
+    try:
+        assert adapter.HEADER not in ordinary.client.headers
+        assert (await ordinary.call("session_whoami", {}))["structuredContent"] == {
+            "principal": "chatgpt",
+            "session": None,
+        }
+    finally:
+        await ordinary.client.aclose()
+
+    backend = await adapter.pilot_backend(args, config)
+    try:
+        assert backend.client.headers[adapter.HEADER] == f"{session}:{key}"
+        assert backend.client.follow_redirects is False
+        assert (await backend.call("session_whoami", {}))["structuredContent"] == {
+            "principal": "chatgpt",
+            "session": session,
+        }
+        assert end(bridge.store, session)
+        rejected = (await backend.call("session_whoami", {}))["structuredContent"]
+        assert rejected["error"]["code"] == "session_unauthorized"
+    finally:
+        await backend.client.aclose()
+    with pytest.raises(RuntimeError, match="^pilot_session_not_verified$") as exc:
+        await adapter.pilot_backend(args, config)
+    assert key not in str(exc.value)
+    assert not args.http_unix_socket.exists()
+
+
+@pytest.mark.parametrize("file_problem", ["missing", "insecure", "symlink", "injection"])
+async def test_pilot_rejects_bad_file_without_network(adapter, config, tmp_path, file_problem):
+    args = pilot_fixture(config, tmp_path)
+    path = args.pilot_session_file
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if file_problem == "symlink":
+        real = path.with_suffix(".other")
+        write_file(real, "chatgpt#1", "x" * 43)
+        path.symlink_to(real)
+    elif file_problem != "missing":
+        write_file(path, "chatgpt#1", "X\r\nBAD" if file_problem == "injection" else "x" * 43)
+        if file_problem == "insecure":
+            path.chmod(0o644)
+    with pytest.raises(RuntimeError, match="^pilot_session_file_invalid$"):
+        await adapter.pilot_backend(args, config)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("sender_only", True),
+        ("external_sender", False),
+        ("principal", "local"),
+        ("http_unix_socket", None),
+        ("allow_callback_host", ["example.invalid"]),
+        ("state", Path("/unrelated-event-state")),
+    ],
+)
+async def test_pilot_rejects_other_routes_before_loading_credentials(
+    adapter, config, tmp_path, field, value
+):
+    args = pilot_fixture(config, tmp_path)
+    setattr(args, field, value)
+    with pytest.raises(RuntimeError, match="^pilot_requires_private_http_and_separate_state$"):
+        await adapter.pilot_backend(args, config)
+
+
+async def test_pilot_rejects_sender_state_and_nonliteral_loopback(adapter, config, tmp_path):
+    args = pilot_fixture(config, tmp_path)
+    sender_lock = args.state / "sender.lock"
+    sender_lock.touch()
+    with pytest.raises(RuntimeError, match="^pilot_state_not_private_or_separate$"):
+        await adapter.pilot_backend(args, config)
+    sender_lock.unlink()
+    path = args.pilot_session_file
+    write_file(path, "chatgpt#1", "x" * 43)
+    config.host = "localhost"
+    with pytest.raises(RuntimeError, match="^pilot_literal_loopback_required$"):
+        await adapter.pilot_backend(args, config)
 
 
 @pytest.mark.parametrize("persistent", [False, True])

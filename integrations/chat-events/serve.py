@@ -13,6 +13,7 @@ import fcntl
 import json
 import logging
 import os
+import re
 import socket
 import stat
 import sys
@@ -44,6 +45,7 @@ from kirabridge.mcp_gateway.proxy_contract import (  # noqa: E402
     require_dynamic_tool,
 )
 from kirabridge.mcp_gateway.schema_validation import SchemaValidatorCache  # noqa: E402
+from kirabridge.session_identity import HEADER, SESSION_ID  # noqa: E402
 from kirabridge.technical_entries import proxy_retention  # noqa: E402
 
 
@@ -65,9 +67,11 @@ def credentials(config, principal):
 class Backend:
     """Existing stateless MCP-1 HTTP endpoint. Never replay a tool invocation."""
 
-    def __init__(self, config, principal):
+    def __init__(self, config, principal, *, pilot_header=None):
         if config.host not in {"127.0.0.1", "::1", "localhost"}:
             raise RuntimeError("loopback_backend_required")
+        if pilot_header is not None and config.host not in {"127.0.0.1", "::1"}:
+            raise RuntimeError("pilot_literal_loopback_required")
         if config.tls_cert:
             raise RuntimeError("this_adapter_requires_existing_plain_loopback_backend")
         host = "[::1]" if config.host == "::1" else config.host
@@ -75,12 +79,14 @@ class Backend:
         self.principal = principal
         self.client = httpx.AsyncClient(
             trust_env=False,
+            follow_redirects=False,
             timeout=25,
             headers={
                 "Authorization": "Bearer " + credentials(config, principal),
                 "Accept": "application/json, text/event-stream",
                 "MCP-Protocol-Version": "2025-11-25",
-            },
+            }
+            | ({HEADER: pilot_header} if pilot_header is not None else {}),
         )
 
     async def rpc(self, method, params):
@@ -133,6 +139,7 @@ def make_sender(
     sender=None,
     external_sender=False,
     persistent=False,
+    backend=None,
 ):
     """Persistent sender without the MCP-2 SDK, so it runs in the release venv."""
     if "task.read" not in config.principals[principal].capabilities:
@@ -150,7 +157,7 @@ def make_sender(
             os.close(lock_fd)
             journal.db.close()
             raise RuntimeError("event_sender_already_running") from None
-    backend = Backend(config, principal)
+    backend = backend if backend is not None else Backend(config, principal)
     push = EventPush(
         journal,
         config.state_path / "bridge.sqlite3",
@@ -213,7 +220,7 @@ def make_sender(
 
 
 async def make_server(
-    config, principal, state, allowed_hosts, *, sender=None, external_sender=False
+    config, principal, state, allowed_hosts, *, sender=None, external_sender=False, backend=None
 ):
     # The MCP-2 frontend needs the separate locked project in this directory.
     from mcp import types
@@ -225,7 +232,13 @@ async def make_server(
         model_config = ConfigDict(extra="allow")
 
     push, backend, journal, lifespan = make_sender(
-        config, principal, state, allowed_hosts, sender=sender, external_sender=external_sender
+        config,
+        principal,
+        state,
+        allowed_hosts,
+        sender=sender,
+        external_sender=external_sender,
+        backend=backend,
     )
     input_validators = SchemaValidatorCache()
 
@@ -619,9 +632,92 @@ async def serve_private_http(server, path):
             cleanup()
 
 
+def pilot_options_valid(args):
+    socket_path = args.http_unix_socket
+    return (
+        args.external_sender
+        and not args.sender_only
+        and args.principal == "chatgpt"
+        and socket_path is not None
+        and args.state == socket_path.parent / "pilot-events"
+        and not args.allow_callback_host
+    )
+
+
+def pilot_credential(config, path):
+    """Load exactly the owner's issued file through a private, anchored descriptor."""
+    if path.parent != Path(config.data_dir) / "sessions":
+        raise RuntimeError("pilot_session_file_invalid")
+    try:
+        with private_socket_directory(path) as directory:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+            fd = os.open(path.name, flags, dir_fd=directory)
+            try:
+                info = os.fstat(fd)
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600
+                    or info.st_nlink != 1
+                    or not 0 < info.st_size <= 512
+                ):
+                    raise ValueError
+                raw = os.read(fd, 513)
+                if len(raw) != info.st_size:
+                    raise ValueError
+                value = json.loads(raw)
+            finally:
+                os.close(fd)
+        if not isinstance(value, dict) or set(value) != {"session", "key"}:
+            raise ValueError
+        session, key = value["session"], value["key"]
+        if (
+            not isinstance(session, str)
+            or not SESSION_ID.fullmatch(session)
+            or path.name != session.replace("#", "-") + ".json"
+            or not isinstance(key, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", key)
+        ):
+            raise ValueError
+        return session, f"{session}:{key}"
+    except (OSError, ValueError, RuntimeError):
+        raise RuntimeError("pilot_session_file_invalid") from None
+
+
+async def pilot_backend(args, config):
+    if not pilot_options_valid(args):
+        raise RuntimeError("pilot_requires_private_http_and_separate_state")
+    try:
+        with private_socket_directory(args.state / ".pilot") as directory:
+            try:
+                os.stat("sender.lock", dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise RuntimeError
+    except (OSError, RuntimeError):
+        raise RuntimeError("pilot_state_not_private_or_separate") from None
+
+    session, header = pilot_credential(config, args.pilot_session_file)
+    backend = Backend(config, args.principal, pilot_header=header)
+    verified = False
+    try:
+        identity = (await backend.call("session_whoami", {})).get("structuredContent", {})
+        verified = identity == {"principal": "chatgpt", "session": session}
+    except Exception:
+        pass
+    finally:
+        if not verified:
+            await backend.client.aclose()
+    if not verified:
+        raise RuntimeError("pilot_session_not_verified")
+    return backend
+
+
 async def main_async(args):
     config = load_config(str(args.config))
-    if args.sender_only:
+    pilot = args.pilot_session_file
+    if args.sender_only and pilot is None:
         *_, lifecycle = make_sender(
             config, args.principal, args.state, args.allow_callback_host, persistent=True
         )
@@ -630,18 +726,24 @@ async def main_async(args):
         raise RuntimeError("completion_event_sender_stopped")
     from mcp.server.stdio import stdio_server
 
-    server, _, _ = await make_server(
-        config,
-        args.principal,
-        args.state,
-        args.allow_callback_host,
-        external_sender=args.external_sender,
-    )
-    if args.http_unix_socket is not None:
-        await serve_private_http(server, args.http_unix_socket)
-        return
-    async with stdio_server() as (read, write):
-        await server.run(read, write, server.create_initialization_options())
+    backend = await pilot_backend(args, config) if pilot is not None else None
+    try:
+        server, _, _ = await make_server(
+            config,
+            args.principal,
+            args.state,
+            args.allow_callback_host,
+            external_sender=args.external_sender,
+            backend=backend,
+        )
+        if args.http_unix_socket is not None:
+            await serve_private_http(server, args.http_unix_socket)
+            return
+        async with stdio_server() as (read, write):
+            await server.run(read, write, server.create_initialization_options())
+    finally:
+        if backend is not None:
+            await backend.client.aclose()
 
 
 def main():
@@ -660,11 +762,18 @@ def main():
         type=Path,
         help="Opt in to Streamable HTTP on a new private Unix socket (requires --external-sender)",
     )
+    parser.add_argument(
+        "--pilot-session-file",
+        type=Path,
+        help="Bind a dedicated private HTTP pilot to one previously issued chatgpt session",
+    )
     args = parser.parse_args()
     if args.http_unix_socket is not None and (
         not args.external_sender or args.principal != "chatgpt"
     ):
         parser.error("--http-unix-socket requires --external-sender and the chatgpt principal")
+    if args.pilot_session_file is not None and not pilot_options_valid(args):
+        parser.error("--pilot-session-file requires a private HTTP frontend and pilot-events state")
     logging.basicConfig(level=logging.CRITICAL, stream=sys.stderr)
     asyncio.run(main_async(args))
 
