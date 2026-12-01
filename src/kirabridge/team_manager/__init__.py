@@ -1567,14 +1567,18 @@ class TeamManager:
             return None  # answers and results never wake
         if not self._ticket_target(principal, recipient, request.team_id):
             return None
+        from kirabridge.cli_adapters import adapter_for
+
+        # A one-line program (KirOS) gets the routing note on the same line.
+        separator = " " if adapter_for(recipient).capabilities.single_line else "\n\n"
         try:
             with internal_ticket_keys():
                 ticket_message = MessageSend(
                     recipient="coordinator" if addressed_role else recipient,
                     conversation_id="team-" + message_id,
                     idempotency_key=TICKET_PREFIX + message_id,
-                    body=f"{request.body}\n\n[Team {request.team_id}, Nachricht {message_id}; "
-                    "Antwort mit: team send]",
+                    body=f"{request.body}{separator}[Team {request.team_id}, "
+                    f"Nachricht {message_id}; Antwort mit: team send]",
                     kind=request.kind,
                     dispatch=True,
                     request_reply=False,
