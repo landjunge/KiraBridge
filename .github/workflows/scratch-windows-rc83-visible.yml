@@ -10,10 +10,10 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Fetch and verify exact published archive
         shell: pwsh
         run: |
@@ -23,7 +23,8 @@ jobs:
           $hash = 'f30c0706535ae418ed625242f129ff0fea151489be2e01689f38417e71360fea'
           $api = 'https://api.github.com/repos/landjunge/KiraBridge'
           $headers = @{ 'User-Agent' = 'KiraBridge-native-visible-QA' }
-          if ((git rev-parse HEAD^).Trim() -ne $source) { throw 'Fixture source mismatch' }
+          git diff --exit-code $source HEAD -- src scripts/accept_windows_keyboard.py
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture source mismatch' }
           $tag = Invoke-RestMethod "$api/git/ref/tags/v0.8.0rc83" -Headers $headers
           if ($tag.object.type -eq 'tag') {
             $tag = Invoke-RestMethod "$api/git/tags/$($tag.object.sha)" -Headers $headers
@@ -64,7 +65,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Retain limited receipt even on refusal
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: rc83-native-visible-receipt
           path: |

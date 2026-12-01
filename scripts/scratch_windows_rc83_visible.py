@@ -17,8 +17,6 @@ from kirabridge.platform_adapters.windows.keyboard import (
 )
 from kirabridge.windows_setup_ui import STEPS, WindowsSetupApp
 
-from accept_windows_keyboard import Receiver
-
 
 def active_session():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -91,6 +89,8 @@ def setup_view():
 
 
 def owned_keyboard(receipt):
+    from accept_windows_keyboard import Receiver
+
     receiver = Receiver()
     findings = {}
 
