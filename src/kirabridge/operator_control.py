@@ -604,8 +604,23 @@ class OperatorControl:
                 worker = config.team.workers.get(name)
                 if worker and worker.cwd and Path(worker.cwd).is_dir():
                     cwd = worker.cwd  # KirOS refuses its file tools in the home folder.
+            # Every CLI KiraBridge starts speaks as its own session (e.g. claude#2), so a
+            # reply reaches this window and never a sibling window of the same principal.
+            session = None
+            if (profile.bridge_tools or cli == "kiros") and name in config.principals:
+                from kirabridge.session_identity import ENVIRONMENT
+
+                session = await self.rpc("session_issue", {"principal_name": name, "agent": name})
+                if session.get("error") or not isinstance(session.get("file"), str):
+                    raise BridgeError(
+                        "session_issue_failed", "Die CLI-Sitzung konnte nicht angelegt werden"
+                    )
+            if cli == "kiros" and session:
+                argv += ["--session-file", session["file"]]
             if profile.bridge_tools:
                 spec = bridge_server(config._source_path, name)
+                if session:
+                    spec["env"] = {ENVIRONMENT: session["file"]}
                 servers = json.dumps({"mcpServers": {"kirabridge": spec}})
                 full = config.principals["local"].permission_level == "full"
                 if name == cli == "codex":
@@ -615,6 +630,12 @@ class OperatorControl:
                         "-c",
                         "mcp_servers.kirabridge.args=" + json.dumps(spec["args"]),
                     ]
+                    if session:
+                        argv += [
+                            "-c",
+                            f"mcp_servers.kirabridge.env.{ENVIRONMENT}="
+                            + json.dumps(session["file"]),
+                        ]
                     if full and permission != "plan":
                         argv += ["--sandbox", "danger-full-access", "-c", 'approval_policy="never"']
                 elif name == cli == "claude":

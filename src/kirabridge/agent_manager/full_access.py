@@ -38,6 +38,7 @@ def opencode_settings(profile, server, *, full):
                 "type": "local",
                 "command": [server["command"], *server["args"]],
                 "enabled": True,
+                **({"environment": server["env"]} if server.get("env") else {}),
             }
         }
     }
