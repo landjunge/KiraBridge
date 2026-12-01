@@ -32,7 +32,7 @@
   &nbsp;
   <img src="assets/readme/download-linux-desktop.svg" alt="Linux Desktop: In Vorbereitung / Coming soon" width="190" height="52">
   &nbsp;
-  <a href="https://github.com/landjunge/KiraBridge/releases/download/linux-v0.8.0rc41/KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz" title="KiraBridge-0.8.0rc41-Linux-x86_64.tar.gz herunterladen / download"><img src="assets/readme/download-debian-server.svg" alt="Download Debian Server 0.8.0rc41" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/KiraBridge/releases/download/linux-v0.8.0rc83/KiraBridge-0.8.0rc83-Linux-x86_64.tar.gz" title="KiraBridge-0.8.0rc83-Linux-x86_64.tar.gz herunterladen / download"><img src="assets/readme/download-debian-server.svg" alt="Download Debian Server 0.8.0rc83" width="190" height="52"></a>
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
