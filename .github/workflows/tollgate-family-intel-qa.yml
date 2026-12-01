@@ -1,0 +1,77 @@
+name: TollGate Family Intel QA
+on:
+  push:
+    branches: [qa/tollgate-family-intel-20261201]
+    paths: [.github/workflows/tollgate-family-intel-qa.yml]
+permissions:
+  contents: read
+jobs:
+  signed-helper:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0693f06196349b39d6b814eee5a2a7cb82c8a451
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: landjunge/TollGate
+          ref: a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c
+          path: .qa-tollgate-source
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.11.15'
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+      - name: Build signed TollGate QA bundle from the exact product checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(git rev-parse HEAD)" = 0693f06196349b39d6b814eee5a2a7cb82c8a451
+          test "$(git -C .qa-tollgate-source rev-parse HEAD)" = a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c
+          stage="$RUNNER_TEMP/tollgate-family"
+          mkdir -m 700 "$stage"
+          python -m venv "$stage/runtime"
+          uv pip install --python "$stage/runtime/bin/python" fastapi==0.141.1 pydantic==2.13.4 'uvicorn[standard]==0.52.1'
+          # Use the product's tracked, pinned icon art for this runner-only packaging input.
+          iconset="$stage/TollGate.iconset"
+          mkdir "$iconset"
+          for size in 16 32 128 256 512; do
+            cp ".qa-tollgate-source/assets/design/icons/dark/TollGate-dark-${size}.png" "$iconset/icon_${size}x${size}.png"
+            double=$((size * 2))
+            cp ".qa-tollgate-source/assets/design/icons/dark/TollGate-dark-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
+          done
+          iconutil -c icns "$iconset" -o "$stage/TollGate.icns"
+          TOLLGATE_APP_OUT="$stage/TollGate.app" TOLLGATE_EVIDENCE_OUT="$stage/bundle-check.json" \
+            TOLLGATE_ICNS="$stage/TollGate.icns" TOLLGATE_PYTHON="$stage/runtime/bin/python" \
+            python .qa-tollgate-source/native/macos/build_candidate.py
+          codesign --verify --deep --strict "$stage/TollGate.app"
+          python - "$stage/bundle-check.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          evidence = json.loads(Path(sys.argv[1]).read_text())
+          assert evidence["source_pin"] == "a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c"
+          assert evidence["architecture"] == "x86_64" and evidence["codesign_verified"]
+          assert not evidence["source_dirty"]
+          print({name: evidence[name] for name in ("source_pin", "architecture", "binary_sha256", "icns_sha256")})
+          PY
+      - name: Verify genuine dashboard and signed helper lifecycle without real user data
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/tollgate-family"
+          export TOLLGATE_FAMILY_TEST_BUNDLE="$stage/TollGate.app"
+          export TOLLGATE_FAMILY_TEST_BINARY_SHA256="$(shasum -a 256 "$stage/TollGate.app/Contents/MacOS/TollGateHost" | cut -d ' ' -f1)"
+          uv run --locked --python 3.11.15 pytest -q -rs tests/test_tollgate_family_native.py \
+            --junitxml="$stage/native-results.xml"
+          python - "$stage/native-results.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1])
+          cases = suite.findall(".//testcase")
+          positive = [case for case in cases if case.attrib["name"] == "test_approved_bundle_reuses_both_views_and_releases_data"]
+          assert len(positive) == 1 and not list(positive[0]), "Genuine signed-helper positive case must pass"
+          assert all(case.find("skipped") is None for case in cases), "Native QA cases must all run"
+          PY
