@@ -1,6 +1,8 @@
 # Spezifikation: Completion-Hooks (Worker → Koordinator)
 
-Stand 26.11.2026, Nutzerbeschluss. Reine Spezifikation, kein Code. Gilt unabhängig
+Stand 26.11.2026, Nutzerbeschluss. Der Abschnitt „Adressierungsbeleg“ beschreibt
+die vorhandene Projektion. Die automatische Zustellung und ThreadDesk-Ablage
+sind weiterhin Soll-Abläufe. Gilt unabhängig
 vom Auto-/YOLO-Modus und erfordert keinen Sende-Befehl des Workers. Bestand:
 `cli.py` (`team complete`, `completion record|next`, `watch`), `completion_manager.py`
 (Abschluss-Outbox), `completion_client.py` (Empfänger), `completion_handoff.py`
@@ -19,14 +21,37 @@ Abschluss eintritt. Der Worker muss dafür nichts senden und empfängt selbst ni
   No-op (Exit 0, keine Zustellung, kein Ausnahmeprotokoll).
 - Der Koordinator sendet seinen eigenen Abschlussbericht direkt an Kira (ChatGPT) über
   den Nachrichtenkanal (`kirabridge team send`), nicht über einen Worker-Hook.
-- Rollenwechsel während eines Auftrags: Maßgeblich ist die Rolle im Claim-Datensatz der
-  laufenden Session. Eine neue Rolle gilt erst für nachfolgende Aufträge.
+- Rollenwechsel während eines Auftrags: Rolle und Teamrevision beim bestätigten
+  Abschluss bestimmen die Adressierung. Die Sessionbindung aus dem Claim bleibt
+  der Nachweis, welche Arbeit abgeschlossen wurde.
+
+### Adressierungsbeleg
+
+Ein erfolgreicher Team-Arbeitsabschluss kann im vorhandenen Ereignis
+`team.work_completed` unter `metadata.completion_report_intent` die
+Adressierung festhalten. `team_events` liefert den Beleg mit Team, Auftrags-ID
+und dem meldenden Principal aus dem Ereignis. Die versionierte Projektion
+`kirabridge.team.completion-report-intent.v1` enthält `channel: team`, Rolle,
+Teamrevision und den genauen Empfänger. Ein Worker adressiert den aktuellen
+Koordinator. Ein Koordinator adressiert das aktive Teammitglied `chatgpt`.
+Bei einer Selbstadressierung, fehlenden Mitgliedern oder einer widersprüchlichen
+Koordinatorrolle bleibt das Feld aus. Interne Rollenübergaben und
+Benachrichtigungsarbeit erhalten keinen neuen Adressierungsbeleg.
+
+Der Beleg entsteht atomar mit dem erfolgreichen Abschluss. Eine Wiederholung,
+nachträgliche Rollenänderung oder Neuverarbeitung eines bereits abgeschlossenen
+Ergebnisses erzeugt keine neue Adressierung. Es gibt keinen Rücklauf für alte
+Ereignisse. Der Beleg enthält keinen Berichtstext und startet keine Zustellung.
+Eine spätere Zustellung muss den vorhandenen Team-Schreibzugang und die exakte
+Aufgabenbindung prüfen. Die separate, bestätigte ThreadDesk-Ablage soll ohne
+Übernahme des nächsten Auftrags erfolgen.
 
 ## 3. Ablauf
 
 1. Worker arbeitet in einer Session; beim Claim wurde `session_id → work_id` registriert (siehe 5).
 2. Die CLI feuert bei Turn-Ende ihren Hook und gibt Hook-JSON auf stdin: `session_id`, `transcript_path`, `cwd`.
-3. Der Adapter prüft: Kein Claim-Datensatz oder Rolle Koordinator → Ende (No-op).
+3. Der Adapter prüft: Kein Claim-Datensatz → Ende (No-op).
+   Worker-Zustellung setzt die bestätigte Worker-Rolle beim Abschluss voraus.
    Ein bloßer Zwischenstopp (Arbeit läuft weiter) → Ende, es zählt nur der endgültige Abschluss.
 4. Beim endgültigen Abschluss: Berichtstext = letzte Assistant-Nachricht aus `transcript_path`,
    geschwärzt, max. 4000 Zeichen (stille Kürzung, keine Warnung).
@@ -42,7 +67,7 @@ Pseudocode des Adapters:
 ```text
 hook(stdin):                                     # Stop/SessionEnd/TaskCompleted, alle CLIs
   rec = claim_record(session_id)                 # ~/.local/state/kirabridge/
-  if rec is None or rec.role != "worker": exit 0 # Koordinator sendet nie an sich
+  if rec is None or finish_role(rec) != "worker": exit 0
   if not endgueltiger_abschluss(event, rec): exit 0
   bericht = letzte_Assistant_Meldung(transcript_path) |> schwaerzen() |> kuerzen(4000)
   kirabridge --principal rec.worker team complete rec.team rec.work_id bericht --key "hook-{rec.event_seq}"
