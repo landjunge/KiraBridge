@@ -64,13 +64,15 @@ class SecurityManager:
                 "purpose": "explicit_new_terminal_window",
                 "principal": principal,
                 "task_id": task_id,
-                "arguments": args.model_dump(exclude={"window_authorization"}),
+                "arguments": args.model_dump(exclude={"window_authorization"}, exclude_none=True),
             }
         )
 
     def grant_window(self, principal, task_id, args):
         """Trusted local operator only; deliberately no MCP issuer or agent boolean."""
         self.principal(principal, "session.open")
+        if args.launch_profile is not None and principal != "local":
+            raise BridgeError("forbidden", "Selected launch profile requires the local operator")
         token = secrets.token_urlsafe(32)
         with self.store.transaction():
             self.store.assert_accepting()
@@ -119,6 +121,12 @@ class SecurityManager:
     def validate_window(self, principal, task_id, args):
         self.authorize(principal, "session.open")
         self.principal(principal, "terminal.execute")
+        if args.launch_profile is not None and (
+            principal != "local" or not args.window_authorization
+        ):
+            raise BridgeError(
+                "window_request_required", "Selected profile requires its local operator grant"
+            )
         if not args.window_authorization:
             from kirabridge.permissions import direct_terminal_required
             from kirabridge.session_manager import SessionOpen
