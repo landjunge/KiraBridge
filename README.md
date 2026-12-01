@@ -63,7 +63,8 @@ The current development source includes a pinned KirOS CLI. The sixth
 family target opens the terminal chat in an app-owned terminal when the active
 installation and launcher are verified. The session stays open when you switch
 views. KirOS sends prompts to KiraBridge agents, including `openrouter_api`.
-The development package also bundles TollGate. KiraBridge checks its budget
+The macOS development package and the Windows offline package built from
+source bundle TollGate. KiraBridge checks its budget
 before an agent run and records the reported cost after the run. A daily limit
 you set in TollGate can block a run.
 [Desktop behavior](docs/UI-SCHEMA.md) · [KirOS facade](docs/KIROS-API.md)

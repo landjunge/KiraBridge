@@ -13,6 +13,7 @@ from pathlib import Path
 
 PAYLOAD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PAYLOAD / "src"))
+from kirabridge.configured_workflow import package_fingerprint  # noqa: E402
 from kirabridge.windows_package import (  # noqa: E402
     PackageError,
     install,
@@ -60,6 +61,7 @@ def launcher(root: Path) -> None:
 ENTRIES = {
     "kirabridge.cli": "from kirabridge.cli import main;main()",
     "kiros.cli": "import kirabridge.kiros_api;from kiros.cli import main;sys.exit(main())",
+    "tollgate.check": "import tollgate.agent_gate,tollgate.usage_ledger",
 }
 
 
@@ -85,6 +87,25 @@ def kiros_smoke(payload: Path) -> None:
             raise PackageError("KirOS check failed (kirabridge.kiros_api / kiros --version)")
 
 
+def tollgate_smoke(payload: Path, provenance: dict) -> None:
+    """Offline check before switching: bundled TollGate matches its pin and imports."""
+    pin = provenance.get("tollgate")
+    if not pin:
+        return
+    try:
+        fingerprint = package_fingerprint(payload / "src" / "tollgate")
+    except (OSError, ValueError):
+        fingerprint = None
+    if not isinstance(pin, dict) or fingerprint != pin.get("package_sha256"):
+        raise PackageError("TollGate check failed (package differs from its pin)")
+    with tempfile.TemporaryDirectory(prefix="tollgate-smoke-") as home:
+        # Never read the user's TollGate data during the check.
+        env = dict(os.environ, HOME=home, USERPROFILE=home, TOLLGATE_HOME=home)
+        env.pop("GNOM_WS", None)
+        if application(payload, "tollgate.check", [], env=env) != 0:
+            raise PackageError("TollGate check failed (tollgate.agent_gate / usage_ledger)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -102,6 +123,7 @@ def main() -> int:
         validate_bundled_runtime(PAYLOAD / "runtime")
         kiros_smoke(PAYLOAD)
         provenance = json.loads((PAYLOAD / "provenance.json").read_text(encoding="utf-8"))
+        tollgate_smoke(PAYLOAD, provenance)
         result = install(
             root,
             PAYLOAD,

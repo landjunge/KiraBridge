@@ -11,11 +11,28 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
 GATE_TIMEOUT_SECONDS = 2.0
+
+
+def _windows_release_tollgate(package_path):
+    """Windows package layout ``<root>/releases/<id>/src/kirabridge``: the TollGate pin
+    of the package provenance, only when the installer verified that provenance."""
+    release = Path(package_path).resolve().parents[2]
+    if release.parent.name != "releases":
+        return None
+    try:
+        manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+        if manifest.get("provenance_verified") is not True:
+            return None
+        provenance = json.loads((release / "provenance.json").read_text(encoding="utf-8"))
+        return provenance.get("tollgate")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def _release_tollgate_fingerprint():
@@ -24,7 +41,7 @@ def _release_tollgate_fingerprint():
     from kirabridge.platform_adapters.macos.system_identity import _release_document
 
     _, manifest, _ = _release_document(kirabridge.__file__)
-    pin = (manifest or {}).get("tollgate")
+    pin = (manifest or {}).get("tollgate") or _windows_release_tollgate(kirabridge.__file__)
     value = pin.get("package_sha256") if isinstance(pin, dict) else None
     return value if isinstance(value, str) and len(value) == 64 else None
 

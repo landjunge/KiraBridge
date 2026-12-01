@@ -33,7 +33,8 @@ def package_fingerprint(root):
             total += len(raw)
             if len(raw) > 524288 or total > 8388608:
                 raise ValueError("source byte limit")
-            manifest[str(path.relative_to(root))] = hashlib.sha256(raw).hexdigest()
+            # POSIX keys: the same tree gives the same fingerprint on Windows.
+            manifest[path.relative_to(root).as_posix()] = hashlib.sha256(raw).hexdigest()
     if not manifest:
         raise ValueError("source package unavailable")
     return digest(manifest)

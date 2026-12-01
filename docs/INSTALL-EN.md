@@ -75,6 +75,9 @@ asks TollGate's budget gate; afterwards it books the run's reported cost in Toll
 ledger (consumer = agent name). Only a daily budget you set
 (`consumer_envelopes.<agent>.max_usd_day` in TollGate) can refuse a run. A package pin
 in `[workflow_control]` takes precedence over the release fingerprint.
+The Windows offline package (`scripts/build_windows_standalone.py --tollgate-repo`)
+ships TollGate as source and records its fingerprint in `provenance.json`;
+`Install.cmd`/`Update.cmd` check it and the import before switching.
 
 KirOS is part of the desktop package. The installer puts the pinned KirOS wheel
 (`KIROS` in `scripts/build_release.py`) into the release venv with `--no-deps`

@@ -142,3 +142,42 @@ def test_failed_kiros_check_never_installs(tmp_path, monkeypatch):
         invoke(monkeypatch, root, kiros_payload(tmp_path / "source", "1.0"), "install")
     assert not (root / "current.json").exists()
     assert not (root / "kiros.cmd").exists()
+
+
+def tollgate_payload(path, version, *, pin=None):
+    (path / "src/tollgate").mkdir(parents=True)
+    (path / "src/tollgate/agent_gate.py").write_text("def agent_gate(c):\n    return {}\n")
+    payload(path, version)
+    provenance = json.loads((path / "provenance.json").read_text())
+    fingerprint = manager.package_fingerprint(path / "src/tollgate")
+    provenance["tollgate"] = {"commit": "b" * 40, "package_sha256": pin or fingerprint}
+    (path / "provenance.json").write_text(json.dumps(provenance))
+    return path
+
+
+def test_bundled_tollgate_is_checked_offline_before_install(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        manager.subprocess, "call", lambda argv, **kw: calls.append((argv, kw)) or 0
+    )
+    monkeypatch.setenv("GNOM_WS", str(tmp_path / "user-data"))
+    root = tmp_path / "install"
+    invoke(monkeypatch, root, tollgate_payload(tmp_path / "source", "1.0"), "install")
+    ((argv, kwargs),) = calls
+    assert "import tollgate.agent_gate,tollgate.usage_ledger" in argv[4]
+    env = kwargs["env"]
+    assert env["HOME"] == env["USERPROFILE"] == env["TOLLGATE_HOME"] != str(Path.home())
+    assert "GNOM_WS" not in env
+    assert (root / "current.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["pin", "import"])
+def test_failed_tollgate_check_never_installs(tmp_path, monkeypatch, failure):
+    monkeypatch.setattr(manager.subprocess, "call", lambda argv, **kw: 1)
+    root = tmp_path / "install"
+    source = tollgate_payload(
+        tmp_path / "source", "1.0", pin="0" * 64 if failure == "pin" else None
+    )
+    with pytest.raises(manager.PackageError, match="TollGate check failed"):
+        invoke(monkeypatch, root, source, "install")
+    assert not (root / "current.json").exists()
