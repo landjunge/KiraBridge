@@ -57,7 +57,7 @@ def _typed(rows):
 
 
 class KirosAdapter(UnsupportedAdapter):
-    capabilities = Capabilities(text=True, softwrap=True)
+    capabilities = Capabilities(text=True, softwrap=True, single_line=True)
 
     def __init__(self):
         super().__init__("kiros")

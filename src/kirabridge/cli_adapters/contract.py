@@ -14,6 +14,8 @@ class Capabilities:
     cwd_proof: bool = False
     bound_turn: bool = False
     bound_reply: bool = False
+    # The program reads one line: a delivered body must not contain a newline.
+    single_line: bool = False
 
 
 class ProgramAdapter(Protocol):

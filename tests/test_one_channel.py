@@ -542,3 +542,32 @@ def test_truly_manual_worker_without_binding_or_receiver_stays_inbox_only(domain
     )
     assert (sent["wake_state"], sent["wake_reason"]) == ("inbox_only", "no_visible_binding")
     assert tickets(domain) == []
+
+
+def test_a_one_line_program_gets_the_routing_note_on_the_same_line(domain, monkeypatch):
+    import kirabridge.cli_adapters as cli_adapters
+    from kirabridge.cli_adapters import Capabilities
+
+    wire(domain, "grok", "codex")
+    original = cli_adapters.adapter_for
+    one_line = type("OneLine", (), {"capabilities": Capabilities(text=True, single_line=True)})()
+    monkeypatch.setattr(
+        cli_adapters, "adapter_for", lambda name: one_line if name == "grok" else original(name)
+    )
+    single = domain.send("local", message(recipient="grok", idempotency_key="sl1"))
+    multi = domain.send("local", message(recipient="codex", idempotency_key="sl2"))
+    by_recipient = {row["recipient"]: row["body"] for row in tickets(domain)}
+    assert "\n" not in by_recipient["grok"]
+    assert by_recipient["grok"].endswith(
+        f" [Team test-team, Nachricht {single['id']}; Antwort mit: team send]"
+    )
+    assert by_recipient["codex"].endswith(
+        f"\n\n[Team test-team, Nachricht {multi['id']}; Antwort mit: team send]"
+    )
+
+
+def test_kiros_reads_one_line():
+    from kirabridge.cli_adapters import adapter_for
+
+    assert adapter_for("kiros").capabilities.single_line
+    assert not adapter_for("claude").capabilities.single_line
