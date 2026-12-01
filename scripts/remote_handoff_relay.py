@@ -325,12 +325,13 @@ class Relay:
             "submitted_at": time.time(),
         }
         self.save()
+        # Report queue admission, which remains true if a retry returns a later work state.
         await self.td.whiteboard(
             project,
             "progress",
             f"remote-accepted-{handoff_id}",
-            f"Auftrag „{title}“ ist auf dem Mac angekommen ({agent}) und läuft als "
-            f"Team-Arbeit {work_id} in {team['cwd']}.",
+            f"Auftrag „{title}“ wurde auf dem Mac ({agent}) als "
+            f"Team-Arbeit {work_id} in {team['cwd']} eingereiht.",
         )
         log.info("handoff %s submitted as team work %s", handoff_id, work_id)
 

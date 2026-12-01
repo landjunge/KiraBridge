@@ -50,8 +50,9 @@ class FakeThreadDesk:
 
 
 class FakeKiraBridge:
-    def __init__(self, work: dict | None = None):
+    def __init__(self, work: dict | None = None, *, initial_state: str = "queued"):
         self.work = work or {}
+        self.initial_state = initial_state
         self.calls: list[tuple[str, dict]] = []
 
     async def call(self, tool, arguments):
@@ -59,7 +60,7 @@ class FakeKiraBridge:
         if tool == "team_work_create":
             key = arguments["request"]["idempotency_key"]
             # Same idempotency key -> same work, like TeamManager.delegate.
-            return self.work.setdefault(key, {"id": "tw-" + "a" * 32, "state": "queued"})
+            return self.work.setdefault(key, {"id": "tw-" + "a" * 32, "state": self.initial_state})
         if tool == "team_work_get":
             return self.work.get("get", {"error": {"code": "not_found"}})
         raise AssertionError(f"unexpected tool {tool}")
@@ -105,8 +106,11 @@ def item(remote_delivery=None):
     }
 
 
-async def test_team_route_reserves_creates_one_work_and_reports_progress(relay_module, tmp_path):
-    td, kb = FakeThreadDesk(issued()), FakeKiraBridge()
+@pytest.mark.parametrize("initial_state", ["queued", "queued_manual"])
+async def test_team_route_reserves_creates_one_work_and_reports_progress(
+    relay_module, tmp_path, initial_state
+):
+    td, kb = FakeThreadDesk(issued()), FakeKiraBridge(initial_state=initial_state)
     relay = make_relay(relay_module, tmp_path, td, kb)
 
     await relay.deliver(PROJECT, item())
@@ -127,9 +131,12 @@ async def test_team_route_reserves_creates_one_work_and_reports_progress(relay_m
     entry = json.loads(relay.state_path.read_text())["83d6b38e97ea"]
     assert entry["kind"] == "team" and entry["task_id"].startswith("tw-")
     assert entry["status"] == "submitted"
-    assert [(kind, key) for kind, key, _ in td.board] == [
-        ("progress", "remote-accepted-83d6b38e97ea")
-    ]
+    ((kind, key, content),) = td.board
+    assert (kind, key) == ("progress", "remote-accepted-83d6b38e97ea")
+    assert content == (
+        f"Auftrag „Datei anlegen“ wurde auf dem Mac (claude) als Team-Arbeit "
+        f"{entry['task_id']} in /work/claude eingereiht."
+    )
 
 
 async def test_team_route_retry_after_own_reservation_does_not_reserve_again(
@@ -139,8 +146,10 @@ async def test_team_route_retry_after_own_reservation_does_not_reserve_again(
     first = make_relay(relay_module, tmp_path, td, kb)
     await first.deliver(PROJECT, item())
     marker = td.issued["remote_delivery"]
+    first_progress = td.board[0]
 
-    # Crash before the local state was kept: the next round sees its own reservation.
+    # Local state was lost, but the reservation and the work survived and work has advanced.
+    kb.work["remote-83d6b38e97ea"]["state"] = "completed"
     td.calls.clear()
     again = make_relay(relay_module, tmp_path / "second", td, kb)
     await again.deliver(PROJECT, item(remote_delivery=marker))
@@ -148,6 +157,7 @@ async def test_team_route_retry_after_own_reservation_does_not_reserve_again(
     assert [tool for tool, _ in td.calls] == ["get_issued_handoff"]
     assert len({call[1]["request"]["idempotency_key"] for call in kb.calls}) == 1
     assert again.state["83d6b38e97ea"]["task_id"] == first.state["83d6b38e97ea"]["task_id"]
+    assert td.board == [first_progress, first_progress]
 
 
 async def test_team_route_skips_handoff_reserved_by_another_device(relay_module, tmp_path):
