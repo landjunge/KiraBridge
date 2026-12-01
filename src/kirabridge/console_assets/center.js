@@ -275,9 +275,15 @@ function agentStatus(agent){
  if(statusError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
  const active=agentActivity(agent);
  if(active===null)return ["warning",localized("Status nicht bestätigt","Status unconfirmed")];
- if(active)return ["success",localized("Aktiv","Active")];
+ if(active)return agent.cli==="kiros"?
+  ["neutral",localized("KirOS-Prozess beobachtet","KirOS process observed")]:
+  ["success",localized("Aktiv","Active")];
  if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
+}
+function kirosProcessNotice(){
+ return localized("KirOS läuft. Prüfe den KirOS-Tab oder eine bereits sichtbare Sitzung.",
+  "KirOS is running. Check the KirOS tab or an existing visible session.");
 }
 function launchReason(agent){
  if(startingAgents.has(agent.id))return localized("Start wird geprüft …","Checking launch …");
@@ -291,7 +297,8 @@ function launchReason(agent){
  if(!agent.launch_choices?.model?.length)return localized("Für dieses Profil ist kein sichtbarer Start hinterlegt.","This profile has no supported visible launch.");
  const active=agentActivity(agent);
  if(active===null)return localized("Der Status dieses Profils ist nicht bestätigt. Lade die Agentenkarten neu.","This profile's status is unconfirmed. Reload the agent cards.");
- if(active)return localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
+ if(active)return agent.cli==="kiros"?kirosProcessNotice():
+  localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  return "";
 }
 function coordinatorAction(agent){
@@ -579,7 +586,8 @@ function startAgent(agent,options){
    }
    await refresh(true);await loadAgentCards(true);
    notice(result.existing_session_preserved?
-    localized("Die vorhandene Sitzung läuft weiter. Öffne sie unter Terminals.","The existing session is still running. Open it under Terminals."):
+    (agent.cli==="kiros"?kirosProcessNotice():
+     localized("Die vorhandene Sitzung läuft weiter. Öffne sie unter Terminals.","The existing session is still running. Open it under Terminals.")):
     localized("Terminalstart angefordert. Prüfe den aktuellen Status unter Terminals.","Launch requested. Check the current state under Terminals."));
   }catch(error){
    if(error.transport||error.state==="unknown")uncertainLaunches.add(agent.id);

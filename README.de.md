@@ -76,7 +76,9 @@ und KirOS antwortet dem Absender. Eine `openrouter_api`-Anfrage kann ein Modell 
 Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
 Agenten. Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
 einem Modell aus dieser Liste und Dateiwerkzeugen an oder aus; eine laufende
-KirOS-Sitzung wird nie ein zweites Mal gestartet.
+KirOS-Sitzung wird nie ein zweites Mal gestartet. Die Karte meldet einen
+beobachteten KirOS-Prozess und verweist auf den KirOS-Tab oder eine bereits
+sichtbare Sitzung.
 Das macOS-Entwicklungspaket und das aus dem Quellcode
 gebaute Windows-Offlinepaket enthalten TollGate. KiraBridge
 prüft dort vor jedem Agentenlauf das Budget und verbucht danach die gemeldeten
