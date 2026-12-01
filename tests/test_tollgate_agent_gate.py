@@ -416,3 +416,51 @@ async def test_booking_timeout_is_unknown_and_never_repeated(monkeypatch):
         lambda: slow, "grok", {"evidence": {"reported_cost_usd": "0.1"}}
     )
     assert outcome == "unknown" and calls == [1]
+
+
+async def test_model_per_request_is_only_for_openrouter_agents(tmp_path):
+    from kirabridge.bridge_core.config import PrincipalConfig
+
+    manager = AgentManager.__new__(AgentManager)
+    manager.config = SimpleNamespace(
+        agents={"claude": SimpleNamespace(kind="claude_code")},
+        visible_handoffs=SimpleNamespace(enabled=False),
+    )
+    manager.adapters = {"claude_code": object()}
+    principal = PrincipalConfig(agents=["claude"])
+    args = AgentInput(agent="claude", prompt="x", cwd=str(tmp_path), model="a/b")
+    with pytest.raises(BridgeError) as raised:
+        await manager.run_agent({}, args, principal, None, None)
+    assert raised.value.code == "agent_model_unsupported"
+
+
+def test_openrouter_inventory_lists_selectable_models_and_tool_operations():
+    from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS
+
+    config = AgentConfig(
+        kind="openrouter_api",
+        model="particle-ai/particle-1:free",
+        bridge_tools=True,
+        allow_local_tools=True,
+        openrouter_mcp_tools=["task_request", "task_get"],
+        openrouter_mcp_operations=["file.read", "file.list"],
+    )
+    choices = AgentManager.openrouter_choices(config)
+    assert {m["id"] for m in choices["selectable_models"]} == set(OPENROUTER_FREE_MODELS)
+    assert not any(m["paid"] for m in choices["selectable_models"])
+    assert choices["tool_operations"] == ["file.read", "file.list"]
+    paid = AgentManager.openrouter_choices(
+        AgentConfig(
+            kind="openrouter_api",
+            model="deepseek/deepseek-v4.1-flash",
+            openrouter_fallback_models=[],
+            openrouter_allow_paid=True,
+            openrouter_paid_max_prompt_bytes=1000,
+            openrouter_paid_max_output_tokens=100,
+            openrouter_paid_max_cost_usd=0.01,
+        )
+    )
+    assert {"id": "deepseek/deepseek-v4.1-flash", "paid": True, "tools": True} in paid[
+        "selectable_models"
+    ]
+    assert paid["tool_operations"] == []

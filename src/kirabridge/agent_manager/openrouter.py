@@ -102,8 +102,13 @@ class OpenRouterAdapter:
             ) from None
 
     async def _execute_bounded(self, task, args, config, roots, running, progress) -> dict:
-        model = config.model
+        model = args.model or config.model
         fallbacks = list(config.openrouter_fallback_models)
+        if args.model is not None:
+            # A chosen model never falls back to itself; a chosen paid model never falls back.
+            fallbacks = [item for item in fallbacks if item != model]
+            if model not in OPENROUTER_FREE_MODELS:
+                fallbacks = []
         if len(set([model, *fallbacks])) != 1 + len(fallbacks):
             raise BridgeError("agent_config", "OpenRouter model routes must be unique")
         if any(item not in OPENROUTER_FREE_MODELS for item in fallbacks):

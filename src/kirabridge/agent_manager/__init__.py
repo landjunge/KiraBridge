@@ -676,6 +676,7 @@ class AgentManager:
                         if config.kind == "qwen_acp"
                         else {}
                     ),
+                    **(self.openrouter_choices(config) if config.kind == "openrouter_api" else {}),
                     "executable_runnable": self.executable_runnable(config),
                     "adapter_available": config.kind in self.adapters,
                     "configured_model": config.model,
@@ -686,6 +687,26 @@ class AgentManager:
                 for name, config in self.config.agents.items()
                 if name in allowed
             ]
+        }
+
+    @staticmethod
+    def openrouter_choices(config):
+        """Models a request may select and the file operations its tools may use."""
+        from kirabridge.openrouter_models import (
+            OPENROUTER_FREE_MODELS,
+            OPENROUTER_PAID_MODELS,
+            OPENROUTER_TOOL_MODELS,
+        )
+
+        paid = OPENROUTER_PAID_MODELS if config.openrouter_allow_paid else frozenset()
+        return {
+            "selectable_models": [
+                {"id": model, "paid": model in paid, "tools": model in OPENROUTER_TOOL_MODELS}
+                for model in sorted(OPENROUTER_FREE_MODELS | paid)
+            ],
+            "tool_operations": list(config.openrouter_mcp_operations)
+            if config.bridge_tools
+            else [],
         }
 
     def tollgate_loader(self):
@@ -757,6 +778,10 @@ class AgentManager:
         config = self.config.agents.get(args.agent)
         if config is None or config.kind not in self.adapters:
             raise BridgeError("agent_unavailable", "Agent adapter is not configured")
+        if args.model is not None and config.kind != "openrouter_api":
+            raise BridgeError(
+                "agent_model_unsupported", "Only OpenRouter agents accept a model per request"
+            )
         if (
             self.config.visible_handoffs.enabled
             and not separate_managed

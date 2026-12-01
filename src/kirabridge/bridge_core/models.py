@@ -170,7 +170,7 @@ class AgentInput(Input):
     @model_serializer(mode="wrap")
     def omit_unused_mcp(self, handler):
         value = handler(self)
-        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots"):
+        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots", "model"):
             if not getattr(self, key):
                 value.pop(key, None)
         return value
@@ -181,6 +181,9 @@ class AgentInput(Input):
     prompt: str = Field(min_length=1, max_length=262144)
     cwd: str
     timeout: float = Field(default=300.0, gt=0, le=3600)
+    # One model of the reviewed OpenRouter list for this request (openrouter_api only);
+    # omitted, the agent's configured model applies.
+    model: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._/:-]{0,127}$")
     # Only a sealed team assignment may carry a provider session id. Direct
     # agent requests keep creating a fresh process/session.
     resume_session: str | None = Field(
