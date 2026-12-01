@@ -10,6 +10,7 @@ import os
 import re
 import time
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
@@ -193,6 +194,15 @@ def _native_evidence(value):
 TICKET_PREFIX = "team:"
 
 
+SENDER_SESSION = ContextVar("kirabridge_team_sender_session", default=None)
+
+
+def session_may_read(message, session):
+    """A message for one session (recipient_session) is that session's alone."""
+    wanted = message.get("recipient_session") if hasattr(message, "get") else None
+    return not wanted or wanted == session
+
+
 class TeamManager:
     interface_version = "1"
 
@@ -247,6 +257,12 @@ class TeamManager:
             }
             if "session_generation" not in work_columns:
                 self.store.db.execute("ALTER TABLE team_work ADD COLUMN session_generation INTEGER")
+            message_columns = {
+                row["name"] for row in self.store.db.execute("PRAGMA table_info(team_messages)")
+            }
+            for column in ("sender_session", "recipient_session"):
+                if column not in message_columns:
+                    self.store.db.execute(f"ALTER TABLE team_messages ADD COLUMN {column} TEXT")
         self.coordinator_roles = CoordinatorRoles(self)
         self.continuation = TeamContinuation(self)
         self.chatgpt_status = ChatGPTTeamStatus(self)
@@ -1223,7 +1239,15 @@ class TeamManager:
             raise BridgeError("not_found", "Team message not found")
         return dict(row)
 
-    def send(self, principal, request: TeamMessageSend):
+    def send(self, principal, request: TeamMessageSend, *, session=None):
+        """``session`` is the sender's authenticated CLI session (session_identity)."""
+        token = SENDER_SESSION.set(session)
+        try:
+            return self._send_entry(principal, request)
+        finally:
+            SENDER_SESSION.reset(token)
+
+    def _send_entry(self, principal, request: TeamMessageSend):
         from kirabridge.message_manager import MessageSend
         from kirabridge.voice_channel import VOICE_PRINCIPALS
 
@@ -1276,10 +1300,18 @@ class TeamManager:
             if prior:
                 self._ensure_ticket(principal, request, prior)
                 return self._message(request.team_id, prior)
+            recipient_session = request.recipient_session
             if request.reply_to:
                 parent = self._message(request.team_id, request.reply_to)
                 if parent["recipient"] != principal or parent["sender"] != recipient:
                     raise BridgeError("reply_conflict", "Reply must reverse the addressed message")
+                # The answer belongs to the session that asked, never to a sibling window.
+                asked = parent.get("sender_session")
+                if asked and recipient_session not in {None, asked}:
+                    raise BridgeError("reply_conflict", "A reply goes to the session that asked")
+                recipient_session = recipient_session or asked
+            if recipient_session:
+                self._active_session(recipient_session, recipient)
             notes = []
             if (
                 self.store.db.execute("SELECT count(*) FROM team_messages").fetchone()[0]
@@ -1296,8 +1328,8 @@ class TeamManager:
                 notes.append("message_queue_full")
             message_id = message_id or "tm-" + uuid.uuid4().hex
             self.store.db.execute(
-                "INSERT INTO team_messages(id,team_id,sender,recipient,kind,body,reply_to,created) "
-                "VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO team_messages(id,team_id,sender,recipient,kind,body,reply_to,created,"
+                "sender_session,recipient_session) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (
                     message_id,
                     request.team_id,
@@ -1307,6 +1339,8 @@ class TeamManager:
                     request.body,
                     request.reply_to,
                     time.time(),
+                    SENDER_SESSION.get(),
+                    recipient_session,
                 ),
             )
             self._remember(principal, request.team_id, "message", request, message_id)
@@ -1852,11 +1886,20 @@ class TeamManager:
             },
         }
 
-    def ack(self, principal, team_id, message_id):
+    def _active_session(self, session_id, principal):
+        from kirabridge.session_identity import sessions
+
+        if not any(
+            row["id"] == session_id and row["state"] == "active"
+            for row in sessions(self.store, principal)
+        ):
+            raise BridgeError("session_unknown", "No active session of this recipient by that id")
+
+    def ack(self, principal, team_id, message_id, *, session=None):
         with self.store.transaction():
             self._team(principal, team_id, "team.write", write=True)
             message = self._message(team_id, message_id)
-            if message["recipient"] != principal:
+            if message["recipient"] != principal or not session_may_read(message, session):
                 raise BridgeError("not_found", "Incoming team message not found")
             if message["acknowledged"] is None:
                 now = time.time()

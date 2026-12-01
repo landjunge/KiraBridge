@@ -70,6 +70,9 @@ files in the KirOS work folder with a Quick Look preview.
 KirOS is the fourth CLI; its model calls run through `openrouter_api`.
 The agent kind `kiros` delivers work only into the visible KirOS session: the
 text appears at an empty `kiros>` prompt, and KirOS answers the sender.
+Each CLI session can get its own session id such as `claude#2` (`session_issue`,
+owner only). A CLI started with that credential file speaks as this session; team
+messages can name a session, and a reply reaches only the session that asked.
 An `openrouter_api` request can choose one model from the reviewed list;
 `agent_inventory` lists these models and the agent's file tools.
 The KirOS card starts KirOS visibly in its work folder, with a model from that

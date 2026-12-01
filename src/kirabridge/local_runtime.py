@@ -49,11 +49,15 @@ def peer(config: Config, principal: str) -> Peer:
         raise BridgeError("unsafe_local_endpoint", "Local client requires a loopback endpoint")
     host = "[::1]" if config.host == "::1" else config.host
     scheme = "https" if config.tls_cert else "http"
+    from kirabridge.session_identity import header_from_environment
+
     return Peer(
         "daemon",
         url=f"{scheme}://{host}:{config.port}/mcp",
         token=token_for(config, principal),
         ca_file=config.tls_cert,
+        # A CLI that KiraBridge started carries its own session (KIRABRIDGE_SESSION_FILE).
+        session=header_from_environment(),
     )
 
 

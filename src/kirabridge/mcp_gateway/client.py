@@ -88,6 +88,8 @@ class Peer:
     env: dict[str, str] | None = field(default=None, repr=False)
     cwd: str | None = None
     certificate_sha256: str | None = None
+    # "session-id:key" of the CLI session this client runs in (see session_identity).
+    session: str | None = field(default=None, repr=False)
 
 
 class MCPClientPool:
@@ -272,9 +274,10 @@ class MCPClientPool:
 
                         client = await stack.enter_async_context(
                             httpx.AsyncClient(
-                                headers={"Authorization": f"Bearer {peer.token}"}
-                                if peer.token
-                                else {},
+                                headers=(
+                                    {"Authorization": f"Bearer {peer.token}"} if peer.token else {}
+                                )
+                                | ({"X-KiraBridge-Session": peer.session} if peer.session else {}),
                                 timeout=httpx.Timeout(self.call_timeout, read=300),
                                 trust_env=False,
                                 follow_redirects=False,
