@@ -188,6 +188,15 @@ erschien am 12. November 2026 aus dem Quellstand `edc4429`. Die
 [Nachweise vom 7. November](evidence/readme-current-20261107.json) dokumentieren
 auch die separat installierte RC40-Laufzeit aus dem Quellstand `d12838a`.
 
+Für isolierte Intel-Upgrade- und Rollback-Prüfungen lade das RC59-Archiv
+und seine Prüfsumme in einen leeren Ordner und prüfe das Archiv vor der Nutzung.
+
+```sh
+gh release download v0.8.0rc59 -R landjunge/KiraBridge \
+  -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256' &&
+  shasum -a 256 -c KiraBridge-macos.tar.gz.sha256
+```
+
 ## Bekannte Einschränkungen in RC36
 
 RC36 repariert die Fenstererzeugung bei minimierten Terminalfenstern; spätere

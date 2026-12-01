@@ -167,6 +167,15 @@ published on November 12, 2026, from source commit `edc4429`. The
 [November 7 evidence](evidence/readme-current-20261107.json) also records
 the separately installed RC40 source build at `d12838a`.
 
+For isolated Intel upgrade and rollback checks, fetch the RC59 baseline
+archive and its checksum into an empty directory and verify the archive before use.
+
+```sh
+gh release download v0.8.0rc59 -R landjunge/KiraBridge \
+  -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256' &&
+  shasum -a 256 -c KiraBridge-macos.tar.gz.sha256
+```
+
 ## Known limitations in RC36
 
 RC36 fixes window creation with minimized Terminal windows, but its subsequent
