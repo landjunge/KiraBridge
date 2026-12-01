@@ -1836,11 +1836,12 @@ class TeamManager:
         ),
     }
 
-    def return_path_status(self, principal, *, limit=10):
+    def return_path_status(self, principal, *, limit=10, session=None):
         """Passive (pull) state of this principal's own team mail. Read-only.
 
         Only messages this authenticated principal sent or received, in teams where it
-        is an active member, are counted. References carry no body. Retrieval never
+        is an active member, are counted. Principal-addressed mail and mail of the
+        authenticated session are included. References carry no body. Retrieval never
         acknowledges; only the addressed recipient's explicit ``team_message_ack`` does.
         """
         base = {
@@ -1867,22 +1868,27 @@ class TeamManager:
             return {**base, "state": "not_team_member", "teams": 0}
         scope = ",".join("?" * len(teams))
         db = self.store.db
+        pending_scope = (
+            "recipient=? AND acknowledged IS NULL "
+            "AND (recipient_session IS NULL OR recipient_session IS ?) "
+            f"AND team_id IN ({scope})"
+        )
         incoming = db.execute(
             "SELECT count(*) AS total,coalesce(sum(reply_to IS NOT NULL),0) AS replies "
-            "FROM team_messages WHERE recipient=? AND acknowledged IS NULL "
-            f"AND team_id IN ({scope})",
-            (principal, *teams),
+            f"FROM team_messages WHERE {pending_scope}",
+            (principal, session, *teams),
         ).fetchone()
         references = db.execute(
             "SELECT team_id,id,seq,sender,kind,reply_to,created FROM team_messages "
-            f"WHERE recipient=? AND acknowledged IS NULL AND team_id IN ({scope}) "
-            "ORDER BY seq LIMIT ?",
-            (principal, *teams, limit),
+            f"WHERE {pending_scope} ORDER BY seq LIMIT ?",
+            (principal, session, *teams, limit),
         ).fetchall()
         outgoing = db.execute(
             "SELECT count(*) AS total,coalesce(sum(acknowledged IS NOT NULL),0) AS acked "
-            f"FROM team_messages WHERE sender=? AND team_id IN ({scope})",
-            (principal, *teams),
+            "FROM team_messages WHERE sender=? "
+            "AND (sender_session IS NULL OR sender_session IS ?) "
+            f"AND team_id IN ({scope})",
+            (principal, session, *teams),
         ).fetchone()
         return {
             **base,
@@ -2053,7 +2059,7 @@ class TeamManager:
             "next_cursor": rows[-1]["seq"] if rows else after,
         }
 
-    def context(self, principal, team_id):
+    def context(self, principal, team_id, *, session=None):
         """Recent shared work and the recipient's oldest pending messages, within 32 KiB.
 
         Reading context does not acknowledge receipt. An authenticated receiver
@@ -2072,14 +2078,17 @@ class TeamManager:
         ]
         pending = self.store.db.execute(
             "SELECT * FROM team_messages WHERE team_id=? AND recipient=? "
+            "AND (recipient_session IS NULL OR recipient_session IS ?) "
             "AND acknowledged IS NULL "
             "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
             "h.queue_id='team-messages' AND h.item_id=team_messages.id) ORDER BY seq LIMIT 16",
-            (team_id, principal),
+            (team_id, principal, session),
         ).fetchall()
         latest = self.store.db.execute(
-            "SELECT * FROM team_messages WHERE team_id=? ORDER BY seq DESC LIMIT 16",
-            (team_id,),
+            "SELECT * FROM team_messages WHERE team_id=? "
+            "AND NOT (recipient=? AND recipient_session IS NOT NULL "
+            "AND recipient_session IS NOT ?) ORDER BY seq DESC LIMIT 16",
+            (team_id, principal, session),
         ).fetchall()
         messages, seen = [], set()
         for row in [*pending, *latest]:

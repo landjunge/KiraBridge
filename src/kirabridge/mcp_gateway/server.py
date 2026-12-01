@@ -1614,6 +1614,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         def action():
             principal = identity(ctx)
             policy = bridge.security.principal(principal, "message.read")
+            session = session_of(ctx)
             states = bridge.store.db.execute(
                 "SELECT j.state,count(*) AS count FROM message_jobs j JOIN messages m "
                 "ON m.id=j.message_id WHERE m.recipient=? "
@@ -1675,7 +1676,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 },
                 "jobs": {row["state"]: row["count"] for row in states},
                 # Team replies are stored and pulled; no push to this caller exists.
-                "team_return_path": bridge.teams.return_path_status(principal),
+                "team_return_path": bridge.teams.return_path_status(principal, session=session),
                 "limits": config.messaging.model_dump(exclude={"receivers"}),
             }
 
@@ -1739,7 +1740,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=read)
     def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
         """Bounded current team context, recent results and this member's pending messages."""
-        return safe(lambda: bridge.teams.context(identity(ctx), team_id))
+        return safe(lambda: bridge.teams.context(identity(ctx), team_id, session=session_of(ctx)))
 
     @server.tool(annotations=read)
     def team_session_get(team_id: str, ctx: Context, member: str | None = None) -> dict[str, Any]:
