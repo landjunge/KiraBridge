@@ -12,11 +12,16 @@ import json
 import sys
 from pathlib import Path
 
+import httpx
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "remote_handoff_relay.py"
 PROJECT = "d0c0cb9edc3d"
 TEAM = {"team_id": "kirabridge-team", "cwd": "/work/claude"}
+PROGRESS_KEY = "remote-accepted-83d6b38e97ea"
+BOARD_PATH = f"/api/projects/{PROJECT}/whiteboard"
+WHITEBOARD_CONFLICT = (400, {"error": "invalid", "detail": "whiteboard_conflict"})
+OWNER_SESSION = ("/api/session", 200, {"user": "relay-owner"})
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +50,7 @@ class FakeThreadDesk:
             return {"reserved": True}
         raise AssertionError(tool)
 
-    async def whiteboard(self, project, entry_type, key, content):
+    async def whiteboard(self, project, entry_type, key, content, *, legacy_content=None):
         self.board.append((entry_type, key, content))
 
 
@@ -104,6 +109,131 @@ def item(remote_delivery=None):
         "content_hash": "c" * 64,
         "remote_delivery": remote_delivery,
     }
+
+
+def legacy_progress_entry(**overrides):
+    return {
+        "id": "previous-progress",
+        "thread_id": PROJECT,
+        "external_key": PROGRESS_KEY,
+        "entry_type": "progress",
+        "actor": "relay-owner",
+        "actor_type": "human",
+        "content": (
+            "Auftrag „Datei anlegen“ ist auf dem Mac angekommen (claude) und läuft als "
+            f"Team-Arbeit tw-{'a' * 32} in /work/claude."
+        ),
+        "metadata": {},
+        **overrides,
+    }
+
+
+def board_read(*entries):
+    return BOARD_PATH, 200, {"entries": list(entries)}
+
+
+@pytest.mark.parametrize(
+    ("post_reply", "reads", "success"),
+    [
+        pytest.param((200, {"duplicate": False}), [], True, id="fresh"),
+        pytest.param((200, {"duplicate": True}), [], True, id="new-text-replay"),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry()), OWNER_SESSION],
+            True,
+            id="verified-legacy-replay",
+        ),
+        pytest.param((400, {"error": "invalid"}), [], False, id="unrelated-http-error"),
+        pytest.param(WHITEBOARD_CONFLICT, [board_read()], False, id="missing"),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(), legacy_progress_entry(id="another-entry"))],
+            False,
+            id="multiple-same-key",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(content="Anderer Auftrag"))],
+            False,
+            id="different-content",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(thread_id="another-project"))],
+            False,
+            id="different-project",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(entry_type="result"))],
+            False,
+            id="different-entry-type",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(actor="another-owner")), OWNER_SESSION],
+            False,
+            id="different-actor",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [board_read(legacy_progress_entry(metadata={"sync_origin": "remote"}))],
+            False,
+            id="different-provenance",
+        ),
+        pytest.param(
+            WHITEBOARD_CONFLICT,
+            [(BOARD_PATH, 403, {"error": "forbidden"})],
+            False,
+            id="readback-forbidden",
+        ),
+    ],
+)
+async def test_team_route_reconciles_only_exact_legacy_progress(
+    relay_module, tmp_path, post_reply, reads, success
+):
+    expected_reads = iter(reads)
+    posted = []
+
+    def handle(request):
+        if request.method == "POST":
+            assert request.url.path == BOARD_PATH
+            posted.append(json.loads(request.content))
+            status, body = post_reply
+        else:
+            assert request.method == "GET"
+            path, status, body = next(expected_reads)
+            assert request.url.path == path
+        return httpx.Response(status, json=body)
+
+    td = object.__new__(relay_module.ThreadDesk)
+    td.handoff = FakeThreadDesk(issued()).handoff
+    kb = FakeKiraBridge()
+    relay = make_relay(relay_module, tmp_path, td, kb)
+    async with httpx.AsyncClient(
+        base_url="https://td.example", transport=httpx.MockTransport(handle)
+    ) as client:
+        td.client = client
+        if success:
+            await relay.deliver(PROJECT, item())
+        else:
+            with pytest.raises(httpx.HTTPStatusError) as error:
+                await relay.deliver(PROJECT, item())
+            assert error.value.response.json() == post_reply[1]
+
+    assert next(expected_reads, None) is None
+    assert [tool for tool, _ in kb.calls] == ["team_work_create"]
+    work_id = relay.state["83d6b38e97ea"]["task_id"]
+    assert posted == [
+        {
+            "content": (
+                f"Auftrag „Datei anlegen“ wurde auf dem Mac (claude) als Team-Arbeit "
+                f"{work_id} in /work/claude eingereiht."
+            ),
+            "external_key": PROGRESS_KEY,
+            "entry_type": "progress",
+        }
+    ]
 
 
 @pytest.mark.parametrize("initial_state", ["queued", "queued_manual"])
