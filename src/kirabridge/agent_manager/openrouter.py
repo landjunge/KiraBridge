@@ -61,6 +61,38 @@ def _decimal_price(value) -> Decimal:
     return price
 
 
+def tool_guide(task, args, tool_names) -> str:
+    """How this task's scoped tools are called: the model cannot guess cwd or task ID.
+
+    The task proxy still enforces every rule (paths inside cwd, child of this task,
+    granted operations); this text only names them so valid calls are possible.
+    """
+    task_id = task.get("id") if isinstance(task, dict) else None
+    reads = [op for op in args.mcp_operations if op in {"file.read", "file.list"}]
+    writes = [op for op in args.mcp_operations if op in {"file.write", "file.mkdir"}]
+    lines = [
+        "You can work with files through KiraBridge tools.",
+        f"Working directory: {args.cwd}. Use absolute paths inside it only.",
+    ]
+    if reads and "read_query" in tool_names:
+        lines.append(
+            'Read or list with read_query: {"query": {"operation": "file.read" or '
+            '"file.list", "path": "<absolute path>"}}.'
+        )
+    if writes and "task_request" in tool_names and task_id:
+        lines.append(
+            "Write a file or create a directory with task_request: "
+            '{"request": {"task_id": "<new id, letters/digits/_/-",'
+            ' "idempotency_key": "<same id>", "parent_id": "'
+            + task_id
+            + '", "operation": "file.write", "arguments": {"path": "<absolute path>",'
+            ' "text": "<content>", "overwrite": false}}} (operation "file.mkdir" takes'
+            ' {"path": ...}). Then read its outcome with task_get {"task_id": "<that id>"}.'
+            " Never send a request again under a new id after an unclear outcome."
+        )
+    return "\n".join(lines)
+
+
 def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
     rows = catalog.get("data") if isinstance(catalog, dict) else None
     if not isinstance(rows, list):
@@ -252,6 +284,9 @@ class OpenRouterAdapter:
         if server_spec is not None:
             pool, peer_id, tool_catalog = await self._connect_task_proxy(server_spec, args, config)
         messages = [{"role": "user", "content": args.prompt}]
+        if tool_catalog:
+            names = {getattr(tool, "name", None) for tool in tool_catalog}
+            messages.insert(0, {"role": "system", "content": tool_guide(task, args, names)})
         models = [model] if not is_free else [model, *fallbacks]
         request_count = tool_call_count = 0
         spent_bound = Decimal(0)
