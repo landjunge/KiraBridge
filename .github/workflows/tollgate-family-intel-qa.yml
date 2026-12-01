@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 0693f06196349b39d6b814eee5a2a7cb82c8a451
+          ref: 4cde514200e12653613e82bd0c6bb682b26beb5b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = x86_64
-          test "$(git rev-parse HEAD)" = 0693f06196349b39d6b814eee5a2a7cb82c8a451
+          test "$(git rev-parse HEAD)" = 4cde514200e12653613e82bd0c6bb682b26beb5b
           test "$(git -C .qa-tollgate-source rev-parse HEAD)" = a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c
           stage="$RUNNER_TEMP/tollgate-family"
           mkdir -m 700 "$stage"
