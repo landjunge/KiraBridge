@@ -18,6 +18,7 @@ from kirabridge.agent_manager.openrouter import OpenRouterAdapter
 from kirabridge.bridge_core.config import AgentConfig
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, UncertainExecution
 from kirabridge.mcp_gateway.agent_policy import AgentTaskPolicy
+from kirabridge.mcp_gateway.server import create_server
 from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
 
 
@@ -260,6 +261,24 @@ async def test_openrouter_tool_round_trip_uses_filtered_task_proxy(monkeypatch):
     assert proxy["server_options"]["operator_operations"] == ["file.write"]
     assert proxy["calls"] == [("kirabridge-openrouter-task", "task_request", args_object, "task_1")]
     assert proxy["disconnected"]
+
+
+async def test_openrouter_catalog_curates_the_canonical_read_query(bridge):
+    tools = await create_server(bridge).list_tools()
+    canonical = next(tool for tool in tools if tool.name == "read_query")
+    assert len(canonical.description.encode()) > 2048
+
+    (definition,) = OpenRouterAdapter._openai_tools([canonical])
+    exported = definition["function"]
+    assert exported["name"] == canonical.name
+    assert exported["parameters"] == canonical.inputSchema
+    assert len(exported["description"].encode()) <= 2048
+    assert "file.read or file.list" in exported["description"]
+    assert "native.read" not in exported["description"]
+
+    other = canonical.model_copy(update={"name": "another_tool"})
+    with pytest.raises(BridgeError, match="MCP tool schema is invalid"):
+        OpenRouterAdapter._openai_tools([other])
 
 
 async def test_openrouter_tool_loop_supports_authorized_read_query(monkeypatch):

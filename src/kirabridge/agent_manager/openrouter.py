@@ -29,6 +29,12 @@ _MAX_RESPONSE_BYTES = 1048576
 _MAX_CATALOG_BYTES = 4194304
 _MAX_TOOL_CATALOG_BYTES = 65536
 _FREE_RATE = Decimal("0")
+_SCOPED_READ_QUERY_DESCRIPTION = (
+    "Read or list files granted to this task. Pass query.operation as file.read or file.list "
+    "and query.path as an absolute path inside the task's authorized roots. "
+    "For file.read, max_bytes is at most 65536. Use the returned next_offset to page "
+    "and expected_identity to pin the original file. This tool performs no writes."
+)
 
 
 def _credential(config) -> str:
@@ -508,8 +514,12 @@ class OpenRouterAdapter:
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
                 or not isinstance(schema, dict)
                 or not isinstance(description, str)
-                or len(description.encode()) > 2048
             ):
+                raise BridgeError("agent_tools_denied", "MCP tool schema is invalid")
+            # The task proxy exposes only scoped file reads through this built-in tool.
+            if name == "read_query":
+                description = _SCOPED_READ_QUERY_DESCRIPTION
+            if len(description.encode()) > 2048:
                 raise BridgeError("agent_tools_denied", "MCP tool schema is invalid")
             schema_bytes = len(
                 json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode()
