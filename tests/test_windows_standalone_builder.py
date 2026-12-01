@@ -161,3 +161,12 @@ def test_tollgate_source_is_added_at_the_packaged_pin_with_its_fingerprint(tmp_p
         "package_sha256": package_fingerprint(repo / "src/tollgate"),
     }
     assert (payload / "src/tollgate/audit/__init__.py").is_file()
+    # A host with autocrlf=true still packages the committed bytes.
+    subprocess.run(["git", "-C", str(repo), "config", "core.autocrlf", "true"], check=True, env=env)
+    again = tmp_path / "again"
+    (again / "scripts").mkdir(parents=True)
+    (again / "scripts/build_release.py").write_text(f'TOLLGATE = "{pin}"\n')
+    assert builder.add_tollgate(again, repo)["package_sha256"] == package_fingerprint(
+        repo / "src/tollgate"
+    )
+    assert b"\r\n" not in (again / "src/tollgate/agent_gate.py").read_bytes()
