@@ -1280,11 +1280,20 @@ class TeamManager:
         can_wake = request.kind in WAKING_MESSAGE_KINDS
         native_ping_enrolled = notified = False
         wake = None
+        sender_session = SENDER_SESSION.get()
+        # Two windows of one principal may reuse an idempotency key; each session has its own.
+        scoped = (
+            request.model_copy(
+                update={"idempotency_key": f"{sender_session}|{request.idempotency_key}"}
+            )
+            if sender_session
+            else request
+        )
         with self.store.transaction():
             team = self._team(principal, request.team_id, "team.write", write=True)
             addressed_role = request.recipient == "coordinator"
             if addressed_role:
-                prior = self._previous(principal, request.team_id, "message", request)
+                prior = self._previous(principal, request.team_id, "message", scoped)
                 if prior and not validate_only:
                     self._ensure_ticket(principal, request, prior)
                     return self._message(request.team_id, prior)
@@ -1296,7 +1305,7 @@ class TeamManager:
             self._member(request.team_id, recipient, writable=True)
             if validate_only:
                 return None
-            prior = self._previous(principal, request.team_id, "message", request)
+            prior = self._previous(principal, request.team_id, "message", scoped)
             if prior:
                 self._ensure_ticket(principal, request, prior)
                 return self._message(request.team_id, prior)
@@ -1305,6 +1314,9 @@ class TeamManager:
                 parent = self._message(request.team_id, request.reply_to)
                 if parent["recipient"] != principal or parent["sender"] != recipient:
                     raise BridgeError("reply_conflict", "Reply must reverse the addressed message")
+                # Only the session a message was addressed to may answer it.
+                if not session_may_read(parent, sender_session):
+                    raise BridgeError("reply_conflict", "Only the addressed session may reply")
                 # The answer belongs to the session that asked, never to a sibling window.
                 asked = parent.get("sender_session")
                 if asked and recipient_session not in {None, asked}:
@@ -1312,6 +1324,9 @@ class TeamManager:
                 recipient_session = recipient_session or asked
             if recipient_session:
                 self._active_session(recipient_session, recipient)
+            # A message for one session never takes a name-based route (ticket, native ping,
+            # coordinator notification): those reach whichever window holds the name.
+            name_wake = can_wake and not recipient_session
             notes = []
             if (
                 self.store.db.execute("SELECT count(*) FROM team_messages").fetchone()[0]
@@ -1343,7 +1358,7 @@ class TeamManager:
                     recipient_session,
                 ),
             )
-            self._remember(principal, request.team_id, "message", request, message_id)
+            self._remember(principal, request.team_id, "message", scoped, message_id)
             self._event(
                 request.team_id,
                 principal,
@@ -1357,7 +1372,7 @@ class TeamManager:
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
             if (
-                can_wake
+                name_wake
                 and recipient == "codex"
                 and team["coordinator"] == "codex"
                 and native_binding is not None
@@ -1383,7 +1398,7 @@ class TeamManager:
                 native_ping_enrolled = True
             elif (
                 addressed_role
-                and can_wake
+                and name_wake
                 and not self._ticket_target(principal, recipient, request.team_id)
             ):
                 notified = self.coordinator_roles.queue_notification(
@@ -1393,12 +1408,14 @@ class TeamManager:
         if native_ping_enrolled:
             self.bridge.team_dispatcher.wake_native_ping()
             wake = ("waking", "native_ping")
-        elif can_wake and wake is None:
+        elif name_wake and wake is None:
             wake = self._delivery_ticket(
                 principal, request, recipient, message_id, addressed_role=addressed_role
             )
         stored = self._message(request.team_id, message_id)
         if can_wake:
+            if wake is None and not name_wake:
+                wake = ("inbox_only", "session_addressed")
             if wake is None:
                 wake = ("inbox_only", self._inbox_only_reason(recipient, request.kind))
             self.wake.set()
@@ -1466,7 +1483,7 @@ class TeamManager:
         stored["deprecated"] = "message_send is an alias of team send (team_message_send)"
         return stored
 
-    def alias_get(self, principal, message_id):
+    def alias_get(self, principal, message_id, *, session=None):
         """message_get on a team message id reads the team message; tickets do not exist."""
         if self.bridge.messages.is_ticket(message_id):
             raise BridgeError("not_found", "Message not found")
@@ -1476,7 +1493,10 @@ class TeamManager:
         if row is None:
             return None
         self._team(principal, row["team_id"])
-        return self._message(row["team_id"], message_id)
+        message = self._message(row["team_id"], message_id)
+        if message["recipient"] == principal and not session_may_read(message, session):
+            raise BridgeError("not_found", "Message not found")
+        return message
 
     def alias_ack(self, principal, message_id):
         """message_ack on a team message id is team_message_ack; None means a legacy id."""
@@ -1493,11 +1513,13 @@ class TeamManager:
         than queue_stale_seconds (older backlog is inventory, not fresh authorization).
         """
         row = self.store.db.execute(
-            "SELECT recipient,kind,created,acknowledged FROM team_messages WHERE id=?",
+            "SELECT recipient,kind,created,acknowledged,recipient_session FROM team_messages "
+            "WHERE id=?",
             (message_id,),
         ).fetchone()
         if (
             row is None
+            or row["recipient_session"]
             or row["acknowledged"] is not None
             or row["kind"] not in WAKING_MESSAGE_KINDS
             or row["created"] < time.time() - self.bridge.config.queue_stale_seconds
@@ -1516,7 +1538,7 @@ class TeamManager:
 
         rows = self.store.db.execute(
             "SELECT id,team_id,sender,body,kind FROM team_messages WHERE acknowledged IS NULL "
-            "AND kind IN ('question','work','note') AND created>=? "
+            "AND kind IN ('question','work','note') AND created>=? AND recipient_session IS NULL "
             "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.idem='team:'||team_messages.id) "
             "ORDER BY seq",
             (time.time() - self.bridge.config.queue_stale_seconds,),
@@ -1640,12 +1662,16 @@ class TeamManager:
             return "no_visible_binding"
         return "no_wake_route"
 
-    def messages(self, principal, team_id, after=0, limit=50):
+    def messages(self, principal, team_id, after=0, limit=50, *, session=None):
+        """Team log page. Mail of this principal for another session stays hidden (in SQL,
+        before LIMIT, so a page is never short of the caller's own rows)."""
         self._team(principal, team_id)
         self._page(after, limit)
         rows = self.store.db.execute(
-            "SELECT * FROM team_messages WHERE team_id=? AND seq>? ORDER BY seq LIMIT ?",
-            (team_id, after, limit),
+            "SELECT * FROM team_messages WHERE team_id=? AND seq>? "
+            "AND NOT (recipient=? AND recipient_session IS NOT NULL "
+            "AND recipient_session IS NOT ?) ORDER BY seq LIMIT ?",
+            (team_id, after, principal, session, limit),
         ).fetchall()
         return {
             "messages": [dict(row) for row in rows],

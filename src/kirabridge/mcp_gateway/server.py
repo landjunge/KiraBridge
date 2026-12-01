@@ -1547,7 +1547,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         result = safe(
             lambda: (
-                bridge.teams.alias_get(identity(ctx), message_id)
+                bridge.teams.alias_get(identity(ctx), message_id, session=session_of(ctx))
                 or bridge.messages.get(identity(ctx), message_id)
             )
         )

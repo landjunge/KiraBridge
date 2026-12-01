@@ -171,3 +171,95 @@ def test_peer_carries_the_session_header(monkeypatch, tmp_path, config):
     peer = local_runtime.peer(config, "claude")
     assert peer.session == "claude#4:" + "z" * 40
     assert "z" * 40 not in repr(peer)
+
+
+# Findings from Codex's independent review of #433 (team message 1262).
+
+
+def test_team_log_hides_mail_for_another_session_of_the_caller(domain):
+    from kirabridge.message_overview import team_read
+
+    target, _ = credential(domain, "grok")
+    sibling, _ = credential(domain, "grok")
+    sent = domain.send(
+        "codex", message(recipient="grok", recipient_session=target, idempotency_key="log")
+    )
+    ids = lambda page: {row["id"] for row in page["messages"]}  # noqa: E731
+    assert sent["id"] not in ids(team_read(domain.bridge, "grok", "test-team", session=sibling))
+    assert sent["id"] not in ids(team_read(domain.bridge, "grok", "test-team"))
+    assert sent["id"] in ids(team_read(domain.bridge, "grok", "test-team", session=target))
+    assert sent["id"] in ids(team_read(domain.bridge, "codex", "test-team"))  # other member
+
+
+def test_foreign_session_mail_is_filtered_before_the_page_limit(domain):
+    domain.config.team.max_pending_per_member = 100
+    target, _ = credential(domain, "grok")
+    sibling, _ = credential(domain, "grok")
+    for number in range(6):
+        domain.send(
+            "codex",
+            message(recipient="grok", recipient_session=sibling, idempotency_key=f"s{number}"),
+        )
+    own = domain.send(
+        "codex", message(recipient="grok", recipient_session=target, idempotency_key="own")
+    )
+    page = inbox(domain.bridge, "grok", session=target, limit=3)
+    assert own["id"] in {item["id"] for item in page["items"]}
+    newest = inbox(domain.bridge, "grok", session=target, latest_count=3)
+    assert [item["id"] for item in newest["items"]] == [own["id"]]
+
+
+def test_only_the_addressed_session_may_reply(domain):
+    target, _ = credential(domain, "grok")
+    other, _ = credential(domain, "grok")
+    question = domain.send(
+        "codex",
+        message(recipient="grok", kind="question", recipient_session=target, idempotency_key="rq"),
+    )
+    reply = message(recipient="codex", kind="answer", reply_to=question["id"])
+    for session, key in ((other, "r-other"), (None, "r-none")):
+        with pytest.raises(BridgeError) as refused:
+            domain.send("grok", reply.model_copy(update={"idempotency_key": key}), session=session)
+        assert refused.value.code == "reply_conflict"
+    answered = domain.send(
+        "grok", reply.model_copy(update={"idempotency_key": "r-ok"}), session=target
+    )
+    assert answered["sender_session"] == target
+
+
+def test_session_addressed_messages_take_no_name_based_wake(domain):
+    from test_one_channel import tickets, wire
+
+    wire(domain, "grok")
+    target, _ = credential(domain, "grok")
+    sent = domain.send(
+        "local",
+        message(
+            recipient="grok", kind="question", recipient_session=target, idempotency_key="wake"
+        ),
+    )
+    assert (sent["wake_state"], sent["wake_reason"]) == ("inbox_only", "session_addressed")
+    assert tickets(domain) == []
+    domain.restore_tickets()
+    assert tickets(domain) == []
+
+
+def test_idempotency_keys_belong_to_one_session(domain):
+    first, _ = credential(domain, "codex")
+    second, _ = credential(domain, "codex")
+    request = message(recipient="grok", idempotency_key="same-key")
+    a = domain.send("codex", request, session=first)
+    b = domain.send("codex", request, session=second)
+    assert a["id"] != b["id"]
+    assert domain.send("codex", request, session=first)["id"] == a["id"]
+
+
+def test_message_get_respects_the_session_boundary(domain):
+    target, _ = credential(domain, "grok")
+    sibling, _ = credential(domain, "grok")
+    sent = domain.send(
+        "codex", message(recipient="grok", recipient_session=target, idempotency_key="get")
+    )
+    with pytest.raises(BridgeError):
+        domain.alias_get("grok", sent["id"], session=sibling)
+    assert domain.alias_get("grok", sent["id"], session=target)["id"] == sent["id"]

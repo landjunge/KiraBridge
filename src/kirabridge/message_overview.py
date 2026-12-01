@@ -75,7 +75,14 @@ def _item(source, row, body_chars):
 MAX_LATEST = 50
 
 
-def latest(db, recipients, count, body_chars=1200):
+# Mail of the caller's principal for another session never enters a page (before LIMIT).
+_FOREIGN_SESSION = (
+    " AND NOT (recipient=:caller AND recipient_session IS NOT NULL "
+    "AND recipient_session IS NOT :session)"
+)
+
+
+def latest(db, recipients, count, body_chars=1200, *, caller=None, session=None):
     """The newest messages addressed to these recipients, newest first.
 
     One question a voice assistant can answer in a single call: "is there a message for us,
@@ -83,18 +90,20 @@ def latest(db, recipients, count, body_chars=1200):
     """
     count = max(1, min(int(count), MAX_LATEST))
     body_chars = max(0, min(int(body_chars), MAX_BODY_CHARS))
-    marks = ",".join("?" for _ in recipients)
+    marks = ",".join(f":r{index}" for index in range(len(recipients)))
+    bound = {f"r{index}": name for index, name in enumerate(recipients)}
     direct = db.execute(
         "SELECT seq,id,conversation_id AS thread,sender,recipient,kind,body,created,acknowledged "
         f"FROM messages WHERE recipient IN ({marks}) AND idem NOT LIKE 'team:%' "
-        "ORDER BY created DESC LIMIT ?",
-        (*recipients, count),
+        "ORDER BY created DESC LIMIT :count",
+        {**bound, "count": count},
     ).fetchall()
     team = db.execute(
         "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged,"
         "sender_session,recipient_session "
-        f"FROM team_messages WHERE recipient IN ({marks}) ORDER BY created DESC LIMIT ?",
-        (*recipients, count),
+        f"FROM team_messages WHERE recipient IN ({marks}){_FOREIGN_SESSION} "
+        "ORDER BY created DESC LIMIT :count",
+        {**bound, "count": count, "caller": caller, "session": session},
     ).fetchall()
     merged = sorted(
         [("direct", row) for row in direct] + [("team", row) for row in team],
@@ -113,7 +122,17 @@ def latest(db, recipients, count, body_chars=1200):
     }
 
 
-def overview(db, *, after_direct=0, after_team=0, limit=50, body_chars=1200, recipient=None):
+def overview(
+    db,
+    *,
+    after_direct=0,
+    after_team=0,
+    limit=50,
+    body_chars=1200,
+    recipient=None,
+    caller=None,
+    session=None,
+):
     """Return the next messages after the given per-store cursors, oldest first.
 
     recipient limits both stores to one mailbox (the single inbox view, team_messages).
@@ -129,9 +148,15 @@ def overview(db, *, after_direct=0, after_team=0, limit=50, body_chars=1200, rec
     team = db.execute(
         "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged,"
         "sender_session,recipient_session "
-        "FROM team_messages WHERE seq>:after AND (:rcpt IS NULL OR recipient=:rcpt) "
-        "ORDER BY seq LIMIT :limit",
-        {"after": int(after_team), "rcpt": recipient, "limit": limit},
+        "FROM team_messages WHERE seq>:after AND (:rcpt IS NULL OR recipient=:rcpt)"
+        f"{_FOREIGN_SESSION} ORDER BY seq LIMIT :limit",
+        {
+            "after": int(after_team),
+            "rcpt": recipient,
+            "limit": limit,
+            "caller": caller,
+            "session": session,
+        },
     ).fetchall()
     merged = sorted(
         [("direct", row) for row in direct] + [("team", row) for row in team],
@@ -296,12 +321,19 @@ def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **argu
         if not observer and recipients != [principal]:
             raise BridgeError("not_found", "Only your own mailbox is readable")
         result = latest(
-            bridge.store.db, recipients, latest_count, arguments.get("body_chars", 1200)
+            bridge.store.db,
+            recipients,
+            latest_count,
+            arguments.get("body_chars", 1200),
+            caller=principal,
+            session=session,
         )
     elif not observer:
-        result = overview(bridge.store.db, recipient=principal, **arguments)
+        result = overview(
+            bridge.store.db, recipient=principal, caller=principal, session=session, **arguments
+        )
     else:
-        result = overview(bridge.store.db, **arguments)
+        result = overview(bridge.store.db, caller=principal, session=session, **arguments)
     # Another session's mail of the same principal stays with that session.
     result["items"] = [
         item
@@ -327,7 +359,7 @@ def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **argu
 
 def team_read(bridge, principal, team_id, after=0, limit=50, *, session=None):
     """Team log page with the same receive hook and read/new markers."""
-    result = bridge.teams.messages(principal, team_id, after, limit)
+    result = bridge.teams.messages(principal, team_id, after, limit, session=session)
     rows = result["messages"]
     for row in rows:
         row["read"] = row["acknowledged"] is not None
