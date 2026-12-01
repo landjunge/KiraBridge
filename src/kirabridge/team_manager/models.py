@@ -62,6 +62,12 @@ class TeamMessageSend(Input):
     kind: Literal["question", "answer", "work", "result", "note"] = "note"
     reply_to: str | None = Field(default=None, min_length=1, max_length=128)
     idempotency_key: str = Field(min_length=1, max_length=128)
+    # One CLI session of the recipient (e.g. claude#2); a reply goes back to the asking one.
+    recipient_session: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$",
+        exclude_if=lambda value: value is None,
+    )
 
 
 class TeamWorkCreate(Input):

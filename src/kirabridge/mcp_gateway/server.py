@@ -175,6 +175,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             raise BridgeError("unauthorized", "Authentication required")
         return bridge.security.authenticate(header[7:])
 
+    def session_of(ctx: Context) -> str | None:
+        """The authenticated CLI session (e.g. claude#2) of this request, if it sent one."""
+        from kirabridge.session_identity import HEADER, verify
+
+        request = None if transport == "stdio" else ctx.request_context.request
+        header = request.headers.get(HEADER) if request is not None else None
+        return verify(bridge.store, identity(ctx), header)
+
     def safe(action: Callable):
         try:
             return action()
@@ -1765,7 +1773,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Historical buffers never release automatically.
         Eve/Kira exchanges go into their private shared conversation, outside the team log.
         """
-        return safe(lambda: bridge.teams.send(identity(ctx), request))
+        return safe(lambda: bridge.teams.send(identity(ctx), request, session=session_of(ctx)))
 
     @server.tool(annotations=delivery)
     def team_messages(
@@ -1796,7 +1804,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         from kirabridge.message_overview import inbox, team_read
 
         if team_id:
-            return safe(lambda: team_read(bridge, identity(ctx), team_id, after, limit))
+            return safe(
+                lambda: team_read(
+                    bridge, identity(ctx), team_id, after, limit, session=session_of(ctx)
+                )
+            )
         return safe(
             lambda: inbox(
                 bridge,
@@ -1807,6 +1819,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 body_chars=body_chars,
                 latest_count=latest,
                 to=to,
+                session=session_of(ctx),
             )
         )
 
@@ -1846,7 +1859,74 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     def team_message_ack(team_id: str, message_id: str, ctx: Context) -> dict[str, Any]:
         """Only the actual addressed recipient acknowledges receipt; not execution proof."""
-        return safe(lambda: bridge.teams.ack(identity(ctx), team_id, message_id))
+        return safe(
+            lambda: bridge.teams.ack(identity(ctx), team_id, message_id, session=session_of(ctx))
+        )
+
+    def _owner(ctx: Context) -> str:
+        caller = identity(ctx)
+        if caller != "local":
+            raise BridgeError("forbidden", "Only the local owner manages CLI sessions")
+        return caller
+
+    @server.tool(annotations=write)
+    def session_issue(principal_name: str, agent: str, ctx: Context) -> dict[str, Any]:
+        """Owner only: issue a new session id (e.g. claude#3) for a CLI that KiraBridge starts.
+
+        KiraBridge writes the session key into a private file and returns only its path.
+        Start the CLI with KIRABRIDGE_SESSION_FILE=<path>; its `kirabridge connect` then
+        speaks as this session. Session ids are never reused.
+        """
+        from pathlib import Path
+
+        from kirabridge.session_identity import issue, write_file
+
+        def run():
+            _owner(ctx)
+            bridge.security.principal(principal_name)
+            session_id, key = issue(bridge.store, principal_name, agent)
+            folder = Path(bridge.config.data_dir) / "sessions"
+            path = folder / (session_id.replace("#", "-") + ".json")
+            write_file(path, session_id, key)
+            return {"session": session_id, "principal": principal_name, "file": str(path)}
+
+        return safe(run)
+
+    @server.tool(annotations=read)
+    def session_list(ctx: Context, principal_name: str | None = None) -> dict[str, Any]:
+        """Owner only: issued CLI sessions with state (active/ended), never keys."""
+        from kirabridge.session_identity import sessions
+
+        return safe(lambda: (_owner(ctx), {"sessions": sessions(bridge.store, principal_name)})[1])
+
+    @server.tool(annotations=write)
+    def session_end(session_id: str, ctx: Context) -> dict[str, Any]:
+        """Owner only: end a session; its key stops working and its file is removed."""
+        from pathlib import Path
+
+        from kirabridge.session_identity import SESSION_ID, end
+
+        def run():
+            _owner(ctx)
+            if not SESSION_ID.fullmatch(session_id):
+                raise BridgeError("invalid_request", "Use a session id such as claude#2")
+            ended = end(bridge.store, session_id)
+            path = (
+                Path(bridge.config.data_dir) / "sessions" / (session_id.replace("#", "-") + ".json")
+            )
+            path.unlink(missing_ok=True)
+            return {"session": session_id, "ended": ended}
+
+        return safe(run)
+
+    @server.tool(annotations=read)
+    def session_whoami(ctx: Context) -> dict[str, Any]:
+        """Your identity and, when KiraBridge started this CLI, your own session id.
+
+        Several windows of one CLI share a principal name (e.g. claude); the session id
+        (e.g. claude#2) tells them apart. Replies to your messages reach only your session.
+        """
+        return safe(lambda: {"principal": identity(ctx), "session": session_of(ctx)})
 
     @server.tool(annotations=write)
     def team_work_create(request: TeamWorkCreate, ctx: Context) -> dict[str, Any]:

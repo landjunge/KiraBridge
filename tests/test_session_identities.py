@@ -1,0 +1,173 @@
+"""One identity per CLI session: replies reach the asking window, never a sibling window."""
+
+import json
+
+import pytest
+from test_team_manager import domain as imported_domain
+from test_team_manager import message
+
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.message_overview import inbox
+from kirabridge.session_identity import (
+    ENVIRONMENT,
+    end,
+    header_from_environment,
+    issue,
+    sessions,
+    verify,
+    write_file,
+)
+
+domain = imported_domain
+
+
+def credential(domain, principal):
+    session_id, key = issue(domain.store, principal, principal)
+    return session_id, f"{session_id}:{key}"
+
+
+def test_sessions_are_numbered_per_agent_and_never_reused(domain):
+    first, header = credential(domain, "codex")
+    second, _ = credential(domain, "codex")
+    assert (first, second) == ("codex#1", "codex#2")
+    assert verify(domain.store, "codex", header) == "codex#1"
+    assert verify(domain.store, "codex", None) is None
+    assert end(domain.store, "codex#1") and not end(domain.store, "codex#1")
+    with pytest.raises(BridgeError):
+        verify(domain.store, "codex", header)  # ended
+    assert credential(domain, "codex")[0] == "codex#3"
+    states = {row["id"]: row["state"] for row in sessions(domain.store, "codex")}
+    assert states == {"codex#1": "ended", "codex#2": "active", "codex#3": "active"}
+    assert all("key" not in str(row) for row in sessions(domain.store))
+
+
+@pytest.mark.parametrize("header", ["codex#2:wrong", "grok#1:x", "codex:x", "codex#2"])
+def test_a_wrong_or_foreign_session_credential_is_refused(domain, header):
+    credential(domain, "codex")
+    credential(domain, "codex")
+    with pytest.raises(BridgeError) as refused:
+        verify(domain.store, "codex", header)
+    assert refused.value.code == "session_unauthorized"
+
+
+def test_another_principal_cannot_use_a_session(domain):
+    _, header = credential(domain, "codex")
+    with pytest.raises(BridgeError):
+        verify(domain.store, "grok", header)
+
+
+def test_the_credential_file_is_private_and_read_from_the_environment(tmp_path):
+    path = tmp_path / "sessions" / "claude-2.json"
+    write_file(path, "claude#2", "k" * 40)
+    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    assert header_from_environment({ENVIRONMENT: str(path)}) == "claude#2:" + "k" * 40
+    assert header_from_environment({}) is None
+    path.write_text(json.dumps({"session": "bad id", "key": "x"}))
+    with pytest.raises(BridgeError):
+        header_from_environment({ENVIRONMENT: str(path)})
+
+
+def test_a_reply_reaches_only_the_session_that_asked(domain):
+    asking, _ = credential(domain, "codex")
+    sibling, _ = credential(domain, "codex")
+    question = domain.send(
+        "codex", message(recipient="grok", kind="question", idempotency_key="q1"), session=asking
+    )
+    assert question["sender_session"] == asking
+    answer = domain.send(
+        "grok",
+        message(recipient="codex", kind="answer", reply_to=question["id"], idempotency_key="a1"),
+    )
+    assert answer["recipient_session"] == asking
+    # The sibling window of the same principal neither sees nor acknowledges the answer.
+    seen = inbox(domain.bridge, "codex", session=sibling)
+    assert answer["id"] not in {item["id"] for item in seen["items"]}
+    with pytest.raises(BridgeError):
+        domain.ack("codex", "test-team", answer["id"], session=sibling)
+    with pytest.raises(BridgeError):
+        domain.ack("codex", "test-team", answer["id"])  # a client without session
+    mine = inbox(domain.bridge, "codex", session=asking)
+    item = next(item for item in mine["items"] if item["id"] == answer["id"])
+    assert item["to_session"] == asking and asking in item["speech"]
+    assert domain.ack("codex", "test-team", answer["id"], session=asking)["acknowledged"]
+
+
+def test_reading_as_a_sibling_session_does_not_acknowledge_foreign_mail(domain):
+    domain.config.team.auto_ack_on_observe = ["codex"]
+    asking, _ = credential(domain, "codex")
+    sibling, _ = credential(domain, "codex")
+    question = domain.send(
+        "codex", message(recipient="grok", kind="question", idempotency_key="q2"), session=asking
+    )
+    answer = domain.send(
+        "grok",
+        message(recipient="codex", kind="answer", reply_to=question["id"], idempotency_key="a2"),
+    )
+    inbox(domain.bridge, "codex", session=sibling)
+    row = domain.store.db.execute(
+        "SELECT acknowledged FROM team_messages WHERE id=?", (answer["id"],)
+    ).fetchone()
+    assert row["acknowledged"] is None
+    inbox(domain.bridge, "codex", session=asking)
+    row = domain.store.db.execute(
+        "SELECT acknowledged FROM team_messages WHERE id=?", (answer["id"],)
+    ).fetchone()
+    assert row["acknowledged"] is not None
+
+
+def test_a_message_can_name_one_active_session_of_the_recipient(domain):
+    target, _ = credential(domain, "grok")
+    sent = domain.send(
+        "codex",
+        message(recipient="grok", recipient_session=target, idempotency_key="direct-session"),
+    )
+    assert sent["recipient_session"] == target
+    with pytest.raises(BridgeError) as unknown:
+        domain.send(
+            "codex",
+            message(recipient="grok", recipient_session="grok#9", idempotency_key="no-such"),
+        )
+    assert unknown.value.code == "session_unknown"
+    with pytest.raises(BridgeError):
+        domain.send(  # a session of another principal is not this recipient's
+            "codex",
+            message(recipient="codex", recipient_session=target, idempotency_key="foreign"),
+        )
+
+
+def test_a_reply_cannot_be_redirected_to_another_session(domain):
+    asking, _ = credential(domain, "codex")
+    other, _ = credential(domain, "codex")
+    question = domain.send(
+        "codex", message(recipient="grok", kind="question", idempotency_key="q3"), session=asking
+    )
+    with pytest.raises(BridgeError) as redirected:
+        domain.send(
+            "grok",
+            message(
+                recipient="codex",
+                kind="answer",
+                reply_to=question["id"],
+                recipient_session=other,
+                idempotency_key="a3",
+            ),
+        )
+    assert redirected.value.code == "reply_conflict"
+
+
+def test_messages_without_sessions_keep_their_previous_behavior(domain):
+    sent = domain.send("codex", message(recipient="grok", idempotency_key="plain"))
+    assert sent["sender_session"] is None and sent["recipient_session"] is None
+    assert domain.ack("grok", "test-team", sent["id"])["acknowledged"]
+
+
+def test_peer_carries_the_session_header(monkeypatch, tmp_path, config):
+    from kirabridge import local_runtime
+
+    path = tmp_path / "s.json"
+    write_file(path, "claude#4", "z" * 40)
+    monkeypatch.setenv(ENVIRONMENT, str(path))
+    monkeypatch.setattr(local_runtime, "token_for", lambda *_: "t" * 40)
+    peer = local_runtime.peer(config, "claude")
+    assert peer.session == "claude#4:" + "z" * 40
+    assert "z" * 40 not in repr(peer)
