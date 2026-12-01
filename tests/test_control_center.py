@@ -8,7 +8,13 @@ import pytest
 from conftest import request
 
 from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
-from kirabridge.bridge_core.config import AgentConfig, Config, PrincipalConfig, load_config
+from kirabridge.bridge_core.config import (
+    AgentConfig,
+    Config,
+    PrincipalConfig,
+    TeamWorkerConfig,
+    load_config,
+)
 from kirabridge.bridge_core.models import BridgeError, State
 from kirabridge.control_center import configure_access, replace_section
 from kirabridge.message_manager import MessageSend
@@ -682,3 +688,70 @@ def test_control_center_footer_shows_a_small_version_tag():
     # On small screens only the hint is hidden; the version stays visible.
     assert ".app-footer .footer-hint{display:none}" in css
     assert ".app-footer>span:last-child{display:none}" not in css
+
+
+@pytest.mark.asyncio
+async def test_kiros_card_offers_kirabridge_models_and_file_tools(bridge, monkeypatch, tmp_path):
+    from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS, OPENROUTER_TOOL_MODELS
+    from kirabridge.operator_control import kiros_session, visible_launch_choices
+
+    control = ApprovalConsole(operator_application(bridge), KEY).control_center.service
+    config = bridge.config
+    executable = tmp_path / "kiros"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o700)
+    workdir = tmp_path / "kiros-work"
+    workdir.mkdir()
+    config.agents["kiros"] = AgentConfig(kind="kiros", executable=str(executable))
+    config.agents["openrouter"] = AgentConfig(
+        kind="openrouter_api",
+        model=sorted(OPENROUTER_FREE_MODELS & OPENROUTER_TOOL_MODELS)[0],
+        bridge_tools=True,
+        allow_local_tools=True,
+        openrouter_mcp_operations=["file.read", "file.write"],
+    )
+    config.team.workers["kiros"] = TeamWorkerConfig(agent="kiros", cwd=str(workdir))
+    choices = visible_launch_choices("kiros", config.agents["kiros"], config.agents)
+    assert choices["model"][0] == "cli-default"
+    assert set(choices["model"][1:]) == set(OPENROUTER_FREE_MODELS)
+    assert choices["effort"] == ["default"] and choices["permission"] == ["policy", "tools"]
+    monkeypatch.setattr(control, "config", lambda: config)
+
+    async def snapshot(**_):
+        return {"services": [{"id": "kiros", "active": False}]}
+
+    captured = {}
+
+    async def rpc(tool, arguments):
+        captured.update(tool=tool, arguments=arguments)
+        return {"state": "completed"}
+
+    monkeypatch.setattr(control, "snapshot", snapshot)
+    monkeypatch.setattr(control, "rpc", rpc)
+    tool_model = sorted(OPENROUTER_FREE_MODELS & OPENROUTER_TOOL_MODELS)[0]
+    await control.service_action(
+        "kiros", "start", "kiros-card", launch_options={"model": tool_model, "permission": "tools"}
+    )
+    assert captured["arguments"]["argv"] == [str(executable), "--model", tool_model, "--tools"]
+    assert captured["arguments"]["cwd"] == str(workdir)
+    await control.service_action("kiros", "start", "kiros-default", launch_options={})
+    assert captured["arguments"]["argv"] == [str(executable)]
+    no_tools = sorted(OPENROUTER_FREE_MODELS - OPENROUTER_TOOL_MODELS)
+    if no_tools:
+        with pytest.raises(BridgeError, match="Dateiwerkzeuge"):
+            await control.service_action(
+                "kiros",
+                "start",
+                "kiros-no-tools",
+                launch_options={"model": no_tools[0], "permission": "tools"},
+            )
+    with pytest.raises(BridgeError, match="Modell"):
+        await control.service_action(
+            "kiros", "start", "kiros-unknown", launch_options={"model": "openai/unknown"}
+        )
+    python = "/usr/local/Cellar/python@3.11/x/Python.app/Contents/MacOS/Python"
+    assert kiros_session([python, "/r/.venv/bin/kiros"])
+    assert kiros_session([python, "/r/.venv/bin/kiros", "--model", "x", "--tools"])
+    assert not kiros_session([python, "/r/.venv/bin/kiros", "--version"])
+    assert not kiros_session([python, "/r/.venv/bin/kiros", "mcp", "tools"])
+    assert not kiros_session(["/bin/sh", "/r/.venv/bin/kiros"])

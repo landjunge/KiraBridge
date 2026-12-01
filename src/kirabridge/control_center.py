@@ -104,7 +104,13 @@ class ControlCenter:
                 service = services.get(agent_id, {})
                 launch_block = visible_launch_block(agent_id, profile, config.agents)
                 agents[agent_id] = self.cli_card_agent(
-                    cli, agent_id, row, profile, service, launch_block=launch_block
+                    cli,
+                    agent_id,
+                    row,
+                    profile,
+                    service,
+                    launch_block=launch_block,
+                    agents=config.agents,
                 )
                 card["profiles"].append(agent_id)
 
@@ -138,7 +144,9 @@ class ControlCenter:
         )
 
     @staticmethod
-    def cli_card_agent(cli, agent_id, row, profile=None, service=None, *, launch_block=None):
+    def cli_card_agent(
+        cli, agent_id, row, profile=None, service=None, *, launch_block=None, agents=None
+    ):
         service = service or {}
         retired = cli == "grok"
         return {
@@ -150,6 +158,7 @@ class ControlCenter:
                 "qwen": "Qwen",
                 "grok": "Grok Build (CLI)",
                 "opencode": "OpenCode",
+                "kiros": "KirOS",
             }.get(cli, cli.replace("-", " ").capitalize()),
             "configured": profile is not None,
             "installed": True,
@@ -167,7 +176,7 @@ class ControlCenter:
             "executable": row["executable"],
             "probe_status": row.get("probe_status", "not_observed"),
             "compatibility": row.get("compatibility", {"status": "unknown"}),
-            "launch_choices": visible_launch_choices(agent_id, profile)
+            "launch_choices": visible_launch_choices(agent_id, profile, agents)
             if profile is not None and not launch_block
             else {},
             "launch_block": launch_block,

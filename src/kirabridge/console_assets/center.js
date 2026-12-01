@@ -338,7 +338,7 @@ function agentCard(agent,group){
  const profiles=group?.profiles||[];
  const card=node("article",undefined,"cli-card np-card");
  card.dataset.agent=agent.cli;card.dataset.agentId=agent.id;
- const kindNames={codex:"OpenAI Codex",claude_code:"Claude Code",qwen_acp:"Qwen Code"};
+ const kindNames={codex:"OpenAI Codex",claude_code:"Claude Code",qwen_acp:"Qwen Code",kiros:localized("Modelle über KiraBridge","Models through KiraBridge")};
  const identity=node("div",undefined,"provider-lockup"), names=node("div");
  names.append(node("h3",agent.name,"cli-card-title"));
  if(kindNames[agent.kind]&&kindNames[agent.kind]!==agent.name)names.append(node("div",kindNames[agent.kind],"cli-card-subtitle"));
@@ -378,17 +378,22 @@ function agentCard(agent,group){
  const standard=localized("CLI-Standard","CLI default");
  const choices=agent.launch_choices||{};
  const model=control("model",localized("Startmodell","Launch model"),
-  (choices.model||[]).map(value=>[value,value==="configured"?agent.model:standard]));
+  (choices.model||[]).map(value=>[value,value==="configured"?agent.model:value==="cli-default"?standard:value]));
  if(choices.model?.length===1&&choices.model[0]==="cli-default")controls.append(node("span",
   localized("Startmodell folgt dem CLI-Standard","Launch model follows CLI default"),"small"));
  const effort=control("effort",localized("Denkstufe","Reasoning effort"),
   (choices.effort||[]).map(value=>[value,value==="default"?standard:value]));
  const codexSandbox=agent.cli==="codex";
+ const kiros=agent.cli==="kiros";
  const permission=control("permission",localized("Rechte","Permissions"),
   (choices.permission||[]).map(value=>[value,value==="plan"?
    (codexSandbox?localized("Nur lesen","Read-only"):localized("Plan-Modus","Plan mode")):
+   value==="tools"?localized("Dateiwerkzeuge im Arbeitsordner","File tools in the work folder"):
+   kiros?localized("Ohne Werkzeuge","Without tools"):
    localized("Gemäß CLI und Profil","From CLI and profile")]));
- const permissionHelp=codexSandbox?
+ const permissionHelp=kiros?
+  localized("Dateiwerkzeuge lesen und schreiben nur im KirOS-Arbeitsordner.","File tools read and write only in the KirOS work folder."):
+  codexSandbox?
   localized("„Nur lesen“ startet Codex mit einer schreibgeschützten Sandbox.","“Read-only” starts Codex in a read-only sandbox."):
   localized("Der Plan-Modus verwendet die Regeln der jeweiligen CLI.","Plan mode uses the rules of the selected CLI.");
  permission.title=permissionHelp;
