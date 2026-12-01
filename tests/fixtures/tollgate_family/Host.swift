@@ -87,7 +87,9 @@ struct TollGateFamilyFixture {
             return
         }
 
-        let admission = try TollGateFamilyAdmission(port: FamilyNativePort(home: home), home: home)
+        let port = try FamilyNativePort(home: home)
+        if mode == "registry-only" { print("registry_accepted"); return }
+        let admission = try TollGateFamilyAdmission(port: port, home: home)
         if mode == "verify" { try await admission.verifyCode(); print("sealed"); return }
         if mode == "dashboard-failure" {
             try checkDashboardFailure(admission)

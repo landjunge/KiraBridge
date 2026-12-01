@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -161,22 +162,20 @@ def test_legacy_owner_outside_registry_is_detected(host, tmp_path):
         process.wait(timeout=5)
 
 
-@pytest.mark.skipif(
-    not os.environ.get("TOLLGATE_FAMILY_TEST_BUNDLE"),
-    reason="Needs a verified Intel TollGate bundle",
-)
-def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, monkeypatch):
-    bundle = Path(os.environ["TOLLGATE_FAMILY_TEST_BUNDLE"]).resolve(strict=True)
-    approved_sha = os.environ["TOLLGATE_FAMILY_TEST_BINARY_SHA256"]
-    executable = bundle / "Contents/MacOS/TollGateHost"
-    assert hashlib.sha256(executable.read_bytes()).hexdigest() == approved_sha
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
-    policy = tmp_path / "policy.toml"
-    applications = tmp_path / "apps"
+@pytest.fixture
+def canonical_home():
+    # Foundation shortens existing /private/var and /private/tmp paths.
+    # Use an unaliased scratch root outside the pilot's real-account home.
+    with tempfile.TemporaryDirectory(prefix="tollgate-family-", dir="/Users/Shared") as scratch:
+        yield Path(scratch)
+
+
+def write_registry(home, bundle):
+    policy = home / "policy.toml"
+    applications = home / "apps"
     applications.mkdir()
     policy.write_text(
-        "data_dir = " + json.dumps(str(tmp_path / "never-created")) + "\n"
+        "data_dir = " + json.dumps(str(home / "never-created")) + "\n"
         '[principals.local]\npermission_level="full"\n'
         "roots=" + json.dumps([str(bundle.parent)]) + "\n"
         'capabilities=["windows.focus","accessibility.set","apps.launch"]\n'
@@ -194,16 +193,46 @@ def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, mon
             for product, (_, bundle_id) in family.PRODUCTS.items()
         },
     }
-    registry_file = family.registry_path()
+    registry_file = home / ".config/kirabridge/family-windows.json"
     registry_file.parent.mkdir(parents=True, mode=0o700)
     registry_file.write_text(json.dumps(registry))
     registry_file.chmod(0o600)
+    return registry_file
+
+
+def test_native_registry_accepts_canonical_paths_and_rejects_a_symlink(host, canonical_home):
+    bundle = canonical_home / "TollGate.app"
+    bundle.mkdir()
+    registry = write_registry(canonical_home, bundle)
+    accepted = invoke(host, "registry-only", canonical_home)
+    assert accepted.returncode == 0 and accepted.stdout.strip() == "registry_accepted"
+
+    destination = registry.with_name("family-original.json")
+    registry.rename(destination)
+    registry.symlink_to(destination.name)
+    refused = invoke(host, "registry-only", canonical_home)
+    assert refused.returncode == 1 and refused.stderr.strip() == "family_path_alias"
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TOLLGATE_FAMILY_TEST_BUNDLE"),
+    reason="Needs a verified Intel TollGate bundle",
+)
+def test_approved_bundle_reuses_both_views_and_releases_data(host, canonical_home):
+    home = canonical_home
+    original = Path(os.environ["TOLLGATE_FAMILY_TEST_BUNDLE"]).resolve(strict=True)
+    bundle = home / "TollGate.app"
+    shutil.copytree(original, bundle, symlinks=True)
+    approved_sha = os.environ["TOLLGATE_FAMILY_TEST_BINARY_SHA256"]
+    executable = bundle / "Contents/MacOS/TollGateHost"
+    assert hashlib.sha256(executable.read_bytes()).hexdigest() == approved_sha
+    registry_file = write_registry(home, bundle)
     pin = registry_file.with_name("family-tollgate.json")
-    assert invoke(host, "requested", tmp_path).stdout.strip() == "false"
-    data = tmp_path / ".tollgate"
+    assert invoke(host, "requested", home).stdout.strip() == "false"
+    data = home / ".tollgate"
     data.mkdir(mode=0o700)
     (data / "User").mkdir(mode=0o700)
-    cli = tmp_path / ".local/bin/kirabridge"
+    cli = home / ".local/bin/kirabridge"
     cli.parent.mkdir(parents=True, mode=0o700)
     cli.write_text(
         f"#!{sys.executable}\n"
@@ -211,14 +240,14 @@ def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, mon
         "from kirabridge.cli import main\nmain()\n"
     )
     cli.chmod(0o700)
-    missing = invoke(host, "verify", tmp_path)
+    missing = invoke(host, "verify", home)
     assert missing.returncode == 1 and missing.stderr.strip() == "family_file_unavailable"
     pin.write_text(
         json.dumps({"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": "0" * 64})
     )
     pin.chmod(0o600)
-    assert invoke(host, "requested", tmp_path).stdout.strip() == "true"
-    wrong = invoke(host, "verify", tmp_path)
+    assert invoke(host, "requested", home).stdout.strip() == "true"
+    wrong = invoke(host, "verify", home)
     assert wrong.returncode == 1 and wrong.stderr.strip() == "family_tollgate_pin_changed"
     assert not list((data / "User").iterdir())
     pin.write_text(
@@ -226,13 +255,13 @@ def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, mon
             {"schema": "kirabridge.tollgate-embedding.pilot.v1", "binary_sha256": approved_sha}
         )
     )
-    correct = invoke(host, "verify", tmp_path)
+    correct = invoke(host, "verify", home)
     assert correct.returncode == 0 and correct.stdout.strip() == "sealed", correct.stderr
-    failure = invoke(host, "dashboard-failure", tmp_path)
+    failure = invoke(host, "dashboard-failure", home)
     assert (
         failure.returncode == 0 and failure.stdout.strip() == "dashboard_failure_closed_lifetime"
     ), failure.stderr
-    result = invoke(host, "views", tmp_path)
+    result = invoke(host, "views", home)
     if result.returncode == 1 and result.stderr.strip() == "family_tollgate_in_use":
         assert not list((data / "User").iterdir())
         pytest.skip("Current foreign TollGate owner refused; positive signed-bundle start held")
@@ -240,5 +269,5 @@ def test_approved_bundle_reuses_both_views_and_releases_data(host, tmp_path, mon
     assert (
         result.stdout.strip() == "two_retained_views same_helper separate_store in_use eof_cleanup"
     )
-    assert not (tmp_path / "never-created").exists()
+    assert not (home / "never-created").exists()
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)], check=True)
