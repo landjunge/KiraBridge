@@ -68,28 +68,41 @@ def tool_guide(task, args, tool_names) -> str:
     granted operations); this text only names them so valid calls are possible.
     """
     task_id = task.get("id") if isinstance(task, dict) else None
-    reads = [op for op in args.mcp_operations if op in {"file.read", "file.list"}]
-    writes = [op for op in args.mcp_operations if op in {"file.write", "file.mkdir"}]
+    granted = [
+        op
+        for op in ("file.read", "file.list", "file.write", "file.mkdir")
+        if op in args.mcp_operations
+    ]
     lines = [
         "You can work with files through KiraBridge tools.",
         f"Working directory: {args.cwd}. Use absolute paths inside it only.",
     ]
-    if reads and "read_query" in tool_names:
+    if "read_query" in tool_names and {"file.read", "file.list"} & set(granted):
         lines.append(
             'Read or list with read_query: {"query": {"operation": "file.read" or '
             '"file.list", "path": "<absolute path>"}}.'
         )
-    if writes and "task_request" in tool_names and task_id:
+    if "task_request" in tool_names and task_id and granted:
+        shapes = {
+            "file.read": 'file.read {"path": "<absolute path>"}',
+            "file.list": 'file.list {"path": "<absolute dir>"}',
+            "file.write": 'file.write {"path": "<absolute path>", "text": "<content>",'
+            ' "overwrite": false}',
+            "file.mkdir": 'file.mkdir {"path": "<absolute dir>"}',
+        }
         lines.append(
-            "Write a file or create a directory with task_request: "
-            '{"request": {"task_id": "<new id, letters/digits/_/-",'
+            "Run one file operation ("
+            + ", ".join(granted)
+            + ') with task_request: {"request": {"task_id": "<new id, letters/digits/_/->",'
             ' "idempotency_key": "<same id>", "parent_id": "'
             + task_id
-            + '", "operation": "file.write", "arguments": {"path": "<absolute path>",'
-            ' "text": "<content>", "overwrite": false}}} (operation "file.mkdir" takes'
-            ' {"path": ...}). Then read its outcome with task_get {"task_id": "<that id>"}.'
-            " Never send a request again under a new id after an unclear outcome."
+            + '", "operation": "<operation>", "arguments": {...}}}. Arguments: '
+            + "; ".join(shapes[op] for op in granted)
+            + "."
         )
+        if "task_get" in tool_names:
+            lines.append('Read its outcome and content with task_get {"task_id": "<that id>"}.')
+        lines.append("Never send a request again under a new id after an unclear outcome.")
     return "\n".join(lines)
 
 
