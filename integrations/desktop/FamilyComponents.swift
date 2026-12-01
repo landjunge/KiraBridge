@@ -11,6 +11,7 @@ enum FamilyLayout {
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
     static let headerHeight: CGFloat = 64
+    static let tabBarHeight: CGFloat = 34
 
     static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat) -> NSSize {
         let bothPanelsWidth = sidebarMin + mainMin + inspectorMin + 2 * divider
