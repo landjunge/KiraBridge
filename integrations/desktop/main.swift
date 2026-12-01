@@ -307,6 +307,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     var bootstrapCleanupUnknown = false
     var familySwitchInProgress = false
     var familySwitchUnknown = false
+#if FAMILY_WINDOW_BROKER
+    private var tollGateSession: TollGateFamilySession?
+    private var tollGateRequested = false
+    private var tollGateCleanupUnknown = false
+#endif
     var mainNavigationGeneration: UInt64 = 0
     private var workspaceDestination: ConsoleDestination = .overview
     private var workspaceFocusPending = false
@@ -408,6 +413,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     private func performFamilySwitch(appId: String, completion: @escaping (String) -> Void) {
         guard familySwitchCatalogIDs.contains(appId) else { completion("failed"); return }
+#if FAMILY_WINDOW_BROKER
+        // The opted-in view is reachable only through the native Family header.
+        if appId == "tollgate", tollGateEmbeddingSelected { completion("failed"); return }
+#endif
         guard !familySwitchUnknown else {
             completion("uncertain"); return
         }
@@ -543,6 +552,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             Self.installedKirOSTerminal()
         } : nil)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
+#if FAMILY_WINDOW_BROKER
+        content.dismissTollGate = { [weak self] in self?.restoreKiraBridge() ?? false }
+#endif
         content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
         split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
@@ -621,14 +633,113 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         view.evaluateJavaScript("window.kbSetLanguage && window.kbSetLanguage('\(code == "en" ? "en" : "de")');", completionHandler: nil)
     }
 
-    /// The family header only ever passes one catalog ID into the existing switch path.
+    /// The native header passes one catalog ID. TollGate embedding is local to
+    /// this host and shares no message handler with the console WebView.
     func switchFamilyProduct(_ appId: String) {
         guard snapshot == nil else { return }
+#if FAMILY_WINDOW_BROKER
+        if appId == "kirabridge", restoreKiraBridge() { return }
+        if appId == "tollgate",
+           tollGateEmbeddingSelected {
+            showTollGate()
+            return
+        }
+#endif
         familyContent?.header.showDetail(L("family.switching"))
         performFamilySwitch(appId: appId) { [weak self] outcome in
             self?.familyContent?.header.showDetail(L("family." + outcome))
         }
     }
+
+#if FAMILY_WINDOW_BROKER
+    private var tollGateEmbeddingSelected: Bool {
+        tollGateSession != nil || tollGateCleanupUnknown || TollGateFamilyAdmission.requested(home: TollGateFamilyAdmission.pilotHome)
+    }
+
+    private func showTollGate() {
+        guard !tollGateCleanupUnknown, !familySwitchUnknown else {
+            familyContent?.header.showDetail(L("family.uncertain"))
+            return
+        }
+        if let session = tollGateSession, session.live,
+           (try? session.admission.revalidate()) != nil {
+            tollGateRequested = true
+            familyContent?.showTollGate(session.view)
+            familyContent?.header.showDetail("TollGate")
+            return
+        }
+        guard !familySwitchInProgress, tollGateSession == nil else { return }
+        tollGateRequested = true
+        familySwitchInProgress = true
+        familyContent?.header.showDetail(L("family.switching"))
+        Task {
+            defer { familySwitchInProgress = false }
+            do {
+                let home = TollGateFamilyAdmission.pilotHome
+                let port = try FamilyNativePort(home: home, familyHome: TollGateFamilyAdmission.registryHome(for: home))
+                let admission = try TollGateFamilyAdmission(port: port, home: home)
+                let source = try admission.port.registeredBundle("kirabridge")
+                let session = try await TollGateFamilySession.start(admission) {
+                    let current = try admission.port.registeredBundle("kirabridge")
+                    guard self.tollGateRequested, NSApp.isActive, self.windows.first?.isKeyWindow == true,
+                          Bundle.main.bundleURL.path == source.0,
+                          Bundle.main.executableURL?.path == source.1,
+                          source == current else { throw FamilyFailure("family_source_changed") }
+                }
+                tollGateSession = session
+                if tollGateRequested {
+                    familyContent?.showTollGate(session.view)
+                    familyContent?.header.showDetail("TollGate")
+                }
+                session.begin { [weak self, weak session] reason in
+                    guard let self, self.tollGateSession === session else { return }
+                    let visible = self.tollGateRequested
+                    self.restoreKiraBridge()
+                    if visible {
+                        let message = reason == .dashboardUnavailable ? "family.tollgateUnavailable" : "family.tollgateEnded"
+                        self.familyContent?.header.showDetail(L(message))
+                    }
+                    guard let session else { return }
+                    Task {
+                        self.tollGateCleanupUnknown = !(await session.cleanupConfirmed())
+                        self.tollGateSession = nil
+                    }
+                }
+            } catch {
+                let failure = error as? FamilyFailure
+                tollGateCleanupUnknown = failure?.unknown == true
+                if tollGateRequested {
+                    familyContent?.header.showDetail(Self.tollGateStartupMessage(error))
+                }
+                tollGateRequested = false
+            }
+        }
+    }
+
+    static func tollGateStartupMessage(_ error: Error) -> String {
+        let familyFailure = error as? FamilyFailure
+        if familyFailure?.unknown == true { return L("family.uncertain") }
+        let code = familyFailure?.code ?? (error as? SystemBridgeFailure)?.code
+        switch code {
+        case "family_tollgate_in_use":
+            return L("family.tollgateInUse")
+        case "family_tollgate_owner_unresolved", "macos_process_unavailable",
+             "macos_process_limit", "macos_process_changed":
+            return L("family.tollgateOwnerUnresolved")
+        default:
+            return L("family.tollgateNotConfigured")
+        }
+    }
+
+    @discardableResult
+    private func restoreKiraBridge() -> Bool {
+        guard tollGateRequested else { return false }
+        tollGateRequested = false
+        familyContent?.showTollGate(nil)
+        familyContent?.header.showDetail("KiraBridge")
+        return true
+    }
+#endif
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.init("toolbar.sidebar"), .flexibleSpace, .init("toolbar.permissions"),
@@ -661,10 +772,30 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         return item
     }
 
-    @objc func toggleSidebar() { mainSplit?.toggleSidebar() }
-    @objc func toggleInspector() { mainSplit?.toggleInspector() }
-    @objc func openConsolePermissions() { openConsoleView(.permissions) }
-    @objc func openConsoleSettings() { openConsoleView(.settings) }
+    @objc func toggleSidebar() {
+#if FAMILY_WINDOW_BROKER
+        restoreKiraBridge()
+#endif
+        mainSplit?.toggleSidebar()
+    }
+    @objc func toggleInspector() {
+#if FAMILY_WINDOW_BROKER
+        restoreKiraBridge()
+#endif
+        mainSplit?.toggleInspector()
+    }
+    @objc func openConsolePermissions() {
+#if FAMILY_WINDOW_BROKER
+        restoreKiraBridge()
+#endif
+        openConsoleView(.permissions)
+    }
+    @objc func openConsoleSettings() {
+#if FAMILY_WINDOW_BROKER
+        restoreKiraBridge()
+#endif
+        openConsoleView(.settings)
+    }
 
     private func syncPanels() {
         guard let split = mainSplit else { return }
@@ -928,6 +1059,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     func applicationWillTerminate(_ notification: Notification) {
         familyContent?.closeTerminal()
+#if FAMILY_WINDOW_BROKER
+        tollGateSession?.stop()
+#endif
         openRequests.failAll()
     }
 

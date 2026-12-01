@@ -42,7 +42,7 @@ final class FamilyNativePort: FamilyWindowPort {
     let registry: [String: Any]
     let paths: [String: String]
     private let bundleIDs: [String: String]
-    private let pathCheckExecutable: String
+    let pathCheckExecutable: String
     let policyPath: String
     let policySHA: String
     var elements: [String: AXUIElement]=[:]
@@ -512,16 +512,23 @@ enum FamilyPathScope {
         }
     }
     static func authorize(executable: String, target: String, path: String, policyPath: String,
-                          policySHA: String, registrySHA: String) async throws -> Proof {
+                          policySHA: String, registrySHA: String, home: String? = nil) async throws -> Proof {
         let args=["--config",policyPath,"--principal","local","family","path-check",target]
         let data=try await Task.detached(priority:.userInitiated) {
-            try run(executable:executable,arguments:args)
+            try run(executable:executable,arguments:args,home:home)
         }.value
         return try validate(data,target:target,path:path,policySHA:policySHA,registrySHA:registrySHA)
     }
-    nonisolated static func run(executable: String,arguments: [String]) throws -> Data {
+    nonisolated static func run(executable: String,arguments: [String],home: String? = nil) throws -> Data {
         let process=Process(),output=Pipe()
         process.executableURL=URL(fileURLWithPath:executable);process.arguments=arguments
+        if let home {
+            var environment = ProcessInfo.processInfo.environment
+            environment["HOME"] = home
+            environment["CFFIXED_USER_HOME"] = home
+            environment["KIRABRIDGE_FAMILY_HOME"] = nil
+            process.environment = environment
+        }
         process.standardInput=FileHandle.nullDevice;process.standardOutput=output
         process.standardError=FileHandle.nullDevice
         try process.run()
