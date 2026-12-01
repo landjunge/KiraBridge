@@ -39,6 +39,9 @@ def _item(source, row, body_chars):
     at = _local(row["created"])
     preview = " ".join(body[:160].split())
     kind = _KIND_DE.get(row["kind"], "eine Nachricht")
+    keys = row.keys()
+    from_session = row["sender_session"] if "sender_session" in keys else None
+    to_session = row["recipient_session"] if "recipient_session" in keys else None
     return {
         "source": source,
         "seq": row["seq"],
@@ -46,6 +49,8 @@ def _item(source, row, body_chars):
         "at": at.isoformat(timespec="seconds"),
         "from": row["sender"],
         "to": row["recipient"],
+        "from_session": from_session,
+        "to_session": to_session,
         "kind": row["kind"],
         "thread": row["thread"],
         "acknowledged": row["acknowledged"] is not None,
@@ -58,7 +63,8 @@ def _item(source, row, body_chars):
         "body_truncated": len(body) > len(shown),
         # One sentence the assistant can read aloud as it is.
         "speech": (
-            f"Um {at:%H:%M} Uhr hat {row['sender']} an {row['recipient']} {kind} geschickt"
+            f"Um {at:%H:%M} Uhr hat {from_session or row['sender']} an "
+            f"{to_session or row['recipient']} {kind} geschickt"
             + (f": {preview}" if preview else ".")
             + ("" if row["acknowledged"] is None else " (bereits quittiert)")
         ),
@@ -85,7 +91,8 @@ def latest(db, recipients, count, body_chars=1200):
         (*recipients, count),
     ).fetchall()
     team = db.execute(
-        "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged "
+        "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged,"
+        "sender_session,recipient_session "
         f"FROM team_messages WHERE recipient IN ({marks}) ORDER BY created DESC LIMIT ?",
         (*recipients, count),
     ).fetchall()
@@ -120,7 +127,8 @@ def overview(db, *, after_direct=0, after_team=0, limit=50, body_chars=1200, rec
         {"after": int(after_direct), "rcpt": recipient, "limit": limit},
     ).fetchall()
     team = db.execute(
-        "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged "
+        "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged,"
+        "sender_session,recipient_session "
         "FROM team_messages WHERE seq>:after AND (:rcpt IS NULL OR recipient=:rcpt) "
         "ORDER BY seq LIMIT :limit",
         {"after": int(after_team), "rcpt": recipient, "limit": limit},
@@ -152,7 +160,7 @@ def _event(store, message_id, kind, principal, evidence):
     store.audit(kind, principal, None, {"message_id": message_id, **evidence})
 
 
-def auto_acknowledge(bridge, principal, items, senders=None):
+def auto_acknowledge(bridge, principal, items, senders=None, session=None):
     """Acknowledge exactly the returned messages addressed to principal, one transaction.
 
     Delivery keeps its old meaning: a direct message nobody pulled yet gets the same
@@ -164,7 +172,10 @@ def auto_acknowledge(bridge, principal, items, senders=None):
     targets = [
         item
         for item in items
-        if item["to"] == principal and (senders is None or item["from"] in senders)
+        if item["to"] == principal
+        and (senders is None or item["from"] in senders)
+        # A message for one session (to_session) is acknowledged only by that session.
+        and (not item.get("to_session") or item.get("to_session") == session)
     ]
     if not targets:
         return acked
@@ -260,7 +271,7 @@ def _counts(db, principal):
     return total, unread
 
 
-def inbox(bridge, principal, *, latest_count=None, to=None, **arguments):
+def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **arguments):
     """The one read path: the principal's own mailbox over team and legacy direct messages.
 
     A principal holding messages.observe sees everything. Receive hook: a finished read
@@ -291,9 +302,17 @@ def inbox(bridge, principal, *, latest_count=None, to=None, **arguments):
         result = overview(bridge.store.db, recipient=principal, **arguments)
     else:
         result = overview(bridge.store.db, **arguments)
+    # Another session's mail of the same principal stays with that session.
+    result["items"] = [
+        item
+        for item in result["items"]
+        if item["to"] != principal or not item["to_session"] or item["to_session"] == session
+    ]
+    result["count"] = len(result["items"])
+    result["session"] = session
     _mark(result["items"])
     result["new_count"] = sum(1 for i in result["items"] if i["new"] and i["to"] == principal)
-    _hook(bridge, principal, result)
+    _hook(bridge, principal, result, session)
     result["total"], result["unread_count"] = _counts(bridge.store.db, principal)
     if latest_count is not None:
         # Counted after the receive hook: what is still unread for these recipients now.
@@ -306,7 +325,7 @@ def inbox(bridge, principal, *, latest_count=None, to=None, **arguments):
     return result
 
 
-def team_read(bridge, principal, team_id, after=0, limit=50):
+def team_read(bridge, principal, team_id, after=0, limit=50, *, session=None):
     """Team log page with the same receive hook and read/new markers."""
     result = bridge.teams.messages(principal, team_id, after, limit)
     rows = result["messages"]
@@ -321,14 +340,21 @@ def team_read(bridge, principal, team_id, after=0, limit=50):
                 "id": r["id"],
                 "to": r["recipient"],
                 "from": r["sender"],
+                "to_session": r.get("recipient_session"),
                 "thread": r["team_id"],
             }
             for r in rows
         ],
         "read_only": True,
     }
-    result["new_count"] = sum(1 for r in rows if r["new"] and r["recipient"] == principal)
-    _hook(bridge, principal, shown)
+    result["new_count"] = sum(
+        1
+        for r in rows
+        if r["new"]
+        and r["recipient"] == principal
+        and (not r.get("recipient_session") or r.get("recipient_session") == session)
+    )
+    _hook(bridge, principal, shown, session)
     acked = set(shown.get("acknowledged_by_read", {}).get("team", []))
     for row in rows:
         row["acknowledged_now"] = row["seq"] in acked
@@ -346,7 +372,7 @@ def observe(bridge, principal, **arguments):
     return _hook(bridge, principal, result)
 
 
-def _hook(bridge, principal, result):
+def _hook(bridge, principal, result, session=None):
     """Acknowledge after the page was computed, never before.
 
     A failing acknowledgement never withholds the page and never leaves a partial ack:
@@ -361,7 +387,7 @@ def _hook(bridge, principal, result):
     if senders is not None and not is_unambiguous_coordinator(bridge, principal):
         return result
     try:
-        acked = auto_acknowledge(bridge, principal, result["items"], senders)
+        acked = auto_acknowledge(bridge, principal, result["items"], senders, session)
     except Exception:
         result["ack_error"] = "auto_ack_failed"
         return result
