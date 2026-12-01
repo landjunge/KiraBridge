@@ -10,6 +10,9 @@ des lokalen Daemons, den auch `kirabridge team` nutzt:
 - `local_peer` — der angemeldete Peer für einen Prinzipal; das Token bleibt im Peer
 - `MCPClientPool` — die MCP-Verbindung zu `task_request`, `task_get`,
   `agent_inventory` und dem Teamkanal
+- `codex_verified_answer` — KiraBridges Nachweis eines beendeten Codex-app-server-Turns
+  (genau eine Nutzernachricht mit exakt dem Text, genau eine Abschlussantwort); der
+  Codex-Sitzungs-Host von KirOS nutzt ihn statt einer zweiten Umsetzung
 
 Stabilitätszusage: Nur die Namen in `__all__` sind die unterstützte Fläche.
 **Änderungen an diesen Namen brauchen einen Test aus KirOS-Sicht**

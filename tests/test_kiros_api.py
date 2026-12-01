@@ -6,7 +6,7 @@ import pytest
 
 from kirabridge import kiros_api
 
-EXPECTED_NAMES = {"MCPClientPool", "load_bridge_config", "local_peer"}
+EXPECTED_NAMES = {"MCPClientPool", "codex_verified_answer", "load_bridge_config", "local_peer"}
 
 
 def test_all_matches_stability_contract():
@@ -22,6 +22,9 @@ def test_facade_reexports_are_canonical_objects():
     assert kiros_api.MCPClientPool is client.MCPClientPool
     assert kiros_api.load_bridge_config is config.load_config
     assert kiros_api.local_peer is local_runtime.peer
+    from kirabridge.platform_adapters import codex_host
+
+    assert kiros_api.codex_verified_answer is codex_host._verified_answer
 
 
 def test_no_provider_credential_or_agent_exports():
