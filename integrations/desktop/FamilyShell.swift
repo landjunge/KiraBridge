@@ -126,6 +126,12 @@ enum FamilyLocalization {
         "inspector.role.coordinator": ("Koordinator", "Coordinator"), "inspector.role.worker": ("Bearbeitung", "Worker"),
         "inspector.role.reviewer": ("Prüfung", "Reviewer"), "inspector.role.observer": ("Beobachtung", "Observer"),
         "inspector.none": ("Keinen Agenten gewählt.", "No agent selected."),
+        "tabs.label": ("Bereich", "Area"),
+        "kiros.results": ("Arbeitsergebnisse", "Work results"),
+        "kiros.folder": ("KirOS-Arbeitsordner: [path]", "KirOS work folder: [path]"),
+        "kiros.noFolder": ("Der KirOS-Arbeitsordner ist nicht eingerichtet.", "The KirOS work folder is not set up."),
+        "kiros.noResults": ("Noch keine Dateien im KirOS-Arbeitsordner.", "No files in the KirOS work folder yet."),
+        "kiros.finder": ("Im Finder zeigen", "Show in Finder"),
         "inspector.permissions": ("Rechte und Freigaben", "Permissions and approvals"),
         "inspector.terminals": ("Terminals öffnen", "Open terminals"),
         "center.noMessages": ("Keine Nachrichten.", "No messages."),
@@ -524,6 +530,11 @@ final class FamilyHeaderView: LayoutView {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
+    /// Two tabs under the title bar: the KiraBridge workspace and the embedded KirOS session.
+    let moduleTabs = NSSegmentedControl(labels: ["KiraBridge", "KirOS"], trackingMode: .selectOne,
+                                        target: nil, action: nil)
+    private let tabBar = LayoutView()
+    private let tabRule = SurfaceView(frame: .zero)
     var onOpenStandalone: ((String) -> Void)?
     private let makeTerminal: (() -> FamilyTerminal?)?
     private var terminal: FamilyTerminal?
@@ -535,13 +546,14 @@ final class FamilyContentController: NSViewController {
         self.makeTerminal = makeTerminal
         super.init(nibName: nil, bundle: nil)
         if makeTerminal != nil {
-            header.products.onOpenKirOS = { [weak self] in self?.showTerminal() ?? false }
+            header.products.onOpenKirOS = { [weak self] in self?.selectModule(1) ?? false }
         }
         header.products.onOpen = { [weak self] product in
             guard let self else { return }
             if product == "kirabridge" {
                 let leftDashboard = self.dismissTollGate?() == true
                 let leftTerminal = self.split.main.returnFromTerminal()
+                if leftTerminal { self.selectModule(0) }
                 if leftDashboard || leftTerminal {
                     self.header.showDetail(L("app.tagline"))
                     return
@@ -550,6 +562,18 @@ final class FamilyContentController: NSViewController {
             self.onOpenStandalone?(product)
         }
     }
+
+    @discardableResult
+    func selectModule(_ index: Int) -> Bool {
+        var handled = true
+        if index == 1 { handled = showTerminal() } else { split.main.returnFromTerminal() }
+        let kiros = split.main.terminalVisible
+        moduleTabs.selectedSegment = kiros ? 1 : 0
+        split.inspector.showKirOS(kiros ? KirOSWorkFolder.url() : nil, visible: kiros)
+        return handled
+    }
+
+    @objc private func moduleChanged() { selectModule(moduleTabs.selectedSegment) }
 
     private func showTerminal() -> Bool {
         guard let makeTerminal else { return false }
@@ -563,6 +587,7 @@ final class FamilyContentController: NSViewController {
                 guard let self else { return }
                 self.terminal = nil
                 self.split.main.discardTerminal()
+                self.selectModule(0)
                 self.header.showDetail(L("family.kirosUnavailable"))
             }
             terminal?.onExit = { [weak self] key in
@@ -585,17 +610,41 @@ final class FamilyContentController: NSViewController {
         terminal?.close()
         terminal = nil
         split.main.discardTerminal()
+        selectModule(0)
     }
 
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
         let root = LayoutView(); root.color = Palette.background; view = root
-        addChild(split); root.addSubview(header); root.addSubview(split.view)
+        tabBar.color = Palette.background
+        tabRule.color = Palette.border
+        moduleTabs.controlSize = .small
+        moduleTabs.segmentStyle = .rounded
+        moduleTabs.selectedSegment = 0
+        moduleTabs.target = self
+        moduleTabs.action = #selector(moduleChanged)
+        moduleTabs.setAccessibilityLabel(L("tabs.label"))
+        if makeTerminal == nil {
+            moduleTabs.setEnabled(false, forSegment: 1)
+            moduleTabs.setToolTip(L("family.kirosInstallUnavailable"), forSegment: 1)
+        }
+        tabBar.addSubview(moduleTabs); tabBar.addSubview(tabRule)
+        tabBar.arrange = { [weak self] r in
+            guard let self else { return }
+            self.moduleTabs.frame = NSRect(x: FamilyLayout.pad, y: (r.height - FamilyLayout.fieldHeight) / 2,
+                                           width: 220, height: FamilyLayout.fieldHeight)
+            self.tabRule.frame = NSRect(x: 0, y: r.height - 1, width: r.width, height: 1)
+        }
+        addChild(split); root.addSubview(header); root.addSubview(tabBar); root.addSubview(split.view)
         root.arrange = { [weak self] rect in
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
-            self.split.view.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: max(0, rect.height - FamilyLayout.headerHeight))
-            self.productView?.frame = self.split.view.frame
+            let tabs = self.tabBar.isHidden ? 0 : FamilyLayout.tabBarHeight
+            self.tabBar.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: tabs)
+            let top = FamilyLayout.headerHeight + tabs
+            self.split.view.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
+            self.productView?.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width,
+                                             height: max(0, rect.height - FamilyLayout.headerHeight))
             self.split.view.layoutSubtreeIfNeeded()
             self.split.fitColumns(to: rect.width)
         }
@@ -607,9 +656,11 @@ final class FamilyContentController: NSViewController {
             productView = dashboard
             if let dashboard {
                 view.addSubview(dashboard)
-                dashboard.frame = split.view.frame
             }
         }
+        // The tabs belong to KiraBridge; another product's view uses the whole area.
+        tabBar.isHidden = dashboard != nil
+        view.needsLayout = true
         split.view.isHidden = dashboard != nil
         header.products.selectProduct(dashboard == nil ? "kirabridge" : "tollgate")
     }

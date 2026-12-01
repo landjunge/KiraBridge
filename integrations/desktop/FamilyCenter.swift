@@ -169,6 +169,8 @@ final class CenterViewController: NSViewController {
         terminal.isHidden = false
     }
 
+    var terminalVisible: Bool { terminalSurface.map { !$0.isHidden } ?? false }
+
     @discardableResult
     func returnFromTerminal() -> Bool {
         guard let terminalSurface, !terminalSurface.isHidden else { return false }
