@@ -14,7 +14,10 @@ from test_team_gateway import setup_team as gateway_team
 from test_visible_handoff import callback, visible  # noqa: F401
 
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.mcp_gateway.client import Peer
 from kirabridge.message_manager.receiver import MessageReceiver
+from kirabridge.session_identity import issue
+from kirabridge.team_manager.models import TeamMessageSend
 
 domain = roles_domain
 
@@ -96,6 +99,93 @@ async def test_directed_reply_is_pull_only_and_counts_only_real_recipient_ack(ht
             "SELECT acknowledged FROM team_messages WHERE id=?", (reply_id,)
         ).fetchone()
         assert stored["acknowledged"] is None  # no synthetic ACK anywhere
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
+async def test_context_and_return_status_use_authenticated_session_before_page_limits(http_bridge):
+    bridge, endpoint, pool = await gateway_team(http_bridge)
+    grant_message_read(bridge)
+    bridge.config.team.max_pending_per_member = 100
+    team_id = "gateway"
+    try:
+        scopes = {}
+        for label in ("target", "sibling"):
+            session_id, key = issue(bridge.store, "other", "other")
+            scopes[label] = session_id
+            await pool.connect(
+                Peer(
+                    label,
+                    url=endpoint,
+                    token="other-test-" + "b" * 40,
+                    session=f"{session_id}:{key}",
+                )
+            )
+        await pool.connect(
+            Peer(
+                "invalid",
+                url=endpoint,
+                token="other-test-" + "b" * 40,
+                session=f"{scopes['target']}:wrong",
+            )
+        )
+
+        def send(key, recipient_session=None, sender_session=None):
+            sender, recipient = ("other", "local") if sender_session else ("local", "other")
+            request = TeamMessageSend(
+                team_id=team_id,
+                recipient=recipient,
+                recipient_session=recipient_session,
+                kind="result",
+                body=key,
+                idempotency_key=key,
+            )
+            return bridge.teams.send(sender, request, session=sender_session)["id"]
+
+        old_target = send("target-recent-context", recipient_session=scopes["target"])
+        bridge.teams.ack("other", team_id, old_target, session=scopes["target"])
+        foreign = {
+            send(f"sibling-{index}", recipient_session=scopes["sibling"]) for index in range(17)
+        }
+        target = send("target-pending", recipient_session=scopes["target"])
+        legacy = send("principal-pending")
+        outgoing = send("target-outgoing", sender_session=scopes["target"])
+        send("sibling-outgoing", sender_session=scopes["sibling"])
+        bridge.teams.ack("local", team_id, outgoing)
+
+        async def context(peer):
+            response = await pool.call(peer, "team_context", {"team_id": team_id})
+            return {row["id"] for row in response.structuredContent["messages"]}
+
+        own = await context("target")
+        assert {old_target, target, legacy} <= own and own.isdisjoint(foreign)
+        assert own != await context("sibling")
+        legacy_context = await context("peer")
+        assert legacy in legacy_context
+        assert legacy_context.isdisjoint(foreign | {old_target, target})
+        # Another authorized Team member retains the existing shared log view.
+        assert target in await context("owner")
+
+        status = await channel(pool, "target")
+        assert status["incoming"]["unacknowledged"] == 2
+        assert [ref["message_id"] for ref in status["incoming"]["references"]] == [target, legacy]
+        assert not status["incoming"]["references_truncated"]
+        assert status["outgoing"]["sent"] == status["outgoing"]["recipient_acknowledged"] == 1
+        status = await channel(pool, "sibling")
+        assert status["incoming"]["unacknowledged"] == len(foreign) + 1
+        assert status["incoming"]["references_truncated"]
+        assert {ref["message_id"] for ref in status["incoming"]["references"]} <= foreign
+        assert status["outgoing"]["sent"] == 1 and not status["outgoing"]["recipient_acknowledged"]
+        status = await channel(pool, "peer")
+        assert status["incoming"]["unacknowledged"] == 1
+        assert status["incoming"]["references"][0]["message_id"] == legacy
+        assert status["outgoing"]["sent"] == 0
+        for tool, args in (
+            ("team_context", {"team_id": team_id}),
+            ("message_channel_status", {}),
+        ):
+            result = await pool.call("invalid", tool, args)
+            assert result.structuredContent["error"]["code"] == "session_unauthorized"
     finally:
         await pool.__aexit__(None, None, None)
 
