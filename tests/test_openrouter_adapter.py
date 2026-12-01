@@ -217,10 +217,10 @@ async def test_openrouter_tool_round_trip_uses_filtered_task_proxy(monkeypatch):
         observed_requests.append(body)
         if calls == 1:
             return httpx.Response(200, json=_function_response(arguments=json.dumps(args_object)))
-        assert body["messages"][1]["tool_calls"][0]["function"]["arguments"] == json.dumps(
+        assert body["messages"][2]["tool_calls"][0]["function"]["arguments"] == json.dumps(
             args_object, separators=(",", ":")
         )
-        assert body["messages"][2]["role"] == "tool"
+        assert body["messages"][3]["role"] == "tool"
         return httpx.Response(
             200,
             json={
@@ -248,6 +248,12 @@ async def test_openrouter_tool_round_trip_uses_filtered_task_proxy(monkeypatch):
     assert result["evidence"]["tool_call_count"] == 1
     assert result["evidence"]["provider_request_count"] == 2
     assert observed_requests[0]["tools"][0]["function"]["name"] == "task_request"
+    # The model is told the working directory and this task as the parent of writes.
+    guide, user = observed_requests[0]["messages"][:2]
+    assert guide["role"] == "system" and user["role"] == "user"
+    assert "Working directory: /tmp." in guide["content"]
+    assert '"parent_id": "task_1"' in guide["content"]
+    assert "read_query" not in guide["content"]  # not in this task's tool catalog
     assert observed_requests[0]["parallel_tool_calls"] is False
     assert proxy["server_options"]["operator_tools"] == ["task_request"]
     assert proxy["server_options"]["operator_operations"] == ["file.write"]
@@ -583,9 +589,10 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
         openrouter_allow_paid=True,
         openrouter_max_output_tokens=16,
         openrouter_max_turns=2,
-        openrouter_paid_max_prompt_bytes=1024,
+        # Room for the tool guide that names cwd and the parent task.
+        openrouter_paid_max_prompt_bytes=4096,
         openrouter_paid_max_output_tokens=16,
-        openrouter_paid_max_cost_usd=Decimal("0.0001"),
+        openrouter_paid_max_cost_usd=Decimal("0.001"),
     )
     result = await OpenRouterAdapter(bridge_config=object()).execute(
         {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
