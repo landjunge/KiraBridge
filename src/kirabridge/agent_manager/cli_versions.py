@@ -88,6 +88,9 @@ async def _probe(executable: str) -> dict:
             stderr=asyncio.subprocess.STDOUT,
             env={"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home())},
         )
+    except OSError:
+        return {"status": "probe_failed", "version": None, "reason": "spawn_failed"}
+    try:
         output = await asyncio.wait_for(process.stdout.read(4097), timeout=3)
         try:
             await asyncio.wait_for(process.wait(), timeout=0.5)
@@ -95,11 +98,14 @@ async def _probe(executable: str) -> dict:
             process.kill()
             await process.wait()
             return {"status": "probe_timeout", "version": _version_text(output)}
-    except (OSError, asyncio.TimeoutError):
-        if "process" in locals() and process.returncode is None:
+    except OSError as exc:
+        if process.returncode is None:
             process.kill()
             await process.wait()
-        return {"status": "probe_failed", "version": None}
+        failure = {"status": "probe_failed", "version": None}
+        if isinstance(exc, asyncio.TimeoutError):
+            failure["reason"] = "output_timeout"
+        return failure
     version = _version_text(output[:4096])
     return {
         "status": "observed" if process.returncode == 0 and version else "version_unknown",
@@ -211,6 +217,7 @@ async def inventory(
                 "search_order": search_order,
                 "version": probe["version"],
                 "probe_status": probe["status"],
+                **({"probe_reason": probe["reason"]} if "reason" in probe else {}),
                 "executable_runnable": physical,
                 "profiles": profiles,
                 # The terminal catalog provides process names, not executable paths.
