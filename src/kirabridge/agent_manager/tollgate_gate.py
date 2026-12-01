@@ -145,13 +145,16 @@ async def record_spend(loader, consumer, result):
     return "recorded"
 
 
-def _unavailable(reason):
-    return {
+def _unavailable(stage=None):
+    note = {
         "decision": "unavailable",
-        "reason": reason,
+        "reason": "tollgate_unavailable",
         "limit_source": "unavailable",
         "plan_exhausted": False,
     }
+    if stage is not None:
+        note["diagnostic_stage"] = stage
+    return note
 
 
 def _plan_exhausted(decision):
@@ -173,11 +176,28 @@ async def check_budget(loader, consumer):
     """
 
     def call():
-        return loader()(consumer)
+        try:
+            gate = loader()
+        except Exception:  # noqa: BLE001 - record only the fixed stage
+            return None, _unavailable("load_failed")
+        try:
+            return gate(consumer), None
+        except Exception:  # noqa: BLE001 - an unreported provider exception remains unclassified
+            return None, _unavailable()
+
+    try:
+        decision, unavailable = await asyncio.wait_for(
+            asyncio.to_thread(call), timeout=GATE_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        return _unavailable("deadline")
+    except Exception:  # noqa: BLE001 - dispatch failures remain unclassified
+        return _unavailable()
+    if unavailable is not None:
+        return unavailable
 
     deny = None
     try:
-        decision = await asyncio.wait_for(asyncio.to_thread(call), timeout=GATE_TIMEOUT_SECONDS)
         if not isinstance(decision, dict):
             raise TypeError("answer is not a mapping")
         verdict = decision.get("decision")
@@ -198,14 +218,14 @@ async def check_budget(loader, consumer):
             and note["reason"] == "tollgate_unavailable"
             and note["limit_source"] == "unavailable"
         ):
-            return _unavailable("tollgate_unavailable")
+            return _unavailable("provider_unavailable")
         if verdict == "deny" and note["limit_source"] == "user_envelope":
             deny = (
                 f"Daily budget for {consumer} reached: spent {day.get('spent_usd')} "
                 f"of {day.get('limit_usd')} USD (TollGate)"
             )
     except Exception:  # noqa: BLE001 - nothing blocks without a user-set limit
-        return _unavailable("tollgate_unavailable")
+        return _unavailable("invalid_reply")
     if deny is not None:
         raise BridgeError("tollgate_budget_reached", deny)
     return note
