@@ -254,6 +254,7 @@ async def test_openrouter_tool_round_trip_uses_filtered_task_proxy(monkeypatch):
     assert "Working directory: /tmp." in guide["content"]
     assert '"parent_id": "task_1"' in guide["content"]
     assert "read_query" not in guide["content"]  # not in this task's tool catalog
+    assert "file.write" in guide["content"] and "file.read" not in guide["content"]
     assert observed_requests[0]["parallel_tool_calls"] is False
     assert proxy["server_options"]["operator_tools"] == ["task_request"]
     assert proxy["server_options"]["operator_operations"] == ["file.write"]
@@ -996,3 +997,15 @@ async def test_request_model_outside_the_allowed_route_is_refused(monkeypatch, m
 def test_request_model_is_omitted_from_the_request_digest_when_unset():
     assert "model" not in _args().model_dump()
     assert _args(model=OPENROUTER_DEFAULT_MODEL).model_dump()["model"] == OPENROUTER_DEFAULT_MODEL
+
+
+def test_tool_guide_names_reads_through_task_request_without_read_query():
+    from kirabridge.agent_manager.openrouter import tool_guide
+
+    args = _args(mcp_operations=["file.read", "file.list"])
+    text = tool_guide({"id": "task_9"}, args, {"task_request", "task_get"})
+    assert "Working directory: /tmp." in text
+    assert '"parent_id": "task_9"' in text
+    assert "file.read, file.list" in text and "file.write" not in text
+    assert "task_get" in text and "read_query" not in text
+    assert "read_query" in tool_guide({"id": "t"}, args, {"read_query"})
