@@ -20,9 +20,6 @@ jobs:
           ref: a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c
           path: .qa-tollgate-source
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.11.15'
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
       - name: Build signed TollGate QA bundle from the exact product checkout
         shell: bash
@@ -33,7 +30,9 @@ jobs:
           test "$(git -C .qa-tollgate-source rev-parse HEAD)" = a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c
           stage="$RUNNER_TEMP/tollgate-family"
           mkdir -m 700 "$stage"
-          python -m venv "$stage/runtime"
+          uv python install cpython@3.11.15
+          qa_python="$(uv python find --managed-python cpython@3.11.15)"
+          "$qa_python" -m venv "$stage/runtime"
           uv pip install --python "$stage/runtime/bin/python" fastapi==0.141.1 pydantic==2.13.4 'uvicorn[standard]==0.52.1'
           # Use the product's tracked, pinned icon art for this runner-only packaging input.
           iconset="$stage/TollGate.iconset"
@@ -46,9 +45,9 @@ jobs:
           iconutil -c icns "$iconset" -o "$stage/TollGate.icns"
           TOLLGATE_APP_OUT="$stage/TollGate.app" TOLLGATE_EVIDENCE_OUT="$stage/bundle-check.json" \
             TOLLGATE_ICNS="$stage/TollGate.icns" TOLLGATE_PYTHON="$stage/runtime/bin/python" \
-            python .qa-tollgate-source/native/macos/build_candidate.py
+            "$qa_python" .qa-tollgate-source/native/macos/build_candidate.py
           codesign --verify --deep --strict "$stage/TollGate.app"
-          python - "$stage/bundle-check.json" <<'PY'
+          "$qa_python" - "$stage/bundle-check.json" <<'PY'
           import json, sys
           from pathlib import Path
           evidence = json.loads(Path(sys.argv[1]).read_text())
@@ -64,9 +63,9 @@ jobs:
           stage="$RUNNER_TEMP/tollgate-family"
           export TOLLGATE_FAMILY_TEST_BUNDLE="$stage/TollGate.app"
           export TOLLGATE_FAMILY_TEST_BINARY_SHA256="$(shasum -a 256 "$stage/TollGate.app/Contents/MacOS/TollGateHost" | cut -d ' ' -f1)"
-          uv run --locked --python 3.11.15 pytest -q -rs tests/test_tollgate_family_native.py \
+          uv run --locked --managed-python --python cpython@3.11.15 pytest -q -rs tests/test_tollgate_family_native.py \
             --junitxml="$stage/native-results.xml"
-          python - "$stage/native-results.xml" <<'PY'
+          "$stage/runtime/bin/python" - "$stage/native-results.xml" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1])
