@@ -66,6 +66,46 @@ def _item(source, row, body_chars):
     }
 
 
+MAX_LATEST = 50
+
+
+def latest(db, recipients, count, body_chars=1200):
+    """The newest messages addressed to these recipients, newest first.
+
+    One question a voice assistant can answer in a single call: "is there a message for us,
+    read me the newest". No cursor: the newest are always on the first and only page.
+    """
+    count = max(1, min(int(count), MAX_LATEST))
+    body_chars = max(0, min(int(body_chars), MAX_BODY_CHARS))
+    marks = ",".join("?" for _ in recipients)
+    direct = db.execute(
+        "SELECT seq,id,conversation_id AS thread,sender,recipient,kind,body,created,acknowledged "
+        f"FROM messages WHERE recipient IN ({marks}) AND idem NOT LIKE 'team:%' "
+        "ORDER BY created DESC LIMIT ?",
+        (*recipients, count),
+    ).fetchall()
+    team = db.execute(
+        "SELECT seq,id,team_id AS thread,sender,recipient,kind,body,created,acknowledged "
+        f"FROM team_messages WHERE recipient IN ({marks}) ORDER BY created DESC LIMIT ?",
+        (*recipients, count),
+    ).fetchall()
+    merged = sorted(
+        [("direct", row) for row in direct] + [("team", row) for row in team],
+        key=lambda pair: pair[1]["created"],
+        reverse=True,
+    )[:count]
+    items = [_item(source, row, body_chars) for source, row in merged]
+    return {
+        "read_only": True,
+        "order": "newest_first",
+        "recipients": list(recipients),
+        "items": items,
+        "count": len(items),
+        "next": None,
+        "more": False,
+    }
+
+
 def overview(db, *, after_direct=0, after_team=0, limit=50, body_chars=1200, recipient=None):
     """Return the next messages after the given per-store cursors, oldest first.
 
@@ -220,16 +260,34 @@ def _counts(db, principal):
     return total, unread
 
 
-def inbox(bridge, principal, **arguments):
+def inbox(bridge, principal, *, latest_count=None, to=None, **arguments):
     """The one read path: the principal's own mailbox over team and legacy direct messages.
 
     A principal holding messages.observe sees everything. Receive hook: a finished read
     acknowledges exactly the returned messages addressed to the caller (see _hook), and every
     item says whether it was read before (read) or is delivered first by this call (new).
+    With latest_count the newest messages for ``to`` (default: the caller) come first; other
+    mailboxes than the caller's need messages.observe.
     """
     try:
         bridge.security.principal(principal, OBSERVE_CAPABILITY)
+        observer = True
     except BridgeError:
+        observer = False
+    if latest_count is not None:
+        recipients = [principal] if to is None else list(dict.fromkeys(to))
+        if (
+            not recipients
+            or len(recipients) > 8
+            or any(not isinstance(item, str) or not item for item in recipients)
+        ):
+            raise BridgeError("invalid_request", "Name one to eight recipients")
+        if not observer and recipients != [principal]:
+            raise BridgeError("not_found", "Only your own mailbox is readable")
+        result = latest(
+            bridge.store.db, recipients, latest_count, arguments.get("body_chars", 1200)
+        )
+    elif not observer:
         result = overview(bridge.store.db, recipient=principal, **arguments)
     else:
         result = overview(bridge.store.db, **arguments)
@@ -237,6 +295,11 @@ def inbox(bridge, principal, **arguments):
     result["new_count"] = sum(1 for i in result["items"] if i["new"] and i["to"] == principal)
     _hook(bridge, principal, result)
     result["total"], result["unread_count"] = _counts(bridge.store.db, principal)
+    if latest_count is not None:
+        # Counted after the receive hook: what is still unread for these recipients now.
+        result["unread_for_recipients"] = sum(
+            _counts(bridge.store.db, recipient)[1] for recipient in result["recipients"]
+        )
     result["notice"] = (
         "one inbox: team_messages; message_receive/message_get/messages_overview are aliases"
     )

@@ -1775,8 +1775,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         limit: int = 50,
         after_direct: int = 0,
         body_chars: int = 1200,
+        latest: int | None = None,
+        to: list[str] | None = None,
     ) -> dict[str, Any]:
         """The one inbox. With team_id: bounded team log (no private mailboxes).
+
+        Voice question "Ist eine Nachricht für uns da? Lies mir die neuesten vor": call
+        WITHOUT team_id and with latest=5 and to=["chatgpt","local"] (you and the operator).
+        The newest come first; read each item's "speech" sentence aloud, newest first, and
+        say how many are new (item "new") and unread_for_recipients. No cursor is needed.
 
         Receive hook: a successful read acknowledges exactly the returned messages addressed
         to you if you are in team.auto_ack_on_observe (default chatgpt) or the current
@@ -1798,6 +1805,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 after_team=after,
                 limit=limit,
                 body_chars=body_chars,
+                latest_count=latest,
+                to=to,
             )
         )
 
