@@ -94,6 +94,45 @@ def _process_name(comm):
     return name
 
 
+_PYTHON = re.compile(r"[Pp]ython[0-9.]*")
+# KirOS is a Python console script: ps shows the interpreter, its argv names the script.
+_KIROS_ARGS = re.compile(r"\S*/[Pp]ython[0-9.]*[ \t]+\S*/bin/kiros(?:[ \t].*)?")
+
+
+async def _kiros_pids(pids):
+    """PIDs of these interpreter processes that run KirOS; empty when unobservable."""
+    if not pids:
+        return frozenset()
+    child = None
+    try:
+        child = await asyncio.create_subprocess_exec(
+            "/bin/ps",
+            "-o",
+            "pid=,args=",
+            "-p",
+            ",".join(str(pid) for pid in sorted(pids)),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        async with asyncio.timeout(3):
+            output, _ = await child.communicate()
+    except (OSError, TimeoutError):
+        return frozenset()
+    finally:
+        if child is not None:
+            try:
+                await reap_process(child, process_group=False)
+            except BridgeError:
+                pass
+    found = set()
+    # Arguments are matched only; they are never stored or logged.
+    for line in output[:1048576].decode("utf-8", errors="replace").splitlines():
+        pid, _, args = line.strip().partition(" ")
+        if pid.isdigit() and int(pid) in pids and _KIROS_ARGS.fullmatch(args.strip()):
+            found.add(int(pid))
+    return frozenset(found)
+
+
 def _process_catalog_invalid(reason):
     error = BridgeError(
         "session_observation_invalid", "Complete native process catalog unavailable"
@@ -491,6 +530,15 @@ class TerminalAppTransport:
         for owner, pid, parent, tty, comm in processes:
             processes_by_tty.setdefault(tty, []).append((int(owner), int(pid), int(parent), comm))
         uid = os.getuid()
+        kiros = await _kiros_pids(
+            {
+                int(pid)
+                for owner, pid, _, tty, comm in processes
+                if int(owner) == uid
+                and re.fullmatch(r"ttys[0-9]+", tty)
+                and _PYTHON.fullmatch(Path(comm).name)
+            }
+        )
         sessions = []
         for row in rows[:100]:
             tty = Path(row["tty"]).name
@@ -557,7 +605,12 @@ class TerminalAppTransport:
                     "controlled_shell": row.get("controlled_shell") is True,
                     "agent_identity_verified": False,
                     "processes": [
-                        {"pid": p, "ppid": parent, "name": _process_name(comm), "image": comm}
+                        {
+                            "pid": p,
+                            "ppid": parent,
+                            "name": "kiros" if p in kiros else _process_name(comm),
+                            "image": comm,
+                        }
                         for owner, p, parent, comm in all_members
                         if owner == uid
                     ],

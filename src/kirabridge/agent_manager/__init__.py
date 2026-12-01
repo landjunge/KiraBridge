@@ -578,6 +578,17 @@ class GrokACPAdapter:
             await reap_process(process, census_timeout=2)
 
 
+class KirosVisibleAdapter:
+    """KirOS takes work only in its visible session; there is no background run."""
+
+    interface_version = "1"
+
+    async def execute(self, task, args, config, roots, running, progress):
+        raise BridgeError(
+            "visible_route_required", "KirOS takes work only in its visible KirOS session"
+        )
+
+
 class AgentManager:
     def __init__(self, config: Config, terminal: TerminalManager):
         self.config = config
@@ -596,6 +607,7 @@ class AgentManager:
             "claude_code": ClaudeCodeAdapter(terminal),
             "claude_acp": ClaudeACPAdapter(terminal),
             "copilot_cli": CopilotCLIAdapter(terminal),
+            "kiros": KirosVisibleAdapter(),
         }
         host = getattr(config, "acp_pap_host", None)
         if host is not None and host.enabled:
