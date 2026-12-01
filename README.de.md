@@ -69,8 +69,7 @@ die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel
 bleibt die Sitzung offen. Zwei Tabs unter dem Header wechseln zwischen der
 KiraBridge-Arbeitsfläche und der eingebetteten KirOS-Sitzung; im KirOS-Tab zeigt
 die rechte Spalte die neuesten Dateien im KirOS-Arbeitsordner mit
-Quick-Look-Vorschau. Die KirOS-Karte startet KirOS sichtbar mit einem Modell aus
-der geprüften Liste und Dateiwerkzeugen an oder aus. KirOS ist die vierte CLI; seine Modellaufrufe laufen
+Quick-Look-Vorschau. KirOS ist die vierte CLI; seine Modellaufrufe laufen
 über `openrouter_api`. Die Agentenart `kiros` stellt Aufträge nur in die
 sichtbare KirOS-Sitzung zu: Der Text erscheint an einem leeren Prompt `kiros>`,
 und KirOS antwortet dem Absender. Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
