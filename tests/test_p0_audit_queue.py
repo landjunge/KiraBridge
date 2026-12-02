@@ -1,19 +1,22 @@
-"""P0 10.11.: lossless diagnostic overflow, bounded task results, stale/capped queues."""
+"""P0 10.11.: lossless diagnostic FIFO, bounded task results, stale/capped queues."""
 
 import asyncio
 import json
+import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from conftest import request, submit
 
-from kirabridge import diagnostics
+from kirabridge import diagnostic_retention, legacy_diagnostic_archive
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.bridge import Bridge
-from kirabridge.bridge_core.models import BridgeError, canonical
-from kirabridge.diagnostics import AuditObserver, verify_archive
+from kirabridge.bridge_core.models import BridgeError, canonical, digest
+from kirabridge.diagnostics import AuditObserver, export_audit
 from kirabridge.storage_compaction import compact, restore
+from kirabridge.task_manager.store import MESSAGE_SCHEMA, SCHEMA, SCHEMA_VERSION, Store
 
 
 def hot_diagnostics(store):
@@ -22,46 +25,125 @@ def hot_diagnostics(store):
     ]
 
 
-def test_more_than_20000_events_without_loss_and_intact_chains(bridge, config, monkeypatch):
-    monkeypatch.setattr(diagnostics.os, "fsync", lambda fd: None)  # speed only
-    config.diagnostics.max_records = config.diagnostics.max_events_per_day = 1000
-    observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
-    total = 21000
-    for index in range(total):
-        assert observer("connection", {"phase": "connect.started", "connection_id": str(index)})
-    archive = verify_archive(config.state_path)
-    assert observer.dropped == 0 and observer.status()["recording"] == "budget_exhausted"
-    assert hot_diagnostics(bridge.store) == 1000 and archive["valid"]
-    assert archive["records"] == observer.archived == total - 1000
-    assert verify(bridge.store)["valid"]
+def _legacy_store(path):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.touch(mode=0o600)
+    db = sqlite3.connect(path, isolation_level=None)
+    db.executescript(SCHEMA + MESSAGE_SCHEMA)
+    store = Store.__new__(Store)
+    store.db = db
+    return store
 
 
-def test_archive_rotation_is_bounded_and_anchored_in_audit_chain(bridge, config, monkeypatch):
-    monkeypatch.setattr(diagnostics, "ARCHIVE_SEGMENT_BYTES", 8192)
-    monkeypatch.setattr(diagnostics, "ARCHIVE_SEGMENTS", 2)
+def test_20000_diagnostics_migrate_fifo_with_original_audit_rows(config, monkeypatch):
+    config.diagnostics.max_records = 20000  # accepted legacy setting
+    path = config.state_path / "bridge.sqlite3"
+    legacy = _legacy_store(path)
+    monkeypatch.setattr(time, "time", lambda: 1700000000.0)  # all timestamps equal
+    with legacy.transaction():
+        for index in range(20000):
+            legacy.audit("diagnostic.connection", "local", None, {"index": index})
+            if index % 1000 == 0:
+                legacy.audit("control.window_authorized", "local", None, {"index": index})
+    original = legacy.db.execute("SELECT * FROM audit ORDER BY seq").fetchall()
+    legacy.close()
+
+    reopened = Bridge(config)
+    try:
+        db = reopened.store.db
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+        assert (
+            reopened.diagnostics.status()["max_records"] == hot_diagnostics(reopened.store) == 5000
+        )
+        assert [
+            tuple(row) for row in db.execute("SELECT * FROM audit_retained ORDER BY seq")
+        ] == original
+        assert [
+            row[0] for row in db.execute("SELECT seq FROM diagnostic_archive ORDER BY seq")
+        ] == [row[0] for row in original if row[2] == "diagnostic.connection"][:15000]
+        assert (
+            db.execute(
+                "SELECT count(*) FROM audit WHERE kind='control.window_authorized'"
+            ).fetchone()[0]
+            == 20
+        )
+        assert verify(reopened.store) == {
+            "valid": True,
+            "records": len(original),
+            "head": original[-1][-1],
+        }
+    finally:
+        reopened.store.close()
+
+
+def test_failed_v2_archive_copy_rolls_back_schema_and_data(config, monkeypatch):
+    path = config.state_path / "bridge.sqlite3"
+    legacy = _legacy_store(path)
+    with legacy.transaction():
+        for index in range(15):
+            legacy.audit("diagnostic.connection", "local", None, {"index": index})
+    original = legacy.db.execute("SELECT * FROM audit").fetchall()
+    legacy.close()
+    monkeypatch.setattr("kirabridge.task_manager.store.ACTIVE_LIMIT", 10)
+
+    def fail_copy(db, limit, now):
+        diagnostic_retention.archive_overflow(db, limit, now)
+        raise OSError("simulated migration interruption")
+
+    monkeypatch.setattr("kirabridge.task_manager.store.archive_overflow", fail_copy)
+    with pytest.raises(OSError, match="migration interruption"):
+        Store(path)
+    with sqlite3.connect(path) as old_reader:
+        assert old_reader.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert old_reader.execute("SELECT * FROM audit").fetchall() == original
+        assert (
+            old_reader.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='diagnostic_archive'"
+            ).fetchone()
+            is None
+        )
+
+
+def test_unconfirmed_archive_copy_never_removes_active_rows(bridge, config):
     config.diagnostics.max_records = 10
     observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
-    for _ in range(200):
-        assert observer("connection", {"phase": "connect.started"})
-    rotated = sorted(config.state_path.glob("diagnostic-archive.*.jsonl"))
-    assert len(rotated) == 2 and verify_archive(config.state_path)["valid"]
-    anchors = bridge.store.db.execute(
-        "SELECT metadata FROM audit WHERE kind='audit.diagnostic_archive_rotated'"
-    ).fetchall()
-    assert anchors and any(json.loads(a[0])["removed_segments"] for a in anchors)
-    assert verify(bridge.store)["valid"]
+    for index in range(10):
+        assert observer("connection", {"connection_id": str(index)})
+    with bridge.store.transaction():
+        bridge.store.db.execute(
+            "CREATE TRIGGER fail_archive BEFORE INSERT ON diagnostic_archive "
+            "BEGIN SELECT RAISE(IGNORE); END"
+        )
+    before = verify(bridge.store)
+    assert not observer("connection", {"connection_id": "10"})
+    assert observer.dropped == 1 and observer.archived == 0
+    assert verify(bridge.store) == before
+    assert hot_diagnostics(bridge.store) == 10
+    assert not bridge.store.db.execute("SELECT 1 FROM diagnostic_archive").fetchall()
+    bridge.store.db.execute("DROP TRIGGER fail_archive")
+    assert observer("connection", {"connection_id": "10"})
+    assert observer.archived == 1 and verify(bridge.store)["records"] == 11
+    assert bridge.store.db.execute("SELECT seq FROM diagnostic_archive").fetchone()[0] == 1
 
 
-def test_successful_routine_read_polls_bypass_hot_budget(bridge, config):
-    observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
-    for tool in ("bridge_health", "read_query", "task_get"):
-        assert observer("connection", {"phase": "call.started", "tool": tool})
-        assert observer("connection", {"phase": "call.returned", "tool": tool})
-    assert hot_diagnostics(bridge.store) == 0 and observer.archived == 6
-    # Failures and task-bound calls stay hot evidence.
-    observer("connection", {"phase": "call.returned", "tool": "task_get", "error_code": "x"})
-    observer("connection", {"phase": "call.started", "tool": "task_request"}, task_id="t-1")
-    assert hot_diagnostics(bridge.store) == 2
+def test_concurrent_diagnostics_keep_one_fifo(bridge, config):
+    config.diagnostics.max_records = 10
+
+    def write(principal):
+        observer = AuditObserver(config, principal, bridge.runtime)
+        try:
+            for index in range(20):
+                assert observer("connection", {"connection_id": str(index)})
+        finally:
+            observer.close()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        list(workers.map(write, ("local", "other")))
+    assert hot_diagnostics(bridge.store) == 10
+    assert [
+        r[0] for r in bridge.store.db.execute("SELECT seq FROM diagnostic_archive ORDER BY seq")
+    ] == list(range(1, 31))
+    assert verify(bridge.store)["records"] == 40
 
 
 async def test_large_result_is_stored_bounded_and_resolved_transparently(bridge, config):
@@ -190,35 +272,144 @@ def test_compaction_is_backed_up_reversible_and_keeps_unknown(bridge, tmp_path):
         reopened.store.close()
 
 
-def test_archive_segments_expire_by_age_and_daily_write_cap(bridge, config, monkeypatch):
-    config.diagnostics.max_records = 10
-    observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
-    for _ in range(30):
-        assert observer("connection", {"phase": "connect.started"})
-    current = config.state_path / diagnostics.ARCHIVE
-    # Close the day-old current segment, then age it past the 7 day limit.
-    old = time.time() - 9 * 86400
-    lines = [json.loads(x) for x in current.read_text().splitlines()]
-    assert lines
-    monkeypatch.setattr(diagnostics, "ARCHIVE_SEGMENT_AGE", -1)
-    assert observer("connection", {"phase": "connect.started"})
-    rotated = sorted(config.state_path.glob("diagnostic-archive.*.jsonl"))
-    assert len(rotated) == 1
-    import os
+async def test_expiry_runs_on_idle_and_preserves_audited_hash_boundaries(
+    bridge, config, monkeypatch, tmp_path
+):
+    async def no_cli_probe(*args, **kwargs):
+        return []
 
-    os.utime(rotated[0], (old, old))
-    monkeypatch.setattr(diagnostics, "ARCHIVE_SEGMENT_AGE", 10**9)
-    assert observer("connection", {"phase": "connect.started"})
-    assert not list(config.state_path.glob("diagnostic-archive.*.jsonl"))
-    anchors = [
-        json.loads(a[0])
-        for a in bridge.store.db.execute(
-            "SELECT metadata FROM audit WHERE kind='audit.diagnostic_archive_rotated'"
+    monkeypatch.setattr("kirabridge.agent_manager.cli_versions.inventory", no_cli_probe)
+    config.diagnostics.max_records = 10
+    time_now = 1700000000.0
+    monotonic_now = time.monotonic()
+    monkeypatch.setattr(time, "time", lambda: time_now)
+    monkeypatch.setattr(time, "monotonic", lambda: monotonic_now)
+    observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
+    for index in range(15):
+        assert observer("connection", {"connection_id": str(index)})
+        if index in {1, 3}:
+            with bridge.store.transaction():
+                bridge.store.audit("task.accepted", "local", f"task-{index}", {})
+    db = bridge.store.db
+    head = verify(bridge.store)["head"]
+    time_now += diagnostic_retention.ARCHIVE_MAX_AGE - 1
+    bridge.tasks.maintenance()
+    assert db.execute("SELECT count(*) FROM diagnostic_archive").fetchone()[0] == 5
+    time_now += 1
+    original_metadata = db.execute(
+        "SELECT metadata FROM diagnostic_archive WHERE seq=1"
+    ).fetchone()[0]
+    db.execute("UPDATE diagnostic_archive SET metadata='{}' WHERE seq=1")
+    monotonic_now += 30
+    bridge.tasks.maintenance()
+    assert db.execute("SELECT count(*) FROM diagnostic_archive").fetchone()[0] == 5
+    assert bridge.diagnostics.status()["maintenance_error"] == "diagnostic_archive_invalid"
+    db.execute("UPDATE diagnostic_archive SET metadata=? WHERE seq=1", (original_metadata,))
+    # The next idle maintenance pass retries with no diagnostic write.
+    monotonic_now += 30
+    bridge.tasks.maintenance()
+    await bridge._cli_version_probe_task
+    assert db.execute("SELECT count(*) FROM diagnostic_archive").fetchone()[0] == 0
+    assert db.execute("SELECT count(*) FROM audit WHERE kind='task.accepted'").fetchone()[0] == 2
+    proofs = db.execute(
+        "SELECT first_seq,last_seq FROM diagnostic_archive_expired ORDER BY first_seq"
+    )
+    assert [tuple(row) for row in proofs] == [(1, 2), (4, 5), (7, 7)]
+    receipt = db.execute(
+        "SELECT seq,previous FROM audit WHERE kind=?", (diagnostic_retention.EXPIRY_KIND,)
+    ).fetchone()
+    assert receipt["previous"] == head
+    assert verify(bridge.store)["expired_diagnostics"] == 5
+
+    file = tmp_path / "audit.json"
+    exported = export_audit(bridge.store, file, after=1, limit=1)
+    assert exported["next_cursor"] == 2 and exported["exported_expired_ranges"] == 1
+    assert json.loads(file.read_text())["expired_ranges"][0]["receipt_seq"] == receipt["seq"]
+    reopened = Store(config.state_path / "bridge.sqlite3")
+    try:
+        assert observer("connection", {"connection_id": "after-reopen"})
+        assert verify(reopened)["valid"]
+        time_now += diagnostic_retention.ARCHIVE_MAX_AGE
+        bridge.diagnostics.maintain()
+        assert verify(reopened)["expired_diagnostics"] == 6
+        db.execute(
+            "UPDATE diagnostic_archive_expired SET receipt_seq=? WHERE first_seq=1",
+            (receipt["seq"] - 1,),
         )
-    ]
-    assert any(a.get("reason") == "age" and a["removed_segments"] for a in anchors)
-    assert verify(bridge.store)["valid"] and verify_archive(config.state_path)["valid"]
-    monkeypatch.setattr(diagnostics, "ARCHIVE_DAILY_BYTES", 1)
-    before = observer.dropped
-    assert not observer("connection", {"phase": "connect.started"})
-    assert observer.dropped == before + 1
+        assert not verify(reopened)["valid"]
+    finally:
+        reopened.close()
+
+
+def test_legacy_expiry_retries_after_confirmed_receipt(bridge, config, monkeypatch):
+    def legacy_record(seq, previous, at):
+        record = {
+            "seq": seq,
+            "kind": "diagnostic.connection",
+            "principal": "local",
+            "task_id": None,
+            "metadata": {},
+            "previous": previous,
+            "at": at,
+        }
+        return {**record, "hash": digest(record)}
+
+    old = time.time() - diagnostic_retention.ARCHIVE_MAX_AGE - 60
+    first = legacy_record(1, "0" * 64, old)
+    current = config.state_path / legacy_diagnostic_archive.ARCHIVE
+    current.write_text(canonical(first) + "\n")
+    unlink = Path.unlink
+
+    def failed_unlink(path):
+        if path == current:
+            raise OSError("simulated unlink interruption")
+        unlink(path)
+
+    monkeypatch.setattr(Path, "unlink", failed_unlink)
+    bridge.diagnostics.maintain()
+    assert current.exists() and bridge.diagnostics.status()["maintenance_error"]
+    receipts = bridge.store.db.execute(
+        "SELECT count(*) FROM audit WHERE kind=?", (legacy_diagnostic_archive.EXPIRY_KIND,)
+    ).fetchone()[0]
+    assert receipts == 1 and verify(bridge.store)["valid"]
+    monkeypatch.setattr(Path, "unlink", unlink)
+    bridge.diagnostics.maintain()
+    assert not current.exists() and bridge.diagnostics.status()["maintenance_error"] is None
+    assert verify(bridge.store)["records"] == 1
+
+
+def test_legacy_expiry_refuses_a_segment_changed_after_its_rotation_receipt(bridge, config):
+    import hashlib
+
+    path = config.state_path / "diagnostic-archive.000000000001.jsonl"
+    record = {
+        "seq": 1,
+        "kind": "diagnostic.connection",
+        "principal": "local",
+        "task_id": None,
+        "metadata": {"original": True},
+        "previous": "0" * 64,
+        "at": time.time() - diagnostic_retention.ARCHIVE_MAX_AGE - 60,
+    }
+    original_hash = digest(record)
+    original = canonical({**record, "hash": original_hash}) + "\n"
+    with bridge.store.transaction():
+        bridge.store.audit(
+            legacy_diagnostic_archive.ROTATED_KIND,
+            "local",
+            None,
+            {
+                "segment": path.name,
+                "segment_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                "last_seq": 1,
+                "last_hash": original_hash,
+            },
+        )
+    altered = {**record, "metadata": {"original": False}}
+    path.write_text(canonical({**altered, "hash": digest(altered)}) + "\n")
+    bridge.diagnostics.maintain()
+    assert path.exists() and bridge.diagnostics.status()["maintenance_error"]
+    assert verify(bridge.store)["records"] == 1
+    path.write_text(original)
+    bridge.diagnostics.maintain()
+    assert not path.exists() and verify(bridge.store)["records"] == 2

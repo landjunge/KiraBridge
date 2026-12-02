@@ -2087,3 +2087,54 @@ def test_db_backup_only_when_schema_version_changes(installer, tmp_path, monkeyp
 
     monkeypatch.setattr(installer, "run", unknown)
     assert installer.db_backup_needed(db, object()) is True
+
+
+def test_diagnostic_schema_rollback_checks_live_version(installer, tmp_path, monkeypatch):
+    db = tmp_path / "bridge.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute("PRAGMA user_version=2")
+        connection.execute("CREATE TABLE original_work (id TEXT)")
+    monkeypatch.setattr(installer, "_release_db_schema", lambda release: release)
+    assert installer.db_backup_needed(db, 3)
+    # A failed switch before the v3 commit can still restart the previous release.
+    with sqlite3.connect(db) as connection:
+        installer.require_diagnostic_compatibility(connection, 2)
+        connection.execute("PRAGMA user_version=3")
+        connection.execute("INSERT INTO original_work VALUES ('new-work')")
+    assert not installer.db_backup_needed(db, 3)
+    with sqlite3.connect(db) as connection:
+        installer.require_diagnostic_compatibility(connection, 3)
+
+    config = tmp_path / "config.toml"
+    config.write_text(f"data_dir = {json.dumps(str(tmp_path))}\n")
+    launcher, plist = tmp_path / "launcher", tmp_path / "service.plist"
+    launcher.write_text("current schema-3 launcher")
+    args = SimpleNamespace(
+        prefix=tmp_path, config=config, launcher=launcher, plist=plist, service="none"
+    )
+    journal = tmp_path / "current.json"
+    installer.jwrite(
+        journal,
+        {
+            "config": str(config),
+            "launcher": str(launcher),
+            "plist": str(plist),
+            "service": "none",
+            "backup": str(tmp_path / "backup"),
+            "was_loaded": True,
+            "had_wrapper": True,
+            "had_plist": False,
+            "previous": {"release": str(tmp_path / "old-release")},
+        },
+    )
+    original_journal = journal.read_bytes()
+    monkeypatch.setattr(installer, "_release_db_schema", lambda release: 2)
+    monkeypatch.setattr(installer, "require_visible_terminal", lambda args: None)
+    monkeypatch.setattr(installer, "validate_service_owner", lambda args: None)
+    monkeypatch.setattr(installer, "stop_service", lambda args: pytest.fail("service was stopped"))
+    with pytest.raises(RuntimeError, match="DIAGNOSTIC ARCHIVE COMPATIBILITY"):
+        installer.rollback(args)
+    assert launcher.read_text() == "current schema-3 launcher"
+    assert journal.read_bytes() == original_journal
+    with sqlite3.connect(db) as connection:
+        assert connection.execute("SELECT id FROM original_work").fetchall() == [("new-work",)]

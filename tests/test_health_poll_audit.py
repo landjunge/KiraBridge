@@ -47,8 +47,9 @@ async def test_stable_background_health_preserves_diagnostic_budget(bridge, conf
         await pool.call("daemon", "bridge_health", {}, routine_health=True)
     report = observer.status()
     assert report["recording"] == "available", report
-    # Successful routine polls go to the overflow archive, not the hot budget.
-    assert report["today"] == 0 and observer.dropped == 0 and observer.archived == 2
+    assert report["today"] == 0 and observer.dropped == 0 and observer.archived == 0
+    assert verify(bridge.store)["records"] == 0
+    assert not list(config.state_path.glob("diagnostic-archive*.jsonl"))
     assert verify(bridge.store)["valid"]
 
 
@@ -59,6 +60,32 @@ def observed_pool():
     pool.sessions["daemon"] = session
     pool.connection_ids["daemon"] = "connection-one"
     return pool, session, records
+
+
+async def test_poll_errors_epoch_changes_and_explicit_reads_remain_durable(bridge, config):
+    observer = AuditObserver(config, "local", bridge.runtime, bridge.store)
+    pool, session, _ = observed_pool()
+    pool.observer = observer
+    await pool.call("daemon", "bridge_health", {}, routine_health=True)
+    session.data["version"] = "0.8.0rc83"
+    await pool.call("daemon", "bridge_health", {}, routine_health=True)
+    session.is_error = True
+    await pool.call("daemon", "bridge_health", {}, routine_health=True)
+    session.is_error = False
+    await pool.call("daemon", "bridge_health", {}, routine_health=True)
+    await pool.call("daemon", "bridge_health", {})
+    await pool.call("daemon", "task_get", {"task_id": "original-task"})
+    assert (await bridge.check_connection("local", "operator", "explicit"))["transport_receipt"]
+    rows = [
+        (row["kind"], row["task_id"], json.loads(row["metadata"]))
+        for row in bridge.store.db.execute("SELECT * FROM audit ORDER BY seq")
+    ]
+    assert [row[2]["phase"] for row in rows[:-1]] == ["call.started", "call.returned"] * 5
+    assert rows[1][2]["outcome"] == "epoch_changed"
+    assert rows[3][2]["error_code"] == "mcp_tool_error"
+    assert rows[5][2]["outcome"] == "health_recovered"
+    assert rows[8][1] == rows[9][1] == "original-task"
+    assert rows[-1][0] == "connection.checked" and verify(bridge.store)["valid"]
 
 
 async def test_poll_transitions_and_new_connections_are_not_coalesced():

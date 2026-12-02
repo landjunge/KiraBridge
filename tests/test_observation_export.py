@@ -20,6 +20,7 @@ from kirabridge.observation_export import (
     export_configured_observations,
     export_workflow_observations,
 )
+from kirabridge.task_manager.store import SCHEMA_VERSION
 
 SECRET = "DO_NOT_EXPORT_PRIVATE_DATA"
 
@@ -537,7 +538,7 @@ def test_closed_writer_restart_retains_same_event_ids_and_untouched_schema(bridg
         (bridge.config.state_path / "bridge.sqlite3").as_uri() + "?mode=ro", uri=True
     )
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert connection.execute("SELECT state FROM tasks").fetchone()[0] == "completed"
     finally:
         connection.close()

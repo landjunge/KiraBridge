@@ -63,6 +63,11 @@ Der optionale TollGate-Pilot für macOS zeigt das Dashboard mit einem signierten
 | Experimentell | Neuere Quellstand-Builds und Windows-Pakete sind Kandidaten mit eigenen Testnachweisen. Für Abschluss-Events braucht es einen eingerichteten Rückkanal und ein bestätigtes Abonnement. Eine Webhook-Bestätigung belegt den Empfang am Rückkanal. |
 | Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
 
+Der aktuelle Quellstand hält bis zu 5.000 Diagnoseeinträge aktiv. Er archiviert
+die ältesten Einträge zuerst und entfernt die archivierten Inhalte nach sieben
+Tagen. Erfolgreiche MCP-Routineprüfungen werden nur im Arbeitsspeicher verarbeitet.
+Die Auditkette enthält Belege für abgelaufene Bereiche. [Aufbewahrung und Upgrade](docs/DIAGNOSTICS-20261018.md#begrenzung-rotation-und-aufbewahrung)
+
 Zum aktuellen Entwicklungsstand gehört eine fest gepinnte KirOS-CLI. Das
 sechste Familienziel öffnet den Terminal-Chat in einem Terminal der App, wenn
 die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel

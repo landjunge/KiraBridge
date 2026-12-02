@@ -496,8 +496,9 @@ class AgentConfig(BaseModel):
 class DiagnosticsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
+    # Legacy configurations remain readable. FIFO retention replaces the daily write budget.
     max_events_per_day: int = Field(default=2000, ge=10, le=100000)
-    max_records: int = Field(default=20000, ge=10, le=1000000)
+    max_records: int = Field(default=5000, ge=10, le=1000000)
 
 
 class FileTransferConfig(BaseModel):

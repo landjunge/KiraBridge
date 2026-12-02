@@ -124,9 +124,9 @@ def test_audit_budget_and_bounded_rotation_preserve_existing_chain(bridge, tmp_p
     observer = AuditObserver(bridge.config, "local", bridge.runtime, bridge.store)
     for _ in range(15):
         observer("connection", {"phase": "connect.started", "prompt": "DO_NOT_LOG"})
-    assert observer.status()["recording"] == "budget_exhausted" and observer.dropped == 0
+    assert observer.status()["recording"] == "available" and observer.dropped == 0
     assert observer.archived == 5  # overflow archived with hash chain, not dropped
-    assert verify(bridge.store)["records"] == 10
+    assert verify(bridge.store)["records"] == 15
     first = export_audit(bridge.store, tmp_path / "audit-001.json", limit=3)
     second = export_audit(
         bridge.store, tmp_path / "audit-002.json", after=first["next_cursor"], limit=3
@@ -137,7 +137,7 @@ def test_audit_budget_and_bounded_rotation_preserve_existing_chain(bridge, tmp_p
     assert "DO_NOT_LOG" not in (tmp_path / "audit-001.json").read_text()
     with pytest.raises(FileExistsError):
         export_audit(bridge.store, tmp_path / "audit-001.json", limit=1)
-    assert verify(bridge.store)["valid"] and verify(bridge.store)["records"] == 10
+    assert verify(bridge.store)["valid"] and verify(bridge.store)["records"] == 15
     async_ready = readiness(
         bridge,
         "local",
@@ -146,7 +146,7 @@ def test_audit_budget_and_bounded_rotation_preserve_existing_chain(bridge, tmp_p
             operations=["file.read"],
         ),
     )
-    # A full hot budget no longer blocks preflight: the record goes to the archive.
+    # Explicit workflow preflight retains evidence when the active set is full.
     assert async_ready["audit_recorded"] is True
     assert async_ready["diagnostic"]["error_code"] != "diagnostic_recording_unavailable"
 

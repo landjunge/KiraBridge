@@ -11,9 +11,11 @@ from typing import Any
 
 from kirabridge.bridge_core.config import private_directory
 from kirabridge.bridge_core.models import TRANSITIONS, BridgeError, State, canonical, digest
+from kirabridge.diagnostic_retention import ACTIVE_LIMIT, archive_overflow
+from kirabridge.diagnostic_retention import install_schema as install_diagnostic_schema
 from kirabridge.operations import RESERVED_READ_OPERATIONS, STOP_OPERATIONS, lane_operations
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DRAIN_CONTROL = STOP_OPERATIONS
 _BUSY_TIMEOUT_MS = 5000
 
@@ -135,7 +137,8 @@ class Store:
                     version = 1
                 if version == 1:
                     scripts.append(MESSAGE_SCHEMA)
-                elif version != SCHEMA_VERSION:
+                    version = 2
+                if version not in {2, SCHEMA_VERSION}:
                     raise BridgeError("schema_version", "Unsupported database schema")
                 for script in scripts:
                     for statement in script.split(";"):
@@ -173,6 +176,10 @@ class Store:
                     "CREATE INDEX IF NOT EXISTS audit_task_kind "
                     "ON audit(principal,task_id,kind,seq)"
                 )
+                install_diagnostic_schema(self.db)
+                if version == 2:
+                    archive_overflow(self.db, ACTIVE_LIMIT, time.time())
+                    self.db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
                 self.db.execute(
                     "CREATE TABLE IF NOT EXISTS session_input_buffers ("
                     "task_id TEXT PRIMARY KEY REFERENCES tasks(id), "

@@ -2424,28 +2424,50 @@ def restore_kiros_launcher(active, backup, persist):
         restore_kiros_backup(path, release, previous, backup, owned)
 
 
+def _db_schema(path):
+    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+        return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _release_db_schema(release):
+    target = run(
+        [
+            python(release),
+            "-c",
+            "from kirabridge.task_manager.store import SCHEMA_VERSION; print(SCHEMA_VERSION)",
+        ],
+        capture=True,
+        timeout=10,
+    )
+    text = target.decode() if isinstance(target, bytes) else str(target)
+    return int(text.strip().splitlines()[-1])
+
+
 def db_backup_needed(dbpath, release):
     """Back the database up only when the target release changes its schema_version.
 
-    Rollback never restores a database backup (see require_queue_compatibility), so an
-    unchanged schema needs no copy. Unknown on either side means: back up.
+    Rollback preserves the live database. Unknown on either side means: back up.
     """
     try:
-        with sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True) as db:
-            current = db.execute("PRAGMA user_version").fetchone()[0]
-        target = run(
-            [
-                python(release),
-                "-c",
-                "from kirabridge.task_manager.store import SCHEMA_VERSION; print(SCHEMA_VERSION)",
-            ],
-            capture=True,
-            timeout=10,
-        )
-        text = target.decode() if isinstance(target, bytes) else str(target)
-        return int(text.strip().splitlines()[-1]) != current
+        return _release_db_schema(release) != _db_schema(dbpath)
     except Exception:  # noqa: BLE001 - fail safe: unknown schema -> keep the backup
         return True
+
+
+def require_diagnostic_compatibility(db, release):
+    """The schema 2 runtime cannot read the archived audit chain in schema 3."""
+    if db is None or db.execute("PRAGMA user_version").fetchone()[0] != 3:
+        return
+    if release is not None:
+        try:
+            if _release_db_schema(release) >= 3:
+                return
+        except (OSError, RuntimeError, ValueError, IndexError, subprocess.TimeoutExpired):
+            pass
+    raise RuntimeError(
+        "DIAGNOSTIC ARCHIVE COMPATIBILITY: keep the live database and select a runtime "
+        "that supports audit archive schema 3. No service switch."
+    )
 
 
 def require_queue_compatibility(config, release):
@@ -2631,9 +2653,10 @@ def activate(args, release):
         detail=f"{short(backup)} · Konfiguration und Zugangsdaten bleiben erhalten",
     )
     try:
-        with idle_guard(args.config):
+        with idle_guard(args.config) as guarded_db:
             require_queue_compatibility(args.config, release)
             dbpath = state_file(args.config)
+            require_diagnostic_compatibility(guarded_db, release)
             if dbpath.exists() and db_backup_needed(dbpath, release):
                 with (
                     sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True) as reader,
@@ -2935,11 +2958,18 @@ def rollback(args, *, _compensating=False):
             raise RuntimeError(
                 "Installed definition changed since activation; preserve and review first"
             )
-    with idle_guard(args.config):
-        previous_release = (active.get("previous") or {}).get("release")
-        require_queue_compatibility(
-            args.config, Path(previous_release) if previous_release else None
-        )
+    # Earlier failed attempts may already have rolled back to the release below them.
+    restored_identity = active.get("previous")
+    while (
+        restored_identity
+        and restored_identity.get("rollback_core_restored")
+        and restored_identity.get("previous")
+    ):
+        restored_identity = restored_identity["previous"]
+    with idle_guard(args.config) as guarded_db:
+        if active["was_loaded"] or active["had_wrapper"] or active["had_plist"]:
+            require_diagnostic_compatibility(guarded_db, _record_release(restored_identity))
+        require_queue_compatibility(args.config, _record_release(active.get("previous")))
         if not _compensating:
             require_visible_terminal(args)
         if not active.get("rollback_core_restored"):
@@ -2992,23 +3022,6 @@ def rollback(args, *, _compensating=False):
                 and _systemctl(args, "enable", "--runtime", "--", args.plist.name).returncode
             ):
                 raise RuntimeError("Cannot restore prior runtime enablement; recovery retained")
-    # A single step into "previous" is not always enough to describe what is
-    # actually running: today's failed attempt may itself sit on top of
-    # other failed attempts, so "previous" can be another target that never
-    # actually ran either. Each such already-corrected link is marked
-    # rollback_core_restored=True by the block below (on whichever past run
-    # processed it), which means its own core files were already redirected
-    # to ITS "previous" at that time. Walk past every such link to the first
-    # one that was never itself rolled back - that is the record whose
-    # identity matches the launcher and plist actually sitting on disk right
-    # now, and the one readiness must be checked against below.
-    restored_identity = active.get("previous")
-    while (
-        restored_identity
-        and restored_identity.get("rollback_core_restored")
-        and restored_identity.get("previous")
-    ):
-        restored_identity = restored_identity["previous"]
     # The readiness/aux-restore work below can fail two ways: gracefully
     # (aux_services_restored / tunnel_restarted come back False) or by
     # raising (wait_health's TimeoutExpired/RuntimeError, a desktop restore
