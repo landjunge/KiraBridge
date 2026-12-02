@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Keep only the current shipping installers on GitHub Releases.
 
-Each product offers one current desktop line (newest published unprefixed
-release with installer files). KiraBridge also keeps its newest ``linux-*``
-Debian Remote line. ``windows-*`` is unused and never kept. Older installer
+Each product keeps its newest published desktop release with installers.
+KiraBridge also retains the releases supplying its current desktop platform
+downloads and keeps its newest ``linux-*`` Debian Remote line.
+``windows-*`` is unused and never kept. Older installer
 binaries are deleted. Git tags, release notes, LICENSE files, checksums and
 third-party notices stay.
 
@@ -11,8 +12,7 @@ Drafts never count as the current line. Prereleases count, because 4AllPass
 and KiraBridge currently ship that way. GitHub ``prerelease=false`` is not
 the filter.
 
-Shared identical copy for 4AllPass, ThreadDesk, KiraBridge, TollGate and
-Agent Authority (see TOOL_VERSION).
+Based on the shared family pruner, with KiraBridge's split desktop timeline.
 
 Usage:
   prune_old_installers.py              dry-run (print keep/delete, change nothing)
@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import sys
 import tempfile
 import time
@@ -167,10 +168,15 @@ def pinned_tags(root="."):
     return tags
 
 
-def plan(releases, extra_keep_tags=()):
+def plan(releases, extra_keep_tags=(), *, repo=""):
     kept = newest_kept(releases)
     keep_tags = {r["tag_name"] for r in kept.values()}
     keep_tags.update(extra_keep_tags)
+    if repo.lower() == "landjunge/kirabridge":
+        # Load the same platform selection even with scripts run in isolated mode (-I).
+        updater = Path(__file__).with_name("update_readme_downloads.py")
+        chosen = runpy.run_path(str(updater))["choose"](releases, repo=repo)
+        keep_tags.update(tag for label, (tag, _) in chosen.items() if label != "Debian Server")
     delete = []
     keep_installers = []
     evidence = []
@@ -449,6 +455,28 @@ def self_test():
         if any(row["name"] == "third-party-notices-macOS.zip" for row in result["delete"]):
             failed.append(f"{title}: notices zip was listed for delete")
 
+    split = [
+        {
+            "tag_name": tag,
+            "published_at": date,
+            "assets": [{"id": asset_id, "name": name, "size": 10, "state": "uploaded"}],
+        }
+        for asset_id, tag, date, name in (
+            (101, "v0.8.0rc84", "2026-12-02", "KiraBridge-macos.tar.gz"),
+            (102, "v0.8.0rc83", "2026-12-01", "KiraBridge-rc83-Windows.zip"),
+            (103, "linux-v0.8.0rc83", "2026-12-01", "KiraBridge-rc83-Linux-x86_64.tar.gz"),
+            (104, "v0.8.0rc82", "2026-11-30", "KiraBridge-rc82-Windows.zip"),
+            (105, "windows-v0.8.0rc85", "2026-12-03", "KiraBridge-rc85-Windows.zip"),
+        )
+    ]
+    result = plan(split, repo="landjunge/KiraBridge")
+    if result["keep_tags"] != ["linux-v0.8.0rc83", "v0.8.0rc83", "v0.8.0rc84"] or [
+        row["id"] for row in result["delete"]
+    ] != [104, 105]:
+        failed.append(f"KiraBridge split platform keep/delete mismatch: {result}")
+    if plan(split, repo="landjunge/4AllPass")["keep_tags"] != ["linux-v0.8.0rc83", "v0.8.0rc84"]:
+        failed.append("KiraBridge platform policy affected another repository")
+
     if is_installer("LICENSE") or is_installer("SHA256SUMS") or is_installer("foo.dmg.sha256"):
         failed.append("evidence files classified as installers")
     if not is_installer("install-macos.sh") or not is_installer("app.whl"):
@@ -536,7 +564,7 @@ def main(argv):
     apply_changes = "--apply" in args
     repo = _repo()
     extra = pinned_tags()
-    result = plan(all_releases(repo), extra_keep_tags=extra)
+    result = plan(all_releases(repo), extra_keep_tags=extra, repo=repo)
     report(result, repo)
     if extra:
         print("pinned_tags=" + ",".join(sorted(extra)))
@@ -544,7 +572,7 @@ def main(argv):
         print("dry-run: nothing deleted (pass --apply to delete older installers)")
         return 0
     apply(repo, result)
-    verify = plan(all_releases(repo), extra_keep_tags=extra)
+    verify = plan(all_releases(repo), extra_keep_tags=extra, repo=repo)
     leftover = verify["delete"]
     if leftover:
         names = ", ".join(f"{row['tag']}/{row['name']}" for row in leftover[:8])
