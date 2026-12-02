@@ -129,6 +129,10 @@ GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
 
+Der macOS-Desktop-Installer zeigt im Entwicklungsstand den vorbereiteten
+Family-Ordner an. Standard ist `~/Library/Application Support/KiraBridge Family/KiraBridge`.
+Vorhandene Daten bleiben an ihrem Ort. [Family-Pfad im Detail](docs/README-REFERENCE.de.md#installation)
+
 - **macOS Intel:** Verwende das veröffentlichte Paket und seine Anleitung.
   Die laufende Version steht in der App oder unter `kirabridge status`.
   [macOS-Installation](docs/INSTALL-DE.md)

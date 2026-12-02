@@ -210,8 +210,13 @@ local-tools grant. As coordinator, KirOS uses the same team channel and MCP tool
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.
 
-The development desktop installer adds `Documents/KiraBridge Family/KiraBridge`.
-It uses the bundled Finder icon when the folder has no custom icon. Project access stays separate. A fresh scoped setup uses `~/workspace/KiraBridge`
+The development desktop installer prepares the `KiraBridge` folder under the
+Family root reported by `kirabridge paths`. The macOS default is
+`~/Library/Application Support/KiraBridge Family`. A safe root set via
+`KIRABRIDGE_FAMILY_HOME` takes precedence. The installer shows the chosen path
+and uses the bundled Finder icon when the folder has no custom icon. Existing
+data and Documents permissions stay in place. Project access stays separate.
+A fresh scoped setup uses `~/workspace/KiraBridge`
 or the directory selected with `--workspace PATH`. Existing setups keep their
 configured project access.
 
