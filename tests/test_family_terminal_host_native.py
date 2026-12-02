@@ -25,8 +25,8 @@ def test_family_header_retains_own_terminal(tmp_path):
     entry = tmp_path / "main.swift"
     entry.write_text(main.split(marker)[0] + harness.read_text())
 
-    def checked(argv, **kwargs):
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=100, **kwargs)
+    def checked(argv, *, timeout=100, **kwargs):
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, **kwargs)
         assert result.returncode == 0, result.stderr + result.stdout
         return result.stdout
 
@@ -64,7 +64,8 @@ def test_family_header_retains_own_terminal(tmp_path):
             "IOKit",
             "-o",
             str(binary),
-        ]
+        ],
+        timeout=240,
     )
     home = tmp_path / "home"
     install = home / ".local/share/kirabridge/install"
