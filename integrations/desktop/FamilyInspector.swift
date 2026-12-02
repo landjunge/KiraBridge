@@ -55,6 +55,7 @@ enum KirOSWorkFolder {
 /// (web pages, images, video, audio, code and documents).
 final class KirOSPreviewView: LayoutView {
     private let heading = label("kiros.results", size: 18, weight: .semibold)
+    private let help = wrapping("")
     private let folderText = wrapping("")
     private let empty = wrapping("")
     private var finder: NSButton!
@@ -64,19 +65,31 @@ final class KirOSPreviewView: LayoutView {
     private let preview = QLPreviewView(frame: .zero, style: .compact)
     private var folder: URL?
     private var timer: Timer?
+    private var hasTeam = false
+    private var hasMembers = false
+    private var member: KirOSMember?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.surface
         finder = compactButton(L("kiros.finder"), target: self, action: #selector(showInFinder), symbol: "folder")
-        for view in [heading, folderText, empty, finder!] as [NSView] { addSubview(view) }
+        for view in [help, heading, folderText, empty, finder!] as [NSView] { addSubview(view) }
         if let preview { preview.shouldCloseWithWindow = false; addSubview(preview) }
         arrange = { [weak self] r in self?.place(r) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(folder: URL?) {
-        guard self.folder != folder || timer == nil else { return }
+    func show(folder: URL?, team: KirOSTeam?, member: KirOSMember?) {
+        let hasTeam = team != nil
+        let hasMembers = team?.members.isEmpty == false
+        let contextChanged = self.hasTeam != hasTeam || self.hasMembers != hasMembers || self.member != member
+        self.hasTeam = hasTeam
+        self.hasMembers = hasMembers
+        self.member = member
+        if folder == self.folder && (folder == nil || timer != nil) {
+            if contextChanged || help.stringValue.isEmpty { localize() }
+            return
+        }
         self.folder = folder
         timer?.invalidate()
         timer = nil
@@ -119,12 +132,25 @@ final class KirOSPreviewView: LayoutView {
     }
 
     func localize() {
+        if let member {
+            help.stringValue = member.name.isEmpty ? member.profileDetail : member.name + " · " + member.profileDetail
+        } else if hasMembers {
+            help.stringValue = workspaceText("Wähle links ein Mitglied oder öffne „Neue Sitzung“.",
+                                             "Choose a member on the left or open New session.")
+        } else if hasTeam {
+            help.stringValue = workspaceText("Füge im Teamdialog einen Worker hinzu.", "Add a worker in the team editor.")
+        } else {
+            help.stringValue = workspaceText("Wähle oder erstelle ein Team, um anzufangen.",
+                                             "Choose or create a team to get started.")
+        }
         heading.stringValue = L("kiros.results")
         finder.title = L("kiros.finder"); finder.toolTip = finder.title
         finder.isHidden = folder == nil
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let shown = folder.map { $0.path.hasPrefix(home) ? "~" + $0.path.dropFirst(home.count) : $0.path } ?? ""
-        folderText.stringValue = folder == nil ? L("kiros.noFolder") : L("kiros.folder", ["path": String(shown)])
+        finder.toolTip = folder == nil ? finder.title : L("kiros.folder", ["path": String(shown)])
+        folderText.stringValue = L("kiros.noFolder")
+        folderText.isHidden = folder != nil || !hasTeam
         empty.stringValue = L("kiros.noResults")
         empty.isHidden = folder == nil || !files.isEmpty
         needsLayout = true
@@ -132,9 +158,11 @@ final class KirOSPreviewView: LayoutView {
 
     private func place(_ r: NSRect) {
         let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
-        heading.frame = NSRect(x: pad, y: 16, width: w, height: 24)
-        folderText.frame = NSRect(x: pad, y: 46, width: w, height: 32)
-        var y: CGFloat = 82
+        let helpHeight = max(16, help.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w, height: 72)).height ?? 16)
+        help.frame = NSRect(x: pad, y: 16, width: w, height: helpHeight)
+        heading.frame = NSRect(x: pad, y: help.frame.maxY + 16, width: w, height: 24)
+        folderText.frame = NSRect(x: pad, y: heading.frame.maxY + 6, width: w, height: 32)
+        var y = folderText.isHidden ? heading.frame.maxY + 6 : folderText.frame.maxY + 4
         if !empty.isHidden { empty.frame = NSRect(x: pad, y: y, width: w, height: 34); y += 40 }
         for row in rows { row.frame = NSRect(x: pad, y: y, width: w, height: 22); y += 24 }
         let h = FamilyLayout.buttonHeight
@@ -190,13 +218,13 @@ final class InspectorViewController: NSViewController {
     }
 
     /// The KirOS tab shows the work results of the KirOS session instead of agent details.
-    func showKirOS(_ folder: URL?, visible: Bool) {
+    func showKirOS(_ folder: URL?, team: KirOSTeam?, member: KirOSMember?, visible: Bool) {
         guard isViewLoaded else { return }
         showsKirOS = visible
         for view in view.subviews where view !== kiros { view.isHidden = visible }
         if !visible { staleNotice.isHidden = !stale || agent == nil }
         kiros.isHidden = !visible
-        if visible { kiros.show(folder: folder) } else { kiros.stop() }
+        if visible { kiros.show(folder: folder, team: team, member: member) } else { kiros.stop() }
         view.needsLayout = true
     }
 

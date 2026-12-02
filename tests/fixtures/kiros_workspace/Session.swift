@@ -2,6 +2,11 @@ import AppKit
 import Darwin
 import WebKit
 
+// The sidebar fixture uses local data and does not connect to the console.
+enum KiraBridgeApp {
+    static func isConsoleURL(_ url: URL?) -> Bool { false }
+}
+
 @main
 struct SessionFixture {
     static func main() throws {
@@ -32,23 +37,78 @@ struct SessionFixture {
         let owner = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 610),
                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         owner.isReleasedWhenClosed = false
-        owner.contentViewController = workspace
-        owner.setContentSize(NSSize(width: 900, height: 610))
+        let surface = NSViewController()
+        surface.view = SurfaceView(frame: .zero)
+        let sidebar = AgentSidebarViewController()
+        let inspector = InspectorViewController()
+        for controller in [sidebar, workspace, inspector] {
+            surface.addChild(controller)
+            surface.view.addSubview(controller.view)
+        }
+        func resize(_ width: CGFloat, height: CGFloat, showsSidebar: Bool = true, showsInspector: Bool = true) {
+            owner.setContentSize(NSSize(width: width, height: height))
+            let left: CGFloat = showsSidebar ? 185 : 0
+            let right: CGFloat = showsInspector ? 225 : 0
+            sidebar.view.isHidden = !showsSidebar
+            sidebar.view.frame = NSRect(x: 0, y: 0, width: left, height: height)
+            workspace.showsTeamMenuInCenter = !showsSidebar
+            workspace.view.frame = NSRect(x: left, y: 0, width: width - left - right, height: height)
+            inspector.view.isHidden = !showsInspector
+            inspector.view.frame = NSRect(x: width - right, y: 0, width: right, height: height)
+            surface.view.layoutSubtreeIfNeeded()
+        }
+        owner.contentViewController = surface
+        let workFolder = store.url.deletingLastPathComponent().appendingPathComponent("results")
+        try FileManager.default.createDirectory(at: workFolder, withIntermediateDirectories: true)
+        try "Fixture output\n".write(to: workFolder.appendingPathComponent("result.txt"),
+                                     atomically: true, encoding: .utf8)
+        sidebar.onCreateKirOSTeam = { workspace.createTeam() }
+        sidebar.onSelectKirOSTeam = { workspace.selectTeam($0) }
+        sidebar.onSelectKirOSMember = { workspace.selectProfile($0) }
+        sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
+        workspace.onContextChanged = { [weak workspace] team, member in
+            sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
+                              member: member?.id, visible: true)
+            inspector.showKirOS(team == nil ? nil : workFolder, team: team, member: member, visible: true)
+        }
+        sidebar.showKirOS(team: nil, choices: [], member: nil, visible: true)
+        inspector.showKirOS(nil, team: nil, member: nil, visible: true)
+        resize(1310, height: 610)
         workspace.show()
         let worker = KirOSMember(name: "Review", cli: .codex, model: "fixture-model")
         let coordinator = KirOSMember(cli: .claude, role: .coordinator)
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
-        workspace.createTeam()
+        precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
+        button("New team", in: owner).performClick(nil)
         let createSheet = owner.attachedSheet!
+        precondition(field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
+        precondition(field("KiraBridge link", in: createSheet).isHiddenOrHasHiddenAncestor)
+        button("Show optional links", in: createSheet).performClick(nil)
+        precondition(!field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
+        button("Show optional links", in: createSheet).performClick(nil)
         field("Team name", in: createSheet).stringValue = "Other"
-        button("Add CLI", in: createSheet).performClick(nil)
+        button("Add worker", in: createSheet).performClick(nil)
         button("Save", in: createSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
         let second = workspace.selectedTeam!
         precondition(second.name == "Other" && second.members.count == 1)
         precondition(workspace.saveTeam(team))
-        let first = workspace.addPane(for: worker.id)!
+        precondition(!workspace.saveTeam(KirOSTeam(name: "  source ")))
+        precondition(workspace.workspace.teams.count == 2 && created.isEmpty)
+        let teamPicker = controls(in: sidebar.view, as: NSPopUpButton.self).first!
+        precondition(teamPicker.titleOfSelectedItem == "Source")
+        let row = controls(in: sidebar.view, as: AgentRowView.self).first {
+            $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
+        }!
+        precondition(row.accessibilityPerformPress() && workspace.selectedProfile == worker && created.isEmpty)
+        let newSession = controls(in: workspace.view, as: NSPopUpButton.self).first {
+            $0.accessibilityLabel() == "New session"
+        }!
+        let workerSession = newSession.item(at: 1)!
+        precondition(workerSession.title == "Review · Codex · fixture-model · Worker")
+        NSApp.sendAction(workerSession.action!, to: workerSession.target, from: workerSession)
+        let first = workspace.selectedPane!.id
         let a = created[0]
         let pidA = awaitPID(a)
         let uuidA = a.sessionID
@@ -71,11 +131,14 @@ struct SessionFixture {
         if let location = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"] {
             let directory = URL(fileURLWithPath: location, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try capture(workspace.view, terminals: [a, b], to: directory.appendingPathComponent("workspace-wide.png"))
-            owner.setContentSize(NSSize(width: 670, height: 565))
+            try capture(surface.view, terminals: [a, b], to: directory.appendingPathComponent("workspace-wide.png"))
+            resize(670, height: 565, showsSidebar: false, showsInspector: false)
             layout(workspace)
-            try capture(workspace.view, terminals: [a, b], to: directory.appendingPathComponent("workspace-narrow.png"))
-            owner.setContentSize(NSSize(width: 900, height: 610))
+            precondition(controls(in: workspace.view, as: NSButton.self).contains {
+                $0.title == "Source" && !$0.isHiddenOrHasHiddenAncestor
+            })
+            try capture(surface.view, terminals: [a, b], to: directory.appendingPathComponent("workspace-narrow.png"))
+            resize(1310, height: 610)
         }
 
         workspace.setLayout(.horizontal)
@@ -127,11 +190,15 @@ struct SessionFixture {
         precondition(floating.contentView === a.view && floating.title.contains("codex#1"))
         a.view.evaluateJavaScript("terminal.paste('detached-state\\n');", completionHandler: nil)
         precondition(awaitText("owned-echo: detached-state", in: a))
-        workspace.selectTeam(second.id)
+        teamPicker.selectItem(withTitle: "Other")
+        NSApp.sendAction(teamPicker.action!, to: teamPicker.target, from: teamPicker)
+        precondition(workspace.selectedTeam?.id == second.id)
         precondition(a.view.window === floating && b.view.window == nil && b.processID == pidB)
         b.view.evaluateJavaScript("terminal.paste('hidden-team\\n');", completionHandler: nil)
         precondition(awaitText("owned-echo: hidden-team", in: b))
-        workspace.selectTeam(team.id)
+        teamPicker.selectItem(withTitle: "Source")
+        NSApp.sendAction(teamPicker.action!, to: teamPicker.target, from: teamPicker)
+        precondition(workspace.selectedTeam?.id == team.id)
         precondition(a.view.window === floating && b.view.window === owner)
         precondition(workspace.windowShouldClose(floating) == false && a.view.window === owner)
         a.view.evaluateJavaScript("terminal.paste('attached-state\\n');", completionHandler: nil)

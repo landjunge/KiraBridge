@@ -97,7 +97,7 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
-- **[KirOS](https://github.com/landjunge/KirOS):** Die in Entwicklung befindliche gemeinsame Sitzungsumgebung für KI-Agenten.
+- **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
 
 ## Der Hausmeister – Ordnung für dein wachsendes Wissen

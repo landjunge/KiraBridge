@@ -52,13 +52,14 @@ The native app verifies the release again before each explicit CLI start.
 
 | Control | Behavior |
 | --- | --- |
-| Team tabs and **+** | Switch teams or create a team. **Edit team** changes its name, optional ThreadDesk and KiraBridge Team IDs, CLI/model choices, and coordinator and worker roles. A running pane retains its CLI launch settings. |
-| CLI tabs and **+** | Choose a pane or start one new session from the team's saved CLI profiles. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
+| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center. New team names are unique after trimming and case folding. Existing teams with the same name remain selectable with numbered labels. |
+| Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
+| Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
-| Left sidebar | Shows the selected team's roster, roles and linked ThreadDesk and KiraBridge IDs. Opens the same Team Editor as the center. |
-| Right sidebar | Lists recent files from the active team's work folder. Quick Look previews supported files. |
+| Left sidebar | Shows compact team member cards with CLI, model and role. Selecting a card sets the profile context and selects its existing pane when available. Starting a process takes an explicit separate action. The sidebar indicates which products have links. |
+| Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 
 The sidebars share the Family title-bar controls and resizable dividers. KirOS
 remembers its panel widths and visibility independently. Narrow windows collapse

@@ -44,82 +44,164 @@ final class AgentRowView: SurfaceView {
 }
 
 private final class KirOSTeamSidebar: LayoutView {
-    private let heading = label("kiros.teamContext", size: 18, weight: .semibold)
-    private let name = wrapping("")
+    private let teams = NSPopUpButton()
     private let scroll = NSScrollView()
-    private let members = NSTextView()
-    private var edit: NSButton!
+    private let document = SurfaceView(frame: .zero)
+    private var rows: [AgentRowView] = []
+    private var memberNames: [NSTextField] = []
+    private var memberDetails: [NSTextField] = []
+    private let links = wrapping("")
+    private lazy var edit = KirOSActionButton(title: "", symbol: "square.and.pencil", showsTitle: true) {
+        [weak self] in self?.onEdit?()
+    }
+    private lazy var create = KirOSActionButton(title: "", symbol: "person.2", showsTitle: true) {
+        [weak self] in self?.onCreate?()
+    }
+    private var choices: [(id: UUID, title: String)] = []
     private var team: KirOSTeam?
+    private var selectedMember: UUID?
     var onEdit: (() -> Void)?
+    var onCreate: (() -> Void)?
+    var onTeam: ((UUID) -> Void)?
+    var onMember: ((UUID) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.surface
-        name.font = .systemFont(ofSize: 13, weight: .semibold)
-        name.textColor = Palette.accent
-        members.font = .systemFont(ofSize: 12)
-        members.textColor = Palette.accent
-        members.drawsBackground = false
-        members.isEditable = false
-        members.isRichText = false
-        members.textContainerInset = NSSize(width: 0, height: 2)
-        members.textContainer?.lineFragmentPadding = 0
-        members.textContainer?.widthTracksTextView = true
-        members.isHorizontallyResizable = false
-        members.isVerticallyResizable = true
-        members.autoresizingMask = [.width]
-        scroll.documentView = members
+        teams.target = self
+        teams.action = #selector(teamChosen(_:))
+        teams.controlSize = .small
+        teams.cell?.lineBreakMode = .byTruncatingTail
+        scroll.documentView = document
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        edit = compactButton(L("kiros.teamEdit"), target: self, action: #selector(editPressed),
-                             symbol: "square.and.pencil")
-        for element in [heading, name, scroll, edit!] as [NSView] { addSubview(element) }
+        scroll.scrollerStyle = .overlay
+        for element in [teams, create, scroll, links, edit] as [NSView] { addSubview(element) }
         arrange = { [weak self] rect in self?.place(rect) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ team: KirOSTeam?) {
-        guard self.team != team || name.stringValue.isEmpty else { return }
+    func show(_ team: KirOSTeam?, choices: [(id: UUID, title: String)], selectedMember: UUID?) {
+        let changed = self.team?.id != team?.id || self.team?.members != team?.members
+            || self.team?.threadID != team?.threadID || self.team?.bridgeTeamID != team?.bridgeTeamID
+            || !self.choices.elementsEqual(choices, by: { $0.id == $1.id && $0.title == $1.title })
+            || teams.numberOfItems == 0
         self.team = team
-        localize()
+        self.choices = choices
+        self.selectedMember = selectedMember
+        if changed { localize() }
+        for (row, member) in zip(rows, team?.members ?? []) { row.isSelected = selectedMember == member.id }
     }
 
     func localize() {
-        heading.stringValue = L("kiros.teamContext")
-        name.stringValue = team?.name ?? L("kiros.teamNone")
-        edit.title = L("kiros.teamEdit")
-        edit.setAccessibilityLabel(edit.title)
-        edit.isHidden = team == nil
-        var rows: [String] = []
-        if let thread = team?.threadID { rows.append(L("kiros.teamThread") + "\n" + thread) }
-        if let linked = team?.bridgeTeamID { rows.append(L("kiros.teamLinked") + "\n" + linked) }
-        for member in team?.members ?? [] {
-            let role = L("inspector.role." + member.role.rawValue)
-            let cli = member.cli.rawValue
-            let title = member.name.isEmpty ? cli : member.name + " · " + cli
-            var details = role
-            if let model = member.model { details += " · " + model }
-            rows.append(title + "\n" + details)
+        teams.removeAllItems()
+        teams.menu?.autoenablesItems = false
+        teams.addItem(withTitle: workspaceText("Team wählen", "Choose team"))
+        teams.lastItem?.isEnabled = false
+        var selectedIndex = 0
+        for (index, choice) in choices.enumerated() {
+            let item = NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")
+            item.representedObject = choice.id
+            teams.menu?.addItem(item)
+            if choice.id == team?.id { selectedIndex = index + 1 }
         }
-        let text = rows.joined(separator: "\n\n")
-        if members.string != text { members.string = text }
+        teams.menu?.addItem(.separator())
+        let newTeam = workspaceText("Neues Team", "New team")
+        let newItem = NSMenuItem(title: newTeam, action: nil, keyEquivalent: "")
+        newItem.tag = 1
+        teams.menu?.addItem(newItem)
+        teams.selectItem(at: selectedIndex)
+        teams.setAccessibilityLabel(L("kiros.teamContext"))
+        teams.toolTip = teams.selectedItem?.title
+        teams.isHidden = choices.isEmpty
+        create.title = newTeam
+        create.setAccessibilityLabel(newTeam)
+        create.toolTip = newTeam
+        create.isHidden = !choices.isEmpty
+        edit.title = team?.members.isEmpty == true
+            ? workspaceText("Teammitglieder bearbeiten", "Edit team members") : L("kiros.teamEdit")
+        edit.setAccessibilityLabel(edit.title)
+        edit.toolTip = edit.title
+        edit.isHidden = team == nil
+        var linkedProducts: [String] = []
+        if team?.threadID != nil { linkedProducts.append(L("kiros.teamThread")) }
+        if team?.bridgeTeamID != nil { linkedProducts.append(L("kiros.teamLinked")) }
+        links.stringValue = linkedProducts.joined(separator: " · ")
+        links.isHidden = linkedProducts.isEmpty
+        rows.forEach { $0.removeFromSuperview() }
+        rows = []; memberNames = []; memberDetails = []
+        for (index, member) in (team?.members ?? []).enumerated() {
+            let row = AgentRowView(frame: .zero)
+            row.isSelected = member.id == selectedMember
+            row.setAccessibilityElement(true)
+            row.setAccessibilityRole(.button)
+            row.setAccessibilityLabel(member.displayName + ", " + member.profileDetail)
+            row.toolTip = member.displayName + " · " + member.profileDetail
+            row.identifier = NSUserInterfaceItemIdentifier(String(index))
+            row.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(memberClicked(_:))))
+            row.onChoose = { [weak self] in self?.onMember?(member.id) }
+            row.onKey = { [weak self] delta in self?.moveMemberFocus(from: index, by: delta) }
+            let badge = NSTextField(labelWithString: member.role == .coordinator ? "K" : "W")
+            badge.font = .systemFont(ofSize: 11, weight: .bold)
+            badge.textColor = member.role == .coordinator ? Palette.amber : .systemBlue
+            badge.frame = NSRect(x: 8, y: 7, width: 14, height: 15)
+            let name = NSTextField(labelWithString: member.displayName)
+            name.font = .systemFont(ofSize: 12, weight: .semibold)
+            name.textColor = Palette.accent
+            name.lineBreakMode = .byTruncatingTail
+            let model = member.model ?? workspaceText("Standardmodell", "Default model")
+            let detail = NSTextField(labelWithString: member.name.isEmpty ? model : member.cli.displayName + " · " + model)
+            detail.font = .systemFont(ofSize: 11)
+            detail.textColor = Palette.muted
+            detail.lineBreakMode = .byTruncatingTail
+            for view in [badge, name, detail] { row.addSubview(view) }
+            document.addSubview(row)
+            rows.append(row); memberNames.append(name); memberDetails.append(detail)
+        }
         needsLayout = true
     }
 
     private func place(_ rect: NSRect) {
         let width = max(0, rect.width - 28)
-        heading.frame = NSRect(x: 14, y: 14, width: width, height: 24)
-        let nameHeight = max(20, name.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 80)).height ?? 20)
-        name.frame = NSRect(x: 14, y: 45, width: width, height: nameHeight)
-        edit.frame = NSRect(x: 14, y: max(45 + nameHeight, rect.height - 42), width: width, height: 28)
-        let top = name.frame.maxY + 10
-        scroll.frame = NSRect(x: 14, y: top, width: width, height: max(0, edit.frame.minY - 8 - top))
-        members.minSize = NSSize(width: 0, height: scroll.contentSize.height)
-        members.frame.size.width = scroll.contentSize.width
+        teams.frame = NSRect(x: 14, y: 13, width: width, height: 26)
+        create.frame = teams.frame
+        edit.frame = NSRect(x: 14, y: 47, width: width, height: 26)
+        let top: CGFloat = edit.isHidden ? 47 : 81
+        let linksHeight = links.isHidden ? 0 : max(20, links.cell?.cellSize(
+            forBounds: NSRect(x: 0, y: 0, width: width, height: 60)
+        ).height ?? 20) + 10
+        links.frame = NSRect(x: 14, y: max(top, rect.height - linksHeight), width: width, height: linksHeight)
+        scroll.frame = NSRect(x: 14, y: top, width: width, height: max(0, rect.height - top - linksHeight))
+        let rowWidth = scroll.contentSize.width
+        document.frame = NSRect(x: 0, y: 0, width: rowWidth,
+                                height: max(scroll.contentSize.height, CGFloat(rows.count) * 43))
+        for (index, row) in rows.enumerated() {
+            row.frame = NSRect(x: 0, y: CGFloat(index) * 43, width: rowWidth, height: 40)
+            let labelWidth = max(0, rowWidth - 31)
+            memberNames[index].frame = NSRect(x: 23, y: 4, width: labelWidth, height: 16)
+            memberDetails[index].frame = NSRect(x: 23, y: 21, width: labelWidth, height: 15)
+        }
     }
 
-    @objc private func editPressed() { onEdit?() }
+    @objc private func teamChosen(_ sender: NSPopUpButton) {
+        let selected = sender.selectedItem
+        let current = choices.firstIndex { $0.id == team?.id }.map { $0 + 1 } ?? 0
+        sender.selectItem(at: current)
+        if let id = selected?.representedObject as? UUID { onTeam?(id) }
+        else if selected?.tag == 1 { onCreate?() }
+    }
+
+    @objc private func memberClicked(_ gesture: NSClickGestureRecognizer) {
+        guard let row = gesture.view as? AgentRowView else { return }
+        window?.makeFirstResponder(row)
+        row.onChoose?()
+    }
+
+    private func moveMemberFocus(from index: Int, by delta: Int) {
+        let next = delta == .min ? 0 : delta == .max ? rows.count - 1 : index + delta
+        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) }
+    }
 }
 
 final class AgentSidebarViewController: NSViewController {
@@ -132,6 +214,15 @@ final class AgentSidebarViewController: NSViewController {
     private let teamSidebar = KirOSTeamSidebar(frame: .zero)
     var onEditKirOSTeam: (() -> Void)? {
         didSet { teamSidebar.onEdit = onEditKirOSTeam }
+    }
+    var onCreateKirOSTeam: (() -> Void)? {
+        didSet { teamSidebar.onCreate = onCreateKirOSTeam }
+    }
+    var onSelectKirOSTeam: ((UUID) -> Void)? {
+        didSet { teamSidebar.onTeam = onSelectKirOSTeam }
+    }
+    var onSelectKirOSMember: ((UUID) -> Void)? {
+        didSet { teamSidebar.onMember = onSelectKirOSMember }
     }
     private let notice = wrapping("")
     private let scroll = NSScrollView()
@@ -163,11 +254,11 @@ final class AgentSidebarViewController: NSViewController {
         updateNotice()
     }
 
-    func showKirOS(team: KirOSTeam?, visible: Bool) {
+    func showKirOS(team: KirOSTeam?, choices: [(id: UUID, title: String)], member: UUID?, visible: Bool) {
         _ = view
         agentSurface.isHidden = visible
         teamSidebar.isHidden = !visible
-        if visible { teamSidebar.show(team) }
+        if visible { teamSidebar.show(team, choices: choices, selectedMember: member) }
     }
 
     private func arrange(_ rect: NSRect) {

@@ -813,6 +813,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     private func syncPanels() {
         guard let split = mainSplit else { return }
+        familyContent?.updateKirOSTeamMenu()
         for item in windows.first?.toolbar?.items ?? [] {
             let id = item.itemIdentifier.rawValue
             guard id == "toolbar.sidebar" || id == "toolbar.inspector" else { continue }

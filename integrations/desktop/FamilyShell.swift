@@ -88,7 +88,6 @@ enum FamilyLocalization {
         "family.kirosIdentityUnavailable": ("KiraBridge konnte die Sitzungskennung nicht bestätigen.", "KiraBridge could not confirm the session identity."),
         "family.kirosCleanupUnknown": ("Der Abschluss der KiraBridge-Sitzungskennung ist unbestätigt.", "The KiraBridge session identity closure is unconfirmed."),
         "kiros.teamContext": ("Team", "Team"),
-        "kiros.teamNone": ("Wähle ein Team in der KirOS-Leiste.", "Select a team in the KirOS tab bar."),
         "kiros.teamEdit": ("Team bearbeiten", "Edit team"),
         "kiros.teamLinked": ("KiraBridge-Team", "KiraBridge team"),
         "kiros.teamThread": ("ThreadDesk", "ThreadDesk"),
@@ -566,6 +565,9 @@ final class FamilyContentController: NSViewController {
             addChild(kirosWorkspace)
             kirosWorkspace.onContextChanged = { [weak self] _, _ in self?.updateKirOSContext() }
             split.sidebar.onEditKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.editSelectedTeam() }
+            split.sidebar.onCreateKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.createTeam() }
+            split.sidebar.onSelectKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.selectTeam($0) }
+            split.sidebar.onSelectKirOSMember = { [weak kirosWorkspace] in kirosWorkspace?.selectProfile($0) }
             header.products.onOpenKirOS = { [weak self] in self?.selectModule(1) ?? false }
         }
         header.products.onOpen = { [weak self] product in
@@ -604,9 +606,17 @@ final class FamilyContentController: NSViewController {
     func updateKirOSContext() {
         let visible = split.main.terminalVisible && productView == nil
         let team = kirosWorkspace?.selectedTeam
-        split.sidebar.showKirOS(team: team, visible: visible)
+        let profile = kirosWorkspace?.selectedProfile
+        updateKirOSTeamMenu()
+        split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
+                                 member: profile?.id, visible: visible)
         split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
+                                  team: team, member: profile,
                                   visible: visible)
+    }
+
+    func updateKirOSTeamMenu() {
+        kirosWorkspace?.showsTeamMenuInCenter = split.main.terminalVisible && productView == nil && !split.sidebarVisible
     }
 
     @objc private func moduleChanged() { selectModule(moduleTabs.selectedSegment) }

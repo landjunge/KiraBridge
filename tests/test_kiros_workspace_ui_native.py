@@ -36,7 +36,15 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
     checked([*clang, pty / "FamilyPTYChild.c", "-o", launcher])
     checked([*clang, "-c", pty / "FamilyOwnedPTY.c", "-o", transport])
     binary = tmp_path / "workspace-fixture"
-    names = ("FamilyTerminal.swift", "KirOSWorkspaceModel.swift", "KirOSWorkspace.swift")
+    names = (
+        "FamilyTerminal.swift",
+        "KirOSWorkspaceModel.swift",
+        "KirOSWorkspace.swift",
+        "FamilySidebar.swift",
+        "FamilyComponents.swift",
+        "FamilyData.swift",
+        "FamilyInspector.swift",
+    )
     sources = [desktop / name for name in names]
     for path in sources:
         shutil.copyfile(path, tmp_path / path.name)
