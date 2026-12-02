@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import sys
+import sysconfig
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -28,10 +29,21 @@ from kirabridge.mcp_gateway.http import create_http_app
 from kirabridge.platform_adapters import RuntimeLock
 from kirabridge.queue_management.models import QueueControl
 from kirabridge.session_identity import ENVIRONMENT, header_from_environment
+from kirabridge.team_manager import forwarder
 from kirabridge.tls_identity import certificate_identity
 
 PROJECT = Path(__file__).resolve().parents[1]
-CLI = PROJECT / "scripts/remote_handoff_relay.py"
+PACKAGED_ENTRYPOINT = os.environ.get("KIRABRIDGE_TEST_RELAY_WHEEL_ENTRYPOINT")
+CLI = (
+    Path(PACKAGED_ENTRYPOINT)
+    if PACKAGED_ENTRYPOINT
+    else PROJECT / "scripts/remote_handoff_relay.py"
+)
+if PACKAGED_ENTRYPOINT:
+    assert CLI.is_file() and not CLI.resolve().is_relative_to(PROJECT)
+    site_packages = Path(sysconfig.get_path("purelib")).resolve()
+    assert Path(forwarder.__file__).resolve().is_relative_to(site_packages)
+
 OWNER_ENV = "KIRABRIDGE_FIXTURE_OWNER_TOKEN"
 CAPS = ["bridge.health", "team.read", "team.write", "team.manage"]
 WRAPPER = """
@@ -39,6 +51,11 @@ import json,os,runpy,sys
 from pathlib import Path
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.mcp_gateway.client import MCPClientPool
+if os.environ.get('KIRABRIDGE_TEST_RELAY_WHEEL_ENTRYPOINT'):
+    import sysconfig
+    from kirabridge.team_manager import forwarder
+    site_packages = Path(sysconfig.get_path('purelib')).resolve()
+    assert Path(forwarder.__file__).resolve().is_relative_to(site_packages)
 original = MCPClientPool.call
 state = Path(sys.argv[sys.argv.index('--state') + 1])
 async def checked(self, peer, tool, args, **kwargs):
@@ -148,6 +165,11 @@ async def issue(pool, fixture, principal, agent, peer):
 
 
 async def invoke(config, state, message_id, key_path, owner_token, mode=""):
+    import_environment = (
+        {"KIRABRIDGE_TEST_RELAY_WHEEL_ENTRYPOINT": PACKAGED_ENTRYPOINT}
+        if PACKAGED_ENTRYPOINT
+        else {"PYTHONPATH": str(PROJECT / "src")}
+    )
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-c",
@@ -163,7 +185,7 @@ async def invoke(config, state, message_id, key_path, owner_token, mode=""):
         env={
             "PATH": os.defpath,
             "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": str(PROJECT / "src"),
+            **import_environment,
             ENVIRONMENT: key_path,
             OWNER_ENV: owner_token,
             "FIXTURE_MODE": mode,
