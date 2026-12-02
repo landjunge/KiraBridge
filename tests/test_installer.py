@@ -1077,6 +1077,8 @@ def test_desktop_chatgpt_rollback_does_not_kickstart_same_service_twice(
 def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
     installer, monkeypatch, tmp_path, family_parent_available, icon_error
 ):
+    home = tmp_path.resolve()
+    monkeypatch.setattr(Path, "home", lambda: home)
     prefix = tmp_path / "install"
     prefix.mkdir()
     config = tmp_path / "config.toml"
@@ -1096,10 +1098,10 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
     )
     services = [{"name": "chatgpt", "changed": False}]
     observed, reports = [], []
-    family_parent = tmp_path.resolve() / "Application Support"
+    family_parent = home / "Library" / "Application Support"
     folder = family_parent / "KiraBridge Family" / "KiraBridge"
     if family_parent_available:
-        family_parent.mkdir()
+        family_parent.mkdir(parents=True)
     original_config = config.read_bytes()
 
     def snapshot(*args):
@@ -1157,7 +1159,7 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
         assert (
             "ok",
             "KiraBridge-Ordner im Familienverzeichnis",
-            {"detail": str(folder)},
+            {"detail": f"~/{folder.relative_to(home)}"},
         ) in reports
 
 
