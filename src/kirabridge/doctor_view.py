@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
+
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
 # Long-running macOS services shown in the console, plus the console itself.
@@ -31,8 +33,11 @@ RELAY_LABEL = "com.kirabridge.remote-relay"
 AGENT_NAMES = {
     "opencode": "OpenCode",
     "opencode_http": "OpenCode HTTP",
+    "opencode_http_v2": "OpenCode HTTP v2",
+    "openrouter": "OpenRouter",
     "codex": "Codex",
     "grok": "Grok Build (CLI)",
+    "grok_api": "Grok API",
     "gemini": "Gemini",
 }
 CONSOLE_START = "In der Konsole unter Prozesse auf „Start“ klicken"
@@ -266,30 +271,37 @@ def agents_section(config, inventory):
     for row in (inventory or {}).get("agents") or []:
         name = row.get("id", "?")
         configured = config.agents.get(name)
+        kind = getattr(configured, "kind", None)
+        label = (
+            "Grok API"
+            if name == "grok" and kind == "grok_api"
+            else AGENT_NAMES.get(name, name.capitalize())
+        )
         executable = getattr(configured, "executable", None) or ""
-        if getattr(configured, "kind", None) == "opencode_http":
-            server = getattr(configured, "server_url", None) or "HTTP-Server"
-            items.append(item(OK, AGENT_NAMES.get(name, name.capitalize()), server))
-        elif row.get("executable_present") and row.get("executable_runnable"):
-            items.append(item(OK, AGENT_NAMES.get(name, name.capitalize()), executable))
-        elif row.get("executable_present"):
-            items.append(
-                item(
-                    WARN,
-                    AGENT_NAMES.get(name, name.capitalize()),
-                    f"{executable} · nicht ausführbar",
+        if kind in NON_CLI_ADAPTERS:
+            if row.get("adapter_available") is False:
+                items.append(item(WARN, label, "API-Adapter nicht verfügbar"))
+            elif kind in {"opencode_http", "opencode_http_v2"}:
+                server = getattr(configured, "server_url", None) or "HTTP-Server"
+                items.append(item(OK, label, server))
+            else:
+                items.append(
+                    item(INFO, label, "API konfiguriert · Anmeldung und Erreichbarkeit ungeprüft")
                 )
-            )
+        elif row.get("executable_present") and row.get("executable_runnable"):
+            items.append(item(OK, label, executable))
+        elif row.get("executable_present"):
+            items.append(item(WARN, label, f"{executable} · nicht ausführbar"))
         else:
             items.append(
                 item(
                     WARN,
-                    AGENT_NAMES.get(name, name.capitalize()),
+                    label,
                     f"{executable or 'Programm'} nicht gefunden",
                     f"Pfad unter [agents.{name}] prüfen",
                 )
             )
-        if getattr(configured, "kind", None) == "codex":
+        if kind == "codex":
             package = row.get("runtime_package") or {}
             state = package.get("status", "unknown")
             if state == "layout_incomplete":
@@ -301,7 +313,7 @@ def agents_section(config, inventory):
                 items.append(
                     item(
                         WARN,
-                        f"{AGENT_NAMES.get(name, name.capitalize())} · Paketdateien",
+                        f"{label} · Paketdateien",
                         f"Deklariertes 0.169-Paket: {missing}",
                         "Versionspassendes vollständiges Herstellerpaket prüfen; "
                         "keine automatische Änderung",
@@ -314,9 +326,7 @@ def agents_section(config, inventory):
                     else "Paketstatus unbekannt; Launcherziel oder unterstützte "
                     "Paketmetadaten nicht belegt"
                 )
-                items.append(
-                    item(INFO, f"{AGENT_NAMES.get(name, name.capitalize())} · Paketdateien", detail)
-                )
+                items.append(item(INFO, f"{label} · Paketdateien", detail))
     if items:
         items.append(
             item(INFO, "Anmeldungen werden nicht getestet", "Ein echter Test würde Tokens kosten")
