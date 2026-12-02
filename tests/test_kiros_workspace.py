@@ -1,0 +1,244 @@
+"""Family launcher contracts for configured CLIs and exact KiraBridge sessions."""
+
+import json
+import stat
+import sys
+import tomllib
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from test_mcp import http_bridge  # noqa: F401
+
+from kirabridge import kiros_workspace as workspace
+from kirabridge.bridge_core.config import AgentConfig, Config, PrincipalConfig
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.local_runtime import peer
+from kirabridge.mcp_gateway.client import MCPClientPool
+from kirabridge.session_identity import ENVIRONMENT, credential_path
+
+
+@pytest.fixture
+def launch_config(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    work = root / "work"
+    monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+    executable = root / "installed program"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o700)
+    agents = {}
+    for name, kind in (
+        ("claude", "claude_code"), ("codex", "codex"), ("kiros", "kiros"), ("qwen", "qwen_acp")
+    ):
+        configured_path = root / name
+        configured_path.symlink_to(executable)
+        agents[name] = AgentConfig(kind=kind, executable=str(configured_path), bridge_tools=True)
+    config = Config(
+        data_dir=str(root / "bridge"),
+        principals={name: PrincipalConfig() for name in ("local", "claude", "codex", "kiros")},
+        agents=agents,
+    )
+    config._source_path = str(root / "bridge config.toml")
+    return config, executable, work
+
+
+@pytest.mark.parametrize("cli", ["claude", "codex"])
+async def test_linked_team_launch_and_release_use_the_exact_session(launch_config, cli):
+    config, executable, work = launch_config
+    team = uuid4()
+    bridge_team = "test-team"
+    session = f"{cli}#3"
+    session_file = str(credential_path(config.data_dir, session))
+    calls = []
+
+    async def daemon(tool, arguments, daemon_config):
+        assert daemon_config is config
+        calls.append((tool, arguments))
+        if tool == "team_context":
+            return {"team": {"id": bridge_team}, "messages": [], "work": []}
+        if tool == "session_issue":
+            return {"principal": cli, "session": session, "file": session_file}
+        assert tool == "session_end"
+        return {"session": session, "ended": True}
+
+    prepared = await workspace.prepare(
+        cli, "chosen-model-v1", team, "/unused/kiros", config, team_id=bridge_team, call=daemon
+    )
+    assert prepared["executable"] == str(executable)
+    expected_directory = work / "kiros" / str(team)
+    assert prepared["directory"] == str(expected_directory)
+    assert expected_directory.is_dir()
+    if sys.platform != "win32":
+        assert stat.S_IMODE(expected_directory.stat().st_mode) == 0o700
+    assert prepared["session"] == session
+    assert prepared["environment"][ENVIRONMENT] == session_file
+    assert calls[:2] == [
+        ("team_context", {"team_id": bridge_team}),
+        ("session_issue", {"principal_name": cli, "agent": cli}),
+    ]
+
+    model_flag, model, *arguments = prepared["arguments"]
+    assert (model_flag, model) == ("--model", "chosen-model-v1")
+    if cli == "claude":
+        flag, encoded = arguments
+        assert flag == "--mcp-config"
+        bridge = json.loads(encoded)["mcpServers"]["kirabridge"]
+    else:
+        settings = list(zip(arguments[::2], arguments[1::2], strict=True))
+        assert [flag for flag, _ in settings] == ["-c"] * 3
+        bridge = tomllib.loads("\n".join(text for _, text in settings))["mcp_servers"]["kirabridge"]
+    assert bridge["command"] == sys.executable
+    assert bridge["args"] == [
+        "-B", "-m", "kirabridge.cli", "--config", config._source_path, "--principal", cli, "connect"
+    ]
+    assert bridge["env"] == {ENVIRONMENT: session_file}
+
+    assert await workspace.end(session, config, call=daemon) == {"session": session, "ended": True}
+    assert calls[-1] == ("session_end", {"session_id": session})
+
+
+async def test_kiros_prefers_the_attested_bundle_and_passes_session_file(launch_config, tmp_path):
+    config, _, _ = launch_config
+    bundled = tmp_path.resolve() / "bundled-kiros"
+    bundled.write_text("#!/bin/sh\nexit 0\n")
+    bundled.chmod(0o700)
+    session = "kiros#4"
+    session_file = str(credential_path(config.data_dir, session))
+
+    async def daemon(tool, arguments, _):
+        assert tool == "session_issue" and arguments["principal_name"] == "kiros"
+        return {"principal": "kiros", "session": session, "file": session_file}
+
+    prepared = await workspace.prepare("kiros", None, uuid4(), str(bundled), config, call=daemon)
+    assert prepared["executable"] == str(bundled)
+    assert prepared["arguments"] == ["--session-file", session_file]
+    assert prepared["session"] == session and prepared["environment"][ENVIRONMENT] == session_file
+
+
+async def test_cli_without_principal_does_not_issue_a_session(launch_config):
+    config, executable, work = launch_config
+
+    async def unexpected(*_):
+        pytest.fail("Unlinked CLI launch called the daemon")
+
+    team = uuid4()
+    prepared = await workspace.prepare(
+        "qwen", "model/name", team, "/unused/kiros", config, call=unexpected
+    )
+    assert prepared == {
+        "executable": str(executable),
+        "arguments": ["--model", "model/name"],
+        "directory": str(work / "kiros" / str(team)),
+        "environment": {},
+        "session": None,
+    }
+
+
+@pytest.mark.parametrize("field", ["session", "principal", "file"])
+async def test_mismatched_daemon_receipt_is_not_a_launch(launch_config, field):
+    config, _, _ = launch_config
+    session = "codex#3"
+    receipt = {
+        "session": session,
+        "principal": "codex",
+        "file": str(credential_path(config.data_dir, session)),
+    }
+    receipt[field] = {"session": "claude#3", "principal": "local", "file": "/elsewhere"}[field]
+
+    async def daemon(tool, *_):
+        assert tool == "session_issue"
+        return receipt
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare("codex", None, uuid4(), "/unused/kiros", config, call=daemon)
+    assert error.value.code == "identity_unavailable"
+
+
+async def test_unavailable_link_creates_no_session(launch_config):
+    config, _, _ = launch_config
+
+    async def daemon(tool, *_):
+        assert tool == "team_context"
+        raise BridgeError("not_found", "test Team")
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused/kiros", config, team_id="missing-team", call=daemon
+        )
+    assert error.value.code == "team_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("cli", "model", "error_code"),
+    [
+        ("codex", "--wrong", "model_invalid"),
+        ("codex", None, "executable_unavailable"),
+        ("grok", None, "profile_unavailable"),
+    ],
+)
+async def test_invalid_profiles_cannot_launch(launch_config, cli, model, error_code):
+    config, _, _ = launch_config
+    config.agents["codex"].executable = str(Path("relative") / "codex")
+
+    async def unexpected(*_):
+        pytest.fail("Invalid launch called the daemon")
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(cli, model, uuid4(), "/unused/kiros", config, call=unexpected)
+    assert error.value.code == error_code
+
+
+@pytest.mark.parametrize(
+    ("cli", "executable_name"), [("claude", "claude-agent-acp"), ("codex", "qwen")]
+)
+async def test_non_interactive_or_different_cli_is_not_started(launch_config, cli, executable_name):
+    config, executable, _ = launch_config
+    mismatched = executable.parent / executable_name
+    if not mismatched.exists():
+        mismatched.symlink_to(executable)
+    config.agents[cli].executable = str(mismatched)
+
+    async def unexpected(*_):
+        pytest.fail("A non-interactive profile called the daemon")
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(cli, None, uuid4(), "/unused/kiros", config, call=unexpected)
+    assert error.value.code == "profile_unavailable"
+
+
+async def test_real_gateway_issues_two_active_sessions_and_revokes_only_one(
+    launch_config,
+    http_bridge,  # noqa: F811 -- imported HTTP fixture
+    monkeypatch,
+):
+    profiles, _, _ = launch_config
+    bridge, _ = http_bridge
+    config = bridge.config
+    config.agents["codex"] = profiles.agents["codex"]
+    config._source_path = profiles._source_path
+    config.principals["codex"] = PrincipalConfig(token_env="KIROS_WORKSPACE_CODEX_TEST_TOKEN")
+    monkeypatch.setenv("KIROS_WORKSPACE_CODEX_TEST_TOKEN", "synthetic-codex-" + "a" * 32)
+    monkeypatch.delenv(ENVIRONMENT, raising=False)
+    team = uuid4()
+
+    first = await workspace.prepare("codex", None, team, "/unused/kiros", config)
+    first_file = Path(first["environment"][ENVIRONMENT])
+    assert first_file == credential_path(config.data_dir, first["session"])
+    assert first_file.is_file()
+    monkeypatch.setenv(ENVIRONMENT, str(first_file))
+    async with MCPClientPool() as clients:
+        await clients.connect(peer(config, "codex"))
+        identity = (await clients.call("daemon", "session_whoami", {})).structuredContent
+        assert identity == {"session": first["session"], "principal": "codex"}
+
+    second = await workspace.prepare("codex", None, team, "/unused/kiros", config)
+    assert first["session"] != second["session"]
+    result = await workspace.end(first["session"], config)
+    assert result == {"session": first["session"], "ended": True}
+    assert not first_file.exists()
+    assert Path(second["environment"][ENVIRONMENT]).is_file()
+    states = {
+        row["id"]: row["state"]
+        for row in bridge.store.db.execute("SELECT id,state FROM host_sessions")
+    }
+    assert states == {first["session"]: "ended", second["session"]: "active"}

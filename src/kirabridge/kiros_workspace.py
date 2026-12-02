@@ -1,0 +1,185 @@
+"""Private Family launcher contract for PTYs owned by the KirOS workspace."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+from dataclasses import replace
+from pathlib import Path
+from uuid import UUID
+
+from kirabridge import paths
+from kirabridge.agent_manager.full_access import bridge_server
+from kirabridge.bridge_core.config import load_config, private_directory
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.cli_adapters import adapter_for
+from kirabridge.local_runtime import peer
+from kirabridge.mcp_gateway.client import MCPClientPool
+from kirabridge.operator_control import kiros_launch_choices, visible_cli_kind
+from kirabridge.session_identity import ENVIRONMENT, SESSION_ID, credential_path
+
+CLI_KINDS = {
+    "codex": {"codex"},
+    "claude": {"claude_code"},
+    "qwen": {"qwen_acp"},
+    "grok": {"grok_acp", "grok_structured"},
+    "kiros": {"kiros"},
+}
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")
+
+
+def work_directory(team: UUID) -> Path:
+    return paths.work_dir() / "kiros" / str(team)
+
+
+def cli_arguments(cli, model, session_file, bridge):
+    args = ["--model", model] if model else []
+    if not session_file:
+        return args
+    if cli == "kiros":
+        return [*args, "--session-file", session_file]
+    if bridge is None:
+        return args
+    spec = {**bridge, "env": {ENVIRONMENT: session_file}}
+    if cli == "claude":
+        return [*args, "--mcp-config", json.dumps({"mcpServers": {"kirabridge": spec}})]
+    settings = {
+        "command": spec["command"],
+        "args": spec["args"],
+        f"env.{ENVIRONMENT}": session_file,
+    }
+    for key, value in settings.items():
+        args.extend(("-c", f"mcp_servers.kirabridge.{key}={json.dumps(value)}"))
+    return args
+
+
+def executable_for(cli, config, bundled_kiros):
+    profile = config.agents.get(cli)
+    if not profile or profile.kind not in CLI_KINDS[cli]:
+        raise BridgeError("profile_unavailable", "No configured interactive CLI profile")
+    # KirOS uses the attested bundle. Grok's managed kinds have no operator-card launcher.
+    if cli not in {"kiros", "grok"} and visible_cli_kind(cli, profile) != cli:
+        raise BridgeError("profile_unavailable", "The configured profile is not interactive")
+    configured = bundled_kiros if cli == "kiros" else profile.executable
+    executable = Path(configured or "")
+    if not executable.is_absolute():
+        raise BridgeError("executable_unavailable", "No absolute executable in the CLI profile")
+    try:
+        executable = executable.resolve(strict=True)
+    except OSError as error:
+        raise BridgeError("executable_unavailable", "The configured CLI is missing") from error
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise BridgeError("executable_unavailable", "The configured CLI is not runnable")
+    return profile, executable
+
+
+async def daemon(tool, arguments, config):
+    # The Family host is the owner, even if launched from an authenticated child.
+    async with MCPClientPool(call_timeout=6) as pool:
+        await pool.connect(replace(peer(config, "local"), session=None))
+        response = await pool.call("daemon", tool, arguments)
+    result = response.structuredContent
+    if response.isError or not isinstance(result, dict) or result.get("error"):
+        raise BridgeError("identity_unavailable", "KiraBridge could not manage this CLI identity")
+    return result
+
+
+async def prepare(cli, model, team, bundled_kiros, config, *, team_id=None, call=daemon):
+    if model is not None and not MODEL.fullmatch(model):
+        raise BridgeError("model_invalid", "Invalid CLI model argument")
+    profile, executable = executable_for(cli, config, bundled_kiros)
+    if model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
+        raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
+    bridge = None
+    if cli in {"claude", "codex"} and cli in config.principals and profile.bridge_tools:
+        bridge = bridge_server(config._source_path, cli)
+
+    directory = work_directory(team)
+    private_directory(directory.parent)
+    private_directory(directory)
+
+    if team_id:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", team_id):
+            raise BridgeError("team_unavailable", "Invalid KiraBridge Team ID")
+        try:
+            await call("team_context", {"team_id": team_id}, config)
+        except BridgeError as error:
+            raise BridgeError("team_unavailable", "KiraBridge Team could not be read") from error
+    session_id = session_file = None
+    if cli in config.principals:
+        identity = await call("session_issue", {"principal_name": cli, "agent": cli}, config)
+        session_id = identity.get("session")
+        session_file = identity.get("file")
+        if (
+            not isinstance(session_id, str)
+            or not SESSION_ID.fullmatch(session_id)
+            or session_id.split("#", 1)[0] != cli
+            or identity.get("principal") != cli
+            or session_file != str(credential_path(config.data_dir, session_id))
+        ):
+            raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
+
+    # Inherit the app's normal user environment, removing any other session's identity.
+    overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
+    if session_file:
+        overrides[ENVIRONMENT] = session_file
+    return {
+        "executable": str(executable),
+        "arguments": cli_arguments(cli, model, session_file, bridge),
+        "directory": str(directory),
+        "environment": overrides,
+        "session": session_id,
+    }
+
+
+async def end(session, config, *, call=daemon):
+    if not SESSION_ID.fullmatch(session):
+        raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
+    return await call("session_end", {"session_id": session}, config)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    start = sub.add_parser("prepare")
+    start.add_argument("cli", choices=CLI_KINDS)
+    start.add_argument("team", type=UUID)
+    start.add_argument("bundled_kiros")
+    start.add_argument("--model")
+    start.add_argument("--team-id")
+    close = sub.add_parser("end")
+    close.add_argument("session")
+    args = parser.parse_args(argv)
+    try:
+        config = load_config()
+        if args.action == "prepare":
+            result = asyncio.run(
+                prepare(
+                    args.cli,
+                    args.model,
+                    args.team,
+                    args.bundled_kiros,
+                    config,
+                    team_id=args.team_id,
+                )
+            )
+        else:
+            result = asyncio.run(end(args.session, config))
+    except BridgeError as error:
+        print(json.dumps({"error": error.code}))
+        return 2
+    except (OSError, ValueError):
+        print(json.dumps({"error": "profile_unavailable"}))
+        return 2
+    except Exception:
+        print(json.dumps({"error": "identity_unavailable"}))
+        return 2
+    print(json.dumps(result, ensure_ascii=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
