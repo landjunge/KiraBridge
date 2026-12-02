@@ -43,114 +43,132 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
-## Nutzen
+## Du sprichst. Dein KI-Team arbeitet.
 
-KiraBridge verbindet einen berechtigten ChatGPT-Chat per Text oder Sprache
-mit Werkzeugen auf deinem eigenen Rechner. Lass Dateien in einem Projekt
-bearbeiten, einen erlaubten Befehl ausführen oder einen Auftrag an einen
-eingerichteten Terminal-Agenten übergeben. Du legst den Umfang und die
-Freigaberegeln fest. Anfragen, Nachrichten und Ergebnisse stehen in der
-lokalen Konsole.
+**Ein Gespräch. Mehrere KI-Agenten. Ein gemeinsames Projekt.**
 
-## Funktionen
+Stell dir vor, du sprichst mit ChatGPT im Live-Sprachmodus. Ganz natürlich, ohne komplizierte Befehle eingeben zu müssen. Du entwickelst eine Idee, besprichst ein Projekt oder erklärst, was du erreichen möchtest. Doch diesmal endet die Arbeit nicht mit einer Antwort im Chat.
 
-Der optionale TollGate-Pilot für macOS zeigt das Dashboard mit einem signierten Helfer und einem isolierten Test-Benutzerordner unter dem gemeinsamen Header. KiraBridge und sein KirOS-Terminal behalten beim Ansichtswechsel ihren Zustand. Die sichtbare Abnahme mit dem echten Dashboard steht aus. [Konfiguration und Zuständigkeiten](docs/UI-SCHEMA.md#layout-and-ownership)
+Mit KiraBridge kann deine KI mit deinem Computer arbeiten, Informationen organisieren, Entwicklungspläne erstellen und Aufgaben an andere KI-Agenten übergeben. Während du bereits über deine nächste Idee nachdenkst, kann dein KI-Team an der Umsetzung arbeiten.
 
-| Stand | Was du nutzen kannst |
-| --- | --- |
-| Verfügbar | Die macOS-Intel-Veröffentlichung unterstützt die Desktop-Einrichtung und freigegebene lokale Rechnersteuerung. Auf Debian x86_64 läuft der MCP-Dienst ohne grafische Oberfläche und bietet authentifizierten Zugriff, Installation als Benutzerdienst und Rückfall. Welche Funktionen nutzbar sind, hängt vom Rechner und den Freigaben ab. |
-| In eingerichteten Quellstand-Umgebungen verfügbar | Die aktuelle macOS-Arbeitsfläche bündelt Sprache, CLI-Karten und Team-Postfach. Auf „Ist eine Nachricht für uns da?“ liest ChatGPT dir die neuesten Nachrichten für dich und sich selbst vor, die neueste zuerst. KiraBridge kann Aufträge an gebundene Terminals von Codex und Grok Build übergeben. Der Quellstand enthält ACP-Adapter für Claude, Grok, Qwen und OpenCode. Je Adapter gelten eigene Einrichtung, Anbieteranforderungen und Sitzungsprüfungen. ThreadDesk und weitere Familienwerkzeuge sind optional. Agentenkarten zeigen die Einstellungen für den nächsten Start und weisen auf nicht bestätigte Profilzustände hin. Unter macOS lässt sich ein ausgewähltes, unterstütztes Profil auch dann über seine Karte starten, wenn mehrere Profile dasselbe CLI-Programm verwenden. |
-| Experimentell | Neuere Quellstand-Builds und Windows-Pakete sind Kandidaten mit eigenen Testnachweisen. Für Abschluss-Events braucht es einen eingerichteten Rückkanal und ein bestätigtes Abonnement. Eine Webhook-Bestätigung belegt den Empfang am Rückkanal. |
-| Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
+## Deine Stimme wird zur Schnittstelle
 
-Der aktuelle Quellstand hält bis zu 5.000 Diagnoseeinträge aktiv. Er archiviert
-die ältesten Einträge zuerst und entfernt die archivierten Inhalte nach sieben
-Tagen. Erfolgreiche MCP-Routineprüfungen werden nur im Arbeitsspeicher verarbeitet.
-Die Auditkette enthält Belege für abgelaufene Bereiche. [Aufbewahrung und Upgrade](docs/DIAGNOSTICS-20261018.md#begrenzung-rotation-und-aufbewahrung)
+KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Familie spezialisierter Werkzeuge. Sprich in natürlicher Sprache, um freigegebene Dateien zu lesen und zu bearbeiten, unterstützte Anwendungen zu bedienen, erlaubte Befehle auszuführen, Projekte zu organisieren und Arbeitsaufträge zu verteilen. Du bestimmst, welche Möglichkeiten deine KI erhält.
 
-Zum aktuellen Entwicklungsstand gehört eine fest gepinnte KirOS-CLI. Das
-sechste Familienziel öffnet den Terminal-Chat in einem Terminal der App, wenn
-die aktive Installation und der Launcher geprüft sind. Beim Ansichtswechsel
-bleibt die Sitzung offen. Zwei Tabs unter dem Header wechseln zwischen der
-KiraBridge-Arbeitsfläche und der eingebetteten KirOS-Sitzung; im KirOS-Tab zeigt
-die rechte Spalte die neuesten Dateien im KirOS-Arbeitsordner mit
-Quick-Look-Vorschau. KirOS ist die vierte CLI; seine Modellaufrufe laufen
-über `openrouter_api`. Die Agentenart `kiros` stellt Aufträge nur in die
-sichtbare KirOS-Sitzung zu: Der Text erscheint an einem leeren Prompt `kiros>`,
-und KirOS antwortet dem Absender. Jede CLI-Sitzung kann eine eigene Kennung wie
-`claude#2` bekommen (`session_issue`, nur der Besitzer). Eine CLI, die mit dieser
-Schlüsseldatei startet, spricht als diese Sitzung; Teamnachrichten können eine
-Sitzung nennen, und eine Antwort erreicht nur die Sitzung, die gefragt hat. Ein
-Kartenstart vergibt die Sitzung automatisch und übergibt der CLI nur den Dateipfad.
-Im Entwicklungsstand verschiebt **Werkzeuge → Agentensitzungen** nachweislich
-beendete Sitzungen ins Archiv. Wiederverwendbare und ungeklärte Sitzungen
-bleiben sichtbar. Archivierte Sitzungen behalten ihre Kennung und ihren Verlauf.
-[Sitzungslebenszyklus](docs/UI-SCHEMA.md#agent-sessions)
-Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
-Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
-Agenten. Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
-einem Modell aus dieser Liste und Dateiwerkzeugen an oder aus; eine laufende
-KirOS-Sitzung wird nie ein zweites Mal gestartet. Die Karte meldet einen
-beobachteten KirOS-Prozess und verweist auf den KirOS-Tab oder eine bereits
-sichtbare Sitzung.
-Das macOS-Entwicklungspaket und das aus dem Quellcode
-gebaute Windows-Offlinepaket enthalten TollGate. KiraBridge
-prüft dort vor jedem Agentenlauf das Budget und verbucht danach die gemeldeten
-Kosten. Ein selbst gesetztes Tageslimit in TollGate kann einen Lauf ablehnen.
-[Desktop-Verhalten](docs/UI-SCHEMA.md) · [KirOS-Fassade](docs/KIROS-API.md)
+## Ein ganzes KI-Team statt eines einzelnen Assistenten
+
+KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
+
+Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
+
+Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
+
+**Du konzentrierst dich auf deine Ziele. Dein KI-Team kümmert sich um die Arbeitsteilung.**
+
+## ThreadDesk – Aus Gesprächen entsteht Wissen
+
+Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
+
+Während du mit ChatGPT sprichst, kannst du:
+
+- Neue Threads und Whiteboards anlegen.
+- Ideen sammeln und miteinander verknüpfen.
+- Konzepte und Entwicklungspläne erarbeiten.
+- Bestehende Projekte organisieren.
+- Entscheidungen und Fortschritte dokumentieren.
+- Arbeitsaufträge für deine KI-Agenten vorbereiten.
+
+Deine Agenten können gemeinsame Whiteboards lesen, Entwicklungspläne abrufen, Aufgaben bearbeiten und ihre Ergebnisse dokumentieren. So entsteht ein wachsendes Wissensnetz, auf dem du und deine KI-Agenten gemeinsam aufbauen können.
+
+## Deine Ideen kennen keinen Standort
+
+Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich mit ChatGPT.
+
+Über eine eingerichtete und erreichbare Serverumgebung kannst du mit ThreadDesk arbeiten, Ideen festhalten, neue Threads anlegen und Projekte weiterentwickeln – selbst wenn dein Computer zu Hause ausgeschaltet ist. Mit eingerichteter und funktionierender Synchronisation kannst du später an deinem Arbeitsplatz auf dem aktualisierten Wissensstand weiterarbeiten.
+
+**Dein Computer kann ausgeschaltet sein. Deine Ideen müssen deshalb nicht warten.**
+
+## Eine Werkzeugfamilie, die zusammenarbeitet
+
+- **KiraBridge:** Rechnersteuerung, Kommunikation und Zusammenarbeit zwischen ChatGPT, Computern, Servern und KI-Agenten.
+- **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Vernetztes Wissen, Ideen, Projekte, Whiteboards, Entwicklungspläne und Entscheidungen.
+- **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
+- **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
+- **[KirOS](https://github.com/landjunge/KirOS):** Die in Entwicklung befindliche gemeinsame Sitzungsumgebung für KI-Agenten.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
+
+## Der Hausmeister – Ordnung für dein wachsendes Wissen
+
+Je mehr Ideen, Projekte und Agenten zusammenkommen, desto wichtiger wird eine übersichtliche Organisation. Deshalb entwickeln wir den produktübergreifenden Hausmeister.
+
+Er soll regelmäßig Projektstrukturen überprüfen, zusammengehörige Themen erkennen, Doppelungen und Widersprüche aufdecken und Entwicklungspläne auf fehlende Zusammenhänge untersuchen. Du sollst nicht jedes Whiteboard selbst durchsehen müssen. Der Hausmeister unterstützt die Organisation und liefert Verbesserungsvorschläge; Entscheidungen und Freigaben bleiben unter deiner Kontrolle.
+
+## Für wen ist KiraBridge geeignet?
+
+- **Entwickler:** Projekte organisieren, KI-Agenten koordinieren und Entwicklungsaufgaben verteilen.
+- **Selbstständige und Unternehmen:** Arbeitsabläufe vereinfachen, Informationen verknüpfen und Projekte strukturieren.
+- **Projektleiter:** Aufgaben, Entscheidungen und Fortschritte zusammenführen.
+- **Kreative und Forscher:** Ideen entwickeln, Wissen organisieren und komplexe Vorhaben vorbereiten.
+- **Privatanwender:** Digitale Aufgaben mit natürlicher Sprache vereinfachen.
+- **Menschen mit eingeschränkten Bedienmöglichkeiten:** Alternative Zugänge zur klassischen Computerbedienung nutzen.
+
+## Desktop und Server
+
+### KiraBridge Desktop
+
+Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstützte Anwendungen, lokale Werkzeuge und eingerichtete Terminal-Agenten.
+
+### KiraBridge Server
+
+Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
+
+## Deine KI. Deine Regeln.
+
+KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen und nachvollziehbare Arbeitsabläufe. Du bestimmst, welche Werkzeuge, Dateien und Aktionen deiner KI zur Verfügung stehen. Nachrichten und Ergebnisse sind in der lokalen Konsole nachvollziehbar. Die einzelnen Produkte behalten ihre eigenen Zuständigkeiten.
+
+## Verfügbarkeit und Entwicklungsstand
+
+Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
 ## Downloads
 
-Die Download-Schaltflächen zeigen die veröffentlichten Installer je Plattform.
-Debian Server hat einen eigenen Veröffentlichungszweig und läuft ohne
-grafische Oberfläche. **In Vorbereitung** bedeutet, dass die ausgewählte
-öffentliche Veröffentlichung für diese Plattform keinen Installer enthält.
+- **macOS Intel:** Veröffentlichte Desktop-Pakete.
+- **Debian x86_64:** Separat veröffentlichte Server-Pakete.
+- **Windows:** Experimentelle Pakete mit eigenen Testnachweisen.
+- **macOS Apple Silicon und Linux Desktop:** In Vorbereitung.
+
 [Veröffentlichungen und Prüfsummen](https://github.com/landjunge/KiraBridge/releases)
 
-Automatische macOS-Builds auf `main` liefern vorübergehende GitHub-Actions-Artefakte
-für Entwicklung und Tests. Öffentliche Installer stehen im jeweiligen
-GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.md)
+## Erste Schritte
 
-## Installation
+1. Installiere KiraBridge auf deinem Computer oder Server.
+2. Richte die Verbindung zu ChatGPT ein.
+3. Lege die gewünschten Berechtigungen fest.
+4. Starte mit einer kleinen Aufgabe, etwa dem Lesen einer Datei aus einem erlaubten Ordner.
+5. Erweitere deine Arbeitsumgebung um weitere Agenten und Werkzeuge.
 
-1. **Installieren oder aktualisieren.** Wenn dein Download ein DMG ist, öffne es,
-   ziehe `KiraBridge.app` nach `Programme` und starte die App. Andernfalls lade
-   `KiraBridge-macos.tar.gz` herunter, entpacke es vollständig und führe im
-   entpackten Ordner `KiraBridge` `sh ./install.sh --desktop
-   --require-visible-terminal` in einem separaten Terminalfenster aus. Folge der
-   Bestätigung. Laufende Agentensitzungen erhalten.
-2. **App öffnen.** Der Installer aktualisiert Dienst und Desktop-App gemeinsam.
-   Öffne `KiraBridge.app` in `~/Applications`. Vorhandene Einstellungen und Zugänge
-   bleiben erhalten; der Installer erstellt eine Rückfallsicherung.
-   Im aktuellen Quellstand aktualisiert ein Desktop-Update auch den Senderpfad
-   für ChatGPT Events und erhält die separate MCP-2-Laufzeit und die Tunneleinstellungen.
-   Der Entwicklungsquellstand unterstützt auch einen [optionalen privaten MCP-2-Socket](integrations/chat-events/README.md#optionaler-privater-http-transport).
-3. **Chat verbinden.** Folge der [ChatGPT-Verbindungsanleitung](docs/CHATGPT.md).
-   Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
-   Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
+### Installationsanleitungen
 
-- **macOS Intel:** Verwende das veröffentlichte Paket und seine Anleitung.
-  Die laufende Version steht in der App oder unter `kirabridge status`.
-  [macOS-Installation](docs/INSTALL-DE.md)
-- **Debian x86_64:** Installiere das separat veröffentlichte Archiv als
-  normaler Benutzer. Folge den Schritten für Prüfsummen, Benutzerdienst und
-  Rückfall. [Debian-Server-Installation](docs/INSTALL-LINUX-SERVER.md)
-- **Windows:** Wenn du bereits ein Windows-Paket hast, nutze die
-  Einrichtungsanleitung. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+- [macOS](docs/INSTALL-DE.md)
+- [Debian Server](docs/INSTALL-LINUX-SERVER.md)
+- [Windows](docs/WINDOWS-SETUP.md)
+- [ChatGPT verbinden](docs/CHATGPT.md)
 
-## Dokumentation
+## Technische Dokumentation
 
-- [ChatGPT verbinden und den ersten Auftrag prüfen](docs/CHATGPT.md)
-  Im Entwicklungsquellstand zeigt `operation_catalog(overview=true)` erlaubte Operationen,
-  MCP-Aufrufwege und Anbieterverfügbarkeit. Die Laufzeitbereitschaft bleibt `not_probed`.
-  Das exakte Argument-Schema liefert ein separater Aufruf mit
-  `operation_catalog(operations=["file.read"], compact=true)`.
-  [Operationen und Schemas finden](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
-- [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
-- [Native Codex-Rootbindung](docs/NATIVE-CODEX-BINDING.md). Der Entwicklungsstand
-  unterstützt die explizite Bindung an den verwalteten Codex-Host 0.173.0.
-- [Technische Referenz, Release-Verlauf und Plattformnachweise](docs/README-REFERENCE.de.md)
+- [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
+- [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
+- [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
+- [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
+- [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)
 
 ## Lizenz
 
 [Netzwerkpunkt Personal Use License 1.0](LICENSE)
+
+---
+
+**Du lieferst die Ideen. Deine KI hilft dir, daraus Wirklichkeit zu machen.**
+
+KiraBridge – Deine Stimme. Dein Wissen. Dein KI-Team.
