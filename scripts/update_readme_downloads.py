@@ -35,6 +35,7 @@ import urllib.error
 import urllib.request
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 TOOL_VERSION = "2.2.2"
 START, END = "<!-- AUTO-DOWNLOADS:START -->", "<!-- AUTO-DOWNLOADS:END -->"
@@ -242,6 +243,22 @@ def all_releases(repo):
         if len(batch) < 100:
             return releases
         page += 1
+
+
+def include_current_release(repo, releases, source_version):
+    """The direct tag endpoint can see a publication before the bulk index."""
+    if repo.lower() != "landjunge/kirabridge" or not source_version:
+        return releases
+    tag = f"v{source_version}"
+    try:
+        current = api(f"/repos/{repo}/releases/tags/{quote(tag, safe='')}")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return releases
+        raise
+    if current.get("tag_name") != tag or not published([current]):
+        return releases
+    return [release for release in releases if release["tag_name"] != tag] + [current]
 
 
 def public_download_ok(url):
@@ -510,6 +527,25 @@ def self_test():
         or "Download Windows 0.8.0rc83" not in buttons[BUTTON_DIR / "download-windows.svg"]
     ):
         failed.append("split Windows link or version label does not reflect the installed asset")
+    current_api = globals()["api"]
+    try:
+        indexed = split[1:]
+        globals()["api"] = lambda path: split[0] if path.endswith("/tags/v0.8.0rc84") else {}
+        visible = include_current_release("landjunge/KiraBridge", indexed, "0.8.0rc84")
+        if choose(visible, repo="landjunge/KiraBridge") != paired:
+            failed.append("published direct tag did not supplement the delayed release index")
+        globals()["api"] = lambda _path: {**split[0], "draft": True}
+        if include_current_release("landjunge/KiraBridge", indexed, "0.8.0rc84") != indexed:
+            failed.append("a draft from the direct tag endpoint entered the index")
+
+        def missing_tag(path):
+            raise urllib.error.HTTPError(path, 404, "Not Found", None, None)
+
+        globals()["api"] = missing_tag
+        if include_current_release("landjunge/KiraBridge", indexed, "0.8.0rc85") != indexed:
+            failed.append("an unpublished source version replaced the release index")
+    finally:
+        globals()["api"] = current_api
     if version_of("linux-v0.8.0rc41") != "0.8.0rc41":
         failed.append(f"version_of linux tag: {version_of('linux-v0.8.0rc41')}")
     appimage = [
@@ -617,7 +653,14 @@ def main(argv):
     if not repo:
         raise SystemExit("GITHUB_REPOSITORY (owner/name) is required")
     private = bool(api(f"/repos/{repo}").get("private"))
-    chosen = choose(all_releases(repo), repo=repo)
+    project = Path("pyproject.toml")
+    source_version = (
+        tomllib.loads(project.read_text(encoding="utf-8")).get("project", {}).get("version")
+        if project.is_file()
+        else None
+    )
+    releases = include_current_release(repo, all_releases(repo), source_version)
+    chosen = choose(releases, repo=repo)
     rows = [
         f"| {label} | {chosen[label][0]} | `{chosen[label][1]['name']}` |"
         for label in ORDER
@@ -629,12 +672,6 @@ def main(argv):
     if problems:
         summary(["### README downloads: not updated", "", *[f"- {p}" for p in problems]])
         raise SystemExit("Not updating README; failed checks:\n  " + "\n  ".join(problems))
-    project = Path("pyproject.toml")
-    source_version = (
-        tomllib.loads(project.read_text(encoding="utf-8")).get("project", {}).get("version")
-        if project.is_file()
-        else None
-    )
     notes = release_notes(chosen, source_version)
     print("\n".join(notes))
     if dry_run:
