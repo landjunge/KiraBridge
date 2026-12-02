@@ -140,6 +140,11 @@ weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
+markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
+eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
+sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
+
 ## Downloads
 
 - **macOS Intel:** Veröffentlichte Desktop-Pakete.

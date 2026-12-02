@@ -140,6 +140,11 @@ resizing and detaching. The team sidebar shows the roster and links, and the
 result sidebar previews files from the team's work folder.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+The macOS development source also provides a read-only **ThreadDesk** work area
+for marked threads, whiteboards and their visible dependencies. It requires a
+compatible ThreadDesk connection. The full ThreadDesk app remains available
+from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
+
 ## Downloads
 
 - **macOS Intel:** Published desktop packages.
