@@ -79,6 +79,9 @@ Each CLI session can get its own session id such as `claude#2` (`session_issue`,
 owner only). A CLI started with that credential file speaks as this session; team
 messages can name a session, and a reply reaches only the session that asked.
 A card start issues the session automatically and hands the CLI only the file path.
+In the development source, **Tools → Agent sessions** archives sessions once
+their process end is verified. Reusable and unresolved sessions stay visible.
+Archived sessions retain their IDs and history. [Session lifecycle](docs/UI-SCHEMA.md#agent-sessions)
 An `openrouter_api` request can choose one model from the reviewed list;
 `agent_inventory` lists these models and the agent's file tools.
 The KirOS card starts KirOS visibly in its work folder, with a model from that

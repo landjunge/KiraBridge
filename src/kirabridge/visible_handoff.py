@@ -633,6 +633,11 @@ class VisibleHandoffs:
             status["state"] == "unknown"
             and status["evidence"].get("reason") == "target_idle_reply_unconfirmed"
         ) or self.body_only_input_released(status)
+        dead_binding_released = (
+            status["state"] == "unknown"
+            and status["evidence"].get("reason") == "binding_proven_dead"
+            and status["evidence"].get("index_released") is True
+        )
         if acknowledged and status["state"] not in {"completed", "interrupted"}:
             evidence = {
                 "authenticated_principal": status["target"],
@@ -643,7 +648,12 @@ class VisibleHandoffs:
             retired = self.store.db.execute(
                 "SELECT 1 FROM queue_holds WHERE queue_id='handoffs' AND item_id=?", (identifier,)
             ).fetchone()
-            if status["state"] != "confirmed" and not idle_reply_pending and not retired:
+            if (
+                status["state"] != "confirmed"
+                and not idle_reply_pending
+                and not dead_binding_released
+                and not retired
+            ):
                 self.transition(identifier, "confirmed", evidence)
             reply = self.store.db.execute(
                 "SELECT id FROM messages WHERE reply_to=? AND sender=? AND recipient=? "
@@ -652,6 +662,8 @@ class VisibleHandoffs:
             ).fetchone()
             if reply:
                 self.transition(identifier, "completed", {**evidence, "reply_id": reply["id"]})
+            elif dead_binding_released and status["evidence"].get("agent_confirmed") is not True:
+                self.transition(identifier, "unknown", {**status["evidence"], **evidence})
 
     async def reconcile_observed(self, principal, identifier):
         """Reconcile a manually completed Codex turn from its original pre-paste cursor.
@@ -1498,6 +1510,7 @@ class VisibleHandoffs:
                 self._refuse_unresolved_refresh(
                     principal, target, binding, "legacy_replacement_unverified"
                 )
+            await self._park_proven_dead(principal, target, binding, sessions, only_current=True)
             return binding, sessions
         sessions, failure = await self._confirm_replacement(
             principal,
@@ -2103,40 +2116,60 @@ class VisibleHandoffs:
             return False
         return True
 
-    async def _park_proven_dead(self, principal, target, binding, observed_sessions):
-        """Move a proven-dead active reservation out of the unique target index.
-
-        The row stays unknown, is not completed, and is not sent again.
-        """
+    async def _park_proven_dead(
+        self, principal, target, binding, observed_sessions, *, only_current=False
+    ):
+        """Release only the original dead reservation, keeping its unknown outcome."""
         import json
 
         rows = self.store.db.execute(
-            "SELECT id,binding,state,evidence FROM visible_handoffs WHERE target=? AND state IN "
+            "SELECT id,principal,message_id,binding,state,updated,evidence "
+            "FROM visible_handoffs WHERE target=? AND state IN "
             "('planned','inserting','inserted','submitting','return_sent','sent','confirmed')",
             (target,),
         ).fetchall()
+        current_binding = canonical(binding.model_dump())
         for row in rows:
+            if only_current and row["binding"] != current_binding:
+                continue
             if not await self._foreign_dead_reservation(
                 principal, target, row, binding, observed_sessions
             ):
                 continue
-            try:
-                previous = json.loads(row["evidence"])
-            except (TypeError, ValueError):
-                previous = {}
-            if not isinstance(previous, dict):
-                previous = {}
-            self.transition(
-                row["id"],
-                "unknown",
-                {
-                    **previous,
-                    "reason": "binding_proven_dead",
-                    "previous_state": row["state"],
-                    "automatic_retry": False,
-                    "index_released": True,
-                },
-            )
+            with self.store.transaction() as db:
+                if only_current and self.config.visible_handoffs.bindings.get(target) != binding:
+                    return
+                current = db.execute(
+                    "SELECT binding,state,updated,evidence FROM visible_handoffs WHERE id=?",
+                    (row["id"],),
+                ).fetchone()
+                if current is None or any(current[key] != row[key] for key in current.keys()):
+                    continue
+                core = db.execute("SELECT state FROM tasks WHERE id=?", (row["id"],)).fetchone()
+                if core is not None and core["state"] in {
+                    "created",
+                    "queued",
+                    "accepted",
+                    "running",
+                }:
+                    continue
+                status = self._reconcile_owned(
+                    row["id"], row["principal"], target, row["message_id"]
+                )
+                if status["state"] in {"completed", "interrupted"}:
+                    continue
+                self.transition(
+                    row["id"],
+                    "unknown",
+                    {
+                        **json.loads(row["evidence"]),
+                        **status["evidence"],
+                        "reason": "binding_proven_dead",
+                        "previous_state": status["state"],
+                        "automatic_retry": False,
+                        "index_released": True,
+                    },
+                )
 
     def _readiness_reservation(self, target, binding, started_at):
         """Read-only reservation check for availability, including effects during the read."""

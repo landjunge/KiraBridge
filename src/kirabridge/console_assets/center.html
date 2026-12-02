@@ -36,6 +36,10 @@
   </div>
   <p id="coordinator-status" class="small" role="status"></p>
   <ul id="coordinator-candidates" class="agent-session-list" aria-label="Agentensitzungen / Agent sessions"></ul>
+  <details id="agent-session-history" hidden>
+    <summary id="agent-session-history-title">Sitzungsarchiv</summary>
+    <ul id="archived-agent-sessions" class="agent-session-list"></ul>
+  </details>
 </section>
 <div class="view" id="terminals" hidden><div class="section-heading"><h2 data-kb-text="yourTerminals">Deine Terminals</h2><button id="terminal-refresh" data-kb-text="terminalCheck">Prüfen</button></div><div class="terminal-controls"><label for="terminal-select" data-kb-text="terminalSession">Sitzung</label><select id="terminal-select" aria-describedby="terminal-state" disabled><option value="">Bitte prüfen</option></select><button id="terminal-new-codex" data-kb-text="terminalCodex">Codex öffnen</button><button id="terminal-new-grok" data-kb-text="terminalGrok">Grok Build öffnen</button></div>
 <p class="small" id="terminal-state" role="status"></p>

@@ -29,6 +29,9 @@ const element = {
   "coordinator-team": new Element("select"),
   "coordinator-status": new Element("p"),
   "coordinator-candidates": new Element("ul"),
+  "agent-session-history": new Element("details"),
+  "agent-session-history-title": new Element("summary"),
+  "archived-agent-sessions": new Element("ul"),
   "coordinator-refresh": new Element("button"),
 };
 const tab = new Element("button");
@@ -54,6 +57,7 @@ let post = null;
 let resolvePost = null;
 let loseResponse = false;
 let operations = 0;
+let hostSessions = [];
 let observedTerminals = [{agent_candidate: "claude", agent_pid: 110, expected_pid: 14,
   pane_id: "terminal:3:ttys003"}];
 const context = {
@@ -70,6 +74,7 @@ const context = {
   window: new Element("window"),
   api: async (route, options) => {
     if (route === "/api/team") return {teams: [{id: "kirabridge-team", name: "KiraBridge"}]};
+    if (route === "/api/agent-sessions") return {sessions: structuredClone(hostSessions)};
     if (route === "/api/control/terminals") {
       return {sessions: observedTerminals};
     }
@@ -86,6 +91,7 @@ const context = {
 
 const cards = () => element["coordinator-candidates"].children;
 const role = () => element["coordinator-status"].textContent;
+const archive = () => element["archived-agent-sessions"].children;
 const button = card => card.children.find(child => child.tag === "button");
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -127,24 +133,37 @@ async function run() {
   data.pending = null;
   data.revision = 13;
   data.inventory = [
-    {...first, role: "worker", state: "completed"},
+    {...first, role: "worker", state: "completed", lifecycle: "archived"},
     {...second, role: "coordinator"},
     remote
+  ];
+  data.candidates = [second];
+  hostSessions = [
+    {id: "claude#1", principal: "claude", agent: "claude", lifecycle: "unknown"},
+    {id: "claude#2", principal: "claude", agent: "claude", lifecycle: "archived"}
   ];
   context.window.listeners["np-kirabridge-status"]();
   await settle();
   assert.match(role(), /er-session-B/);
-  assert.match(cards()[0].text, /Abgeschlossen/);
-  assert.equal(button(cards()[1]), undefined);
+  assert.match(cards()[0].text, /provider-session-B/);
+  assert.match(cards()[2].text, /Ungeklärt.*claude#1/);
+  assert.equal(archive().length, 2);
+  assert.match(archive()[0].text, /Abgeschlossen.*provider-session-A/);
+  assert.match(archive()[1].text, /Beendet.*claude#2/);
+  assert.equal(button(cards()[0]), undefined);
+  assert.equal(button(archive()[0]), undefined);
+  assert.equal(element["agent-session-history"].hidden, false);
 
   data.can_manage = false;
   data.inventory[0] = {...first, role: "worker", state: "failed"};
   observedTerminals = [];
+  hostSessions = [];
   context.window.listeners["np-kirabridge-status"]();
   await settle();
   assert.equal(cards().length, 3);
   assert.match(cards()[0].text, /Fehlgeschlagen/);
   assert.equal(button(cards()[0]), undefined);
+  assert.equal(element["agent-session-history"].hidden, true);
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

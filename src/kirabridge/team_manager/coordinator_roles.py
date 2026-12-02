@@ -45,6 +45,14 @@ CREATE INDEX IF NOT EXISTS team_session_observation_team
 
 SESSION_KEYS = ("principal", "agent", "adapter", "session_id", "generation", "cwd")
 FINISHED = {"completed", "failed", "unknown", "cancelled", "blocked"}
+LOCAL_EXIT_ADAPTERS = {
+    "claude_code",
+    "codex",
+    "copilot_cli",
+    "gemini_cli",
+    "grok_structured",
+    "opencode",
+}
 
 
 def _native_codex_session_proof(roles, row, worker):
@@ -413,44 +421,118 @@ class CoordinatorRoles:
                     )
         last = self._handoff_view(self._latest(team_id)) if can_inspect else None
         pending = last if last and last["state"] == "pending" else None
+        inventory = (
+            self.inventory(team_id, binding, candidates=candidates, pending=pending)
+            if can_inspect
+            else []
+        )
         return {
             "coordinator": team["coordinator"] or None,
             "revision": team["revision"],
             "session": session if can_inspect else None,
             "candidates": candidates,
-            "inventory": self.inventory(team_id, binding) if can_inspect else [],
+            "inventory": inventory,
             "pending": pending,
             "last_handoff": last if not pending else None,
             "can_manage": can_manage,
             "lifecycle_enabled": self.lifecycle_enabled(team_id, team),
         }
 
-    def inventory(self, team_id, binding):
-        """Project actual Work observations separately from the single resumable slot."""
+    def inventory(self, team_id, binding, *, candidates=(), pending=None):
+        """Group durable observations by provider identity; archive only proven ends."""
+        protected = {
+            (entry["principal"], entry["session_id"])
+            for entry in (binding, pending, *candidates)
+            if entry is not None
+        }
         rows = self.db.execute(
-            "SELECT w.id,w.assignee,w.title,w.state,w.session_generation,w.evidence,"
-            "w.core_task_id,t.state AS core_state,m.role,o.session_id,o.agent,o.model,"
-            "o.model_source,o.observed_at FROM team_work w JOIN team_members m "
-            "ON m.team_id=w.team_id AND m.principal=w.assignee "
-            "LEFT JOIN tasks t ON t.id=w.core_task_id "
-            "LEFT JOIN team_session_observations o ON o.work_id=w.id "
-            "WHERE w.team_id=? AND (o.session_id IS NOT NULL "
-            "OR json_extract(w.evidence,'$.native_evidence.session_id') "
-            "IS NOT NULL OR json_extract(w.evidence,'$.session_id') IS NOT NULL) "
-            "ORDER BY w.seq DESC LIMIT 100",
-            (team_id,),
-        ).fetchall()
-        inventory = {}
+            """
+            WITH observed AS (
+                SELECT w.id,w.seq,w.team_id,w.assignee,w.title,w.state,w.session_generation,
+                       w.evidence,
+                       w.core_task_id,t.state AS core_state,m.role,o.agent,o.model,
+                       o.model_source,o.observed_at,
+                       COALESCE(o.session_id,json_extract(w.evidence,'$.native_evidence.session_id'),
+                                json_extract(w.evidence,'$.session_id')) AS session_id,
+                       CASE WHEN t.operation='agent.execute' AND t.principal=w.assignee
+                                 AND t.request_hash=w.core_request_hash AND t.state='completed'
+                                 AND json_extract(t.result,'$.success')=1
+                                 AND json_extract(t.result,'$.scope')='agent_turn'
+                       THEN json_extract(t.evidence,'$.session_id') END AS completed_session,
+                       json_extract(t.evidence,'$.adapter') AS adapter,
+                       json_type(t.evidence,'$.exit_code')='integer' AS process_exited
+                FROM team_work w JOIN team_members m
+                ON m.team_id=w.team_id AND m.principal=w.assignee
+                LEFT JOIN tasks t ON t.id=w.core_task_id
+                LEFT JOIN team_session_observations o ON o.work_id=w.id
+                WHERE w.team_id=?
+            ), ranked AS (
+                SELECT *,
+                       ROW_NUMBER() OVER (PARTITION BY assignee,session_id ORDER BY seq DESC)
+                           AS latest,
+                       MAX(state NOT IN ('completed','failed','cancelled','blocked'))
+                           OVER (PARTITION BY assignee,session_id) AS unresolved
+                FROM observed WHERE typeof(session_id)='text'
+            ), pending_resumes AS (
+                SELECT DISTINCT assignee,resume_session
+                FROM team_work
+                WHERE team_id=? AND resume_session IS NOT NULL
+                  AND state NOT IN ('completed','failed','cancelled','blocked')
+            ), pending_handoffs AS (
+                SELECT DISTINCT h.principal,h.session_id
+                FROM team_coordinator_handoffs h JOIN team_work w ON w.id=h.work_id
+                WHERE h.team_id=? AND h.outcome IS NULL
+                  AND w.state NOT IN ('completed','failed','unknown','cancelled','blocked')
+            )
+            SELECT r.*,s.state AS slot_state,
+                   p.resume_session IS NOT NULL AS resume_pending,
+                   c.session_id IS NOT NULL AS coordinator_bound,
+                   h.session_id IS NOT NULL AS handover_pending
+            FROM ranked r LEFT JOIN team_sessions s
+            ON s.team_id=r.team_id AND s.principal=r.assignee AND s.session_id=r.session_id
+               AND s.state IN ('active','idle','unknown')
+            LEFT JOIN pending_resumes p ON p.assignee=r.assignee AND p.resume_session=r.session_id
+            LEFT JOIN team_coordinator_bindings c
+            ON c.team_id=r.team_id AND c.principal=r.assignee AND c.session_id=r.session_id
+            LEFT JOIN pending_handoffs h ON h.principal=r.assignee AND h.session_id=r.session_id
+            WHERE r.latest=1 ORDER BY r.seq DESC
+            """,
+            (team_id, team_id, team_id),
+        )
+        inventory = []
+        counts = {"archived": 0, "current": 0}
         for row in rows:
+            session_id = row["session_id"]
+            identity = (row["assignee"], session_id)
+            # Grok ACP completes the Core turn only after it has reaped its dedicated
+            # process. Other local CLI routes can prove exit with a recorded exit code.
+            process_ended = row["adapter"] == "grok_acp" or (
+                row["adapter"] in LOCAL_EXIT_ADAPTERS and row["process_exited"]
+            )
+            archived = (
+                row["state"] == "completed"
+                and row["completed_session"] == session_id
+                and process_ended
+                and not row["unresolved"]
+                and not row["slot_state"]
+                and not row["resume_pending"]
+                and not row["coordinator_bound"]
+                and not row["handover_pending"]
+                and identity not in protected
+            )
+            lifecycle = "archived" if archived else "current"
+            if counts[lifecycle] >= 100:
+                continue
+            counts[lifecycle] += 1
             evidence = json.loads(row["evidence"])
             observed = evidence.get("native_evidence", {})
             if not isinstance(observed, dict):
                 observed = {}
-            session_id = (
-                row["session_id"] or observed.get("session_id") or evidence.get("session_id")
+            workspace_state = (
+                (row["slot_state"] or "unknown")
+                if row["state"] == "completed" and not archived
+                else None
             )
-            if not isinstance(session_id, str) or (row["assignee"], session_id) in inventory:
-                continue
             worker = self.manager.config.team.workers.get(row["assignee"])
             role = row["role"]
             if role == "coordinator" and (
@@ -460,32 +542,38 @@ class CoordinatorRoles:
                 or binding["generation"] != row["session_generation"]
             ):
                 role = "worker"
-            inventory[(row["assignee"], session_id)] = {
-                "principal": row["assignee"],
-                "session_id": session_id,
-                "host_id": self.host_id,
-                "host_label": self.host_label,
-                "agent": row["agent"] or (worker.agent if worker else None),
-                "model": row["model"]
-                if row["model_source"] == "provider_reported"
-                else observed.get("model"),
-                "requested_model": row["model"] if row["model_source"] == "configured" else None,
-                "model_source": row["model_source"]
-                or ("provider_reported" if observed.get("model") else None),
-                "role": role,
-                "generation": row["session_generation"],
-                "work_id": row["id"],
-                "work_title": row["title"],
-                "core_task_id": row["core_task_id"],
-                "observed_at": row["observed_at"],
-                "state": row["core_state"]
-                if (
-                    row["state"] in {"accepted", "running", "processing_result"}
-                    and row["core_state"] in (FINISHED - {"completed"})
-                )
-                else row["state"],
-            }
-        return list(inventory.values())
+            inventory.append(
+                {
+                    "principal": row["assignee"],
+                    "session_id": session_id,
+                    "host_id": self.host_id,
+                    "host_label": self.host_label,
+                    "agent": row["agent"] or (worker.agent if worker else None),
+                    "model": row["model"]
+                    if row["model_source"] == "provider_reported"
+                    else observed.get("model"),
+                    "requested_model": row["model"]
+                    if row["model_source"] == "configured"
+                    else None,
+                    "model_source": row["model_source"]
+                    or ("provider_reported" if observed.get("model") else None),
+                    "role": role,
+                    "generation": row["session_generation"],
+                    "work_id": row["id"],
+                    "work_title": row["title"],
+                    "core_task_id": row["core_task_id"],
+                    "observed_at": row["observed_at"],
+                    "lifecycle": lifecycle,
+                    **({"workspace_state": workspace_state} if workspace_state else {}),
+                    "state": row["core_state"]
+                    if (
+                        row["state"] in {"accepted", "running", "processing_result"}
+                        and row["core_state"] in (FINISHED - {"completed"})
+                    )
+                    else row["state"],
+                }
+            )
+        return inventory
 
     def record_observation(self, work, worker, native):
         from kirabridge.team_manager import SESSION

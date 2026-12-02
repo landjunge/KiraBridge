@@ -40,6 +40,7 @@ async def test_coordinator_console_retains_auth_and_local_origin(team_bridge):  
         assert 'data-view="agents"' in page.text
         assert (await client.get("/coordinator.js")).status_code == 200
         assert (await client.get(ROUTE)).status_code == 401
+        assert (await client.get("/api/agent-sessions")).status_code == 401
         assert (await client.post(ROUTE + "/handoff", json={})).status_code == 401
         assert (
             await client.post(

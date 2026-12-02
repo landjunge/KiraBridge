@@ -990,7 +990,20 @@ class Bridge:
                 principal, args, task_id=task["id"], before_transport=session_input_attempted
             )
         if operation == "session.open":
+            from sqlite3 import Error as SQLiteError
+
+            from kirabridge.session_identity import launch_agent, record_launch
+
             await running({"evidence_type": "session_open_dispatch"})
+            issued_agent = launch_agent(self.store, task, self.config.data_dir)
+
+            def remember_launch(agent, generation):
+                if issued_agent == agent:
+                    try:
+                        record_launch(self.store, task["id"], generation)
+                    except SQLiteError:
+                        # Keep the independent native launch receipt authoritative.
+                        pass
 
             async def session_window_created(receipt):
                 await progress(
@@ -1002,7 +1015,11 @@ class Bridge:
                 )
 
             return await self.sessions.open(
-                principal, args, task_id=task["id"], on_created=session_window_created
+                principal,
+                args,
+                task_id=task["id"],
+                on_created=session_window_created,
+                **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
             self.teams.authorize_execution(task)
@@ -1281,6 +1298,8 @@ class Bridge:
         return replaced
 
     async def _binding_refresher(self):
+        from kirabridge.session_identity import archive_ended_launches
+
         await asyncio.sleep(self.BINDING_REFRESH_FIRST)
         while True:
             try:
@@ -1288,6 +1307,12 @@ class Bridge:
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001
+                pass
+            try:
+                await archive_ended_launches(self.store, self.sessions.terminal_app.process_ids)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - unverifiable processes stay in the workspace
                 pass
             await asyncio.sleep(self.BINDING_REFRESH_INTERVAL)
 
@@ -1307,7 +1332,7 @@ class Bridge:
                         None,
                         {"error": f"{type(error).__name__}: {error}"[:300]},
                     )
-            if self.config.visible_handoffs.bindings and sys.platform == "darwin":
+            if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
         except BaseException:
             for stop in (

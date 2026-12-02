@@ -1284,3 +1284,44 @@ async def test_older_observation_never_overwrites_a_newer_presence(visible):
         "SELECT observed_at FROM receiver_presence WHERE target='grok'"
     ).fetchone()
     assert row["observed_at"] == newer
+
+
+async def test_background_refresh_parks_a_dead_binding_and_keeps_late_ack(visible, monkeypatch):
+    bridge, _ = visible
+    install_catalog(monkeypatch, bridge, [])
+    binding = bridge.config.visible_handoffs.bindings["grok"]
+    row = remember(bridge, binding, state="sent")
+
+    assert await bridge.refresh_agent_bindings_once() == []
+    parked = bridge.visible_handoffs.status(row["principal"], row["id"])
+    assert parked["state"] == "unknown"
+    assert parked["evidence"]["reason"] == "binding_proven_dead"
+    assert parked["evidence"]["terminal_input_attempted"] is True
+
+    bridge.store.db.execute("UPDATE messages SET acknowledged=1 WHERE id=?", (row["message_id"],))
+    acknowledged = bridge.visible_handoffs.reconcile(row["principal"], row["id"])
+    assert acknowledged["state"] == "unknown"
+    assert acknowledged["evidence"]["agent_confirmed"] is True
+    assert acknowledged["evidence"]["index_released"] is True
+    assert await bridge.refresh_agent_bindings_once() == []
+    assert bridge.visible_handoffs.reconcile(row["principal"], row["id"]) == acknowledged
+    assert bridge.visible_handoffs._message_acknowledged(row["message_id"], "chatgpt", "grok") == 1
+
+
+async def test_background_refresh_keeps_reservation_changed_during_absence_proof(
+    visible, monkeypatch
+):
+    bridge, _ = visible
+    install_catalog(monkeypatch, bridge, [])
+    binding = bridge.config.visible_handoffs.bindings["grok"]
+    row = remember(bridge, binding, state="sent")
+
+    async def raced(principal, original):
+        bridge.visible_handoffs.transition(row["id"], "confirmed", {"live_receipt": True})
+        return {"original_pids_gone": True, "native_window_absent": True}
+
+    monkeypatch.setattr(bridge.sessions, "prove_original_target_gone", raced)
+    await bridge.visible_handoffs._park_proven_dead("local", "grok", binding, [], only_current=True)
+    status = bridge.visible_handoffs.status("chatgpt", row["id"])
+    assert status["state"] == "confirmed"
+    assert status["evidence"]["live_receipt"] is True
