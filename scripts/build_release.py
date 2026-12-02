@@ -24,7 +24,7 @@ from pathlib import Path
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
 # scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "582c9acc1d09e4f9ae6292c0b189231aefde380b"
+KIROS = "308dd42d8322f58423948bac0f90bc931a7e514d"
 # TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
 # agent_gate before each agent run and books each run's reported cost in its ledger.
 # The installer records the installed package fingerprint in release.json.
