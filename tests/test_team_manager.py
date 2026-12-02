@@ -22,6 +22,7 @@ from kirabridge.bridge_core.config import (
 from kirabridge.bridge_core.models import BridgeError, State, TaskRequest, canonical, digest
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.operator_application import operator_application
+from kirabridge.task_manager.store import SCHEMA_VERSION
 from kirabridge.team_manager import TeamManager
 from kirabridge.team_manager.models import (
     TeamCreate,
@@ -514,7 +515,7 @@ def test_create_is_persistent_idempotent_and_does_not_change_store_schema(domain
     try:
         manager = TeamManager(reopened)
         assert manager.get("grok", "test-team") == original
-        assert reopened.store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert reopened.store.db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     finally:
         reopened.store.close()
     assert verify(bridge.store)["valid"]

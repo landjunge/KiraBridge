@@ -96,37 +96,41 @@ werden in diesen Metadaten gespeichert.
 
 ## Begrenzung, Rotation und Aufbewahrung
 
-Additive optionale Konfiguration, keine Secrets; Standardwerte gelten bereits:
+Die aktuelle Aufbewahrung verwendet folgende Standardwerte:
 
 ```toml
 [diagnostics]
 enabled = true
-max_events_per_day = 2000
-max_records = 20000
+max_records = 5000
 ```
 
-Neue zusätzliche Beobachtungseinträge sind auf4096Bytes,2000/UTC-Tag und20000
-insgesamt begrenzt. Nur eigene bekannte Metadatenfelder; Auslassungen/
-Budgeterschöpfung erscheinen im Readiness-/Health-Status. Ein Loggingfehler
-verwandelt einen erfolgreichen Toolaufruf nicht in eine Wiederholung. Die
-bestehende Task-/Auditbelegkette und der kompakte Runtimebezug pro Task bleiben
-die dauerhafte Quelle; deren historische Aufbewahrung wird nicht still geändert.
+Ältere Konfigurationen bleiben lesbar. Werte über 5.000 werden bei der
+Aufbewahrung auf 5.000 begrenzt. `max_events_per_day` ist ein Kompatibilitätsfeld.
+Diagnosemetadaten sind auf 4.096 Bytes pro Eintrag begrenzt. Erfolgreiche
+MCP-Routineprüfungen ohne Zustandsänderung werden nur im Arbeitsspeicher
+verarbeitet. Fehler, beobachtete Zustandsänderungen und explizite Aufrufe
+liefern weiterhin Diagnoseeinträge. Task-, Freigabe- und Aktionsbelege folgen
+ihrer bestehenden Aufbewahrung. Der Health-Status zeigt Archivierungsfehler.
 
-Rotation/Archivierung derselben Kette erfolgt ausdrücklich, begrenzt und ohne
-Überschreiben oder automatische Löschung:
+Die SQLite-Migration auf Schema 3 verschiebt den ältesten Diagnosealtbestand
+mit Originalsequenzen und Hashes in das Archiv. Dieselbe Transaktion liest die
+Archivkopie zurück und entfernt erst danach die aktiven Zeilen. Der Dispatcher
+bereinigt archivierte Inhalte nach sieben Tagen und belegt die Sequenz- und
+Hashgrenzen mit einem Eintrag der bestehenden Auditkette. Alte JSONL-Segmente
+werden anhand ihrer Daten und vorhandenen Auditanker geprüft. Ihre Bereinigung
+erhält ebenfalls einen Beleg.
+
+Ein begrenzter Export der Auditkette ist weiterhin möglich.
 
 ```sh
 kirabridge audit --export /absoluter/privater/ordner/audit-0001.json --after 0 --limit 500
 ```
 
-Maximal1000Datensätze und etwa1MB je0600-Segment, mit Originalsequenzen,
-Vorgänger-/Datensatzhashes und `next_cursor` für das nächste Segment. Ein zu
-großer einzelner historischer Datensatz wird verständlich abgelehnt, statt einen
-unbeweglichen Cursor als Fortschritt auszugeben. Die Datenbank wird dabei nicht
-gekürzt. Es gibt keinen zweiten laufenden Logger. Bei ausgeschöpftem Gesamtbudget
-sind exportierte Einträge weiterhin in der DB erhalten; weitere Beobachtungen
-stoppen bis zur bewussten Betreiberentscheidung über Budget und Aufbewahrung.
-Eine automatische Löschfrist für historische Belege wurde nicht erfunden.
+Der Export enthält bis zu 1.000 Datensätze oder Bereichsbelege und etwa 1 MB
+pro privater Datei. Verfügbare Datensätze behalten Originalsequenzen und Hashes.
+Für abgelaufene Bereiche nennt `expired_ranges` die Hashgrenzen und die Sequenz
+des Auditbelegs. `next_cursor` setzt den Export nach dem letzten erfassten
+Datensatz oder Bereich fort.
 
 ## Grenzen und Rückweg
 
@@ -137,12 +141,12 @@ Initialisierungstimeout, verlorene Antwort nach dauerhafter Annahme, Reconnect,
 Budget/Export, Quellenzuordnung und Metadatensparsamkeit ab. Keine erneute
 Hilfezentrum-/Provider-/Grok-Arbeit und kein erneuter ChatGPT-Dateiabnahmelauf.
 
-Schema bleibt2; nur zusätzliche SQLite-Indizes und Auditmetadaten, keine
-Umschreibung alter Taskzeilen. Rückweg auf0.5.1 bei ruhender aktiver/wartender
-Task-/Empfängerqueue über den gesicherten vorherigen Quellstand. Falls später
-ein `[diagnostics]`-Block ausdrücklich ergänzt wurde, vor alter Software nur
-diesen unbekannten Block zurücknehmen. Keine DB-/Credentialrücksicherung;
-Lesefreigaben und der bestehende Tunnel-Initialisierungsadapter bleiben erhalten.
+Der Installer sichert die Datenbank beim Wechsel von Schema 2 auf 3. Scheitert
+die Migration vor dem Commit, kann der vorherige Dienst Schema 2 weiter öffnen.
+Nach bestätigtem Commit erfordert die Live-Datenbank einen Schema-3-fähigen
+Quellstand. Der Rückweg stellt Startdateien und Dienstdefinitionen nur für einen
+kompatiblen Quellstand wieder her und bewahrt die Live-Datenbank sowie das
+Installationsjournal für die Wiederaufnahme.
 ## Aktiviert und belegt
 
 Quellpin `500693049f3ce28873f2df24f9280248c9d8b9a6` (enthält die neuen

@@ -4,6 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 from kirabridge.bridge_core.models import digest
+from kirabridge.diagnostic_retention import AUDIT_FIELDS, EXPIRY_KIND, GENESIS, audit_record
 
 if TYPE_CHECKING:
     from kirabridge.task_manager.store import Store
@@ -56,11 +57,49 @@ class AuditReader:
 
 
 def verify(store: Store) -> dict:
-    previous, count = "0" * 64, 0
-    for row in store.db.execute("SELECT * FROM audit ORDER BY seq"):
-        record = {k: row[k] for k in ("at", "kind", "principal", "task_id", "previous")}
-        record["metadata"] = json.loads(row["metadata"])
-        if row["previous"] != previous or digest(record) != row["hash"]:
-            return {"valid": False, "failed_sequence": row["seq"]}
-        previous, count = row["hash"], count + 1
-    return {"valid": True, "records": count, "head": previous}
+    previous, next_seq, count, expired = GENESIS, 1, 0, 0
+    receipts: dict[int, list[list]] = {}
+    rows = store.db.execute(
+        f"SELECT {AUDIT_FIELDS},seq AS last_seq,NULL AS receipt_seq FROM audit_retained "
+        "UNION ALL SELECT first_seq,NULL,NULL,NULL,NULL,NULL,previous,hash,last_seq,receipt_seq "
+        "FROM diagnostic_archive_expired "
+        "UNION ALL SELECT seq+1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL "
+        "FROM sqlite_sequence WHERE name='audit' ORDER BY seq"
+    )
+    head_seq = 0
+    for row in rows:
+        seq, last, receipt = row["seq"], row["last_seq"], row["receipt_seq"]
+        if last is None:
+            head_seq = seq - 1
+            continue
+        invalid = {"valid": False, "failed_sequence": seq}
+        if seq != next_seq or row["previous"] != previous:
+            return invalid
+        if receipt is not None:
+            if not seq <= last < receipt:
+                return invalid
+            receipts.setdefault(receipt, []).append([seq, last, previous, row["hash"]])
+            expired += last - seq + 1
+        else:
+            try:
+                record = audit_record(row)
+                if digest(record) != row["hash"]:
+                    return invalid
+            except (TypeError, ValueError, RecursionError):
+                return invalid
+            if row["kind"] == EXPIRY_KIND:
+                ranges = receipts.pop(seq, [])
+                if not ranges or record["metadata"] != {
+                    "records": sum(last - first + 1 for first, last, _, _ in ranges),
+                    "ranges": len(ranges),
+                    "ranges_sha256": digest(ranges),
+                }:
+                    return invalid
+            count += 1
+        previous, next_seq = row["hash"], last + 1
+    if receipts or (head_seq != next_seq - 1):
+        return {"valid": False, "failed_sequence": next_seq}
+    result = {"valid": True, "records": count, "head": previous}
+    if expired:
+        result["expired_diagnostics"] = expired
+    return result

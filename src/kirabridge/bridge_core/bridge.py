@@ -393,6 +393,7 @@ class Bridge:
             if time.monotonic() >= next_prune:
                 next_prune = time.monotonic() + 30.0
                 self.outputs.prune()
+                self.diagnostics.maintain()
 
         self.tasks.maintenance = maintain
         self.message_receiver = MessageReceiver(self)
@@ -1173,7 +1174,7 @@ class Bridge:
 
     def record_runtime_load(self):
         previous = self.store.db.execute(
-            "SELECT metadata FROM audit WHERE kind='diagnostic.runtime.loaded' "
+            "SELECT metadata FROM audit_retained WHERE kind='diagnostic.runtime.loaded' "
             "ORDER BY seq DESC LIMIT 1"
         ).fetchone()
         import json

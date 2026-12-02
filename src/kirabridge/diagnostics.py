@@ -1,16 +1,22 @@
-"""Bounded metadata in the existing audit chain; reports are views, not a second log."""
+"""Bounded diagnostic metadata and reports in the existing audit chain."""
 
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import re
 import time
 from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError, canonical, digest
-from kirabridge.read_tool_batch import READ_TOOLS as ROUTINE_READ_TOOLS
+from kirabridge.diagnostic_retention import (
+    ACTIVE_LIMIT,
+    ARCHIVE_MAX_AGE,
+    AUDIT_FIELDS,
+    DIAGNOSTIC_KIND,
+    archive_overflow,
+    maintain_archive,
+)
+from kirabridge.legacy_diagnostic_archive import prune_legacy_archive
 from kirabridge.task_manager.store import Store
 
 RUNTIME_KEYS = (
@@ -47,128 +53,6 @@ FIELDS = {
 }
 
 
-# Successful polls of read tools (ROUTINE_READ_TOOLS) carry no task evidence. They
-# stay recorded, but in the overflow archive, so they cannot exhaust the hot budget.
-ARCHIVE = "diagnostic-archive.jsonl"
-ARCHIVE_SEGMENT_BYTES = 16 * 1024 * 1024
-ARCHIVE_SEGMENTS = 8  # rotated segments kept; each removal is anchored in the audit chain
-ARCHIVE_MAX_AGE = 7 * 24 * 3600  # rotated segments older than this are removed (anchored)
-ARCHIVE_SEGMENT_AGE = 24 * 3600  # the current segment is closed after a day, so age is exact
-ARCHIVE_DAILY_BYTES = 32 * 1024 * 1024  # per observer and day; a data limit, not a message limit
-
-
-def _tail(path: Path):
-    """Last complete record of one segment; a torn final write is cut back."""
-    with open(path, "r+b") as handle:
-        size = handle.seek(0, os.SEEK_END)
-        handle.seek(max(0, size - 16384))
-        data = handle.read()
-        if data and not data.endswith(b"\n"):
-            cut = data.rfind(b"\n") + 1
-            handle.truncate(size - len(data) + cut)
-            data = data[:cut]
-    lines = data.splitlines()
-    return json.loads(lines[-1]) if lines else None
-
-
-def archive_segments(directory: Path) -> list[Path]:
-    rotated = sorted(directory.glob("diagnostic-archive.*.jsonl"))
-    current = directory / ARCHIVE
-    return rotated + ([current] if current.exists() else [])
-
-
-def _first_at(path: Path, default: float) -> float:
-    with open(path, "rb") as handle:
-        first = handle.readline(65536)
-    try:
-        return json.loads(first)["at"]
-    except (ValueError, KeyError, TypeError):
-        return default
-
-
-def _remove_segments(store, paths, last) -> None:
-    """Age expiry of whole rotated segments, anchored like every other removal."""
-    store.audit(
-        "audit.diagnostic_archive_rotated",
-        "local",
-        None,
-        {
-            "reason": "age",
-            "last_seq": last["seq"] if last else None,
-            "last_hash": last["hash"] if last else None,
-            "removed_segments": [x.name for x in paths],
-        },
-    )
-    for path in paths:
-        path.unlink(missing_ok=True)
-
-
-def append_archive(store, directory: Path, kind, principal, task_id, metadata) -> None:
-    """Overflow hash chain. Caller holds the SQLite write lock, which serializes
-    appends across processes; hot SQLite rows are never deleted or rewritten."""
-    current = directory / ARCHIVE
-    segments = archive_segments(directory)
-    last = next((r for r in (_tail(s) for s in reversed(segments)) if r), None)
-    record = {
-        "seq": last["seq"] + 1 if last else 1,
-        "at": time.time(),
-        "kind": kind,
-        "principal": principal,
-        "task_id": task_id,
-        "metadata": metadata,
-        "previous": last["hash"] if last else "0" * 64,
-    }
-    record["hash"] = digest(record)
-    line = (canonical(record) + "\n").encode()
-    expired = [
-        x for x in segments if x != current and x.stat().st_mtime < record["at"] - ARCHIVE_MAX_AGE
-    ]
-    if expired:
-        _remove_segments(store, expired, last)
-    if current.exists() and (
-        current.stat().st_size + len(line) > ARCHIVE_SEGMENT_BYTES
-        or _first_at(current, record["at"]) < record["at"] - ARCHIVE_SEGMENT_AGE
-    ):
-        rotated = directory / f"diagnostic-archive.{last['seq']:012d}.jsonl"
-        os.replace(current, rotated)
-        old = sorted(directory.glob("diagnostic-archive.*.jsonl"))[:-ARCHIVE_SEGMENTS]
-        store.audit(
-            "audit.diagnostic_archive_rotated",
-            "local",
-            None,
-            {
-                "segment": rotated.name,
-                "segment_sha256": hashlib.sha256(rotated.read_bytes()).hexdigest(),
-                "last_seq": last["seq"],
-                "last_hash": last["hash"],
-                "removed_segments": [x.name for x in old],
-            },
-        )
-        for path in old:
-            path.unlink()
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(current, flags, 0o600)
-    try:
-        os.write(fd, line)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def verify_archive(directory: Path) -> dict:
-    previous, count, head = None, 0, None
-    for segment in archive_segments(directory):
-        for raw in segment.read_bytes().splitlines():
-            record = json.loads(raw)
-            stated = record.pop("hash")
-            if (previous is not None and record["previous"] != previous) or digest(
-                record
-            ) != stated:
-                return {"valid": False, "failed_sequence": record.get("seq")}
-            previous, count, head = stated, count + 1, record["seq"]
-    return {"valid": True, "records": count, "head_seq": head, "head": previous}
-
-
 def runtime_ref(runtime: dict) -> dict:
     return {k: runtime.get(k) for k in RUNTIME_KEYS}
 
@@ -190,33 +74,41 @@ class AuditObserver:
         self.config, self.principal, self.runtime = config, principal, runtime_ref(runtime)
         self.store, self.owned = store, store is None
         self.dropped = self.archived = 0
-        self._day = self._day_bytes = 0
+        self.maintenance_error = None
+
+    @property
+    def limit(self) -> int:
+        return min(self.config.diagnostics.max_records, ACTIVE_LIMIT)
+
+    def maintain(self) -> None:
+        # Only the dispatcher schedules upkeep. A failed cleanup stays visible and
+        # does not interrupt work dispatch or block the next retention attempt.
+        try:
+            self.archived += maintain_archive(self.store, self.limit)
+            prune_legacy_archive(self.store, self.config.state_path)
+        except Exception as error:
+            self.maintenance_error = getattr(error, "code", "diagnostic_maintenance_failed")
+        else:
+            self.maintenance_error = None
 
     def status(self) -> dict:
         policy = self.config.diagnostics
-        if not policy.enabled:
-            return {"recording": "disabled", "retention": "existing audit; no automatic deletion"}
         if self.store is None:
             self.store = Store(self.config.state_path / "bridge.sqlite3")
-        count = self.store.db.execute(
-            "SELECT count(*) FROM audit WHERE kind LIKE 'diagnostic.%'"
-        ).fetchone()[0]
-        today = self.store.db.execute(
-            "SELECT count(*) FROM audit WHERE kind LIKE 'diagnostic.%' AND at>=?",
+        count, today = self.store.db.execute(
+            f"SELECT count(*),count(CASE WHEN at>=? THEN 1 END) FROM audit WHERE {DIAGNOSTIC_KIND}",
             (time.time() // 86400 * 86400,),
-        ).fetchone()[0]
+        ).fetchone()
         return {
-            "recording": "available"
-            if count < policy.max_records and today < policy.max_events_per_day
-            else "budget_exhausted",
+            "recording": "available" if policy.enabled else "disabled",
             "records": count,
             "today": today,
-            "max_records": policy.max_records,
-            "max_events_per_day": policy.max_events_per_day,
+            "max_records": self.limit,
             "dropped_by_this_observer": self.dropped,
             "archived_by_this_observer": self.archived,
-            "overflow": ARCHIVE + " (hash chain, rotated segments)",
-            "retention": "existing audit preserved; overflow archived, bounded explicit export",
+            "archive_max_age_seconds": ARCHIVE_MAX_AGE,
+            "maintenance_error": self.maintenance_error,
+            "retention": "oldest first, archived for seven days with audit continuity",
         }
 
     def __call__(self, kind: str, metadata: dict, task_id: str | None = None) -> bool:
@@ -225,6 +117,16 @@ class AuditObserver:
         try:
             if not re.fullmatch(r"[a-z_.]{1,64}", kind):
                 return False
+            if not self.config.diagnostics.enabled:
+                return False
+            if (
+                kind == "connection"
+                and metadata.get("routine_success") is True
+                and metadata.get("phase") in {"call.started", "call.returned"}
+                and task_id is None
+                and metadata.get("error_code") is None
+            ):
+                return True
             data = {k: v for k, v in metadata.items() if k in FIELDS}
             data["runtime"] = self.runtime
             if isinstance(data.get("previous_runtime"), dict):
@@ -242,32 +144,10 @@ class AuditObserver:
                 return False
             if self.store is None:
                 self.store = Store(self.config.state_path / "bridge.sqlite3")
-            routine = (
-                data.get("phase") in {"call.started", "call.returned"}
-                and data.get("tool") in ROUTINE_READ_TOOLS
-                and task_id is None
-                and "error_code" not in data
-            )
             with self.store.transaction():
-                if routine or self.status()["recording"] != "available":
-                    day = int(time.time() // 86400)
-                    if day != self._day:
-                        self._day, self._day_bytes = day, 0
-                    self._day_bytes += len(canonical(data)) + 200
-                    if self._day_bytes > ARCHIVE_DAILY_BYTES:
-                        self.dropped += 1
-                        return False
-                    append_archive(
-                        self.store,
-                        self.config.state_path,
-                        "diagnostic." + kind,
-                        self.principal,
-                        task_id,
-                        data,
-                    )
-                    self.archived += 1
-                else:
-                    self.store.audit("diagnostic." + kind, self.principal, task_id, data)
+                self.store.audit("diagnostic." + kind, self.principal, task_id, data)
+                archived = archive_overflow(self.store.db, self.limit, time.time())
+            self.archived += archived
             return True
         except Exception:
             # Logging failure must never turn a completed remote write into a retry.
@@ -289,7 +169,7 @@ def task_report(bridge, principal: str, task_id: str) -> dict:
         (principal, task_id),
     ).fetchone()
     refs = bridge.store.db.execute(
-        "SELECT seq,at,kind,metadata FROM audit WHERE principal=? AND task_id=? "
+        "SELECT seq,at,kind,metadata FROM audit_retained WHERE principal=? AND task_id=? "
         "AND kind LIKE 'diagnostic.%' ORDER BY seq DESC LIMIT 16",
         (principal, task_id),
     ).fetchall()
@@ -308,7 +188,7 @@ def task_report(bridge, principal: str, task_id: str) -> dict:
         ids = sorted(connections)[:4]
         markers = ",".join("?" for _ in ids)
         rows = bridge.store.db.execute(
-            "SELECT seq,at,kind,metadata FROM audit WHERE principal=? "
+            "SELECT seq,at,kind,metadata FROM audit_retained WHERE principal=? "
             "AND kind='diagnostic.connection' "
             f"AND json_extract(metadata,'$.connection_id') IN ({markers}) "
             "AND (json_extract(metadata,'$.phase') NOT LIKE 'call.%' OR task_id=?) "
@@ -415,37 +295,53 @@ def rejection_report(
 
 
 def export_audit(store: Store, destination: Path, after: int = 0, limit: int = 500) -> dict:
-    """One bounded segment of the SAME chain. Never prune/rewrite history or overwrite a file."""
+    """Export original records and any expiry proofs in one bounded snapshot."""
     from kirabridge.local_runtime import write_private
 
     if after < 0 or not 1 <= limit <= 1000:
         raise BridgeError("invalid_cursor", "Use nonnegative cursor and limit1..1000")
-    records = []
+    records, expired_ranges = [], []
     size = 0
+    next_cursor = after
     for row in store.db.execute(
-        "SELECT * FROM audit WHERE seq>? ORDER BY seq LIMIT ?", (after, limit)
+        f"SELECT {AUDIT_FIELDS},NULL AS last_seq,NULL AS receipt_seq "
+        "FROM audit_retained WHERE seq>? "
+        "UNION ALL SELECT first_seq,NULL,NULL,NULL,NULL,NULL,previous,hash,last_seq,receipt_seq "
+        "FROM diagnostic_archive_expired WHERE last_seq>? ORDER BY seq LIMIT ?",
+        (after, after, limit),
     ):
-        record = dict(row)
-        record["metadata"] = json.loads(record["metadata"])
+        if row["receipt_seq"] is None:
+            record = {key: row[key] for key in AUDIT_FIELDS.split(",")}
+            record["metadata"] = json.loads(record["metadata"])
+            target, cursor = records, row["seq"]
+        else:
+            record = {
+                "first_seq": row["seq"],
+                **{key: row[key] for key in ("last_seq", "previous", "hash", "receipt_seq")},
+            }
+            target, cursor = expired_ranges, row["last_seq"]
         size += len(canonical(record).encode())
         if size > 1000000:
-            if not records:
+            if next_cursor == after:
                 raise BridgeError(
                     "audit_record_limit", "One historical record exceeds export limit"
                 )
             break
-        records.append(record)
+        target.append(record)
+        next_cursor = cursor
     result = {
         "schema": "1",
         "after": after,
-        "next_cursor": records[-1]["seq"] if records else after,
+        "next_cursor": next_cursor,
         "records": records,
-        "retention": "export only; database unchanged",
+        "expired_ranges": expired_ranges,
+        "retention": "available audit records and expired diagnostic proofs",
     }
     write_private(destination, canonical(result) + "\n")
     return {
         "exported_records": len(records),
-        "next_cursor": result["next_cursor"],
+        "exported_expired_ranges": len(expired_ranges),
+        "next_cursor": next_cursor,
         "bytes_bounded": True,
         "database_pruned": False,
     }

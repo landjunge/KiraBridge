@@ -15,7 +15,7 @@ from kirabridge.bridge_core.config import AgentConfig, Config, ReceiverConfig
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.message_manager import MessageSend
-from kirabridge.task_manager.store import SCHEMA, Store
+from kirabridge.task_manager.store import SCHEMA, SCHEMA_VERSION, Store
 
 
 @pytest.fixture
@@ -189,7 +189,7 @@ def test_schema_one_migration_preserves_existing_task(tmp_path):
     path.chmod(0o600)
     store = Store(path)
     try:
-        assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert store.db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert [tuple(r) for r in store.db.execute("SELECT * FROM tasks")] == before
         assert store.db.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
     finally:
@@ -206,7 +206,7 @@ def test_schema_two_adds_receiver_scope_without_rewriting_history(tmp_path):
         assert "execution_cwd" in {
             r[1] for r in store.db.execute("PRAGMA table_info(message_jobs)")
         }
-        assert store.db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert store.db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     finally:
         store.close()
 
@@ -228,7 +228,7 @@ def test_concurrent_schema_migration_is_serialized(tmp_path):
             store.close()
 
     with ThreadPoolExecutor(max_workers=2) as threads:
-        assert list(threads.map(open_store, range(2))) == [2, 2]
+        assert list(threads.map(open_store, range(2))) == [SCHEMA_VERSION, SCHEMA_VERSION]
 
 
 def configure_receivers(bridge, config, tmp_path):

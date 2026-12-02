@@ -61,6 +61,11 @@ The opt-in macOS TollGate pilot uses a signed helper and an isolated test home t
 | Experimental | Newer source builds and Windows packages are candidates with their own test evidence. Completion Events require a configured callback and a verified subscription. An accepted webhook alone establishes delivery to that endpoint. |
 | Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
 
+The current source keeps up to 5,000 active diagnostic entries. It archives the
+oldest entries first and removes archived payloads after seven days. Routine MCP
+health successes stay out of durable storage. The existing audit chain retains
+proof of expired ranges. [Diagnostic retention and upgrade details](docs/DIAGNOSTICS-20261018.md#begrenzung-rotation-und-aufbewahrung)
+
 The current development source includes a pinned KirOS CLI. The sixth
 family target opens the terminal chat in an app-owned terminal when the active
 installation and launcher are verified. The session stays open when you switch

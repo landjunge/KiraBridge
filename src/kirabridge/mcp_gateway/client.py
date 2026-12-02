@@ -513,8 +513,8 @@ class MCPClientPool:
                 task_id=task_id,
                 operation=tool,
             )
-        # Only the internal passive poll may defer successful diagnostics. Explicit
-        # reads and all execution/receipt tools retain the existing observation path.
+        # Internal health polling knows the result before emitting an observation.
+        # Explicit reads and execution/receipt tools still trace dispatch immediately.
         health_tool = tool in {"bridge_health", "bridge_epoch"}
         quiet = routine_health and health_tool and arguments == {} and task_id is None
         started = False
@@ -564,10 +564,10 @@ class MCPClientPool:
             )
             return failure
 
-        def observe_start():
+        def observe_start(**metadata):
             nonlocal started
             if not started:
-                notice_call("call.started", tool=tool, task_id=task_id)
+                notice_call("call.started", tool=tool, task_id=task_id, **metadata)
                 started = True
 
         if self.catalog_recovery_pending(peer_id):
@@ -614,26 +614,36 @@ class MCPClientPool:
                 self._active_calls[generation] = self._active_calls.get(generation, 0) + 1
                 result = await session.call_tool(tool, arguments)
                 epoch = self.health_epoch(peer_id, result) if health_tool else None
-                if current_generation() and health_tool and epoch is None:
-                    self.health_epochs.pop(peer_id, None)
-                if quiet and current_generation():
-                    if epoch is not None and self.health_epochs.get(peer_id) == epoch:
+                observation = {}
+                outcome = "response_received"
+                if health_tool and current_generation():
+                    had_epoch = peer_id in self.health_epochs
+                    previous_epoch = self.health_epochs.get(peer_id)
+                    if quiet and epoch is not None and previous_epoch == epoch:
                         self.phases[peer_id] = "call.returned"
                         return result
-                    if epoch is None:
-                        self.health_epochs.pop(peer_id, None)
-                    else:
-                        self.health_epochs[peer_id] = epoch
-                    observe_start()
-                elif current_generation() and health_tool and epoch is not None:
                     self.health_epochs[peer_id] = epoch
+                    if quiet and epoch is not None:
+                        if not had_epoch:
+                            observation["routine_success"] = True
+                        else:
+                            outcome = (
+                                "health_recovered" if previous_epoch is None else "epoch_changed"
+                            )
+                elif quiet and epoch is not None:
+                    observation["routine_success"] = True
                 if quiet:
-                    observe_start()
+                    observe_start(**observation)
+                if result.isError:
+                    observation["error_code"] = "mcp_tool_error"
+                elif health_tool and epoch is None:
+                    observation["error_code"] = "bridge_health_not_ready"
                 notice_call(
                     "call.returned",
                     tool=tool,
                     task_id=task_id,
-                    outcome="response_received",
+                    outcome=outcome,
+                    **observation,
                 )
                 return result
         except TimeoutError:
@@ -642,7 +652,7 @@ class MCPClientPool:
                     "peer_timeout", "MCP request deadline elapsed before dispatch"
                 ) from None
             if health_tool and current_generation():
-                self.health_epochs.pop(peer_id, None)
+                self.health_epochs[peer_id] = None
             observe_start()
             notice_call(
                 "call.outcome_unknown",
@@ -655,7 +665,7 @@ class MCPClientPool:
             if exc is predispatch_failure:
                 raise
             if health_tool and current_generation():
-                self.health_epochs.pop(peer_id, None)
+                self.health_epochs[peer_id] = None
             observe_start()
             notice_call(
                 "call.outcome_unknown",
@@ -675,7 +685,7 @@ class MCPClientPool:
             raise failure from None
         except asyncio.CancelledError:
             if health_tool and current_generation():
-                self.health_epochs.pop(peer_id, None)
+                self.health_epochs[peer_id] = None
             observe_start()
             notice_call("call.interrupted", tool=tool, task_id=task_id, error_code="peer_unknown")
             raise

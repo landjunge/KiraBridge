@@ -15,6 +15,7 @@ from kirabridge.bridge_core.config import load_config
 from kirabridge.bridge_core.models import BridgeError, canonical
 from kirabridge.operations_service import OperationsService, installed_source_sha, replace_section
 from kirabridge.operator_application import operator_application
+from kirabridge.task_manager.store import SCHEMA_VERSION
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX ownership and launchd supervisor")
 
@@ -229,11 +230,12 @@ async def test_schema_change_blocks_rollback_without_restoring_database(operatio
     rig.fail = True
     with pytest.raises(BridgeError):
         await rig.service.configure(level="ask")
-    rig.bridge.store.db.execute("PRAGMA user_version=3")
+    unsupported_version = SCHEMA_VERSION + 1
+    rig.bridge.store.db.execute(f"PRAGMA user_version={unsupported_version}")
     with pytest.raises(BridgeError) as error:
         await rig.service.recover()
     assert error.value.code == "activation_schema_plan_required"
-    assert rig.bridge.store.db.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert rig.bridge.store.db.execute("PRAGMA user_version").fetchone()[0] == unsupported_version
     assert rig.bridge.store.maintenance_state()["state"] == "failed_blocked"
     assert len(rig.commands) == 1
 

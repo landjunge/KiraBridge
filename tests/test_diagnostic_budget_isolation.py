@@ -20,7 +20,7 @@ async def test_full_diagnostic_budget_keeps_task_message_and_audit_evidence(brid
     for _ in range(10):
         assert observer("connection", {"phase": "connect.started"})
     assert observer("connection", {"phase": "call.started"}) and observer.archived == 1
-    assert observer.status()["recording"] == "budget_exhausted"
+    assert observer.status()["recording"] == "available"
 
     value = request("file.list", {"path": config.principals["local"].roots[0]})
     submit(bridge, value)
@@ -79,8 +79,5 @@ async def test_full_diagnostic_budget_keeps_task_message_and_audit_evidence(brid
         assert verify(bridge.store)["valid"]
         health = bridge.health("local")
         assert health["dispatcher_active"] is True
-        assert health["diagnostics_storage"]["recording"] == "budget_exhausted"
-        assert (
-            task_report(bridge, "local", value.task_id)["storage"]["recording"]
-            == "budget_exhausted"
-        )
+        assert health["diagnostics_storage"]["recording"] == "available"
+        assert task_report(bridge, "local", value.task_id)["storage"]["recording"] == "available"
