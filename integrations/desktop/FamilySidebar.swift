@@ -43,12 +43,96 @@ final class AgentRowView: SurfaceView {
     }
 }
 
+private final class KirOSTeamSidebar: LayoutView {
+    private let heading = label("kiros.teamContext", size: 18, weight: .semibold)
+    private let name = wrapping("")
+    private let scroll = NSScrollView()
+    private let members = NSTextView()
+    private var edit: NSButton!
+    private var team: KirOSTeam?
+    var onEdit: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        color = Palette.surface
+        name.font = .systemFont(ofSize: 13, weight: .semibold)
+        name.textColor = Palette.accent
+        members.font = .systemFont(ofSize: 12)
+        members.textColor = Palette.accent
+        members.drawsBackground = false
+        members.isEditable = false
+        members.isRichText = false
+        members.textContainerInset = NSSize(width: 0, height: 2)
+        members.textContainer?.lineFragmentPadding = 0
+        members.textContainer?.widthTracksTextView = true
+        members.isHorizontallyResizable = false
+        members.isVerticallyResizable = true
+        members.autoresizingMask = [.width]
+        scroll.documentView = members
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        edit = compactButton(L("kiros.teamEdit"), target: self, action: #selector(editPressed),
+                             symbol: "square.and.pencil")
+        for element in [heading, name, scroll, edit!] as [NSView] { addSubview(element) }
+        arrange = { [weak self] rect in self?.place(rect) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ team: KirOSTeam?) {
+        guard self.team != team || name.stringValue.isEmpty else { return }
+        self.team = team
+        localize()
+    }
+
+    func localize() {
+        heading.stringValue = L("kiros.teamContext")
+        name.stringValue = team?.name ?? L("kiros.teamNone")
+        edit.title = L("kiros.teamEdit")
+        edit.setAccessibilityLabel(edit.title)
+        edit.isHidden = team == nil
+        var rows: [String] = []
+        if let thread = team?.threadID { rows.append(L("kiros.teamThread") + "\n" + thread) }
+        if let linked = team?.bridgeTeamID { rows.append(L("kiros.teamLinked") + "\n" + linked) }
+        for member in team?.members ?? [] {
+            let role = L("inspector.role." + member.role.rawValue)
+            let cli = member.cli.rawValue
+            let title = member.name.isEmpty ? cli : member.name + " · " + cli
+            var details = role
+            if let model = member.model { details += " · " + model }
+            rows.append(title + "\n" + details)
+        }
+        let text = rows.joined(separator: "\n\n")
+        if members.string != text { members.string = text }
+        needsLayout = true
+    }
+
+    private func place(_ rect: NSRect) {
+        let width = max(0, rect.width - 28)
+        heading.frame = NSRect(x: 14, y: 14, width: width, height: 24)
+        let nameHeight = max(20, name.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 80)).height ?? 20)
+        name.frame = NSRect(x: 14, y: 45, width: width, height: nameHeight)
+        edit.frame = NSRect(x: 14, y: max(45 + nameHeight, rect.height - 42), width: width, height: 28)
+        let top = name.frame.maxY + 10
+        scroll.frame = NSRect(x: 14, y: top, width: width, height: max(0, edit.frame.minY - 8 - top))
+        members.minSize = NSSize(width: 0, height: scroll.contentSize.height)
+        members.frame.size.width = scroll.contentSize.width
+    }
+
+    @objc private func editPressed() { onEdit?() }
+}
+
 final class AgentSidebarViewController: NSViewController {
     private(set) var agents: [AgentInfo] = []
     var onSettings: (() -> Void)?
     var onSystemHost: (() -> Void)?
     var onSelect: ((AgentInfo, Bool) -> Void)?
     private var heading: NSTextField!
+    private let agentSurface = LayoutView()
+    private let teamSidebar = KirOSTeamSidebar(frame: .zero)
+    var onEditKirOSTeam: (() -> Void)? {
+        didSet { teamSidebar.onEdit = onEditKirOSTeam }
+    }
     private let notice = wrapping("")
     private let scroll = NSScrollView()
     private let document = SurfaceView(frame: .zero)
@@ -58,7 +142,16 @@ final class AgentSidebarViewController: NSViewController {
     private(set) var selectedID: String?
 
     override func loadView() {
-        let root = LayoutView(); root.color = Palette.surface; view = root
+        let mount = NSView()
+        view = mount
+        let root = agentSurface
+        root.color = Palette.surface
+        for surface in [root, teamSidebar] {
+            surface.frame = mount.bounds
+            surface.autoresizingMask = [.width, .height]
+            mount.addSubview(surface)
+        }
+        teamSidebar.isHidden = true
         heading = label("family.processes", size: 18, weight: .semibold)
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay; scroll.documentView = document
@@ -68,6 +161,13 @@ final class AgentSidebarViewController: NSViewController {
         for v in [heading!, notice, scroll, hostButton!, settingsButton!] as [NSView] { root.addSubview(v) }
         root.arrange = { [weak self] rect in self?.arrange(rect) }
         updateNotice()
+    }
+
+    func showKirOS(team: KirOSTeam?, visible: Bool) {
+        _ = view
+        agentSurface.isHidden = visible
+        teamSidebar.isHidden = !visible
+        if visible { teamSidebar.show(team) }
     }
 
     private func arrange(_ rect: NSRect) {
@@ -119,14 +219,14 @@ final class AgentSidebarViewController: NSViewController {
         if let focusedID, let i = agents.firstIndex(where: { $0.id == focusedID }) {
             view.window?.makeFirstResponder(rows[i])
         }
-        view.needsLayout = true
+        agentSurface.needsLayout = true
     }
 
     private func updateNotice() {
         let text = status.notice ?? ((status.value ?? []).isEmpty ? L("center.noAgents") : nil)
         notice.stringValue = text ?? ""
         notice.isHidden = text == nil
-        view.needsLayout = true
+        agentSurface.needsLayout = true
     }
 
     @objc private func rowClicked(_ g: NSClickGestureRecognizer) {
@@ -169,6 +269,7 @@ final class AgentSidebarViewController: NSViewController {
     func localize() {
         guard isViewLoaded else { return }
         heading.stringValue = L("family.processes")
+        teamSidebar.localize()
         hostButton.title = L("toolbar.permissions"); settingsButton.title = L("toolbar.settings")
         hostButton.image?.accessibilityDescription = hostButton.title
         settingsButton.image?.accessibilityDescription = settingsButton.title

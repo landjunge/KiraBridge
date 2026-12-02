@@ -3,14 +3,30 @@
 import AppKit
 import Quartz
 
-/// The folder KiraBridge assigns to the KirOS worker; card, team and embedded
-/// sessions run there, so KirOS's file tools write their results into it.
+/// Uses the same active Family layout as the installed bridge.
 enum KirOSWorkFolder {
-    static func url(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
-        let folder = home.appendingPathComponent(".config/kirabridge/workers/kiros", isDirectory: true)
-        var directory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory),
-              directory.boolValue else { return nil }
+    @MainActor static var configDirectory: URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+#if FAMILY_WINDOW_BROKER
+        let registration = FamilyNativePort.registrationPath(home: home.path,
+            familyHome: ProcessInfo.processInfo.environment["KIRABRIDGE_FAMILY_HOME"])
+        return URL(fileURLWithPath: registration).deletingLastPathComponent()
+#else
+        return home.appendingPathComponent(".config/kirabridge", isDirectory: true)
+#endif
+    }
+
+    @MainActor static func url(team: UUID) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let legacy = home.appendingPathComponent(".config/kirabridge", isDirectory: true)
+        let config = configDirectory
+        let work = config.path == legacy.path
+            ? home.appendingPathComponent(".local/share/kirabridge/work", isDirectory: true)
+            : config.deletingLastPathComponent().appendingPathComponent("work", isDirectory: true)
+        let folder = work.appendingPathComponent("kiros", isDirectory: true)
+            .appendingPathComponent(team.uuidString.lowercased(), isDirectory: true)
+        guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true, values.isSymbolicLink != true else { return nil }
         return folder
     }
 
@@ -60,6 +76,7 @@ final class KirOSPreviewView: LayoutView {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(folder: URL?) {
+        guard self.folder != folder || timer == nil else { return }
         self.folder = folder
         timer?.invalidate()
         timer = nil

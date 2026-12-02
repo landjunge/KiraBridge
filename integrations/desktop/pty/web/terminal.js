@@ -25,8 +25,11 @@ new ResizeObserver(() => {
     if (!screen.clientWidth || !screen.clientHeight || !element.clientWidth || !element.clientHeight) {
         return;
     }
-    const cols = Math.max(2, Math.floor((element.clientWidth - 32) / (screen.clientWidth / terminal.cols)));
-    const rows = Math.max(2, Math.floor((element.clientHeight - 16) / (screen.clientHeight / terminal.rows)));
+    const cols = Math.min(1000, Math.floor((element.clientWidth - 32) / (screen.clientWidth / terminal.cols)));
+    const rows = Math.min(1000, Math.floor((element.clientHeight - 16) / (screen.clientHeight / terminal.rows)));
+    if (cols < 2 || rows < 2) {
+        return;
+    }
     if (cols !== terminal.cols || rows !== terminal.rows) {
         terminal.resize(cols, rows);
     }

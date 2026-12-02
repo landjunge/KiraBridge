@@ -73,9 +73,17 @@ static int spawn_on_slave(pid_t *child, const char *slave, const char *launcher,
 
 int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *path,
                      char *const argv[], char *const envp[], unsigned short cols, unsigned short rows) {
+    return family_pty_start_in_directory(result, launcher, path, argv, envp, NULL, cols, rows);
+}
+
+int family_pty_start_in_directory(FamilyOwnedPTY **result, const char *launcher,
+                                  const char *path, char *const argv[],
+                                  char *const envp[], const char *directory,
+                                  unsigned short cols, unsigned short rows) {
     if (result == NULL || *result != NULL || launcher == NULL || launcher[0] != '/' ||
         path == NULL || path[0] != '/' ||
-        argv == NULL || argv[0] == NULL || cols == 0 || rows == 0) {
+        argv == NULL || argv[0] == NULL || cols == 0 || rows == 0 ||
+        (directory != NULL && directory[0] != '/')) {
         return EINVAL;
     }
     size_t count = 0;
@@ -83,7 +91,7 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
         ++count;
     }
     FamilyOwnedPTY *session = calloc(1, sizeof(*session));
-    const char **launch_args = calloc(count + 5, sizeof(*launch_args));
+    const char **launch_args = calloc(count + 6, sizeof(*launch_args));
     if (session == NULL || launch_args == NULL) {
         free(session);
         free(launch_args);
@@ -95,9 +103,10 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
     launch_args[0] = launcher;
     launch_args[1] = col_arg;
     launch_args[2] = row_arg;
-    launch_args[3] = path;
+    launch_args[3] = directory != NULL ? directory : "";
+    launch_args[4] = path;
     for (size_t index = 0; index < count; ++index) {
-        launch_args[index + 4] = argv[index];
+        launch_args[index + 5] = argv[index];
     }
     int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);
     if (master < 0) {
@@ -126,6 +135,10 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
     session->master = master;
     *result = session;
     return 0;
+}
+
+pid_t family_pty_pid(const FamilyOwnedPTY *session) {
+    return session->child;
 }
 
 int family_pty_master(const FamilyOwnedPTY *session) {

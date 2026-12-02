@@ -74,12 +74,23 @@ enum FamilyLocalization {
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
         "family.kirosInstallUnavailable": ("KirOS · Passende aktive Desktop-Installation mit geprüftem Launcher erforderlich", "KirOS · A matching active desktop installation with a verified launcher is required"),
-        "family.kirosExecFailed": ("KirOS konnte nicht gestartet werden. Zum erneuten Öffnen KirOS wählen.", "KirOS could not start. Select KirOS again to reopen it."),
-        "family.kirosChildFailed": ("KirOS wurde mit einem Fehler beendet. Hinweise stehen oben. Zum erneuten Öffnen KirOS wählen.", "KirOS exited with an error. See the output above. Select KirOS again to reopen it."),
-        "family.kirosEnded": ("KirOS-Sitzung beendet. Zum erneuten Öffnen KirOS wählen.", "KirOS session ended. Select KirOS again to reopen it."),
+        "family.kirosExecFailed": ("CLI konnte nicht gestartet werden.", "The CLI could not start."),
+        "family.kirosChildFailed": ("CLI mit Fehler beendet. Die Ausgabe steht oben.", "The CLI exited with an error. See the output above."),
+        "family.kirosEnded": ("CLI-Sitzung beendet.", "CLI session ended."),
         "family.kirosUnavailable": ("KirOS · Terminalansicht nicht verfügbar", "KirOS · Terminal view unavailable"),
-        "family.kirosOpen": ("KirOS · Terminalchat öffnen", "KirOS · Open terminal chat"),
-        "family.kirosPending": ("KirOS · Eingebetteter Terminalchat noch nicht verfügbar", "KirOS · Embedded terminal chat is not available yet"),
+        "family.kirosOpen": ("KirOS · Teams und Terminals öffnen", "KirOS · Open teams and terminals"),
+        "family.kirosPending": ("KirOS · Sitzungsarbeitsfläche nicht verfügbar", "KirOS · Session workspace unavailable"),
+        "family.kirosProfileUnavailable": ("Für diese CLI fehlt ein ausführbares KiraBridge-Profil.", "This CLI has no runnable KiraBridge profile."),
+        "family.kirosModelInvalid": ("Die CLI-Modellauswahl ist ungültig.", "The CLI model selection is invalid."),
+        "family.kirosWorkUnavailable": ("Der Team-Arbeitsordner ist nicht verfügbar.", "The team work folder is unavailable."),
+        "family.kirosTeamUnavailable": ("Das verknüpfte KiraBridge-Team ist nicht verfügbar.", "The linked KiraBridge team is unavailable."),
+        "family.kirosIdentityUnavailable": ("KiraBridge konnte die Sitzungskennung nicht bestätigen.", "KiraBridge could not confirm the session identity."),
+        "family.kirosCleanupUnknown": ("Der Abschluss der KiraBridge-Sitzungskennung ist unbestätigt.", "The KiraBridge session identity closure is unconfirmed."),
+        "kiros.teamContext": ("Team", "Team"),
+        "kiros.teamNone": ("Wähle ein Team in der KirOS-Leiste.", "Select a team in the KirOS tab bar."),
+        "kiros.teamEdit": ("Team bearbeiten", "Edit team"),
+        "kiros.teamLinked": ("KiraBridge-Team", "KiraBridge team"),
+        "kiros.teamThread": ("ThreadDesk", "ThreadDesk"),
         "family.notInstalled": ("nicht installiert", "not installed"),
         "status.running": ("KiraBridge läuft", "KiraBridge running"),
         "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
@@ -93,6 +104,12 @@ enum FamilyLocalization {
         "restart.confirm": ("Neustart", "Restart"),
         "toolbar.permissions": ("Rechte", "Permissions"),
         "toolbar.settings": ("Einstellungen", "Settings"),
+        "toolbar.kirosSidebarNarrow": ("Teamleiste braucht ein breiteres Fenster", "Team sidebar needs a wider window"),
+        "toolbar.kirosSidebarShow": ("Teamleiste einblenden", "Show team sidebar"),
+        "toolbar.kirosSidebarHide": ("Teamleiste ausblenden", "Hide team sidebar"),
+        "toolbar.kirosInspectorNarrow": ("Vorschau braucht ein breiteres Fenster", "Preview needs a wider window"),
+        "toolbar.kirosInspectorShow": ("Ergebnisvorschau einblenden", "Show result preview"),
+        "toolbar.kirosInspectorHide": ("Ergebnisvorschau ausblenden", "Hide result preview"),
         "toolbar.sidebarNarrow": ("Prozessleiste braucht ein breiteres Fenster", "Processes need a wider window"),
         "toolbar.inspectorNarrow": ("Detailleiste braucht ein breiteres Fenster", "Details need a wider window"),
         "toolbar.sidebarShow": ("Prozessleiste einblenden", "Show processes"),
@@ -530,29 +547,31 @@ final class FamilyHeaderView: LayoutView {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
-    /// Two tabs under the title bar: the KiraBridge workspace and the embedded KirOS session.
+    /// The two workspaces share one Family header and split.
     let moduleTabs = NSSegmentedControl(labels: ["KiraBridge", "KirOS"], trackingMode: .selectOne,
                                         target: nil, action: nil)
     private let tabBar = LayoutView()
     private let tabRule = SurfaceView(frame: .zero)
     var onOpenStandalone: ((String) -> Void)?
-    private let makeTerminal: (() -> FamilyTerminal?)?
-    private var terminal: FamilyTerminal?
+    let kirosWorkspace: KirOSWorkspaceController?
     private weak var productView: NSView?
     var dismissTollGate: (() -> Bool)?
 
-    init(split: MainSplitController, makeTerminal: (() -> FamilyTerminal?)? = nil) {
+    init(split: MainSplitController, kirosWorkspace: KirOSWorkspaceController? = nil) {
         self.split = split
-        self.makeTerminal = makeTerminal
+        self.kirosWorkspace = kirosWorkspace
         super.init(nibName: nil, bundle: nil)
-        if makeTerminal != nil {
+        if let kirosWorkspace {
+            addChild(kirosWorkspace)
+            kirosWorkspace.onContextChanged = { [weak self] _, _ in self?.updateKirOSContext() }
+            split.sidebar.onEditKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.editSelectedTeam() }
             header.products.onOpenKirOS = { [weak self] in self?.selectModule(1) ?? false }
         }
         header.products.onOpen = { [weak self] product in
             guard let self else { return }
             if product == "kirabridge" {
                 let leftDashboard = self.dismissTollGate?() == true
-                let leftTerminal = self.split.main.returnFromTerminal()
+                let leftTerminal = self.split.main.terminalVisible
                 if leftTerminal { self.selectModule(0) }
                 if leftDashboard || leftTerminal {
                     self.header.showDetail(L("app.tagline"))
@@ -565,52 +584,36 @@ final class FamilyContentController: NSViewController {
 
     @discardableResult
     func selectModule(_ index: Int) -> Bool {
-        var handled = true
-        if index == 1 { handled = showTerminal() } else { split.main.returnFromTerminal() }
-        let kiros = split.main.terminalVisible
-        moduleTabs.selectedSegment = kiros ? 1 : 0
-        split.inspector.showKirOS(kiros ? KirOSWorkFolder.url() : nil, visible: kiros)
-        return handled
+        if index == 1 {
+            guard let kirosWorkspace else { return false }
+            _ = dismissTollGate?()
+            split.main.showTerminal(kirosWorkspace.view)
+            kirosWorkspace.show()
+        } else {
+            split.main.returnFromTerminal()
+        }
+        let visible = split.main.terminalVisible
+        moduleTabs.selectedSegment = visible ? 1 : 0
+        split.useKirOSPanels(visible)
+        header.products.selectProduct(visible ? "kiros" : "kirabridge")
+        updateKirOSContext()
+        return true
+    }
+
+    func updateKirOSContext() {
+        let visible = split.main.terminalVisible && productView == nil
+        let team = kirosWorkspace?.selectedTeam
+        split.sidebar.showKirOS(team: team, visible: visible)
+        split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
+                                  visible: visible)
     }
 
     @objc private func moduleChanged() { selectModule(moduleTabs.selectedSegment) }
 
-    private func showTerminal() -> Bool {
-        guard let makeTerminal else { return false }
-        if let terminal, terminal.exitMessage != nil, !terminal.view.isHidden {
-            split.main.discardTerminal()
-            self.terminal = nil
-        }
-        if terminal == nil {
-            terminal = makeTerminal()
-            terminal?.onFailure = { [weak self] in
-                guard let self else { return }
-                self.terminal = nil
-                self.split.main.discardTerminal()
-                self.selectModule(0)
-                self.header.showDetail(L("family.kirosUnavailable"))
-            }
-            terminal?.onExit = { [weak self] key in
-                guard let self, self.terminal?.view.isHidden == false else { return }
-                self.header.showDetail(L(key))
-            }
-        }
-        guard let terminal else {
-            header.showDetail(L("family.kirosInstallUnavailable"))
-            return true
-        }
-        _ = dismissTollGate?()
-        split.main.showTerminal(terminal.view)
-        terminal.show()
-        if let message = terminal.exitMessage { header.showDetail(L(message)) }
-        return true
-    }
-
-    func closeTerminal() {
-        terminal?.close()
-        terminal = nil
+    func closeTerminal(completion: @escaping () -> Void) {
         split.main.discardTerminal()
-        selectModule(0)
+        guard let kirosWorkspace else { completion(); return }
+        kirosWorkspace.closeTerminals(completion: completion)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -624,7 +627,7 @@ final class FamilyContentController: NSViewController {
         moduleTabs.target = self
         moduleTabs.action = #selector(moduleChanged)
         moduleTabs.setAccessibilityLabel(L("tabs.label"))
-        if makeTerminal == nil {
+        if kirosWorkspace == nil {
             moduleTabs.setEnabled(false, forSegment: 1)
             moduleTabs.setToolTip(L("family.kirosInstallUnavailable"), forSegment: 1)
         }
@@ -662,7 +665,9 @@ final class FamilyContentController: NSViewController {
         tabBar.isHidden = dashboard != nil
         view.needsLayout = true
         split.view.isHidden = dashboard != nil
-        header.products.selectProduct(dashboard == nil ? "kirabridge" : "tollgate")
+        let target = split.main.terminalVisible ? "kiros" : "kirabridge"
+        header.products.selectProduct(dashboard == nil ? target : "tollgate")
+        updateKirOSContext()
     }
 }
 
@@ -676,6 +681,8 @@ final class MainSplitController: NSSplitViewController {
     private var leftCollapsed = false, rightCollapsed = false
     private var leftWidth: CGFloat, rightWidth: CGFloat
     private var lastFit: CGFloat = 0
+    private var usingKirOSPanels = false
+    private var bridgePanels: (Bool, Bool, CGFloat, CGFloat)?
     private var applyingLayout = false
     var onPanelsChanged: (() -> Void)?
 
@@ -703,6 +710,28 @@ final class MainSplitController: NSSplitViewController {
         addSplitViewItem(s); addSplitViewItem(m); addSplitViewItem(i)
     }
     func localize() { sidebar.localize(); main.localize(); inspector.localize() }
+
+    func useKirOSPanels(_ active: Bool) {
+        guard active != usingKirOSPanels else { return }
+        if active {
+            bridgePanels = (leftCollapsed, rightCollapsed, leftWidth, rightWidth)
+            leftCollapsed = preferences?.bool(forKey: "kiros_left_collapsed") ?? false
+            rightCollapsed = preferences?.bool(forKey: "kiros_right_collapsed") ?? false
+            if let value = preferences?.object(forKey: "kiros_left_width") as? NSNumber,
+               (FamilyLayout.sidebarMin...FamilyLayout.sidebarMax).contains(CGFloat(value.doubleValue)) {
+                leftWidth = CGFloat(value.doubleValue)
+            }
+            if let value = preferences?.object(forKey: "kiros_right_width") as? NSNumber,
+               (FamilyLayout.inspectorMin...FamilyLayout.inspectorMax).contains(CGFloat(value.doubleValue)) {
+                rightWidth = CGFloat(value.doubleValue)
+            }
+        } else if let bridgePanels {
+            (leftCollapsed, rightCollapsed, leftWidth, rightWidth) = bridgePanels
+        }
+        usingKirOSPanels = active
+        lastFit = 0
+        fitColumns(to: view.bounds.width)
+    }
 
     private func panelAvailability(at width: CGFloat) -> (left: Bool, right: Bool) {
         let room = width - FamilyLayout.mainMin, divider = splitView.dividerThickness
@@ -754,17 +783,18 @@ final class MainSplitController: NSSplitViewController {
     func saveWidths() {
         if !splitViewItems[0].isCollapsed, (FamilyLayout.sidebarMin...FamilyLayout.sidebarMax).contains(sidebar.view.frame.width) {
             leftWidth = sidebar.view.frame.width
-            preferences?.set(Double(leftWidth), forKey: "family_left_width")
+            preferences?.set(Double(leftWidth), forKey: usingKirOSPanels ? "kiros_left_width" : "family_left_width")
         }
         if !splitViewItems[2].isCollapsed, (FamilyLayout.inspectorMin...FamilyLayout.inspectorMax).contains(inspector.view.frame.width) {
             rightWidth = inspector.view.frame.width
-            preferences?.set(Double(rightWidth), forKey: "family_right_width")
+            preferences?.set(Double(rightWidth), forKey: usingKirOSPanels ? "kiros_right_width" : "family_right_width")
         }
     }
 
     func toggleSidebar() {
         guard canToggleSidebar else { return }
         leftCollapsed.toggle()
+        if usingKirOSPanels { preferences?.set(leftCollapsed, forKey: "kiros_left_collapsed") }
         lastFit = 0
         fitColumns(to: view.bounds.width)
     }
@@ -772,6 +802,7 @@ final class MainSplitController: NSSplitViewController {
     func toggleInspector() {
         guard canToggleInspector else { return }
         rightCollapsed.toggle()
+        if usingKirOSPanels { preferences?.set(rightCollapsed, forKey: "kiros_right_collapsed") }
         lastFit = 0
         fitColumns(to: view.bounds.width)
     }
