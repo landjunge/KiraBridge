@@ -117,9 +117,9 @@ jobs:
           wheels=(dist/kirabridge-*.whl)
           test "${#wheels[@]}" -eq 1
           test -f "${wheels[0]}"
-          uv venv --offline --python "$UV_PYTHON" "$pilot/venv"
-          uv export --quiet --offline --locked --no-emit-project --output-file "$pilot/requirements.txt"
-          uv pip sync --offline --require-hashes --no-build --python "$pilot/venv/bin/python" "$pilot/requirements.txt"
+          # Use the same lock install as above to reuse its cached distributions.
+          UV_PROJECT_ENVIRONMENT="$pilot/venv" uv sync --offline --locked --no-build --no-install-project \
+            --python "$UV_PYTHON" --dev --group remote-ci
           uv pip install --offline --no-deps --no-build --python "$pilot/venv/bin/python" "${wheels[0]}"
           cp scripts/remote_handoff_relay.py "$pilot/remote_handoff_relay.py"
           cd "$pilot"
