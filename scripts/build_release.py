@@ -11,7 +11,6 @@ import json
 import os
 import platform
 import plistlib
-import re
 import stat
 import subprocess
 import sys
@@ -20,6 +19,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+# The desktop package uses its own ThreadDesk source pin. The CI legacy
+# lane keeps its historical fixture independently of this shipped library.
+THREADDESK = "af92300e3c99cff62259780efd609c4bb8e6f7d6"
 # KirOS ships with every desktop package: a fixed KiraBridge module in the same
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
@@ -121,14 +123,9 @@ def git_blob(commit, name):
     return subprocess.check_output(["git", "show", f"{commit}:{name}"])
 
 
-def threaddesk_library(commit, repo):
-    """ThreadDesk library at the repo's pin (the CI legacy lane), as `git archive` bytes."""
-    pin = re.search(
-        rb'^LEGACY_TD = "([0-9a-f]{40})"$', git_blob(commit, "scripts/ci_remote_tests.py"), re.M
-    )
-    if pin is None:
-        raise SystemExit("ThreadDesk pin missing in scripts/ci_remote_tests.py")
-    pin = pin[1].decode()
+def threaddesk_library(repo):
+    """ThreadDesk sources from the pinned desktop dependency, including package metadata."""
+    pin = THREADDESK
     if git("-C", str(repo), "rev-parse", "--verify", pin + "^{commit}") != pin:
         raise SystemExit(f"ThreadDesk {pin} not in {repo}")
     archive = subprocess.check_output(
@@ -376,7 +373,7 @@ def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None, tollgat
     threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
-        threaddesk_pin, threaddesk_files = threaddesk_library(commit, threaddesk_repo)
+        threaddesk_pin, threaddesk_files = threaddesk_library(threaddesk_repo)
         files.update(threaddesk_files)
         # Desktop only: installed --no-deps into the release venv, launcher `kiros`.
         kiros_files = kiros_wheel(kiros_repo)

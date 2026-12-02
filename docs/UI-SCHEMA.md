@@ -97,6 +97,10 @@ responses as text and discards results from prior selections. A peer without
 the product read commands shows an unavailable state with the original app
 still accessible.
 
+The macOS package records the ThreadDesk source commit in its release manifest.
+Its desktop pin in `scripts/build_release.py` supplies the collection and
+dependency commands. Historical CI fixtures keep their own ThreadDesk pins.
+
 KiraBridge stores launch profiles and layout in `kiros-workspace.json` in its
 resolved config directory. It saves the selected team and pane, mode, ordering,
 split weights and free frames. Detach and maximize are live view states. The app
