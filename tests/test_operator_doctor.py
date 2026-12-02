@@ -34,7 +34,12 @@ async def test_cold_doctor_overlaps_independent_checks(doctor, monkeypatch):
     started = set()
     ready = asyncio.Event()
     expected = {
-        "ps", "print", "print-disabled", "bridge_health", "session_catalog", "policy_inspect",
+        "ps",
+        "print",
+        "print-disabled",
+        "bridge_health",
+        "session_catalog",
+        "policy_inspect",
     }
 
     async def observe(name):

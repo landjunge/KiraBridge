@@ -1172,9 +1172,9 @@ class OperatorControl:
             return doctor_check(
                 "settings", "attention", name, (str(exc), "Settings status unavailable")
             )
-        fresh = not policy.get("source_files", {}).get(
-            "changed_on_disk", True
-        ) and not policy.get("configuration_file", {}).get("changed_on_disk", True)
+        fresh = not policy.get("source_files", {}).get("changed_on_disk", True) and not policy.get(
+            "configuration_file", {}
+        ).get("changed_on_disk", True)
         message = (
             ("Geladen", "Loaded")
             if fresh

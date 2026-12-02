@@ -511,13 +511,19 @@ async def run():
                     await expect(page.locator("#cli-status")).to_be_hidden()
 
                 async def observed_doctor(route):
-                    await route.fulfill(json={
-                        "checks": [{
-                            "id": "test", "status": "attention",
-                            "name": "Fixture", "message": "Ein Testdienst ist inaktiv.",
-                        }],
-                        "repair_available": True,
-                    })
+                    await route.fulfill(
+                        json={
+                            "checks": [
+                                {
+                                    "id": "test",
+                                    "status": "attention",
+                                    "name": "Fixture",
+                                    "message": "Ein Testdienst ist inaktiv.",
+                                }
+                            ],
+                            "repair_available": True,
+                        }
+                    )
 
                 doctor_route = "**/api/control/doctor"
                 await page.route(doctor_route, observed_doctor)

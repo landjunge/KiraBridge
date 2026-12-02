@@ -188,6 +188,7 @@ async def inventory(
         pending_by_key.values(),
         key=lambda item: (item[0], item[4], item[2]),
     )
+
     async def probe_version(executable):
         if cache is None:
             return await _probe(executable)

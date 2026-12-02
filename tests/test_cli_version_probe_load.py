@@ -61,11 +61,13 @@ async def test_interactive_version_reads_reuse_only_fresh_observations(tmp_path,
     monkeypatch.setenv("PATH", str(tmp_path))
     clock = SimpleNamespace(now=100.0)
     monkeypatch.setattr(cli_versions, "time", SimpleNamespace(monotonic=lambda: clock.now))
-    probe = AsyncMock(side_effect=[
-        {"status": "observed", "version": "1.2.3"},
-        {"status": "probe_failed", "version": None},
-        {"status": "observed", "version": "1.2.4"},
-    ])
+    probe = AsyncMock(
+        side_effect=[
+            {"status": "observed", "version": "1.2.3"},
+            {"status": "probe_failed", "version": None},
+            {"status": "observed", "version": "1.2.4"},
+        ]
+    )
     monkeypatch.setattr(cli_versions, "_probe", probe)
     cache = {}
 
