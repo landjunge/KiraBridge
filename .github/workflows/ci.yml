@@ -109,6 +109,24 @@ jobs:
           PYTEST_ADDOPTS: ''
           PYTEST_PLUGINS: ''
       - run: uv build
+      - name: Verify the Team relay from the built wheel
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.11'
+        shell: bash
+        run: |
+          pilot=$(mktemp -d "$RUNNER_TEMP/team-relay-wheel.XXXXXX")
+          wheels=(dist/kirabridge-*.whl)
+          test "${#wheels[@]}" -eq 1
+          test -f "${wheels[0]}"
+          # Use the same lock install as above to reuse its cached distributions.
+          UV_PROJECT_ENVIRONMENT="$pilot/venv" uv sync --offline --locked --no-build --no-install-project \
+            --python "$UV_PYTHON" --dev --group remote-ci
+          uv pip install --offline --no-deps --no-build --python "$pilot/venv/bin/python" "${wheels[0]}"
+          cp scripts/remote_handoff_relay.py "$pilot/remote_handoff_relay.py"
+          cd "$pilot"
+          "$pilot/venv/bin/python" -I -B -c 'import cryptography'
+          KIRABRIDGE_TEST_RELAY_WHEEL_ENTRYPOINT="$pilot/remote_handoff_relay.py" \
+            "$pilot/venv/bin/python" -I -B -m pytest -q -p no:cacheprovider --basetemp "$pilot/stores" \
+            "$GITHUB_WORKSPACE/tests/test_remote_team_forward.py::test_forwarded_result_survives_lost_reply_and_is_session_addressed"
   windows-startup:
     name: Windows import and CLI startup (3.11)
     if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'linux-windows'
