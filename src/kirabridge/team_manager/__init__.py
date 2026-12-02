@@ -1699,17 +1699,20 @@ class TeamManager:
             return "no_visible_binding"
         return "no_wake_route"
 
-    def messages(self, principal, team_id, after=0, limit=50, *, session=None):
+    def messages(self, principal, team_id, after=0, limit=50, *, session=None, latest=False):
         """Team log page. Mail of this principal for another session stays hidden (in SQL,
-        before LIMIT, so a page is never short of the caller's own rows)."""
+        before LIMIT). Select the newest page on request, keeping the response chronological."""
         self._team(principal, team_id)
         self._page(after, limit)
+        order = "DESC" if latest else "ASC"
         rows = self.store.db.execute(
             "SELECT * FROM team_messages WHERE team_id=? AND seq>? "
             "AND NOT (recipient=? AND recipient_session IS NOT NULL "
-            "AND recipient_session IS NOT ?) ORDER BY seq LIMIT ?",
+            f"AND recipient_session IS NOT ?) ORDER BY seq {order} LIMIT ?",
             (team_id, after, principal, session, limit),
         ).fetchall()
+        if latest:
+            rows.reverse()
         return {
             "messages": [dict(row) for row in rows],
             "next_cursor": rows[-1]["seq"] if rows else after,
