@@ -211,9 +211,13 @@ denselben Teamkanal und dieselben MCP-Werkzeuge wie `kirabridge team`
    Bitte ihn zum Einstieg, eine kleine Datei aus einem erlaubten Ordner zu lesen.
    Gib die Anfrage bei Bedarf frei und prüfe das Ergebnis in deinem Chat.
 
-Der Entwicklungsinstaller ergänzt bei der macOS-Desktop-Installation den Ordner
-`Dokumente/KiraBridge Family/KiraBridge`. Ein Ordner ohne eigenes Icon erhält
-das mitgelieferte Finder-Icon. Der Projektzugriff bleibt davon getrennt.
+Der macOS-Desktop-Installer legt im Entwicklungsstand den Ordner `KiraBridge`
+unter der Family-Wurzel an, die `kirabridge paths` anzeigt. Standard ist
+`~/Library/Application Support/KiraBridge Family`. Eine sichere, über
+`KIRABRIDGE_FAMILY_HOME` gesetzte Wurzel hat Vorrang. Der Installer zeigt den
+gewählten Pfad. Ein Ordner ohne eigenes Icon erhält das mitgelieferte Finder-Icon.
+Bestehende Daten und die Rechte von `Documents` bleiben erhalten. Der
+Projektzugriff bleibt davon getrennt.
 Eine neue eingeschränkte Konfiguration verwendet `~/workspace/KiraBridge` oder den
 mit `--workspace PATH` gewählten Ordner. Bestehende Setups behalten ihren
 konfigurierten Projektzugriff.

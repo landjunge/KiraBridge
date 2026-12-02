@@ -1423,32 +1423,26 @@ def restore_threaddesk_config(args, plan):
     write_config(args, restored)
 
 
-def ensure_macos_family_folder():
-    """Create the visible KiraBridge folder without granting access to it."""
+def ensure_macos_family_folder(release):
+    """Prepare the runtime's Family folder without activating the data layout."""
     locator = (
-        'ObjC.import("Foundation");'
-        "const urls = $.NSFileManager.defaultManager.URLsForDirectoryInDomains("
-        "$.NSDocumentDirectory, $.NSUserDomainMask);"
-        "JSON.stringify(ObjC.unwrap(urls.firstObject.path))"
+        "import json\nfrom kirabridge.paths import tool_root\nprint(json.dumps(str(tool_root())))"
     )
-    value = json.loads(
-        run(["/usr/bin/osascript", "-l", "JavaScript", "-e", locator], capture=True, timeout=5)
-    )
-    documents = Path(value) if isinstance(value, str) else Path()
-    if not documents.is_absolute() or not documents.name or ".." in documents.parts:
-        raise RuntimeError("Cannot locate macOS Documents")
+    value = json.loads(run([python(release), "-I", "-B", "-c", locator], capture=True, timeout=5))
+    folder = Path(value) if isinstance(value, str) else Path()
+    if not folder.is_absolute() or len(folder.parts) < 3 or ".." in folder.parts:
+        raise RuntimeError("Cannot locate the KiraBridge Family directory")
 
-    folder = documents / "KiraBridge Family" / "KiraBridge"
     validate_destination(folder)
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    directory = os.open(documents.anchor, flags)
+    directory = os.open(folder.anchor, flags)
     try:
         for depth, part in enumerate(folder.parts[1:], 1):
-            if depth >= len(documents.parts):
-                # Only create under the observed Documents/Family directory.
+            if depth >= len(folder.parts) - 2:
+                # Create only the Family directory and its KiraBridge child.
                 parent = os.fstat(directory)
                 if parent.st_uid != os.getuid() or parent.st_mode & 0o022:
-                    raise RuntimeError("Unsafe Documents or Family directory; preserved")
+                    raise RuntimeError("Unsafe parent of the Family or KiraBridge directory")
                 try:
                     os.mkdir(part, mode=0o700, dir_fd=directory)
                 except FileExistsError:
@@ -2805,7 +2799,7 @@ def activate(args, release):
         prune_install_history(args, json.loads(current.read_text()))
     if before.get("desktop"):
         try:
-            folder = ensure_macos_family_folder()
+            folder = ensure_macos_family_folder(release)
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
             report(
                 "note",

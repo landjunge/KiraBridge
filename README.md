@@ -123,6 +123,10 @@ Release. [Platform evidence and build history](docs/README-REFERENCE.md)
    Start by asking it to read a small file from an allowed folder. Approve the
    request if asked, then check the result in your chat.
 
+The macOS desktop installer in the development source shows the Family folder
+it prepares. The default is `~/Library/Application Support/KiraBridge Family/KiraBridge`.
+Existing data stays in place. [Family path details](docs/README-REFERENCE.md#installation)
+
 - **macOS Intel:** use the released package and its setup guide. Check the app
   or `kirabridge status` for the running version. [macOS installation](docs/INSTALL-EN.md)
 - **Debian x86_64:** install the separately published archive as your regular
