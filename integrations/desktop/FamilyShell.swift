@@ -727,8 +727,9 @@ final class FamilyContentController: NSViewController {
         tabBar.addSubview(moduleTabs); tabBar.addSubview(tabRule)
         tabBar.arrange = { [weak self] r in
             guard let self else { return }
-            self.moduleTabs.frame = NSRect(x: FamilyLayout.pad, y: (r.height - FamilyLayout.fieldHeight) / 2,
-                                           width: 220, height: FamilyLayout.fieldHeight)
+            let width = min(220, r.width)
+            self.moduleTabs.frame = NSRect(x: r.midX - width / 2, y: (r.height - FamilyLayout.fieldHeight) / 2,
+                                           width: width, height: FamilyLayout.fieldHeight)
             self.tabRule.frame = NSRect(x: 0, y: r.height - 1, width: r.width, height: 1)
         }
         addChild(split); root.addSubview(header); root.addSubview(tabBar); root.addSubview(split.view)

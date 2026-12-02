@@ -24,6 +24,17 @@ owner.contentViewController = content
 owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
+for width: CGFloat in [1440, 980] {
+    owner.setContentSize(NSSize(width: width, height: 780))
+    owner.layoutIfNeeded()
+    content.view.layoutSubtreeIfNeeded()
+    let tabs = content.moduleTabs
+    precondition(tabs.segmentCount == 2 && tabs.frame.width == 220)
+    precondition(abs(tabs.frame.midX - content.view.bounds.midX) < 0.5)
+}
+owner.setContentSize(NSSize(width: 1440, height: 780))
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
 let buttons = content.header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
