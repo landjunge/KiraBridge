@@ -7,6 +7,11 @@ release with the macOS archive and checksums from [README](../README.md) or
 [GitHub Releases](https://github.com/landjunge/KiraBridge/releases). Use the
 requirements in the notes for the release you choose.
 
+The README links the latest published package available for each desktop
+platform and the separate Debian Server release. A **Coming soon** button
+indicates that no package is linked for that platform. The
+[Windows setup guide](WINDOWS-SETUP.md) starts with a downloaded package.
+
 ## Requirements
 
 Regular user without sudo, Python 3.11 and uv 0.11.6 available in Terminal,
@@ -114,7 +119,14 @@ the hash with the first field in the checksum file before opening the DMG.
 Drag `KiraBridge.app` to **Applications** and launch it. For the service and desktop update, follow
 the verified archive steps above.
 
+macOS may require approval on first launch. See [If macOS blocks the
+app](#if-macos-blocks-the-app).
+
 ## Build a DMG from source
+
+[Successful macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml)
+keep their packages as temporary GitHub Actions artifacts. Published
+installers are listed separately in [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 For a conventional drag-and-drop install, a disk image can be built from the same
 exact release. It publishes and installs nothing. On the target Mac (same

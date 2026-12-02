@@ -36,9 +36,7 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. While Windows shows **Coming soon**, no public installer is available here. The Windows setup guide is for users who already have a package. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
-
-<sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
+Choose the download for your system. [Installation guides](#installation-guides)
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
@@ -59,9 +57,7 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
 
-Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
-
-The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
+Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. Roles describe what each agent does, independently of the model they use. You decide what each agent is allowed to do.
 
 You do not have to operate every terminal yourself or pass on every task individually.
 
@@ -123,7 +119,7 @@ Connect ChatGPT to your workstation. Use authorized files, supported application
 
 ### KiraBridge Server
 
-Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
+Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides a secure connection for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
 ## Your AI. Your rules.
 
@@ -131,14 +127,9 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 ## Availability and development status
 
-Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
+Depending on platform, configuration and permissions, available capabilities include local computer control, connections to external tools, messaging, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-In the macOS development source, the **KirOS** Family tab opens a team editor and
-a workspace for app-owned CLI sessions. Teams and layouts reopen from disk.
-Running terminals keep the same session through team switches, splits,
-resizing and detaching. The team sidebar shows the roster and links, and the
-result sidebar previews files from the team's work folder.
-[Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
+The **KirOS** workspace in development on macOS lets you organize teams and keep agent sessions running while switching views.
 
 ## Downloads
 
@@ -159,7 +150,7 @@ result sidebar previews files from the team's work folder.
 
 ### Installation guides
 
-- [macOS](docs/INSTALL-DE.md)
+- [macOS](docs/INSTALL-EN.md)
 - [Debian Server](docs/INSTALL-LINUX-SERVER.md)
 - [Windows](docs/WINDOWS-SETUP.md)
 - [Connect ChatGPT](docs/CHATGPT.md)
@@ -167,7 +158,10 @@ result sidebar previews files from the team's work folder.
 ## Technical documentation
 
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)
+- [Architecture and interfaces](docs/ARCHITECTURE.md)
+- [Central role profiles and the KirOS interface](docs/ROLE-PROFILES.md)
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
+- [KirOS workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
