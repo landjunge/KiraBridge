@@ -1018,7 +1018,7 @@ class Bridge:
                 args,
                 task_id=task["id"],
                 on_created=session_window_created,
-                on_agent_observed=remember_launch if issued_agent else None,
+                **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
             self.teams.authorize_execution(task)
