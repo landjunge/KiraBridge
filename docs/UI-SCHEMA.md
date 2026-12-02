@@ -84,6 +84,16 @@ through the existing local client when supported. Team roles in the editor
 belong to the saved launch profile. KiraBridge Team still owns message routing,
 roles, and work records for a linked Team.
 
+The `kiros_workspace` gateway is also the bridge to the portable KirOS session
+host. On `prepare` it records the issued `cli#N` identity in the shared KirOS
+registry (`sessions.json`) with the member id and an `owner` (`swift` for the
+native surface, `python` for the headless supervisor); `end` drops the record.
+The native surface keeps its own PTY, and the Python host adopts an existing live
+session for the same team member instead of starting a second process under a
+second identity. The bridge is best effort: an absent or older bundled KirOS
+leaves the launch unchanged. The native launcher passes the member id so the
+shared identity is unambiguous per team member.
+
 The one-shot Codex app-server pilot has a separate process and durable ledger.
 It supports an exact addressed Team message, one verified response and ACK.
 The interactive panes expose process state. Their provider turn events and

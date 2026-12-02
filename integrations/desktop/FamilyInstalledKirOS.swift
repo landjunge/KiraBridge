@@ -59,7 +59,8 @@ struct FamilyInstalledKirOS {
         let interpreter = launch.executable.deletingLastPathComponent().appendingPathComponent("python")
         guard FileManager.default.isExecutableFile(atPath: interpreter.path) else { return nil }
         var arguments = ["prepare", member.cli.rawValue, team.id.uuidString.lowercased(),
-                         launch.executable.path]
+                         launch.executable.path,
+                         "--member-id=" + member.id.uuidString.lowercased()]
         if let model = member.model { arguments += ["--model=" + model] }
         if let bridgeTeamID = team.bridgeTeamID { arguments += ["--team-id=" + bridgeTeamID] }
         let environment = Self.environment()

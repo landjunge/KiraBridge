@@ -87,7 +87,65 @@ async def daemon(tool, arguments, config):
     return result
 
 
-async def prepare(cli, model, team, bundled_kiros, config, *, team_id=None, call=daemon):
+def _host_registry():
+    """The shared KirOS session registry, when the bundled KirOS provides it.
+
+    The native surface keeps its own PTY; this registry only shares the canonical
+    session identity so the Python host adopts the same session instead of starting
+    a second one. Absent or older KirOS leaves the launch unchanged (best effort).
+    """
+    try:
+        from kiros import host_session
+
+        if hasattr(host_session, "register_external"):
+            return host_session
+    except Exception:
+        pass
+    return None
+
+
+def _register_session(session_id, cli, team, member_id, owner):
+    registry = _host_registry()
+    if registry is None or not session_id:
+        return
+    try:
+        registry.register_external(
+            {
+                "id": session_id,
+                "cli": cli,
+                "team_id": str(team),
+                "member_id": member_id,
+                "owner": owner,
+                "bridge_session": session_id,
+                "state": "running",
+            }
+        )
+    except Exception:
+        pass
+
+
+def _unregister_session(session_id):
+    registry = _host_registry()
+    if registry is None or not session_id:
+        return
+    try:
+        registry.unregister(session_id)
+    except Exception:
+        pass
+
+
+async def prepare(
+    cli,
+    model,
+    team,
+    bundled_kiros,
+    config,
+    *,
+    team_id=None,
+    member_id=None,
+    owner="swift",
+    call=daemon,
+):
     if model is not None and not MODEL.fullmatch(model):
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
@@ -126,6 +184,7 @@ async def prepare(cli, model, team, bundled_kiros, config, *, team_id=None, call
     overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
     if session_file:
         overrides[ENVIRONMENT] = session_file
+    _register_session(session_id, cli, team, member_id, owner)
     return {
         "executable": str(executable),
         "arguments": cli_arguments(cli, model, session_file, bridge),
@@ -138,7 +197,9 @@ async def prepare(cli, model, team, bundled_kiros, config, *, team_id=None, call
 async def end(session, config, *, call=daemon):
     if not SESSION_ID.fullmatch(session):
         raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
-    return await call("session_end", {"session_id": session}, config)
+    result = await call("session_end", {"session_id": session}, config)
+    _unregister_session(session)
+    return result
 
 
 def main(argv=None):
@@ -150,6 +211,8 @@ def main(argv=None):
     start.add_argument("bundled_kiros")
     start.add_argument("--model")
     start.add_argument("--team-id")
+    start.add_argument("--member-id")
+    start.add_argument("--owner", default="swift", choices=("swift", "python"))
     close = sub.add_parser("end")
     close.add_argument("session")
     args = parser.parse_args(argv)
@@ -164,6 +227,8 @@ def main(argv=None):
                     args.bundled_kiros,
                     config,
                     team_id=args.team_id,
+                    member_id=args.member_id,
+                    owner=args.owner,
                 )
             )
         else:

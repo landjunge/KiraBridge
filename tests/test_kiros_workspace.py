@@ -28,7 +28,10 @@ def launch_config(tmp_path, monkeypatch):
     executable.chmod(0o700)
     agents = {}
     for name, kind in (
-        ("claude", "claude_code"), ("codex", "codex"), ("kiros", "kiros"), ("qwen", "qwen_acp")
+        ("claude", "claude_code"),
+        ("codex", "codex"),
+        ("kiros", "kiros"),
+        ("qwen", "qwen_acp"),
     ):
         configured_path = root / name
         configured_path.symlink_to(executable)
@@ -89,7 +92,14 @@ async def test_linked_team_launch_and_release_use_the_exact_session(launch_confi
         bridge = tomllib.loads("\n".join(text for _, text in settings))["mcp_servers"]["kirabridge"]
     assert bridge["command"] == sys.executable
     assert bridge["args"] == [
-        "-B", "-m", "kirabridge.cli", "--config", config._source_path, "--principal", cli, "connect"
+        "-B",
+        "-m",
+        "kirabridge.cli",
+        "--config",
+        config._source_path,
+        "--principal",
+        cli,
+        "connect",
     ]
     assert bridge["env"] == {ENVIRONMENT: session_file}
 
@@ -242,3 +252,101 @@ async def test_real_gateway_issues_two_active_sessions_and_revokes_only_one(
         for row in bridge.store.db.execute("SELECT id,state FROM host_sessions")
     }
     assert states == {first["session"]: "ended", second["session"]: "active"}
+
+
+class FakeRegistry:
+    def __init__(self):
+        self.registered = []
+        self.unregistered = []
+
+    def register_external(self, record):
+        self.registered.append(record)
+        return record
+
+    def unregister(self, session_id):
+        self.unregistered.append(session_id)
+        return True
+
+
+@pytest.fixture
+def fake_registry(monkeypatch):
+    fake = FakeRegistry()
+    monkeypatch.setattr(workspace, "_host_registry", lambda: fake)
+    return fake
+
+
+async def test_prepare_shares_identity_and_end_releases_it(launch_config, fake_registry):
+    config, _, _ = launch_config
+    team = uuid4()
+    member_id = str(uuid4())
+    session = "codex#3"
+    session_file = str(credential_path(config.data_dir, session))
+
+    async def daemon(tool, arguments, _):
+        if tool == "session_issue":
+            return {"principal": "codex", "session": session, "file": session_file}
+        assert tool == "session_end"
+        return {"session": session, "ended": True}
+
+    prepared = await workspace.prepare(
+        "codex", None, team, "/unused/kiros", config, member_id=member_id, call=daemon
+    )
+    assert prepared["session"] == session
+    (record,) = fake_registry.registered
+    assert record["id"] == session and record["bridge_session"] == session
+    assert record["owner"] == "swift" and record["member_id"] == member_id
+    assert record["team_id"] == str(team) and record["cli"] == "codex"
+
+    await workspace.end(session, config, call=daemon)
+    assert fake_registry.unregistered == [session]
+
+
+async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake_registry):
+    config, _, _ = launch_config
+    session = "codex#4"
+    session_file = str(credential_path(config.data_dir, session))
+
+    async def daemon(tool, *_):
+        assert tool == "session_issue"
+        return {"principal": "codex", "session": session, "file": session_file}
+
+    await workspace.prepare(
+        "codex",
+        None,
+        uuid4(),
+        "/unused/kiros",
+        config,
+        member_id="m1",
+        owner="python",
+        call=daemon,
+    )
+    (record,) = fake_registry.registered
+    assert record["owner"] == "python" and record["id"] == session
+
+
+async def test_launch_without_registry_is_unchanged(launch_config, monkeypatch):
+    config, _, _ = launch_config
+    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
+    session = "codex#5"
+    session_file = str(credential_path(config.data_dir, session))
+
+    async def daemon(tool, *_):
+        assert tool == "session_issue"
+        return {"principal": "codex", "session": session, "file": session_file}
+
+    prepared = await workspace.prepare(
+        "codex", None, uuid4(), "/unused/kiros", config, member_id="m1", call=daemon
+    )
+    assert prepared["session"] == session
+
+
+async def test_cli_without_principal_shares_no_identity(launch_config, fake_registry):
+    config, _, _ = launch_config
+
+    async def unexpected(*_):
+        pytest.fail("Unlinked CLI launch called the daemon")
+
+    prepared = await workspace.prepare(
+        "qwen", None, uuid4(), "/unused/kiros", config, member_id="m1", call=unexpected
+    )
+    assert prepared["session"] is None and fake_registry.registered == []
