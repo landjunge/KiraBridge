@@ -94,9 +94,20 @@ struct SessionFixture {
         let second = workspace.selectedTeam!
         precondition(second.name == "Other" && second.members.count == 1)
         precondition(workspace.saveTeam(team))
-        precondition(!workspace.saveTeam(KirOSTeam(name: "  source ")))
-        precondition(workspace.workspace.teams.count == 2 && created.isEmpty)
+        workspace.createTeam()
+        let duplicateSheet = owner.attachedSheet!
+        field("Team name", in: duplicateSheet).stringValue = "  other "
+        button("Save", in: duplicateSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        let duplicate = workspace.selectedTeam!
+        precondition(duplicate.id != second.id && duplicate.name == "other" && created.isEmpty)
         let teamPicker = controls(in: sidebar.view, as: NSPopUpButton.self).first!
+        precondition(teamPicker.titleOfSelectedItem == "other · 2")
+        teamPicker.selectItem(withTitle: "Other · 1")
+        NSApp.sendAction(teamPicker.action!, to: teamPicker.target, from: teamPicker)
+        precondition(workspace.selectedTeam?.id == second.id)
+        teamPicker.selectItem(withTitle: "Source")
+        NSApp.sendAction(teamPicker.action!, to: teamPicker.target, from: teamPicker)
         precondition(teamPicker.titleOfSelectedItem == "Source")
         let row = controls(in: sidebar.view, as: AgentRowView.self).first {
             $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
@@ -190,7 +201,7 @@ struct SessionFixture {
         precondition(floating.contentView === a.view && floating.title.contains("codex#1"))
         a.view.evaluateJavaScript("terminal.paste('detached-state\\n');", completionHandler: nil)
         precondition(awaitText("owned-echo: detached-state", in: a))
-        teamPicker.selectItem(withTitle: "Other")
+        teamPicker.selectItem(withTitle: "Other · 1")
         NSApp.sendAction(teamPicker.action!, to: teamPicker.target, from: teamPicker)
         precondition(workspace.selectedTeam?.id == second.id)
         precondition(a.view.window === floating && b.view.window == nil && b.processID == pidB)

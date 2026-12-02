@@ -52,7 +52,7 @@ The native app verifies the release again before each explicit CLI start.
 
 | Control | Behavior |
 | --- | --- |
-| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center. New team names are unique after trimming and case folding. Existing teams with the same name remain selectable with numbered labels. |
+| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
 | Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |

@@ -107,18 +107,9 @@ struct KirOSWorkspace: Codable, Equatable {
     var teams: [KirOSTeam] = []
     var selectedTeamID: UUID?
 
-    static func teamNameKey(_ name: String) -> String {
+    private static func teamNameKey(_ name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    }
-
-    func isDuplicateTeamName(_ team: KirOSTeam) -> Bool {
-        let key = Self.teamNameKey(team.name)
-        // Legacy duplicates remain editable. Reject creating a new collision.
-        if teams.first(where: { $0.id == team.id }).map({ Self.teamNameKey($0.name) }) == key {
-            return false
-        }
-        return teams.contains { $0.id != team.id && Self.teamNameKey($0.name) == key }
     }
 
     var teamChoices: [(id: UUID, title: String)] {

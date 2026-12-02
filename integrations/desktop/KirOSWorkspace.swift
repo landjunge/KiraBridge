@@ -156,14 +156,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     @discardableResult
-    func saveTeam(_ candidate: KirOSTeam) -> Bool {
-        var team = candidate
-        team.name = team.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !workspace.isDuplicateTeamName(team) else {
-            report(workspaceText("Diesen Teamnamen gibt es bereits. Wähle einen anderen Namen.",
-                                 "This team name is already in use. Choose another name."))
-            return false
-        }
+    func saveTeam(_ team: KirOSTeam) -> Bool {
         let remainingPaneIDs = Set(team.layout.panes.map(\.id))
         let removed = workspace.teams.first { $0.id == team.id }?.layout.panes.filter {
             !remainingPaneIDs.contains($0.id)
