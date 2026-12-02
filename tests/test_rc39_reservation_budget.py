@@ -1,4 +1,6 @@
-"""Unknown paste and optional audit limits must retain their distinct meaning."""
+"""Preserve terminal input reservations and durable audit evidence during diagnostic rotation."""
+
+import json
 
 import pytest
 from test_visible_dispatch_wait import enqueue
@@ -75,15 +77,35 @@ async def test_fresh_empty_input_releases_the_lock_and_never_replays(visible):  
     assert transport["calls"] == []
 
 
-def test_full_optional_budget_preserves_core_audit_and_export_is_not_reset(bridge, tmp_path):
+def test_full_diagnostic_set_rotates_without_resetting_export_or_core_audit(bridge, tmp_path):
     bridge.config.diagnostics.max_records = 10
     observer = AuditObserver(bridge.config, "local", bridge.runtime, bridge.store)
-    for _ in range(10):
-        assert observer("connection", {"phase": "connect.started"})
-    assert observer.status()["recording"] == "budget_exhausted"
-    export_audit(bridge.store, tmp_path / "preserved.json", limit=10)
-    assert observer("connection", {"phase": "connect.started"}) and observer.archived == 1
-    bridge.store.audit("rc39.regression.core", "local", None, {"preserved": True})
-    assert verify(bridge.store)["valid"]
-    assert verify(bridge.store)["records"] == 11
+    for index in range(10):
+        assert observer("connection", {"phase": "connect.started", "connection_id": str(index)})
+    assert observer.status()["recording"] == "available"
+    first_export = tmp_path / "preserved.json"
+    assert export_audit(bridge.store, first_export, limit=10)["exported_records"] == 10
+    original = json.loads(first_export.read_text())["records"]
+    assert observer("connection", {"phase": "connect.started", "connection_id": "10"})
+    assert observer.archived == 1
+    with bridge.store.transaction():
+        bridge.store.audit("rc39.regression.core", "local", None, {"preserved": True})
+
+    second_export = tmp_path / "after-rotation.json"
+    summary = export_audit(bridge.store, second_export)
+    retained = json.loads(second_export.read_text())["records"]
+    assert summary["exported_records"] == 12
+    assert retained[:10] == original
+    assert retained[10]["metadata"]["connection_id"] == "10"
+    assert retained[11]["kind"] == "rc39.regression.core"
+    assert retained[11]["metadata"] == {"preserved": True}
+    archived = bridge.store.db.execute("SELECT seq,hash FROM diagnostic_archive").fetchone()
+    assert tuple(archived) == (original[0]["seq"], original[0]["hash"])
+    assert (
+        bridge.store.db.execute(
+            "SELECT seq FROM audit WHERE kind LIKE 'diagnostic.%' ORDER BY seq LIMIT 1"
+        ).fetchone()[0]
+        == original[1]["seq"]
+    )
+    assert verify(bridge.store) == {"valid": True, "records": 12, "head": retained[-1]["hash"]}
     assert observer.status()["records"] == 10
