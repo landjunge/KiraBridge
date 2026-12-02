@@ -63,6 +63,11 @@ Der optionale TollGate-Pilot für macOS zeigt das Dashboard mit einem signierten
 | Experimentell | Neuere Quellstand-Builds und Windows-Pakete sind Kandidaten mit eigenen Testnachweisen. Für Abschluss-Events braucht es einen eingerichteten Rückkanal und ein bestätigtes Abonnement. Eine Webhook-Bestätigung belegt den Empfang am Rückkanal. |
 | Geplant | Weitere Plattformen und Agentenadapter werden getrennt von veröffentlichten Paketen verfolgt. |
 
+Im aktuellen Quellstand berücksichtigt der Terminal-Doktor das konfigurierte
+Zeitlimit des Adapters bei der Prüfung des lokalen ThreadDesk-MCP-Katalogs. Er
+meldet, wenn sich der Katalog nicht bestätigen lässt oder der Zugriff auf den
+dynamischen Katalog deaktiviert ist.
+
 Der aktuelle Quellstand hält bis zu 5.000 Diagnoseeinträge aktiv. Er archiviert
 die ältesten Einträge zuerst und entfernt die archivierten Inhalte nach sieben
 Tagen. Erfolgreiche MCP-Routineprüfungen werden nur im Arbeitsspeicher verarbeitet.

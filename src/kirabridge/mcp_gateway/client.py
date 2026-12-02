@@ -491,9 +491,10 @@ class MCPClientPool:
         *,
         task_id: str | None = None,
         routine_health: bool = False,
+        timeout: float | None = None,
     ):
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.call_timeout
+        deadline = loop.time() + (self.call_timeout if timeout is None else timeout)
         request = arguments.get("request")
         task_id = (
             task_id

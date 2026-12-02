@@ -61,6 +61,10 @@ The opt-in macOS TollGate pilot uses a signed helper and an isolated test home t
 | Experimental | Newer source builds and Windows packages are candidates with their own test evidence. Completion Events require a configured callback and a verified subscription. An accepted webhook alone establishes delivery to that endpoint. |
 | Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
 
+In the current source, the terminal doctor accounts for the adapter's configured
+timeout when checking the local ThreadDesk MCP catalog. It reports when the
+catalog could not be confirmed or dynamic catalog access is disabled.
+
 The current source keeps up to 5,000 active diagnostic entries. It archives the
 oldest entries first and removes archived payloads after seven days. Routine MCP
 health successes stay out of durable storage. The existing audit chain retains

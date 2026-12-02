@@ -12,6 +12,27 @@ from kirabridge.bridge_core.models import BridgeError
 from kirabridge.mcp_gateway.client import MCPClientPool
 
 
+async def test_tool_call_can_use_its_own_deadline_without_altering_pool_default():
+    calls = []
+
+    async def delayed_catalog(name, arguments):
+        calls.append(name)
+        await asyncio.sleep(0.05)
+        return CallToolResult(content=[], structuredContent={"tools": []})
+
+    pool = MCPClientPool(call_timeout=0.01)
+    pool.sessions["peer"] = SimpleNamespace(call_tool=delayed_catalog)
+    pool.connection_ids["peer"] = "original"
+    with pytest.raises(BridgeError) as error:
+        await pool.call("peer", "default_probe", {})
+    assert error.value.code == "peer_unknown"
+
+    response = await pool.call("peer", "catalog_probe", {}, timeout=1)
+    assert response.structuredContent == {"tools": []}
+    assert pool.call_timeout == 0.01
+    assert calls == ["default_probe", "catalog_probe"]
+
+
 async def test_saturated_real_32_slot_gate_times_out_without_dispatch_or_replay():
     entered, release = asyncio.Event(), asyncio.Event()
     calls = []
