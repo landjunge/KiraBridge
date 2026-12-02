@@ -52,7 +52,7 @@ The native app verifies the release again before each explicit CLI start.
 
 | Control | Behavior |
 | --- | --- |
-| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
 | Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
@@ -167,9 +167,14 @@ Terminal access reports the explicit observation of the local terminal source wh
 | Role controls | Both card surfaces use 25 × 25 logical points or CSS pixels for W (green), K (blue), and H (red). Active signals use the role color and an accessible name, inactive signals use gray. Console W opens the profile's role under Permissions. Console K uses the existing coordinator operation, with an exact eligible session required for a handoff. H is reserved for the global operator binding and stays inactive in the team controls while the role is paused. |
 | Links and restart | Voice-assistant actions are links. Service restart retains its confirmation dialog. |
 
+The native Inbox and console use the selected workspace team's KiraBridge link.
+An unlinked or inaccessible team keeps that evidence unavailable. With no selected
+workspace team, the existing default Team remains in use.
+
 Console properties read the authenticated inventory and Team evidence. Configuration
 and Permissions use the existing launch choices and label their scope. Sessions
-lists matching Team identities and links to Terminals. Communication reports routing
+lists matching Team identities and links to Terminals. Permissions links to the
+existing KiraBridge permissions console. Communication reports routing
 and acknowledgement metadata for matching events from the latest 50 Team messages.
 Missing or unavailable observations remain visible as such.
 

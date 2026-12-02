@@ -70,7 +70,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private var canvasMessage: NSTextField?
     var showsTeamMenuInCenter = false {
         didSet {
-            if oldValue != showsTeamMenuInCenter, isViewLoaded { updateControls(); configurePanes() }
+            if oldValue != showsTeamMenuInCenter, isViewLoaded {
+                updateControls()
+                configurePanes()
+                updateProperties()
+            }
         }
     }
 
@@ -541,7 +545,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 rows = [evidence]
             }
         }
-        properties.render(name: member.displayName, tab: tab, rows: rows)
+        properties.render(name: member.displayName, tab: tab, rows: rows,
+                          teamPicker: showsTeamMenuInCenter ? makeTeamPicker() : nil)
         terminalSurface?.isHidden = true
         properties.isHidden = false
     }
@@ -586,19 +591,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         clear(cliTools)
         launchTools.isHidden = !showsTeamMenuInCenter && selectedTeam?.members.isEmpty != false
         cliTools.isHidden = selectedTeam == nil
-        if showsTeamMenuInCenter {
-            let title = workspace.teamChoices.first { $0.id == selectedTeam?.id }?.title ?? "Team"
-            let button = NSButton(title: title, target: self, action: #selector(showTeamMenu(_:)))
-            button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
-            button.imagePosition = .imageTrailing
-            button.controlSize = .small
-            button.lineBreakMode = .byTruncatingTail
-            button.setAccessibilityLabel(workspaceText("Team wählen", "Choose team"))
-            button.toolTip = title
-            button.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 26).isActive = true
-            launchTools.addArrangedSubview(button)
-        }
+        if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
         guard let team = selectedTeam else { return }
         if !team.members.isEmpty { launchTools.addArrangedSubview(newSessionMenu(for: team)) }
         let layout = NSPopUpButton()
@@ -680,7 +673,18 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if let id = sender.representedObject as? UUID { addPane(for: id) }
     }
 
-    @objc private func showTeamMenu(_ sender: NSButton) {
+    private func makeTeamPicker() -> NSButton {
+        let title = workspace.teamChoices.first { $0.id == selectedTeam?.id }?.title ?? "Team"
+        let button = NSButton(title: title, target: self, action: #selector(showTeamMenu(_:)))
+        button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        button.imagePosition = .imageTrailing
+        button.controlSize = .small
+        button.lineBreakMode = .byTruncatingTail
+        button.setAccessibilityLabel(workspaceText("Team wählen", "Choose team"))
+        button.setAccessibilityValue(title)
+        button.toolTip = title
+        button.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 26).isActive = true
         let menu = NSMenu()
         let noTeam = NSMenuItem(title: workspaceText("Kein Team", "No team"), action: #selector(chooseTeam(_:)), keyEquivalent: "")
         noTeam.target = self
@@ -701,7 +705,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         }
         add(workspaceText("Neues Team", "New team"), #selector(createTeam))
         if selectedTeam != nil { add(workspaceText("Team bearbeiten", "Edit team"), #selector(editSelectedTeam)) }
-        menu.popUp(positioning: nil, at: .zero, in: sender)
+        button.menu = menu
+        return button
+    }
+
+    @objc private func showTeamMenu(_ sender: NSButton) {
+        sender.menu?.popUp(positioning: nil, at: .zero, in: sender)
     }
 
     @objc private func chooseTeam(_ sender: NSMenuItem) {
@@ -758,6 +767,8 @@ private final class KirOSProfileProperties: SurfaceView {
     private let rows = NSStackView()
     private let scroll = NSScrollView()
     private let back: KirOSActionButton
+    private let navigation = NSStackView()
+    private var teamPicker: NSButton?
     private let onTab: (KirOSPropertiesTab) -> Void
     private var displayedTab: KirOSPropertiesTab?
 
@@ -772,7 +783,11 @@ private final class KirOSProfileProperties: SurfaceView {
         tabs.action = #selector(tabChosen)
         tabs.segmentStyle = .rounded
         tabs.controlSize = .regular
-        for item in [tabs, title, back, scroll] as [NSView] { item.translatesAutoresizingMaskIntoConstraints = false }
+        navigation.orientation = .horizontal
+        navigation.alignment = .centerY
+        navigation.spacing = 8
+        navigation.addArrangedSubview(back)
+        for item in [tabs, title, navigation, scroll] as [NSView] { item.translatesAutoresizingMaskIntoConstraints = false }
         let document = SurfaceView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
@@ -784,18 +799,19 @@ private final class KirOSProfileProperties: SurfaceView {
         rows.alignment = .leading
         rows.spacing = 12
         document.addSubview(rows)
-        for item in [back, title, tabs, scroll] as [NSView] { addSubview(item) }
+        for item in [navigation, title, tabs, scroll] as [NSView] { addSubview(item) }
         NSLayoutConstraint.activate([
-            back.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            back.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            title.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 14),
-            title.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            navigation.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            navigation.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            navigation.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
+            title.topAnchor.constraint(equalTo: navigation.bottomAnchor, constant: 14),
+            title.leadingAnchor.constraint(equalTo: navigation.leadingAnchor),
             title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
             tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
-            tabs.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            tabs.leadingAnchor.constraint(equalTo: navigation.leadingAnchor),
             tabs.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
             scroll.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 12),
-            scroll.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: navigation.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
@@ -814,7 +830,7 @@ private final class KirOSProfileProperties: SurfaceView {
 
     func focusTabs() { window?.makeFirstResponder(tabs) }
 
-    func render(name: String, tab: KirOSPropertiesTab, rows newRows: [NSView]) {
+    func render(name: String, tab: KirOSPropertiesTab, rows newRows: [NSView], teamPicker: NSButton?) {
         let isNewTab = displayedTab != tab || title.stringValue != name
         displayedTab = tab
         title.stringValue = name
@@ -822,6 +838,12 @@ private final class KirOSProfileProperties: SurfaceView {
         back.title = backTitle
         back.setAccessibilityLabel(backTitle)
         back.toolTip = backTitle
+        if let previous = self.teamPicker {
+            navigation.removeArrangedSubview(previous)
+            previous.removeFromSuperview()
+        }
+        self.teamPicker = teamPicker
+        if let teamPicker { navigation.addArrangedSubview(teamPicker) }
         tabs.setAccessibilityLabel(workspaceText("Profileigenschaften", "Profile properties"))
         for item in KirOSPropertiesTab.allCases { tabs.setLabel(item.title, forSegment: item.rawValue) }
         tabs.selectedSegment = tab.rawValue

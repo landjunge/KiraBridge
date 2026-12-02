@@ -625,6 +625,7 @@ final class FamilyContentController: NSViewController {
     private let tabBar = LayoutView()
     private let tabRule = SurfaceView(frame: .zero)
     var onOpenStandalone: ((String) -> Void)?
+    var onWorkspaceTeamChanged: (() -> Void)?
     let kirosWorkspace: KirOSWorkspaceController?
     private weak var productView: NSView?
     var dismissTollGate: (() -> Bool)?
@@ -690,6 +691,7 @@ final class FamilyContentController: NSViewController {
         split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
                                   team: team, member: profile,
                                   visible: visible)
+        if split.main.setWorkspaceTeam(team) { onWorkspaceTeamChanged?() }
     }
 
     func updateKirOSTeamMenu() {

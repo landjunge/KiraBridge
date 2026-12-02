@@ -28,6 +28,7 @@ let terminalTransportObservations={};
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
 let agentInventoryLoading=false,teamLoad=null;
+let workspaceTeam=nativeConsole?null:{selected:false,id:null};
 let doctorResult=null,doctorBusy=false,doctorError=false;
 let selectedAgent=null,detailsFingerprint="",propertiesOpen=false,propertyTab="summary",agentMessages=null;
 const propertyTabs={
@@ -321,7 +322,8 @@ function launchReason(agent){
  return "";
 }
 function coordinatorAction(agent){
- if(teamLoad)return {reason:localized("Teamstatus wird geladen …","Loading team status …")};
+ const availability=propertyTeamStatus(coordinatorSnapshot);
+ if(availability)return {reason:availability};
  if(coordinatorPrincipal===agent.id)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
  const blocked=reason=>({reason});
  if(!coordinatorSnapshot||!Number.isSafeInteger(coordinatorSnapshot.revision)||agentError)return blocked(localized("Teamstatus ist nicht verfügbar.","Team status is unavailable."));
@@ -358,7 +360,7 @@ function updateCard(card,agent){
   localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
  workerButton.setAttribute("aria-label",workerButton.title);
  const cardReason=card.querySelector(".cli-action-status");
- cardReason.textContent=startReason||(!role.current&&!role.type&&coordinatorSnapshot?role.reason:"");
+ cardReason.textContent=startReason;
  const details=card.querySelector(".agent-details-trigger");
  details.setAttribute("aria-controls","inline-agent-details");
  details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
@@ -495,8 +497,10 @@ function describeTeamRole(role){
  return labels[role];
 }
 function propertyTeamStatus(team){
- return teamLoad?localized("Teamstatus wird geladen …","Loading team status …"):
-  !team?localized("Teamstatus nicht verfügbar.","Team status unavailable."):"";
+ if(workspaceTeam?.selected&&!workspaceTeam.id)return localized(
+  "Dieses KirOS-Team ist mit keinem KiraBridge-Team verknüpft.","This KirOS team is not linked to a KiraBridge team.");
+ if(!workspaceTeam||teamLoad)return localized("Teamstatus wird geladen …","Loading team status …");
+ return !team?localized("Teamstatus nicht verfügbar","Team status unavailable"):"";
 }
 function renderAgentDetails(){
  const agent=agentCatalog?.agents.find(item=>item.id===selectedAgent);
@@ -607,6 +611,7 @@ function renderAgentDetails(){
   ]));
   appendLaunchOptions(["permission"]);
   message("Die Teamrolle legt keine Systemfreigaben fest.","System permissions are configured separately from team roles.");
+  panel.append(agentPropertyAction(localized("KiraBridge-Rechte öffnen","Open KiraBridge permissions"),()=>showView("permissions")));
   break;
  }
  if(focusedControl)[...panel.querySelectorAll("select")].find(select=>select.dataset.choiceKey===focusedControl)?.focus();
@@ -700,9 +705,19 @@ if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
   $("inline-agent-heading").focus();
  }else if(!selectedAgent&&previous)closeAgentProperties();
 };
+if(nativeConsole)window.kbSetWorkspaceTeam=(bridgeTeamID,hasSelectedTeam)=>{
+ const selected=hasSelectedTeam===true;
+ const id=selected&&typeof bridgeTeamID==="string"&&bridgeTeamID.length<=128?bridgeTeamID||null:null;
+ if(workspaceTeam?.id===id&&workspaceTeam.selected===selected)return;
+ workspaceTeam={selected,id};
+ teamLoad=null;coordinatorSnapshot=null;coordinatorPrincipal=null;coordinatorTeamId=null;
+ coordinatorBusy=false;teamMembers={};agentMessages=null;
+ if(selected&&!id){renderCoordinatorSummary();updateAgentCardStatuses();}
+ else loadCoordinator();
+};
 function renderCoordinatorSummary(){
- $("coordinator-summary").textContent=teamLoad?localized("Teamstatus wird geladen …","Loading team status …"):
-  coordinatorSnapshot?(coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected")):localized("Teamstatus nicht verfügbar","Team status unavailable");
+ $("coordinator-summary").textContent=propertyTeamStatus(coordinatorSnapshot)||
+  (coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected"));
 }
 function renderAgentCards(){
  const host=$("cli-cards"),status=$("cli-status");
@@ -729,28 +744,35 @@ function renderAgentCards(){
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
-async function readCoordinator(){
+async function readCoordinator(scope){
  const data=await observe("/api/team",{cache:"no-store"});
- const first=(data.teams||[]).find(item=>item.id==="kirabridge-team")||(data.teams||[])[0];
- if(!first?.id)return null;
- const path="/api/team/"+encodeURIComponent(first.id);
+ if(scope!==workspaceTeam)return null;
+ const teams=data.teams||[];
+ const team=scope.selected?teams.find(item=>item.id===scope.id):
+  (teams.find(item=>item.id==="kirabridge-team")||teams[0]);
+ if(!team?.id)return null;
+ const path="/api/team/"+encodeURIComponent(team.id);
  const [snapshot,members]=await Promise.all([
   observe(path+"/coordinator",{cache:"no-store"}),
-  first.members?Promise.resolve(first.members):observe(path,{cache:"no-store"}).then(value=>value.members),
+  team.members?Promise.resolve(team.members):observe(path,{cache:"no-store"}).then(value=>value.members),
  ]);
- return {id:first.id,snapshot,members};
+ return {id:team.id,snapshot,members};
 }
 function loadCoordinator(){
  if(teamLoad)return teamLoad;
- teamLoad=readCoordinator().catch(()=>null).then(value=>{
+ const scope=workspaceTeam;
+ if(!scope||(scope.selected&&!scope.id))return null;
+ const pending=readCoordinator(scope).catch(()=>null).then(value=>{
+  if(scope!==workspaceTeam)return;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
  }).finally(()=>{
-  teamLoad=null;
-  renderCoordinatorSummary();updateAgentCardStatuses();
+  if(teamLoad!==pending)return;
+  teamLoad=null;renderCoordinatorSummary();updateAgentCardStatuses();
  });
+ teamLoad=pending;
  renderCoordinatorSummary();updateAgentCardStatuses();
- return teamLoad;
+ return pending;
 }
 function loadAgentCards(fresh=false,checkStatus=false){
  if(agentLoad)return agentLoad;
@@ -799,9 +821,10 @@ function startAgent(agent,options){
 function requestCoordinatorHandoff(agent){
  const action=coordinatorAction(agent);
  if(!action.type||!coordinatorTeamId)return;
- const teamId=coordinatorTeamId,revision=coordinatorSnapshot.revision;
+ const scope=workspaceTeam,teamId=coordinatorTeamId,revision=coordinatorSnapshot.revision;
  coordinatorBusy=true;updateAgentCardStatuses();
  return perform(async()=>{
+  if(scope!==workspaceTeam)return;
   try{
    const path="/api/team/"+encodeURIComponent(teamId);
    const request={expected_revision:revision,idempotency_key:uuid()};
@@ -809,12 +832,22 @@ function requestCoordinatorHandoff(agent){
     const {principal,session_id,generation}=action.candidate;
     await api(path+"/coordinator/handoff",{method:"POST",body:JSON.stringify({...request,principal,session_id,generation})});
    }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:agent.id,role:"coordinator",active:true})});
-   await teamLoad;await loadCoordinator();
+   await teamLoad;
+   if(scope!==workspaceTeam)return;
+   await loadCoordinator();
+   if(scope!==workspaceTeam)return;
    notice(coordinatorTeamId===teamId&&coordinatorPrincipal===agent.id?
     localized("Koordinatorrolle bestätigt.","Coordinator role confirmed."):
     localized("Rollenwechsel angefordert. Die Übernahme ist noch nicht bestätigt.","Role change requested. The handoff is not confirmed yet."));
-  }catch(error){await teamLoad;await loadCoordinator();throw error;}
-  finally{coordinatorBusy=false;updateAgentCardStatuses();}
+  }catch(error){
+   if(scope!==workspaceTeam)return;
+   await teamLoad;
+   if(scope!==workspaceTeam)return;
+   await loadCoordinator();
+   if(scope===workspaceTeam)throw error;
+  }finally{
+   if(scope===workspaceTeam){coordinatorBusy=false;updateAgentCardStatuses();}
+  }
  });
 }
 function updateAgentCardStatuses(){

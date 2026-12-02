@@ -188,6 +188,32 @@ struct SessionFixture {
         button("Back to terminals", in: owner).performClick(nil)
         precondition(!a.view.isHiddenOrHasHiddenAncestor && a.sessionID == uuidA && a.processID == pidA)
         precondition(row.accessibilityPerformPress())
+        func visibleTeamPickers() -> [NSButton] {
+            controls(in: workspace.view, as: NSButton.self).filter {
+                $0.accessibilityLabel() == "Choose team" && !$0.isHiddenOrHasHiddenAncestor
+            }
+        }
+        func chooseCenterTeam(_ id: UUID, showing title: String) {
+            let pickers = visibleTeamPickers()
+            precondition(pickers.map(\.title) == [title])
+            let item = pickers[0].menu!.items.first { $0.representedObject as? UUID == id }!
+            NSApp.sendAction(item.action!, to: item.target, from: item)
+        }
+        precondition(visibleTeamPickers().isEmpty)
+        resize(820, height: 610, showsSidebar: false, showsInspector: false)
+        precondition(!properties.isHiddenOrHasHiddenAncestor && visibleTeamPickers().map(\.title) == ["Source"])
+        chooseCenterTeam(second.id, showing: "Source")
+        precondition(workspace.selectedTeam?.id == second.id && properties.isHiddenOrHasHiddenAncestor)
+        precondition(a.processID == pidA && a.sessionID == uuidA && created.count == 1)
+        chooseCenterTeam(team.id, showing: "Other · 1")
+        precondition(workspace.selectedTeam?.id == team.id && workspace.selectedPane?.id == first)
+        precondition(workspace.selectedTerminal === a && a.processID == pidA && a.sessionID == uuidA)
+        resize(1310, height: 610)
+        precondition(visibleTeamPickers().isEmpty)
+        let currentRow = controls(in: sidebar.view, as: AgentRowView.self).first {
+            $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
+        }!
+        precondition(currentRow.accessibilityPerformPress())
         chooseProperties(2)
         let startSession = controls(in: workspace.view, as: NSButton.self).first {
             $0.title == "New session" && !$0.isHiddenOrHasHiddenAncestor

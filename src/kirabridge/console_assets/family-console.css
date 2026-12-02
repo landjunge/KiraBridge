@@ -245,6 +245,9 @@
 .native-shell .view :where(button,.np-button):disabled { opacity: .45; }
 .native-shell .view select { min-height: 28px; }
 .native-shell .cli-card-title { overflow-wrap: anywhere; }
+@media (min-width: 560px) and (max-width: 760px) {
+  .native-shell .cli-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .native-shell .cli-controls select {
   /* WebKit lets a long selected option contribute overflow outside the native picker. */
   overflow: clip;

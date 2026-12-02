@@ -566,6 +566,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         let content = FamilyContentController(split: split, kirosWorkspace: workspace)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
+        content.onWorkspaceTeamChanged = { [weak self] in self?.syncWorkspaceTeam() }
 #if FAMILY_WINDOW_BROKER
         content.dismissTollGate = { [weak self] in self?.restoreKiraBridge() ?? false }
 #endif
@@ -918,6 +919,14 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             in: nil, in: .page, completionHandler: nil)
     }
 
+    private func syncWorkspaceTeam() {
+        guard let web = mainView, !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        let team = familyContent?.kirosWorkspace?.selectedTeam
+        web.callAsyncJavaScript("window.kbSetWorkspaceTeam?.(teamID, selected);",
+            arguments: ["teamID": team?.bridgeTeamID as Any? ?? NSNull(), "selected": team != nil],
+            in: nil, in: .page, completionHandler: nil)
+    }
+
     private func applyWorkspaceTheme(_ theme: String) {
         guard ["light", "dark"].contains(theme) else { return }
         NSApp.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
@@ -1063,6 +1072,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             }
             self.mainSplit?.main.setConsoleState(.ready, newPage: true)
             self.syncConsoleLanguage(FamilyLocalization.language)
+            self.syncWorkspaceTeam()
             self.syncWorkspaceAgent(focus: false)
             if let theme = UserDefaults.standard.string(forKey: "family_theme"), ["light", "dark"].contains(theme) {
                 self.syncConsoleTheme(theme)
