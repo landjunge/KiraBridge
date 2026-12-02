@@ -1,4 +1,4 @@
-"""Existing native root delivery with isolated stores and 0.169/0.171 fixtures.
+"""Existing native root delivery with isolated stores and pinned-protocol fixtures.
 
 No host Codex socket, installed config, TTY or provider is touched by these tests.
 """
@@ -136,7 +136,9 @@ class Protocol:
         return [r for r in self.calls if r["method"].startswith("turn/")]
 
 
-async def test_two_concurrent_threads_route_only_assigned_root_without_any_tty(binding):
+@pytest.mark.parametrize("version", ["0.169.0", "0.173.0"])
+async def test_two_concurrent_threads_route_only_assigned_root_without_any_tty(binding, version):
+    binding.protocol_version = version
     p = Protocol(binding)
     host = p.host()
     prepared = await host.prepare(binding)
@@ -197,8 +199,11 @@ async def test_0171_protocol_rejects_a_different_patch_user_agent(binding):
     assert [call["method"] for call in p.calls] == ["initialize"]
 
 
-async def test_0172_protocol_prepares_assigned_active_turn_without_broadening_identity(binding):
-    binding.protocol_version = "0.172.0"
+@pytest.mark.parametrize("version", ["0.172.0", "0.173.0"])
+async def test_exact_protocol_prepares_assigned_active_turn_without_broadening_identity(
+    binding, version
+):
+    binding.protocol_version = version
     p = Protocol(binding)
     prepared = await p.host().prepare(binding)
     assert prepared["operation"] == "turn/steer"
@@ -211,8 +216,9 @@ async def test_0172_protocol_prepares_assigned_active_turn_without_broadening_id
     ]
 
 
-async def test_0172_protocol_rejects_a_different_assigned_root_without_input(binding):
-    binding.protocol_version = "0.172.0"
+@pytest.mark.parametrize("version", ["0.172.0", "0.173.0"])
+async def test_exact_protocol_rejects_a_different_assigned_root_without_input(binding, version):
+    binding.protocol_version = version
     p = Protocol(binding)
     p.thread["id"] = OTHER
     with pytest.raises(BridgeError):
@@ -221,11 +227,18 @@ async def test_0172_protocol_rejects_a_different_assigned_root_without_input(bin
 
 
 @pytest.mark.parametrize(
-    "user_agent",
-    ["codex-tui/0.172.1 fixture", "kirabridge/0.172.0 fixture", "codex-tui/0.173.0 fixture"],
+    ("version", "user_agent"),
+    [
+        ("0.172.0", "codex-tui/0.172.1 fixture"),
+        ("0.172.0", "kirabridge/0.172.0 fixture"),
+        ("0.172.0", "codex-tui/0.173.0 fixture"),
+        ("0.173.0", "codex-tui/0.173.1 fixture"),
+        ("0.173.0", "kirabridge/0.173.0 fixture"),
+        ("0.173.0", "codex-tui/0.174.0 fixture"),
+    ],
 )
-async def test_0172_protocol_rejects_unexpected_user_agent(binding, user_agent):
-    binding.protocol_version = "0.172.0"
+async def test_exact_protocol_rejects_unexpected_user_agent(binding, version, user_agent):
+    binding.protocol_version = version
     p = Protocol(binding)
     response = p.response
 
@@ -277,7 +290,11 @@ async def test_restart_refreshes_host_generation_without_changing_logical_root(b
     assert attempts[0]["thread_id"] == ROOT and len(p.inputs()) == 1
 
 
-async def test_expected_turn_race_before_attempt_never_falls_back_to_start_or_sibling(binding):
+@pytest.mark.parametrize("version", ["0.169.0", "0.173.0"])
+async def test_expected_turn_race_before_attempt_never_falls_back_to_start_or_sibling(
+    binding, version
+):
+    binding.protocol_version = version
     p = Protocol(binding)
     host = p.host()
     prepared = await host.prepare(binding)

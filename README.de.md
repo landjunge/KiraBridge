@@ -147,6 +147,8 @@ GitHub-Release. [Plattformnachweise und Build-Verlauf](docs/README-REFERENCE.de.
   `operation_catalog(operations=["file.read"], compact=true)`.
   [Operationen und Schemas finden](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md) · [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
+- [Native Codex-Rootbindung](docs/NATIVE-CODEX-BINDING.md). Der Entwicklungsstand
+  unterstützt die explizite Bindung an den verwalteten Codex-Host 0.173.0.
 - [Technische Referenz, Release-Verlauf und Plattformnachweise](docs/README-REFERENCE.de.md)
 
 ## Lizenz

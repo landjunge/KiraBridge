@@ -1,4 +1,4 @@
-"""Bounded RPC to an assigned root on the existing Codex 0.169/0.171 Unix WebSocket.
+"""Bounded RPC to an assigned root on the existing pinned Codex Unix WebSocket.
 
 No host start, discovery by title/CWD, terminal input or input retry. Assignment
 is configuration authority; host responses prove its current local continuity.
@@ -119,9 +119,9 @@ def _same_host_line(binding, actual):
     """Verify the pinned managed install with its version-specific compatibility rule.
 
     Never trusts a path outside CODEX_HOME/packages/app-server-daemon/releases/<v>/bin/codex.
-    The established 0.169 line remains patch-tolerant; 0.171 and 0.172 pins are exact.
+    The established 0.169 line remains patch-tolerant; 0.171.0, 0.172.0 and 0.173.0 pins are exact.
     """
-    if binding.protocol_version in {"0.171.0", "0.172.0"}:
+    if binding.protocol_version in {"0.171.0", "0.172.0", "0.173.0"}:
         return actual == binding.host_executable and _is_exact_pinned_release(
             binding, actual, binding.protocol_version
         )
@@ -254,7 +254,7 @@ class CodexHost:
                     initialized.get("codexHome") != binding.codex_home
                     or agent is None
                     or list(agent.groups()[:2]) != wanted
-                    or binding.protocol_version in {"0.171.0", "0.172.0"}
+                    or binding.protocol_version in {"0.171.0", "0.172.0", "0.173.0"}
                     and ".".join(agent.groups()) != binding.protocol_version
                 ):
                     raise refused("native_codex_host_unverified")

@@ -685,10 +685,10 @@ class NativeCodexBinding(BaseModel):
     codex_home: str = Field(min_length=1, max_length=4096)
     host_executable: str = Field(min_length=1, max_length=4096)
     source: Literal["cli", "vscode", "appServer"]
-    # Same minor line only: a patch update of the installed host keeps the assignment.
+    # Only the 0.169 line accepts patch-level updates under the same assignment.
     protocol_version: str = Field(
         default="0.169.0",
-        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0)$",
+        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0)$",
     )
 
     @model_validator(mode="after")

@@ -1,8 +1,8 @@
 # Native Codex root binding
 
-Development source, macOS Intel and the locally observed Codex 0.169.0 protocol.
-Source tests and a read-only existing-host observation do not activate delivery,
-establish live acceptance, publish a package or update an installation.
+Development source for macOS Intel. The route supports Codex 0.169 patches and
+the exact 0.171.0, 0.172.0 and 0.173.0 managed App-Server releases. The 0.173.0
+assessment covers source tests and an existing-host metadata probe.
 
 ## Problem and behavior
 
@@ -55,6 +55,13 @@ managed app-server arguments must match the registry and assignment. The socket
 inode is checked across connection establishment. A new host PID, socket pathname
 or inode can be accepted automatically through these same checks; no old physical
 binding is rewritten.
+
+Codex can update its managed app-server package independently. When this changes
+the executable or protocol version, confirm the registered host and re-read the
+assigned thread and session on that host. After review, set `host_executable` and
+`protocol_version` together in the supported KiraBridge configuration, retaining
+the verified root, session, source and Codex home. Restarting KiraBridge with the
+previous configuration reloads the same version pin.
 
 The existing Unix WebSocket is initialized and `thread/read(includeTurns=false)`
 must return the assigned thread and session, matching source, and no parent or

@@ -138,6 +138,8 @@ Release. [Platform evidence and build history](docs/README-REFERENCE.md)
   schema, use `operation_catalog(operations=["file.read"], compact=true)` in a separate call.
   [Find operations and schemas](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
 - [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Native Codex root binding](docs/NATIVE-CODEX-BINDING.md). The development source
+  supports an explicit pin for the managed Codex 0.173.0 host.
 - [Technical reference, release history and platform evidence](docs/README-REFERENCE.md)
 
 ## License
