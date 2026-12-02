@@ -26,6 +26,27 @@ owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
 let buttons = content.header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 FamilyLocalization.choose("en")
+func descendants(_ view: NSView) -> [NSView] {
+    [view] + view.subviews.flatMap(descendants)
+}
+precondition(!descendants(content.header).contains { $0 is NSSegmentedControl })
+let sidebarButtons = (descendants(split.sidebar.view) + descendants(split.inspector.view)).compactMap { $0 as? NSButton }
+precondition(!sidebarButtons.contains { ["Settings", "Permissions", "Permissions and approvals"].contains($0.title) })
+let settings = FamilySettingsController(theme: "dark")
+settings.onLanguage = { FamilyLocalization.choose($0) }
+var themeChoice: String?
+settings.onTheme = { themeChoice = $0 }
+let controls = descendants(settings.view).compactMap { $0 as? NSPopUpButton }
+let language = controls.first { $0.accessibilityLabel() == "Language" }!
+let appearance = controls.first { $0.accessibilityLabel() == "Color scheme" }!
+precondition(language.titleOfSelectedItem == "English" && appearance.titleOfSelectedItem == "Dark")
+language.selectItem(withTitle: "Deutsch")
+NSApp.sendAction(language.action!, to: language.target, from: language)
+precondition(language.accessibilityLabel() == "Sprache" && appearance.titleOfSelectedItem == "Dunkel")
+appearance.selectItem(withTitle: "Hell")
+NSApp.sendAction(appearance.action!, to: appearance.target, from: appearance)
+precondition(themeChoice == "light")
+FamilyLocalization.choose("en")
 let member = KirOSMember(cli: .kiros)
 let team = KirOSTeam(name: "Fixture", members: [member])
 buttons.last!.performClick(nil)
@@ -80,8 +101,10 @@ precondition(handle.bridgeSessionID == "kiros#42")
 precondition(String(handle.processID!) == originalPID)
 buttons.first!.performClick(nil)
 precondition(!split.main.terminalVisible)
+precondition(descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 buttons.last!.performClick(nil)
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)
+precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 precondition(handle.sessionID == sessionID && handle.bridgeSessionID == "kiros#42")
 precondition(awaitText("own-pty Grüße:").contains("own-pty Grüße: " + originalPID))
 terminal.view.evaluateJavaScript("terminal.paste('fixture\\n');")

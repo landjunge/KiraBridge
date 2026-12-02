@@ -1,6 +1,6 @@
 // Left column: native agent list (Agent Authority measurements: row 29, pitch 34).
 // Rows come from /api/cli, which lists every configured agent. One scroll view, only
-// when the rows do not fit; bottom buttons stay pinned.
+// when the rows do not fit. Window-level actions belong in the title bar.
 import AppKit
 
 /// One agent row: keyboard-focusable (Up/Down/Home/End move, Return/Space select) with a
@@ -206,8 +206,6 @@ private final class KirOSTeamSidebar: LayoutView {
 
 final class AgentSidebarViewController: NSViewController {
     private(set) var agents: [AgentInfo] = []
-    var onSettings: (() -> Void)?
-    var onSystemHost: (() -> Void)?
     var onSelect: ((AgentInfo, Bool) -> Void)?
     private var heading: NSTextField!
     private let agentSurface = LayoutView()
@@ -228,7 +226,6 @@ final class AgentSidebarViewController: NSViewController {
     private let scroll = NSScrollView()
     private let document = SurfaceView(frame: .zero)
     private var rows: [AgentRowView] = [], names: [NSTextField] = []
-    private var hostButton: NSButton!, settingsButton: NSButton!
     private var status: ConsoleRead<[AgentInfo]> = .loading
     private(set) var selectedID: String?
 
@@ -247,9 +244,7 @@ final class AgentSidebarViewController: NSViewController {
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay; scroll.documentView = document
         document.color = Palette.surface
-        hostButton = navigationButton(L("toolbar.permissions"), symbol: "desktopcomputer", action: #selector(hostPressed))
-        settingsButton = navigationButton(L("toolbar.settings"), symbol: "gearshape", action: #selector(settingsPressed))
-        for v in [heading!, notice, scroll, hostButton!, settingsButton!] as [NSView] { root.addSubview(v) }
+        for v in [heading!, notice, scroll] as [NSView] { root.addSubview(v) }
         root.arrange = { [weak self] rect in self?.arrange(rect) }
         updateNotice()
     }
@@ -262,13 +257,10 @@ final class AgentSidebarViewController: NSViewController {
     }
 
     private func arrange(_ rect: NSRect) {
-        let h = FamilyLayout.rowHeight, w = max(0, rect.width - 20)
         heading.frame = NSRect(x: 14, y: 14, width: max(0, rect.width - 28), height: 24)
-        settingsButton.frame = NSRect(x: 10, y: max(48, rect.height - h - 10), width: w, height: h)
-        hostButton.frame = NSRect(x: 10, y: max(48, rect.height - 2 * h - 15), width: w, height: h)
         notice.frame = NSRect(x: 14, y: 44, width: max(0, rect.width - 28), height: 42)
         let top: CGFloat = notice.isHidden ? 48 : 90
-        scroll.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, hostButton.frame.minY - 6 - top))
+        scroll.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - 10 - top))
         let content = CGFloat(rows.count) * FamilyLayout.rowPitch
         document.frame = NSRect(x: 0, y: 0, width: rect.width, height: max(content, scroll.frame.height))
         for i in rows.indices {
@@ -348,22 +340,10 @@ final class AgentSidebarViewController: NSViewController {
         select(agents[target], activate: false)
     }
 
-    private func navigationButton(_ text: String, symbol: String, action: Selector) -> NSButton {
-        let b = NSButton(title: text, target: self, action: action)
-        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
-        b.imagePosition = .imageLeading; b.isBordered = false; b.alignment = .left
-        b.font = .systemFont(ofSize: 12); b.contentTintColor = Palette.muted
-        return b
-    }
-    @objc private func hostPressed() { onSystemHost?() }
-    @objc private func settingsPressed() { onSettings?() }
     func localize() {
         guard isViewLoaded else { return }
         heading.stringValue = L("family.processes")
         teamSidebar.localize()
-        hostButton.title = L("toolbar.permissions"); settingsButton.title = L("toolbar.settings")
-        hostButton.image?.accessibilityDescription = hostButton.title
-        settingsButton.image?.accessibilityDescription = settingsButton.title
         for (row, agent) in zip(rows, agents) { row.setAccessibilityLabel(agent.name + ", " + agent.stateText) }
         for (name, agent) in zip(names, agents) { name.toolTip = agent.name + " · " + agent.stateText }
         updateNotice()

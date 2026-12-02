@@ -184,7 +184,6 @@ final class KirOSPreviewView: LayoutView {
 }
 
 final class InspectorViewController: NSViewController {
-    var onPermissions: (() -> Void)?
     var onTerminals: (() -> Void)?
     private var agent: AgentInfo?
     private var context: AgentContext?
@@ -192,7 +191,7 @@ final class InspectorViewController: NSViewController {
     private let staleNotice = wrapping("")
     private var heading: NSTextField!, subtitle: NSTextField!
     private var keys: [NSTextField] = [], values: [NSTextField] = []
-    private var permissions: NSButton!, advanced: NSButton!
+    private var advanced: NSButton!
     private let kiros = KirOSPreviewView(frame: .zero)
     private(set) var showsKirOS = false
 
@@ -208,9 +207,8 @@ final class InspectorViewController: NSViewController {
             v.lineBreakMode = .byTruncatingTail
             root.addSubview(k); root.addSubview(v); keys.append(k); values.append(v)
         }
-        permissions = compactButton(L("inspector.permissions"), target: self, action: #selector(permissionsPressed), symbol: "lock.shield")
         advanced = compactButton(L("inspector.terminals"), target: self, action: #selector(terminalsPressed), symbol: "terminal")
-        root.addSubview(permissions); root.addSubview(advanced)
+        root.addSubview(advanced)
         kiros.isHidden = true
         root.addSubview(kiros)
         root.arrange = { [weak self] r in self?.arrange(r) }
@@ -243,7 +241,6 @@ final class InspectorViewController: NSViewController {
         }
         let h = FamilyLayout.buttonHeight
         advanced.frame = NSRect(x: pad, y: max(y, r.height - h - pad), width: w, height: h)
-        permissions.frame = NSRect(x: pad, y: max(y, r.height - 2 * h - pad - 8), width: w, height: h)
     }
 
     func show(_ agent: AgentInfo?, context: AgentContext? = nil, stale: Bool) {
@@ -275,18 +272,15 @@ final class InspectorViewController: NSViewController {
         }
         view.needsLayout = true
     }
-    func focusActions() { view.window?.makeFirstResponder(permissions) }
-    @objc private func permissionsPressed() { onPermissions?() }
+    func focusActions() { view.window?.makeFirstResponder(advanced) }
     @objc private func terminalsPressed() { onTerminals?() }
     func localize() {
         guard isViewLoaded else { return }
         heading.stringValue = L("family.details")
         kiros.localize()
-        permissions.title = L("inspector.permissions"); advanced.title = L("inspector.terminals")
-        for button in [permissions!, advanced!] {
-            button.toolTip = button.title
-            button.image?.accessibilityDescription = button.title
-        }
+        advanced.title = L("inspector.terminals")
+        advanced.toolTip = advanced.title
+        advanced.image?.accessibilityDescription = advanced.title
         render()
     }
 }

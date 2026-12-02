@@ -8,7 +8,7 @@
 // table below and FamilySwitchClient.productIDs becomes the fixed catalog list.
 // Block 2 adds KiraBridge-specific header state on top of the reused renderer:
 // installed products are coloured, missing ones grayed out, the active product keeps
-// a brand glow, and a polled bridge-status dot with a confirmed restart sits left of DE/EN.
+// a brand glow, and a polled bridge-status dot with a confirmed restart.
 import AppKit
 import CoreImage
 import WebKit
@@ -56,7 +56,10 @@ enum FamilyLocalization {
         "toolbar.sidebar": ("Prozesse", "Processes"),
         "toolbar.inspector": ("Details", "Details"),
         "family.products": ("Produkte der Familie", "Family products"),
-        "family.language": ("Sprache der Familienoberfläche", "Family header language"),
+        "family.language": ("Sprache", "Language"),
+        "family.appearance": ("Farbschema", "Color scheme"),
+        "family.light": ("Hell", "Light"),
+        "family.dark": ("Dunkel", "Dark"),
         "family.processes": ("Prozesse", "Processes"),
         "family.details": ("Details", "Details"),
         "family.placeholder": ("Weitere Inhalte folgen.", "More content will follow."),
@@ -149,7 +152,6 @@ enum FamilyLocalization {
         "kiros.noFolder": ("Der KirOS-Arbeitsordner ist nicht eingerichtet.", "The KirOS work folder is not set up."),
         "kiros.noResults": ("Noch keine Dateien im KirOS-Arbeitsordner.", "No files in the KirOS work folder yet."),
         "kiros.finder": ("Im Finder zeigen", "Show in Finder"),
-        "inspector.permissions": ("Rechte und Freigaben", "Permissions and approvals"),
         "inspector.terminals": ("Terminals öffnen", "Open terminals"),
         "center.noMessages": ("Keine Nachrichten.", "No messages."),
         "center.noAgents": ("Keine Agenten konfiguriert.", "No agents configured."),
@@ -434,13 +436,12 @@ func productHeaderResourceURL(_ name: String, extension ext: String?) -> URL? {
 final class FamilyHeaderView: LayoutView {
     let products = ProductHeaderView()
     let wordmark = NSTextField(labelWithString: "")
-    let language = NSSegmentedControl(labels: ["DE", "EN"], trackingMode: .selectOne, target: nil, action: nil)
     let detail = NSTextField(labelWithString: "")
-    /// Service state sits between the product icons and the DE/EN switch.
+    private let teamContext = NSTextField(labelWithString: "")
+    /// Service state sits beside the product icons.
     let statusDot = SurfaceView(frame: .zero)
     let statusText = NSTextField(labelWithString: "")
     let restartButton = compactButton(L("header.restart"), target: nil, action: #selector(restartService))
-    var onLanguage: ((String) -> Void)?
     private var bridgeStatus: ConsoleRead<Bool> = .loading
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -450,11 +451,12 @@ final class FamilyHeaderView: LayoutView {
         name.append(NSAttributedString(string: "Bridge", attributes: [
             .foregroundColor: Palette.brand, .font: NSFont.systemFont(ofSize: 21, weight: .bold)]))
         wordmark.attributedStringValue = name; wordmark.setAccessibilityLabel("KiraBridge")
-        language.setWidth(44, forSegment: 0); language.setWidth(44, forSegment: 1)
-        language.target = self; language.action = #selector(changeLanguage)
-        language.setAccessibilityLabel(L("family.language"))
         detail.font = .systemFont(ofSize: 11); detail.textColor = Palette.muted
         detail.lineBreakMode = .byTruncatingTail; detail.alignment = .center
+        teamContext.font = .systemFont(ofSize: 11, weight: .medium)
+        teamContext.textColor = Palette.accent
+        teamContext.lineBreakMode = .byTruncatingTail
+        teamContext.isHidden = true
         products.onDetail = { [weak self] text in self?.showDetail(text) }
         statusDot.rounded = 4.5
         statusText.font = .systemFont(ofSize: 11); statusText.textColor = Palette.muted
@@ -462,11 +464,11 @@ final class FamilyHeaderView: LayoutView {
         statusText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         restartButton.target = self; restartButton.action = #selector(restartService)
         restartButton.toolTip = L("restart.title")
-        [wordmark, products, statusDot, statusText, restartButton, language, detail].forEach { addSubview($0) }
+        [wordmark, products, statusDot, statusText, restartButton, teamContext, detail].forEach { addSubview($0) }
         localize()
         arrange = { [weak self] rect in
             guard let self else { return }
-            let limit = rect.width - 120
+            let limit = rect.width - 16
             let restartWidth: CGFloat = 74
             let productWidth = self.products.requiredWidth
             let centeredX = (rect.width - productWidth) / 2
@@ -474,28 +476,28 @@ final class FamilyHeaderView: LayoutView {
             self.wordmark.frame = NSRect(x: 16, y: 8, width: max(0, productX - 24), height: 30)
             self.products.frame = NSRect(x: productX, y: 0, width: productWidth,
                                          height: ProductHeaderView.targetSize)
-            self.language.frame = NSRect(x: rect.width - 112, y: 0, width: 96, height: 44)
             self.restartButton.frame = NSRect(x: limit - restartWidth, y: 8, width: restartWidth, height: FamilyLayout.buttonHeight)
             let textX = self.products.frame.maxX + 29
             if limit - restartWidth - 10 - textX < 200 {
                 self.statusDot.frame = NSRect(x: rect.width - 289, y: 48, width: 9, height: 9)
                 self.statusText.frame = NSRect(x: rect.width - 274, y: 45, width: 258, height: 16)
                 self.statusText.alignment = .right
-                self.detail.frame = NSRect(x: 16, y: 45, width: max(0, rect.width - 306), height: 16)
             } else {
                 self.statusDot.frame = NSRect(x: self.products.frame.maxX + 14, y: 17, width: 9, height: 9)
                 self.statusText.frame = NSRect(x: textX, y: 13,
                                                width: max(0, limit - restartWidth - 10 - textX), height: 16)
                 self.statusText.alignment = .left
-                self.detail.frame = NSRect(x: 16, y: 45, width: rect.width - 32, height: 16)
             }
+            let detailEnd = self.statusDot.frame.minY > 40 ? self.statusDot.frame.minX - 10 : rect.width - 16
+            let teamWidth = self.teamContext.isHidden ? 0 : min(200, max(0, (detailEnd - 16) / 3))
+            self.teamContext.frame = NSRect(x: 16, y: 45, width: teamWidth, height: 16)
+            let detailX = teamWidth == 0 ? 16 : self.teamContext.frame.maxX + 8
+            self.detail.frame = NSRect(x: detailX, y: 45, width: max(0, detailEnd - detailX), height: 16)
         }
     }
 
     required init?(coder: NSCoder) { fatalError() }
     func localize() {
-        language.selectedSegment = FamilyLocalization.language == "en" ? 1 : 0
-        language.setAccessibilityLabel(L("family.language"))
         products.localize()
         restartButton.title = L("header.restart")
         restartButton.toolTip = L("restart.title")
@@ -503,6 +505,14 @@ final class FamilyHeaderView: LayoutView {
         showDetail(L("app.tagline"))
     }
     func showDetail(_ text: String) { detail.stringValue = text; detail.toolTip = text }
+    func showTeamContext(_ name: String?) {
+        let text = name.map { L("kiros.teamContext") + " · " + $0 } ?? ""
+        guard text != teamContext.stringValue else { return }
+        teamContext.stringValue = text
+        teamContext.toolTip = text
+        teamContext.isHidden = name == nil
+        needsLayout = true
+    }
     func setBridgeStatus(_ status: ConsoleRead<Bool>) {
         bridgeStatus = status
         let key: String, color: NSColor
@@ -536,11 +546,73 @@ final class FamilyHeaderView: LayoutView {
             }
         }
     }
-    @objc private func changeLanguage() {
-        let code = language.selectedSegment == 1 ? "en" : "de"
-        FamilyLocalization.choose(code)
+}
+
+final class FamilySettingsController: NSViewController {
+    private let heading = label("toolbar.settings", size: 16, weight: .semibold)
+    private let languageLabel = label("family.language", size: 13)
+    private let appearanceLabel = label("family.appearance", size: 13)
+    private let language = NSPopUpButton()
+    private let appearance = NSPopUpButton()
+    private var theme: String
+    var onLanguage: ((String) -> Void)?
+    var onTheme: ((String) -> Void)?
+
+    init(theme: String) {
+        self.theme = theme
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 126))
+        let fields = NSGridView(views: [[languageLabel, language], [appearanceLabel, appearance]])
+        fields.columnSpacing = 18
+        fields.rowSpacing = 9
+        fields.column(at: 0).xPlacement = .leading
+        fields.column(at: 1).xPlacement = .fill
+        let stack = NSStackView(views: [heading, fields])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
+            fields.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        language.target = self; language.action = #selector(selectLanguage)
+        appearance.target = self; appearance.action = #selector(selectTheme)
+        view = root
         localize()
-        onLanguage?(code)
+    }
+
+    private func localize() {
+        guard isViewLoaded else { return }
+        heading.stringValue = L("toolbar.settings")
+        languageLabel.stringValue = L("family.language")
+        appearanceLabel.stringValue = L("family.appearance")
+        language.setAccessibilityLabel(languageLabel.stringValue)
+        appearance.setAccessibilityLabel(appearanceLabel.stringValue)
+        language.removeAllItems()
+        language.addItems(withTitles: ["Deutsch", "English"])
+        language.selectItem(at: FamilyLocalization.language == "en" ? 1 : 0)
+        appearance.removeAllItems()
+        appearance.addItems(withTitles: [L("family.light"), L("family.dark")])
+        appearance.selectItem(at: theme == "light" ? 0 : 1)
+    }
+
+    @objc private func selectLanguage() {
+        onLanguage?(language.indexOfSelectedItem == 1 ? "en" : "de")
+        localize()
+    }
+
+    @objc private func selectTheme() {
+        theme = appearance.indexOfSelectedItem == 0 ? "light" : "dark"
+        onTheme?(theme)
     }
 }
 
@@ -607,6 +679,7 @@ final class FamilyContentController: NSViewController {
         let visible = split.main.terminalVisible && productView == nil
         let team = kirosWorkspace?.selectedTeam
         let profile = kirosWorkspace?.selectedProfile
+        header.showTeamContext(visible ? nil : team?.name)
         updateKirOSTeamMenu()
         split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
                                  member: profile?.id, visible: visible)

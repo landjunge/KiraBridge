@@ -303,6 +303,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     var mainView: WKWebView!
     var mainSplit: MainSplitController?
     var familyContent: FamilyContentController?
+    private let settingsPopover = NSPopover()
     var bootstrapInProgress = false
     var bootstrapCleanupUnknown = false
     var familySwitchInProgress = false
@@ -468,9 +469,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         func preference(_ key: String) -> CFPropertyList? {
             CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         }
-        if let appearance = preference("appearance") as? String {
-            if appearance == "light" { NSApp.appearance = NSAppearance(named: .aqua) }
-            else if appearance == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if let appearance = (snapshot == nil ? UserDefaults.standard.string(forKey: "family_theme") : nil)
+            ?? preference("appearance") as? String {
+            applyWorkspaceTheme(appearance)
         }
         let storedWidth = (preference("window_width") as? NSNumber)?.doubleValue ?? 1440
         let storedHeight = (preference("window_height") as? NSNumber)?.doubleValue ?? 780
@@ -568,9 +569,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #if FAMILY_WINDOW_BROKER
         content.dismissTollGate = { [weak self] in self?.restoreKiraBridge() ?? false }
 #endif
-        content.header.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
-        split.sidebar.onSettings = { [weak self] in self?.openConsoleView(.settings) }
-        split.sidebar.onSystemHost = { [weak self] in self?.openConsoleView(.permissions) }
         split.sidebar.onSelect = { [weak self] agent, activate in
             self?.selectWorkspaceAgent(agent.id, fromCard: false, activate: activate)
         }
@@ -586,7 +584,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         split.main.onProtocol = { [weak self] in self?.openProtocol() }
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
         split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
-        split.inspector.onPermissions = { [weak self] in self?.openConsoleView(.permissions) }
         split.inspector.onTerminals = { [weak self] in self?.openConsoleView(.terminals) }
         split.main.startPolling(sample: snapshot?.scenario)
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
@@ -628,14 +625,20 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func applyFamilyLanguage(_ code: String) {
+        FamilyLocalization.choose(code)
         if snapshot == nil { UserDefaults.standard.set(code, forKey: "family_language") }
         updateApplicationMenu()
+        familyContent?.header.localize()
         mainSplit?.localize()
         familyContent?.kirosWorkspace?.localize()
         for item in windows.first?.toolbar?.items ?? [] {
             let title = L(item.itemIdentifier.rawValue)
             item.label = title; item.paletteLabel = title; item.toolTip = title
             item.image?.accessibilityDescription = title
+            if let button = item.view as? NSButton {
+                button.toolTip = title
+                button.setAccessibilityLabel(title)
+            }
         }
         syncConsoleLanguage(code)
         if mainSplit?.main.page == .workspace { mainSplit?.main.showWorkspaceDestination(workspaceDestination) }
@@ -776,8 +779,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)
             item.action = #selector(openConsolePermissions)
         case "toolbar.settings":
-            item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: item.label)
-            item.action = #selector(openConsoleSettings)
+            let button = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: item.label)
+                                  ?? NSImage(), target: self, action: #selector(openConsoleSettings(_:)))
+            button.bezelStyle = .toolbar
+            button.toolTip = item.label
+            button.setAccessibilityLabel(item.label)
+            item.view = button
         case "toolbar.inspector":
             item.image = NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: item.label)
             item.action = #selector(toggleInspector)
@@ -804,11 +811,18 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
         openConsoleView(.permissions)
     }
-    @objc func openConsoleSettings() {
-#if FAMILY_WINDOW_BROKER
-        restoreKiraBridge()
-#endif
-        openConsoleView(.settings)
+    @objc private func openConsoleSettings(_ button: NSButton) {
+        if settingsPopover.isShown {
+            settingsPopover.performClose(nil)
+            return
+        }
+        let current = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        let controller = FamilySettingsController(theme: current == .aqua ? "light" : "dark")
+        controller.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
+        controller.onTheme = { [weak self] theme in self?.setFamilyTheme(theme) }
+        settingsPopover.behavior = .transient
+        settingsPopover.contentViewController = controller
+        settingsPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
     }
 
     private func syncPanels() {
@@ -908,6 +922,18 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     private func applyWorkspaceTheme(_ theme: String) {
         guard ["light", "dark"].contains(theme) else { return }
         NSApp.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+    }
+
+    private func setFamilyTheme(_ theme: String) {
+        applyWorkspaceTheme(theme)
+        if snapshot == nil { UserDefaults.standard.set(theme, forKey: "family_theme") }
+        syncConsoleTheme(theme)
+    }
+
+    private func syncConsoleTheme(_ theme: String) {
+        guard let web = mainView, !web.isLoading, Self.isConsoleURL(web.url) else { return }
+        web.callAsyncJavaScript("window.kbSetTheme?.(theme);", arguments: ["theme": theme],
+                                in: nil, in: .page, completionHandler: nil)
     }
 
     private func openProtocol() {
@@ -1039,10 +1065,14 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             self.mainSplit?.main.setConsoleState(.ready, newPage: true)
             self.syncConsoleLanguage(FamilyLocalization.language)
             self.syncWorkspaceAgent(focus: false)
-            webView.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak webView] result, _ in
-                guard let self, let webView, self.mainView === webView, self.mainNavigationGeneration == generation,
-                      Self.isConsoleURL(webView.url), let theme = result as? String else { return }
-                self.applyWorkspaceTheme(theme)
+            if let theme = UserDefaults.standard.string(forKey: "family_theme"), ["light", "dark"].contains(theme) {
+                self.syncConsoleTheme(theme)
+            } else {
+                webView.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak webView] result, _ in
+                    guard let self, let webView, self.mainView === webView, self.mainNavigationGeneration == generation,
+                          Self.isConsoleURL(webView.url), let theme = result as? String else { return }
+                    self.applyWorkspaceTheme(theme)
+                }
             }
             self.mainSplit?.main.refresh()
             if self.mainSplit?.main.page == .workspace { self.navigateConsoleDestination() }
