@@ -109,6 +109,21 @@ def test_revision_tracks_effective_config_without_reloading_another_file(config)
     assert after["automatic"]
 
 
+def test_revision_cache_reuses_unchanged_and_follows_every_edit(config):
+    from kirabridge.permissions import permission_revision
+
+    first = permission_revision(config)
+    assert permission_revision(config) == first
+    config.principals["local"].capabilities.append("team.manage")
+    second = permission_revision(config)
+    assert second != first
+    assert permission_revision(config) == second
+    config.session_input_policy.timeout_seconds += 1
+    assert permission_revision(config) != second
+    twin = config.model_copy(deep=True)
+    assert permission_revision(twin) == permission_revision(config)
+
+
 async def test_real_catalog_and_task_use_same_buffer_decision(http_bridge, config):  # noqa: F811
     bridge, endpoint = http_bridge
     config.principals["local"].capabilities += ["session.inspect"]

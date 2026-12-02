@@ -42,24 +42,52 @@ def automatic_for(policy: PrincipalConfig, operation: str) -> bool:
     )
 
 
+_REVISION_FIELDS = (
+    "capabilities",
+    "client_type",
+    "permission_level",
+    "approval_mode",
+    "automatic_operations",
+    "roots",
+    "read_roots",
+    "executables",
+    "allow_any_executable",
+    "terminal_roots",
+    "agents",
+    "message_peers",
+    "team_only_execution",
+)
+# One entry per process: the revision is a pure function of the whitelist fields.
+# The frozen fingerprint detects in-place policy edits without re-serializing and
+# hashing the whole whitelist on every authorization decision.
+_revision_cache: tuple[object, tuple, str] | None = None
+
+
+def _revision_fingerprint(config):
+    def frozen(value):
+        return tuple(value) if isinstance(value, list) else value
+
+    gate = config.session_input_policy
+    return (
+        tuple(
+            (name, tuple(frozen(getattr(policy, field)) for field in _REVISION_FIELDS))
+            for name, policy in config.principals.items()
+        ),
+        gate.enabled,
+        tuple(gate.principals),
+        gate.timeout_seconds,
+    )
+
+
 def permission_revision(config):
     """Explicit authorization whitelist; never serialize credentials in status paths."""
-    fields = (
-        "capabilities",
-        "client_type",
-        "permission_level",
-        "approval_mode",
-        "automatic_operations",
-        "roots",
-        "read_roots",
-        "executables",
-        "allow_any_executable",
-        "terminal_roots",
-        "agents",
-        "message_peers",
-        "team_only_execution",
-    )
-    return digest(
+    global _revision_cache
+    fingerprint = _revision_fingerprint(config)
+    cached = _revision_cache
+    if cached is not None and cached[0] is config and cached[1] == fingerprint:
+        return cached[2]
+    fields = _REVISION_FIELDS
+    revision = digest(
         {
             "principals": {
                 name: {field: getattr(policy, field) for field in fields}
@@ -72,6 +100,8 @@ def permission_revision(config):
             },
         }
     )
+    _revision_cache = (config, fingerprint, revision)
+    return revision
 
 
 def decision(config, principal, operation, *, text=None):

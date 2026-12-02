@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from kirabridge import LOCAL_APPROVAL_URL, __version__
 from kirabridge.bridge_core.bridge import INPUTS, Bridge
-from kirabridge.bridge_core.models import BridgeError, TaskRequest
+from kirabridge.bridge_core.models import BridgeError, TaskRequest, cached_json_schema
 from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
@@ -847,7 +847,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     "execution_budget_seconds": TERMINAL_QUERY_SECONDS
                     if name in {"session.catalog", "session.read"}
                     else None,
-                    **({"arguments": model.model_json_schema()} if not overview else {}),
+                    **({"arguments": cached_json_schema(model)} if not overview else {}),
                     "approval_required": permission_for(name)["approval_required"],
                     "permission_decision": permission_for(name),
                     **({"platform": platform_rows[name]} if name in platform_rows else {}),
