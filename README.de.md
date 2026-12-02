@@ -76,7 +76,12 @@ und KirOS antwortet dem Absender. Jede CLI-Sitzung kann eine eigene Kennung wie
 `claude#2` bekommen (`session_issue`, nur der Besitzer). Eine CLI, die mit dieser
 Schlüsseldatei startet, spricht als diese Sitzung; Teamnachrichten können eine
 Sitzung nennen, und eine Antwort erreicht nur die Sitzung, die gefragt hat. Ein
-Kartenstart vergibt die Sitzung automatisch und übergibt der CLI nur den Dateipfad. Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
+Kartenstart vergibt die Sitzung automatisch und übergibt der CLI nur den Dateipfad.
+Im Entwicklungsstand verschiebt **Werkzeuge → Agentensitzungen** nachweislich
+beendete Sitzungen ins Archiv. Wiederverwendbare und ungeklärte Sitzungen
+bleiben sichtbar. Archivierte Sitzungen behalten ihre Kennung und ihren Verlauf.
+[Sitzungslebenszyklus](docs/UI-SCHEMA.md#agent-sessions)
+Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
 Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
 Agenten. Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
 einem Modell aus dieser Liste und Dateiwerkzeugen an oder aus; eine laufende
