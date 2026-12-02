@@ -50,6 +50,7 @@ def host(tmp_path_factory):
         [
             "xcrun",
             "swiftc",
+            "-whole-module-optimization",
             "-swift-version",
             "5",
             "-D",

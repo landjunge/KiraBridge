@@ -1,0 +1,236 @@
+import Foundation
+
+enum KirOSCLI: String, Codable, CaseIterable {
+    case codex, claude, qwen, grok, kiros
+}
+
+enum KirOSRole: String, Codable, CaseIterable {
+    case coordinator, worker
+}
+
+enum KirOSLayoutMode: String, Codable, CaseIterable {
+    case single, grid, horizontal, vertical, free
+}
+
+struct KirOSMember: Codable, Equatable, Identifiable {
+    let id: UUID
+    var name: String
+    var cli: KirOSCLI
+    var model: String?
+    var role: KirOSRole
+
+    init(id: UUID = UUID(), name: String = "", cli: KirOSCLI, model: String? = nil,
+         role: KirOSRole = .worker) {
+        self.id = id
+        self.name = name
+        self.cli = cli
+        self.model = model
+        self.role = role
+    }
+}
+
+/// A fraction of the available terminal canvas, measured from its upper-left corner.
+struct KirOSPaneFrame: Codable, Equatable {
+    var x: Double = 0.05
+    var y: Double = 0.06
+    var width: Double = 0.68
+    var height: Double = 0.68
+
+    fileprivate var fitsCanvas: Bool {
+        x >= 0 && y >= 0 && width > 0 && height > 0 &&
+            x + width <= 1.0 + 1e-9 && y + height <= 1.0 + 1e-9
+    }
+}
+
+/// A reusable layout slot. The live process and its session identity reside in the host.
+struct KirOSPane: Codable, Equatable, Identifiable {
+    let id: UUID
+    let memberID: UUID
+    var frame: KirOSPaneFrame
+    var horizontalWeight: Double
+    var verticalWeight: Double
+
+    init(id: UUID = UUID(), memberID: UUID, frame: KirOSPaneFrame = .init(),
+         horizontalWeight: Double = 1, verticalWeight: Double = 1) {
+        self.id = id
+        self.memberID = memberID
+        self.frame = frame
+        self.horizontalWeight = horizontalWeight
+        self.verticalWeight = verticalWeight
+    }
+}
+
+struct KirOSLayout: Codable, Equatable {
+    var mode: KirOSLayoutMode = .single
+    var panes: [KirOSPane] = []
+    var selectedPaneID: UUID?
+
+    @discardableResult
+    mutating func appendPane(memberID: UUID) -> KirOSPane {
+        let offset = Double(panes.count % 5) * 0.05
+        let pane = KirOSPane(memberID: memberID, frame: .init(x: 0.05 + offset, y: 0.06 + offset))
+        panes.append(pane)
+        selectedPaneID = pane.id
+        return pane
+    }
+
+    mutating func removePane(id: UUID) {
+        guard let index = panes.firstIndex(where: { $0.id == id }) else { return }
+        panes.remove(at: index)
+        if selectedPaneID == id {
+            selectedPaneID = panes.isEmpty ? nil : panes[min(index, panes.count - 1)].id
+        }
+    }
+}
+
+/// A saved launch profile. An optional bridge team link addresses the existing Team service.
+struct KirOSTeam: Codable, Equatable, Identifiable {
+    let id: UUID
+    var name: String
+    var threadID: String?
+    var bridgeTeamID: String?
+    var members: [KirOSMember]
+    var layout: KirOSLayout
+
+    init(id: UUID = UUID(), name: String, threadID: String? = nil, bridgeTeamID: String? = nil,
+         members: [KirOSMember] = [], layout: KirOSLayout = .init()) {
+        self.id = id
+        self.name = name
+        self.threadID = threadID
+        self.bridgeTeamID = bridgeTeamID
+        self.members = members
+        self.layout = layout
+    }
+}
+
+struct KirOSWorkspace: Codable, Equatable {
+    var teams: [KirOSTeam] = []
+    var selectedTeamID: UUID?
+
+    fileprivate func validate() throws {
+        try Self.requireUnique(teams.map(\.id))
+        try Self.requireUnique(teams.flatMap { $0.members.map(\.id) })
+        try Self.requireUnique(teams.flatMap { $0.layout.panes.map(\.id) })
+        if let selectedTeamID, !teams.contains(where: { $0.id == selectedTeamID }) {
+            throw KirOSWorkspaceError.missingTeam
+        }
+
+        for team in teams {
+            guard !team.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw KirOSWorkspaceError.emptyTeamName
+            }
+            if let bridgeTeamID = team.bridgeTeamID,
+               bridgeTeamID.range(of: #"\A[A-Za-z0-9_-]{1,128}\z"#, options: .regularExpression) == nil {
+                throw KirOSWorkspaceError.invalidBridgeTeamID
+            }
+            guard team.members.filter({ $0.role == .coordinator }).count <= 1 else {
+                throw KirOSWorkspaceError.multipleCoordinators
+            }
+
+            let memberIDs = Set(team.members.map(\.id))
+            for pane in team.layout.panes {
+                guard memberIDs.contains(pane.memberID) else { throw KirOSWorkspaceError.missingMember }
+                guard pane.frame.fitsCanvas else { throw KirOSWorkspaceError.invalidFrame }
+                guard [pane.horizontalWeight, pane.verticalWeight].allSatisfy({ $0.isFinite && $0 > 0 }) else {
+                    throw KirOSWorkspaceError.invalidWeight
+                }
+            }
+            if let selectedPaneID = team.layout.selectedPaneID,
+               !team.layout.panes.contains(where: { $0.id == selectedPaneID }) {
+                throw KirOSWorkspaceError.missingPane
+            }
+        }
+    }
+
+    private static func requireUnique(_ ids: [UUID]) throws {
+        guard Set(ids).count == ids.count else { throw KirOSWorkspaceError.duplicateID }
+    }
+}
+
+enum KirOSWorkspaceError: Error, Equatable {
+    case emptyTeamName, invalidBridgeTeamID, multipleCoordinators
+    case duplicateID, missingTeam, missingMember, missingPane, invalidFrame, invalidWeight
+    case invalidFile, unsupportedVersion(Int), workspaceChanged
+}
+
+struct KirOSWorkspaceStore {
+    static var defaultURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/kirabridge/kiros-workspace.json")
+    }
+
+    let url: URL
+
+    init(url: URL = Self.defaultURL) {
+        self.url = url
+    }
+
+    func load() throws -> KirOSWorkspace {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        if descriptor < 0 && errno == ENOENT { return KirOSWorkspace() }
+        guard descriptor >= 0 else { throw Self.ioError() }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try Self.requirePrivateFile(descriptor)
+
+        let data = try file.readToEnd() ?? Data()
+        let decoder = JSONDecoder()
+        let version = try decoder.decode(FileVersion.self, from: data).version
+        guard version == Self.currentVersion else { throw KirOSWorkspaceError.unsupportedVersion(version) }
+        let workspace = try decoder.decode(WorkspaceFile.self, from: data).workspace
+        try workspace.validate()
+        return workspace
+    }
+
+    func save(_ workspace: KirOSWorkspace, expected: KirOSWorkspace) throws {
+        try workspace.validate()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(WorkspaceFile(version: Self.currentVersion, workspace: workspace))
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        // The sidecar has a stable inode across replacement of the actual workspace.
+        let lockURL = folder.appendingPathComponent(".\(url.lastPathComponent).lock")
+        let lock = open(lockURL.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw Self.ioError() }
+        defer { close(lock) }
+        try Self.requirePrivateFile(lock)
+        while flock(lock, LOCK_EX) != 0 {
+            if errno != EINTR { throw Self.ioError() }
+        }
+        // A newer or unreadable snapshot must survive a save from an old window.
+        guard try load() == expected else { throw KirOSWorkspaceError.workspaceChanged }
+
+        let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID()).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw Self.ioError() }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try file.write(contentsOf: data)
+        try file.synchronize()
+        try file.close()
+        guard rename(temporary.path, url.path) == 0 else { throw Self.ioError() }
+    }
+
+    private static let currentVersion = 1
+
+    private struct FileVersion: Decodable {
+        let version: Int
+    }
+
+    private struct WorkspaceFile: Codable {
+        let version: Int
+        let workspace: KirOSWorkspace
+    }
+
+    private static func requirePrivateFile(_ descriptor: Int32) throws {
+        var attributes = stat()
+        guard fstat(descriptor, &attributes) == 0 else { throw Self.ioError() }
+        guard attributes.st_mode & S_IFMT == S_IFREG, attributes.st_uid == getuid(),
+              attributes.st_mode & 0o077 == 0 else { throw KirOSWorkspaceError.invalidFile }
+    }
+
+    private static func ioError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+}

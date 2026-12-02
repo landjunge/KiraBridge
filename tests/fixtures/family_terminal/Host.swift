@@ -10,34 +10,46 @@ let launcher = URL(fileURLWithPath: args[5])
 let valid = try Data(contentsOf: launcher)
 var created = 0
 var terminal: FamilyTerminal!
-let content = FamilyContentController(split: split) {
-    guard let candidate = resolver.makeTerminal() else { return nil }
+let store = KirOSWorkspaceStore(url: home.appendingPathComponent("workspace.json"))
+let workspace = KirOSWorkspaceController(store: store) { member, team, _ in
+    guard let candidate = resolver.makeTerminal(member: member, team: team) else { return nil }
     created += 1
     terminal = candidate
     return candidate
 }
-content.view.frame = NSRect(x: 0, y: 0, width: 1440, height: 780)
+let content = FamilyContentController(split: split, kirosWorkspace: workspace)
+let owner = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 780),
+                     styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+owner.contentViewController = content
+owner.setContentSize(NSSize(width: 1440, height: 780))
+owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
 let buttons = content.header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 FamilyLocalization.choose("en")
-try FileManager.default.removeItem(at: launcher)
+let member = KirOSMember(cli: .kiros)
+let team = KirOSTeam(name: "Fixture", members: [member])
 buttons.last!.performClick(nil)
-precondition(created == 0 && content.header.detail.stringValue == L("family.kirosInstallUnavailable"))
+precondition(created == 0 && split.main.terminalVisible)
+precondition(workspace.saveTeam(team))
+try FileManager.default.removeItem(at: launcher)
+let pane = workspace.addPane(for: member.id)!
+precondition(created == 0)
 try Data("#!/bin/sh\nprintf 'foreign launcher\\n'\n".utf8).write(to: launcher)
 precondition(chmod(launcher.path, 0o700) == 0)
-buttons.last!.performClick(nil)
-precondition(created == 0 && content.header.detail.stringValue == L("family.kirosInstallUnavailable"))
+workspace.startPane(pane)
+precondition(created == 0)
 try valid.write(to: launcher)
 let receiptURL = URL(fileURLWithPath: args[6])
 let receiptData = try Data(contentsOf: receiptURL)
 var legacy = try JSONSerialization.jsonObject(with: receiptData) as! [String: Any]
 legacy.removeValue(forKey: "kiros_launcher_sha256")
 try JSONSerialization.data(withJSONObject: legacy).write(to: receiptURL)
-buttons.last!.performClick(nil)
-precondition(created == 0 && content.header.detail.stringValue == L("family.kirosInstallUnavailable"))
+workspace.startPane(pane)
+precondition(created == 0)
 try receiptData.write(to: receiptURL)
-buttons.last!.performClick(nil)
+workspace.startPane(pane)
 precondition(created == 1)
+content.view.layoutSubtreeIfNeeded()
 
 func awaitText(_ pattern: String) -> String {
     let end = Date().addingTimeInterval(10)
@@ -63,10 +75,14 @@ let originalPID = originalText.components(separatedBy: .newlines)
 terminal.view.evaluateJavaScript("terminal.paste('hello-');")
 _ = awaitText("hello-")
 let handle = terminal!
+let sessionID = handle.sessionID
+precondition(handle.bridgeSessionID == "kiros#42")
+precondition(String(handle.processID!) == originalPID)
 buttons.first!.performClick(nil)
-precondition(handle.view.isHidden)
+precondition(!split.main.terminalVisible)
 buttons.last!.performClick(nil)
-precondition(terminal === handle && created == 1 && !handle.view.isHidden)
+precondition(terminal === handle && created == 1 && split.main.terminalVisible)
+precondition(handle.sessionID == sessionID && handle.bridgeSessionID == "kiros#42")
 precondition(awaitText("own-pty Grüße:").contains("own-pty Grüße: " + originalPID))
 terminal.view.evaluateJavaScript("terminal.paste('fixture\\n');")
 _ = awaitText("echoed: hello-fixture")
@@ -75,14 +91,28 @@ _ = awaitText(L("family.kirosExecFailed"))
 precondition(terminal.exitMessage == "family.kirosExecFailed")
 buttons.first!.performClick(nil)
 buttons.last!.performClick(nil)
-precondition(terminal === handle && created == 1 && !handle.view.isHidden)
+precondition(terminal === handle && created == 1 && split.main.terminalVisible)
 _ = awaitText("echoed: hello-fixture")
+var closure: Int32?
+handle.close { closure = $0 }
+let cleanupDeadline = Date().addingTimeInterval(10)
+while closure == nil && Date() < cleanupDeadline {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+}
+precondition(closure == 0 && handle.processID == nil)
 buttons.last!.performClick(nil)
-precondition(created == 2 && terminal !== handle)
+precondition(created == 1)
+workspace.startPane(pane)
+precondition(created == 2 && terminal !== handle && terminal.sessionID != sessionID)
 _ = awaitText("own-pty Grüße:")
 terminal.view.evaluateJavaScript("terminal.paste('quit\\n');")
 _ = awaitText(L("family.kirosEnded"))
-precondition(terminal.exitMessage == "family.kirosEnded" && created == 2)
+var finalClosure: Int32?
+terminal.close { finalClosure = $0 }
+let finalDeadline = Date().addingTimeInterval(10)
+while finalClosure == nil && Date() < finalDeadline {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+}
+precondition(finalClosure == 0 && terminal.exitMessage == "family.kirosEnded" && created == 2)
 precondition(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
 print("Family header fixture retained genuine terminal renderer and PTY, no windows opened")
-RunLoop.main.run(until: Date().addingTimeInterval(0.35))

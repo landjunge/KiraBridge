@@ -16,6 +16,15 @@ int family_pty_start(FamilyOwnedPTY **result, const char *launcher, const char *
                      char *const argv[],
                      char *const envp[], unsigned short cols, unsigned short rows);
 
+/* The same transport with an explicit initial working directory. */
+int family_pty_start_in_directory(FamilyOwnedPTY **result, const char *launcher,
+                                  const char *path, char *const argv[],
+                                  char *const envp[], const char *directory,
+                                  unsigned short cols, unsigned short rows);
+
+/* PID of the current, unreaped child. Zero after a confirmed exit. */
+pid_t family_pty_pid(const FamilyOwnedPTY *session);
+
 /* Borrowed nonblocking master, valid until close. The owner detaches any I/O
  * sources before closing; consumers never close or duplicate this descriptor. */
 int family_pty_master(const FamilyOwnedPTY *session);

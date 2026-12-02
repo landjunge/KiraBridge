@@ -529,7 +529,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         exit(0)
     }
 
-    private static func installedKirOSTerminal() -> FamilyTerminal? {
+    private static func installedKirOS() -> FamilyInstalledKirOS? {
         let bundle = Bundle.main
         guard bundle.bundleIdentifier == "de.netzwerkpunkt.kirabridge",
               let version = bundle.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
@@ -537,7 +537,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let resolver = FamilyInstalledKirOS(home: FileManager.default.homeDirectoryForCurrentUser,
                                             bundle: bundle.bundleURL.resolvingSymlinksInPath(),
                                             version: version, commit: commit)
-        return resolver.makeTerminal()
+        return resolver
     }
 
     /// The Agent Authority shell: native family header, native process sidebar, the
@@ -548,9 +548,22 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         view.uiDelegate = self
         view.navigationDelegate = self
         let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
-        let content = FamilyContentController(split: split, makeTerminal: snapshot == nil ? {
-            Self.installedKirOSTerminal()
-        } : nil)
+        let workspace: KirOSWorkspaceController?
+        if snapshot == nil {
+            workspace = KirOSWorkspaceController(
+                store: KirOSWorkspaceStore(url: KirOSWorkFolder.configDirectory.appendingPathComponent("kiros-workspace.json"))
+            ) { member, team, _ in
+                let terminal = Self.installedKirOS()?.makeTerminal(member: member, team: team)
+                terminal?.onCleanupFailure = { [weak self] in
+                    self?.familyContent?.header.showDetail(L("family.kirosCleanupUnknown"))
+                }
+                return terminal
+            }
+            workspace?.launchError = { L("family.kirosInstallUnavailable") }
+        } else {
+            workspace = nil
+        }
+        let content = FamilyContentController(split: split, kirosWorkspace: workspace)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
 #if FAMILY_WINDOW_BROKER
         content.dismissTollGate = { [weak self] in self?.restoreKiraBridge() ?? false }
@@ -618,6 +631,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         if snapshot == nil { UserDefaults.standard.set(code, forKey: "family_language") }
         updateApplicationMenu()
         mainSplit?.localize()
+        familyContent?.kirosWorkspace?.localize()
         for item in windows.first?.toolbar?.items ?? [] {
             let title = L(item.itemIdentifier.rawValue)
             item.label = title; item.paletteLabel = title; item.toolTip = title
@@ -806,7 +820,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             let isVisible = isSidebar ? split.sidebarVisible : split.inspectorVisible
             item.autovalidates = false
             item.isEnabled = isSidebar ? split.canToggleSidebar : split.canToggleInspector
-            let title = L(id + (item.isEnabled ? (isVisible ? "Hide" : "Show") : "Narrow"))
+            let key = split.main.terminalVisible
+                ? (isSidebar ? "toolbar.kirosSidebar" : "toolbar.kirosInspector")
+                : id
+            let title = L(key + (item.isEnabled ? (isVisible ? "Hide" : "Show") : "Narrow"))
             item.label = title; item.toolTip = title
             item.image?.accessibilityDescription = title
         }
@@ -817,6 +834,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func openConsoleView(_ destination: ConsoleDestination) {
+        familyContent?.selectModule(0)
         workspaceDestination = destination
         workspaceFocusPending = true
         workspaceAgentFocusPending = false
@@ -1057,8 +1075,16 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         familyContent?.header.products.refreshInstallations()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let familyContent, familyContent.kirosWorkspace != nil else { return .terminateNow }
+        // Reply on a later loop turn even when there are no owned sessions to close.
+        familyContent.closeTerminal {
+            DispatchQueue.main.async { sender.reply(toApplicationShouldTerminate: true) }
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
-        familyContent?.closeTerminal()
 #if FAMILY_WINDOW_BROKER
         tollGateSession?.stop()
 #endif

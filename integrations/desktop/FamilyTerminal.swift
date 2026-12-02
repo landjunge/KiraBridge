@@ -10,25 +10,60 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         let executable: URL
         let arguments: [String]
         let environment: [String: String]?
+        var directory: URL? = nil
+    }
+
+    struct Prepared {
+        let command: Command
+        var bridgeSessionID: String? = nil
+        var release: ((@escaping (Int32) -> Void) -> Void)? = nil
+    }
+
+    struct LaunchFailure: Error {
+        let message: String
     }
 
     let view: WKWebView
+    let sessionID = UUID()
+    private(set) var bridgeSessionID: String?
+    var processID: pid_t? {
+        guard let session else { return nil }
+        let pid = family_pty_pid(session)
+        return pid > 0 ? pid : nil
+    }
+
     private let document: URL
-    private let command: Command
+    private let prepare: (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void
     private let verifyStart: () -> Bool
     private var session: OpaquePointer?
+    private var release: ((@escaping (Int32) -> Void) -> Void)?
     private var timer: Timer?
     private var ready = false
     private var closed = false
+    private var preparing = false
+    private var disposing = false
+    private var onClosed: [(Int32) -> Void] = []
+    private var closureStatus: Int32 = 0
     private var outputInFlight = false
     private var input = Data()
+    private var columns: UInt16 = 80
+    private var rows: UInt16 = 24
     var onFailure: (() -> Void)?
     var onExit: ((String) -> Void)?
+    var onStart: (() -> Void)?
+    var onCleanupFailure: (() -> Void)?
     private(set) var exitMessage: String?
 
-    init(document: URL, command: Command, verifyStart: @escaping () -> Bool = { true }) {
+    convenience init(document: URL, command: Command, verifyStart: @escaping () -> Bool = { true }) {
+        self.init(document: document, verifyStart: verifyStart) { done in
+            done(.success(.init(command: command)))
+        }
+    }
+
+    init(document: URL, verifyStart: @escaping () -> Bool,
+         prepare: @escaping (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void) {
         self.document = document.resolvingSymlinksInPath()
-        self.command = command
+        self.prepare = prepare
         self.verifyStart = verifyStart
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -39,28 +74,63 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         view.setAccessibilityLabel("KirOS")
     }
 
-    deinit { close() }
-
-    func show() {
-        if view.url == nil && !view.isLoading {
-            view.loadFileURL(document, allowingReadAccessTo: document.deletingLastPathComponent())
+    deinit {
+        timer?.invalidate()
+        if let session {
+            FamilyTerminal.reap(session, release: release) { _ in }
         }
-        view.window?.makeFirstResponder(view)
     }
 
-    // The content controller keeps this view and child alive on switches.
-    func close(onClosed: ((Int32) -> Void)? = nil) {
+    func show(focus: Bool = true) {
+        if view.url == nil && !view.isLoading && !closed {
+            view.loadFileURL(document, allowingReadAccessTo: document.deletingLastPathComponent())
+        }
+        if focus { view.window?.makeFirstResponder(view) }
+    }
+
+    // Transferring the retained view is independent of closing the owned child.
+    func close(onClosed callback: ((Int32) -> Void)? = nil) {
+        if let callback { onClosed.append(callback) }
         closed = true
         timer?.invalidate()
         timer = nil
-        guard let session else { onClosed?(0); return }
-        self.session = nil
+        if let session {
+            self.session = nil
+            let release = self.release
+            self.release = nil
+            disposing = true
+            FamilyTerminal.reap(session, release: release) { [self] status in didClose(status) }
+        } else if !preparing && !disposing {
+            didClose(closureStatus)
+        }
+    }
+
+    private static func reap(_ session: OpaquePointer, release: ((@escaping (Int32) -> Void) -> Void)?,
+                             completion: @escaping (Int32) -> Void) {
         let address = UInt(bitPattern: session)
         DispatchQueue.global(qos: .utility).async {
             var handle = OpaquePointer(bitPattern: address)
             let error = family_pty_close(&handle, nil)
-            if let onClosed { DispatchQueue.main.async { onClosed(error) } }
+            DispatchQueue.main.async {
+                if error == 0, let release { release(completion) }
+                else { completion(error) }
+            }
         }
+    }
+
+    private func cleanPrepared(_ prepared: Prepared) {
+        guard let release = prepared.release else { didClose(0); return }
+        disposing = true
+        release { [self] status in didClose(status) }
+    }
+
+    private func didClose(_ status: Int32) {
+        disposing = false
+        if status != 0 && closureStatus == 0 { onCleanupFailure?() }
+        closureStatus = status
+        let callbacks = onClosed
+        onClosed.removeAll()
+        callbacks.forEach { $0(status) }
     }
 
     private final class Handler: NSObject, WKScriptMessageHandler {
@@ -83,8 +153,10 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             guard input.count <= 65536 - data.count else { return }
             input.append(data)
         } else if body.count == 2, let cols = body["cols"] as? Int, let rows = body["rows"] as? Int,
-                  (2...1000).contains(cols), (2...1000).contains(rows), let session {
-            _ = family_pty_resize(session, UInt16(cols), UInt16(rows))
+                  (2...1000).contains(cols), (2...1000).contains(rows) {
+            columns = UInt16(cols)
+            self.rows = UInt16(rows)
+            if let session { _ = family_pty_resize(session, columns, self.rows) }
         }
     }
 
@@ -100,23 +172,54 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
 
     private func start() {
-        let arguments = [command.executable.path] + command.arguments
         guard verifyStart() else { finish("family.kirosInstallUnavailable"); return }
+        preparing = true
+        prepare { [self] result in
+            preparing = false
+            switch result {
+            case .success(let prepared):
+                guard !closed else { cleanPrepared(prepared); return }
+                guard verifyStart() else {
+                    cleanPrepared(prepared)
+                    finish("family.kirosInstallUnavailable")
+                    return
+                }
+                start(prepared)
+            case .failure(let failure):
+                if closed { didClose(0) } else { finish(failure.message) }
+            }
+        }
+    }
+
+    private func start(_ prepared: Prepared) {
+        let command = prepared.command
+        let arguments = [command.executable.path] + command.arguments
         var owned: OpaquePointer?
         let error = withCStringArray(arguments) { argv in
-            if let environment = command.environment {
-                let entries = environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-                return withCStringArray(entries) { env in
-                    family_pty_start(&owned, command.launcher.path, command.executable.path, argv, env, 80, 24)
+            func launch(_ env: UnsafePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+                if let directory = command.directory {
+                    return family_pty_start_in_directory(&owned, command.launcher.path,
+                        command.executable.path, argv, env, directory.path, columns, rows)
                 }
+                return family_pty_start(&owned, command.launcher.path,
+                    command.executable.path, argv, env, columns, rows)
             }
-            return family_pty_start(&owned, command.launcher.path, command.executable.path, argv, nil, 80, 24)
+            guard let environment = command.environment else { return launch(nil) }
+            let entries = environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+            return withCStringArray(entries, launch)
         }
-        guard error == 0, let owned else { finish("family.kirosExecFailed"); return }
+        guard error == 0, let owned else {
+            cleanPrepared(prepared)
+            finish("family.kirosExecFailed")
+            return
+        }
+        release = prepared.release
+        bridgeSessionID = prepared.bridgeSessionID
         session = owned
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in self?.pump() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
+        onStart?()
     }
 
     private func withCStringArray(_ strings: [String], _ use: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> Int32) -> Int32 {

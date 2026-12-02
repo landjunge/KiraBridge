@@ -43,32 +43,69 @@ or loss of its WebKit content process releases the helper and restores
 KiraBridge when the dashboard was visible. Quitting KiraBridge closes the
 helper's lifetime pipe.
 
-The sixth target uses the original KirOS artwork and green accent and sends no
-standalone broker command. A click starts the bundled KirOS entry point only
-when the active installation record, running native bundle, renderer and exact
-installed launcher agree. The installer records the launcher's digest after its
-existing offline package check. Older or mismatched installations show a
-localized status in the header. The private receipts identify the activation
-and launcher bytes. The release Python runtime and installed modules remain
-under the existing installer’s ownership.
+### KirOS team workspace
 
-The common header and split stay in place as the center switches between
-KiraBridge and its retained xterm.js view. The terminal reads and writes only the
-host-owned Darwin PTY. Its dedicated WebKit view accepts terminal input only
-from the bundled document's main frame. KirOS routes chat through the local
-KiraBridge daemon under its existing grants. An ended session keeps its output when switched away
-and back. Selecting KirOS again while that ended terminal is displayed starts
-one new session.
+The sixth Family target and the KirOS tab open the same retained workspace.
+Opening it displays the saved teams and pane slots. The target uses the existing
+KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
+The native app verifies the release again before each explicit CLI start.
 
-Both native sidebars start open when the display has room for their existing
-minimum widths and the center. Startup expands smaller saved window sizes up to
-that threshold where the work area permits and retains saved divider widths.
-On narrower displays, panels still fold according to available width. A manual
-collapse lasts for the current window. The KirOS status leaves the KiraBridge
-header, split and window in place. Standalone targets continue to use the broker’s separate-window
-focus and visibility behavior.
+| Control | Behavior |
+| --- | --- |
+| Team tabs and **+** | Switch teams or create a team. **Edit team** changes its name, optional ThreadDesk and KiraBridge Team IDs, CLI/model choices, and coordinator and worker roles. A running pane retains its CLI launch settings. |
+| CLI tabs and **+** | Choose a pane or start one new session from the team's saved CLI profiles. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
+| Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
+| Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
+| Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
+| Left sidebar | Shows the selected team's roster, roles and linked ThreadDesk and KiraBridge IDs. Opens the same Team Editor as the center. |
+| Right sidebar | Lists recent files from the active team's work folder. Quick Look previews supported files. |
+
+The sidebars share the Family title-bar controls and resizable dividers. KirOS
+remembers its panel widths and visibility independently. Narrow windows collapse
+panels as space requires. Grid and split panes share the available terminal canvas.
+
+KiraBridge stores launch profiles and layout in `kiros-workspace.json` in its
+resolved config directory. It saves the selected team and pane, mode, ordering,
+split weights and free frames. Detach and maximize are live view states. The app
+keeps one Darwin PTY and one renderer for every running pane across team, layout
+and Family switches. Quitting the host ends its child processes. Relaunching the
+app restores the workspace layout, with pane starts under user control. The
+existing KiraBridge terminal controls continue to manage external Mac terminals.
+
+A team works under `work/kiros/<team UUID>` in the resolved KiraBridge Family work
+directory. The legacy layout uses `~/.local/share/kirabridge/work`.
+The native launcher uses a configured interactive CLI profile for Codex, Claude,
+Qwen, Grok Build, or the bundled KirOS chat. An explicit model uses the CLI's
+native model flag. The child receives terminal bytes directly. KiraBridge issues
+a session identity for a configured CLI principal and releases the identity
+after the PTY child ends. Claude and Codex with bridge tools enabled get their
+existing MCP connection with that identity. Other CLIs can use the credential
+through the existing local client when supported. Team roles in the editor
+belong to the saved launch profile. KiraBridge Team still owns message routing,
+roles, and work records for a linked Team.
+
+The `kiros_workspace` gateway is also the bridge to the portable KirOS session
+host. On `prepare` it records the issued `cli#N` identity in the shared KirOS
+registry (`sessions.json`) with the member id and an `owner` (`swift` for the
+native surface, `python` for the headless supervisor); `end` drops the record.
+The native surface keeps its own PTY. The Python host returns an existing
+session for the same team member, including sessions still starting. The native
+launcher reports an existing assignment in the workspace; the original holder
+keeps the terminal. The shared registry treats each UUID identically in either
+letter case and accepts one session claim per member. The launch behavior for
+an older or missing optional KirOS registry follows the earlier release.
+
+The one-shot Codex app-server pilot has a separate process and durable ledger.
+It supports an exact addressed Team message, one verified response and ACK.
+The interactive panes expose process state. Their provider turn events and
+automatic Team delivery are separate integration work.
 
 The desktop bridge accepts known section IDs, bounded agent IDs and display fields, and the light or dark theme from the main frame on the fixed loopback origin. Existing console operations and authorization govern starts, role changes, permissions, and terminal or keyboard actions.
+
+Run the [native workspace fixture](../tests/test_kiros_workspace_ui_native.py)
+for PID, pane and renderer identity across layout and window transitions, plus
+the [Family header hand-off fixture](../tests/test_family_terminal_host_native.py)
+for the attested launcher, cwd, native bytes and identity cleanup.
 
 See [the window and route bridge](../integrations/desktop/main.swift), [the center controller](../integrations/desktop/FamilyCenter.swift), [the console page](../src/kirabridge/console_assets/center.html), and [the native-mode styles](../src/kirabridge/console_assets/family-console.css).
 

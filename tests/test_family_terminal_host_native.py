@@ -25,8 +25,8 @@ def test_family_header_retains_own_terminal(tmp_path):
     entry = tmp_path / "main.swift"
     entry.write_text(main.split(marker)[0] + harness.read_text())
 
-    def checked(argv, **kwargs):
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=100, **kwargs)
+    def checked(argv, *, timeout=100, **kwargs):
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, **kwargs)
         assert result.returncode == 0, result.stderr + result.stdout
         return result.stdout
 
@@ -64,7 +64,8 @@ def test_family_header_retains_own_terminal(tmp_path):
             "IOKit",
             "-o",
             str(binary),
-        ]
+        ],
+        timeout=240,
     )
     home = tmp_path / "home"
     install = home / ".local/share/kirabridge/install"
@@ -76,7 +77,8 @@ def test_family_header_retains_own_terminal(tmp_path):
         directory.chmod(0o700)
     entrypoint.write_text(
         """#!/bin/sh
-test -t 0 && test "$TERM" = xterm-256color && test -d "$HOME" || exit 126
+test -t 0 && test "$TERM" = xterm-256color && test "$PWD" = "$KIROS_FIXTURE_WORK" || exit 126
+test "$KIRABRIDGE_SESSION_FILE" = "$KIROS_FIXTURE_SESSION" || exit 126
 printf 'own-pty Grüße: %s\n' "$$"
 while IFS= read -r line; do
     case "$line" in fail) exit 127;; quit) exit 0;; esac
@@ -85,6 +87,36 @@ done
 """
     )
     entrypoint.chmod(0o700)
+    work = tmp_path / "work"
+    work.mkdir()
+    session = tmp_path / "fixture-session.json"
+    prepared = tmp_path / "prepared.json"
+    prepared.write_text(
+        json.dumps(
+            {
+                "executable": str(entrypoint),
+                "arguments": [],
+                "directory": str(work),
+                "environment": {"KIRABRIDGE_SESSION_FILE": str(session)},
+                "session": "kiros#42",
+            }
+        )
+    )
+    interpreter = entrypoint.with_name("python")
+    trace = tmp_path / "launcher-trace"
+    interpreter.write_text(
+        """#!/bin/sh
+test "$1 $2 $3 $4" = "-I -B -m kirabridge.kiros_workspace" || exit 126
+case "$5:$6" in
+    prepare:kiros) printf 'prepare\n' >> "$KIROS_FIXTURE_TRACE"
+       cat "$KIROS_FIXTURE_PREPARED" ;;
+    end:kiros#42) printf 'end\n' >> "$KIROS_FIXTURE_TRACE"
+       printf '{"session":"kiros#42","ended":true}\n' ;;
+    *) exit 126 ;;
+esac
+"""
+    )
+    interpreter.chmod(0o700)
 
     signature = {}
     bundle = tmp_path / "KiraBridge.app"
@@ -139,6 +171,15 @@ done
             str(release / "release.json"),
         ],
         cwd=tmp_path,
-        env={"HOME": str(home), "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+        env={
+            "HOME": str(home),
+            "PATH": "/usr/bin:/bin",
+            "TERM": "dumb",
+            "KIROS_FIXTURE_PREPARED": str(prepared),
+            "KIROS_FIXTURE_WORK": str(work),
+            "KIROS_FIXTURE_SESSION": str(session),
+            "KIROS_FIXTURE_TRACE": str(trace),
+        },
     )
     assert "retained genuine terminal renderer and PTY, no windows opened" in output
+    assert trace.read_text().splitlines() == ["prepare", "end", "prepare", "end"]
