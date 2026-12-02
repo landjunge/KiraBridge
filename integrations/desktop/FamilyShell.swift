@@ -636,10 +636,14 @@ final class FamilyContentController: NSViewController {
         if let kirosWorkspace {
             addChild(kirosWorkspace)
             kirosWorkspace.onContextChanged = { [weak self] _, _ in self?.updateKirOSContext() }
+            kirosWorkspace.editorParentWindow = { [weak self] in self?.view.window }
             split.sidebar.onEditKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.editSelectedTeam() }
             split.sidebar.onCreateKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.createTeam() }
             split.sidebar.onSelectKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.selectTeam($0) }
-            split.sidebar.onSelectKirOSMember = { [weak kirosWorkspace] in kirosWorkspace?.selectProfile($0) }
+            split.sidebar.onSelectKirOSMember = { [weak self, weak kirosWorkspace] id in
+                guard let self, self.split.main.terminalVisible || self.selectModule(1) else { return }
+                kirosWorkspace?.selectProfile(id)
+            }
             header.products.onOpenKirOS = { [weak self] in self?.selectModule(1) ?? false }
         }
         header.products.onOpen = { [weak self] product in
@@ -679,17 +683,19 @@ final class FamilyContentController: NSViewController {
         let visible = split.main.terminalVisible && productView == nil
         let team = kirosWorkspace?.selectedTeam
         let profile = kirosWorkspace?.selectedProfile
-        header.showTeamContext(visible ? nil : team?.name)
         updateKirOSTeamMenu()
         split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
-                                 member: profile?.id, visible: visible)
+                                 member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil)
         split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
                                   team: team, member: profile,
                                   visible: visible)
     }
 
     func updateKirOSTeamMenu() {
-        kirosWorkspace?.showsTeamMenuInCenter = split.main.terminalVisible && productView == nil && !split.sidebarVisible
+        let visible = split.main.terminalVisible && productView == nil
+        kirosWorkspace?.showsTeamMenuInCenter = visible && !split.sidebarVisible
+        let usesHeader = !visible && (productView != nil || !split.sidebarVisible)
+        header.showTeamContext(usesHeader ? kirosWorkspace?.selectedTeam?.name : nil)
     }
 
     @objc private func moduleChanged() { selectModule(moduleTabs.selectedSegment) }
@@ -723,6 +729,7 @@ final class FamilyContentController: NSViewController {
             self.tabRule.frame = NSRect(x: 0, y: r.height - 1, width: r.width, height: 1)
         }
         addChild(split); root.addSubview(header); root.addSubview(tabBar); root.addSubview(split.view)
+        updateKirOSContext()
         root.arrange = { [weak self] rect in
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)

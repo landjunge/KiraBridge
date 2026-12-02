@@ -68,6 +68,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     var onContextChanged: ((KirOSTeam?, KirOSMember?) -> Void)?
+    var editorParentWindow: (() -> NSWindow?)?
     var launchError: (() -> String?)?
     var selectedTeam: KirOSTeam? { workspace.teams.first { $0.id == workspace.selectedTeamID } }
     var selectedPane: KirOSPane? {
@@ -185,11 +186,13 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         return true
     }
 
-    func selectTeam(_ id: UUID) {
-        guard workspace.teams.contains(where: { $0.id == id }), id != workspace.selectedTeamID,
-              commit({ $0.selectedTeamID = id }) else { return }
+    func selectTeam(_ id: UUID?) {
+        guard id != workspace.selectedTeamID else { return }
+        if let id, !workspace.teams.contains(where: { $0.id == id }) { return }
+        guard commit({ $0.selectedTeamID = id }) else { return }
         selectedProfileID = nil
-        refresh()
+        if isViewLoaded { refresh() }
+        else { onContextChanged?(selectedTeam, selectedProfile) }
         focusSelection(activateDetached: false)
     }
 
@@ -568,6 +571,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     @objc private func showTeamMenu(_ sender: NSButton) {
         let menu = NSMenu()
+        let noTeam = NSMenuItem(title: workspaceText("Kein Team", "No team"), action: #selector(chooseTeam(_:)), keyEquivalent: "")
+        noTeam.target = self
+        noTeam.state = selectedTeam == nil ? .on : .off
+        menu.addItem(noTeam)
         for choice in workspace.teamChoices {
             let item = NSMenuItem(title: choice.title, action: #selector(chooseTeam(_:)), keyEquivalent: "")
             item.target = self
@@ -575,7 +582,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             item.state = choice.id == selectedTeam?.id ? .on : .off
             menu.addItem(item)
         }
-        if !workspace.teams.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(.separator())
         func add(_ title: String, _ action: Selector) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -587,7 +594,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     @objc private func chooseTeam(_ sender: NSMenuItem) {
-        if let id = sender.representedObject as? UUID { selectTeam(id) }
+        selectTeam(sender.representedObject as? UUID)
     }
 
     private func requestRemovePane(_ id: UUID) {
@@ -605,7 +612,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func presentEditor(for team: KirOSTeam?) {
-        guard editor == nil, let window = view.window else { return }
+        guard editor == nil, let window = view.window ?? editorParentWindow?() else { return }
         let protected = Set((team?.layout.panes ?? []).filter { sessions[$0.id]?.ended == false }.map(\.memberID))
         let editor = KirOSTeamEditor(team: team, running: protected)
         self.editor = editor

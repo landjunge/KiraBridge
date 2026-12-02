@@ -29,6 +29,13 @@ FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
 }
+split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
+split.localize()
+split.sidebar.setAgents(.available(AgentInfo.sample))
+content.updateKirOSContext()
+let teamSelector = descendants(split.sidebar.view).compactMap { $0 as? NSPopUpButton }.first!
+precondition(teamSelector.titleOfSelectedItem == "All agents")
+precondition(descendants(split.sidebar.view).contains { ($0 as? NSTextField)?.stringValue == "Codex" && !$0.isHiddenOrHasHiddenAncestor })
 precondition(!descendants(content.header).contains { $0 is NSSegmentedControl })
 let sidebarButtons = (descendants(split.sidebar.view) + descendants(split.inspector.view)).compactMap { $0 as? NSButton }
 precondition(!sidebarButtons.contains { ["Settings", "Permissions", "Permissions and approvals"].contains($0.title) })
@@ -101,8 +108,18 @@ precondition(handle.bridgeSessionID == "kiros#42")
 precondition(String(handle.processID!) == originalPID)
 buttons.first!.performClick(nil)
 precondition(!split.main.terminalVisible)
-precondition(descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
-buttons.last!.performClick(nil)
+precondition(teamSelector.titleOfSelectedItem == "Fixture")
+precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
+teamSelector.selectItem(withTitle: "All agents")
+NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
+precondition(workspace.selectedTeam == nil && !split.main.terminalVisible && created == 1)
+teamSelector.selectItem(withTitle: "Fixture")
+NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
+precondition(workspace.selectedTeam?.id == team.id && !split.main.terminalVisible && created == 1)
+let profile = descendants(split.sidebar.view).compactMap { $0 as? AgentRowView }.first {
+    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · Default model · Worker"
+}!
+precondition(profile.accessibilityPerformPress())
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)
 precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 precondition(handle.sessionID == sessionID && handle.bridgeSessionID == "kiros#42")

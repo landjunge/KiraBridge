@@ -6,7 +6,7 @@ This document records the current source contract for the macOS app and the stan
 
 | Surface | Structure and owner |
 | --- | --- |
-| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, service status, and the confirmed service restart command. The six controls remain in the AppKit header across KiraBridge destinations and the TollGate pilot view. The selected KirOS team stays visible in the header when its workspace is out of view. |
+| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, service status, and the confirmed service restart command. The six controls stay in the AppKit header across KiraBridge destinations and the TollGate pilot view. The selected KirOS team appears in the header when the team controls are out of view. |
 | Title bar and settings | The four items control the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
@@ -58,7 +58,7 @@ The native app verifies the release again before each explicit CLI start.
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
-| Left sidebar | Shows compact team member cards with CLI, model and role. Selecting a card sets the profile context and selects its existing pane when available. Starting a process takes an explicit separate action. The sidebar indicates which products have links. |
+| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the existing process list. A selected team shows compact member cards with CLI, model and role. Selecting a member opens its KirOS profile and existing pane when available. Starting a process takes an explicit separate action. The sidebar indicates which products have links. |
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 
 The sidebars share the Family title-bar controls and resizable dividers. KirOS

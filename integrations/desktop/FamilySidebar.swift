@@ -60,9 +60,11 @@ private final class KirOSTeamSidebar: LayoutView {
     private var choices: [(id: UUID, title: String)] = []
     private var team: KirOSTeam?
     private var selectedMember: UUID?
+    private var inKirOS = true
+    weak var agentSurface: LayoutView?
     var onEdit: (() -> Void)?
     var onCreate: (() -> Void)?
-    var onTeam: ((UUID) -> Void)?
+    var onTeam: ((UUID?) -> Void)?
     var onMember: ((UUID) -> Void)?
 
     override init(frame: NSRect) {
@@ -82,14 +84,18 @@ private final class KirOSTeamSidebar: LayoutView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ team: KirOSTeam?, choices: [(id: UUID, title: String)], selectedMember: UUID?) {
+    func show(_ team: KirOSTeam?, choices: [(id: UUID, title: String)], selectedMember: UUID?, inKirOS: Bool) {
         let changed = self.team?.id != team?.id || self.team?.members != team?.members
             || self.team?.threadID != team?.threadID || self.team?.bridgeTeamID != team?.bridgeTeamID
             || !self.choices.elementsEqual(choices, by: { $0.id == $1.id && $0.title == $1.title })
-            || teams.numberOfItems == 0
+            || self.inKirOS != inKirOS || teams.numberOfItems == 0
         self.team = team
         self.choices = choices
         self.selectedMember = selectedMember
+        self.inKirOS = inKirOS
+        let showsAllAgents = !inKirOS && team == nil
+        scroll.isHidden = showsAllAgents
+        agentSurface?.isHidden = !showsAllAgents
         if changed { localize() }
         for (row, member) in zip(rows, team?.members ?? []) { row.isSelected = selectedMember == member.id }
     }
@@ -97,8 +103,8 @@ private final class KirOSTeamSidebar: LayoutView {
     func localize() {
         teams.removeAllItems()
         teams.menu?.autoenablesItems = false
-        teams.addItem(withTitle: workspaceText("Team wählen", "Choose team"))
-        teams.lastItem?.isEnabled = false
+        teams.addItem(withTitle: inKirOS ? workspaceText("Kein Team", "No team")
+                                       : workspaceText("Alle Agenten", "All agents"))
         var selectedIndex = 0
         for (index, choice) in choices.enumerated() {
             let item = NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")
@@ -114,11 +120,11 @@ private final class KirOSTeamSidebar: LayoutView {
         teams.selectItem(at: selectedIndex)
         teams.setAccessibilityLabel(L("kiros.teamContext"))
         teams.toolTip = teams.selectedItem?.title
-        teams.isHidden = choices.isEmpty
+        teams.isHidden = inKirOS && choices.isEmpty
         create.title = newTeam
         create.setAccessibilityLabel(newTeam)
         create.toolTip = newTeam
-        create.isHidden = !choices.isEmpty
+        create.isHidden = !teams.isHidden
         edit.title = team?.members.isEmpty == true
             ? workspaceText("Teammitglieder bearbeiten", "Edit team members") : L("kiros.teamEdit")
         edit.setAccessibilityLabel(edit.title)
@@ -168,6 +174,10 @@ private final class KirOSTeamSidebar: LayoutView {
         create.frame = teams.frame
         edit.frame = NSRect(x: 14, y: 47, width: width, height: 26)
         let top: CGFloat = edit.isHidden ? 47 : 81
+        if let agentSurface, !agentSurface.isHidden {
+            agentSurface.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
+            agentSurface.needsLayout = true
+        }
         let linksHeight = links.isHidden ? 0 : max(20, links.cell?.cellSize(
             forBounds: NSRect(x: 0, y: 0, width: width, height: 60)
         ).height ?? 20) + 10
@@ -190,6 +200,7 @@ private final class KirOSTeamSidebar: LayoutView {
         sender.selectItem(at: current)
         if let id = selected?.representedObject as? UUID { onTeam?(id) }
         else if selected?.tag == 1 { onCreate?() }
+        else if selected != nil { onTeam?(nil) }
     }
 
     @objc private func memberClicked(_ gesture: NSClickGestureRecognizer) {
@@ -216,7 +227,7 @@ final class AgentSidebarViewController: NSViewController {
     var onCreateKirOSTeam: (() -> Void)? {
         didSet { teamSidebar.onCreate = onCreateKirOSTeam }
     }
-    var onSelectKirOSTeam: ((UUID) -> Void)? {
+    var onSelectKirOSTeam: ((UUID?) -> Void)? {
         didSet { teamSidebar.onTeam = onSelectKirOSTeam }
     }
     var onSelectKirOSMember: ((UUID) -> Void)? {
@@ -249,11 +260,20 @@ final class AgentSidebarViewController: NSViewController {
         updateNotice()
     }
 
-    func showKirOS(team: KirOSTeam?, choices: [(id: UUID, title: String)], member: UUID?, visible: Bool) {
+    func showKirOS(team: KirOSTeam?, choices: [(id: UUID, title: String)], member: UUID?,
+                   visible: Bool, workspaceAvailable: Bool = true) {
         _ = view
-        agentSurface.isHidden = visible
-        teamSidebar.isHidden = !visible
-        if visible { teamSidebar.show(team, choices: choices, selectedMember: member) }
+        teamSidebar.isHidden = !workspaceAvailable
+        if workspaceAvailable {
+            if agentSurface.superview !== teamSidebar {
+                agentSurface.autoresizingMask = []
+                teamSidebar.addSubview(agentSurface)
+                teamSidebar.agentSurface = agentSurface
+            }
+            teamSidebar.show(team, choices: choices, selectedMember: member, inKirOS: visible)
+        } else {
+            agentSurface.isHidden = false
+        }
     }
 
     private func arrange(_ rect: NSRect) {
@@ -329,7 +349,8 @@ final class AgentSidebarViewController: NSViewController {
     }
 
     func focusAgent(_ id: String) -> Bool {
-        guard let index = agents.firstIndex(where: { $0.id == id }) else { return false }
+        guard !agentSurface.isHiddenOrHasHiddenAncestor,
+              let index = agents.firstIndex(where: { $0.id == id }) else { return false }
         return view.window?.makeFirstResponder(rows[index]) == true
     }
 
