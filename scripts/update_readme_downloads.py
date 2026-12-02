@@ -5,8 +5,8 @@ Every button links straight to the installation file (``browser_download_url``),
 never to a release page, so one click starts the download. Drafts are ignored;
 prereleases count because the products currently ship previews only.
 
-Based on the shared family updater. This KiraBridge version selects desktop
-buttons from the newest unprefixed ``v*`` release. KiraBridge's Debian server
+Based on the shared family updater. KiraBridge selects the newest completed
+download per desktop platform from unprefixed ``v*`` releases. Its Debian server
 track (``linux-*`` tags) is a second lane
 and shows as optional ``Debian Server``. ``windows-*`` tags stay unused.
 Only the block between the AUTO-DOWNLOADS markers in README.md / README.de.md
@@ -156,11 +156,11 @@ def installer_labels(release):
     return labels
 
 
-def pick_from(release):
+def pick_from(release, *, require_size=False):
     best = {}
     for asset in release.get("assets", []):
         name = asset.get("name", "")
-        if asset.get("state") != "uploaded":
+        if asset.get("state") != "uploaded" or (require_size and not asset.get("size")):
             continue
         for label in platforms(name):
             if label not in best or preference(name) > preference(best[label]["name"]):
@@ -181,18 +181,18 @@ def newest_lane(releases, wanted, required=None):
     return None
 
 
-def choose(releases):
-    """Newest desktop release plus newest linux-* Debian Server, independently.
-
-    Desktop (unprefixed v*) still offers only that one release: missing
-    platforms stay empty. linux-* is a second track; its Linux installer
-    becomes ``Debian Server``. windows-* tags never fill a button. A 4AllPass
-    AppImage on v* stays ``Linux Desktop``.
-    """
+def choose(releases, *, repo=""):
+    """Choose Desktop downloads and the independent linux-* Debian Server."""
     chosen = {}
-    desktop = newest_lane(releases, "desktop")
-    if desktop:
-        chosen.update(pick_from(desktop))
+    if repo.lower() == "landjunge/kirabridge":
+        for release in published(releases):
+            if lane(release["tag_name"]) == "desktop":
+                for label, item in pick_from(release, require_size=True).items():
+                    chosen.setdefault(label, item)
+    else:
+        desktop = newest_lane(releases, "desktop")
+        if desktop:
+            chosen.update(pick_from(desktop))
     remote = newest_lane(releases, "remote", required="Linux Desktop")
     if remote:
         linux = pick_from(remote).get("Linux Desktop")
@@ -471,6 +471,45 @@ def self_test():
     picked = {label: tag for label, (tag, _) in choose(dual).items()}
     if picked != {"macOS Intel": "v0.8.0rc49", "Debian Server": "linux-v0.8.0rc41"}:
         failed.append(f"choose-lanes: {picked}")
+    split = [
+        {
+            "tag_name": tag,
+            "published_at": date,
+            "assets": [
+                {
+                    "name": name,
+                    "state": "uploaded",
+                    "size": size,
+                    "browser_download_url": f"https://example.test/{tag}/{name}",
+                }
+                for name, size in assets
+            ],
+        }
+        for tag, date, assets in (
+            (
+                "v0.8.0rc84",
+                "2026-12-02",
+                [("KiraBridge-macos.tar.gz", 10), ("KiraBridge-rc84-Windows.zip", 0)],
+            ),
+            ("v0.8.0rc83", "2026-12-01", [("KiraBridge-rc83-Windows.zip", 10)]),
+            ("linux-v0.8.0rc83", "2026-12-01", [("KiraBridge-rc83-Linux-x86_64.tar.gz", 10)]),
+            ("windows-v0.8.0rc85", "2026-12-03", [("KiraBridge-rc85-Windows.zip", 10)]),
+        )
+    ]
+    paired = choose(split, repo="landjunge/KiraBridge")
+    if {label: tag for label, (tag, _) in paired.items()} != {
+        "macOS Intel": "v0.8.0rc84",
+        "Windows": "v0.8.0rc83",
+        "Debian Server": "linux-v0.8.0rc83",
+    }:
+        failed.append(f"choose-split-platforms: {paired}")
+    buttons, block = render("landjunge/KiraBridge", paired)
+    if (
+        block.count("<a href=") != 3
+        or "https://example.test/v0.8.0rc83/KiraBridge-rc83-Windows.zip" not in block
+        or "Download Windows 0.8.0rc83" not in buttons[BUTTON_DIR / "download-windows.svg"]
+    ):
+        failed.append("split Windows link or version label does not reflect the installed asset")
     if version_of("linux-v0.8.0rc41") != "0.8.0rc41":
         failed.append(f"version_of linux tag: {version_of('linux-v0.8.0rc41')}")
     appimage = [
@@ -578,7 +617,7 @@ def main(argv):
     if not repo:
         raise SystemExit("GITHUB_REPOSITORY (owner/name) is required")
     private = bool(api(f"/repos/{repo}").get("private"))
-    chosen = choose(all_releases(repo))
+    chosen = choose(all_releases(repo), repo=repo)
     rows = [
         f"| {label} | {chosen[label][0]} | `{chosen[label][1]['name']}` |"
         for label in ORDER

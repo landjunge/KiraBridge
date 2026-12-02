@@ -1,6 +1,6 @@
 name: Keep newest installers
 # After each published release, delete older installer binaries so GitHub
-# only offers the current shipping line (desktop plus KiraBridge linux-*).
+# offers current desktop installers per platform and the KiraBridge linux-* line.
 # Tags, release notes, LICENSE, checksums and notices stay.
 on:
   release:
@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Use the same current selection rules as the README updater.
+          ref: ${{ github.event.repository.default_branch || 'main' }}
       - name: Check prune rules
         run: python3 -I scripts/prune_old_installers.py --self-test
       - name: Delete older installer assets
