@@ -1,0 +1,86 @@
+{
+  "label": "after-schema-and-revision-cache",
+  "scope": "synthetic temporary SQLite; direct stdio handler, no wire serialization",
+  "cache": "warm same-process SQLite/OS; passive macOS metadata only",
+  "percentiles": "P50 median, P95 nearest rank",
+  "mailbox_messages": 500,
+  "records": [
+    {
+      "path": "operation_catalog_full",
+      "payload_bytes": 149212,
+      "timings": {
+        "n": 60,
+        "p50_ms": 6.8388135000000005,
+        "p95_ms": 22.263372,
+        "min_ms": 4.387213,
+        "max_ms": 54.603843
+      }
+    },
+    {
+      "path": "operation_catalog_overview",
+      "payload_bytes": 29885,
+      "timings": {
+        "n": 60,
+        "p50_ms": 7.111641499999999,
+        "p95_ms": 36.687289,
+        "min_ms": 4.651187,
+        "max_ms": 69.993455
+      }
+    },
+    {
+      "path": "operation_catalog_compact_3",
+      "payload_bytes": 2722,
+      "timings": {
+        "n": 60,
+        "p50_ms": 4.116896,
+        "p95_ms": 27.345295,
+        "min_ms": 3.030388,
+        "max_ms": 82.303931
+      }
+    },
+    {
+      "path": "tools_list",
+      "payload_bytes": 93949,
+      "timings": {
+        "n": 60,
+        "p50_ms": 2.669942,
+        "p95_ms": 18.592099,
+        "min_ms": 1.760245,
+        "max_ms": 44.155135
+      }
+    },
+    {
+      "path": "bridge_epoch",
+      "payload_bytes": 408,
+      "timings": {
+        "n": 60,
+        "p50_ms": 1.0891765,
+        "p95_ms": 7.482846,
+        "min_ms": 0.771463,
+        "max_ms": 24.133105
+      }
+    },
+    {
+      "path": "team_messages_inbox",
+      "payload_bytes": 21957,
+      "timings": {
+        "n": 60,
+        "p50_ms": 1.5626600000000002,
+        "p95_ms": 7.078957,
+        "min_ms": 1.247331,
+        "max_ms": 71.76483
+      }
+    },
+    {
+      "path": "authorize_file_read",
+      "payload_bytes": 459,
+      "timings": {
+        "n": 60,
+        "p50_ms": 0.0182325,
+        "p95_ms": 0.046637,
+        "min_ms": 0.017421,
+        "max_ms": 0.73491
+      }
+    }
+  ]
+}

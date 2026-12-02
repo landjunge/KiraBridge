@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
@@ -80,6 +81,16 @@ def canonical(value: Any) -> str:
 
 def digest(value: Any) -> str:
     return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+@lru_cache(maxsize=256)
+def cached_json_schema(model: type[BaseModel]) -> dict:
+    """An input model's argument schema is a class fact; generate it once.
+
+    The returned dict is shared: callers embed it in responses and must never
+    mutate it. Validation and authorization never read this cache.
+    """
+    return model.model_json_schema()
 
 
 class Input(BaseModel):
