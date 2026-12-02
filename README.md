@@ -84,6 +84,8 @@ their process end is verified. Reusable and unresolved sessions stay visible.
 Archived sessions retain their IDs and history. [Session lifecycle](docs/UI-SCHEMA.md#agent-sessions)
 An `openrouter_api` request can choose one model from the reviewed list;
 `agent_inventory` lists these models and the agent's file tools.
+In the development source, the doctor reports OpenRouter and Grok API as API
+agents. Sign-in and reachability remain unverified.
 The KirOS card starts KirOS visibly in its work folder, with a model from that
 list and file tools on or off; a running KirOS session is never started twice.
 The card reports an observed KirOS process and points to the KirOS tab or an

@@ -88,7 +88,9 @@ bleiben sichtbar. Archivierte Sitzungen behalten ihre Kennung und ihren Verlauf.
 [Sitzungslebenszyklus](docs/UI-SCHEMA.md#agent-sessions)
 Eine `openrouter_api`-Anfrage kann ein Modell aus der geprüften
 Liste wählen; `agent_inventory` nennt diese Modelle und die Dateiwerkzeuge des
-Agenten. Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
+Agenten. Der Doktor zeigt OpenRouter und Grok API im Entwicklungsstand als
+API-Agenten an. Anmeldung und Erreichbarkeit bleiben ungeprüft.
+Die KirOS-Karte startet KirOS sichtbar in seinem Arbeitsordner, mit
 einem Modell aus dieser Liste und Dateiwerkzeugen an oder aus; eine laufende
 KirOS-Sitzung wird nie ein zweites Mal gestartet. Die Karte meldet einen
 beobachteten KirOS-Prozess und verweist auf den KirOS-Tab oder eine bereits

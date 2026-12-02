@@ -319,11 +319,15 @@ def test_live_checks_report_an_unreachable_daemon_as_finding(monkeypatch, tmp_pa
     assert report["counts"]["fail"] == 1
 
 
-def test_opencode_http_agent_is_reported_as_a_configured_server():
+@pytest.mark.parametrize(
+    ("kind", "label"),
+    [("opencode_http", "OpenCode HTTP"), ("opencode_http_v2", "OpenCode HTTP v2")],
+)
+def test_opencode_http_agent_is_reported_as_a_configured_server(kind, label):
     config = SimpleNamespace(
         agents={
-            "opencode_http": SimpleNamespace(
-                kind="opencode_http",
+            kind: SimpleNamespace(
+                kind=kind,
                 server_url="http://127.0.0.1:58836",
                 executable=None,
             )
@@ -334,7 +338,7 @@ def test_opencode_http_agent_is_reported_as_a_configured_server():
         {
             "agents": [
                 {
-                    "id": "opencode_http",
+                    "id": kind,
                     "executable_present": False,
                     "executable_runnable": False,
                 }
@@ -342,7 +346,36 @@ def test_opencode_http_agent_is_reported_as_a_configured_server():
         },
     )
     assert statuses(section) == [
-        ("ok", "OpenCode HTTP"),
+        ("ok", label),
         ("info", "Anmeldungen werden nicht getestet"),
     ]
     assert section["items"][0]["detail"] == "http://127.0.0.1:58836"
+
+
+@pytest.mark.parametrize(
+    ("agent_id", "kind", "label"),
+    [("openrouter", "openrouter_api", "OpenRouter"), ("grok", "grok_api", "Grok API")],
+)
+def test_remote_api_agent_does_not_require_a_local_program(agent_id, kind, label):
+    config = SimpleNamespace(agents={agent_id: SimpleNamespace(kind=kind, executable=None)})
+    inventory = {
+        "agents": [
+            {
+                "id": agent_id,
+                "kind": kind,
+                "executable_present": False,
+                "executable_runnable": False,
+                "adapter_available": True,
+            }
+        ]
+    }
+    section = doctor.agents_section(config, inventory)
+    assert statuses(section) == [("info", label), ("info", "Anmeldungen werden nicht getestet")]
+    assert (
+        section["items"][0]["detail"] == "API konfiguriert · Anmeldung und Erreichbarkeit ungeprüft"
+    )
+    assert section["items"][0]["hint"] == ""
+
+    inventory["agents"][0]["adapter_available"] = False
+    section = doctor.agents_section(config, inventory)
+    assert section["items"][0] == doctor.item("warn", label, "API-Adapter nicht verfügbar")
