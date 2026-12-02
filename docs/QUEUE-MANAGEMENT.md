@@ -174,3 +174,48 @@ required; reused/existing PIDs, ambiguity and observation/permission errors refu
 It places holds on only the original handoff/message and records an absence-based
 audit, preserving unknown execution. The original fresh-idle retire path remains
 unchanged when this flag is absent. Neither path sends terminal input or kills an agent.
+
+## Bestätigte Nachrichten archivieren / Archive acknowledged mail
+
+Für `messages` und `team-messages` erhält `queue_entries` getrennte Angaben
+für `awaiting_ack`, `counts_toward_pending` und `delivery_active`. Ein
+abgeschlossener Zustellversuch kann weiterhin auf die Quittung des Empfängers
+warten. Bei Team-Nachrichten meldet ein Sendepfad oberhalb des Pending-Schwellwerts
+`message_queue_full` unter `limit_notes` und speichert die Nachricht weiterhin.
+Das Alter allein ändert weder Empfangsbestätigung noch Kapazitätszuordnung.
+
+1. Die ausgewählte Original-ID mit `queue_entry` lesen und die Revision festhalten.
+2. `queue_control` mit `action: archive`, dieser ID, der Revision und einem Grund
+   als eigenen Task senden. Ein Archivbeleg setzt eine gespeicherte
+   Empfängerquittung mit zugehörigem ACK-Ereignis und einen geklärten
+   Zustellzustand voraus. Auch verknüpfte Tickets und unsichere Zustellversuche
+   bleiben bei der Prüfung berücksichtigt.
+3. Nach Abschluss `queue_entry` erneut lesen und den `archive`-Beleg abgleichen.
+   `ack_kind` und `ack_seq` referenzieren das ursprüngliche ACK-Ereignis. Die
+   Original-ID bleibt in der Historie (`queue_entries(active_only=false)`), im
+   Nachrichtenverlauf und für Idempotenz, Antworten und Quittungswiederholungen
+   verfügbar. Für `queue_entries` und `queue_entry` gilt dieselbe Sichtgrenze
+   wie im Team-Postfach. Die Snapshot-Revision des Katalogs verwendet die
+   Identität des ausführenden Tasks. Der Sender kann eine eigene adressierte
+   Nachricht mit den bestehenden Queue-Control-Rechten archivieren.
+
+Der Archivbeleg ist additiv. `messaging.max_total` und `team.max_messages` zählen
+unarchivierte Einträge. Pending- und Konversationsgrenzen behalten ihre jeweilige
+Bedeutung. Ältere Runtime-Versionen lesen Originaldatensätze und Quittungen weiter
+und rechnen sie in die bisherigen Speichergrenzen ein. Es gibt keine automatische
+Archivierung. Eine belegbar überholte, nie gestartete eigene Zustellung kann nach
+Einzelprüfung mit `cancel` zurückgehalten werden. Wenn ein unbeanspruchtes direktes
+Ticket existiert, muss es zuerst über seine eigene Revision zurückgehalten werden.
+Eine Wiederfreigabe erfolgt mit `restore` in der Reihenfolge Team-Original, Ticket.
+
+**English:** `awaiting_ack` records whether the recipient has acknowledged a
+message. `counts_toward_pending` accounts for delivery holds separately.
+`queue_control` with `action: archive` and an exact entry revision records the
+original ACK event for settled direct or team mail. Retrieve the proof by the
+original ID or in `queue_entries(active_only=false)`. Source content, ACK, IDs,
+conversation/reply links and idempotency remain available under existing access
+rules. Archive markers release active storage capacity; pending and conversation
+limits keep their existing meaning. Archiving is explicit and per item. Older
+runtimes retain the originals and count them toward their storage limits. A team
+hold on superseded, unstarted delivery requires holding its unclaimed direct ticket
+first when one exists. If explicitly restored, restore the team original first.

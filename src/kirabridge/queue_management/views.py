@@ -6,6 +6,7 @@ import json
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.completion_manager import SOURCE_CAPABILITIES, completion_capability
 from kirabridge.operations import OPERATIONS
+from kirabridge.queue_management.message_archive import MESSAGE_TABLES
 from kirabridge.queue_management.schema import SPECS, TERMINAL
 
 
@@ -49,7 +50,17 @@ class QueueViews:
             (family, identifier),
         ).fetchone()
 
-    def _access(self, principal, family, row):
+    def _archive(self, family, identifier):
+        if family in MESSAGE_TABLES:
+            row = self.store.db.execute(
+                "SELECT actor,created,acknowledged,ack_kind,ack_seq,reason_sha256 "
+                "FROM message_archives WHERE queue_id=? AND item_id=?",
+                (family, identifier),
+            ).fetchone()
+            return dict(row) if row else None
+        return None
+
+    def _access(self, principal, family, row, session):
         if family in {"tasks", "handoffs", "completions"}:
             if row["principal"] != principal and not (
                 family == "handoffs" and row["target"] == principal
@@ -59,6 +70,11 @@ class QueueViews:
             self.messages._row(principal, row["id"])
         elif family.startswith("team-"):
             self.teams._team(principal, row["team_id"])
+            if family == "team-messages" and row["recipient"] == principal:
+                from kirabridge.team_manager import session_may_read
+
+                if not session_may_read(dict(row), session):
+                    raise BridgeError("not_found", "Entry not found")
         elif family == "voice-buffers":
             if row["sender"] != principal:
                 raise BridgeError("not_found", "Entry not found")
@@ -98,7 +114,18 @@ class QueueViews:
             target = row.get("recipient") or row.get("assignee") or row.get("target") or principal
         hold = self._hold(family, identifier)
         withdrawal = self._withdrawal(family, identifier)
-        active = not hold and not withdrawal and state not in TERMINAL | {"acknowledged"}
+        archive = self._archive(family, identifier)
+        active = (
+            not archive and not hold and not withdrawal and state not in TERMINAL | {"acknowledged"}
+        )
+        mail_status = {}
+        if family in MESSAGE_TABLES:
+            awaiting_ack = row["acknowledged"] is None
+            mail_status = {
+                "awaiting_ack": awaiting_ack,
+                "counts_toward_pending": awaiting_ack and hold is None,
+                "archive": archive,
+            }
         version = digest(
             {
                 "family": family,
@@ -106,6 +133,7 @@ class QueueViews:
                 "hold": dict(hold) if hold else None,
                 "withdrawal": dict(withdrawal) if withdrawal else None,
                 "detail": value,
+                **({"archive": archive} if archive else {}),
             }
         )
         return {
@@ -122,9 +150,10 @@ class QueueViews:
             "detail": value,
             "stop_confirmed": False,
             "history_preserved": True,
+            **mail_status,
         }
 
-    def entries(self, principal, queue_id, after=0, limit=50, active_only=True):
+    def entries(self, principal, queue_id, after=0, limit=50, active_only=True, *, session=None):
         if after < 0 or not 1 <= limit <= 100:
             raise BridgeError("invalid_cursor", "Use cursor >=0 and limit 1..100")
         family, target, table, _ = self._spec(principal, queue_id)
@@ -145,7 +174,7 @@ class QueueViews:
             ):
                 continue
             try:
-                self._access(principal, family, row)
+                self._access(principal, family, row, session)
             except BridgeError:
                 continue
             if family == "tasks" and target:
@@ -183,11 +212,19 @@ class QueueViews:
         }
 
     def read_entry(
-        self, principal, queue_id, identifier, offset=0, max_chars=16384, expected_revision=None
+        self,
+        principal,
+        queue_id,
+        identifier,
+        offset=0,
+        max_chars=16384,
+        expected_revision=None,
+        *,
+        session=None,
     ):
         if offset < 0 or not 1 <= max_chars <= 16384:
             raise BridgeError("invalid_cursor", "Use content offset >=0 and max_chars 1..16384")
-        entry = self.get(principal, queue_id, identifier)
+        entry = self.get(principal, queue_id, identifier, session=session)
         if expected_revision is not None and expected_revision != entry["revision"]:
             raise BridgeError("queue_changed", "Entry changed during content paging")
         from kirabridge.bridge_core.models import canonical
@@ -271,14 +308,14 @@ class QueueViews:
             ),
         }
 
-    def get(self, principal, queue_id, identifier):
+    def get(self, principal, queue_id, identifier, *, session=None):
         family, _, table, key = self._spec(principal, queue_id)
         row = self.store.db.execute(
             f"SELECT rowid AS queue_cursor,* FROM {table} WHERE {key}=?", (identifier,)
         ).fetchone()
         if row is None:
             raise BridgeError("not_found", "Queue entry not found")
-        self._access(principal, family, row)
+        self._access(principal, family, row, session)
         # Verify selected subqueue as well as ownership.
         view = self._view(principal, family, dict(row))
         _, _, target = queue_id.partition("/")

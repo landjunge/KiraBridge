@@ -26,3 +26,9 @@ def install_schema(store):
         "item_id TEXT NOT NULL,actor TEXT NOT NULL,created REAL NOT NULL,"
         "reason_sha256 TEXT NOT NULL,PRIMARY KEY(queue_id,item_id))"
     )
+    store.db.execute(
+        "CREATE TABLE IF NOT EXISTS message_archives (queue_id TEXT NOT NULL,item_id TEXT NOT NULL,"
+        "actor TEXT NOT NULL,created REAL NOT NULL,acknowledged REAL NOT NULL,"
+        "ack_kind TEXT NOT NULL,ack_seq INTEGER NOT NULL,reason_sha256 TEXT NOT NULL,"
+        "PRIMARY KEY(queue_id,item_id))"
+    )
