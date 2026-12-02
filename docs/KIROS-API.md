@@ -13,6 +13,12 @@ des lokalen Daemons, den auch `kirabridge team` nutzt:
 - `codex_verified_answer` — KiraBridges Nachweis eines beendeten Codex-app-server-Turns
   (genau eine Nutzernachricht mit exakt dem Text, genau eine Abschlussantwort); der
   Codex-Sitzungs-Host von KirOS nutzt ihn statt einer zweiten Umsetzung
+- `team_role_profiles(config=None, *, product=None)` — liefert die zentralen
+  Rollenspezifikationen. KirOS verwendet für neue Teammitglieder Profile mit
+  `scope="team"` und `team_selectable=true`. Aufrufe ohne Konfiguration liefern
+  die gemeinsamen Basisprofile. Der separate MCP-Aufruf `team_role_profiles`
+  liest zusätzlich die zur authentifizierten Identität gehörenden Zuordnungen.
+  [Rollenvertrag](ROLE-PROFILES.md)
 
 Stabilitätszusage: Nur die Namen in `__all__` sind die unterstützte Fläche.
 **Änderungen an diesen Namen brauchen einen Test aus KirOS-Sicht**

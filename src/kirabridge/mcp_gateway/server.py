@@ -13,13 +13,14 @@ from pydantic import ValidationError
 
 from kirabridge import LOCAL_APPROVAL_URL, __version__
 from kirabridge.bridge_core.bridge import INPUTS, Bridge
-from kirabridge.bridge_core.models import BridgeError, TaskRequest
+from kirabridge.bridge_core.models import BridgeError, TaskRequest, cached_json_schema
 from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
+from kirabridge.roles import ProductID
 from kirabridge.session_manager import SessionCatalogTransport
 from kirabridge.team_manager.models import (
     TeamCoordinatorHandoff,
@@ -847,7 +848,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     "execution_budget_seconds": TERMINAL_QUERY_SECONDS
                     if name in {"session.catalog", "session.read"}
                     else None,
-                    **({"arguments": model.model_json_schema()} if not overview else {}),
+                    **({"arguments": cached_json_schema(model)} if not overview else {}),
                     "approval_required": permission_for(name)["approval_required"],
                     "permission_decision": permission_for(name),
                     **({"platform": platform_rows[name]} if name in platform_rows else {}),
@@ -1743,6 +1744,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     def team_get(team_id: str, ctx: Context) -> dict[str, Any]:
         """Read Team roles, configuration revision and observed assignment routes."""
         return safe(lambda: bridge.teams.get(identity(ctx), team_id))
+
+    @server.tool(annotations=read)
+    def team_role_profiles(
+        ctx: Context, team_id: str | None = None, product: ProductID | None = None
+    ) -> dict[str, Any]:
+        """Read role profiles and your existing bindings. Profiles grant no permissions."""
+        return safe(
+            lambda: bridge.teams.role_profiles(
+                identity(ctx), team_id=team_id, session=session_of(ctx), product=product
+            )
+        )
 
     @server.tool(annotations=read)
     def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:

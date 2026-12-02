@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pydantic import Field
 
-from kirabridge.bridge_core.models import BridgeError, Input
+from kirabridge.bridge_core.models import BridgeError, Input, cached_json_schema
 
 OPERATION = "windows.setup.verify"
 ID_PATTERN = r"^[a-f0-9]{32}$"
@@ -398,7 +398,7 @@ def verification_catalog(bridge, principal, *, include_schema=True):
             "effect": "read",
             "execution_class": "read",
             **(
-                {"arguments": WindowsSetupVerifyInput.model_json_schema()} if include_schema else {}
+                {"arguments": cached_json_schema(WindowsSetupVerifyInput)} if include_schema else {}
             ),
             "approval_required": policy["approval_required"],
             "permission_decision": policy,

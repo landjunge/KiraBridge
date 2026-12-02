@@ -1,0 +1,86 @@
+{
+  "label": "before",
+  "scope": "synthetic temporary SQLite; direct stdio handler, no wire serialization",
+  "cache": "warm same-process SQLite/OS; passive macOS metadata only",
+  "percentiles": "P50 median, P95 nearest rank",
+  "mailbox_messages": 500,
+  "records": [
+    {
+      "path": "operation_catalog_full",
+      "payload_bytes": 149212,
+      "timings": {
+        "n": 60,
+        "p50_ms": 144.4978815,
+        "p95_ms": 278.844315,
+        "min_ms": 87.574032,
+        "max_ms": 438.580653
+      }
+    },
+    {
+      "path": "operation_catalog_overview",
+      "payload_bytes": 29885,
+      "timings": {
+        "n": 60,
+        "p50_ms": 21.807736499999997,
+        "p95_ms": 65.172887,
+        "min_ms": 9.141969,
+        "max_ms": 249.119005
+      }
+    },
+    {
+      "path": "operation_catalog_compact_3",
+      "payload_bytes": 2722,
+      "timings": {
+        "n": 60,
+        "p50_ms": 13.0313185,
+        "p95_ms": 45.800771,
+        "min_ms": 6.504891,
+        "max_ms": 49.907032
+      }
+    },
+    {
+      "path": "tools_list",
+      "payload_bytes": 93949,
+      "timings": {
+        "n": 60,
+        "p50_ms": 2.9399565,
+        "p95_ms": 33.057104,
+        "min_ms": 1.869456,
+        "max_ms": 108.484261
+      }
+    },
+    {
+      "path": "bridge_epoch",
+      "payload_bytes": 408,
+      "timings": {
+        "n": 60,
+        "p50_ms": 1.0460695000000002,
+        "p95_ms": 3.912165,
+        "min_ms": 0.823903,
+        "max_ms": 204.269922
+      }
+    },
+    {
+      "path": "team_messages_inbox",
+      "payload_bytes": 21957,
+      "timings": {
+        "n": 60,
+        "p50_ms": 1.5639145,
+        "p95_ms": 12.35692,
+        "min_ms": 1.25384,
+        "max_ms": 42.312335
+      }
+    },
+    {
+      "path": "authorize_file_read",
+      "payload_bytes": 459,
+      "timings": {
+        "n": 60,
+        "p50_ms": 0.0588055,
+        "p95_ms": 0.097765,
+        "min_ms": 0.056985,
+        "max_ms": 0.180481
+      }
+    }
+  ]
+}

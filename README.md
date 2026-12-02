@@ -61,6 +61,8 @@ KiraBridge connects configured terminal agents such as Codex, Claude and Qwen th
 
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
+The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
+
 You do not have to operate every terminal yourself or pass on every task individually.
 
 **Focus on your goals. Your AI team handles the division of work.**

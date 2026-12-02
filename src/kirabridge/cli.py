@@ -560,6 +560,7 @@ async def execute(args) -> None:
         tool = {
             "list": "team_list",
             "show": "team_get",
+            "roles": "team_role_profiles",
             "create": "team_create",
             "role": "team_set_role",
             "send": "team_message_send",
@@ -574,7 +575,10 @@ async def execute(args) -> None:
             "session-clear": "team_session_clear",
         }[action]
         arguments = {} if action == "list" else {"team_id": args.team_id}
-        if action == "create":
+        if action == "roles":
+            if args.product is not None:
+                arguments["product"] = args.product
+        elif action == "create":
             members = {name.strip(): "worker" for name in args.members.split(",") if name.strip()}
             arguments.update(
                 name=args.name or args.team_id, members=members, coordinator=args.coordinator
@@ -1193,8 +1197,13 @@ def main() -> None:
     approval.add_argument("--deny", action="store_true")
     connector_actions.add_parser("revoke").add_argument("client_id")
     team = sub.add_parser("team", help="Shared roles, addressed messages and delegated work")
+    from kirabridge.roles import TEAM_ROLE_IDS, TEAM_WRITERS
+
     actions = team.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
+    role_profiles = actions.add_parser("roles", help="Read role profiles and your bindings")
+    role_profiles.add_argument("team_id", nargs="?")
+    role_profiles.add_argument("--product")
     for action in ("show", "events"):
         actions.add_parser(action).add_argument("team_id")
     actions.add_parser(
@@ -1226,7 +1235,7 @@ def main() -> None:
     role = actions.add_parser("role")
     role.add_argument("team_id")
     role.add_argument("member")
-    role.add_argument("role", choices=["coordinator", "worker", "reviewer", "observer"])
+    role.add_argument("role", choices=TEAM_ROLE_IDS)
     role.add_argument(
         "--revision",
         type=int,
@@ -1243,7 +1252,7 @@ def main() -> None:
     onboard.add_argument("team_id")
     onboard.add_argument("identity")
     onboard.add_argument("--coordinator", action="store_true")
-    onboard.add_argument("--role", choices=["coordinator", "worker", "reviewer"])
+    onboard.add_argument("--role", choices=[role for role in TEAM_ROLE_IDS if role in TEAM_WRITERS])
     onboard.add_argument("--approval-mode", choices=["automatic", "ask"], default="automatic")
     onboard.add_argument("--capability", action="append")
     onboard.add_argument("--peer", action="append")

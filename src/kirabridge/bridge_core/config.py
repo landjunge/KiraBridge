@@ -20,6 +20,7 @@ from kirabridge.openrouter_models import (
     OPENROUTER_FREE_MODELS,
     OPENROUTER_PAID_MODELS,
 )
+from kirabridge.roles import RoleProfilesConfig
 
 _FULL_KEYBOARD_CAPABILITIES = frozenset(
     {
@@ -743,6 +744,8 @@ class Config(BaseModel):
         value = handler(self)
         if not self.acp_pap_host.enabled:
             value.pop("acp_pap_host", None)
+        if not self.roles.products and self.roles.housekeeper is None:
+            value.pop("roles", None)
         return value
 
     @model_validator(mode="before")
@@ -792,6 +795,7 @@ class Config(BaseModel):
     agents: dict[str, AgentConfig] = Field(default_factory=dict)
     messaging: MessagingConfig = Field(default_factory=MessagingConfig)
     team: TeamConfig = Field(default_factory=TeamConfig)
+    roles: RoleProfilesConfig = Field(default_factory=RoleProfilesConfig)
     grok_connector: GrokConnectorConfig = Field(default_factory=GrokConnectorConfig)
     diagnostics: DiagnosticsConfig = Field(default_factory=DiagnosticsConfig)
     file_transfer: FileTransferConfig = Field(default_factory=FileTransferConfig)

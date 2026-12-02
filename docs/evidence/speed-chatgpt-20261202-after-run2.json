@@ -1,0 +1,86 @@
+{
+  "label": "after-run2",
+  "scope": "synthetic temporary SQLite; direct stdio handler, no wire serialization",
+  "cache": "warm same-process SQLite/OS; passive macOS metadata only",
+  "percentiles": "P50 median, P95 nearest rank",
+  "mailbox_messages": 500,
+  "records": [
+    {
+      "path": "operation_catalog_full",
+      "payload_bytes": 149212,
+      "timings": {
+        "n": 60,
+        "p50_ms": 6.9865555,
+        "p95_ms": 28.277013,
+        "min_ms": 4.520469,
+        "max_ms": 57.678256
+      }
+    },
+    {
+      "path": "operation_catalog_overview",
+      "payload_bytes": 29885,
+      "timings": {
+        "n": 60,
+        "p50_ms": 6.450627,
+        "p95_ms": 22.903318,
+        "min_ms": 4.697317,
+        "max_ms": 32.639188
+      }
+    },
+    {
+      "path": "operation_catalog_compact_3",
+      "payload_bytes": 2722,
+      "timings": {
+        "n": 60,
+        "p50_ms": 3.7183535,
+        "p95_ms": 19.68023,
+        "min_ms": 2.942466,
+        "max_ms": 29.457465
+      }
+    },
+    {
+      "path": "tools_list",
+      "payload_bytes": 93949,
+      "timings": {
+        "n": 60,
+        "p50_ms": 2.773895,
+        "p95_ms": 15.56399,
+        "min_ms": 1.942269,
+        "max_ms": 19.617442
+      }
+    },
+    {
+      "path": "bridge_epoch",
+      "payload_bytes": 408,
+      "timings": {
+        "n": 60,
+        "p50_ms": 0.881579,
+        "p95_ms": 1.651737,
+        "min_ms": 0.750858,
+        "max_ms": 7.604671
+      }
+    },
+    {
+      "path": "team_messages_inbox",
+      "payload_bytes": 21957,
+      "timings": {
+        "n": 60,
+        "p50_ms": 1.6368315,
+        "p95_ms": 6.642435,
+        "min_ms": 1.32464,
+        "max_ms": 10.332464
+      }
+    },
+    {
+      "path": "authorize_file_read",
+      "payload_bytes": 459,
+      "timings": {
+        "n": 60,
+        "p50_ms": 0.0183875,
+        "p95_ms": 0.059496,
+        "min_ms": 0.017361,
+        "max_ms": 0.522133
+      }
+    }
+  ]
+}

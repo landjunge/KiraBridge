@@ -958,7 +958,7 @@ class OperatorControl:
         )
 
     async def doctor_team(self, snapshot):
-        from kirabridge.team_manager import WRITERS
+        from kirabridge.roles import TEAM_WRITERS
         from kirabridge.voice_channel import VOICE_PRINCIPALS
 
         config = self.config()
@@ -987,7 +987,7 @@ class OperatorControl:
             active = {
                 principal
                 for principal, member in team["members"].items()
-                if member["active"] and member["role"] in WRITERS
+                if member["active"] and member["role"] in TEAM_WRITERS
             }
             policies = {
                 principal: config.principals[principal]
