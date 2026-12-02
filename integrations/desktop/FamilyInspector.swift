@@ -272,7 +272,6 @@ final class InspectorViewController: NSViewController {
         }
         view.needsLayout = true
     }
-    func focusActions() { view.window?.makeFirstResponder(advanced) }
     @objc private func terminalsPressed() { onTerminals?() }
     func localize() {
         guard isViewLoaded else { return }

@@ -900,7 +900,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         let returnedToSidebar = sidebarOrigin.map { split.sidebarVisible && split.sidebar.focusAgent($0) } ?? false
         syncWorkspaceAgent(focus: !returnedToSidebar && activate && (fromCard || !split.inspectorVisible))
-        if fromCard && id != nil && split.inspectorVisible { split.inspector.focusActions() }
     }
 
     private func refreshInspector() {
@@ -910,7 +909,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     private func syncWorkspaceAgent(focus: Bool) {
         guard let web = mainView, let split = mainSplit, !web.isLoading, Self.isConsoleURL(web.url) else { return }
-        if focus && !split.inspectorVisible && split.main.page == .workspace {
+        if focus && split.main.page == .workspace {
             web.window?.makeFirstResponder(web)
         }
         web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus);",

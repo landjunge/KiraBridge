@@ -638,6 +638,7 @@ final class FamilyContentController: NSViewController {
             kirosWorkspace.onContextChanged = { [weak self] _, _ in self?.updateKirOSContext() }
             kirosWorkspace.editorParentWindow = { [weak self] in self?.view.window }
             split.sidebar.onEditKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.editSelectedTeam() }
+            split.sidebar.onEditKirOSMember = { [weak kirosWorkspace] id in kirosWorkspace?.editTeamMember(id) }
             split.sidebar.onCreateKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.createTeam() }
             split.sidebar.onSelectKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.selectTeam($0) }
             split.sidebar.onSelectKirOSMember = { [weak self, weak kirosWorkspace] id in

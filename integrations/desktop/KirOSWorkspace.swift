@@ -54,6 +54,13 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private var editor: KirOSTeamEditor?
     private var alert: String?
     private var selectedProfileID: UUID?
+    private var propertiesTab: KirOSPropertiesTab?
+    private weak var terminalSurface: NSView?
+    private lazy var properties = KirOSProfileProperties(back: { [weak self] in self?.showTerminals() }) {
+        [weak self] tab in
+        self?.propertiesTab = tab
+        self?.updateProperties()
+    }
     private let cliTabs = KirOSTabStrip()
     private let launchTools = NSStackView()
     private let cliTools = NSStackView()
@@ -116,6 +123,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         status.isHidden = true
         canvas.onLayout = { [weak self] in self?.placePanes() }
         root.addSubview(stack)
+        terminalSurface = stack
+        properties.translatesAutoresizingMaskIntoConstraints = false
+        properties.isHidden = true
+        root.addSubview(properties)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
@@ -125,6 +136,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             cliRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             canvas.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            properties.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            properties.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            properties.topAnchor.constraint(equalTo: stack.topAnchor),
+            properties.bottomAnchor.constraint(equalTo: stack.bottomAnchor),
         ])
         view = root
         refresh()
@@ -141,6 +156,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     @objc func createTeam() { presentEditor(for: nil) }
     @objc func editSelectedTeam() { if let selectedTeam { presentEditor(for: selectedTeam) } }
+
+    func editTeamMember(_ id: UUID) {
+        guard let team = selectedTeam, team.members.contains(where: { $0.id == id }) else { return }
+        presentEditor(for: team, focusedMember: id)
+    }
 
     func closeTerminals(completion: (() -> Void)? = nil) {
         let pending = DispatchGroup()
@@ -176,7 +196,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             }
             draft.selectedTeamID = team.id
         }) else { return false }
-        if switchingTeam { selectedProfileID = nil }
+        if switchingTeam {
+            selectedProfileID = nil
+            propertiesTab = nil
+        }
         for pane in removed {
             if let session = sessions.removeValue(forKey: pane.id) { closeWindow(for: session) }
             hosts.removeValue(forKey: pane.id)?.removeFromSuperview()
@@ -191,6 +214,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if let id, !workspace.teams.contains(where: { $0.id == id }) { return }
         guard commit({ $0.selectedTeamID = id }) else { return }
         selectedProfileID = nil
+        propertiesTab = nil
         if isViewLoaded { refresh() }
         else { onContextChanged?(selectedTeam, selectedProfile) }
         focusSelection(activateDetached: false)
@@ -202,6 +226,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         var layout = team.layout
         let pane = layout.appendPane(memberID: memberID)
         guard saveLayout(layout, for: team.id) else { return nil }
+        propertiesTab = nil
         if maximized[team.id] != nil { maximized[team.id] = pane.id }
         refresh()
         startPane(pane.id)
@@ -216,9 +241,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             guard saveLayout(layout, for: team.id) else { return }
             if maximized[team.id] != nil { maximized[team.id] = id }
             selectedProfileID = pane.memberID
+            propertiesTab = nil
             refresh()
-        } else if selectedProfileID != pane.memberID {
+        } else if selectedProfileID != pane.memberID || propertiesTab != nil {
             selectedProfileID = pane.memberID
+            propertiesTab = nil
             refresh()
         }
         if focus { focusSelection(activateDetached: true) }
@@ -226,13 +253,19 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     func selectProfile(_ id: UUID) {
         guard let team = selectedTeam, team.members.contains(where: { $0.id == id }) else { return }
-        if let pane = selectedPane, pane.memberID == id { selectPane(pane.id, focus: false); return }
-        if let pane = team.layout.panes.first(where: { $0.memberID == id }) {
-            selectPane(pane.id, focus: false)
-        } else {
-            selectedProfileID = id
-            refresh()
-        }
+        _ = view
+        let changedProfile = selectedProfileID != id || propertiesTab == nil
+        selectedProfileID = id
+        if changedProfile { propertiesTab = .overview }
+        updateProperties()
+        onContextChanged?(team, selectedProfile)
+        if changedProfile { properties.focusTabs() }
+    }
+
+    private func showTerminals() {
+        propertiesTab = nil
+        refresh()
+        focusSelection(activateDetached: false)
     }
 
     func startPane(_ id: UUID) {
@@ -361,7 +394,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func focusSelection(activateDetached: Bool) {
-        guard let selectedPane, let session = sessions[selectedPane.id] else { return }
+        guard propertiesTab == nil, let selectedPane, let session = sessions[selectedPane.id] else { return }
         if let window = session.window {
             if activateDetached {
                 window.makeKeyAndOrderFront(nil)
@@ -430,6 +463,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         updateControls()
         updateStatus()
         configurePanes()
+        updateProperties()
         for profile in workspace.teams {
             for pane in profile.layout.panes {
                 if let session = sessions[pane.id], let window = session.window {
@@ -461,6 +495,83 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if session.ended { return workspaceText("Beendet", "Ended") }
         if session.terminal.processID == nil { return workspaceText("Startet …", "Starting …") }
         return session.window == nil ? workspaceText("Läuft", "Running") : workspaceText("Eigenes Fenster", "Separate window")
+    }
+
+    private func updateProperties() {
+        guard let tab = propertiesTab, let team = selectedTeam,
+              let member = team.members.first(where: { $0.id == selectedProfileID }) else {
+            propertiesTab = nil
+            terminalSurface?.isHidden = false
+            properties.isHidden = true
+            return
+        }
+        let rows: [NSView]
+        switch tab {
+        case .overview:
+            let model = member.model ?? workspaceText("Standardmodell", "Default model")
+            rows = [propertiesText("CLI · \(member.cli.displayName)"),
+                    propertiesText(workspaceText("Startmodell · \(model)", "Launch model · \(model)")),
+                    propertiesText(workspaceText("Gespeicherte Teamrolle · \(member.roleTitle)",
+                                                 "Saved team role · \(member.roleTitle)"))]
+        case .configuration:
+            let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
+                self?.editTeamMember(member.id)
+            }, showsTitle: true)
+            rows = [edit]
+        case .sessions:
+            rows = propertySessionRows(for: member, in: team)
+        case .communication:
+            let link = team.bridgeTeamID == nil
+                ? workspaceText("KiraBridge-Teamverknüpfung fehlt.", "A KiraBridge team link is missing.")
+                : workspaceText("KiraBridge-Teamverknüpfung gespeichert.", "KiraBridge team link saved.")
+            rows = [propertiesText(link),
+                    propertiesText(workspaceText("Der Nachrichtenstatus dieses Profils ist hier nicht verfügbar.",
+                                                 "Messaging status for this profile is unavailable here."))]
+        case .permissions:
+            let evidence = propertiesText(workspaceText("Der Freigabestatus dieses Profils ist hier nicht verfügbar.",
+                                                        "Approval status for this profile is unavailable here."))
+            if let item = view.window?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == "toolbar.permissions" }),
+               item.isEnabled, let selector = item.action {
+                rows = [evidence, action(workspaceText("KiraBridge-Rechte öffnen", "Open KiraBridge permissions"),
+                                         "lock.shield", { [weak item] in
+                    guard let item, item.isEnabled else { return }
+                    NSApp.sendAction(selector, to: item.target, from: item)
+                }, showsTitle: true)]
+            } else {
+                rows = [evidence]
+            }
+        }
+        properties.render(name: member.displayName, tab: tab, rows: rows)
+        terminalSurface?.isHidden = true
+        properties.isHidden = false
+    }
+
+    private func propertiesText(_ title: String) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: title)
+        field.font = .systemFont(ofSize: 13)
+        field.textColor = Palette.accent
+        return field
+    }
+
+    private func propertySessionRows(for member: KirOSMember, in team: KirOSTeam) -> [NSView] {
+        let panes = team.layout.panes.filter { $0.memberID == member.id }
+        var rows: [NSView] = []
+        if panes.isEmpty {
+            rows.append(propertiesText(workspaceText("Keine eigenen Sitzungen in diesem Arbeitsbereich.",
+                                                     "No owned sessions in this workspace.")))
+        }
+        for pane in panes {
+            let identity = sessions[pane.id]?.terminal.bridgeSessionID
+            let detail = [paneTitle(pane, member: member), paneStatus(pane.id), identity]
+                .compactMap { $0 }.joined(separator: " · ")
+            rows.append(action(detail, "terminal", { [weak self] in
+                self?.selectPane(pane.id)
+            }, showsTitle: true))
+        }
+        rows.append(action(workspaceText("Neue Sitzung", "New session"), "plus", { [weak self] in
+            self?.addPane(for: member.id)
+        }, showsTitle: true))
+        return rows
     }
 
     private func action(_ title: String, _ symbol: String, _ handler: @escaping () -> Void,
@@ -611,10 +722,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         }
     }
 
-    private func presentEditor(for team: KirOSTeam?) {
+    private func presentEditor(for team: KirOSTeam?, focusedMember: UUID? = nil) {
         guard editor == nil, let window = view.window ?? editorParentWindow?() else { return }
         let protected = Set((team?.layout.panes ?? []).filter { sessions[$0.id]?.ended == false }.map(\.memberID))
-        let editor = KirOSTeamEditor(team: team, running: protected)
+        let editor = KirOSTeamEditor(team: team, running: protected, focusedMember: focusedMember)
         self.editor = editor
         editor.onSave = { [weak self] team in
             if self?.saveTeam(team) == true { return nil }
@@ -623,6 +734,109 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         }
         guard let sheet = editor.window else { self.editor = nil; return }
         window.beginSheet(sheet) { [weak self] _ in self?.editor = nil }
+    }
+}
+
+private enum KirOSPropertiesTab: Int, CaseIterable {
+    case overview, configuration, sessions, communication, permissions
+
+    var title: String {
+        switch self {
+        case .overview: return workspaceText("Übersicht", "Overview")
+        case .configuration: return workspaceText("Konfiguration", "Configuration")
+        case .sessions: return workspaceText("Sitzungen", "Sessions")
+        case .communication: return workspaceText("Kommunikation", "Communication")
+        case .permissions: return workspaceText("Berechtigungen", "Permissions")
+        }
+    }
+}
+
+private final class KirOSProfileProperties: SurfaceView {
+    private let title = NSTextField(labelWithString: "")
+    private let tabs = NSSegmentedControl(labels: KirOSPropertiesTab.allCases.map(\.title), trackingMode: .selectOne,
+                                          target: nil, action: nil)
+    private let rows = NSStackView()
+    private let scroll = NSScrollView()
+    private let back: KirOSActionButton
+    private let onTab: (KirOSPropertiesTab) -> Void
+    private var displayedTab: KirOSPropertiesTab?
+
+    init(back onBack: @escaping () -> Void, onTab: @escaping (KirOSPropertiesTab) -> Void) {
+        back = KirOSActionButton(title: "", symbol: "chevron.left", showsTitle: true, handler: onBack)
+        self.onTab = onTab
+        super.init(frame: .zero)
+        title.font = .systemFont(ofSize: 20, weight: .semibold)
+        title.textColor = Palette.accent
+        title.lineBreakMode = .byTruncatingTail
+        tabs.target = self
+        tabs.action = #selector(tabChosen)
+        tabs.segmentStyle = .rounded
+        tabs.controlSize = .regular
+        for item in [tabs, title, back, scroll] as [NSView] { item.translatesAutoresizingMaskIntoConstraints = false }
+        let document = SurfaceView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 12
+        document.addSubview(rows)
+        for item in [back, title, tabs, scroll] as [NSView] { addSubview(item) }
+        NSLayoutConstraint.activate([
+            back.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            back.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            title.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 14),
+            title.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
+            tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
+            tabs.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            tabs.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
+            scroll.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: back.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            rows.topAnchor.constraint(equalTo: document.topAnchor, constant: 6),
+            rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            rows.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -6),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func tabChosen() {
+        if let tab = KirOSPropertiesTab(rawValue: tabs.selectedSegment) { onTab(tab) }
+    }
+
+    func focusTabs() { window?.makeFirstResponder(tabs) }
+
+    func render(name: String, tab: KirOSPropertiesTab, rows newRows: [NSView]) {
+        let isNewTab = displayedTab != tab || title.stringValue != name
+        displayedTab = tab
+        title.stringValue = name
+        let backTitle = workspaceText("Zurück zu den Terminals", "Back to terminals")
+        back.title = backTitle
+        back.setAccessibilityLabel(backTitle)
+        back.toolTip = backTitle
+        tabs.setAccessibilityLabel(workspaceText("Profileigenschaften", "Profile properties"))
+        for item in KirOSPropertiesTab.allCases { tabs.setLabel(item.title, forSegment: item.rawValue) }
+        tabs.selectedSegment = tab.rawValue
+        for row in rows.arrangedSubviews {
+            rows.removeArrangedSubview(row)
+            row.removeFromSuperview()
+        }
+        for row in newRows {
+            rows.addArrangedSubview(row)
+            if let label = row as? NSTextField { label.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
+        }
+        if isNewTab {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
     }
 }
 
@@ -1096,7 +1310,7 @@ private final class KirOSTeamEditor: NSWindowController {
     /// On failure, return the text to show in the open editor.
     var onSave: ((KirOSTeam) -> String?)?
 
-    init(team: KirOSTeam?, running: Set<UUID>) {
+    init(team: KirOSTeam?, running: Set<UUID>, focusedMember: UUID?) {
         draft = team ?? KirOSTeam(name: "")
         self.running = running
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 650, height: 410),
@@ -1106,8 +1320,15 @@ private final class KirOSTeamEditor: NSWindowController {
         super.init(window: panel)
         let form = buildForm()
         panel.contentView = form
-        panel.initialFirstResponder = nameField
         renderRows()
+        if let focusedMember, let index = draft.members.firstIndex(where: { $0.id == focusedMember }) {
+            let row = rows[index]
+            panel.initialFirstResponder = row.nameField
+            form.layoutSubtreeIfNeeded()
+            row.scrollToVisible(row.bounds)
+        } else {
+            panel.initialFirstResponder = nameField
+        }
     }
 
     required init?(coder: NSCoder) { nil }

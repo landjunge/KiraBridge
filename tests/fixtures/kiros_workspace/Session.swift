@@ -66,6 +66,7 @@ struct SessionFixture {
         sidebar.onSelectKirOSTeam = { workspace.selectTeam($0) }
         sidebar.onSelectKirOSMember = { workspace.selectProfile($0) }
         sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
+        sidebar.onEditKirOSMember = { workspace.editTeamMember($0) }
         workspace.onContextChanged = { [weak workspace] team, member in
             sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
                               member: member?.id, visible: true)
@@ -112,7 +113,62 @@ struct SessionFixture {
         let row = controls(in: sidebar.view, as: AgentRowView.self).first {
             $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
         }!
+        sidebar.view.layoutSubtreeIfNeeded()
+        let workerRoles = controls(in: row.superview!, as: NSButton.self)
+        precondition(workerRoles.map(\.title) == ["W", "K", "H"])
+        precondition(workerRoles.allSatisfy { $0.frame.size == NSSize(width: 25, height: 25) })
+        precondition(workerRoles.map { $0.accessibilityValue() as? String } == [
+            "Configured role", "Inactive", "Global role outside teams",
+        ])
+        precondition(workerRoles[0].isEnabled && workerRoles[1].isEnabled && !workerRoles[2].isEnabled)
+        let coordinatorRow = controls(in: sidebar.view, as: AgentRowView.self).first {
+            $0.accessibilityLabel() == "Claude, Claude · Default model · Coordinator"
+        }!
+        let coordinatorRoles = controls(in: coordinatorRow.superview!, as: NSButton.self)
+        precondition(coordinatorRoles.map { $0.accessibilityValue() as? String } == [
+            "Inactive", "Configured role", "Global role outside teams",
+        ])
+        workerRoles[0].performClick(nil)
+        let roleSheet = owner.attachedSheet!
+        precondition((roleSheet.initialFirstResponder as? NSTextField)?.stringValue == "Review")
+        precondition(workspace.selectedTeam == team && created.isEmpty)
+        button("Cancel", in: roleSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
         precondition(row.accessibilityPerformPress() && workspace.selectedProfile == worker && created.isEmpty)
+        let properties = controls(in: workspace.view, as: NSSegmentedControl.self).first {
+            $0.accessibilityLabel() == "Profile properties"
+        }!
+        precondition((0..<properties.segmentCount).compactMap { properties.label(forSegment: $0) } == [
+            "Overview", "Configuration", "Sessions", "Communication", "Permissions",
+        ])
+        func chooseProperties(_ index: Int) {
+            properties.selectedSegment = index
+            NSApp.sendAction(properties.action!, to: properties.target, from: properties)
+        }
+        func propertyText(_ value: String) -> Bool {
+            controls(in: workspace.view, as: NSTextField.self).contains {
+                $0.stringValue == value && !$0.isHiddenOrHasHiddenAncestor
+            }
+        }
+        precondition(properties.selectedSegment == 0 && propertyText("Launch model · fixture-model"))
+        chooseProperties(1)
+        let editProfile = controls(in: workspace.view, as: NSButton.self).first {
+            $0.title == "Edit team" && !$0.isHiddenOrHasHiddenAncestor
+        }!
+        editProfile.performClick(nil)
+        let profileSheet = owner.attachedSheet!
+        precondition((profileSheet.initialFirstResponder as? NSTextField)?.stringValue == "Review")
+        button("Cancel", in: profileSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        chooseProperties(2)
+        precondition(propertyText("No owned sessions in this workspace."))
+        chooseProperties(3)
+        precondition(propertyText("KiraBridge team link saved."))
+        precondition(propertyText("Messaging status for this profile is unavailable here."))
+        chooseProperties(4)
+        precondition(propertyText("Approval status for this profile is unavailable here."))
+        button("Back to terminals", in: owner).performClick(nil)
+        precondition(properties.isHiddenOrHasHiddenAncestor && workspace.selectedTeam == team && created.isEmpty)
         let newSession = controls(in: workspace.view, as: NSPopUpButton.self).first {
             $0.accessibilityLabel() == "New session"
         }!
@@ -124,7 +180,21 @@ struct SessionFixture {
         let pidA = awaitPID(a)
         let uuidA = a.sessionID
         precondition(awaitText("owned-fixture: \(pidA)", in: a))
-        let secondPane = workspace.addPane(for: worker.id)!
+        precondition(row.accessibilityPerformPress() && properties.selectedSegment == 0)
+        chooseProperties(2)
+        precondition(!button("Review · Running · codex#1", in: owner).isHiddenOrHasHiddenAncestor)
+        precondition(a.view.window === owner && a.processID == pidA && a.view.isHiddenOrHasHiddenAncestor)
+        precondition(workspace.selectedPane?.id == first && workspace.selectedTerminal === a)
+        button("Back to terminals", in: owner).performClick(nil)
+        precondition(!a.view.isHiddenOrHasHiddenAncestor && a.sessionID == uuidA && a.processID == pidA)
+        precondition(row.accessibilityPerformPress())
+        chooseProperties(2)
+        let startSession = controls(in: workspace.view, as: NSButton.self).first {
+            $0.title == "New session" && !$0.isHiddenOrHasHiddenAncestor
+        }!
+        startSession.performClick(nil)
+        let secondPane = workspace.selectedPane!.id
+        precondition(secondPane != first && properties.isHiddenOrHasHiddenAncestor)
         let b = created[1]
         let pidB = awaitPID(b)
         precondition(pidB != pidA && b.sessionID != uuidA && b.view !== a.view)
@@ -216,7 +286,8 @@ struct SessionFixture {
         precondition(awaitText("owned-echo: attached-state", in: a))
         precondition(awaitText("owned-echo: detached-state", in: a))
 
-        workspace.editSelectedTeam()
+        let roleControl = controls(in: sidebar.view, as: NSButton.self).first { $0.title == "K" }!
+        roleControl.performClick(nil)
         let editSheet = owner.attachedSheet!
         let roles = controls(in: editSheet.contentView!, as: NSPopUpButton.self).filter {
             $0.accessibilityLabel() == "Team role"

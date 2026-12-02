@@ -9,6 +9,7 @@ final class AgentRowView: SurfaceView {
     var onKey: ((Int) -> Void)?
     var onChoose: (() -> Void)?
     var isSelected = false { didSet { needsDisplay = true } }
+    var drawsSurface = true
     override var acceptsFirstResponder: Bool { true }
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -33,9 +34,11 @@ final class AgentRowView: SurfaceView {
         return true
     }
     override func draw(_ dirtyRect: NSRect) {
-        (isSelected ? Palette.raised : Palette.surface).setFill()
-        bounds.fill()
-        if isSelected { Palette.brand.setFill(); NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill() }
+        if drawsSurface {
+            (isSelected ? Palette.raised : Palette.surface).setFill()
+            bounds.fill()
+            if isSelected { Palette.brand.setFill(); NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill() }
+        }
         if window?.firstResponder === self {
             NSColor.keyboardFocusIndicatorColor.setStroke()
             let p = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1)); p.lineWidth = 2; p.stroke()
@@ -43,13 +46,145 @@ final class AgentRowView: SurfaceView {
     }
 }
 
+private final class KirOSCardRoleButton: NSButton {
+    static let side: CGFloat = 25
+    private let configured: Bool
+    private let tint: NSColor
+    private let onEdit: (() -> Void)?
+
+    init(_ title: String, role: String, configured: Bool, tint: NSColor, onEdit: (() -> Void)? = nil) {
+        self.configured = configured
+        self.tint = tint
+        self.onEdit = onEdit
+        super.init(frame: .zero)
+        self.title = title
+        font = .systemFont(ofSize: 11, weight: .semibold)
+        isBordered = false
+        focusRingType = .none
+        target = self
+        action = #selector(editTeam)
+        isEnabled = onEdit != nil
+        let status = onEdit == nil ? workspaceText("Globale Rolle außerhalb von Teams", "Global role outside teams")
+            : configured ? workspaceText("Konfigurierte Rolle", "Configured role")
+                         : workspaceText("Inaktiv", "Inactive")
+        let edit = onEdit == nil ? "" : " · " + workspaceText("Teamprofil bearbeiten", "Edit team profile")
+        setAccessibilityLabel(role)
+        setAccessibilityValue(status)
+        toolTip = role + " · " + status + edit
+        setAccessibilityHelp(toolTip)
+    }
+
+    required init?(coder: NSCoder) { nil }
+    @objc private func editTeam() { onEdit?() }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let color = configured ? tint : Palette.muted
+        let bezel = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 3, yRadius: 3)
+        if configured {
+            tint.withAlphaComponent(0.16).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
+        }
+        color.withAlphaComponent(cell?.isHighlighted == true ? 0.30 : configured ? 0.20 : 0.09).setFill()
+        bezel.fill()
+        color.withAlphaComponent(configured ? 0.88 : 0.45).setStroke()
+        bezel.stroke()
+        if window?.firstResponder === self {
+            NSColor.keyboardFocusIndicatorColor.setStroke()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4).stroke()
+        }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font ?? NSFont.systemFont(ofSize: 11), .foregroundColor: color,
+        ]
+        let size = (title as NSString).size(withAttributes: attributes)
+        (title as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2,
+                                             y: (bounds.height - size.height) / 2), withAttributes: attributes)
+    }
+}
+
+private final class KirOSMemberCard: SurfaceView {
+    static let height: CGFloat = 66
+    let header = AgentRowView(frame: .zero)
+    private let name: NSTextField
+    private let detail: NSTextField
+    private let border: NSColor
+    private let roleButtons: [KirOSCardRoleButton]
+    var isSelected = false { didSet { needsDisplay = true } }
+
+    private static let cliBorders: [KirOSCLI: NSColor] = [
+        .codex: Palette.adaptive("79cbd5", "217a85"),
+        .claude: Palette.adaptive("e8a77c", "9c502b"),
+        .qwen: Palette.adaptive("b3a5f4", "6651a4"),
+        .grok: Palette.adaptive("bac4d0", "657386"),
+        .kiros: Palette.adaptive("e99abe", "9c4472"),
+    ]
+
+    init(member: KirOSMember, editTeam: @escaping () -> Void) {
+        name = NSTextField(labelWithString: member.displayName)
+        let model = member.model ?? workspaceText("Standardmodell", "Default model")
+        detail = NSTextField(labelWithString: member.name.isEmpty ? model : member.cli.displayName + " · " + model)
+        border = Self.cliBorders[member.cli] ?? Palette.muted
+        roleButtons = [
+            KirOSCardRoleButton("W", role: "Worker", configured: member.role == .worker,
+                               tint: Palette.green, onEdit: editTeam),
+            KirOSCardRoleButton("K", role: workspaceText("Koordinator", "Coordinator"),
+                               configured: member.role == .coordinator,
+                               tint: Palette.adaptive("9fc6ff", "255ba8"), onEdit: editTeam),
+            KirOSCardRoleButton("H", role: workspaceText("Hausmeister", "Caretaker"),
+                               configured: false, tint: Palette.risk),
+        ]
+        super.init(frame: .zero)
+        header.drawsSurface = false
+        header.setAccessibilityElement(true)
+        header.setAccessibilityRole(.button)
+        header.setAccessibilityLabel(member.displayName + ", " + member.profileDetail)
+        header.toolTip = member.displayName + " · " + member.profileDetail
+        name.font = .systemFont(ofSize: 12, weight: .semibold)
+        name.textColor = Palette.accent
+        detail.font = .systemFont(ofSize: 11)
+        detail.textColor = Palette.muted
+        for label in [name, detail] {
+            label.lineBreakMode = .byTruncatingTail
+            header.addSubview(label)
+        }
+        addSubview(header)
+        roleButtons.forEach { addSubview($0) }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func mouseDown(with event: NSEvent) {
+        _ = header.accessibilityPerformPress()
+    }
+
+    override func layout() {
+        super.layout()
+        header.frame = NSRect(x: 3, y: 3, width: max(0, bounds.width - 6), height: 33)
+        let labelWidth = max(0, header.bounds.width - 12)
+        name.frame = NSRect(x: 6, y: 1, width: labelWidth, height: 16)
+        detail.frame = NSRect(x: 6, y: 17, width: labelWidth, height: 15)
+        let side = KirOSCardRoleButton.side
+        for (index, button) in roleButtons.enumerated() {
+            button.frame = NSRect(x: 8 + CGFloat(index) * (side + 4), y: 36, width: side, height: side)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6)
+        (isSelected ? Palette.raised : Palette.surface).setFill()
+        frame.fill()
+        border.withAlphaComponent(isSelected ? 1 : 0.85).setStroke()
+        frame.lineWidth = isSelected ? 2 : 1
+        frame.stroke()
+    }
+}
+
 private final class KirOSTeamSidebar: LayoutView {
     private let teams = NSPopUpButton()
     private let scroll = NSScrollView()
     private let document = SurfaceView(frame: .zero)
-    private var rows: [AgentRowView] = []
-    private var memberNames: [NSTextField] = []
-    private var memberDetails: [NSTextField] = []
+    private var rows: [KirOSMemberCard] = []
     private let links = wrapping("")
     private lazy var edit = KirOSActionButton(title: "", symbol: "square.and.pencil", showsTitle: true) {
         [weak self] in self?.onEdit?()
@@ -63,6 +198,7 @@ private final class KirOSTeamSidebar: LayoutView {
     private var inKirOS = true
     weak var agentSurface: LayoutView?
     var onEdit: (() -> Void)?
+    var onEditMember: ((UUID) -> Void)?
     var onCreate: (() -> Void)?
     var onTeam: ((UUID?) -> Void)?
     var onMember: ((UUID) -> Void)?
@@ -136,34 +272,16 @@ private final class KirOSTeamSidebar: LayoutView {
         links.stringValue = linkedProducts.joined(separator: " · ")
         links.isHidden = linkedProducts.isEmpty
         rows.forEach { $0.removeFromSuperview() }
-        rows = []; memberNames = []; memberDetails = []
-        for (index, member) in (team?.members ?? []).enumerated() {
-            let row = AgentRowView(frame: .zero)
-            row.isSelected = member.id == selectedMember
-            row.setAccessibilityElement(true)
-            row.setAccessibilityRole(.button)
-            row.setAccessibilityLabel(member.displayName + ", " + member.profileDetail)
-            row.toolTip = member.displayName + " · " + member.profileDetail
+        rows = (team?.members ?? []).enumerated().map { index, member in
+            let card = KirOSMemberCard(member: member) { [weak self] in self?.onEditMember?(member.id) }
+            card.isSelected = member.id == selectedMember
+            let row = card.header
             row.identifier = NSUserInterfaceItemIdentifier(String(index))
             row.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(memberClicked(_:))))
             row.onChoose = { [weak self] in self?.onMember?(member.id) }
             row.onKey = { [weak self] delta in self?.moveMemberFocus(from: index, by: delta) }
-            let badge = NSTextField(labelWithString: member.role == .coordinator ? "K" : "W")
-            badge.font = .systemFont(ofSize: 11, weight: .bold)
-            badge.textColor = member.role == .coordinator ? Palette.amber : .systemBlue
-            badge.frame = NSRect(x: 8, y: 7, width: 14, height: 15)
-            let name = NSTextField(labelWithString: member.displayName)
-            name.font = .systemFont(ofSize: 12, weight: .semibold)
-            name.textColor = Palette.accent
-            name.lineBreakMode = .byTruncatingTail
-            let model = member.model ?? workspaceText("Standardmodell", "Default model")
-            let detail = NSTextField(labelWithString: member.name.isEmpty ? model : member.cli.displayName + " · " + model)
-            detail.font = .systemFont(ofSize: 11)
-            detail.textColor = Palette.muted
-            detail.lineBreakMode = .byTruncatingTail
-            for view in [badge, name, detail] { row.addSubview(view) }
-            document.addSubview(row)
-            rows.append(row); memberNames.append(name); memberDetails.append(detail)
+            document.addSubview(card)
+            return card
         }
         needsLayout = true
     }
@@ -184,13 +302,11 @@ private final class KirOSTeamSidebar: LayoutView {
         links.frame = NSRect(x: 14, y: max(top, rect.height - linksHeight), width: width, height: linksHeight)
         scroll.frame = NSRect(x: 14, y: top, width: width, height: max(0, rect.height - top - linksHeight))
         let rowWidth = scroll.contentSize.width
+        let pitch = KirOSMemberCard.height + 5
         document.frame = NSRect(x: 0, y: 0, width: rowWidth,
-                                height: max(scroll.contentSize.height, CGFloat(rows.count) * 43))
+                                height: max(scroll.contentSize.height, CGFloat(rows.count) * pitch))
         for (index, row) in rows.enumerated() {
-            row.frame = NSRect(x: 0, y: CGFloat(index) * 43, width: rowWidth, height: 40)
-            let labelWidth = max(0, rowWidth - 31)
-            memberNames[index].frame = NSRect(x: 23, y: 4, width: labelWidth, height: 16)
-            memberDetails[index].frame = NSRect(x: 23, y: 21, width: labelWidth, height: 15)
+            row.frame = NSRect(x: 0, y: CGFloat(index) * pitch, width: rowWidth, height: KirOSMemberCard.height)
         }
     }
 
@@ -211,7 +327,7 @@ private final class KirOSTeamSidebar: LayoutView {
 
     private func moveMemberFocus(from index: Int, by delta: Int) {
         let next = delta == .min ? 0 : delta == .max ? rows.count - 1 : index + delta
-        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) }
+        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next].header) }
     }
 }
 
@@ -223,6 +339,9 @@ final class AgentSidebarViewController: NSViewController {
     private let teamSidebar = KirOSTeamSidebar(frame: .zero)
     var onEditKirOSTeam: (() -> Void)? {
         didSet { teamSidebar.onEdit = onEditKirOSTeam }
+    }
+    var onEditKirOSMember: ((UUID) -> Void)? {
+        didSet { teamSidebar.onEditMember = onEditKirOSMember }
     }
     var onCreateKirOSTeam: (() -> Void)? {
         didSet { teamSidebar.onCreate = onCreateKirOSTeam }

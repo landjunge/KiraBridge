@@ -11,7 +11,7 @@ This document records the current source contract for the macOS app and the stan
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
-| Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
+| Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
 | Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
@@ -58,8 +58,9 @@ The native app verifies the release again before each explicit CLI start.
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
-| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the existing process list. A selected team shows compact member cards with CLI, model and role. Selecting a member opens its KirOS profile and existing pane when available. Starting a process takes an explicit separate action. The sidebar indicates which products have links. |
+| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the existing process list. A selected team shows compact member cards with a CLI-specific border, model and role controls. Activating a member opens its properties in KirOS. W and K open the Team editor for that member. The highlighted control reflects the saved launch role. The sidebar indicates which products have links. |
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
+| KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
 The sidebars share the Family title-bar controls and resizable dividers. KirOS
 remembers its panel widths and visibility independently. Narrow windows collapse
@@ -162,8 +163,15 @@ Terminal access reports the explicit observation of the local terminal source wh
 | Navigation and language | AppKit segmented controls keep one item selected. Main segments use a 25-point frame. DE and EN each have a 44-point segment. Tools uses a 28-point frame and native menu keyboard behavior. |
 | KirOS card activity | An observed KirOS process keeps the card's start action disabled and points to the KirOS tab or an existing visible session. The process observation does not identify a selectable terminal or confirm a Team receiver. |
 | Model, effort, and permission picker | Real HTML select controls use at least a 28-pixel layout height in embedded CLI cards. The closed value fits its control. The native menu retains the full option text and standard keyboard selection. Unavailable choices use the disabled state. |
-| Sidebar and detail selection | Arrow keys, Home, and End move within the native list and keep its focus. Return, Space, click, or assistive activation can open inline details when the inspector is folded. Escape or Close returns focus to the originating native row when available or to the corresponding visible card control. Wide card selection exposes pressed state and compact inline details expose expanded state. |
-| Coordinator and links | The K control names the role action and exposes the current pressed state. Verified coordinator color is paired with a role label. Voice-assistant actions are links. Service restart retains its confirmation dialog. |
+| Agent card properties | Clicking the card or activating its title opens Overview, Configuration, Sessions, Communication, and Permissions. The title exposes expanded state. The browser tabs support arrow keys, Home and End. Escape or Close restores focus to the corresponding card control. With the native inspector open, selecting a process row can also show its context there. |
+| Role controls | Both card surfaces use 25 × 25 logical points or CSS pixels for W (green), K (blue), and H (red). Active signals use the role color and an accessible name, inactive signals use gray. Console W opens the profile's role under Permissions. Console K uses the existing coordinator operation, with an exact eligible session required for a handoff. H is reserved for the global operator binding and stays inactive in the team controls while the role is paused. |
+| Links and restart | Voice-assistant actions are links. Service restart retains its confirmation dialog. |
+
+Console properties read the authenticated inventory and Team evidence. Configuration
+and Permissions use the existing launch choices and label their scope. Sessions
+lists matching Team identities and links to Terminals. Communication reports routing
+and acknowledgement metadata for matching events from the latest 50 Team messages.
+Missing or unavailable observations remain visible as such.
 
 ## Accessibility observations
 
