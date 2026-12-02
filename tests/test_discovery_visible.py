@@ -117,17 +117,30 @@ async def test_inventory_binding_uses_returned_transport_snapshot(
             }
         ],
     }
-    monkeypatch.setattr(bridge.terminal_queries, "execute", AsyncMock(return_value=observation))
+    catalog_started = asyncio.Event()
+    probe_started = asyncio.Event()
 
-    async def probe(_configs, _granted, process_names, *, process_catalog_complete):
+    async def catalog(*args):
+        catalog_started.set()
+        await probe_started.wait()
+        return observation
+
+    async def probe(_configs, _granted, process_names, **options):
+        probe_started.set()
+        await catalog_started.wait()
         # Simulate a conflicting observation arriving during the await.
         bridge.sessions._latest_catalog["terminal_app"] = (42, "unavailable")
-        assert bool(process_names) == process_catalog_complete == (transport_status == "complete")
-        return []
+        assert not process_names and options["cache"] is bridge.cli_probe_cache
+        return [{"cli": "qwen"}]
 
+    monkeypatch.setattr(bridge.terminal_queries, "execute", catalog)
     monkeypatch.setattr(cli_versions, "inventory", probe)
-    result = await discovery.inventory(bridge, "local")
+    async with asyncio.timeout(2):
+        result = await discovery.inventory(bridge, "local")
     [agent] = result["agents"]
+    assert result["cli_inventory"][0]["cli_process_observed"] is (
+        True if transport_status == "complete" else None
+    )
     assert agent["visible_handoff"]["state"] == expected
     assert agent["visible_handoff"]["input_readiness"].startswith("not_probed")
 

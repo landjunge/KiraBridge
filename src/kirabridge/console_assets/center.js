@@ -26,8 +26,9 @@ let displayedTerminal=null,terminalIntent=null,terminalLastIntent=null,terminalD
 let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogReceivedAt=null,terminalCatalogLoad=null,terminalOutputRefresh=null;
 let terminalTransportObservations={};
 let serviceFingerprint="";
-let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,agentLoad=null,agentError=false,teamMembers={};
-let doctorResult=null,doctorBusy=false;
+let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
+let agentInventoryLoading=false,teamLoad=null;
+let doctorResult=null,doctorBusy=false,doctorError=false;
 let selectedAgent=null,detailsTrigger=null,detailsFingerprint="";
 const selectedCLIProfiles=new Map();
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
@@ -57,6 +58,12 @@ async function api(path,options={}){
  }
  return data;
 }
+async function observe(path,options={}){
+ const controller=new AbortController();
+ const deadline=setTimeout(()=>controller.abort(),12000);
+ try{return await api(path,{...options,signal:controller.signal});}
+ finally{clearTimeout(deadline);}
+}
 function uuid(){return crypto.randomUUID().replaceAll("-","");}
 function showView(name, fromHost=false){
  if(!consoleViews.has(name)||!$(name))return false;
@@ -65,7 +72,7 @@ function showView(name, fromHost=false){
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
  document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
  if(name==="terminals")loadTerminals();
- if(name==="doctor")perform(()=>doctor(false));
+ if(name==="doctor")doctor(false);
  if(name==="permissions")loadApprovals();
  return true;
 }
@@ -116,6 +123,10 @@ function renderServices(){
  }
  mobileControls();
 }
+function renderStatusTime(){
+ const checkedAt=Number.isFinite(statusData?.observed_at)?new Intl.DateTimeFormat(localized("de-DE","en-US"),{timeStyle:"short"}).format(statusData.observed_at*1000):"";
+ $("observed-at").textContent=checkedAt?(statusError?localized("Zuletzt beobachtet um ","Last observed at "):localized("Geprüft um ","Checked at "))+checkedAt:"";
+}
 function renderStatus(data){
  window.dispatchEvent(new CustomEvent("np-kirabridge-status",{detail:data}));
  statusData=data;
@@ -126,10 +137,9 @@ function renderStatus(data){
   live?localized("KiraBridge läuft","KiraBridge is running"):
   data.services?.find(item=>item.id==="bridge")?.active?localized("KiraBridge antwortet nicht","KiraBridge is not responding"):
   localized("KiraBridge ist inaktiv","KiraBridge is inactive");
- const checkedAt=Number.isFinite(data.observed_at)?new Intl.DateTimeFormat(localized("de-DE","en-US"),{timeStyle:"short"}).format(data.observed_at*1000):"";
  $("bridge-indicator").className="bridge-indicator "+(live?"active":"inactive");
  $("bridge-indicator").replaceChildren(node("span",undefined,"dot"),node("span",label));
- $("observed-at").textContent=checkedAt?localized("Geprüft um ","Checked at ")+checkedAt:"";
+ renderStatusTime();
  $("footer-state").textContent=label;
  renderVersion(data);
  const levels={full:localized("Voll erlaubt","Full access"),medium:localized("Mittel","Medium"),ask:localized("Nur mit Erlaubnis","Approval required")};
@@ -240,7 +250,7 @@ function renderConnections(){
       try{
        await api("/api/control/consent/"+encodeURIComponent(pending.id),{method:"POST",body:JSON.stringify({allow:true})});
        notice(localized("Verbindung für Grok Chat freigegeben.","Grok Chat connection approved."));
-       await refresh(true);
+       await refreshConnections();
       }finally{approvingConnections.delete(pending.id);renderConnections();}
      });
     });
@@ -262,8 +272,8 @@ function compatibilityText(agent){
 }
 function agentActivity(agent){
  if(!agent.configured||agent.retired)return false;
- if(statusError)return null;
- if(!statusData)return agent.active===true;
+ if(agentError||statusError)return null;
+ if(!statusData||agentCatalog?.observed_at>statusData.observed_at)return agent.state==="unconfigured"?null:agent.active===true;
  const service=statusData.services?.find(item=>item.id===agent.id);
  return typeof service?.active==="boolean"?service.active:null;
 }
@@ -288,7 +298,7 @@ function kirosProcessNotice(){
 function launchReason(agent){
  if(startingAgents.has(agent.id))return localized("Start wird geprüft …","Checking launch …");
  if(uncertainLaunches.has(agent.id))return localized("Start unklar. Prüfe Terminals und lade den Status neu.","Launch unconfirmed. Check Terminals and reload the status.");
- if(agentLoad)return localized("Agentenstatus wird geladen …","Loading agent status …");
+ if(agentInventoryLoading)return localized("Agentenstatus wird geladen …","Loading agent status …");
  if(agentError||statusError)return localized("Agentenstatus neu laden, bevor du startest.","Reload the agent status before starting.");
  if(agent.retired)return localized("Dieser Agent wird nicht mehr gestartet.","This agent has been retired.");
  if(!agent.configured)return localized("Für diesen Agenten fehlt die Einrichtung.","This agent has not been configured.");
@@ -302,7 +312,7 @@ function launchReason(agent){
  return "";
 }
 function coordinatorAction(agent){
- if(agentLoad)return {reason:localized("Teamstatus wird geladen …","Loading team status …")};
+ if(teamLoad)return {reason:localized("Teamstatus wird geladen …","Loading team status …")};
  if(coordinatorPrincipal===agent.id)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
  const blocked=reason=>({reason});
  if(!coordinatorSnapshot||!Number.isSafeInteger(coordinatorSnapshot.revision)||agentError)return blocked(localized("Teamstatus ist nicht verfügbar.","Team status is unavailable."));
@@ -423,7 +433,7 @@ function agentCard(agent,group){
 }
 function renderAgentDetails(){
  const agent=agentCatalog?.agents.find(item=>item.id===selectedAgent);
- const teamSnapshot=agentLoad?null:coordinatorSnapshot;
+ const teamSnapshot=teamLoad?null:coordinatorSnapshot;
  const rolePrincipal=teamSnapshot?.coordinator;
  const session=agent&&(teamSnapshot?.session?.principal===agent.id?teamSnapshot.session:
   (teamSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
@@ -431,7 +441,7 @@ function renderAgentDetails(){
  const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
  const installations=group?.installations||[];
  const activity=agent?agentActivity(agent):null;
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,activity,Boolean(agentLoad),rolePrincipal]);
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,activity,Boolean(teamLoad),rolePrincipal]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
  $("inline-agent-details").hidden=!agent;
@@ -463,7 +473,7 @@ function renderAgentDetails(){
    host.append(node("h4",localized("Beobachtete Installationen","Observed installations")),paths);
   }
   if(group?.cli_process_observed===true)host.append(node("p",localized("CLI-Prozess beobachtet","CLI process observed"),"small"));
-  if(agentLoad)host.append(node("p",localized("Teamstatus wird geladen …","Loading team status …"),"small"));
+  if(teamLoad)host.append(node("p",localized("Teamstatus wird geladen …","Loading team status …"),"small"));
   else if(!teamSnapshot)host.append(node("p",localized("Teamstatus nicht verfügbar.","Team status unavailable."),"small"));
   else if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
   if(activity===true){
@@ -509,9 +519,12 @@ if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
   detailsTrigger=null;
  }
 };
+function renderCoordinatorSummary(){
+ $("coordinator-summary").textContent=teamLoad?localized("Teamstatus wird geladen …","Loading team status …"):
+  coordinatorSnapshot?(coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected")):localized("Teamstatus nicht verfügbar","Team status unavailable");
+}
 function renderAgentCards(){
- const summary=$("coordinator-summary"),host=$("cli-cards"),status=$("cli-status");
- summary.textContent=coordinatorSnapshot?(coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected")):localized("Teamstatus nicht verfügbar","Team status unavailable");
+ const host=$("cli-cards"),status=$("cli-status");
  const lastFocus=document.activeElement;
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
  const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
@@ -530,45 +543,55 @@ function renderAgentCards(){
  if(selectedAgent){
   detailsTrigger=[...host.children].find(card=>card.dataset.agentId===selectedAgent)?.querySelector(".agent-details-trigger")||null;
  }
- status.textContent=agentError?localized("Agentenstatus nicht verfügbar. Nutze „Neu laden“.","Agent status is unavailable. Use Reload to try again."):
+ status.textContent=agentError?(agentCatalog?
+  localized("Agentenstatus nicht verfügbar. Zuletzt beobachtete Karten werden angezeigt.","Agent status is unavailable. Showing the last observed cards."):
+  localized("Agentenstatus nicht verfügbar. Nutze „Neu laden“.","Agent status is unavailable. Use Reload to try again.")):
   !agentCatalog?localized("Agentenstatus wird geladen …","Loading agent status …"):
-  !agentCatalog.cli_inventory_available?localized("CLI-Installationen konnten nicht geprüft werden.","CLI installations could not be checked."):
   !agentCatalog.agents.length?localized("Keine lokalen CLIs gefunden.","No local CLIs found."):"";
  status.hidden=!status.textContent;
  renderAgentDetails();
+}
+async function readCoordinator(){
+ const data=await observe("/api/team",{cache:"no-store"});
+ const first=(data.teams||[]).find(item=>item.id==="kirabridge-team")||(data.teams||[])[0];
+ if(!first?.id)return null;
+ const path="/api/team/"+encodeURIComponent(first.id);
+ const [snapshot,members]=await Promise.all([
+  observe(path+"/coordinator",{cache:"no-store"}),
+  first.members?Promise.resolve(first.members):observe(path,{cache:"no-store"}).then(value=>value.members),
+ ]);
+ return {id:first.id,snapshot,members};
+}
+function loadCoordinator(){
+ if(teamLoad)return teamLoad;
+ teamLoad=readCoordinator().catch(()=>null).then(value=>{
+  coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
+  coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
+ }).finally(()=>{
+  teamLoad=null;
+  renderCoordinatorSummary();updateAgentCardStatuses();
+ });
+ renderCoordinatorSummary();updateAgentCardStatuses();
+ return teamLoad;
 }
 function loadAgentCards(fresh=false,checkStatus=false){
  if(agentLoad)return agentLoad;
  const host=$("cli-cards"),reload=$("agents-reload");
  reload.setAttribute("aria-disabled","true");host.setAttribute("aria-busy","true");
- agentLoad=(async()=>{
-  if(checkStatus||(fresh&&statusError))await refresh(true);
-  const [catalog,team]=await Promise.allSettled([
-   api("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}),
-   api("/api/team",{cache:"no-store"}).then(async data=>{
-    const first=(data.teams||[]).find(item=>item.id==="kirabridge-team")||(data.teams||[])[0];
-    if(!first?.id)return null;
-    const path="/api/team/"+encodeURIComponent(first.id);
-    const [snapshot,members]=await Promise.all([
-     api(path+"/coordinator",{cache:"no-store"}),
-     first.members?Promise.resolve(first.members):api(path,{cache:"no-store"}).then(value=>value.members),
-    ]);
-    return {id:first.id,snapshot,members};
-   }),
-  ]);
-  agentError=catalog.status!=="fulfilled"||!Array.isArray(catalog.value?.agents);
-  if(!agentError){
-   agentCatalog=catalog.value;
-   if(fresh)uncertainLaunches.clear();
-  }else agentCatalog=null;
-  const value=team.status==="fulfilled"?team.value:null;
-  coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
-  coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
- })().finally(()=>{
-  agentLoad=null;reload.removeAttribute("aria-disabled");host.setAttribute("aria-busy","false");
+ agentInventoryLoading=true;
+ const status=checkStatus||(fresh&&statusError)?refresh(true):null;
+ const catalog=observe("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}).then(value=>{
+  agentError=value.cli_inventory_available!==true||!Array.isArray(value.agents);
+  if(agentError)return;
+  agentCatalog=value;
+  if(fresh)uncertainLaunches.clear();
+ },()=>{agentError=true;}).finally(()=>{
+  agentInventoryLoading=false;host.setAttribute("aria-busy","false");
   renderAgentCards();
  });
- $("coordinator-summary").textContent=localized("Teamstatus wird geladen …","Loading team status …");
+ agentLoad=Promise.allSettled([catalog,loadCoordinator(),status]).finally(()=>{
+  agentLoad=null;reload.removeAttribute("aria-disabled");
+ });
  updateAgentCardStatuses();
  return agentLoad;
 }
@@ -584,7 +607,7 @@ function startAgent(agent,options){
     uncertainLaunches.add(agent.id);
     throw Error(localized("Start unklar. Prüfe Terminals und lade den Status neu.","Launch unconfirmed. Check Terminals and reload the status."));
    }
-   await refresh(true);await loadAgentCards(true);
+   await refresh(true);await agentLoad;await loadAgentCards(true);
    notice(result.existing_session_preserved?
     (agent.cli==="kiros"?kirosProcessNotice():
      localized("Die vorhandene Sitzung läuft weiter. Öffne sie unter Terminals.","The existing session is still running. Open it under Terminals.")):
@@ -608,11 +631,11 @@ function requestCoordinatorHandoff(agent){
     const {principal,session_id,generation}=action.candidate;
     await api(path+"/coordinator/handoff",{method:"POST",body:JSON.stringify({...request,principal,session_id,generation})});
    }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:agent.id,role:"coordinator",active:true})});
-   await loadAgentCards(true);
+   await teamLoad;await loadCoordinator();
    notice(coordinatorTeamId===teamId&&coordinatorPrincipal===agent.id?
     localized("Koordinatorrolle bestätigt.","Coordinator role confirmed."):
     localized("Rollenwechsel angefordert. Die Übernahme ist noch nicht bestätigt.","Role change requested. The handoff is not confirmed yet."));
-  }catch(error){await loadAgentCards(true);throw error;}
+  }catch(error){await teamLoad;await loadCoordinator();throw error;}
   finally{coordinatorBusy=false;updateAgentCardStatuses();}
  });
 }
@@ -625,36 +648,43 @@ function updateAgentCardStatuses(){
  }
  renderAgentDetails();
 }
+function refreshConnections(){
+ if(!connectionsLoad)connectionsLoad=observe("/api/control/connections").then(data=>{
+  connectionsError=false;connections=data;
+ },()=>{connectionsError=true;}).finally(()=>{connectionsLoad=null;renderConnections();});
+ return connectionsLoad;
+}
 function refresh(announce=false){
  if(busy&&!announce)return;
+ refreshConnections();
  if(refreshPromise)return refreshPromise;
- refreshPromise=(async()=>{
-  const [status,voice]=await Promise.allSettled([api("/api/control/status"),api("/api/control/connections")]);
-  connectionsError=voice.status!=="fulfilled";
-  if(!connectionsError)connections=voice.value;
-  renderConnections();
-  if(status.status==="rejected"){
-   statusError=true;
-   renderServices();updateAgentCardStatuses();
-   window.dispatchEvent(new Event("np-kirabridge-unreachable"));
-   const label=status.reason?.unauthorized?localized("Nicht angemeldet","Signed out"):localized("Dienststatus nicht verfügbar","Service status unavailable");
-   $("bridge-indicator").className="bridge-indicator inactive";
-   $("bridge-indicator").replaceChildren(node("span",undefined,"dot"),node("span",label));
-   $("footer-state").textContent=label;
-   if(announce)notice(label,true);
-   return;
-  }
-  renderStatus(status.value);updateAgentCardStatuses();
-  if(announce)notice(status.value.bridge?.dispatcher_active?localized("Dienststatus geprüft.","Service status checked."):
-   localized("KiraBridge antwortet nicht. Prüfe den Dienst.","KiraBridge is not responding. Check the service."),!status.value.bridge?.dispatcher_active);
- })().finally(()=>{refreshPromise=null;});
+ refreshPromise=observe("/api/control/status").then(data=>{
+  renderStatus(data);updateAgentCardStatuses();
+  if(announce)notice(data.bridge?.dispatcher_active?localized("Dienststatus geprüft.","Service status checked."):
+   localized("KiraBridge antwortet nicht. Prüfe den Dienst.","KiraBridge is not responding. Check the service."),!data.bridge?.dispatcher_active);
+ },error=>{
+  statusError=true;
+  renderServices();renderStatusTime();updateAgentCardStatuses();
+  window.dispatchEvent(new Event("np-kirabridge-unreachable"));
+  const label=error.unauthorized?localized("Nicht angemeldet","Signed out"):localized("Dienststatus nicht verfügbar","Service status unavailable");
+  $("bridge-indicator").className="bridge-indicator inactive";
+  $("bridge-indicator").replaceChildren(node("span",undefined,"dot"),node("span",label));
+  $("footer-state").textContent=label;
+  if(announce)notice(label,true);
+ }).finally(()=>{refreshPromise=null;});
  return refreshPromise;
 }
 let actionQueue=Promise.resolve();function perform(callback){const pending=actionQueue.then(async()=>{busy=true;try{await callback();}catch(e){notice(e.message,true);}finally{busy=false;}});actionQueue=pending.catch(()=>{});return pending;}
 function renderDoctor(){
  const repairButton=$("doctor-repair");
- repairButton.disabled=doctorBusy||doctorResult?.repair_available!==true;
- if(!doctorResult)return;
+ repairButton.disabled=doctorBusy||doctorError||doctorResult?.repair_available!==true;
+ $("doctor-check").disabled=doctorBusy;
+ const summary=$("doctor-summary");
+ if(!doctorResult){
+  if(doctorError)$("doctor-checks").replaceChildren(node("p",localized("Prüfung nicht verfügbar.","Checks unavailable.")));
+  summary.textContent=doctorBusy?localized("Prüfung läuft …","Checking …"):"";
+  return;
+ }
  let attention=0;
  $("doctor-checks").replaceChildren(...doctorResult.checks.map(check=>{
   const state=check.status||(check.ok?"ok":"attention");
@@ -669,25 +699,28 @@ function renderDoctor(){
   row.append(icon,content);
   return row;
  }));
- $("doctor-summary").textContent=attention===1?localized("1 Punkt braucht Aufmerksamkeit.","1 item needs attention."):
+ summary.textContent=doctorBusy?localized("Prüfung läuft …","Checking …"):
+  doctorError?localized("Prüfung nicht verfügbar. Zuletzt bestätigte Ergebnisse werden angezeigt.","Checks unavailable. Showing the last confirmed results."):
+  attention===1?localized("1 Punkt braucht Aufmerksamkeit.","1 item needs attention."):
   attention?localized(`${attention} Punkte brauchen Aufmerksamkeit.`,`${attention} items need attention.`):
   localized("Kein Handlungsbedarf bei den geprüften Punkten.","No action needed for the checks shown.");
 }
 async function doctor(repair){
- if(repair&&doctorResult?.repair_available!==true)return;
+ if(doctorBusy||(repair&&(doctorError||doctorResult?.repair_available!==true)))return;
  doctorBusy=true;
  renderDoctor();
  notice(repair?localized("Dienste werden wiederhergestellt …","Restoring services …"):localized("Prüfung läuft …","Checking …"));
  try{
-  doctorResult=await api("/api/control/doctor",repair?{method:"POST",body:"{}"}:{});
+  const result=repair?await api("/api/control/doctor",{method:"POST",body:"{}"}):await observe("/api/control/doctor");
+  if(!Array.isArray(result.checks))throw Error(localized("Prüfung nicht verfügbar.","Checks unavailable."));
+  doctorResult=result;
+  doctorError=false;
   const actions=localized(doctorResult.repaired,doctorResult.repaired_en||doctorResult.repaired)||[];
   notice(actions.length?actions.join(" · "):localized("Prüfung abgeschlossen.","Check complete."));
   if(repair)await refresh();
  }catch(error){
-  doctorResult=null;
-  $("doctor-checks").replaceChildren(node("p",localized("Prüfung nicht verfügbar.","Checks unavailable.")));
-  $("doctor-summary").textContent="";
-  throw error;
+  doctorError=true;
+  notice(error.message,true);
  }finally{
   doctorBusy=false;
   renderDoctor();
@@ -1052,8 +1085,8 @@ $("permissions-save").addEventListener("click",()=>{
  });
 });
 $("refresh").addEventListener("click",()=>refresh(true));
-$("voice-retry").addEventListener("click",()=>refresh(true));
-$("doctor-check").addEventListener("click",()=>perform(()=>doctor(false)));
+$("voice-retry").addEventListener("click",refreshConnections);
+$("doctor-check").addEventListener("click",()=>doctor(false));
 $("doctor-repair").addEventListener("click",()=>perform(()=>doctor(true)));
 $("protocol-open").addEventListener("click",()=>window.open("/protocol","kirabridge-protocol","width=1000,height=750,resizable=yes,scrollbars=yes"));
 $("terminal-refresh").addEventListener("click",()=>perform(async()=>{await loadTerminals();await pollTerminalInput();}));
@@ -1079,8 +1112,9 @@ window.addEventListener("np-kirabridge-language",()=>{
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
  renderConnections();
- if(statusData&&!statusError)renderStatus(statusData);else renderServices();
+ if(statusData&&!statusError)renderStatus(statusData);else{renderServices();renderStatusTime();}
  renderDoctor();
+ renderCoordinatorSummary();
  if(agentCatalog||agentError)renderAgentCards();
 });
 setInterval(()=>{

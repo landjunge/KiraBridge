@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
@@ -223,14 +224,25 @@ async def live(bridge, principal):
 
 
 async def inventory(bridge, principal):
+    from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
+    from kirabridge.agent_manager.cli_versions import observe_processes
+    from kirabridge.session_manager import SessionManager
+
     policy = bridge.security.principal(principal, "agent.inspect")
-    discovery = await live(bridge, principal)
+    discovery, cli_rows = await asyncio.gather(
+        live(bridge, principal),
+        cli_inventory(
+            bridge.config.agents,
+            policy.agents,
+            set(),
+            cache=bridge.cli_probe_cache,
+            cache_max_age=bridge.config.cli_version_probe_seconds,
+            process_catalog_complete=False,
+        ),
+    )
     result = bridge.agents.inventory(policy.agents)
     observation = discovery["terminal_observation"]
     rows = observation.get("sessions", [])
-    from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
-    from kirabridge.session_manager import SessionManager
-
     transport_observations = observation.get("transport_observations", {})
 
     process_names = {
@@ -243,12 +255,7 @@ async def inventory(bridge, principal):
         for process in row.get("processes", [])
         if isinstance(process, dict) and process.get("name")
     }
-    cli_rows = await cli_inventory(
-        bridge.config.agents,
-        policy.agents,
-        process_names,
-        process_catalog_complete=observation.get("catalog_status") == "complete",
-    )
+    observe_processes(cli_rows, process_names, observation.get("catalog_status") == "complete")
     # CLI versions are audit observations only; they never notify, gate or block.
     _record_cli_versions(bridge, cli_rows)
     for agent in result["agents"]:

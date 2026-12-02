@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -272,6 +273,52 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
     qwen = data["agents"][0]
     assert (qwen["version"], qwen["compatibility"]["status"]) == ("0.28.0", "unsupported")
     assert "credential" not in json.dumps(data).lower()
+
+
+async def test_cold_cli_cards_overlap_status_and_share_one_live_inventory(bridge, monkeypatch):
+    app = ApprovalConsole(operator_application(bridge), KEY)
+    control = app.control_center.service
+    status_started = asyncio.Event()
+    inventory_started = asyncio.Event()
+    requests_started = 0
+
+    async def snapshot(*, fresh=False):
+        nonlocal requests_started
+        requests_started += 1
+        if requests_started == 2:
+            status_started.set()
+        await inventory_started.wait()
+        return {"services": []}
+
+    async def inventory(tool, arguments):
+        assert tool == "agent_inventory" and arguments == {}
+        inventory_started.set()
+        await status_started.wait()
+        return {"cli_inventory": []}
+
+    rpc = AsyncMock(side_effect=inventory)
+    monkeypatch.setattr(control, "snapshot", snapshot)
+    monkeypatch.setattr(control, "rpc", rpc)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        async with asyncio.timeout(2):
+            browser, desktop = await asyncio.gather(
+                client.get("/api/cli?fresh=1", headers=headers()),
+                client.get("/api/cli", headers=headers()),
+            )
+        assert browser.json() == desktop.json()
+        assert browser.json()["cli_inventory_available"] is True
+        rpc.assert_awaited_once()
+
+        rpc.side_effect = BridgeError("peer_unknown", "Fixture timeout")
+        failed = (await client.get("/api/cli", headers=headers())).json()
+        assert failed["cli_inventory_available"] is False
+        assert failed["inventory_error"] == "peer_unknown"
+
+        rpc.side_effect = None
+        rpc.return_value = {"cli_inventory": []}
+        recovered = (await client.get("/api/cli", headers=headers())).json()
+        assert recovered["cli_inventory_available"] is True
+        assert rpc.await_count == 3
 
 
 @pytest.mark.asyncio
@@ -707,7 +754,8 @@ def test_kiros_card_observes_process_without_claiming_a_terminals_target():
     fixture = (
         r"""
 const assert = require("node:assert/strict");
-let statusError = false, statusData = null, agentError = false, agentLoad = false;
+let statusError = false, statusData = null, agentError = false, agentCatalog = null;
+let agentInventoryLoading = false, agentLoad = null;
 let language = 0, requests = 0, lastNotice = "";
 const startingAgents = new Set(), uncertainLaunches = new Set();
 const localized = (...words) => words[language];

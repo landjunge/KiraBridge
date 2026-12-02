@@ -269,7 +269,28 @@ async def run():
                     "localStorage.setItem('kirabridge.session', %s)"
                     % json.dumps(signed_token(KEY, "session"))
                 )
-                await page.goto(url, wait_until="networkidle")
+                release_observations = asyncio.Event()
+
+                async def hold_observation(route):
+                    await release_observations.wait()
+                    await route.continue_()
+
+                coordinator_route = "**/api/team/kirabridge-team/coordinator"
+                connections_route = "**/api/control/connections"
+                await page.route(coordinator_route, hold_observation)
+                await page.route(connections_route, hold_observation)
+                try:
+                    await page.goto(url, wait_until="domcontentloaded")
+                    await expect(page.locator(".cli-card")).to_have_count(5)
+                    await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
+                    await expect(page.locator("#coordinator-summary")).to_contain_text(
+                        "Teamstatus wird geladen"
+                    )
+                finally:
+                    release_observations.set()
+                await page.unroute(coordinator_route, hold_observation)
+                await page.unroute(connections_route, hold_observation)
+                await page.wait_for_load_state("networkidle")
                 await expect(page.locator(".voice-card")).to_have_count(2)
                 try:
                     await expect(page.locator(".cli-card")).to_have_count(5)
@@ -448,6 +469,7 @@ async def run():
                     "Dienststatus nicht verfügbar"
                 )
                 await expect(codex.locator(".agent-state")).to_have_text("Zuvor beobachtet")
+                await expect(page.locator("#observed-at")).to_contain_text("Zuletzt beobachtet")
                 await expect(codex.locator(".play")).to_be_disabled()
                 await expect(
                     inspector.get_by_role("button", name="Terminals öffnen")
@@ -471,15 +493,56 @@ async def run():
                 await page.locator("#agents-reload").click()
                 await expect(codex.locator(".play")).to_be_enabled()
 
-                await page.route("**/api/cli*", unavailable)
-                await page.locator("#agents-reload").click()
-                await expect(page.locator("#cli-status")).to_contain_text(
-                    "Agentenstatus nicht verfügbar"
+                async def unavailable_inventory(route):
+                    await route.fulfill(json={"agents": [], "cli_inventory_available": False})
+
+                for failure in (unavailable, unavailable_inventory):
+                    await page.route("**/api/cli*", failure)
+                    await page.locator("#agents-reload").click()
+                    await expect(page.locator("#cli-status")).to_contain_text(
+                        "Zuletzt beobachtete Karten"
+                    )
+                    await expect(page.locator(".cli-card")).to_have_count(5)
+                    await expect(codex.locator(".agent-state")).to_have_text("Zuvor beobachtet")
+                    await expect(codex.locator(".play")).to_be_disabled()
+                    await page.unroute("**/api/cli*", failure)
+                    await page.locator("#agents-reload").click()
+                    await expect(codex.locator(".play")).to_be_enabled()
+                    await expect(page.locator("#cli-status")).to_be_hidden()
+
+                async def observed_doctor(route):
+                    await route.fulfill(
+                        json={
+                            "checks": [
+                                {
+                                    "id": "test",
+                                    "status": "attention",
+                                    "name": "Fixture",
+                                    "message": "Ein Testdienst ist inaktiv.",
+                                }
+                            ],
+                            "repair_available": True,
+                        }
+                    )
+
+                doctor_route = "**/api/control/doctor"
+                await page.route(doctor_route, observed_doctor)
+                await page.locator('[data-view="doctor"]').click()
+                await expect(page.locator("#doctor-repair")).to_be_enabled()
+                await page.route(doctor_route, unavailable)
+                await page.locator("#doctor-check").click()
+                await expect(page.locator("#doctor-summary")).to_contain_text(
+                    "Zuletzt bestätigte Ergebnisse"
                 )
-                await expect(page.locator(".cli-card")).to_have_count(0)
-                await page.unroute("**/api/cli*", unavailable)
-                await page.locator("#agents-reload").click()
-                await expect(codex.locator(".play")).to_be_enabled()
+                await expect(page.locator("#doctor-checks")).to_contain_text(
+                    "Ein Testdienst ist inaktiv."
+                )
+                await expect(page.locator("#doctor-repair")).to_be_disabled()
+                await page.unroute(doctor_route, unavailable)
+                await page.locator("#doctor-check").click()
+                await expect(page.locator("#doctor-repair")).to_be_enabled()
+                await page.unroute(doctor_route, observed_doctor)
+                await page.locator('[data-view="overview"]').click()
 
                 launches = []
 

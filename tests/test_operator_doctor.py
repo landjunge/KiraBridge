@@ -1,3 +1,4 @@
+import asyncio
 import plistlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -25,6 +26,48 @@ def catalog_observation(status):
         "observed_at": CATALOG_TIME,
         "last_complete_at": CATALOG_TIME if status == "complete" else None,
     }
+
+
+async def test_cold_doctor_overlaps_independent_checks(doctor, monkeypatch):
+    control = doctor.control
+    rpc, command, processes = control.rpc, control.command, control.processes
+    started = set()
+    ready = asyncio.Event()
+    expected = {
+        "ps",
+        "print",
+        "print-disabled",
+        "bridge_health",
+        "session_catalog",
+        "policy_inspect",
+    }
+
+    async def observe(name):
+        if name in expected:
+            started.add(name)
+            if started == expected:
+                ready.set()
+            await ready.wait()
+
+    async def delayed_rpc(tool, *args, **kwargs):
+        await observe(tool)
+        return await rpc(tool, *args, **kwargs)
+
+    async def delayed_command(executable, operation, *args):
+        await observe(operation)
+        return await command(executable, operation, *args)
+
+    async def delayed_processes():
+        await observe("ps")
+        return await processes()
+
+    monkeypatch.setattr(control, "rpc", delayed_rpc)
+    monkeypatch.setattr(control, "command", delayed_command)
+    monkeypatch.setattr(control, "processes", delayed_processes)
+    async with asyncio.timeout(2):
+        result = await control.doctor()
+    assert result["all_ok"]
+    assert doctor.starts == []
 
 
 @pytest.fixture

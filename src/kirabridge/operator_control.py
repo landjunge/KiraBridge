@@ -239,19 +239,16 @@ class OperatorControl:
         if not fresh and self.cache and time.monotonic() - self.cache_at < SNAPSHOT_TTL_SECONDS:
             return self.cache
         config = self.config()
-        rows = await self.processes()
-        try:
-            health = await self.rpc("bridge_health", timeout=3)
-        except Exception as exc:
-            health = {
-                "dispatcher_active": False,
-                "error": {"code": getattr(exc, "code", "unreachable"), "message": str(exc)},
-            }
+        rows, health, *jobs = await asyncio.gather(
+            self.processes(),
+            self._observe_health(),
+            *(
+                self.command("/bin/launchctl", "print", f"gui/{os.getuid()}/{label}")
+                for label in SERVICE_LABELS.values()
+            ),
+        )
         cards = []
-        for name, label in SERVICE_LABELS.items():
-            code, output, _ = await self.command(
-                "/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"
-            )
+        for name, (code, output, _) in zip(SERVICE_LABELS, jobs, strict=True):
             match = re.search(r"\bpid = (\d+)", output) if code == 0 else None
             pid = int(match[1]) if match else None
             if name == "chatgpt" and not pid:
@@ -373,6 +370,15 @@ class OperatorControl:
         }
         self.cache, self.cache_at = result, time.monotonic()
         return result
+
+    async def _observe_health(self):
+        try:
+            return await self.rpc("bridge_health", timeout=3)
+        except Exception as exc:
+            return {
+                "dispatcher_active": False,
+                "error": {"code": getattr(exc, "code", "unreachable"), "message": str(exc)},
+            }
 
     async def terminal_input(self, value):
         identity = action_identity(value)
@@ -861,18 +867,21 @@ class OperatorControl:
                 "activation_id": health.get("activation_id"),
             }
 
-    async def doctor_services(self, snapshot):
-        config = self.config()
+    async def _doctor_disabled_services(self):
         try:
             code, output, _ = await self.command(
                 "/bin/launchctl", "print-disabled", f"gui/{os.getuid()}"
             )
         except (OSError, TimeoutError):
-            code, output = 1, ""
-        observed = code == 0 and "disabled services = {" in output
-        disabled = (
-            set(re.findall(r'"([^"]+)"\s*=>\s*(?:disabled|true)\b', output)) if observed else set()
-        )
+            return None
+        if code != 0 or "disabled services = {" not in output:
+            return None
+        return set(re.findall(r'"([^"]+)"\s*=>\s*(?:disabled|true)\b', output))
+
+    def doctor_services(self, snapshot, disabled):
+        config = self.config()
+        observed = disabled is not None
+        disabled = disabled or set()
         checks, candidates = [], []
         for row in snapshot["services"]:
             identifier = row["id"]
@@ -1058,7 +1067,7 @@ class OperatorControl:
 
     async def _doctor_repair(self):
         snapshot = await self.snapshot(fresh=True)
-        checks, candidates = await self.doctor_services(snapshot)
+        checks, candidates = self.doctor_services(snapshot, await self._doctor_disabled_services())
         maintenance = self.maintenance()
         repaired = []
         if "bridge" in candidates:
@@ -1080,7 +1089,10 @@ class OperatorControl:
                     ("Vorherige Einstellungen wiederhergestellt", "Previous settings restored")
                 )
         if repaired:
-            checks, candidates = await self.doctor_services(await self.snapshot(fresh=True))
+            snapshot = await self.snapshot(fresh=True)
+            checks, candidates = self.doctor_services(
+                snapshot, await self._doctor_disabled_services()
+            )
         for item in checks:
             identifier = item["id"]
             if identifier == "bridge" or identifier not in candidates:
@@ -1148,13 +1160,40 @@ class OperatorControl:
             tuple(f"{label} · {text}" for label, text in zip(scope, message, strict=True)),
         )
 
+    async def _doctor_snapshot_and_team(self):
+        snapshot = await self.snapshot(fresh=True)
+        return snapshot, await self.doctor_team(snapshot)
+
+    async def _doctor_settings(self):
+        name = "Aktuelle Einstellungen", "Current settings"
+        try:
+            policy = await self.rpc("policy_inspect")
+        except BridgeError as exc:
+            return doctor_check(
+                "settings", "attention", name, (str(exc), "Settings status unavailable")
+            )
+        fresh = not policy.get("source_files", {}).get("changed_on_disk", True) and not policy.get(
+            "configuration_file", {}
+        ).get("changed_on_disk", True)
+        message = (
+            ("Geladen", "Loaded")
+            if fresh
+            else ("Neustart der Bridge erforderlich", "Bridge restart required")
+        )
+        return doctor_check("settings", "ok" if fresh else "attention", name, message)
+
     async def doctor(self, *, repair=False):
         repaired = []
         if repair:
             async with self.lock:
                 repaired = await self._doctor_repair()
-        snapshot = await self.snapshot(fresh=True)
-        checks, candidates = await self.doctor_services(snapshot)
+        (snapshot, team), disabled, terminal, settings = await asyncio.gather(
+            self._doctor_snapshot_and_team(),
+            self._doctor_disabled_services(),
+            self.doctor_terminal(),
+            self._doctor_settings(),
+        )
+        checks, candidates = self.doctor_services(snapshot, disabled)
         checks.append(self.doctor_grok_build(snapshot))
         maintenance = self.maintenance()
         repair_available = bool(candidates) or self._doctor_can_recover(
@@ -1172,36 +1211,7 @@ class OperatorControl:
                     (detail, detail),
                 )
             )
-        checks.extend(
-            [
-                await self.doctor_terminal(),
-                await self.doctor_team(snapshot),
-                self.doctor_direct(snapshot),
-            ]
-        )
-        settings_name = "Aktuelle Einstellungen", "Current settings"
-        try:
-            policy = await self.rpc("policy_inspect")
-            fresh = not policy.get("source_files", {}).get(
-                "changed_on_disk", True
-            ) and not policy.get("configuration_file", {}).get("changed_on_disk", True)
-            message = (
-                ("Geladen", "Loaded")
-                if fresh
-                else ("Neustart der Bridge erforderlich", "Bridge restart required")
-            )
-            checks.append(
-                doctor_check("settings", "ok" if fresh else "attention", settings_name, message)
-            )
-        except BridgeError as exc:
-            checks.append(
-                doctor_check(
-                    "settings",
-                    "attention",
-                    settings_name,
-                    (str(exc), "Settings status unavailable"),
-                )
-            )
+        checks.extend([terminal, team, self.doctor_direct(snapshot), settings])
         return {
             "checks": checks,
             "repair_available": repair_available,
