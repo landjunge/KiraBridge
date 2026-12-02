@@ -43,105 +43,132 @@ The buttons link to published installers from the latest eligible desktop releas
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
-## Benefits
+## You speak. Your AI team gets to work.
 
-KiraBridge connects an authorized ChatGPT chat, including voice, to tools on your
-own computer. Ask it to work on files in a project, run an allowed command or
-hand work to a configured terminal agent. You choose the scope and approval
-rules. The local console shows requests, messages and results.
+**One conversation. Multiple AI agents. One shared project.**
 
-## Features
+Imagine talking to ChatGPT in live voice mode, naturally, without having to enter complicated commands. Develop an idea, discuss a project or explain what you want to achieve. This time, the work does not end with a reply in the chat.
 
-The opt-in macOS TollGate pilot uses a signed helper and an isolated test home to show the dashboard below the shared header. KiraBridge and its KirOS terminal keep their existing state when switching views. Visible acceptance with the genuine dashboard is pending. [Pilot setup and ownership](docs/UI-SCHEMA.md#layout-and-ownership)
+With KiraBridge, your AI can work with your computer, organize information, create development plans and delegate tasks to other AI agents. While you are already thinking about your next idea, your AI team can work on putting it into practice.
 
-| Status | What you can use |
-| --- | --- |
-| Available | The macOS Intel release supports desktop setup and authorized local computer control. Debian x86_64 runs the headless MCP service with authenticated access, user-service installation and rollback. Capabilities depend on the host and the requested grant. |
-| Available in configured source setups | The current macOS Workspace groups voice, CLI cards and the Team inbox. Asked "is there a message for us?", ChatGPT reads the newest messages for you and itself aloud, newest first. KiraBridge can hand work to bound Codex and Grok Build terminals. The source includes ACP adapters for Claude, Grok, Qwen and OpenCode. Each adapter has its own setup, provider requirements and session checks. ThreadDesk and the other family tools are optional. Agent cards show which settings apply to the next start and which profile states need a fresh check. On macOS, a selected supported profile can start from its card when several profiles share a CLI executable. |
-| Experimental | Newer source builds and Windows packages are candidates with their own test evidence. Completion Events require a configured callback and a verified subscription. An accepted webhook alone establishes delivery to that endpoint. |
-| Planned | Wider platform coverage and additional agent adapters are tracked separately from released packages. |
+## Your voice becomes the interface
 
-The current source keeps up to 5,000 active diagnostic entries. It archives the
-oldest entries first and removes archived payloads after seven days. Routine MCP
-health successes stay out of durable storage. The existing audit chain retains
-proof of expired ranges. [Diagnostic retention and upgrade details](docs/DIAGNOSTICS-20261018.md#begrenzung-rotation-und-aufbewahrung)
+KiraBridge connects ChatGPT to your computer, your servers and a family of specialized tools. Speak naturally to read and edit authorized files, operate supported applications, run permitted commands, organize projects and delegate tasks. You decide what your AI is allowed to do.
 
-The current development source includes a pinned KirOS CLI. The sixth
-family target opens the terminal chat in an app-owned terminal when the active
-installation and launcher are verified. The session stays open when you switch
-views. Two tabs under the header switch between the KiraBridge workspace and
-the embedded KirOS session; in the KirOS tab the right column lists the newest
-files in the KirOS work folder with a Quick Look preview.
-KirOS is the fourth CLI; its model calls run through `openrouter_api`.
-The agent kind `kiros` delivers work only into the visible KirOS session: the
-text appears at an empty `kiros>` prompt, and KirOS answers the sender.
-Each CLI session can get its own session id such as `claude#2` (`session_issue`,
-owner only). A CLI started with that credential file speaks as this session; team
-messages can name a session, and a reply reaches only the session that asked.
-A card start issues the session automatically and hands the CLI only the file path.
-In the development source, **Tools → Agent sessions** archives sessions once
-their process end is verified. Reusable and unresolved sessions stay visible.
-Archived sessions retain their IDs and history. [Session lifecycle](docs/UI-SCHEMA.md#agent-sessions)
-An `openrouter_api` request can choose one model from the reviewed list;
-`agent_inventory` lists these models and the agent's file tools.
-The KirOS card starts KirOS visibly in its work folder, with a model from that
-list and file tools on or off; a running KirOS session is never started twice.
-The card reports an observed KirOS process and points to the KirOS tab or an
-existing visible session.
-The macOS development package and the Windows offline package built from
-source bundle TollGate. KiraBridge checks its budget
-before an agent run and records the reported cost after the run. A daily limit
-you set in TollGate can block a run.
-[Desktop behavior](docs/UI-SCHEMA.md) · [KirOS facade](docs/KIROS-API.md)
+## An entire AI team instead of a single assistant
+
+KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
+
+Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
+
+You do not have to operate every terminal yourself or pass on every task individually.
+
+**Focus on your goals. Your AI team handles the division of work.**
+
+## ThreadDesk – Turn conversations into knowledge
+
+A good idea should not get lost in a chat history. With [ThreadDesk](https://github.com/landjunge/ThreadDesk), KiraBridge gains a shared knowledge and project environment.
+
+While talking to ChatGPT, you can:
+
+- Create new threads and whiteboards.
+- Collect ideas and connect them.
+- Develop concepts and development plans.
+- Organize existing projects.
+- Document decisions and progress.
+- Prepare tasks for your AI agents.
+
+Your agents can read shared whiteboards, retrieve development plans, work on tasks and document their results. This creates a growing knowledge network that you and your AI agents can build on together.
+
+## Your ideas are not tied to a location
+
+Out and about when an idea strikes? Pick up your smartphone and talk to ChatGPT.
+
+With a configured and reachable server environment, you can work with ThreadDesk, capture ideas, create threads and develop projects even when your computer at home is switched off. With synchronization configured and working, you can later continue at your workstation using the updated knowledge base.
+
+**Your computer can be off. Your ideas do not have to wait.**
+
+## A family of tools working together
+
+- **KiraBridge:** Computer control, communication and collaboration between ChatGPT, computers, servers and AI agents.
+- **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Connected knowledge, ideas, projects, whiteboards, development plans and decisions.
+- **[4AllPass](https://github.com/landjunge/4AllPass):** Protected management of credentials and API keys, separate from agent work.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
+- **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
+- **[KirOS](https://github.com/landjunge/KirOS):** A shared session environment for AI agents, currently in development.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** The design tool within the product family.
+
+## The Janitor – Keep your growing knowledge organized
+
+As ideas, projects and agents multiply, keeping everything organized becomes increasingly important. That is why we are developing a cross-product Janitor.
+
+It is intended to regularly review project structures, identify related topics, uncover duplication and contradictions, and examine development plans for missing connections. You should not have to review every whiteboard yourself. The Janitor supports organization and proposes improvements; decisions and approvals remain under your control.
+
+## Who is KiraBridge for?
+
+- **Developers:** Organize projects, coordinate AI agents and delegate development tasks.
+- **Independent professionals and businesses:** Simplify workflows, connect information and structure projects.
+- **Project managers:** Bring tasks, decisions and progress together.
+- **Creatives and researchers:** Develop ideas, organize knowledge and prepare complex projects.
+- **Home users:** Simplify digital tasks using natural language.
+- **People with limited access to conventional controls:** Explore alternative ways to operate a computer.
+
+## Desktop and Server
+
+### KiraBridge Desktop
+
+Connect ChatGPT to your workstation. Use authorized files, supported applications, local tools and configured terminal agents.
+
+### KiraBridge Server
+
+Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
+
+## Your AI. Your rules.
+
+KiraBridge uses defined permissions, authenticated connections and traceable workflows. You decide which tools, files and actions are available to your AI. Messages and results can be traced in the local console. Each product retains its own responsibilities.
+
+## Availability and development status
+
+Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
 ## Downloads
 
-The download buttons list the published installers by platform. Debian Server
-has its own release track and runs headless. A platform marked **Coming soon**
-has no installer in the selected public release.
+- **macOS Intel:** Published desktop packages.
+- **Debian x86_64:** Separately published server packages.
+- **Windows:** Experimental packages with their own test evidence.
+- **macOS Apple Silicon and Linux Desktop:** Coming soon.
+
 [Releases and checksums](https://github.com/landjunge/KiraBridge/releases)
 
-Automatic macOS builds on `main` provide temporary GitHub Actions artifacts
-for development and testing. Public installers are attached to a GitHub
-Release. [Platform evidence and build history](docs/README-REFERENCE.md)
+## Getting started
 
-## Installation
+1. Install KiraBridge on your computer or server.
+2. Set up the connection to ChatGPT.
+3. Define the permissions you want to grant.
+4. Start with a small task, such as reading a file from an authorized folder.
+5. Expand your workspace with additional agents and tools.
 
-1. **Install or update.** If your download is a DMG, open it, drag `KiraBridge.app`
-   to `Applications` and launch it. Otherwise download and fully extract
-   `KiraBridge-macos.tar.gz`, then run `sh ./install.sh --desktop
-   --require-visible-terminal` from the extracted `KiraBridge` directory in a
-   separate Terminal window. Follow its confirmation. Preserve running agent
-   sessions.
-2. **Open the app.** The installer updates the service and desktop app together.
-   Open `KiraBridge.app` in `~/Applications`. Existing settings and credentials
-   remain; the installer creates a rollback backup.
-   In the current source, desktop updates also refresh the linked ChatGPT Events
-   sender path and keep its separate MCP 2 runtime and existing tunnel settings.
-   The development source also supports an [optional private MCP 2 socket](integrations/chat-events/README.md#optionaler-privater-http-transport).
-3. **Connect your chat.** Follow the [ChatGPT connection guide](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task).
-   Start by asking it to read a small file from an allowed folder. Approve the
-   request if asked, then check the result in your chat.
+### Installation guides
 
-- **macOS Intel:** use the released package and its setup guide. Check the app
-  or `kirabridge status` for the running version. [macOS installation](docs/INSTALL-EN.md)
-- **Debian x86_64:** install the separately published archive as your regular
-  user. Follow the checksums, user-service and rollback steps. [Debian Server installation](docs/INSTALL-LINUX-SERVER.md)
-- **Windows:** use the setup guide if you already have a Windows package.
-  [Windows setup](docs/WINDOWS-SETUP.md)
+- [macOS](docs/INSTALL-DE.md)
+- [Debian Server](docs/INSTALL-LINUX-SERVER.md)
+- [Windows](docs/WINDOWS-SETUP.md)
+- [Connect ChatGPT](docs/CHATGPT.md)
 
-## Documentation
+## Technical documentation
 
-- [ChatGPT connection and first verification](docs/CHATGPT.md#english-connect-then-confirm-the-actual-task)
-  In the development source, `operation_catalog(overview=true)` lists permitted operations,
-  MCP routes and provider availability. Runtime readiness is `not_probed`. For an exact argument
-  schema, use `operation_catalog(operations=["file.read"], compact=true)` in a separate call.
-  [Find operations and schemas](docs/CHATGPT.md#find-the-operation-and-its-schema--operation-und-schema-finden)
-- [Terminal and desktop UI](docs/UI-SCHEMA.md) · [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
-- [Native Codex root binding](docs/NATIVE-CODEX-BINDING.md). The development source
-  supports an explicit pin for the managed Codex 0.173.0 host.
-- [Technical reference, release history and platform evidence](docs/README-REFERENCE.md)
+- [Technical reference and platform evidence](docs/README-REFERENCE.md)
+- [Terminal and desktop interface](docs/UI-SCHEMA.md)
+- [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
+- [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
 ## License
 
 [Netzwerkpunkt Personal Use License 1.0](LICENSE)
+
+---
+
+**You bring the ideas. Your AI helps you turn them into reality.**
+
+KiraBridge – Your voice. Your knowledge. Your AI team.
