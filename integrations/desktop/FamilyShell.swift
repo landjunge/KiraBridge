@@ -84,6 +84,7 @@ enum FamilyLocalization {
         "family.kirosModelInvalid": ("Die CLI-Modellauswahl ist ungültig.", "The CLI model selection is invalid."),
         "family.kirosWorkUnavailable": ("Der Team-Arbeitsordner ist nicht verfügbar.", "The team work folder is unavailable."),
         "family.kirosTeamUnavailable": ("Das verknüpfte KiraBridge-Team ist nicht verfügbar.", "The linked KiraBridge team is unavailable."),
+        "family.kirosMemberSessionExists": ("Für dieses Startprofil gibt es bereits eine KirOS-Sitzung.", "This profile already has a KirOS session."),
         "family.kirosIdentityUnavailable": ("KiraBridge konnte die Sitzungskennung nicht bestätigen.", "KiraBridge could not confirm the session identity."),
         "family.kirosCleanupUnknown": ("Der Abschluss der KiraBridge-Sitzungskennung ist unbestätigt.", "The KiraBridge session identity closure is unconfirmed."),
         "kiros.teamContext": ("Team", "Team"),

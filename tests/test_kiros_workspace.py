@@ -5,6 +5,7 @@ import stat
 import sys
 import tomllib
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -322,6 +323,48 @@ async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake
     )
     (record,) = fake_registry.registered
     assert record["owner"] == "python" and record["id"] == session
+
+
+@pytest.mark.parametrize("concurrent", [False, True])
+async def test_prepare_never_launches_a_second_owner(launch_config, monkeypatch, concurrent):
+    config, _, _ = launch_config
+    team, member = uuid4(), str(uuid4())
+    existing = {"id": "codex#3", "owner": "python", "state": "running"}
+    registry = Mock()
+    registry.read_registry.return_value = [] if concurrent else [existing]
+    registry.find_active.return_value = None if concurrent else existing
+    registry.claim_external.return_value = existing
+    monkeypatch.setattr(workspace, "_host_registry", lambda: registry)
+    calls = []
+
+    async def daemon(tool, arguments, _):
+        calls.append((tool, arguments))
+        if tool == "session_issue":
+            return {
+                "principal": "codex",
+                "session": "codex#4",
+                "file": str(credential_path(config.data_dir, "codex#4")),
+            }
+        assert tool == "session_end"
+        return {"session": "codex#4", "ended": True}
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex", None, team, "/unused/kiros", config, member_id=member, call=daemon
+        )
+    assert error.value.code == "session_already_running"
+    registry.find_active.assert_called_once_with(
+        registry.read_registry.return_value, str(team), member
+    )
+    if concurrent:
+        assert registry.claim_external.call_args.args[0]["id"] == "codex#4"
+        assert calls == [
+            ("session_issue", {"principal_name": "codex", "agent": "codex"}),
+            ("session_end", {"session_id": "codex#4"}),
+        ]
+    else:
+        registry.claim_external.assert_not_called()
+        assert calls == []
 
 
 async def test_launch_without_registry_is_unchanged(launch_config, monkeypatch):

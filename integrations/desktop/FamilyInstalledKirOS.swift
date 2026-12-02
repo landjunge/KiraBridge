@@ -79,6 +79,8 @@ struct FamilyInstalledKirOS {
                         message = "family.kirosWorkUnavailable"
                     case "team_unavailable":
                         message = "family.kirosTeamUnavailable"
+                    case "session_already_running":
+                        message = "family.kirosMemberSessionExists"
                     default:
                         message = "family.kirosIdentityUnavailable"
                     }

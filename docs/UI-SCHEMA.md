@@ -88,11 +88,12 @@ The `kiros_workspace` gateway is also the bridge to the portable KirOS session
 host. On `prepare` it records the issued `cli#N` identity in the shared KirOS
 registry (`sessions.json`) with the member id and an `owner` (`swift` for the
 native surface, `python` for the headless supervisor); `end` drops the record.
-The native surface keeps its own PTY, and the Python host adopts an existing live
-session for the same team member instead of starting a second process under a
-second identity. The bridge is best effort: an absent or older bundled KirOS
-leaves the launch unchanged. The native launcher passes the member id so the
-shared identity is unambiguous per team member.
+The native surface keeps its own PTY. The Python host returns an existing
+session for the same team member, including sessions still starting. The native
+launcher reports an existing assignment in the workspace; the original holder
+keeps the terminal. The shared registry treats each UUID identically in either
+letter case and accepts one session claim per member. The launch behavior for
+an older or missing optional KirOS registry follows the earlier release.
 
 The one-shot Codex app-server pilot has a separate process and durable ledger.
 It supports an exact addressed Team message, one verified response and ACK.

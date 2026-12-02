@@ -104,24 +104,31 @@ def _host_registry():
     return None
 
 
-def _register_session(session_id, cli, team, member_id, owner):
-    registry = _host_registry()
-    if registry is None or not session_id:
+def _require_session_owner(current, session_id=None):
+    if current is not None and current["id"] != session_id:
+        raise BridgeError("session_already_running", "This team member already has a session")
+
+
+async def _register_session(registry, record, claim, config, call):
+    if registry is None:
+        return
+    if claim is None:
+        try:
+            registry.register_external(record)
+        except Exception:
+            # Older KirOS versions support only best-effort registration.
+            pass
         return
     try:
-        registry.register_external(
-            {
-                "id": session_id,
-                "cli": cli,
-                "team_id": str(team),
-                "member_id": member_id,
-                "owner": owner,
-                "bridge_session": session_id,
-                "state": "running",
-            }
-        )
+        current = claim(record)
+        if current is None:
+            raise BridgeError("identity_unavailable", "KirOS could not register the session")
+        _require_session_owner(current, record["id"])
     except Exception:
-        pass
+        # A concurrent owner won, or the registry could not establish ownership.
+        # The unreturned credential must never reach a child.
+        await call("session_end", {"session_id": record["id"]}, config)
+        raise
 
 
 def _unregister_session(session_id):
@@ -168,6 +175,12 @@ async def prepare(
             raise BridgeError("team_unavailable", "KiraBridge Team could not be read") from error
     session_id = session_file = None
     if cli in config.principals:
+        registry = _host_registry()
+        claim = getattr(registry, "claim_external", None) if member_id else None
+        if claim is not None:
+            _require_session_owner(
+                registry.find_active(registry.read_registry(), str(team), member_id)
+            )
         identity = await call("session_issue", {"principal_name": cli, "agent": cli}, config)
         session_id = identity.get("session")
         session_file = identity.get("file")
@@ -179,12 +192,26 @@ async def prepare(
             or session_file != str(credential_path(config.data_dir, session_id))
         ):
             raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
+        await _register_session(
+            registry,
+            {
+                "id": session_id,
+                "cli": cli,
+                "team_id": str(team),
+                "member_id": member_id,
+                "owner": owner,
+                "bridge_session": session_id,
+                "state": "running",
+            },
+            claim,
+            config,
+            call,
+        )
 
     # Inherit the app's normal user environment, removing any other session's identity.
     overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
     if session_file:
         overrides[ENVIRONMENT] = session_file
-    _register_session(session_id, cli, team, member_id, owner)
     return {
         "executable": str(executable),
         "arguments": cli_arguments(cli, model, session_file, bridge),
