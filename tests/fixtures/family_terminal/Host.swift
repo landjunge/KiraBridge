@@ -40,6 +40,63 @@ FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
 }
+let suite = "de.netzwerkpunkt.family-collections-test." + UUID().uuidString
+let preferences = UserDefaults(suiteName: suite)!
+defer { preferences.removePersistentDomain(forName: suite) }
+let productView = NSView()
+var picked: [FamilyCollection] = []
+var originalsOpened = 0
+let startSize = owner.frame.size
+func showCollections(_ product: FamilyWorkArea) -> FamilyCollectionBar {
+    content.showWorkspace(product, content: productView, preferences: preferences,
+                          select: { picked.append($0) }, openOriginal: { originalsOpened += 1 })
+    content.view.layoutSubtreeIfNeeded()
+    return descendants(content.view).compactMap { $0 as? FamilyCollectionBar }.first!
+}
+let tdTabs = showCollections(.threaddesk)
+let tdSegments = descendants(tdTabs).compactMap { $0 as? NSSegmentedControl }.first!
+precondition(tdTabs.collections == FamilyCollection.allCases && picked == [.k1])
+precondition(tdSegments.selectedSegmentBezelColor != nil && content.moduleTabs.isHiddenOrHasHiddenAncestor)
+tdSegments.selectedSegment = 2
+NSApp.sendAction(tdSegments.action!, to: tdSegments.target, from: tdSegments)
+precondition(tdTabs.selected == .k3 && picked == [.k1, .k3])
+let tabChooser = descendants(tdTabs).compactMap { $0 as? NSPopUpButton }.first!
+let hideSecond = tabChooser.item(withTitle: "K2")!
+NSApp.sendAction(hideSecond.action!, to: hideSecond.target, from: hideSecond)
+precondition(tdTabs.collections == [.k1, .k3] && picked == [.k1, .k3])
+let original = descendants(tdTabs).compactMap { $0 as? NSButton }.first { $0.title == "Open original" }!
+original.performClick(nil)
+precondition(originalsOpened == 1)
+for product in [FamilyWorkArea.vault, .tollgate, .authority] {
+    precondition(showCollections(product).collections == FamilyCollection.allCases)
+    precondition(picked.last == .k1)
+}
+let restoredTD = showCollections(.threaddesk)
+precondition(restoredTD.collections == [.k1, .k3] && restoredTD.selected == .k3)
+buttons.first!.performClick(nil)
+precondition(productView.superview == nil && owner.frame.size == startSize)
+precondition(!content.moduleTabs.isHiddenOrHasHiddenAncestor)
+
+let sizing = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
+                                 preferences: preferences)
+sizing.view.frame = NSRect(x: 0, y: 0, width: 1440, height: 600)
+sizing.fitColumns(to: 1440)
+sizing.toggleSidebar()
+precondition(!sizing.sidebarVisible && sizing.inspectorVisible)
+sizing.useKirOSPanels(true)
+precondition(sizing.sidebarVisible && sizing.inspectorVisible)
+sizing.toggleInspector()
+precondition(sizing.sidebarVisible && !sizing.inspectorVisible)
+sizing.useKirOSPanels(false)
+precondition(!sizing.sidebarVisible && sizing.inspectorVisible)
+let relaunched = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
+                                     preferences: preferences)
+relaunched.view.frame = sizing.view.frame
+relaunched.fitColumns(to: 1440)
+precondition(!relaunched.sidebarVisible && relaunched.inspectorVisible)
+relaunched.useKirOSPanels(true)
+precondition(relaunched.sidebarVisible && !relaunched.inspectorVisible)
+
 split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
 split.localize()
 split.sidebar.setAgents(.available(AgentInfo.sample))
@@ -69,6 +126,7 @@ let member = KirOSMember(cli: .kiros)
 let team = KirOSTeam(name: "Fixture", members: [member])
 buttons.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
+precondition(content.moduleTabs.selectedSegmentBezelColor != nil)
 precondition(workspace.saveTeam(team))
 try FileManager.default.removeItem(at: launcher)
 let pane = workspace.addPane(for: member.id)!

@@ -62,9 +62,40 @@ The native app verifies the release again before each explicit CLI start.
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-The sidebars share the Family title-bar controls and resizable dividers. KirOS
-remembers its panel widths and visibility independently. Narrow windows collapse
+The sidebars share the Family title-bar controls and resizable dividers. KiraBridge
+and KirOS each remember their panel widths and visibility independently. Narrow windows collapse
 panels as space requires. Grid and split panes share the available terminal canvas.
+KirOS uses its green product accent for active module and session tabs.
+
+The native collection bar supports K1, K2, and K3 for product views that provide
+collection data. It stores the visible tabs and current tab independently for
+each product. **Choose tabs** toggles visibility and keeps at least one tab
+available. **Open original** delegates to the existing product-window action.
+The selected tab uses the corresponding product accent. The bar stores view
+preferences only. The product controls membership and access to records. The
+TollGate test-home pilot continues to use its existing dashboard and navigation.
+
+### ThreadDesk work area
+
+The ThreadDesk header target opens the native read-only work area when the local
+console is ready. Its left panel searches marked threads and boards from the
+active K1–K3 collection. The middle panel reads the selected original. The right
+panel lazily expands typed and authorized dependency records, including Library
+file relationships. The shared title-bar controls toggle the two side panels.
+ThreadDesk retains its own view preferences. **Open original** uses the existing
+ThreadDesk window action. Mark changes belong to ThreadDesk's original interface.
+
+The authenticated console uses three read endpoints under
+`/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`
+query accepts a `kind` and an exact `id`. Both accept an offset and bind subsequent
+pages to the observed `workspace_id` and ordered-result `snapshot`. A changed
+snapshot requires a fresh first page. The `document` query accepts an exact
+thread `id`, its `workspace_id`, a `board` flag and an entry offset. It provides
+bounded thread text and paged board entries. Existing operator authentication
+and ThreadDesk read policy cover all three endpoints. The native view treats
+responses as text and discards results from prior selections. A peer without
+the product read commands shows an unavailable state with the original app
+still accessible.
 
 KiraBridge stores launch profiles and layout in `kiros-workspace.json` in its
 resolved config directory. It saves the selected team and pane, mode, ordering,

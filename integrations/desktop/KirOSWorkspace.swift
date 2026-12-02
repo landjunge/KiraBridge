@@ -1151,6 +1151,12 @@ private final class KirOSTabStrip: NSScrollView {
             button.setButtonType(.pushOnPushOff)
             button.bezelStyle = .recessed
             button.state = id == selected ? .on : .off
+            if id == selected {
+                button.attributedTitle = NSAttributedString(string: title, attributes: [
+                    .foregroundColor: Palette.kirosBrand,
+                    .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                ])
+            }
             button.toolTip = "\(title) · \(detail)"
             button.setAccessibilityLabel(detail == title ? title : "\(title), \(detail)")
             button.cell?.lineBreakMode = .byTruncatingTail

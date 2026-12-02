@@ -50,6 +50,7 @@ def build(destination=None):
         root / "integrations/desktop/KirOSWorkspace.swift",
         root / "integrations/desktop/FamilyComponents.swift",
         root / "integrations/desktop/FamilyData.swift",
+        root / "integrations/desktop/ThreadDeskFamilyView.swift",
         root / "integrations/desktop/FamilySidebar.swift",
         root / "integrations/desktop/FamilyCenter.swift",
         root / "integrations/desktop/FamilyInspector.swift",

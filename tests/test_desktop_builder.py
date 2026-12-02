@@ -129,6 +129,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "KirOSWorkspace.swift",
             "FamilyComponents.swift",
             "FamilyData.swift",
+            "ThreadDeskFamilyView.swift",
             "FamilySidebar.swift",
             "FamilyCenter.swift",
             "FamilyInspector.swift",
