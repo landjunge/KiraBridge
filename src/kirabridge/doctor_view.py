@@ -213,7 +213,13 @@ def threaddesk_section(config, catalog, catalog_error, *, services, relay_config
                 item(OK, "ThreadDesk lokal installiert", f"Quelle {source}" if source else "")
             )
             if catalog_error is not None:
-                items.append(item(WARN, "ThreadDesk lokal nicht erreichbar", catalog_error))
+                detail = {
+                    "peer_unknown": "Keine bestätigte MCP-Antwort (peer_unknown)",
+                    "peer_timeout": "Zeitlimit vor dem Versand (peer_timeout)",
+                }.get(catalog_error, catalog_error)
+                items.append(item(WARN, "ThreadDesk-Katalog nicht bestätigt", detail))
+            elif catalog.get("enabled") is False:
+                items.append(item(INFO, "Dynamischer ThreadDesk-Katalog nicht freigegeben"))
             else:
                 tools = len(catalog.get("tools") or [])
                 items.append(
@@ -327,26 +333,47 @@ def agents_section(config, inventory):
 async def live_checks(config, principal, *, config_path, audit, agents, home=None):
     """Collect every section; daemon calls share one short-lived MCP connection."""
     from kirabridge import paths as central_paths
+    from kirabridge.bridge_core.models import BridgeError
     from kirabridge.local_runtime import MCPClientPool, connection_observer, peer
     from kirabridge.operator_control import release_identity
+    from kirabridge.threaddesk_manager import CATALOG_BACKSTOP_SECONDS
 
     injected_home = home
     home = Path(home or Path.home())
+    daemon_timeout = 8
     health, error, catalog, catalog_error = {}, None, {}, None
     try:
         async with MCPClientPool(
-            call_timeout=8, observer=connection_observer(config, principal)
+            call_timeout=daemon_timeout, observer=connection_observer(config, principal)
         ) as pool:
             await pool.connect(peer(config, principal))
             health = (await pool.call("daemon", "bridge_health", {})).structuredContent or {}
             if config.threaddesk.enabled:
                 try:
-                    reply = await pool.call("daemon", "threaddesk_dynamic_catalog", {})
+                    # Let one configured peer catalog read return through the local MCP hop.
+                    catalog_timeout = max(
+                        daemon_timeout, config.threaddesk.timeout + CATALOG_BACKSTOP_SECONDS + 1
+                    )
+                    reply = await pool.call(
+                        "daemon", "threaddesk_dynamic_catalog", {}, timeout=catalog_timeout
+                    )
                     catalog = reply.structuredContent or {}
-                    if catalog.get("error"):
-                        catalog_error = catalog["error"].get("code", "error")
-                except Exception as exc:  # noqa: BLE001 - reported, never raised
-                    catalog_error = type(exc).__name__
+                    problem = catalog.get("error")
+                    if (
+                        problem is not None
+                        or reply.isError
+                        or not isinstance(catalog.get("tools"), list)
+                    ):
+                        code = problem.get("code") if isinstance(problem, dict) else None
+                        catalog_error = (
+                            code
+                            if isinstance(code, str) and re.fullmatch(r"[a-z0-9_.-]{1,80}", code)
+                            else "invalid_catalog_response"
+                        )
+                except BridgeError as exc:
+                    catalog_error = exc.code
+                except Exception:  # noqa: BLE001 - reported, never raised
+                    catalog_error = "catalog_probe_failed"
     except Exception as exc:  # noqa: BLE001 - an unreachable daemon is a finding
         error = str(exc) or type(exc).__name__
         catalog_error = "Dienst nicht erreichbar"

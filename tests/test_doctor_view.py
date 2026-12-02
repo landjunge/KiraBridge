@@ -11,6 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from kirabridge import doctor_view as doctor
+from kirabridge import local_runtime
+from kirabridge.bridge_core.models import BridgeError
 from kirabridge.install_ui import SetupUI
 
 
@@ -128,6 +130,7 @@ def threaddesk_config(tmp_path, *, enabled=True, complete=True):
             command=str(command),
             source_root=str(source),
             workspace=str(workspace),
+            timeout=15,
         )
     )
 
@@ -170,12 +173,13 @@ def test_threaddesk_problems_are_hints_not_claimed_successes(tmp_path):
     offline = doctor.threaddesk_section(
         threaddesk_config(tmp_path),
         {},
-        "timeout",
+        "peer_unknown",
         services={doctor.RELAY_LABEL: (99, 0)},
         relay_config=relay,
         relay_log=log,
     )
-    assert statuses(offline)[1] == ("warn", "ThreadDesk lokal nicht erreichbar")
+    assert statuses(offline)[1] == ("warn", "ThreadDesk-Katalog nicht bestätigt")
+    assert offline["items"][1]["detail"] == "Keine bestätigte MCP-Antwort (peer_unknown)"
     assert statuses(offline)[3] == ("warn", "Server zurzeit nicht erreichbar")
     assert "genau einmal nachgeholt" in offline["items"][3]["hint"]
 
@@ -200,6 +204,80 @@ def test_threaddesk_problems_are_hints_not_claimed_successes(tmp_path):
         relay_log=log,
     )
     assert [status for status, _ in statuses(absent)] == ["info", "info"]
+
+
+@pytest.mark.parametrize(
+    "reply,tool_error,expected,detail",
+    [
+        ({"tools": [1, 2]}, False, "ThreadDesk lokal verbunden", "2 Werkzeuge erreichbar"),
+        (
+            {"enabled": False, "tools": []},
+            False,
+            "Dynamischer ThreadDesk-Katalog nicht freigegeben",
+            "",
+        ),
+        (
+            BridgeError("peer_unknown", "private transport detail"),
+            False,
+            "ThreadDesk-Katalog nicht bestätigt",
+            "Keine bestätigte MCP-Antwort (peer_unknown)",
+        ),
+        (
+            {"error": {"code": "threaddesk_catalog_timeout", "message": "private detail"}},
+            False,
+            "ThreadDesk-Katalog nicht bestätigt",
+            "threaddesk_catalog_timeout",
+        ),
+        (None, True, "ThreadDesk-Katalog nicht bestätigt", "invalid_catalog_response"),
+    ],
+)
+async def test_live_threaddesk_catalog_uses_peer_budget_and_reports_observed_outcome(
+    tmp_path, monkeypatch, reply, tool_error, expected, detail
+):
+    calls = []
+
+    class Pool:
+        def __init__(self, *, call_timeout, observer):
+            calls.append(("daemon_timeout", call_timeout))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def connect(self, configured_peer):
+            assert configured_peer == "local"
+
+        async def call(self, peer, tool, arguments, *, timeout=None):
+            assert peer == "daemon" and arguments == {}
+            calls.append((tool, timeout))
+            if tool == "bridge_health":
+                return SimpleNamespace(structuredContent={})
+            if isinstance(reply, BridgeError):
+                raise reply
+            return SimpleNamespace(structuredContent=reply, isError=tool_error)
+
+    monkeypatch.setattr(local_runtime, "MCPClientPool", Pool)
+    monkeypatch.setattr(local_runtime, "connection_observer", lambda *_: None)
+    monkeypatch.setattr(local_runtime, "peer", lambda _, principal: principal)
+    monkeypatch.setattr(doctor, "launchd_services", lambda: {})
+    config = threaddesk_config(tmp_path)
+    config.agents = {}
+    path = tmp_path / "config.toml"
+    path.write_text("")
+    report = await doctor.live_checks(
+        config, "local", config_path=path, audit={}, agents={}, home=tmp_path
+    )
+
+    assert calls == [
+        ("daemon_timeout", 8),
+        ("bridge_health", None),
+        ("threaddesk_dynamic_catalog", 16.5),
+    ]
+    section = next(x for x in report["sections"] if x["title"] == "ThreadDesk")
+    assert section["items"][1]["label"] == expected
+    assert section["items"][1]["detail"] == detail
 
 
 def test_agents_use_product_names_and_never_claim_a_login():
