@@ -11,6 +11,8 @@ from test_mcp import http_bridge as live_http_fixture
 
 from kirabridge.bridge_core.config import PrincipalConfig, TeamConfig, TeamWorkerConfig
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
+from kirabridge.roles import RoleProfilesConfig
+from kirabridge.session_identity import end, issue
 from kirabridge.team_manager.models import TeamWorkCreate
 
 http_bridge = live_http_fixture
@@ -138,6 +140,114 @@ async def test_authenticated_team_identity_roles_and_manual_work(http_bridge):
         await pool.__aexit__(None, None, None)
 
 
+async def test_role_profiles_project_only_existing_session_authority(http_bridge):
+    bridge, endpoint, pool = await setup_team(http_bridge)
+    assigned, key = issue(bridge.store, "other", "test-agent")
+    sibling, sibling_key = issue(bridge.store, "other", "test-agent")
+    bridge.config.roles = RoleProfilesConfig.model_validate(
+        {
+            "housekeeper": {"principal": "other", "session_id": assigned},
+            "products": {"kiros": {"observer": {"permissions": ["team.write"]}}},
+        }
+    )
+    try:
+        for connection, session in (
+            ("assigned", (assigned, key)),
+            ("sibling", (sibling, sibling_key)),
+        ):
+            await pool.connect(
+                Peer(
+                    connection,
+                    url=endpoint,
+                    token="other-test-" + "b" * 40,
+                    session=":".join(session),
+                )
+            )
+        arguments = {"team_id": "gateway", "product": "kiros"}
+        selected = (await pool.call("assigned", "team_role_profiles", arguments)).structuredContent
+        assert selected["assignments"] == [
+            {
+                "scope": "team",
+                "team_id": "gateway",
+                "principal": "other",
+                "membership_role": "worker",
+                "team_revision": 1,
+                "agent": None,
+                "caller_session_id": assigned,
+                "managed_session": None,
+            },
+            {
+                "role": "housekeeper",
+                "scope": "global",
+                "principal": "other",
+                "agent": "test-agent",
+                "session_id": assigned,
+            },
+        ]
+        same_agent = (await pool.call("sibling", "team_role_profiles", arguments)).structuredContent
+        assert [row["scope"] for row in same_agent["assignments"]] == ["team"]
+        bridge.store.db.execute(
+            "INSERT INTO team_sessions(team_id,principal,agent,adapter,session_id,cwd,"
+            "state,generation,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            ("gateway", "other", "codex", "codex", "provider-17", "/private", "ready", 2, 0, 0),
+        )
+        current = (await pool.call("assigned", "team_role_profiles", arguments)).structuredContent
+        binding = current["assignments"][0]
+        assert binding["caller_session_id"] == assigned
+        assert binding["managed_session"] == {
+            "agent": "codex",
+            "session_id": "provider-17",
+            "generation": 2,
+            "state": "ready",
+        }
+        bridge.store.db.execute(
+            "UPDATE team_sessions SET state='cleared' WHERE team_id=? AND principal=?",
+            ("gateway", "other"),
+        )
+        cleared = (await pool.call("assigned", "team_role_profiles", arguments)).structuredContent
+        assert cleared["assignments"][0]["managed_session"] is None
+        changed = await pool.call(
+            "owner",
+            "team_set_role",
+            {
+                "request": {
+                    "team_id": "gateway",
+                    "member": "other",
+                    "role": "observer",
+                    "expected_revision": 1,
+                    "idempotency_key": "role-observer",
+                }
+            },
+        )
+        assert changed.structuredContent["revision"] == 2
+        view = (await pool.call("sibling", "team_role_profiles", arguments)).structuredContent
+        assert view["assignments"][0]["membership_role"] == "observer"
+        observer = next(role for role in view["profiles"] if role["id"] == "observer")
+        assert "team.write" in observer["permissions"]
+        denied = await pool.call(
+            "sibling",
+            "team_message_send",
+            {
+                "request": {
+                    "team_id": "gateway",
+                    "recipient": "local",
+                    "body": "Attempt",
+                    "idempotency_key": "observer-cannot-send",
+                }
+            },
+        )
+        assert denied.structuredContent["error"]["code"] == "team_role_denied"
+        assert end(bridge.store, assigned)
+        revoked = await pool.call("assigned", "team_role_profiles", arguments)
+        assert revoked.structuredContent["error"]["code"] == "session_unauthorized"
+        bridge.config.principals["other"].capabilities.remove("team.read")
+        forbidden = await pool.call("peer", "team_role_profiles", {})
+        assert forbidden.structuredContent["error"]["code"] == "forbidden"
+        assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
 async def test_mcp_coordinator_self_demotion_retry_obeys_read_grant(http_bridge):
     bridge, _, pool = await setup_team(http_bridge, coordinator="other")
     request = {
@@ -259,6 +369,8 @@ async def test_team_cli_calls_real_authenticated_service(http_bridge, tmp_path):
     try:
         teams = await command("list")
         assert teams["teams"][0]["id"] == "gateway"
+        roles = await command("roles", "gateway", "--product", "kiros")
+        assert roles["assignments"][0]["membership_role"] == "coordinator"
         sent = await command("send", "gateway", "other", "CLI Unicode ü", "--key", "cli-msg")
         assert sent["sender"] == "local"
         same = await command("send", "gateway", "other", "CLI Unicode ü", "--key", "cli-msg")

@@ -7,8 +7,8 @@ from typing import Literal
 from pydantic import Field
 
 from kirabridge.bridge_core.models import Input
+from kirabridge.roles import TeamRole as Role
 
-Role = Literal["coordinator", "worker", "reviewer", "observer"]
 WAKING_MESSAGE_KINDS = ("question", "work", "note")
 
 

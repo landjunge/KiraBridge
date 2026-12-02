@@ -74,6 +74,14 @@ See [the window and route bridge](../integrations/desktop/main.swift), [the cent
 
 ## Agent sessions
 
+Team composition uses the KiraBridge role catalog. The selectable team roles
+are coordinator and worker. Existing reviewer and observer assignments remain
+readable. The housekeeper has global scope and is outside team composition.
+Role selection preserves the independent CLI and model fields. Session identity
+and managed session evidence are separate from membership. The catalog is
+available through `kirabridge team roles [TEAM_ID]` and the KirOS facade.
+See [Role profiles](ROLE-PROFILES.md) for the readback and extension contract.
+
 **Tools → Agent sessions** shows the selected team's provider observations, local CLI session
 identities, and processes observed by the terminal catalog. A finished Team turn moves to
 **Session archive** once the sealed Core result also establishes that its dedicated process
