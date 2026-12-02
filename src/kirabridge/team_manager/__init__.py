@@ -16,6 +16,7 @@ from pathlib import Path
 from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, canonical, digest
 from kirabridge.permissions import automatic_for
+from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -1366,7 +1367,7 @@ class TeamManager:
             name_wake = can_wake and not recipient_session
             notes = []
             if (
-                self.store.db.execute("SELECT count(*) FROM team_messages").fetchone()[0]
+                current_message_count(self.store.db, "team-messages")
                 >= self.config.team.max_messages
             ):
                 notes.append("message_store_full")
@@ -1551,7 +1552,8 @@ class TeamManager:
         """
         row = self.store.db.execute(
             "SELECT recipient,kind,created,acknowledged,recipient_session FROM team_messages "
-            "WHERE id=?",
+            "WHERE id=? AND NOT EXISTS (SELECT 1 FROM queue_holds h "
+            "WHERE h.queue_id='team-messages' AND h.item_id=team_messages.id)",
             (message_id,),
         ).fetchone()
         if (
@@ -1577,6 +1579,8 @@ class TeamManager:
             "SELECT id,team_id,sender,body,kind FROM team_messages WHERE acknowledged IS NULL "
             "AND kind IN ('question','work','note') AND created>=? AND recipient_session IS NULL "
             "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.idem='team:'||team_messages.id) "
+            "AND NOT EXISTS (SELECT 1 FROM queue_holds h "
+            "WHERE h.queue_id='team-messages' AND h.item_id=team_messages.id) "
             "ORDER BY seq",
             (time.time() - self.bridge.config.queue_stale_seconds,),
         ).fetchall()
@@ -1678,6 +1682,8 @@ class TeamManager:
                 )
             ticket = self.bridge.messages.send(principal, ticket_message)
         except BridgeError as exc:
+            if exc.code == "team_ticket_inactive":
+                return None
             self._event(
                 request.team_id,
                 principal,

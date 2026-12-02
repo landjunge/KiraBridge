@@ -8,11 +8,13 @@ from kirabridge.bridge_core.models import TaskRequest
 from kirabridge.queue_management.models import QueueControl
 
 
-def register_queue_tools(server, queues, identity, task_request, safe, read, write):
+def register_queue_tools(server, queues, identity, session_of, task_request, safe, read, write):
     @server.tool(annotations=read)
     def queue_catalog(ctx: Context) -> dict[str, Any]:
         """All queues accessible to this identity, with exact-snapshot clear revisions.
 
+        Catalog revisions match task principal scope. Session-addressed incoming team mail
+        is visible to the authenticated recipient session in queue_entries/queue_entry.
         No message delivery, acknowledgement, terminal input or hidden execution occurs.
         Remote provider queues and separate adapter stores are explicitly outside this store.
         """
@@ -29,7 +31,11 @@ def register_queue_tools(server, queues, identity, task_request, safe, read, wri
         Active delivery and execution state are distinct. Removing a delivery never
         proves a running/unknown command stopped; immutable history stays readable.
         """
-        return safe(lambda: queues.entries(identity(ctx), queue_id, after, limit, active_only))
+        return safe(
+            lambda: queues.entries(
+                identity(ctx), queue_id, after, limit, active_only, session=session_of(ctx)
+            )
+        )
 
     @server.tool(annotations=read)
     def queue_entry(
@@ -48,7 +54,13 @@ def register_queue_tools(server, queues, identity, task_request, safe, read, wri
         """
         return safe(
             lambda: queues.read_entry(
-                identity(ctx), queue_id, item_id, content_offset, max_chars, expected_revision
+                identity(ctx),
+                queue_id,
+                item_id,
+                content_offset,
+                max_chars,
+                expected_revision,
+                session=session_of(ctx),
             )
         )
 
@@ -56,7 +68,7 @@ def register_queue_tools(server, queues, identity, task_request, safe, read, wri
     async def queue_control(
         request: QueueControl, task_id: str, idempotency_key: str, ctx: Context
     ) -> dict[str, Any]:
-        """Queue exact cancel/clear/restore/retire/withdraw using existing rights and approvals.
+        """Queue exact cancel, clear, restore, retire, withdraw or archive with existing rights.
 
         clear requires catalog snapshot revision; individual actions require entry revision.
         Running/unknown work is never falsely stopped. Retiring an uncertain handoff
@@ -69,6 +81,8 @@ def register_queue_tools(server, queues, identity, task_request, safe, read, wri
         withdraw requires acknowledge_execution_unknown=true and an individual unknown
         task/message/handoff. It hides the active entry without ending execution or
         releasing handoff reservations; historical state/evidence remain unchanged.
+        archive records settled, recipient-acknowledged direct/team mail as history.
+        Retrieve archived entries by original ID or with active_only=false.
         Restore only never-started held deliveries. History/audit remain intact.
         """
         return await task_request(

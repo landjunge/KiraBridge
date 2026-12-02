@@ -4,6 +4,10 @@ import time
 
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.completion_manager import completion_capability
+from kirabridge.queue_management.message_archive import (
+    archive_message,
+    require_unstarted_team_delivery,
+)
 from kirabridge.queue_management.schema import TERMINAL
 from kirabridge.queue_management.views import QueueViews
 
@@ -104,7 +108,7 @@ class QueueManager(QueueViews):
                     principal, family, current, args.action, args.reason, retirement=retirement
                 )
                 results.append(result)
-        if args.action != "withdraw":
+        if args.action not in {"withdraw", "archive"}:
             self.messages.wake.set()
             self.tasks.wake.set()
         return {
@@ -119,6 +123,17 @@ class QueueManager(QueueViews):
 
     def _mutate(self, principal, family, entry, action, reason, *, retirement=None):
         identifier, state = entry["id"], entry["state"]
+        if action == "archive":
+            marker = archive_message(self.store, principal, family, entry, reason)
+            return {
+                "id": identifier,
+                "state": state,
+                "archive": marker,
+                "delivery_active": False,
+                "removed": True,
+                "stop_confirmed": False,
+                "history_preserved": True,
+            }
         if action == "withdraw":
             return self._withdraw_unknown(principal, family, entry, reason)
         if action in {"cancel", "clear"} and not entry["delivery_active"]:
@@ -146,6 +161,15 @@ class QueueManager(QueueViews):
                 raise BridgeError(
                     "state_conflict", "Delivered/claimed messages cannot be automatically resent"
                 )
+            if (
+                family == "messages"
+                and self.store.db.execute(
+                    "SELECT 1 FROM messages m JOIN queue_holds h ON m.idem='team:'||h.item_id "
+                    "WHERE m.id=? AND h.queue_id='team-messages'",
+                    (identifier,),
+                ).fetchone()
+            ):
+                raise BridgeError("state_conflict", "Restore the original team message first")
             self.store.db.execute(
                 "DELETE FROM queue_holds WHERE queue_id=? AND item_id=?", (family, identifier)
             )
@@ -206,6 +230,8 @@ class QueueManager(QueueViews):
                     raise BridgeError(
                         "execution_unresolved", "Claimed/delivered messages need reconciliation"
                     )
+            if family == "team-messages":
+                require_unstarted_team_delivery(self.store.db, entry["detail"])
             self._place_hold(principal, family, identifier, reason)
         self.store.audit(
             "queue." + action,

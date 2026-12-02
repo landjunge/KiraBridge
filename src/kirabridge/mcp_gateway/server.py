@@ -1355,7 +1355,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     from kirabridge.mcp_gateway.queue_tools import register_queue_tools
 
-    register_queue_tools(server, bridge.queues, identity, task_request, safe, read, write)
+    register_queue_tools(
+        server, bridge.queues, identity, session_of, task_request, safe, read, write
+    )
 
     from kirabridge.mcp_gateway.file_tools import register_file_tools
 

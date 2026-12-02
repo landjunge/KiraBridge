@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, Input, canonical, digest
+from kirabridge.queue_management.message_archive import current_message_count
 
 
 class InterimSession(Input):
@@ -519,6 +520,18 @@ class MessageManager:
                         "completion_route_conflict", "Original return target is fixed"
                     )
                 return self.get(principal, previous["id"])
+            if message.idempotency_key.startswith("team:"):
+                team_message_id = message.idempotency_key[5:]
+                inactive = self.store.db.execute(
+                    "SELECT 1 FROM queue_holds WHERE queue_id='team-messages' AND item_id=? "
+                    "UNION ALL SELECT 1 FROM team_messages WHERE id=? "
+                    "AND acknowledged IS NOT NULL LIMIT 1",
+                    (team_message_id, team_message_id),
+                ).fetchone()
+                if inactive:
+                    raise BridgeError(
+                        "team_ticket_inactive", "The original team delivery is inactive"
+                    )
             if recipient_role and coordinator_route and coordinator_route.get("session"):
                 current_route = self.coordinator_resolver()
                 if any(
@@ -597,10 +610,7 @@ class MessageManager:
                 )
                 if not final_reply:
                     raise BridgeError("conversation_full", "Conversation message limit reached")
-            if (
-                self.store.db.execute("SELECT count(*) FROM messages").fetchone()[0]
-                >= limits.max_total
-            ):
+            if current_message_count(self.store.db, "messages") >= limits.max_total:
                 raise BridgeError("message_store_full", "Message archive capacity reached")
             pending = self.store.db.execute(
                 "SELECT count(*) FROM messages WHERE recipient=? AND acknowledged IS NULL "
