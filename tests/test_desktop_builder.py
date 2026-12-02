@@ -42,18 +42,35 @@ def test_native_navigation_opens_existing_console_destinations():
         const actions = [];
         const heading = {setAttribute() {}, focus() {actions.push('focus');}};
         const anchor = {...heading, scrollIntoView() {actions.push('scroll');}};
+        const properties = {
+            ...heading,
+            scrollIntoView() {actions.push('scroll-properties');},
+            focus() {actions.push('focus-properties');},
+        };
         const page = {hidden: true, querySelector: () => heading};
-        const get = id => id === view ? page : section && id === section ? anchor : null;
+        const get = id => {
+            if (id === view) return page;
+            if (section && id === section) return anchor;
+            if (id === 'inline-agent-details') return {hidden: false};
+            if (id === 'inline-agent-heading') return properties;
+            return null;
+        };
         const show = (name, fromHost) => {
             if (name !== view || !fromHost) return false;
             page.hidden = false; actions.push('navigate'); return true;
         };
-        const navigate = new Function('$', 'showView', 'return ' + script)(get, show);
+        const hook = new Function('$', 'showView', 'propertiesOpen', 'return ' + script);
+        const navigate = hook(get, show, false);
         assert.equal(navigate('restart', '', true), false);
         assert.equal(navigate(view, 'arbitrary', true), false);
         assert.deepEqual(actions, []);
         assert.equal(navigate(view, section, true), true);
         assert.deepEqual(actions, section ? ['navigate','scroll','focus'] : ['navigate','focus']);
+        if (view === 'overview') {
+            actions.length = 0;
+            assert.equal(hook(get, show, true)(view, section, true), true);
+            assert.deepEqual(actions, ['navigate', 'scroll-properties', 'focus-properties']);
+        }
     }
     """
     prelude = f"const script = {json.dumps(script)}, views = {json.dumps(views)};\n"
