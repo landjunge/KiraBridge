@@ -128,7 +128,8 @@ struct AgentInfo: Equatable {
         version = (json["version"] as? String) ?? ""
     }
     static func parse(_ payload: Any?) -> [AgentInfo]? {
-        guard let rows = (payload as? [String: Any])?["agents"] as? [[String: Any]] else { return nil }
+        guard let data = payload as? [String: Any], data["cli_inventory_available"] as? Bool == true,
+              let rows = data["agents"] as? [[String: Any]] else { return nil }
         let agents = rows.compactMap(AgentInfo.init(json:))
         return agents.count == rows.count ? agents : nil
     }

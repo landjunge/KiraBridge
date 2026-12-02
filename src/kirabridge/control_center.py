@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ class ControlCenter:
     def __init__(self, service, authenticate):
         self.service, self.authenticate = service, authenticate
         self.seen_surfaces = set()
+        self._inventory_read = None
         self.routes = [
             Route("/protocol", self.protocol_page),
             Route("/api/control/status", self.status),
@@ -56,19 +58,31 @@ class ControlCenter:
         self.authenticate(request)
         return JSONResponse(await self.service.rpc("session_catalog"))
 
-    async def agent_cards(self, request):
-        self.authenticate(request)
-        snapshot = await self.service.snapshot(fresh=request.query_params.get("fresh") == "1")
-        config = self.service.config()
+    async def _read_cli_inventory(self):
         try:
             inventory = await self.service.rpc("agent_inventory", {})
             cli_rows = inventory.get("cli_inventory")
-            inventory_error = None if isinstance(cli_rows, list) else "inventory_unavailable"
-            if inventory_error:
-                cli_rows = []
+            if isinstance(cli_rows, list):
+                return cli_rows, None
+            return [], "inventory_unavailable"
         except BridgeError as exc:
-            cli_rows = []
-            inventory_error = exc.code
+            return [], exc.code
+        finally:
+            self._inventory_read = None
+
+    async def _cli_inventory(self):
+        # The web console and native sidebar can ask for the same live read on load.
+        if self._inventory_read is None:
+            self._inventory_read = asyncio.create_task(self._read_cli_inventory())
+        return await asyncio.shield(self._inventory_read)
+
+    async def agent_cards(self, request):
+        self.authenticate(request)
+        snapshot, (cli_rows, inventory_error) = await asyncio.gather(
+            self.service.snapshot(fresh=request.query_params.get("fresh") == "1"),
+            self._cli_inventory(),
+        )
+        config = self.service.config()
         services = {row["id"]: row for row in snapshot.get("services", [])}
         cards = {}
         agents = {}

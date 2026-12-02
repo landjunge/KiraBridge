@@ -6,6 +6,7 @@ import asyncio
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 
 VERSION = re.compile(r"(?<![0-9])v?(\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?)(?![0-9])")
@@ -140,6 +141,7 @@ async def inventory(
     running_process_names: set[str],
     *,
     cache: dict | None = None,
+    cache_max_age: float | None = None,
     force: bool = False,
     sequential: bool = False,
     process_catalog_complete: bool = True,
@@ -186,30 +188,44 @@ async def inventory(
         pending_by_key.values(),
         key=lambda item: (item[0], item[4], item[2]),
     )
-    if cache is None and not sequential:
-        probes = await asyncio.gather(*(_probe(executable) for _, _, executable, _, _ in pending))
+    async def probe_version(executable):
+        if cache is None:
+            return await _probe(executable)
+        signature = _signature(executable)
+        hit = cache.get(executable)
+        if (
+            not force
+            and hit is not None
+            and signature is not None
+            and hit[0] == signature
+            and (cache_max_age is None or time.monotonic() - hit[2] < cache_max_age)
+        ):
+            return hit[1]
+        probe = await _probe(executable)
+        # A failed check or an executable changing during the read cannot refresh the cache.
+        if (
+            signature is not None
+            and probe["status"] == "observed"
+            and _signature(executable) == signature
+        ):
+            cache[executable] = (signature, probe, time.monotonic())
+        elif cache.get(executable) is hit:
+            cache.pop(executable, None)
+        return probe
+
+    executables = dict.fromkeys(executable for _, _, executable, _, _ in pending)
+    if sequential:
+        versions = [await probe_version(executable) for executable in executables]
     else:
-        probes = []
-        for _, _, executable, _, _ in pending:
-            signature = _signature(executable)
-            hit = cache.get(executable) if cache is not None and not force else None
-            if hit is not None and signature is not None and hit[0] == signature:
-                probes.append(hit[1])
-                continue
-            probe = await _probe(executable)
-            # Only a clean observation is reusable; failures are retried next time.
-            if cache is not None and signature is not None and probe["status"] == "observed":
-                cache[executable] = (signature, probe)
-            probes.append(probe)
+        versions = await asyncio.gather(*(probe_version(executable) for executable in executables))
+    probes = dict(zip(executables, versions, strict=True))
     candidates = []
-    for (canonical, _alias, executable, profile, search_order), probe in zip(
-        pending, probes, strict=True
-    ):
+    for canonical, _alias, executable, profile, search_order in pending:
+        probe = probes[executable]
         profiles = sorted(
             configured_profiles.get((canonical, executable), ()), key=lambda item: item["agent_id"]
         )
         physical = Path(executable).is_file() and os.access(executable, os.X_OK)
-        cli_observed = any(cli_for_command(name) == canonical for name in running_process_names)
         candidates.append(
             {
                 "cli": canonical,
@@ -222,17 +238,23 @@ async def inventory(
                 **({"probe_reason": probe["reason"]} if "reason" in probe else {}),
                 "executable_runnable": physical,
                 "profiles": profiles,
-                # The terminal catalog provides process names, not executable paths.
                 "running": None,
-                "cli_process_observed": True
-                if cli_observed
-                else (False if process_catalog_complete else None),
                 "compatibility": compatibility(
                     profile.get("kind"), probe["version"], cli=canonical
                 ),
             }
         )
+    observe_processes(candidates, running_process_names, process_catalog_complete)
     return candidates
+
+
+def observe_processes(rows, running_process_names, catalog_complete):
+    # The terminal catalog provides process names, not executable paths.
+    families = {cli_for_command(name) for name in running_process_names}
+    for row in rows:
+        row["cli_process_observed"] = (
+            True if row["cli"] in families else (False if catalog_complete else None)
+        )
 
 
 def _remember_candidate(pending, canonical, alias, executable, profile, search_order):

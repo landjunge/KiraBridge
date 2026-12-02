@@ -3,6 +3,8 @@
 import asyncio
 import os
 import stat
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from kirabridge.agent_manager import cli_versions
 
@@ -52,3 +54,30 @@ def test_failed_probe_is_not_cached(tmp_path, monkeypatch):
     cache: dict = {}
     asyncio.run(cli_versions.inventory({}, [], set(), cache=cache, sequential=True))
     assert cache == {}
+
+
+async def test_interactive_version_reads_reuse_only_fresh_observations(tmp_path, monkeypatch):
+    _fake_cli(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(cli_versions, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    probe = AsyncMock(side_effect=[
+        {"status": "observed", "version": "1.2.3"},
+        {"status": "probe_failed", "version": None},
+        {"status": "observed", "version": "1.2.4"},
+    ])
+    monkeypatch.setattr(cli_versions, "_probe", probe)
+    cache = {}
+
+    async def run():
+        return (await cli_versions.inventory({}, [], set(), cache=cache, cache_max_age=30))[0]
+
+    assert (await run())["version"] == "1.2.3"
+    clock.now += 29
+    assert (await run())["version"] == "1.2.3"
+    probe.assert_awaited_once()
+    clock.now += 1
+    assert (await run())["probe_status"] == "probe_failed"
+    assert cache == {}
+    assert (await run())["version"] == "1.2.4"
+    assert probe.await_count == 3

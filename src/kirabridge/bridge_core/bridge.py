@@ -334,7 +334,7 @@ class Bridge:
         next_cli_version_probe = time.monotonic() + 30.0
         next_cli_version_force = time.monotonic() + self.config.cli_version_probe_seconds
         self._cli_version_probe_task = None
-        cli_probe_cache: dict = {}
+        self.cli_probe_cache: dict = {}
         cli_stable: dict[str, frozenset] = {}
         cli_pending: dict[str, frozenset] = {}
 
@@ -347,7 +347,7 @@ class Bridge:
                     self.config.agents,
                     list(self.config.agents),
                     set(),
-                    cache=cli_probe_cache,
+                    cache=self.cli_probe_cache,
                     force=force,
                     sequential=True,
                 )
