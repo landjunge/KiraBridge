@@ -17,6 +17,7 @@ from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, canonical, digest
 from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
+from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -115,8 +116,6 @@ CREATE TABLE IF NOT EXISTS team_work_reprocess_history (
 """
 
 TERMINAL = {"completed", "failed", "unknown", "cancelled", "blocked"}
-WRITERS = {"coordinator", "worker", "reviewer"}
-ROLES = WRITERS | {"observer"}
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,79}$")
 ERROR = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
 SESSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
@@ -307,7 +306,7 @@ class TeamManager:
                 "Only the owner or coordinator may manage roles "
                 "(a member with team.manage may only claim the coordinator role for itself)",
             )
-        if write and row["role"] not in WRITERS:
+        if write and row["role"] not in TEAM_WRITERS:
             raise BridgeError("team_role_denied", "Observers may only read shared team data")
         return row
 
@@ -318,7 +317,7 @@ class TeamManager:
         ).fetchone()
         if row is None or principal not in self.config.team.workers:
             raise BridgeError("team_member_denied", "Recipient is not an active authorized member")
-        if writable and row["role"] not in WRITERS:
+        if writable and row["role"] not in TEAM_WRITERS:
             raise BridgeError("team_role_denied", "Observers cannot receive work or messages")
         if principal not in self.config.principals:
             raise BridgeError("team_member_denied", "Member identity is not configured")
@@ -483,7 +482,7 @@ class TeamManager:
             "route": "automatic" if automatic else "manual_inbox",
             "usable_for_input": False,
         }
-        if not worker or not policy or not member["active"] or member["role"] not in WRITERS:
+        if not worker or not policy or not member["active"] or member["role"] not in TEAM_WRITERS:
             return {**evidence, "status": "unavailable", "reason": "member_cannot_receive_work"}
         if not automatic:
             if not {"team.read", "team.write"}.issubset(policy.capabilities):
@@ -1057,6 +1056,48 @@ class TeamManager:
     def get(self, principal, team_id):
         self._team(principal, team_id)
         return self._view_team(team_id)
+
+    def role_profiles(self, principal, *, team_id=None, session=None, product=None):
+        """Catalog and the caller's existing bindings, without assigning new roles."""
+        assignments = []
+        if team_id is None:
+            self.security.principal(principal, "team.read")
+        else:
+            self._principal(principal, "team.read")
+            member = self.store.db.execute(
+                "SELECT m.role,t.revision,s.agent,s.session_id,s.generation,s.state "
+                "FROM teams t JOIN team_members m ON m.team_id=t.id "
+                "LEFT JOIN team_sessions s ON s.team_id=t.id AND s.principal=m.principal "
+                "AND s.state!='cleared' "
+                "WHERE t.id=? AND m.principal=? AND m.active=1",
+                (team_id, principal),
+            ).fetchone()
+            if member is None:
+                raise BridgeError("not_found", "Team not found")
+            binding = {
+                "scope": "team",
+                "team_id": team_id,
+                "principal": principal,
+                "membership_role": member["role"],
+                "team_revision": member["revision"],
+                "agent": self.config.team.workers[principal].agent,
+                "caller_session_id": session,
+                "managed_session": None,
+            }
+            if member["session_id"] is not None:
+                binding["managed_session"] = {
+                    key: member[key] for key in ("agent", "session_id", "generation", "state")
+                }
+            assignments.append(binding)
+        if (
+            global_binding := housekeeper_assignment(self.config.roles, principal, session)
+        ) is not None:
+            assignments.append(global_binding)
+        return {
+            "api_version": "1",
+            "profiles": profiles(self.config.roles, product=product),
+            "assignments": assignments,
+        }
 
     DEFAULT_ONBOARD_CAPABILITIES = [
         "bridge.health",

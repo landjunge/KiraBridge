@@ -6,7 +6,13 @@ import pytest
 
 from kirabridge import kiros_api
 
-EXPECTED_NAMES = {"MCPClientPool", "codex_verified_answer", "load_bridge_config", "local_peer"}
+EXPECTED_NAMES = {
+    "MCPClientPool",
+    "codex_verified_answer",
+    "load_bridge_config",
+    "local_peer",
+    "team_role_profiles",
+}
 
 
 def test_all_matches_stability_contract():
