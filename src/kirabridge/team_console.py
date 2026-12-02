@@ -49,6 +49,7 @@ class TeamConsole:
             Route("/team", self.index),
             Route("/team.js", self.javascript),
             Route("/team.css", self.stylesheet),
+            Route("/api/agent-sessions", self.agent_sessions),
             Route("/api/team", self.list_teams, methods=["GET"]),
             Route("/api/team", self.create, methods=["POST"]),
             Route("/api/team/{team_id}", self.get),
@@ -187,6 +188,12 @@ class TeamConsole:
         principal = self._principal(request)
         value = await self._model(request, TeamRoleSet)
         return JSONResponse(self.teams.set_role(principal, value))
+
+    async def agent_sessions(self, request: Request):
+        from kirabridge.session_identity import sessions
+
+        self._principal(request)
+        return JSONResponse({"sessions": sessions(self.teams.store)})
 
     async def coordinator(self, request: Request):
         principal = self._principal(request)

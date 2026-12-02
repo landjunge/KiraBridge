@@ -72,6 +72,22 @@ The desktop bridge accepts known section IDs, bounded agent IDs and display fiel
 
 See [the window and route bridge](../integrations/desktop/main.swift), [the center controller](../integrations/desktop/FamilyCenter.swift), [the console page](../src/kirabridge/console_assets/center.html), and [the native-mode styles](../src/kirabridge/console_assets/family-console.css).
 
+## Agent sessions
+
+**Tools → Agent sessions** shows the selected team's provider observations, local CLI session
+identities, and processes observed by the terminal catalog. A finished Team turn moves to
+**Session archive** once the sealed Core result also establishes that its dedicated process
+ended and the provider session has no current slot, open claim, or coordinator handover.
+A reusable or unresolved provider session continues to appear in the workspace.
+The Team view lists the latest 100 entries of each group. Earlier records remain in Team Work.
+
+Local CLI identities remain unverified until their own native launch has a process
+generation. The macOS background check archives the identity after two complete host PID
+observations prove that exact generation ended. A hidden or moved terminal can still have
+a live process. An inconclusive start, a failed observation, and legacy identities without
+a process generation remain visible. Explicitly ended identities appear in the archive.
+The archive keeps the original session IDs and leaves message and work history accessible.
+
 ## Terminal session catalog
 
 Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.

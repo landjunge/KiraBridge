@@ -900,7 +900,15 @@ async def test_card_start_gives_the_cli_its_own_session(bridge, monkeypatch, tmp
     monkeypatch.setattr(control, "snapshot", snapshot)
     monkeypatch.setattr(control, "rpc", rpc)
     await control.service_action("claude", "start", "claude-session", launch_options={})
-    assert calls[0] == ("session_issue", {"principal_name": "claude", "agent": "claude"})
+    assert calls[0] == (
+        "session_issue",
+        {
+            "principal_name": "claude",
+            "agent": "claude",
+            "launch_task_id": "control-claude-session",
+        },
+    )
+    assert calls[-1][1]["task_id"] == calls[0][1]["launch_task_id"]
     argv = calls[-1][1]["argv"]
     servers = json.loads(argv[argv.index("--mcp-config") + 1])
     assert servers["mcpServers"]["kirabridge"]["env"] == {

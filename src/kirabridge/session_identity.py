@@ -19,7 +19,13 @@ import secrets
 import time
 from pathlib import Path
 
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, canonical
+from kirabridge.process_lifecycle import (
+    boot_identity,
+    process_generation,
+    same_generation,
+    valid_generation,
+)
 
 HEADER = "x-kirabridge-session"
 ENVIRONMENT = "KIRABRIDGE_SESSION_FILE"
@@ -32,6 +38,10 @@ CREATE TABLE IF NOT EXISTS host_sessions (
 );
 CREATE TABLE IF NOT EXISTS host_session_counters (
  agent TEXT PRIMARY KEY, last INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS host_session_launches (
+ session_id TEXT PRIMARY KEY REFERENCES host_sessions(id), task_id TEXT NOT NULL UNIQUE,
+ process_generation TEXT, archived_at REAL, archive_reason TEXT
 );
 """
 
@@ -47,13 +57,22 @@ def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def issue(store, principal: str, agent: str) -> tuple[str, str]:
+def issue(
+    store, principal: str, agent: str, *, launch_task_id: str | None = None
+) -> tuple[str, str]:
     """A new, never reused session id for this agent and its key (returned once)."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,40}", agent):
         raise BridgeError("invalid_request", "Agent names use lowercase letters, digits, - and _")
     key = secrets.token_urlsafe(32)
     with store.transaction() as db:
         _ensure(db)
+        if (
+            launch_task_id is not None
+            and db.execute(
+                "SELECT 1 FROM host_session_launches WHERE task_id=?", (launch_task_id,)
+            ).fetchone()
+        ):
+            raise BridgeError("session_launch_exists", "This launch already has a session")
         row = db.execute(
             "SELECT last FROM host_session_counters WHERE agent=?", (agent,)
         ).fetchone()
@@ -69,6 +88,11 @@ def issue(store, principal: str, agent: str) -> tuple[str, str]:
             "VALUES(?,?,?,?,'active',?)",
             (session_id, principal, agent, _hash(key), time.time()),
         )
+        if launch_task_id is not None:
+            db.execute(
+                "INSERT INTO host_session_launches(session_id,task_id) VALUES(?,?)",
+                (session_id, launch_task_id),
+            )
     return session_id, key
 
 
@@ -82,14 +106,195 @@ def end(store, session_id: str) -> bool:
     return bool(changed)
 
 
+def _table(db, table):
+    return (
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+        is not None
+    )
+
+
 def sessions(store, principal: str | None = None) -> list[dict]:
-    _ensure(store.db)
-    rows = store.db.execute(
-        "SELECT id,principal,agent,state,created,ended FROM host_sessions "
-        "WHERE (? IS NULL OR principal=?) ORDER BY created",
+    """Read issued identities and their lifecycle without credentials or process data."""
+    db = store.db
+    if not _table(db, "host_sessions"):
+        return []
+    lifecycle = (
+        "l.archived_at, l.archive_reason, t.state AS launch_state, "
+        "l.process_generation IS NOT NULL AS process_observed "
+        "FROM host_sessions h LEFT JOIN host_session_launches l ON l.session_id=h.id "
+        "LEFT JOIN tasks t ON t.id=l.task_id"
+        if _table(db, "host_session_launches")
+        else "NULL AS archived_at, NULL AS archive_reason, NULL AS launch_state, "
+        "0 AS process_observed FROM host_sessions h"
+    )
+    rows = db.execute(
+        "SELECT h.id,h.principal,h.agent,h.state,h.created,h.ended,"
+        + lifecycle
+        + " WHERE (? IS NULL OR h.principal=?) ORDER BY h.created",
         (principal, principal),
     ).fetchall()
-    return [dict(row) for row in rows]
+    result = []
+    for row in rows:
+        item = dict(row)
+        launch_state = item.pop("launch_state")
+        process_observed = item.pop("process_observed")
+        if item["state"] == "ended":
+            item.update(
+                lifecycle="archived",
+                archived_at=item["archived_at"] or item["ended"],
+                archive_reason=item["archive_reason"] or "owner_ended",
+            )
+        elif item["archived_at"] is not None:
+            item["lifecycle"] = "archived"
+        elif launch_state == "completed" and process_observed:
+            item["lifecycle"] = "current"
+        else:
+            item["lifecycle"] = "unknown"
+        result.append(item)
+    return result
+
+
+def _launch_uses_credential(argv, path):
+    codex_setting = f"mcp_servers.kirabridge.env.{ENVIRONMENT}="
+    opencode_setting = "OPENCODE_CONFIG_CONTENT="
+    for option, value in zip(argv[:-1], argv[1:], strict=True):
+        if option == "--session-file" and value == path:
+            return True
+        try:
+            if option == "-c" and value.startswith(codex_setting):
+                if json.loads(value.removeprefix(codex_setting)) == path:
+                    return True
+            if option in {"--mcp-config", "--additional-mcp-config"}:
+                if json.loads(value)["mcpServers"]["kirabridge"]["env"][ENVIRONMENT] == path:
+                    return True
+            if option.startswith(opencode_setting):
+                config = json.loads(option.removeprefix(opencode_setting))
+                if config["mcp"]["kirabridge"]["environment"][ENVIRONMENT] == path:
+                    return True
+        except (ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
+def launch_agent(store, task, data_dir):
+    """Match a Core launch to the owner-issued credential file in its exact argv."""
+    if (
+        task["principal"] != "local"
+        or task["operation"] != "session.open"
+        or not task["args"].get("window_authorization")
+        or not _table(store.db, "host_session_launches")
+    ):
+        return None
+    row = store.db.execute(
+        "SELECT h.id,h.agent FROM host_session_launches l "
+        "JOIN host_sessions h ON h.id=l.session_id "
+        "WHERE l.task_id=? AND h.state='active' AND l.process_generation IS NULL",
+        (task["id"],),
+    ).fetchone()
+    if row is None:
+        return None
+    path = str(credential_path(data_dir, row["id"]))
+    if not _launch_uses_credential(task["args"]["argv"], path):
+        return None
+    return row["agent"]
+
+
+def record_launch(store, task_id, generation):
+    if not valid_generation(generation):
+        return
+    with store.transaction() as db:
+        db.execute(
+            "UPDATE host_session_launches SET process_generation=? "
+            "WHERE task_id=? AND process_generation IS NULL "
+            "AND EXISTS (SELECT 1 FROM host_sessions h WHERE h.id=session_id AND h.state='active') "
+            "AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=task_id AND t.state='running' "
+            "AND t.operation='session.open' AND t.principal='local')",
+            (canonical({key: generation[key] for key in ("boot", "pid", "birth")}), task_id),
+        )
+
+
+async def archive_ended_launches(store, observe_pids):
+    """Archive only when two host-wide observations prove the exact process gone."""
+    if not _table(store.db, "host_session_launches"):
+        return 0
+    rows = store.db.execute(
+        "SELECT l.session_id,l.task_id,l.process_generation,t.updated FROM host_session_launches l "
+        "JOIN host_sessions h ON h.id=l.session_id JOIN tasks t ON t.id=l.task_id "
+        "WHERE l.archived_at IS NULL AND l.process_generation IS NOT NULL "
+        "AND h.state='active' AND t.state='completed' "
+        "AND t.principal='local' AND t.operation='session.open'"
+    ).fetchall()
+    if not rows:
+        return 0
+    boot = boot_identity()
+    if boot is None:
+        return 0
+    candidates = []
+    for row in rows:
+        try:
+            generation = json.loads(row["process_generation"])
+        except (ValueError, TypeError):
+            continue
+        if valid_generation(generation) and generation["boot"] == boot:
+            candidates.append((row, generation))
+    if not candidates:
+        return 0
+
+    async def observe():
+        pids = await observe_pids()
+        if (
+            not isinstance(pids, (set, frozenset))
+            or not pids
+            or any(type(pid) is not int or pid < 0 for pid in pids)
+        ):
+            raise BridgeError("session_end_unproven", "The host PID catalogue is incomplete")
+        return {
+            pid: process_generation(pid, boot) if pid in pids else None
+            for pid in {recorded["pid"] for _, recorded in candidates}
+        }, pids
+
+    try:
+        first, first_pids = await observe()
+        second, second_pids = await observe()
+    except (BridgeError, OSError, TimeoutError):
+        return 0
+    if boot_identity() != boot:
+        return 0
+
+    archived = 0
+    with store.transaction() as db:
+        for row, generation in candidates:
+            pid = generation["pid"]
+            if pid not in first_pids and pid not in second_pids:
+                reason = "process_absent"
+            elif same_generation(first[pid], second[pid]) and not same_generation(
+                generation, second[pid]
+            ):
+                reason = "pid_reused"
+            else:
+                continue
+            archived += db.execute(
+                "UPDATE host_session_launches SET archived_at=?, archive_reason=? "
+                "WHERE session_id=? AND task_id=? AND process_generation=? "
+                "AND archived_at IS NULL "
+                "AND EXISTS (SELECT 1 FROM host_sessions h WHERE h.id=session_id "
+                "AND h.state='active') "
+                "AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=task_id "
+                "AND t.state='completed' AND t.updated=?)",
+                (
+                    time.time(),
+                    reason,
+                    row["session_id"],
+                    row["task_id"],
+                    row["process_generation"],
+                    row["updated"],
+                ),
+            ).rowcount
+    return archived
+
+
+def credential_path(data_dir, session_id):
+    return Path(data_dir) / "sessions" / (session_id.replace("#", "-") + ".json")
 
 
 def verify(store, principal: str, header: str | None) -> str | None:
@@ -103,10 +308,13 @@ def verify(store, principal: str, header: str | None) -> str | None:
     session_id, _, key = header.partition(":")
     if not SESSION_ID.fullmatch(session_id) or not key or len(key) > 256:
         raise BridgeError("session_unauthorized", "Invalid session credential")
-    _ensure(store.db)
-    row = store.db.execute(
-        "SELECT principal,key_sha256,state FROM host_sessions WHERE id=?", (session_id,)
-    ).fetchone()
+    row = (
+        store.db.execute(
+            "SELECT principal,key_sha256,state FROM host_sessions WHERE id=?", (session_id,)
+        ).fetchone()
+        if _table(store.db, "host_sessions")
+        else None
+    )
     if (
         row is None
         or row["principal"] != principal

@@ -325,3 +325,38 @@ async def test_interactive_agent_start_unknown_process_is_not_replayed(
     assert error.value.provider_error["start_evidence"]["automatic_retry"] is False
     native.send_confirmed.assert_awaited_once()
     binding.assert_not_awaited()
+
+
+@pytest.mark.parametrize("stable", [True, False])
+async def test_owned_launch_keeps_receipt_when_generation_is_unstable(
+    tmp_path, native_session_platform, monkeypatch, stable
+):
+    shell = row()
+    agent = {"pid": 901, "ppid": 345, "name": "codex"}
+    launched = row(processes=[agent], agent_pid=901)
+    manager, native, _ = manager_for_open(tmp_path, [shell])
+    native.catalog = AsyncMock(side_effect=[[shell], [launched]])
+    manager.agent_registry = lambda: (
+        {"codex": AgentConfig(kind="codex", executable=sys.executable)},
+        {},
+    )
+    manager._confirm_started_agent = AsyncMock(return_value=(launched, agent))
+    before = {pid: {"boot": "boot-fixture", "pid": pid, "birth": str(pid)} for pid in (345, 901)}
+    after = before if stable else {**before, 901: {**before[901], "birth": "1000"}}
+    monkeypatch.setattr(
+        "kirabridge.session_manager.fresh_generations", Mock(side_effect=[before, after])
+    )
+    receipt = Mock()
+
+    result = await manager.open(
+        "local",
+        SessionOpen(cwd=str(tmp_path), argv=[sys.executable]),
+        task_id="control-owned-launch",
+        on_agent_observed=receipt,
+    )
+    assert result["lifecycle"]["agent_process"] == "started"
+    native.send_confirmed.assert_awaited_once()
+    if stable:
+        receipt.assert_called_once_with("codex", before[901])
+    else:
+        receipt.assert_not_called()

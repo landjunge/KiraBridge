@@ -679,3 +679,56 @@ def test_handoff_waits_for_the_original_active_target_turn(domain):
     assert domain.claim(offered["work_id"]) is None
     assert domain.work_get("local", TEAM, offered["work_id"])["state"] == "queued"
     assert status(domain)["coordinator"] == "codex"
+
+
+def test_workspace_archives_only_proven_ended_sessions_and_preserves_task_history(domain):
+    setup_team(domain, coordinator="codex")
+    root = domain.config.principals["local"].roots[0]
+    domain.config.agents["grok"] = AgentConfig(kind="claude_code", model="opus")
+    domain.config.team.workers["grok"] = TeamWorkerConfig(
+        agent="grok", cwd=root, execution_scope="separate_managed_session"
+    )
+
+    def completed(principal, session, evidence, *, process_scope="agent_turn"):
+        delegated = domain.delegate(
+            "local", work(team_id=TEAM, assignee=principal, idempotency_key=session)
+        )
+        claimed = domain.claim(delegated["id"])
+        evidence = {"session_id": session, **evidence}
+        result = {"success": True, "scope": process_scope, "text": "Result"}
+        observed = core(domain, claimed, evidence=evidence, result=result)
+        domain.store.db.execute(
+            "UPDATE tasks SET evidence=?, result=? WHERE id=?",
+            (json.dumps(evidence), json.dumps(result), observed["id"]),
+        )
+        domain.bind_task(delegated["id"], observed)
+        domain.finish(delegated["id"], "Result", {"session_id": session})
+        return delegated["id"], observed["id"]
+
+    # A reusable session keeps its place even when its last Task has a real exit code.
+    completed("codex", "reusable", {"adapter": "codex", "exit_code": 0})
+    finished, task = completed("grok", "finished", {"adapter": "claude_code", "exit_code": 0})
+    completed("grok", "remote", {"adapter": "opencode_http", "exit_code": 0})
+    completed("grok", "legacy", {"adapter": "claude_code"})
+    record(domain, "grok", session="other-open", state="running")
+    pending = record(domain, "grok", session="unresolved", state="running")
+    domain.fail(pending, "unknown", "provider_unknown", {})
+    rows = {row["session_id"]: row for row in status(domain)["inventory"]}
+    assert rows["finished"]["lifecycle"] == "archived"
+    assert rows["reusable"]["workspace_state"] == "idle"
+    assert rows["other-open"]["state"] == "running"
+    assert rows["unresolved"]["state"] == "unknown"
+    assert rows["legacy"]["workspace_state"] == "unknown"
+    assert rows["remote"]["lifecycle"] == "current"
+    assert {row["session_id"] for row in rows.values() if row["lifecycle"] == "archived"} == {
+        "finished"
+    }
+    assert rows["finished"]["work_id"] == finished and rows["finished"]["core_task_id"] == task
+    assert domain.store.get(task)["result"]["text"] == "Result"
+    assert domain._work(finished)["state"] == "completed"
+    assert status(domain)["inventory"] == list(rows.values())
+    resumed = record(domain, "grok", session="finished", key="reopened", state="running")
+    rows = {row["session_id"]: row for row in status(domain)["inventory"]}
+    assert rows["finished"]["lifecycle"] == "current"
+    assert rows["finished"]["work_id"] == resumed
+    assert domain.store.get(task)["result"]["text"] == "Result"

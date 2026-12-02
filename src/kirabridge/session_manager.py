@@ -26,6 +26,7 @@ from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters.linux.owned_terminal import LinuxOwnedTerminal
 from kirabridge.platform_adapters.terminal_app import TerminalAppTransport, terminal_close_refusal
 from kirabridge.platform_adapters.tmux import TmuxTransport
+from kirabridge.process_lifecycle import fresh_generations, same_generation
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
 from kirabridge.terminal_manager import check_executable
 from kirabridge.timing import timed_async
@@ -1304,7 +1305,36 @@ class SessionManager:
             await asyncio.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
         return None, None
 
-    async def open(self, principal, args, *, task_id=None, on_created=None):
+    async def _started_generation(self, started, process):
+        """Keep a launch generation only across another complete, exact native match."""
+        shell_pid, agent_pid = started["expected_pid"], process["pid"]
+        pids = (shell_pid, agent_pid)
+        try:
+            before = fresh_generations(pids)
+            if before is None:
+                return None
+            catalog = await self._opened_native_catalog()
+            self.require_current_catalog(started["pane_id"])
+            rows = [row for row in catalog if row.get("tty") == started["tty"]]
+            if len(rows) != 1:
+                return None
+            row = rows[0]
+            if (
+                row.get("pane_id") != started["pane_id"]
+                or row.get("expected_pid") != shell_pid
+                or row.get("identity_ambiguous")
+                or row.get("selection_ambiguous")
+                or sum(item == process for item in row.get("processes", [])) != 1
+            ):
+                return None
+            after = fresh_generations(pids)
+            if after is not None and all(same_generation(before[p], after[p]) for p in pids):
+                return after[agent_pid]
+        except (BridgeError, OSError, TimeoutError):
+            return None
+        return None
+
+    async def open(self, principal, args, *, task_id=None, on_created=None, on_agent_observed=None):
         policy = self.authorization.principal(principal, "session.open")
         self.authorization.principal(principal, "terminal.execute")
         self.authorization.validate_window(principal, task_id, args)
@@ -1469,6 +1499,10 @@ class SessionManager:
                                     "automatic_retry": False,
                                 }
                                 raise error
+                            if on_agent_observed is not None:
+                                generation = await self._started_generation(started, process)
+                                if generation is not None:
+                                    on_agent_observed(launched_agent, generation)
                             binding_state = "unbound"
                             if self.ports.agent_started and (
                                 not selected_profile or process.get("name") == launched_agent

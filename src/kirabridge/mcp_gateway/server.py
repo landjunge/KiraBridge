@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 from functools import cache
 from typing import Any, Literal
@@ -1894,23 +1895,28 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         return caller
 
     @server.tool(annotations=write)
-    def session_issue(principal_name: str, agent: str, ctx: Context) -> dict[str, Any]:
+    def session_issue(
+        principal_name: str, agent: str, ctx: Context, launch_task_id: str | None = None
+    ) -> dict[str, Any]:
         """Owner only: issue a new session id (e.g. claude#3) for a CLI that KiraBridge starts.
 
         KiraBridge writes the session key into a private file and returns only its path.
         Start the CLI with KIRABRIDGE_SESSION_FILE=<path>; its `kirabridge connect` then
         speaks as this session. Session ids are never reused.
         """
-        from pathlib import Path
-
-        from kirabridge.session_identity import issue, write_file
+        from kirabridge.session_identity import credential_path, issue, write_file
 
         def run():
             _owner(ctx)
             bridge.security.principal(principal_name)
-            session_id, key = issue(bridge.store, principal_name, agent)
-            folder = Path(bridge.config.data_dir) / "sessions"
-            path = folder / (session_id.replace("#", "-") + ".json")
+            if launch_task_id is not None and not re.fullmatch(
+                r"control-[a-zA-Z0-9_-]{1,120}", launch_task_id
+            ):
+                raise BridgeError("invalid_request", "Expected an operator card launch task ID")
+            session_id, key = issue(
+                bridge.store, principal_name, agent, launch_task_id=launch_task_id
+            )
+            path = credential_path(bridge.config.data_dir, session_id)
             write_file(path, session_id, key)
             return {"session": session_id, "principal": principal_name, "file": str(path)}
 
@@ -1918,7 +1924,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     def session_list(ctx: Context, principal_name: str | None = None) -> dict[str, Any]:
-        """Owner only: issued CLI sessions with state (active/ended), never keys."""
+        """Owner only: issued CLI sessions and their workspace lifecycle, never keys."""
         from kirabridge.session_identity import sessions
 
         return safe(lambda: (_owner(ctx), {"sessions": sessions(bridge.store, principal_name)})[1])
@@ -1926,18 +1932,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     def session_end(session_id: str, ctx: Context) -> dict[str, Any]:
         """Owner only: end a session; its key stops working and its file is removed."""
-        from pathlib import Path
-
-        from kirabridge.session_identity import SESSION_ID, end
+        from kirabridge.session_identity import SESSION_ID, credential_path, end
 
         def run():
             _owner(ctx)
             if not SESSION_ID.fullmatch(session_id):
                 raise BridgeError("invalid_request", "Use a session id such as claude#2")
             ended = end(bridge.store, session_id)
-            path = (
-                Path(bridge.config.data_dir) / "sessions" / (session_id.replace("#", "-") + ".json")
-            )
+            path = credential_path(bridge.config.data_dir, session_id)
             path.unlink(missing_ok=True)
             return {"session": session_id, "ended": ended}
 

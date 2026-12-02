@@ -612,11 +612,15 @@ class OperatorControl:
                     cwd = worker.cwd  # KirOS refuses its file tools in the home folder.
             # Every CLI KiraBridge starts speaks as its own session (e.g. claude#2), so a
             # reply reaches this window and never a sibling window of the same principal.
+            window_task_id = "control-" + action_id
             session = None
             if (profile.bridge_tools or cli == "kiros") and name in config.principals:
                 from kirabridge.session_identity import ENVIRONMENT
 
-                session = await self.rpc("session_issue", {"principal_name": name, "agent": name})
+                session = await self.rpc(
+                    "session_issue",
+                    {"principal_name": name, "agent": name, "launch_task_id": window_task_id},
+                )
                 if session.get("error") or not isinstance(session.get("file"), str):
                     raise BridgeError(
                         "session_issue_failed", "Die CLI-Sitzung konnte nicht angelegt werden"
@@ -705,7 +709,6 @@ class OperatorControl:
                     executable=str(Path(argv[0]).resolve(strict=True)),
                     profile_sha256=digest(profile.model_dump(mode="json")),
                 )
-            window_task_id = "control-" + action_id
             window_args = SessionOpen(cwd=cwd, argv=argv, launch_profile=launch_profile)
             window_grant = self.grant_window("local", window_task_id, window_args)
             if launch_profile:

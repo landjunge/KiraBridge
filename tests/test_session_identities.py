@@ -349,3 +349,149 @@ def test_message_get_respects_the_session_boundary(domain):
     with pytest.raises(BridgeError):
         domain.alias_get("grok", sent["id"], session=sibling)
     assert domain.alias_get("grok", sent["id"], session=target)["id"] == sent["id"]
+
+
+def launch_fixture(store, task_id, generation, *, state="completed"):
+    from kirabridge.session_identity import record_launch
+
+    session_id, key = issue(store, "codex", "codex", launch_task_id=task_id)
+    store.db.execute(
+        "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,state,created,updated) "
+        "VALUES(?,'local',?,'hash','session.open','{}','running',1,1)",
+        (task_id, task_id),
+    )
+    if generation is not None:
+        record_launch(store, task_id, generation)
+    store.db.execute("UPDATE tasks SET state=? WHERE id=?", (state, task_id))
+    return session_id, f"{session_id}:{key}"
+
+
+async def test_archive_uses_exact_process_ownership_and_keeps_addressed_receipts(
+    domain, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from kirabridge import session_identity as identity
+
+    store = domain.store
+    boot = "boot-fixture"
+    monkeypatch.setattr(identity, "boot_identity", lambda: boot)
+
+    def generation(pid, birth="12"):
+        return {"pid": pid, "boot": boot, "birth": birth}
+
+    observed = {
+        11: generation(11),  # Hiding its terminal has no effect on a live process.
+        12: generation(12, "19"),  # The old process identity is gone; new PID owner is safe.
+        13: None,  # Existing PID but outside the verified generation scope.
+        15: generation(15),
+    }
+    monkeypatch.setattr(identity, "process_generation", lambda pid, _: observed[pid])
+    live, _ = launch_fixture(store, "control-live", generation(11))
+    reused, header = launch_fixture(store, "control-reused", generation(12))
+    unreadable, _ = launch_fixture(store, "control-unreadable", generation(13))
+    absent, _ = launch_fixture(store, "control-absent", generation(14))
+    recovered, _ = launch_fixture(store, "control-recovered", generation(15), state="unknown")
+    unbound, _ = launch_fixture(store, "control-unbound", None)
+    legacy, _ = credential(domain, "codex")
+    owner_ended, _ = credential(domain, "codex")
+    end(store, owner_ended)
+    question = domain.send(
+        "codex",
+        message(recipient="grok", kind="question", idempotency_key="after-launch"),
+        session=reused,
+    )
+    answer = domain.send(
+        "grok",
+        message(
+            recipient="codex",
+            kind="answer",
+            reply_to=question["id"],
+            idempotency_key="answer-after-launch",
+        ),
+    )
+
+    observe = AsyncMock(side_effect=[{11, 12, 13, 15}, set()])
+    assert await identity.archive_ended_launches(store, observe) == 0
+    observe = AsyncMock(return_value={11, 12, 13, 15})
+    assert await identity.archive_ended_launches(store, observe) == 2
+    assert await identity.archive_ended_launches(store, observe) == 0
+    rows = {row["id"]: row for row in sessions(store)}
+    assert rows[live]["lifecycle"] == rows[unreadable]["lifecycle"] == "current"
+    assert rows[reused]["archive_reason"] == "pid_reused"
+    assert rows[absent]["archive_reason"] == "process_absent"
+    assert rows[owner_ended]["archive_reason"] == "owner_ended"
+    assert rows[recovered]["lifecycle"] == rows[unbound]["lifecycle"] == "unknown"
+    assert rows[legacy]["lifecycle"] == "unknown"
+    assert verify(store, "codex", header) == reused
+    assert domain.ack("codex", "test-team", answer["id"], session=reused)["acknowledged"]
+
+
+async def test_archive_skips_original_task_changed_during_the_probe(domain, monkeypatch):
+    from kirabridge import session_identity as identity
+
+    store = domain.store
+    generation = {"pid": 99, "boot": "boot-fixture", "birth": "123"}
+    monkeypatch.setattr(identity, "boot_identity", lambda: generation["boot"])
+    session_id, _ = launch_fixture(store, "control-race", generation)
+
+    async def observe():
+        store.db.execute("UPDATE tasks SET updated=2,state='unknown' WHERE id='control-race'")
+        return {42}
+
+    assert await identity.archive_ended_launches(store, observe) == 0
+    assert sessions(store)[0]["id"] == session_id
+    assert sessions(store)[0]["lifecycle"] == "unknown"
+
+
+def test_launch_binding_requires_the_local_task_and_its_own_credential_path(domain, tmp_path):
+    from kirabridge.session_identity import credential_path, launch_agent
+
+    store = domain.store
+    session_id, _ = issue(store, "codex", "codex", launch_task_id="control-exact")
+    path = credential_path(tmp_path, session_id)
+    task = {
+        "id": "control-exact",
+        "principal": "local",
+        "operation": "session.open",
+        "args": {
+            "argv": [
+                "codex",
+                "-c",
+                f"mcp_servers.kirabridge.env.{ENVIRONMENT}={json.dumps(str(path))}",
+            ],
+            "window_authorization": "the-operator-grant",
+        },
+    }
+    assert launch_agent(store, task, tmp_path) == "codex"
+    assert launch_agent(store, {**task, "principal": "codex"}, tmp_path) is None
+    assert launch_agent(store, {**task, "id": "control-sibling"}, tmp_path) is None
+    assert (
+        launch_agent(
+            store,
+            {**task, "args": {**task["args"], "argv": ["codex", "--prompt", str(path)]}},
+            tmp_path,
+        )
+        is None
+    )
+    assert (
+        launch_agent(
+            store, {**task, "args": {**task["args"], "window_authorization": ""}}, tmp_path
+        )
+        is None
+    )
+    with pytest.raises(BridgeError, match="already has a session"):
+        issue(store, "codex", "codex", launch_task_id="control-exact")
+
+
+def test_legacy_session_reader_preserves_schema_keys_and_id_counter(domain):
+    store = domain.store
+    session_id, header = credential(domain, "codex")
+    store.db.execute("DROP TABLE host_session_launches")  # Reproduce the predecessor schema.
+    assert verify(store, "codex", header) == session_id
+    assert sessions(store)[0]["lifecycle"] == "unknown"
+    assert not store.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='host_session_launches'"
+    ).fetchone()
+    assert issue(store, "codex", "codex", launch_task_id="control-new")[0] == "codex#2"
+    assert {row["id"] for row in sessions(store)} == {"codex#1", "codex#2"}

@@ -5,6 +5,9 @@
   const team = $("coordinator-team");
   const statusLine = $("coordinator-status");
   const list = $("coordinator-candidates");
+  const history = $("agent-session-history");
+  const historyTitle = $("agent-session-history-title");
+  const archive = $("archived-agent-sessions");
   const labels = {
     de: {
       loading: "Koordination wird geprüft …",
@@ -13,7 +16,9 @@
       noCoordinator: "Noch kein Koordinator festgelegt.",
       current: "Aktueller Koordinator",
       waiting: "Wartet auf Bestätigung von",
-      noSessions: "Keine Agentensitzungen beobachtet.",
+      noSessions: "Keine offenen Agentensitzungen beobachtet.",
+      hostUnavailable: "Lokale Sitzungsidentitäten konnten nicht gelesen werden.",
+      archive: "Sitzungsarchiv", ended: "Beendet", started: "Start bestätigt",
       submitting: "Übergabe wird angefordert …",
       rejected: "Die Übergabe wurde nicht bestätigt. Der aktuelle Koordinator bleibt zuständig.",
       unresolved: "Die Anfrage konnte noch nicht bestätigt werden.",
@@ -37,7 +42,9 @@
       noCoordinator: "No coordinator selected.",
       current: "Current coordinator",
       waiting: "Waiting for confirmation from",
-      noSessions: "No agent sessions observed.",
+      noSessions: "No open agent sessions observed.",
+      hostUnavailable: "Could not read local session identities.",
+      archive: "Session archive", ended: "Ended", started: "Start confirmed",
       submitting: "Requesting handover …",
       rejected: "The handover was not confirmed. The current coordinator remains in charge.",
       unresolved: "The request could not yet be confirmed.",
@@ -57,6 +64,8 @@
 
   let snapshot = null;
   let terminalObservations = [];
+  let hostSessions = [];
+  let hostUnavailable = false;
   let catalogLoaded = false;
   let unavailable = false;
   let submitting = false;
@@ -68,7 +77,7 @@
   const words = () => labels[document.documentElement.lang === "en" ? "en" : "de"];
   const name = principal => Object.hasOwn(names, principal) ? names[principal] : principal;
   const route = id => "/api/team/" + encodeURIComponent(id) + "/coordinator";
-  const sessionKey = item => JSON.stringify([item.host_id, item.session_id, item.generation]);
+  const sessionKey = item => JSON.stringify([item.host_id, item.principal, item.session_id, item.generation]);
 
   function sessionLabel(session) {
     return name(session.principal) + " · " + session.session_id.slice(-12);
@@ -80,8 +89,11 @@
       current.session_id === session.session_id && current.generation === session.generation &&
       (!current.host_id || current.host_id === session.host_id);
     const title = name(session.agent || session.principal) || text.unknown;
+    const status = session.workspace_state || session.state;
     const state = session.observed === true ? text.observed :
-      Object.hasOwn(text.states, session.state) ? text.states[session.state] : text.unknown;
+      session.issued && session.lifecycle === "archived" ? text.ended :
+      session.issued && session.lifecycle === "current" ? text.started :
+      Object.hasOwn(text.states, status) ? text.states[status] : text.unknown;
     const role = isCurrent ? text.roles.coordinator :
       Object.hasOwn(text.roles, session.role) ? text.roles[session.role] : text.unknown;
     const card = node("li", undefined, "agent-session");
@@ -95,7 +107,7 @@
       session.session_id + " · " + text.generation + " " + session.generation : session.session_id;
     const fields = [
       [text.model, model], [text.role, role],
-      [text.host, session.observed === true ? text.local : session.host_label || session.host_id],
+      [text.host, session.observed || session.issued ? text.local : session.host_label || session.host_id],
       [text.session, identity], [text.work, assignment]
     ];
     if (session.observed === true) fields.push([text.terminal, session.observation[0]]);
@@ -117,12 +129,14 @@
   function render() {
     const text = words();
     const fingerprint = JSON.stringify([
-      document.documentElement.lang, snapshot, terminalObservations, catalogLoaded,
-      unavailable, submitting, team.value, team.options.length
+      document.documentElement.lang, snapshot, terminalObservations, hostSessions, catalogLoaded,
+      unavailable, hostUnavailable, submitting, team.value, team.options.length
     ]);
     if (rendered === fingerprint) return;
     rendered = fingerprint;
     list.replaceChildren();
+    archive.replaceChildren();
+    historyTitle.textContent = text.archive;
     team.disabled = submitting || team.options.length === 0;
 
     const status = [];
@@ -150,8 +164,18 @@
       if (!known.has(key)) known.set(key, session);
     }
     for (const [key, session] of known) {
-      list.append(makeCard(session, eligible.get(key), text));
+      const candidate = eligible.get(key);
+      const destination = session.lifecycle === "archived" && !candidate ? archive : list;
+      destination.append(makeCard(session, candidate, text));
     }
+    for (const issued of hostSessions) {
+      const target = issued.lifecycle === "archived" ? archive : list;
+      target.append(makeCard({
+        ...issued, issued: true, session_id: issued.id, state: "unknown"
+      }, null, text));
+    }
+    history.hidden = archive.childElementCount === 0;
+    if (hostUnavailable) status.push(text.hostUnavailable);
     for (const session of terminalObservations) {
       list.append(makeCard(session, null, text));
     }
@@ -193,14 +217,17 @@
     if (submitting || (reading && !explicit)) return;
     reading = true;
     const version = ++readVersion;
-    const [status, terminals] = await Promise.allSettled([
+    const [status, terminals, host] = await Promise.allSettled([
       loadStatus(version, loadTeams),
-      api("/api/control/terminals", {cache: "no-store"})
+      api("/api/control/terminals", {cache: "no-store"}),
+      api("/api/agent-sessions", {cache: "no-store"})
     ]);
     if (version !== readVersion) return;
     reading = false;
     snapshot = status.status === "fulfilled" ? status.value : null;
     terminalObservations = terminals.status === "fulfilled" ? observedSessions(terminals.value) : [];
+    hostSessions = host.status === "fulfilled" ? host.value.sessions || [] : [];
+    hostUnavailable = host.status === "rejected";
     unavailable = status.status === "rejected";
     render();
   }
