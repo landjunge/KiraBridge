@@ -3,6 +3,8 @@
 import asyncio
 import json
 import sqlite3
+import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -270,6 +272,51 @@ def test_compaction_is_backed_up_reversible_and_keeps_unknown(bridge, tmp_path):
         assert rows == original
     finally:
         reopened.store.close()
+
+
+async def test_audit_cli_keeps_expired_archive_until_dispatcher_starts(bridge, config, tmp_path):
+    db = bridge.store.db
+    with bridge.store.transaction():
+        for index in range(13):
+            bridge.store.audit("diagnostic.connection", "local", None, {"index": index})
+        assert (
+            diagnostic_retention.archive_overflow(
+                db, 10, time.time() - diagnostic_retention.ARCHIVE_MAX_AGE - 1
+            )
+            == 3
+        )
+
+    config_path = tmp_path / "audit.toml"
+    config_path.write_text("data_dir = " + json.dumps(str(config.state_path)) + "\n")
+    output = tmp_path / "audit.json"
+    result = await asyncio.to_thread(
+        subprocess.check_output,
+        [
+            sys.executable,
+            "-m",
+            "kirabridge.cli",
+            "--config",
+            str(config_path),
+            "audit",
+            "--export",
+            str(output),
+            "--limit",
+            "3",
+        ],
+        text=True,
+        timeout=15,
+    )
+    assert json.loads(result)["database_pruned"] is False
+    exported = json.loads(output.read_text())
+    assert [entry["seq"] for entry in exported["records"]] == [1, 2, 3]
+    assert exported["expired_ranges"] == []
+    assert db.execute("SELECT count(*) FROM diagnostic_archive").fetchone()[0] == 3
+
+    async with bridge, asyncio.timeout(5):
+        while db.execute("SELECT 1 FROM diagnostic_archive LIMIT 1").fetchone():
+            await asyncio.sleep(0.01)
+        checked = verify(bridge.store)
+        assert checked["valid"] and checked["expired_diagnostics"] == 3
 
 
 async def test_expiry_runs_on_idle_and_preserves_audited_hash_boundaries(

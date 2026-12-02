@@ -167,7 +167,6 @@ class Bridge:
         from kirabridge.readiness import task_preflight
 
         self.diagnostics = AuditObserver(config, "service", self.runtime, self.store)
-        self.diagnostics.maintain()
         from kirabridge.threaddesk_manager import ThreadDeskManager
 
         self.threaddesk = ThreadDeskManager(
