@@ -10,6 +10,7 @@ from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import AgentConfig, PrincipalConfig, TeamConfig, TeamWorkerConfig
 from kirabridge.operator_application import operator_application
+from kirabridge.session_identity import issue
 from kirabridge.team_console import MAX_REQUEST_BYTES
 from kirabridge.team_manager.models import TeamCreate, TeamMessageSend, TeamWorkCreate
 
@@ -172,6 +173,77 @@ async def test_large_unicode_message_and_only_actual_recipient_acknowledgement(t
     assert team_bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("history_size", [705, 10_050])
+async def test_latest_messages_keep_the_same_visible_team_history_without_ack(
+    team_bridge, history_size
+):
+    new_team(team_bridge)
+    new_team(team_bridge, team_id="foreign", owner="other")
+    target, _ = issue(team_bridge.store, "local", "local")
+    sibling, _ = issue(team_bridge.store, "local", "local")
+    db = team_bridge.store.db
+    insert = (
+        "INSERT INTO team_messages(id, team_id, sender, recipient, kind, body, created, "
+        "acknowledged, recipient_session) VALUES (?, ?, 'codex', 'local', 'result', "
+        "'Synthetic result', 1, ?, ?)"
+    )
+    db.executemany(
+        insert,
+        (
+            (f"visible-{number}", "test-team", 2 if number == history_size - 1 else None, None)
+            for number in range(1, history_size + 1)
+        ),
+    )
+    db.execute(
+        "INSERT INTO queue_holds VALUES ('team-messages', ?, 'codex', 1, 'fixture')",
+        (f"visible-{history_size}",),
+    )
+    db.executemany(
+        insert,
+        ((f"hidden-{number}", "test-team", None, sibling) for number in range(35)),
+    )
+    db.execute(insert, ("target", "test-team", None, target))
+    db.execute(insert, ("foreign", "foreign", None, None))
+    changes = db.total_changes
+    expected_ids = [f"visible-{number}" for number in range(history_size - 29, history_size + 1)]
+
+    endpoint = "/api/team/test-team/messages"
+    latest = "?latest=1&limit=30"
+    async with browser(team_bridge) as client:
+        assert (await client.get(endpoint + latest)).status_code == 401
+        denied = await client.get("/api/team/foreign/messages" + latest, headers=headers())
+        assert denied.status_code == 404
+        newest = await client.get(endpoint + latest, headers=headers())
+        assert newest.status_code == 200
+        result = newest.json()
+        assert [row["id"] for row in result["messages"]] == expected_ids
+        assert result["next_cursor"] == result["messages"][-1]["seq"]
+        assert result["messages"][-2]["acknowledged"] == 2
+        assert result["messages"][-1]["acknowledged"] is None
+
+        history = []
+        cursor = 0
+        for _ in range(history_size // 50 + 1):
+            page = await client.get(endpoint, params={"after": cursor}, headers=headers())
+            assert page.status_code == 200
+            oldest = page.json()
+            history.extend(oldest["messages"])
+            if len(oldest["messages"]) < 50:
+                break
+            assert oldest["next_cursor"] > cursor
+            cursor = oldest["next_cursor"]
+        else:
+            pytest.fail("The chronological cursor did not reach the end of the team history")
+        assert len(history) == history_size
+        assert result["messages"] == history[-30:]
+
+    domain = team_bridge.teams
+    assert domain.messages("local", "test-team", limit=30, latest=True) == result
+    scoped = domain.messages("local", "test-team", limit=30, session=target, latest=True)
+    assert [row["id"] for row in scoped["messages"]] == [*expected_ids[1:], "target"]
+    assert db.total_changes == changes
+
+
 async def test_external_local_work_can_be_claimed_reported_and_shared_with_evidence(team_bridge):
     new_team(team_bridge)
     value = team_bridge.teams.delegate(
@@ -299,7 +371,17 @@ async def test_roster_uses_effective_worker_permission_not_legacy_approval_mode(
 
 
 @pytest.mark.parametrize(
-    "query", ["after=-1", "limit=51", "after=no", "after=1&after=2", "sender=grok"]
+    "query",
+    [
+        "after=-1",
+        "limit=51",
+        "after=no",
+        "after=1&after=2",
+        "sender=grok",
+        "latest=2",
+        "latest=1&latest=1",
+        "latest=1&limit=51",
+    ],
 )
 async def test_browser_page_parameters_are_bounded_and_unambiguous(team_bridge, query):
     new_team(team_bridge)

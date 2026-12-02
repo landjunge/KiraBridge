@@ -106,17 +106,21 @@ class TeamConsole:
             raise BridgeError("invalid_request", "Invalid team fields") from None
 
     @staticmethod
-    def _page(request: Request) -> tuple[int, int]:
-        if set(request.query_params) - {"after", "limit"}:
+    def _page(request: Request, *, allow_latest=False) -> tuple[int, int]:
+        query = request.query_params
+        allowed = {"after", "limit", "latest"} if allow_latest else {"after", "limit"}
+        if set(query) - allowed:
             raise BridgeError("invalid_request", "Unknown team page parameter")
+        if "latest" in query and query["latest"] != "1":
+            raise BridgeError("invalid_request", "Use latest=1 for the newest message page")
         try:
-            after = int(request.query_params.get("after", "0"))
-            limit = int(request.query_params.get("limit", "50"))
+            after = int(query.get("after", "0"))
+            limit = int(query.get("limit", "50"))
         except ValueError:
             raise BridgeError("invalid_request", "Invalid team page") from None
         if not 0 <= after < 2**63 or not 1 <= limit <= 50:
             raise BridgeError("invalid_request", "Team page limit is 1..50")
-        if any(len(request.query_params.getlist(key)) != 1 for key in request.query_params):
+        if any(len(query.getlist(key)) != 1 for key in query):
             raise BridgeError("invalid_request", "Repeated team page parameter")
         return after, limit
 
@@ -199,9 +203,15 @@ class TeamConsole:
 
     async def messages(self, request: Request):
         principal = self._principal(request)
-        after, limit = self._page(request)
+        after, limit = self._page(request, allow_latest=True)
         return JSONResponse(
-            self.teams.messages(principal, request.path_params["team_id"], after, limit)
+            self.teams.messages(
+                principal,
+                request.path_params["team_id"],
+                after,
+                limit,
+                latest="latest" in request.query_params,
+            )
         )
 
     async def send(self, request: Request):

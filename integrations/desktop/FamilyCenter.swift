@@ -378,29 +378,7 @@ final class CenterViewController: NSViewController {
     }
     deinit { timer?.invalidate() }
 
-    /// The API pages oldest-first (limit 50), so walk the cursor to the end and keep the newest
-    /// `inboxLimit` rows. The next poll restarts at the first retained row, so those rows (and
-    /// their acknowledged state) are re-read; only the first poll walks the whole history.
-    private static let inboxLimit = 30
-    private var inboxTeam = "", inboxBase = 0
-    private func walkMessages(_ api: ConsoleAPI, path: String, after: Int, collected: [[String: Any]], pages: Int,
-                              refresh id: UUID, completion: @escaping ([InboxItem]?) -> Void) {
-        api.get(path + "/messages?limit=50&after=" + String(after)) { [weak self] payload in
-            DispatchQueue.main.async {
-                guard let self, self.refreshID == id else { return completion(nil) }
-                let dict = payload as? [String: Any]
-                guard let rows = dict?["messages"] as? [[String: Any]] else { return completion(nil) }
-                let kept = Array((collected + rows).suffix(Self.inboxLimit))
-                if rows.count == 50 {
-                    guard pages < 200, let next = dict?["next_cursor"] as? Int, next > after else { return completion(nil) }
-                    return self.walkMessages(api, path: path, after: next, collected: kept, pages: pages + 1,
-                                             refresh: id, completion: completion)
-                }
-                if let first = kept.first?["seq"] as? Int { self.inboxBase = max(0, first - 1) }
-                completion(InboxItem.parse(["messages": kept]))
-            }
-        }
-    }
+    private var inboxTeam = ""
 
     func refresh() {
         guard let api, refreshID == nil, !webView.isLoading, KiraBridgeApp.isConsoleURL(webView.url) else { return }
@@ -447,23 +425,25 @@ final class CenterViewController: NSViewController {
                 guard let teamID = team?["id"] as? String, !teamID.isEmpty,
                       let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
                         .union(CharacterSet(charactersIn: "-._~"))) else {
-                    self.inboxTeam = ""; self.inboxBase = 0
+                    self.inboxTeam = ""
                     next.inbox = next.inbox.read(teams.isEmpty ? [] : nil)
                     self.apply(next)
                     return requests.leave()
                 }
                 if teamID != self.inboxTeam {
-                    self.inboxTeam = teamID; self.inboxBase = 0
+                    self.inboxTeam = teamID
                     next.inbox = .loading
                 }
                 self.apply(next)
-                self.walkMessages(api, path: "/api/team/" + pathID, after: self.inboxBase, collected: [], pages: 0,
-                                  refresh: id) { [weak self] messages in
-                    defer { requests.leave() }
-                    guard let self, self.refreshID == id else { return }
-                    var next = self.state
-                    next.inbox = next.inbox.read(messages)
-                    self.apply(next)
+                // Re-read the newest page so changes to acknowledged state appear on each poll.
+                api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
+                    DispatchQueue.main.async {
+                        defer { requests.leave() }
+                        guard let self, self.refreshID == id else { return }
+                        var next = self.state
+                        next.inbox = next.inbox.read(InboxItem.parse(payload))
+                        self.apply(next)
+                    }
                 }
             }
         }
