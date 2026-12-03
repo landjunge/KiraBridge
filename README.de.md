@@ -36,9 +36,7 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
-
-<sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
+Wähle den Download für dein System. [Installationsanleitungen](#installationsanleitungen)
 
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
@@ -59,9 +57,7 @@ KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Famil
 
 KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
 
-Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
-
-Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
+Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Rollen beschreiben die Aufgabe eines Agenten unabhängig von seinem Modell. Du legst fest, was jeder Agent tun darf.
 
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
 
@@ -123,7 +119,7 @@ Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstüt
 
 ### KiraBridge Server
 
-Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
+Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt eine geschützte Verbindung für unterstützte Aufgaben auf dem Server bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
 
 ## Deine KI. Deine Regeln.
 
@@ -131,14 +127,9 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 ## Verfügbarkeit und Entwicklungsstand
 
-Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
+Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, Verbindungen zu externen Werkzeugen, Nachrichten, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
-Im macOS-Entwicklungsstand öffnet der Family-Tab **KirOS** den Team-Editor und
-die Arbeitsfläche für eigene CLI-Sitzungen. Teams und Layouts werden gespeichert.
-Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
-weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
-Arbeitsordner des Teams.
-[Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
+In der **KirOS**-Arbeitsfläche, die für macOS entwickelt wird, kannst du Teams organisieren und beim Ansichtswechsel laufende Agentensitzungen weiterverwenden.
 
 ## Downloads
 
@@ -160,14 +151,17 @@ Arbeitsordner des Teams.
 ### Installationsanleitungen
 
 - [macOS](docs/INSTALL-DE.md)
-- [Debian Server](docs/INSTALL-LINUX-SERVER.md)
+- [Debian Server](docs/INSTALL-LINUX-SERVER.de.md)
 - [Windows](docs/WINDOWS-SETUP.md)
 - [ChatGPT verbinden](docs/CHATGPT.md)
 
 ## Technische Dokumentation
 
 - [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
+- [Architektur und Schnittstellen](docs/ARCHITECTURE.md)
+- [Zentrale Rollenprofile und KirOS-Schnittstelle](docs/ROLE-PROFILES.md)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
+- [Bedienung und Prüfung der KirOS-Arbeitsfläche](docs/UI-SCHEMA.md#kiros-team-workspace)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)

@@ -7,6 +7,11 @@ veröffentlichtes Intel-Release mit macOS-Archiv und Prüfsummen über die
 [README](../README.de.md) oder [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 Die Voraussetzungen stehen in den Hinweisen zum gewählten Release.
 
+Die README verlinkt je Desktop-Plattform das neueste verfügbare veröffentlichte
+Paket und separat das Debian-Server-Release. Steht dort **In Vorbereitung**,
+ist für die Plattform kein Paket verlinkt. Die [Windows-Einrichtung](WINDOWS-SETUP.md)
+setzt ein heruntergeladenes Paket voraus.
+
 ## Voraussetzungen
 
 Normales Benutzerkonto ohne sudo, Python 3.11 und uv 0.11.6 im Terminal
@@ -124,7 +129,14 @@ und vergleiche die Prüfsumme vor dem Öffnen mit dem ersten Feld der
 Prüfsummendatei. Ziehe `KiraBridge.app` nach **Programme** und starte die App. Für die
 Aktualisierung von Dienst und Desktop folge den Archivschritten oben.
 
+Beim ersten Start kann macOS eine Freigabe verlangen. Siehe [Wenn macOS
+die App blockiert](#wenn-macos-die-app-blockiert).
+
 ## DMG aus dem Quellcode bauen
+
+[Erfolgreiche macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml)
+legen ihre Pakete vorübergehend als GitHub-Actions-Artefakte ab. Veröffentlichte
+Installer stehen separat unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Für eine übliche Installation per Ziehen und Ablegen lässt sich aus demselben
 exakten Release ein Disk-Image bauen. Es veröffentlicht und installiert nichts.
