@@ -14,25 +14,40 @@ Writes select the operation by its ID from `hardware list`. Exit status zero mea
 
 ## Soundcraft Ui24R
 
-The target is a hostname or IP address, optionally with a port. A read opens a fresh WebSocket at that address and waits for device identity and the requested input fields. If the read takes longer than one second, the client sends the application keepalive. The adapter supports `3.3.8293-ui24` and `3.5.8328-ui24`. A read without options covers all 24 inputs. Fader values use the device's normalized range from zero to one. Mute is a boolean. Unknown fields appear as `null`.
+The target is a hostname or IP address, optionally with a port. A read opens a fresh WebSocket at that address and waits for device identity and the requested input fields. If the read takes longer than one second, the client sends the application keepalive. The adapter recognizes `3.3.8293-ui24` and `3.5.8328-ui24`. The latter is an offline reference profile. A read without options covers all 24 inputs. Fader and Pan use normalized values from zero to one. Unknown values appear as `null`.
 
-### Set input mute
+### Read mix, meters and operating state
 
-The first write operation sets an explicit Mute value for a single unlinked input. It observes the current value and an explicit unlinked state, sends at most one setting, and verifies the observed state from a new connection. If the state is already correct, the command returns `already_set`. A linked input or incomplete initial state returns `not_sent`. A conflicting or incomplete readback returns `unknown`. A `confirmed` response describes the observed setting and includes `previous_muted`. Restoring a setting is a separate explicit request.
+`mix_state` adds Pan, Solo, stereo link, input source, Main and solo monitoring settings. `meters` waits for a complete VU2 packet and returns the mixer meter values for the same selected inputs, plus Player, Line, Subgroups, FX, Aux/Matrix and Main L/R. The meter values use the browser's scale. Main and input delay setters take milliseconds.
 
 ```sh
+kirabridge hardware read soundcraft-ui24r MIXER_HOST \
+  --options '{"channels":[24],"mix_state":true,"meters":true,"sections":["routing","monitoring"]}'
+kirabridge hardware read soundcraft-ui24r MIXER_HOST \
+  --options '{"sections":["workflows"],"workflow_lists":true}'
+```
+
+`sections` also accepts `strips`, `processing` and `settings`. Those sections, routing and monitoring return selected wire fields. Workflows returns the active Show, Snapshot and Cue and player/recorder state. Use `workflow_lists` for fresh resource lists and `workflow_show` to choose their parent Show.
+
+### Apply a setting
+
+Use `hardware list` for all operation IDs and their options. Channel, bus and connector numbers in options start at one. Use the actual connector number for physical preamp changes and the strip number for mix changes.
+
+```sh
+kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.input.pan.set --options '{"channel":24,"pan":0.62}'
 kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.input.mute.set --options '{"channel":24,"muted":true}'
-```
-
-This operation has been exercised against a local simulated mixer. Physical write validation uses an approved free input with a separate readback and restoration check.
-
-### Set selected input faders
-
-The Fader operation sets one explicit normalized level on the selected inputs and reads the values from a fresh connection. Include both inputs of a stereo pair if either is being changed. A batch that is incomplete after readback returns `unknown` with its observed values when available.
-
-```sh
 kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.input.fader.set --options '{"channels":[1,2],"level":0.3}'
+kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.aux.send.set \
+  --options '{"source":"input","channel":24,"bus":10,"level":0.125}'
+kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.patch.set \
+  --options '{"destination_kind":"input","destination_channel":24,"source_kind":"daw_return","source_channel":32,"expected_source":"none"}'
 ```
+
+Include both inputs of a stereo pair when using `mixer.input.fader.set`. Use `mixer.channel.set` with `include_stereo_partner` for linked Mute or Solo. Processing and send operations apply the corresponding linked fields as indicated by the observed stereo topology. FX type changes reset the slot's processing defaults. Treat a target's preset content as part of the change.
+
+`already_set` means the target value was observed before dispatch. `confirmed` means a fresh connection observed the target state. A multi-field operation can partially apply. Inspect `attempted_fields` and `observed` after `unknown` before deciding on a follow-up.
+
+Show and recorder responses describe their verification scope. Recall verifies the active name. Pass `verify` to also confirm known values with entries such as `{"channel":24,"fader_normalized":0,"pan":0.5}`. Snapshot and Cue creation verifies fresh list membership. A storage update whose contents cannot be independently read back stays `unknown`. Record start and stop observe the recorder's state. Check the resulting files to verify audio and format. The adapter sends one recorder toggle after a fresh opposing baseline.
 
 ## Adding an adapter
 

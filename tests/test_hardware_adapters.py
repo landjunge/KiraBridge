@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import base64
 import json
 import sys
 from contextlib import suppress
@@ -354,3 +355,237 @@ async def test_ui24r_fader_does_not_change_an_unselected_stereo_partner():
     assert result.status == "not_sent"
     assert result.data["reason"] == "stereo_partner_outside_selection"
     assert not frames
+
+
+async def test_ui24r_reads_meters_from_a_complete_matching_packet():
+    packet = bytearray(306)
+    packet[:8] = bytes([24, 2, 6, 4, 10, 2, 2, 0])
+    packet[146:149] = bytes([40, 50, 60])  # Input 24.
+    packet[274:276] = bytes([110, 84])  # Aux 9.
+    packet[284:286] = bytes([176, 172])  # Main left.
+    packet[289:291] = bytes([174, 170])  # Main right.
+    outgoing = []
+
+    async def mixer(socket):
+        await socket.send("3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24")
+        await socket.send("3:::SETD^i.23.mix^0\nSETD^i.23.mute^0")
+        truncated = base64.b64encode(packet[:-1]).decode("ascii")
+        await socket.send(f"3:::VU2^{truncated}")
+        outgoing.append(await socket.recv())
+        complete = base64.b64encode(packet).decode("ascii")
+        await socket.send(f"3:::VU2^{complete}")
+        await socket.wait_closed()
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        code, result = await _hardware_cli(
+            "read",
+            "soundcraft-ui24r",
+            f"127.0.0.1:{port}",
+            "--options",
+            '{"channels":[24],"meters":true}',
+        )
+
+    assert code == 0
+    assert outgoing == ["3:::ALIVE"]
+    assert result["channels"] == {"24": {"fader_normalized": 0.0, "mute": False}}
+    meters = result["meters"]
+    assert list(meters["input"]) == ["24"]
+    unit = meters["input"]["24"]["pre"] / 40
+    assert unit == pytest.approx(0.004167508166392142)
+    assert meters["input"]["24"]["post_fader"] == pytest.approx(60 * unit)
+    assert meters["aux"][8]["post"] == pytest.approx(110 * unit)
+    assert meters["main"]["left"]["post"] == pytest.approx(176 * unit)
+    assert meters["main"]["right"]["post_fader"] == pytest.approx(170 * unit)
+
+
+@pytest.mark.parametrize("partner_applies", [True, False])
+async def test_ui24r_solo_checks_both_legs_on_independent_session(partner_applies):
+    states = [0, 0]
+    sent = []
+    connection_count = 0
+
+    async def mixer(socket):
+        nonlocal connection_count
+        connection_count += 1
+        await socket.send("3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24")
+        await socket.send(
+            f"3:::SETD^i.22.stereoIndex^0\nSETD^i.23.stereoIndex^1"
+            f"\nSETD^i.22.solo^{states[0]}\nSETD^i.23.solo^{states[1]}"
+        )
+        async for message in socket:
+            sent.append(message)
+            if message == "3:::SETD^i.22.solo^1":
+                states[0] = 1
+            elif message == "3:::SETD^i.23.solo^1" and partner_applies:
+                states[1] = 1
+            with suppress(ConnectionClosed):  # A local echo cannot prove application.
+                await socket.send(message)
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        adapter = registered_adapters()["soundcraft-ui24r"]
+        operation = next(op for op in adapter.write_operations if op.id == "mixer.input.solo.set")
+        refused = await operation.write(
+            f"127.0.0.1:{port}",
+            {"channel": 24, "solo": True, "timeout": 0.4},
+        )
+        result = await operation.write(
+            f"127.0.0.1:{port}",
+            {"channel": 24, "solo": True, "include_stereo_partner": True, "timeout": 0.4},
+        )
+
+    assert refused.status == "not_sent"
+    assert result.status == ("confirmed" if partner_applies else "unknown")
+    assert result.data["observed"]["i.23.solo"] == int(partner_applies)
+    assert sent == ["3:::SETD^i.23.solo^1", "3:::SETD^i.22.solo^1"]
+    assert connection_count == 3
+
+
+async def test_ui24r_patch_checks_expected_source_and_stopped_transport():
+    source = "none"
+    transport = 0
+    outgoing = []
+
+    async def mixer(socket):
+        nonlocal source
+        await socket.send(
+            "3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24"
+            f"\nSETS^i.23.src^{source}\nSETD^var.mtk.currentState^{transport}"
+            "\nSETD^var.mtk.rec.currentState^0\nSETD^var.mtk.rec.busy^0"
+        )
+        async for message in socket:
+            outgoing.append(message)
+            source = message.removeprefix("3:::SETS^i.23.src^")
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        target = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        adapter = registered_adapters()["soundcraft-ui24r"]
+        operation = next(op for op in adapter.write_operations if op.id == "mixer.patch.set")
+        route = {
+            "destination_kind": "input",
+            "destination_channel": 24,
+            "source_kind": "daw_return",
+            "source_channel": 32,
+            "timeout": 0.4,
+        }
+        with pytest.raises(ValidationError, match="USB-A"):
+            await operation.write(
+                target,
+                {
+                    **route,
+                    "destination_kind": "aux_output",
+                    "destination_channel": 1,
+                    "source_kind": "usb_media",
+                    "source_channel": 1,
+                },
+            )
+        changed = await operation.write(target, {**route, "expected_source": "hw.0"})
+        assert changed.status == "not_sent"
+        assert changed.data["reason"] == "source_changed"
+        transport = 1  # Paused is active in the standard patching UI.
+        busy = await operation.write(target, {**route, "expected_source": "none"})
+        assert busy.status == "not_sent"
+        assert busy.data["reason"] == "multitrack_busy"
+        assert outgoing == []
+        transport = 0
+        applied = await operation.write(target, {**route, "expected_source": "none"})
+        assert applied.status == "confirmed"
+        assert applied.data["observed"]["i.23.src"] == "ub.31"
+
+    assert outgoing == ["3:::SETS^i.23.src^ub.31"]
+
+
+async def test_ui24r_main_delays_send_wire_seconds_and_verify_both_sides():
+    delays = {"m.delayL": 0.0, "m.delayR": 0.0}
+    sent = []
+
+    async def mixer(socket):
+        await socket.send(
+            "3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24"
+            "\n" + "\n".join(f"SETD^{key}^{value}" for key, value in delays.items())
+        )
+        async for message in socket:
+            sent.append(message)
+            key, value = message.removeprefix("3:::SETD^").split("^")
+            delays[key] = float(value)
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        target = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        adapter = registered_adapters()["soundcraft-ui24r"]
+        operation = next(op for op in adapter.write_operations if op.id == "mixer.main.set")
+        result = await operation.write(target, {"left_delay_ms": 125, "right_delay_ms": 37.5})
+
+    assert result.status == "confirmed"
+    assert sent == ["3:::SETD^m.delayL^0.125", "3:::SETD^m.delayR^0.0375"]
+
+
+async def test_ui24r_channel_names_one_side_and_mutes_both_linked_line_strips():
+    settings = {
+        "l.0.stereoIndex": 0,
+        "l.1.stereoIndex": 1,
+        "l.0.mute": 0,
+        "l.1.mute": 0,
+        "l.0.name": "Line left",
+        "l.1.name": "Line right",
+    }
+    sent = []
+
+    async def mixer(socket):
+        state = "\n".join(
+            f"{'SETS' if isinstance(value, str) else 'SETD'}^{key}^{value}"
+            for key, value in settings.items()
+        )
+        await socket.send(f"3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24\n{state}")
+        async for message in socket:
+            sent.append(message)
+            command, key, value = message.removeprefix("3:::").split("^")
+            settings[key] = value if command == "SETS" else int(value)
+
+    adapter = registered_adapters()["soundcraft-ui24r"]
+    operation = next(op for op in adapter.write_operations if op.id == "mixer.channel.set")
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        target = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        result = await operation.write(
+            target,
+            {
+                "source": "line",
+                "channel": 1,
+                "name": "Keys",
+                "muted": True,
+                "include_stereo_partner": True,
+            },
+        )
+
+    assert result.status == "confirmed"
+    assert sent == ["3:::SETD^l.0.mute^1", "3:::SETS^l.0.name^Keys", "3:::SETD^l.1.mute^1"]
+    assert settings["l.1.name"] == "Line right"
+
+
+async def test_ui24r_isolation_verifies_unsaved_flag_and_keeps_noop_idempotent():
+    settings = {"iso.ch": "routing,eq", "var.unsaved.chsafes": 0}
+    sent = []
+
+    async def mixer(socket):
+        state = "\n".join(
+            f"{'SETS' if isinstance(value, str) else 'SETD'}^{key}^{value}"
+            for key, value in settings.items()
+        )
+        await socket.send(f"3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24\n{state}")
+        async for message in socket:
+            sent.append(message)
+            command, key, value = message.removeprefix("3:::").split("^")
+            settings[key] = value if command == "SETS" else int(value)
+
+    adapter = registered_adapters()["soundcraft-ui24r"]
+    operation = next(op for op in adapter.write_operations if op.id == "mixer.recall.isolation.set")
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        target = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        unchanged = await operation.write(
+            target, {"domain": "channels", "isolated": ["eq", "routing"]}
+        )
+        result = await operation.write(target, {"domain": "channels", "isolated": ["routing"]})
+
+    assert unchanged.status == "already_set"
+    assert result.status == "confirmed"
+    assert sent == ["3:::SETS^iso.ch^routing", "3:::SETD^var.unsaved.chsafes^1"]
