@@ -707,6 +707,7 @@ class WorkplanScope(BaseModel):
     workspace: str = Field(min_length=1, max_length=4096)
     threaddesk_workspace: str = Field(min_length=1, max_length=4096)
     threaddesk_workspace_id: str | None = Field(default=None, pattern=r"^ws-[0-9a-f]{32}$")
+    arm_principal: str | None = Field(default=None, min_length=1, max_length=80)
     whiteboard_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
     thread_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     session_id: str = Field(pattern=r"^[0-9a-f-]{36}$")

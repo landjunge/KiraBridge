@@ -4,7 +4,7 @@ Das Modul prüft live bestätigte Antworten aus der adressierten nativen Codex-S
 
 ## Konfiguration
 
-Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende native Codex-Root-Bindung unter macOS mit einem lokalen ThreadDesk-JSON- oder SQLite-Workspace. Die vorhandene Sitzung muss geladen sein. Für andere CLI-Adapter, private TUI-Turns und nachträglich wiederhergestellte Antworten steht derzeit kein Einstieg bereit. `bridge_health.workplan_loop` zeigt die konfigurierte Verfügbarkeit.
+Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende native Codex-Root-Bindung unter macOS mit einem lokalen ThreadDesk-JSON- oder SQLite-Workspace. Die vorhandene Sitzung muss geladen sein. Der Einstieg erfolgt über einen adressierten Auftrag oder durch die ausdrückliche Armierung eines gerade aktiven Turns. `bridge_health.workplan_loop` zeigt die konfigurierte Verfügbarkeit.
 
 Die Werte in diesem Ausschnitt sind Platzhalter. Verwende die kanonischen absoluten Workspace-Pfade, die IDs der vorhandenen `visible_handoffs.native_codex`-Bindung und die ausdrücklich gewählte Whiteboard-ID.
 
@@ -28,9 +28,15 @@ Für SQLite muss `threaddesk.storage` auf `"sqlite"` stehen und der autorisierte
 
 Der ursprüngliche adressierte Auftrag muss eine Antwort anfordern. Für die spätere Eingabe gelten die aktuellen automatischen Freigaben für `agent.execute` und `session.input` einschließlich des bestehenden Eingabepuffers. Zusätzlich prüft KiraBridge `session.inspect` und `threaddesk.read`.
 
+## Bereits aktiven Turn armieren
+
+Der Betreiber kann im Codex-Profil optional `arm_principal` auf die exakte KiraBridge-Identität setzen, die einen aktiven Turn armieren darf. Diese Identität benötigt dieselben Freigaben wie der adressierte Einstieg. Der Statusautor ruft während des gewünschten Turns `workplan_loop_arm` ohne Argumente auf. Die Antwort liefert die serverseitig beobachteten IDs `thread_id`, `session_id`, `turn_id` und `whiteboard_id`. Schreibe erst danach den Status für diese Turn-ID. Für die von KiraBridge ausgelösten Folgeturns reicht `workplan_loop_context`.
+
+Die Armierung gilt einmalig für den aktuell beobachteten Turn auf derselben Hostgeneration. Sie eröffnet eine begrenzte Live-Beobachtung. Die Antwort muss zu genau einer eindeutigen Textnachricht im Turn gehören. Verbindungsabbruch, Ablauf oder ein wechselnder Scope beenden den Einstieg. Der genehmigte Principal autorisiert den Turn zur Fortsetzung. Die Herkunft der Eingabe in TUI oder API spielt dabei keine Rolle.
+
 ## Status pro Antwortturn
 
-Der Statusautor ruft während des aktiven Turns `workplan_loop_context` auf. Der Read liefert `thread_id`, `session_id`, `turn_id` und `whiteboard_id` aus der vergebenen nativen Sitzung. Die bestehende ThreadDesk-Operation `whiteboard.append` speichert am zurückgegebenen Whiteboard genau einen eindeutigen Status als strukturierte Entry-Metadaten. Verwende für den Beitrag `entry_type: "note"` und für die Entscheidung das Feld `state` in den Metadaten.
+Der Read `workplan_loop_context` liefert `thread_id`, `session_id`, `turn_id` und `whiteboard_id` aus der vergebenen nativen Sitzung. Die bestehende ThreadDesk-Operation `whiteboard.append` speichert am zurückgegebenen Whiteboard genau einen eindeutigen Status als strukturierte Entry-Metadaten. Verwende für den Beitrag `entry_type: "note"` und für die Entscheidung das Feld `state` in den Metadaten.
 
 ```json
 {
@@ -50,6 +56,6 @@ Der Statusautor ruft während des aktiven Turns `workplan_loop_context` auf. Der
 | `blocked` | Eine der beiden vorgesehenen Schlusszeilen | Pause. |
 | `completed` | `Auftrag erledigt` | Lauf beendet. |
 
-Der Beitrag muss nach der bestätigten Eingabeannahme des zugehörigen Turns entstanden sein. Ein einzelner abschließender Zeilenumbruch als LF oder CRLF ist zulässig. Formatierung, Leerzeichen, zusätzliche Leerzeilen, fehlende oder widersprüchliche Statusbelege führen zu keiner Folgeeingabe.
+Der Beitrag muss nach der bestätigten Eingabeannahme oder der ausdrücklichen Armierung des zugehörigen Turns entstanden sein. Ein einzelner abschließender Zeilenumbruch als LF oder CRLF ist zulässig. Formatierung, Leerzeichen, zusätzliche Leerzeilen, fehlende oder widersprüchliche Statusbelege führen zu keiner Folgeeingabe.
 
 Die Entscheidung liegt atomar im vorhandenen KiraBridge-Store. Die vorhandene native Eingaberoute prüft Hostgeneration, Root, Workspace, letzten abgeschlossenen Turn und Eingabebereitschaft unmittelbar vor dem Absenden. Ein unklarer Ausgang bleibt verbraucht. Im selben Bridge-Prozess können Nativeingaben auf dieselbe Root nur nacheinander versucht werden. Codex bietet für `turn/start` keine atomare Bedingung auf den zuletzt abgeschlossenen Turn. Ein externer TUI-Client oder ein anderer Prozess kann daher zwischen der letzten Prüfung und der RPC-Annahme einen eigenen Turn beginnen.

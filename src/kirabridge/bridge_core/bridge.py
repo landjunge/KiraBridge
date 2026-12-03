@@ -1355,6 +1355,7 @@ class Bridge:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         try:
+            await self.workplan_loop.stop()
             try:
                 await self.team_dispatcher.stop()
             finally:

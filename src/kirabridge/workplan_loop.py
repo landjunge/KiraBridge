@@ -21,6 +21,9 @@ def install_schema(db):
         "CREATE TABLE IF NOT EXISTS workplan_decisions ("
         "id TEXT PRIMARY KEY, created REAL NOT NULL, state TEXT NOT NULL, next_turn_id TEXT)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS workplan_arms (id TEXT PRIMARY KEY, created REAL NOT NULL)"
+    )
 
 
 def native_scope(config, binding):
@@ -99,6 +102,102 @@ def _board_status(board, scope, turn_id, started, observed):
 class WorkplanLoop:
     def __init__(self, bridge):
         self.bridge = bridge
+        self._arm_task: asyncio.Task | None = None
+        self._accepting_arms = True
+
+    async def arm(self, principal):
+        config = self.bridge.config
+        binding = config.visible_handoffs.native_codex
+        scope = native_scope(config, binding)
+        if scope is None or scope.arm_principal != principal:
+            raise BridgeError(
+                "workplan_arm_denied", "Principal has no configured Workplan arm grant"
+            )
+        if not self._accepting_arms:
+            raise BridgeError("workplan_arm_unavailable", "Workplan arming has stopped")
+        binding = binding.model_copy(deep=True)
+        self._authorize(principal, scope, binding, scope.workspace)
+        if self._arm_task is not None and not self._arm_task.done():
+            raise BridgeError("workplan_arm_busy", "A Workplan observer is already active")
+        ready = asyncio.get_running_loop().create_future()
+        task = self._arm_task = asyncio.create_task(
+            self._observe_arm(principal, scope, binding, ready)
+        )
+        try:
+            return await ready
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+
+    async def stop(self):
+        self._accepting_arms = False
+        if self._arm_task is not None:
+            self._arm_task.cancel()
+            await asyncio.gather(self._arm_task, return_exceptions=True)
+
+    async def _observe_arm(self, principal, scope, binding, ready):
+        host = self.bridge.message_receiver.direct.codex_host
+        receiver = self.bridge.config.messaging.receivers.get("codex")
+        timeout = receiver.timeout if receiver is not None else 300
+
+        def check_authority():
+            self._authorize(principal, scope, binding, scope.workspace)
+
+        try:
+            async with host.connection(binding) as (rpc, generation):
+                async with asyncio.timeout(10):
+                    observed = await host.observe(rpc, generation, binding, cwd=scope.workspace)
+                    turn_id = observed["expected_turn_id"]
+                    if observed["operation"] != "turn/steer" or not turn_id:
+                        raise BridgeError("workplan_turn_not_active", "No active turn to arm")
+                    check_authority()
+                    accepted_at = self._claim_arm(principal, scope, binding, turn_id)
+                    ready.set_result(
+                        {
+                            "turn_id": turn_id,
+                            "thread_id": binding.thread_id,
+                            "session_id": binding.session_id,
+                            "whiteboard_id": scope.whiteboard_id,
+                        }
+                    )
+                async with asyncio.timeout(timeout):
+                    text = await host.wait_armed_reply(rpc, binding, turn_id, check_authority)
+            # The armed turn is the verified predecessor of a new input.
+            receipt = {
+                **observed,
+                "turn_id": turn_id,
+                "accepted_at": accepted_at,
+                "operation": "turn/start",
+                "expected_turn_id": None,
+            }
+            await self.completed(principal, scope, binding, host, receipt, text, timeout)
+        except asyncio.CancelledError:
+            ready.cancel()
+            raise
+        except Exception as error:
+            if not ready.done():
+                ready.set_exception(error)
+
+    def _claim_arm(self, principal, scope, binding, turn_id):
+        key = digest(["workplan-loop/v1", binding.session_id, binding.thread_id, turn_id])
+        store = self.bridge.store
+        with store.transaction():
+            if store.db.execute("SELECT 1 FROM workplan_decisions WHERE id=?", (key,)).fetchone():
+                raise BridgeError("workplan_already_decided", "Workplan turn already decided")
+            accepted_at = time.time()
+            inserted = store.db.execute(
+                "INSERT INTO workplan_arms(id, created) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+                (key, accepted_at),
+            ).rowcount
+            if not inserted:
+                raise BridgeError("workplan_already_armed", "Workplan turn already armed")
+            store.audit(
+                "workplan_loop.armed",
+                principal,
+                None,
+                {"turn_id": turn_id, "whiteboard_id": scope.whiteboard_id},
+            )
+        return accepted_at
 
     def _authorize(self, principal, scope, binding, cwd):
         config = self.bridge.config

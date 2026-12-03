@@ -495,6 +495,31 @@ class CodexHost:
                         return (text, generation) if return_generation else text
                     await asyncio.sleep(1)
 
+    async def wait_armed_reply(self, rpc, binding, turn_id, check_authority):
+        """Observe only the newest armed turn on the connection that verified it."""
+        while True:
+            check_authority()
+            turns = await rpc.call(
+                "thread/turns/list",
+                {
+                    "threadId": binding.thread_id,
+                    "limit": 1,
+                    "sortDirection": "desc",
+                    "itemsView": "full",
+                },
+            )
+            rows = turns.get("data")
+            if (
+                not isinstance(rows, list)
+                or len(rows) != 1
+                or not isinstance(rows[0], dict)
+                or rows[0].get("id") != turn_id
+            ):
+                raise refused("native_codex_target_changed")
+            if rows[0].get("status") != "inProgress":
+                return _verified_answer(rows[0], None)
+            await asyncio.sleep(1)
+
 
 def _verified_answer(turn, body):
     items = turn.get("items", [])
@@ -514,7 +539,11 @@ def _verified_answer(turn, body):
                 and len(content) == 1
                 and isinstance(content[0], dict)
                 and content[0].get("type") == "text"
-                and content[0].get("text") == body
+                and (
+                    content[0].get("text") == body
+                    if body is not None
+                    else isinstance(content[0].get("text"), str) and content[0]["text"].strip()
+                )
                 and not content[0].get("text_elements")
                 and isinstance(text, str)
                 and text.strip()

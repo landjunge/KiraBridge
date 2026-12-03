@@ -645,6 +645,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 "error": {"code": "internal_error", "message": "Request could not be completed"}
             }
 
+    @server.tool(annotations=write)
+    async def workplan_loop_arm(ctx: Context) -> dict[str, Any]:
+        """Authorize automatic Workplan continuation for the currently active configured turn."""
+        try:
+            return await bridge.workplan_loop.arm(identity(ctx))
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, TimeoutError):
+            return {
+                "error": {"code": "workplan_arm_unavailable", "message": "Native turn unavailable"}
+            }
+        except Exception:
+            return {
+                "error": {"code": "internal_error", "message": "Request could not be completed"}
+            }
+
     @server.tool(annotations=read)
     async def whiteboard_read(
         ctx: Context,
