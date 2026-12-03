@@ -20,12 +20,15 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 
 from kirabridge import __version__
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 
 MAX_RESPONSE = 1048576
 MAX_ANSWER_BYTES = 262144
+_INPUT_GUARD = Lock()
+_INPUT_TARGETS = set()
 
 
 def refused(code="native_codex_binding_changed"):
@@ -268,6 +271,20 @@ class CodexHost:
             if raw is not None:
                 raw.close()
 
+    @asynccontextmanager
+    async def input_connection(self, binding):
+        target = (binding.codex_home, binding.thread_id, binding.session_id)
+        with _INPUT_GUARD:
+            if target in _INPUT_TARGETS:
+                raise refused("native_codex_target_busy")
+            _INPUT_TARGETS.add(target)
+        try:
+            async with self.connection(binding) as connection:
+                yield connection
+        finally:
+            with _INPUT_GUARD:
+                _INPUT_TARGETS.remove(target)
+
     async def read_bound_thread(self, rpc, binding, *, cwd=None):
         result = await rpc.call(
             "thread/read", {"threadId": binding.thread_id, "includeTurns": False}
@@ -297,7 +314,9 @@ class CodexHost:
         ):
             raise refused()
 
-    async def observe(self, rpc, generation, binding, *, cwd=None, resume=False):
+    async def observe(
+        self, rpc, generation, binding, *, cwd=None, resume=False, after_turn_id=None
+    ):
         thread = await self.read_bound_thread(rpc, binding, cwd=cwd)
         thread_cwd = str(Path(thread["cwd"]).resolve())
         status = thread.get("status", {})
@@ -337,6 +356,15 @@ class CodexHost:
         rows = turns.get("data")
         if not isinstance(rows, list) or len(rows) > 1:
             raise refused("native_codex_target_not_ready")
+        if rows and not isinstance(rows[0], dict):
+            raise refused("native_codex_target_not_ready")
+        if after_turn_id is not None and (
+            status["type"] != "idle"
+            or not rows
+            or rows[0].get("id") != after_turn_id
+            or rows[0].get("status") != "completed"
+        ):
+            raise refused("native_codex_target_changed")
         active = rows[0] if rows and rows[0].get("status") == "inProgress" else None
         if (status["type"] == "active") != bool(active):
             raise refused("native_codex_target_not_ready")
@@ -357,10 +385,23 @@ class CodexHost:
             return await self.observe(rpc, generation, binding, resume=True)
 
     async def deliver(
-        self, binding, prepared, message_id, body, before_send, *, output_schema=None
+        self,
+        binding,
+        prepared,
+        message_id,
+        body,
+        before_send,
+        *,
+        output_schema=None,
+        after_turn_id=None,
+        before_observe=None,
     ):
-        async with self.connection(binding) as (rpc, generation):
-            current = await self.observe(rpc, generation, binding)
+        async with self.input_connection(binding) as (rpc, generation):
+            if after_turn_id is not None and generation != prepared.get("host_generation"):
+                raise refused("native_codex_target_changed")
+            if before_observe is not None:
+                await before_observe()
+            current = await self.observe(rpc, generation, binding, after_turn_id=after_turn_id)
             # A host restart may refresh physical generation; a different turn
             # never changes a claimed steering attempt into another operation.
             for key in (
@@ -395,6 +436,8 @@ class CodexHost:
                     or not turn_id
                     or current["expected_turn_id"] is not None
                     and turn_id != current["expected_turn_id"]
+                    or after_turn_id is not None
+                    and turn_id == after_turn_id
                 ):
                     raise ValueError("native turn response mismatch")
             except BaseException as error:
@@ -416,10 +459,22 @@ class CodexHost:
                 "automatic_retry": False,
             }
 
-    async def wait_reply(self, binding, turn_id, body, timeout, *, cwd=None):
+    async def wait_reply(
+        self,
+        binding,
+        turn_id,
+        body,
+        timeout,
+        *,
+        cwd=None,
+        host_generation=None,
+        return_generation=False,
+    ):
         """Observe the exact submitted turn and return its unambiguous final text."""
         async with asyncio.timeout(timeout):
-            async with self.connection(binding) as (rpc, _):
+            async with self.connection(binding) as (rpc, generation):
+                if host_generation is not None and generation != host_generation:
+                    raise refused("native_codex_target_changed")
                 await self.read_bound_thread(rpc, binding, cwd=cwd)
                 while True:
                     turns = await rpc.call(
@@ -436,7 +491,8 @@ class CodexHost:
                         None,
                     )
                     if turn is not None and turn.get("status") != "inProgress":
-                        return _verified_answer(turn, body)
+                        text = _verified_answer(turn, body)
+                        return (text, generation) if return_generation else text
                     await asyncio.sleep(1)
 
 

@@ -598,6 +598,54 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return dynamic_failure(exc)
 
     @server.tool(annotations=read)
+    async def workplan_loop_context(ctx: Context) -> dict[str, Any]:
+        """Read the active turn and whiteboard IDs for the configured native Codex workplan."""
+        from kirabridge.workplan_loop import native_scope
+
+        def authorized_scope(name):
+            for capability in ("session.inspect", "threaddesk.read"):
+                bridge.security.principal(name, capability)
+            binding = bridge.config.visible_handoffs.native_codex
+            scope = native_scope(bridge.config, binding)
+            if scope is None:
+                raise BridgeError(
+                    "workplan_scope_unavailable", "Native Codex workplan is not configured"
+                )
+            return binding, scope
+
+        try:
+            name = identity(ctx)
+            binding, scope = (item.model_copy(deep=True) for item in authorized_scope(name))
+            host = bridge.message_receiver.direct.codex_host
+            async with host.connection(binding) as (rpc, generation):
+                observed = await host.observe(rpc, generation, binding, cwd=scope.workspace)
+            if authorized_scope(identity(ctx)) != (binding, scope):
+                raise BridgeError("workplan_scope_changed", "Native Codex workplan scope changed")
+            if (
+                observed["thread_id"] != binding.thread_id
+                or observed["session_id"] != binding.session_id
+                or observed["thread_cwd"] != scope.workspace
+            ):
+                raise BridgeError("workplan_scope_changed", "Native Codex workplan scope changed")
+            turn_id = observed["expected_turn_id"]
+            if observed["operation"] != "turn/steer" or not isinstance(turn_id, str) or not turn_id:
+                raise BridgeError(
+                    "workplan_turn_not_active", "No active turn in the native Codex workplan"
+                )
+            return {
+                "turn_id": turn_id,
+                "thread_id": binding.thread_id,
+                "session_id": binding.session_id,
+                "whiteboard_id": scope.whiteboard_id,
+            }
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except Exception:
+            return {
+                "error": {"code": "internal_error", "message": "Request could not be completed"}
+            }
+
+    @server.tool(annotations=read)
     async def whiteboard_read(
         ctx: Context,
         thread_id: str | None = None,

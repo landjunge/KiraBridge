@@ -396,6 +396,9 @@ class Bridge:
                 self.diagnostics.maintain()
 
         self.tasks.maintenance = maintain
+        from kirabridge.workplan_loop import WorkplanLoop
+
+        self.workplan_loop = WorkplanLoop(self)
         self.message_receiver = MessageReceiver(self)
         from kirabridge.team_manager import TeamManager
         from kirabridge.team_manager.dispatcher import TeamDispatcher
@@ -490,6 +493,7 @@ class Bridge:
         from kirabridge.discovery import snapshot
         from kirabridge.permissions import automatic_for, permission_summary
         from kirabridge.terminal_access import terminal_access
+        from kirabridge.workplan_loop import availability as workplan_availability
 
         result = {
             "name": "KiraBridge",
@@ -553,6 +557,7 @@ class Bridge:
                 "readiness": "not_checked",
             },
             "message_receiver_scope": "bridge_dispatcher_for_configured_receivers",
+            "workplan_loop": workplan_availability(self.config),
         }
         if include_diagnostics:
             maintenance = self.store.maintenance_state()

@@ -465,6 +465,16 @@ class ThreadDeskManager:
             },
         }
 
+    async def read_workplan_status_entries(self, scope):
+        from kirabridge.whiteboard_read import read_workplan_status
+
+        self.check_configuration()
+        if self.settings.storage != "json" or self.settings.workspace != scope.threaddesk_workspace:
+            raise BridgeError("workplan_scope_changed", "Workplan Whiteboard scope is unavailable")
+        return await asyncio.to_thread(
+            read_workplan_status, self.settings.workspace, scope.whiteboard_id
+        )
+
     async def _whiteboard_read(self, task, args, running):
         from kirabridge.whiteboard_read import read_whiteboard
 
