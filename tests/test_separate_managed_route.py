@@ -616,7 +616,7 @@ async def test_cutoff_does_not_execute_or_hide_an_older_unheld_job(bridge, confi
     )
 
 
-async def test_start_preserves_pre_cutoff_jobs_when_their_receiver_is_absent(
+async def test_start_discards_every_queued_job_even_pre_cutoff_with_absent_receiver(
     bridge, config, monkeypatch
 ):
     from kirabridge.bridge_core.config import ReceiverConfig
@@ -628,9 +628,10 @@ async def test_start_preserves_pre_cutoff_jobs_when_their_receiver_is_absent(
     )
     await bridge.message_receiver.start()
     try:
-        state = bridge.store.db.execute(
-            "SELECT state FROM message_jobs WHERE message_id=?", (old_id,)
-        ).fetchone()[0]
-        assert state == "queued"
+        row = bridge.store.db.execute(
+            "SELECT state,error FROM message_jobs WHERE message_id=?", (old_id,)
+        ).fetchone()
+        # Queues are off: nothing is kept for a later delivery.
+        assert (row["state"], row["error"]) == ("failed", "queue_disabled")
     finally:
         await bridge.message_receiver.stop()

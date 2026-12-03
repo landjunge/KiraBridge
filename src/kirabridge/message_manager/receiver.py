@@ -77,6 +77,8 @@ class MessageReceiver:
         "visible_absence_unproven",
     }
     OBSERVATION_RETRY_WINDOW = 120.0
+    # Queues are off: anything older than this is discarded, never delivered late.
+    LATE_SECONDS = 30.0
 
     def __init__(self, bridge):
         self.bridge = bridge
@@ -148,6 +150,11 @@ class MessageReceiver:
                     if cutoff is not None and row["created"] < cutoff:
                         continue
                     self._finish(row["id"], "blocked", {"reason": "receiver_removed"})
+            # Queues are permanently off: nothing is delivered after the fact.
+            for row in self.bridge.store.db.execute(
+                "SELECT message_id FROM message_jobs WHERE state='queued'"
+            ).fetchall():
+                self._discard_unsent(row["message_id"], "queue_disabled")
         self._reconcile_recovered_handoffs()
         for row, receipt in recovered_native:
             self.direct.recover_native_reply(row, receipt)
@@ -218,6 +225,15 @@ class MessageReceiver:
             self.bridge.config, row["created"], row["recipient"]
         ):
             self.direct.submit(principal, message_id)
+            return
+        # Queues are off: a recipient that still runs another job is not ready.
+        busy = self.bridge.store.db.execute(
+            "SELECT 1 FROM message_jobs j JOIN messages m ON m.id=j.message_id "
+            "WHERE j.state='running' AND m.recipient=? AND j.message_id<>?",
+            (row["recipient"], message_id),
+        ).fetchone()
+        if busy:
+            self._discard_unsent(message_id, "execution_busy")
 
     def submit_threadsafe(self, principal, message_id):
         """Admit one new internal ticket from sync or async callers; no-op while stopped."""
@@ -1089,7 +1105,30 @@ class MessageReceiver:
                 )
             self._finish(message_id, "failed", evidence, reason)
 
+    def _discard_unsent(self, message_id, reason, observation=None):
+        """Deliver immediately or discard: no queue, no later delivery, no automatic retry."""
+        with self.bridge.store.transaction():
+            row = self.bridge.store.db.execute(
+                "SELECT state FROM message_jobs WHERE message_id=?", (message_id,)
+            ).fetchone()
+            if not row or row["state"] != "queued":
+                return
+            evidence = {
+                "reason": reason,
+                "phase": "queue_disabled",
+                "terminal_input_attempted": False,
+                "automatic_retry": False,
+                "discarded": True,
+            }
+            if observation is not None:
+                evidence["observation"] = observation
+            self._finish(message_id, "failed", evidence, reason)
+
     def _waiting(self, message_id, reason, observation=None):
+        """Queues are off: a not-ready target discards the message instead of waiting."""
+        self._discard_unsent(message_id, reason, observation)
+
+    def _waiting_legacy_unused(self, message_id, reason, observation=None):
         """A pre-dispatch observation is not a failed turn or an input attempt.
 
         Most reasons here wait for an external state change with no deadline of
@@ -1189,6 +1228,7 @@ class MessageReceiver:
 
     def _queue_unsent(self, message_id, reason, run_id, state, *, observation=None):
         """Only without input or with a recorded preinput abort; never replay uncertainty."""
+        return False  # Queues are off: a failed or unsent message is never requeued.
         if reason not in self.WAIT_REASONS or state not in {"running", "failed"}:
             return False
         with self.bridge.store.transaction():
@@ -1272,7 +1312,7 @@ class MessageReceiver:
                     "deadline": deadline,
                 },
             }
-            if code != "peer_connection" or now >= deadline:
+            if True:  # Queues are off: no automatic connection retry.
                 self._finish(message_id, "failed", evidence, code)
                 return
             if self._deferred_unsent({"evidence": row["evidence"]}):
@@ -1359,6 +1399,10 @@ class MessageReceiver:
             ),
         ).fetchall()
         for row in rows:
+            if row["acknowledged"] is None and time.time() - row["created"] > self.LATE_SECONDS:
+                # Queues are off: a message that is not delivered promptly is discarded.
+                self._discard_unsent(row["id"], "queue_disabled")
+                continue
             if row["acknowledged"] is not None:
                 # External ACK can close only this never-claimed delivery;
                 # it never restarts a historical visible turn.

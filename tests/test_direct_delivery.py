@@ -312,64 +312,6 @@ async def test_blocked_target_fails_once_without_claim_or_private_error_text(
     assert not direct.submit("chatgpt", sent["id"])
 
 
-@pytest.mark.parametrize(
-    "code",
-    [
-        "visible_target_busy",
-        "visible_target_working",
-        "visible_target_unknown",
-        "session_busy",
-        "desktop_locked",
-        "desktop_session_inactive",
-        "visible_input_not_empty",
-    ],
-)
-async def test_unsent_preinput_stays_queued_until_the_bound_composer_is_ready(
-    delivery, monkeypatch, code
-):
-    bridge, transport, direct, connected, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
-    original = bridge.visible_handoffs.dispatch_ready
-
-    async def refuse(*args):
-        error = BridgeError(code, "PRIVATE EXCEPTION CONTENT MUST NOT APPEAR")
-        error.observation = {"state": "working", "ready": False, "input_empty": True}
-        raise error
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", refuse)
-    sent = new_message(bridge)
-    direct.submit("chatgpt", sent["id"])
-    await direct.wait_delivery(sent["id"])
-    current = job(bridge, sent)
-    assert current["state"] == "queued" and current["claimed"] is None
-    assert current["evidence"]["waiting_for_visible_target"] is True
-    assert current["evidence"]["reason"] == code
-    assert current["evidence"]["terminal_input_attempted"] is False
-    assert "PRIVATE" not in json.dumps(current)
-    assert not transport["calls"] and not connected
-    assert not bridge.store.db.execute(
-        "SELECT 1 FROM queue_holds WHERE queue_id='messages' AND item_id=?", (sent["id"],)
-    ).fetchone()
-
-    from kirabridge.message_manager.receiver import MessageReceiver
-
-    restarted = MessageReceiver(bridge)
-    assert not await restarted._dispatch_next("grok", include_visible=False)
-    assert job(bridge, sent)["state"] == "queued"
-    assert transport["calls"] == []
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", original)
-    assert await restarted._dispatch_next("grok", include_visible=False)
-    assert job(bridge, sent)["state"] == "completed"
-    assert transport["calls"] == ["insert", "return"]
-    again = MessageReceiver(bridge)
-    assert not await again._dispatch_next("grok", include_visible=False)
-    assert transport["calls"] == ["insert", "return"]
-
-
 async def test_selection_race_after_internal_receipt_is_failed_without_requeue(
     delivery, monkeypatch
 ):
@@ -434,154 +376,6 @@ async def test_cancelled_caller_does_not_cancel_delivery(delivery, monkeypatch):
     await settled(direct)
     assert job(bridge, sent)["state"] == "completed"
     assert transport["calls"] == ["insert", "return"]
-
-
-async def test_watchdog_requeues_an_unsent_timeout_and_delivers_once(delivery, monkeypatch):
-    bridge, transport, direct, _, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
-    direct.delivery_timeout = 0.02
-    original = bridge.visible_handoffs.dispatch_ready
-
-    async def never_ready(*args):
-        await asyncio.Event().wait()
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", never_ready)
-    sent = new_message(bridge)
-    direct.submit("chatgpt", sent["id"])
-    await settled(direct)
-    current = job(bridge, sent)
-    assert current["state"] == "queued"
-    assert current["evidence"]["reason"] == "delivery_timeout"
-    assert current["evidence"]["waiting_for_visible_target"] is True
-    assert current["evidence"]["terminal_input_attempted"] is False
-    assert current["claimed"] is None and not transport["calls"]
-    from kirabridge.message_manager.receiver import MessageReceiver
-
-    async def still_busy(*args):
-        raise BridgeError("visible_target_working", "still busy")
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", still_busy)
-    restarted = MessageReceiver(bridge)
-    assert not await restarted._dispatch_next("grok", include_visible=False)
-    assert job(bridge, sent)["state"] == "queued" and transport["calls"] == []
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", original)
-    assert await restarted._dispatch_next("grok", include_visible=False)
-    assert job(bridge, sent)["state"] == "completed"
-    assert transport["calls"] == ["insert", "return"]
-    assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)
-    assert transport["calls"] == ["insert", "return"]
-
-
-@pytest.mark.parametrize(
-    "code,phase",
-    [
-        ("session_observation_timeout", "native_process_catalog"),
-        ("session_observation_invalid", "native_process_catalog"),
-        ("visible_absence_unproven", None),
-    ],
-)
-async def test_preclaim_observation_timeout_defers_with_bounded_backoff_then_expires(
-    delivery, monkeypatch, code, phase
-):
-    """Codex's diagnosis: a pure read-only pre-claim observation failure (no claim, no
-    input) -- a timeout, an invalid process catalog, or an unproven absence -- must no
-    longer fail instantly. It waits, with a capped backoff and a fixed retry deadline
-    -- never endlessly -- then finalizes once that deadline passes.
-    """
-    bridge, transport, direct, connected, _ = delivery
-
-    async def refuse(*args):
-        error = BridgeError(code, "Read-only terminal observation failed")
-        if phase is not None:
-            error.provider_error = {"phase": phase, "reason": "timeout"}
-        raise error
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", refuse)
-    sent = new_message(bridge)
-    direct.submit("chatgpt", sent["id"])
-    await direct.wait_delivery(sent["id"])
-    current = job(bridge, sent)
-    assert current["state"] == "queued" and current["claimed"] is None
-    assert current["evidence"]["waiting_for_visible_target"] is True
-    assert current["evidence"]["reason"] == code
-    assert current["evidence"]["terminal_input_attempted"] is False
-    if phase is not None:
-        assert current["evidence"]["observation"]["phase"] == phase
-    retry = current["evidence"]["observation_retry"]
-    assert retry["attempts"] == 1
-    assert retry["deadline"] > time.time()
-    assert time.time() < retry["next_attempt_at"] <= retry["deadline"]
-    assert not transport["calls"] and not connected
-    assert not bridge.store.db.execute(
-        "SELECT 1 FROM queue_holds WHERE queue_id='messages' AND item_id=?", (sent["id"],)
-    ).fetchone()
-
-    # A retry deadline, not an endless wait: once it has passed, the next
-    # observation failure must finalize the job instead of deferring again.
-    expired = dict(current["evidence"])
-    expired["observation_retry"] = {**retry, "deadline": time.time() - 1}
-    bridge.store.db.execute(
-        "UPDATE message_jobs SET evidence=? WHERE message_id=?",
-        (canonical(expired), sent["id"]),
-    )
-    later_error = BridgeError(code, "failed again")
-    if phase is not None:
-        later_error.provider_error = {"phase": "native_shell_snapshot", "reason": "timeout"}
-    bridge.message_receiver._waiting(sent["id"], code, direct._observation(later_error))
-    finalized = job(bridge, sent)
-    assert finalized["state"] == "failed"
-    assert finalized["error"] == code
-    assert finalized["evidence"]["terminal_input_attempted"] is False
-    assert finalized["evidence"]["automatic_retry"] is False
-    if phase is not None:
-        assert finalized["evidence"]["observation"]["phase"] == "native_shell_snapshot"
-    assert (
-        bridge.store.db.execute(
-            "SELECT reason FROM queue_holds WHERE queue_id='messages' AND item_id=?",
-            (sent["id"],),
-        ).fetchone()[0]
-        == "direct_admission_rejected"
-    )
-    assert not transport["calls"] and not connected
-
-
-async def test_deferred_observation_retry_keeps_deadline_across_claim(delivery, monkeypatch):
-    bridge, transport, direct, _, pool = delivery
-    receiver = bridge.message_receiver
-    code = "session_observation_timeout"
-    sent = new_message(bridge)
-    receiver._waiting(sent["id"], code)
-    before = job(bridge, sent)["evidence"]["observation_retry"]
-
-    async def ready(*args):
-        pass
-
-    async def fail_before_input(*args, **kwargs):
-        error = BridgeError(code, "Read-only terminal observation failed")
-        error.provider_error = {"phase": "native_process_catalog", "reason": "timeout"}
-        raise error
-
-    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", ready)
-    monkeypatch.setattr(bridge.agents, "execute", fail_before_input)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.peer", lambda _, name: name)
-
-    # Advance beyond the initial backoff but within the original retry budget.
-    now = before["next_attempt_at"] + 1
-    monkeypatch.setattr("kirabridge.message_manager.receiver.time.time", lambda: now)
-    assert await receiver._dispatch_next("grok", include_visible=False)
-    waiting = job(bridge, sent)
-    after = waiting["evidence"]["observation_retry"]
-    assert waiting["state"] == "queued"
-    assert after["first_failure_at"] == before["first_failure_at"]
-    assert after["deadline"] == before["deadline"]
-    assert after["attempts"] == 2
-    assert waiting["evidence"]["observation"] == {"phase": "native_process_catalog"}
-    assert waiting["evidence"]["terminal_input_attempted"] is False
-    assert not transport["calls"]
 
 
 @pytest.mark.parametrize(
@@ -724,94 +518,6 @@ async def test_delivery_deadline_does_not_cancel_a_sent_reply_waiter(delivery, m
     release.set()
     await settled(direct)
     assert job(bridge, sent)["state"] == "completed"
-
-
-@pytest.mark.parametrize("same_pane", [False, True])
-async def test_competing_admission_waits_instead_of_a_second_execute(
-    delivery, monkeypatch, same_pane
-):
-    bridge, transport, direct, connected, pool = delivery
-    release = asyncio.Event()
-    original_process = bridge.message_receiver._process
-
-    async def pending_reply(pool, message, run_id, *, delivery_event, delivery_binding=None):
-        delivery_event.set()
-        await release.wait()
-        bridge.message_receiver._finish(message["id"], "completed", {})
-
-    monkeypatch.setattr(bridge.message_receiver, "_process", pending_reply)
-    if same_pane:
-        bridge.config.visible_handoffs.bindings["codex"] = bridge.config.visible_handoffs.bindings[
-            "grok"
-        ].model_copy()
-
-        async def observe_only(*args):
-            pass
-
-        monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", observe_only)
-    first = new_message(bridge, "first")
-    direct.submit("chatgpt", first["id"])
-    await direct.wait_delivery(first["id"])
-    second = new_message(bridge, "second", "codex" if same_pane else "grok")
-    direct.submit("chatgpt", second["id"])
-    await direct.wait_delivery(second["id"])
-    current = job(bridge, second)
-    assert current["claimed"] is None
-    assert connected == ["grok"] and not transport["calls"]
-    assert job(bridge, first)["state"] == "running"
-    if same_pane:
-        assert current["state"] == "queued"
-        assert current["evidence"]["reason"] == "visible_target_busy"
-        assert current["evidence"]["terminal_input_attempted"] is False
-    else:
-        assert current["state"] == "queued"
-        assert current["evidence"]["reason"] == "execution_busy"
-        assert current["evidence"]["terminal_input_attempted"] is False
-        assert not await bridge.message_receiver._dispatch_next("grok", include_visible=False)
-        assert job(bridge, second)["state"] == "queued"
-        assert connected == ["grok"]
-    release.set()
-    await settled(direct)
-    if not same_pane:
-        monkeypatch.setattr(bridge.message_receiver, "_process", original_process)
-        monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-        monkeypatch.setattr(
-            "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-        )
-        assert await bridge.message_receiver._dispatch_next("grok", include_visible=False)
-        assert job(bridge, second)["state"] == "completed"
-        assert connected == ["grok", "grok"]
-
-
-async def test_an_existing_running_job_queues_the_next_message(delivery, monkeypatch):
-    bridge, transport, direct, connected, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
-    previous = new_message(bridge, "previous")
-    bridge.store.db.execute(
-        "UPDATE message_jobs SET state='running',run_id='prior-run',claimed=1 WHERE message_id=?",
-        (previous["id"],),
-    )
-    original = job(bridge, previous)
-    sent = new_message(bridge, "new")
-    direct.submit("chatgpt", sent["id"])
-    await direct.wait_delivery(sent["id"])
-    waiting = job(bridge, sent)
-    assert waiting["state"] == "queued"
-    assert waiting["evidence"]["reason"] == "execution_busy"
-    assert waiting["evidence"]["terminal_input_attempted"] is False
-    assert job(bridge, previous) == original
-    assert not transport["calls"] and not connected
-    # No in-flight pane hold remains after the admission returns. A ready
-    # terminal can take the queued message once; the old row stays untouched.
-    assert await bridge.message_receiver._dispatch_next("grok", include_visible=False)
-    assert job(bridge, sent)["state"] == "completed"
-    assert job(bridge, previous) == original
-    assert transport["calls"] == ["insert", "return"]
-    assert not await bridge.message_receiver._dispatch_next("grok", include_visible=False)
-    assert transport["calls"] == ["insert", "return"]
 
 
 async def test_new_message_does_not_select_or_dispatch_historical_queued_work(
@@ -1011,40 +717,6 @@ async def test_public_send_observes_one_ready_delivery(delivery):
         await receiver.stop()
 
 
-async def test_public_busy_result_stays_queued_and_delivers_once_when_ready(delivery, monkeypatch):
-    bridge, transport, direct, connected, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
-    receiver = bridge.message_receiver
-    transport["text"] = "Thinking…\n╭──────╮\n│ ❯      │\n╰────── Grok 1.0 ─╯"
-    await receiver.start()
-    try:
-        request = public_request("public-busy")
-        result = await receiver.send("chatgpt", request)
-        assert "error" not in result
-        assert result["processing"]["state"] == "queued"
-        assert result["processing"]["evidence"]["reason"] == "visible_target_working"
-        assert result["processing"]["evidence"]["terminal_input_attempted"] is False
-        assert result["processing"]["claimed"] is None
-        assert not transport["calls"] and not connected
-        repeated = await receiver.send("chatgpt", request)
-        assert repeated["id"] == result["id"]
-        assert repeated["processing"]["state"] == "queued"
-        assert transport["calls"] == []
-        transport["text"] = "╭──────╮\n│ ❯      │\n╰────── Grok 1.0 ─╯"
-        bridge.messages.wake.set()
-        async with asyncio.timeout(3):
-            while job(bridge, result)["state"] != "completed":
-                await asyncio.sleep(0.02)
-        assert transport["calls"] == ["insert", "return"]
-        assert not direct.submit("chatgpt", result["id"])
-        assert transport["calls"] == ["insert", "return"]
-    finally:
-        await receiver.stop()
-
-
 async def test_public_send_without_active_receiver_returns_durable_unavailable(delivery):
     bridge, transport, direct, connected, _ = delivery
     direct.accepting = False
@@ -1055,3 +727,118 @@ async def test_public_send_without_active_receiver_returns_durable_unavailable(d
     assert current["evidence"]["terminal_input_attempted"] is False
     assert current["evidence"]["automatic_retry"] is False
     assert not direct.active and not connected and not transport["calls"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "visible_target_busy",
+        "visible_target_working",
+        "visible_target_unknown",
+        "session_busy",
+        "desktop_locked",
+        "desktop_session_inactive",
+        "visible_input_not_empty",
+        "session_observation_timeout",
+        "session_observation_invalid",
+        "visible_absence_unproven",
+    ],
+)
+async def test_queues_off_not_ready_target_discards_without_input_or_retry(
+    delivery, monkeypatch, code
+):
+    bridge, transport, direct, connected, _ = delivery
+
+    async def refuse(*args):
+        error = BridgeError(code, "PRIVATE EXCEPTION CONTENT MUST NOT APPEAR")
+        error.observation = {"state": "working", "ready": False, "input_empty": True}
+        raise error
+
+    monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", refuse)
+    sent = new_message(bridge)
+    direct.submit("chatgpt", sent["id"])
+    await direct.wait_delivery(sent["id"])
+    current = job(bridge, sent)
+    assert current["state"] == "failed" and current["error"] == code
+    assert current["claimed"] is None and current["started"] is None
+    assert current["evidence"]["terminal_input_attempted"] is False
+    assert current["evidence"]["automatic_retry"] is False
+    assert current["evidence"]["discarded"] is True
+    assert "waiting_for_visible_target" not in current["evidence"]
+    assert "observation_retry" not in current["evidence"]
+    assert "PRIVATE" not in json.dumps(current)
+    assert not transport["calls"] and not connected
+    from kirabridge.message_manager.receiver import MessageReceiver
+
+    assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)
+    assert job(bridge, sent)["state"] == "failed"
+
+
+async def test_queues_off_failed_message_is_never_requeued(delivery):
+    bridge, _, _, _, _ = delivery
+    receiver = bridge.message_receiver
+    sent = new_message(bridge, "no-requeue")
+    receiver._finish(sent["id"], "failed", {}, "visible_target_busy")
+    row = bridge.store.db.execute(
+        "SELECT error,run_id FROM message_jobs WHERE message_id=?", (sent["id"],)
+    ).fetchone()
+    assert receiver._queue_unsent(sent["id"], row["error"], row["run_id"], "failed") is False
+    with pytest.raises(BridgeError):
+        receiver.resume_unsent(sent["id"])
+    assert job(bridge, sent)["state"] == "failed"
+
+
+async def test_queues_off_preflight_failure_is_terminal_even_for_connection_errors(delivery):
+    bridge, _, _, _, _ = delivery
+    sent = new_message(bridge, "preflight")
+    bridge.message_receiver._preflight_failed(sent["id"], "grok", "peer_connection")
+    current = job(bridge, sent)
+    assert current["state"] == "failed" and current["error"] == "peer_connection"
+    assert "waiting_for_receiver" not in current["evidence"]
+
+
+async def test_queues_off_late_message_is_discarded_not_delivered(delivery, monkeypatch):
+    bridge, transport, _, connected, _ = delivery
+    sent = new_message(bridge, "late")
+    bridge.store.db.execute(
+        "UPDATE messages SET created=? WHERE id=?", (time.time() - 3600, sent["id"])
+    )
+    from kirabridge.message_manager.receiver import MessageReceiver
+
+    assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)
+    current = job(bridge, sent)
+    assert current["state"] == "failed" and current["error"] == "queue_disabled"
+    assert not transport["calls"] and not connected
+
+
+async def test_queues_off_start_discards_every_leftover_queued_job(delivery):
+    bridge, transport, _, connected, _ = delivery
+    sent = new_message(bridge, "leftover")
+    assert job(bridge, sent)["state"] == "queued"
+    from kirabridge.message_manager.receiver import MessageReceiver
+
+    receiver = MessageReceiver(bridge)
+    await receiver.start()
+    try:
+        current = job(bridge, sent)
+        assert current["state"] == "failed" and current["error"] == "queue_disabled"
+        assert not transport["calls"] and not connected
+    finally:
+        await receiver.stop()
+
+
+async def test_queues_off_busy_recipient_discards_new_message_at_once(delivery, monkeypatch):
+    bridge, transport, _, connected, _ = delivery
+    bridge.config.visible_handoffs.enabled = False
+    first = new_message(bridge, "busy-first")
+    bridge.store.db.execute(
+        "UPDATE message_jobs SET state='running',claimed=? WHERE message_id=?",
+        (time.time(), first["id"]),
+    )
+    second = new_message(bridge, "busy-second")
+    bridge.message_receiver._submit_new("chatgpt", second["id"])
+    current = job(bridge, second)
+    assert current["state"] == "failed" and current["error"] == "execution_busy"
+    assert current["evidence"]["terminal_input_attempted"] is False
+    assert current["evidence"]["automatic_retry"] is False
+    assert not transport["calls"] and not connected

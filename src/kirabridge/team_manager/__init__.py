@@ -1844,6 +1844,7 @@ class TeamManager:
 
     def defer_native_ping_before_attempt(self, team_id, principal, message_id, stage):
         """Durably schedule a bounded retry only while no attempt/outcome exists."""
+        return False  # Queues are off: no scheduled native-ping retry; fail now.
         binding = self.config.visible_handoffs.native_codex
         if binding is None or stage not in {"host_prepare", "host_deliver"}:
             return False
