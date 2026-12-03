@@ -225,6 +225,15 @@ class MessageReceiver:
             self.bridge.config, row["created"], row["recipient"]
         ):
             self.direct.submit(principal, message_id)
+            return
+        # Queues are off: a recipient that still runs another job is not ready.
+        busy = self.bridge.store.db.execute(
+            "SELECT 1 FROM message_jobs j JOIN messages m ON m.id=j.message_id "
+            "WHERE j.state='running' AND m.recipient=? AND j.message_id<>?",
+            (row["recipient"], message_id),
+        ).fetchone()
+        if busy:
+            self._discard_unsent(message_id, "execution_busy")
 
     def submit_threadsafe(self, principal, message_id):
         """Admit one new internal ticket from sync or async callers; no-op while stopped."""

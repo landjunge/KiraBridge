@@ -825,3 +825,20 @@ async def test_queues_off_start_discards_every_leftover_queued_job(delivery):
         assert not transport["calls"] and not connected
     finally:
         await receiver.stop()
+
+
+async def test_queues_off_busy_recipient_discards_new_message_at_once(delivery, monkeypatch):
+    bridge, transport, _, connected, _ = delivery
+    bridge.config.visible_handoffs.enabled = False
+    first = new_message(bridge, "busy-first")
+    bridge.store.db.execute(
+        "UPDATE message_jobs SET state='running',claimed=? WHERE message_id=?",
+        (time.time(), first["id"]),
+    )
+    second = new_message(bridge, "busy-second")
+    bridge.message_receiver._submit_new("chatgpt", second["id"])
+    current = job(bridge, second)
+    assert current["state"] == "failed" and current["error"] == "execution_busy"
+    assert current["evidence"]["terminal_input_attempted"] is False
+    assert current["evidence"]["automatic_retry"] is False
+    assert not transport["calls"] and not connected

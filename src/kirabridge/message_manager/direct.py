@@ -20,7 +20,8 @@ from kirabridge.team_manager.coordinator_prefix import with_role
 
 class DirectDelivery:
     delivery_timeout = 30.0
-    native_host_prepare_delays = (2, 4, 8)
+    # Queues are off: the native host is probed once; an unavailable host aborts at once.
+    native_host_prepare_delays = ()
     PREINPUT_CODES = {
         "session_selection_changed",
         "session_busy",
