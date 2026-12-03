@@ -296,3 +296,61 @@ async def test_ui24r_write_ignores_local_echo_and_reports_unknown_on_readback_mi
     assert result["reason"] == "readback_mismatch"
     assert result["muted"] is False
     assert connections == [["3:::SETD^i.23.mute^1"], []]
+
+
+@pytest.mark.parametrize("ignored_index", [None, 23])
+async def test_ui24r_sets_and_verifies_twenty_four_input_faders(ignored_index):
+    levels = [0.0] * 24
+    frames = []
+
+    async def mixer(socket):
+        await socket.send("3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24")
+        fields = [
+            f"SETD^i.{index}.mix^{level}\nSETD^i.{index}.stereoIndex^-1"
+            for index, level in enumerate(levels)
+        ]
+        await socket.send("3:::" + "\n".join(fields))
+        async for message in socket:
+            frames.append(message)
+            key, value = message.removeprefix("3:::SETD^").split("^", 1)
+            index = int(key.split(".")[1])
+            if index != ignored_index:
+                levels[index] = float(value)
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        code, result = await _hardware_cli(
+            "write",
+            "soundcraft-ui24r",
+            f"127.0.0.1:{port}",
+            "mixer.input.fader.set",
+            "--options",
+            json.dumps({"channels": list(range(1, 25)), "level": 0.3}),
+        )
+
+    assert code == (0 if ignored_index is None else 3)
+    assert result["status"] == ("confirmed" if ignored_index is None else "unknown")
+    assert result["observed_levels"] == {
+        str(index + 1): value for index, value in enumerate(levels)
+    }
+    assert frames == [f"3:::SETD^i.{index}.mix^0.3" for index in range(24)]
+
+
+async def test_ui24r_fader_does_not_change_an_unselected_stereo_partner():
+    frames = []
+
+    async def mixer(socket):
+        await socket.send("3:::SETS^model^ui24\nSETS^firmware^3.3.8293-ui24")
+        await socket.send("3:::SETD^i.0.stereoIndex^0\nSETD^i.0.mix^0")
+        async for message in socket:
+            frames.append(message)
+
+    async with serve(mixer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        adapter = registered_adapters()["soundcraft-ui24r"]
+        operation = next(op for op in adapter.write_operations if op.id == "mixer.input.fader.set")
+        result = await operation.write(f"127.0.0.1:{port}", {"channels": [1], "level": 0.3})
+
+    assert result.status == "not_sent"
+    assert result.data["reason"] == "stereo_partner_outside_selection"
+    assert not frames

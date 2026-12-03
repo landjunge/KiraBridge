@@ -38,6 +38,14 @@ class SetMuteOptions(BaseModel):
     timeout: ObservationTimeout = 5.0
 
 
+class SetFadersOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channels: list[InputChannel] = Field(min_length=1, max_length=24)
+    level: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+    timeout: ObservationTimeout = 5.0
+
+
 def _websocket_uri(target: str) -> str:
     uri = urlsplit(f"ws://{target}")
     port = uri.port
@@ -208,6 +216,54 @@ async def set_mute(target: str, config: SetMuteOptions) -> HardwareObservation:
     return HardwareObservation("confirmed", {**result, "muted": observed})
 
 
+async def set_faders(target: str, config: SetFadersOptions) -> HardwareObservation:
+    uri = _websocket_uri(target)
+    channels = tuple(dict.fromkeys(config.channels))
+    initial = _MixerState(channels, ("mix", "stereoIndex"))
+    scope = {"channels": list(channels), "requested_level": config.level}
+    attempted: list[int] = []
+    try:
+        async with _connection(uri, config.timeout) as socket:
+            reason = await _observe(socket, initial, config.timeout)
+            if reason != "ready":
+                return HardwareObservation("not_sent", {**scope, "reason": reason})
+            changes = [
+                channel for channel in channels if initial.values[channel, "mix"] != config.level
+            ]
+            if not changes:
+                return HardwareObservation("already_set", scope)
+            for channel in changes:
+                stereo_index = initial.values[channel, "stereoIndex"]
+                if stereo_index != -1:
+                    partner = channel + (1 if stereo_index == 0 else -1)
+                    if partner not in channels:
+                        return HardwareObservation(
+                            "not_sent", {**scope, "reason": "stereo_partner_outside_selection"}
+                        )
+            async with asyncio.timeout(config.timeout):
+                for channel in changes:
+                    attempted.append(channel)
+                    await socket.send(f"3:::SETD^i.{channel - 1}.mix^{config.level}")
+    except (TimeoutError, OSError, WebSocketException):
+        if not attempted:
+            return HardwareObservation("not_sent", {**scope, "reason": "connection_error"})
+
+    result = {**scope, "attempted_channels": attempted}
+    readback = _MixerState(channels, ("mix",))
+    reason = await _observe_direct(uri, readback, config.timeout)
+    if reason != "ready":
+        return HardwareObservation("unknown", {**result, "reason": reason})
+    if readback.identity != initial.identity:
+        return HardwareObservation("unknown", {**result, "reason": "identity_changed"})
+    values = {str(channel): readback.values[channel, "mix"] for channel in channels}
+    result = {**result, "observed_levels": values}
+    if any(
+        not math.isclose(value, config.level, rel_tol=0, abs_tol=1e-6) for value in values.values()
+    ):
+        return HardwareObservation("unknown", {**result, "reason": "readback_mismatch"})
+    return HardwareObservation("confirmed", result)
+
+
 ADAPTER = HardwareAdapter(
     id="soundcraft-ui24r",
     name="Soundcraft Ui24R",
@@ -217,6 +273,7 @@ ADAPTER = HardwareAdapter(
         "mixer.input.fader.read",
         "mixer.input.mute.read",
         "mixer.input.mute.set",
+        "mixer.input.fader.set",
     ),
     read_options=ReadOptions,
     reader=read,
@@ -226,6 +283,12 @@ ADAPTER = HardwareAdapter(
             name="Set the mute of an unlinked input",
             options=SetMuteOptions,
             writer=set_mute,
+        ),
+        HardwareWriteOperation(
+            id="mixer.input.fader.set",
+            name="Set the fader level of selected inputs",
+            options=SetFadersOptions,
+            writer=set_faders,
         ),
     ),
 )

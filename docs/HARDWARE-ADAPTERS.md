@@ -26,6 +26,14 @@ kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.input.mute.set --opt
 
 This operation has been exercised against a local simulated mixer. Physical write validation uses an approved free input with a separate readback and restoration check.
 
+### Set selected input faders
+
+The Fader operation sets one explicit normalized level on the selected inputs and reads the values from a fresh connection. Include both inputs of a stereo pair if either is being changed. A batch that is incomplete after readback returns `unknown` with its observed values when available.
+
+```sh
+kirabridge hardware write soundcraft-ui24r MIXER_HOST mixer.input.fader.set --options '{"channels":[1,2],"level":0.3}'
+```
+
 ## Adding an adapter
 
 Implement the protocol in a device module. Register its `HardwareAdapter` with an ID, transport, supported capabilities, a Pydantic read-options model and an asynchronous reader. Add a `HardwareWriteOperation` for each supported write, with its own options model and writer. The registry validates options before invoking the handler. Return a `HardwareObservation` with `ready` for a complete read, and include a reason and the evidence available when the result is incomplete. Keep protocol details and target parsing in the device module. The CLI dispatches by adapter and operation ID.
