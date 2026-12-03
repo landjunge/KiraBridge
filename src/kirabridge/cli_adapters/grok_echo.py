@@ -5,6 +5,14 @@ import re
 
 from ._legacy_readiness import GROK_PLACEHOLDERS, display_text, input_view
 
+# Grok Build 1.0.94 paints one manually pinned title in the top border.
+_LABEL_CELL = r"[^╭╮╰╯│┃─\x00-\x1f\x7f]"
+_LABEL_EDGE = r"[^ ╭╮╰╯│┃─\x00-\x1f\x7f]"
+_TITLE_BORDER = rf"╭─+ ({_LABEL_EDGE}(?:{_LABEL_CELL}*{_LABEL_EDGE})?) ─╮ *"
+_FOOTER_BORDER = rf" *╰─+ {_LABEL_CELL}+ ─╯ *"
+_IDLE_SHORTCUTS = r"( *)(Shift\+Tab:mode  │  Ctrl\+x:shortcuts)( *)"
+_DRAFT_SHORTCUT_PREFIX = "Enter:send  │  Opt+Enter:newline  │  "
+
 
 def single_line_payload(text):
     # Padding and payload edge spaces are visually indistinguishable.
@@ -76,6 +84,32 @@ def _composer_cells(box):
     return cells
 
 
+def _titled_paste_matches(lines, text, after):
+    """Prove the literal single-row draft and the native shortcut-only transition."""
+    title = re.fullmatch(_TITLE_BORDER + r"\n", lines[0])
+    if (
+        title is None
+        or title[1] == "Stashed"
+        or not single_line_payload(text)
+        or len(lines) < 5
+        or not re.fullmatch(_FOOTER_BORDER + r"\n", lines[2])
+        or not re.fullmatch(r" *\n", lines[3])
+    ):
+        return False
+    cells = re.fullmatch(r"( *│ *❯ )(.*?)(│ *\n)", lines[1])
+    shortcuts = re.fullmatch(_IDLE_SHORTCUTS + r"(\n?)", lines[4])
+    if (
+        cells is None
+        or len(text) > len(cells[2])
+        or not re.fullmatch(r" *", cells[2])
+        or shortcuts is None
+    ):
+        return False
+    lines[1] = cells[1] + text.ljust(len(cells[2])) + cells[3]
+    lines[4] = shortcuts[1] + _DRAFT_SHORTCUT_PREFIX + "".join(shortcuts.groups()[1:])
+    return after == "".join(lines)
+
+
 def insertion_observed(raw, text, before):
     if not verifiable_payload(text):
         return False
@@ -85,8 +119,10 @@ def insertion_observed(raw, text, before):
         return False
     old, new = input_view("grok", previous), input_view("grok", current)
     lines = old.splitlines(keepends=True)
-    if len(lines) < 3 or not re.fullmatch(r"╭─+╮ *\n", lines[0]):
+    if len(lines) < 3:
         return False
+    if not re.fullmatch(r"╭─+╮ *\n", lines[0]):
+        return _titled_paste_matches(lines, text, new)
     match = re.fullmatch(r"( *│ *❯ )(.*?)(│ *\n)", lines[1])
     if (
         match is not None
@@ -135,6 +171,28 @@ def _paste_helpers(text):
     )
 
 
+def _titled_paste_source():
+    patterns = [
+        f"new RegExp({json.dumps('^' + pattern + '$')})"
+        for pattern in (_TITLE_BORDER, _FOOTER_BORDER, _IDLE_SHORTCUTS)
+    ]
+    return (
+        "const [titlePattern,footerPattern,shortcutsPattern]=[" + ",".join(patterns) + "];"
+        "const title=titlePattern.exec(rows[0]);"
+        "if(!/^╭─+╮ *$/.test(rows[0])){"
+        "if(!title||title[1]==='Stashed'||rows.length<5||"
+        "!footerPattern.test(rows[2])||!/^ *$/.test(rows[3])||"
+        r"/[\x00-\x08\x0b-\x1f\x7f]/.test(before+after))return false;"
+        "const titledCells=/^( *│ *❯ )(.*?)(│ *)$/.exec(rows[1]);"
+        "const shortcut=shortcutsPattern.exec(rows[4]);"
+        "if(!titledCells||!shortcut||rawPayload.length>titledCells[2].length||"
+        "!/^ *$/.test(titledCells[2]))return false;"
+        "rows[1]=titledCells[1]+rawPayload.padEnd(titledCells[2].length,' ')+titledCells[3];"
+        "rows[4]=shortcut[1]+" + json.dumps(_DRAFT_SHORTCUT_PREFIX) + "+shortcut[2]+shortcut[3];"
+        "return current===rows.join('\\n');}"
+    )
+
+
 def paste_source(text):
     if not verifiable_payload(text):
         return None
@@ -152,10 +210,13 @@ def paste_source(text):
         "if(oldStart<0||newStart<0) return false;"
         "const old=before.slice(oldStart), current=after.slice(newStart);"
         "const rows=old.split('\\n');"
-        "if(rows.length<3||!/^╭─+╮ *$/.test(rows[0])||"
-        "!/^ *╰[^\\n]*╯ *$/.test(rows[2]))return false;"
+        "if(rows.length<3)return false;"
+        "const rawPayload="
+        + json.dumps(text)
+        + ";"
+        + _titled_paste_source()
+        + "if(!/^ *╰[^\\n]*╯ *$/.test(rows[2]))return false;"
         "const match=/^( *│ *❯ )(.*?)(│ *)$/.exec(rows[1]);"
-        "const rawPayload=" + json.dumps(text) + ";"
         "if(match&&rawPayload.length<=match[2].length){"
         "const cells=match[2], text=cells.trim();"
         "if(text!==''&&!" + json.dumps(list(GROK_PLACEHOLDERS)) + ".includes(text))return false;"
