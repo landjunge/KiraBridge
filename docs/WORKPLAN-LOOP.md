@@ -8,6 +8,9 @@ Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende nat
 
 Die Werte in diesem Ausschnitt sind Platzhalter. Verwende die kanonischen absoluten Workspace-Pfade, die IDs der vorhandenen `visible_handoffs.native_codex`-Bindung und die ausdrücklich gewählte Whiteboard-ID.
 
+Mit `enabled: false` im Codex-Profil deaktivierst du den Loop und behältst
+die gebundenen IDs. Bestehende Profile ohne dieses Feld bleiben aktiviert.
+
 ```json
 {
   "workplan_loop": {
@@ -33,6 +36,122 @@ Der ursprüngliche adressierte Auftrag muss eine Antwort anfordern. Für die sp�
 Der Betreiber kann im Codex-Profil optional `arm_principal` auf die exakte KiraBridge-Identität setzen, die einen aktiven Turn armieren darf. Diese Identität benötigt dieselben Freigaben wie der adressierte Einstieg. Der Statusautor ruft während des gewünschten Turns `workplan_loop_arm` ohne Argumente auf. Die Antwort liefert die serverseitig beobachteten IDs `thread_id`, `session_id`, `turn_id` und `whiteboard_id`. Schreibe erst danach den Status für diese Turn-ID. Für die von KiraBridge ausgelösten Folgeturns reicht `workplan_loop_context`.
 
 Die Armierung gilt einmalig für den aktuell beobachteten Turn auf derselben Hostgeneration. Sie eröffnet eine begrenzte Live-Beobachtung. Die Antwort muss zu genau einer eindeutigen Textnachricht im Turn gehören. Verbindungsabbruch, Ablauf oder ein wechselnder Scope beenden den Einstieg. Der genehmigte Principal autorisiert den Turn zur Fortsetzung. Die Herkunft der Eingabe in TUI oder API spielt dabei keine Rolle.
+
+## Qwen Code 0.28.6
+
+Für Qwen unter macOS beginnt der Workplan mit einer ausdrücklich gebundenen
+sichtbaren Sitzung und einem ThreadDesk-SQLite-Owner. Das optionale
+`[workplan_loop.qwen]`-Profil enthält `principal`, die bestehende
+`host_session` (zum Beispiel `qwen#2`), Qwens `native_session`, das exakt
+gewählte `model`, den absoluten kanonischen `workspace` und Qwens absoluten
+`transcript_path`. `kirabridge workplan-loop qwen-binding` zeigt `pane_id`,
+`expected_pid`, `agent_pid` und `generation` für die vorhandene native
+Zuweisung. Übernimm diese vier Werte gemeinsam. `whiteboard_id`,
+`threaddesk_workspace` und `threaddesk_workspace_id` binden den Status an den
+bereits verbundenen SQLite-Owner.
+
+Die zugewiesene Qwen-Sitzung und ihr KiraBridge-MCP-Client verwenden die bereits
+ausgestellte Sitzungsdatei über `KIRABRIDGE_SESSION_FILE`.
+`kirabridge workplan-loop qwen-settings --launcher /absolut/kirabridge` gibt
+einen Hook-Ausschnitt für die ausdrücklich gewählte Projektkonfiguration aus.
+Füge ihn in die dortige `.qwen/settings.json` ein und genehmige die Hooks in
+Qwen. Das Erzeugen des Ausschnitts verändert keine Konfiguration. Der Hook
+öffnet eine Bridge-Verbindung ausschließlich mit der zugewiesenen
+Sitzungsidentität. Ohne passende Sitzungsdatei bleibt er stumm.
+
+Schalte den Lauf aus einer lokalen Betreiber-Shell mit
+`kirabridge workplan-loop qwen-on` ein und mit `qwen-off` aus.
+`qwen-status` zeigt die Konfiguration und den Schalterzustand. Ein Neustart
+der Bridge lässt den Schalter aus. Schreibe den Boardstatus während des
+aktiven Qwen-Turns mit den IDs aus `workplan_loop_context`.
+
+Der native `UserPromptSubmit` bindet die Prompt-ID. `Stop` liefert die
+Schlussantwort, und der nachgelagerte native `idle_prompt`-Hook löst die
+einmalige Prüfung aus. KiraBridge kontrolliert den aktuellen letzten Prompt
+und die Antwort im Transkript, den gespeicherten Boardstatus, die aktuelle
+Prozessgeneration und das leere Eingabefeld. Vor dem einmaligen Return
+verifiziert die lokale Terminalroute die tatsächlich eingefügte Eingabe
+und prüft den Owner-Status erneut. Eine bestätigte Statusänderung meldet
+`workplan_status_changed` und verhindert den Return. Das bereits eingefügte
+Literal kann dann als ungesendeter Entwurf sichtbar bleiben.
+Fehlende, überholte oder widersprüchliche Belege beenden diesen Versuch.
+
+## Claude Code 2.1.335 mit Sonnet und niedrigem Aufwand
+
+Das optionale Profil `[workplan_loop.claude]` verwendet dieselben Felder wie
+das Qwen-Profil. Wähle die private `host_session` der Form `claude#2`, die
+native Claude-Sitzungs-UUID und ihren vorhandenen privaten JSONL-Transkriptpfad.
+Das Profil verwendet die als `local` zugewiesene sichtbare Claude-Sitzung.
+`kirabridge workplan-loop claude-binding` gibt die vier Werte für das zugewiesene
+Terminal und seine Prozessgeneration aus. Setze `model` auf die exakte Sonnet-ID
+der Sitzung und starte diese mit `--effort low`. Der bestehende ThreadDesk-Owner
+muss für diesen sichtbaren Pfad SQLite verwenden.
+
+Erzeuge mit `kirabridge workplan-loop claude-settings --launcher /absolut/kirabridge`
+einen Hook-Ausschnitt für die private Settings-Datei. Übergib diese Datei beim
+Start der ausgewählten Claude-Sitzung mit `--settings /absolut/private-settings.json`.
+Die Hook-Prozesse und der MCP-Client dieser Sitzung verwenden dieselbe bereits
+ausgestellte `KIRABRIDGE_SESSION_FILE`. Der lokale Betreiber aktiviert den
+gebundenen Pfad mit `claude-on` und schaltet ihn mit `claude-off` ab.
+`claude-status` zeigt den Schalterzustand. Beim Start der Bridge ist er aus.
+
+Schreibe den Status während der laufenden Antwort mit den IDs aus
+`workplan_loop_context`. Claude liefert die gleiche native Prompt-ID in
+`UserPromptSubmit`, `Stop` und `Notification idle_prompt`. Nach ungefähr einer
+Minute ohne neue Eingabe oder weiterlaufenden Hintergrundagenten kann das
+native Idle-Ereignis eintreffen. Erst dann prüft KiraBridge die abschließende
+Root-Antwort im Transkript, den Status, die Prozessgeneration und das leere
+Eingabefeld. Fehlt das Idle-Ereignis oder der passende Nachweis, endet der
+Versuch ohne Folgeeingabe.
+
+Für die native Terminal-Abnahme steht
+`scripts/accept_workplan_visible_native.py --agent claude --executable /absolut/claude --threaddesk-source /absolut/ThreadDesk/src --threaddesk-python /absolut/ThreadDesk/.venv/bin/python --open-owned-terminal`
+bereit. Für Qwen ersetze den Adapter und den Programmpfad. Führe diesen Test
+in einer abgestimmten macOS-Sitzung aus. Er öffnet ein eigenes Terminalfenster,
+verwendet ein temporäres Home und einen synthetischen Modellserver auf
+Loopback. Der Workplan liest seine Statusbelege vom privaten
+ThreadDesk-SQLite-Peer. Die Abnahme erfasst einen echten Paste, einen Return
+und den daraus entstandenen nativen Folgeprompt.
+
+## OpenCode 1.4.4
+
+OpenCode nutzt einen ausdrücklich zugeordneten lokalen HTTP-V1-Server, eine
+sichtbar zugewiesene TUI und ein privates Einzelmodellprofil. Die vorhandene
+`[agents.<profil>]`-Konfiguration verwendet `kind = "opencode_http"`, die
+IPv4-Loopback-Adresse des bereits laufenden Servers, private
+Credential-Umgebungsnamen und genau ein Modell. Im OpenCode-Server ist dieses
+Modell das einzige verfügbare Modell und besitzt keine auswählbare Variante.
+
+`[workplan_loop.opencode]` enthält `principal`, die ausgestellte
+`host_session` (`opencode#…`), OpenCodes `native_session` (`ses_…`), das
+KiraBridge-`profile`, den kanonischen `workspace` und die drei üblichen
+ThreadDesk-Felder `whiteboard_id`, `threaddesk_workspace` und
+`threaddesk_workspace_id`. `opencode-binding --backend-pid <PID>` liefert
+`backend_pid`, `backend_generation` und `tui_generation` der vorhandenen
+Prozesse. `tui_scope` bezeichnet eine neue Datei in einem kurzen privaten
+Verzeichnis mit Modus 0700. `opencode-prepare --tui-config /absolut/tui.json`
+erstellt die expliziten privaten Dateien und meldet die beiden Pfade für die
+Umgebung dieser TUI. Es überschreibt keine Konfiguration. Der TUI-Prozess
+muss diese Pfade beim Start erhalten. Für die Vorbereitung kann
+`tui_generation` fehlen. Binde danach die tatsächlich beobachtete
+Generation. Der OpenCode-MCP-Client verwendet die zugewiesene Sitzungsdatei.
+
+`opencode-on` öffnet vom lokalen Betreiberkonto genau einen authentifizierten
+V1-Ereigniskanal für die konfigurierte Sitzung. `opencode-off` schließt ihn
+und verwirft die Beobachtung. Nach Verbindungsabbruch und Bridge-Neustart ist
+der Schalter aus. `opencode-status` zeigt den tatsächlichen Schalterzustand.
+Der Statusautor verwendet während des aktiven Turns `workplan_loop_context`.
+Folgeturns bleiben auf demselben offenen Kanal. Der native Adapter prüft vor
+der Eingabe Route, Modell, Nachrichten-IDs, Modus und leeren Prompt im selben
+Aufruf. Die quittierte native Eingabe bleibt ein Versuch. Der nächste
+bestätigte Turn stammt wieder aus dem laufenden Ereigniskanal.
+
+Der isolierte native Abnahmelauf ist mit dem Python der gewünschten
+KiraBridge-Installation wiederholbar. Verwende den Runner
+`scripts/accept_workplan_opencode.py --opencode /absolut/opencode --tmux /absolut/tmux`.
+Er nutzt eine private temporäre TUI, einen lokalen Modell-Stub und den
+tatsächlich importierten KiraBridge-Adapter. `--evidence` erzeugt optional
+einen neuen bereinigten Beleg.
 
 ## Status pro Antwortturn
 

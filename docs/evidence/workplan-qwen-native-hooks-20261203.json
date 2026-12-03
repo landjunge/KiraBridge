@@ -1,0 +1,59 @@
+{
+  "source_commit": "1c74f116",
+  "provider": "Qwen Code",
+  "version": "0.28.6",
+  "surface": "native Qwen interactive process on a private macOS PTY",
+  "provider_transport": "loopback synthetic OpenAI-compatible SSE only",
+  "isolation": {
+    "qwen_home": "temporary dedicated path",
+    "system_and_defaults": "temporary empty files",
+    "outbound_network": "macOS sandbox restricted to localhost TCP",
+    "operator_home_write": "denied",
+    "terminal_app_window_used": false
+  },
+  "native_events": [
+    {
+      "event": "SessionStart",
+      "same_session": true,
+      "same_cwd": true,
+      "same_transcript": true,
+      "prompt_id_present": false,
+      "notification_type": null
+    },
+    {
+      "event": "UserPromptSubmit",
+      "same_session": true,
+      "same_cwd": true,
+      "same_transcript": true,
+      "prompt_id_present": true,
+      "notification_type": null
+    },
+    {
+      "event": "Stop",
+      "same_session": true,
+      "same_cwd": true,
+      "same_transcript": true,
+      "prompt_id_present": true,
+      "notification_type": null
+    },
+    {
+      "event": "Notification",
+      "same_session": true,
+      "same_cwd": true,
+      "same_transcript": true,
+      "prompt_id_present": false,
+      "notification_type": "idle_prompt"
+    }
+  ],
+  "stop_matches_submit": true,
+  "stop_hook_active": false,
+  "stop_to_idle_ms": 288,
+  "final_line": "Auftrag nicht abgearbeitet",
+  "final_text_sha256": "5e9f1237b2d4899985534a788e0b86f84293c1d2f8c0c7eb526961b83ce0e51e",
+  "transcript": {
+    "matched_native_prompt_id": true,
+    "synthetic_model": "fixture-model",
+    "matches_workplan_adapter": true
+  },
+  "physical_pane_return_test": false
+}

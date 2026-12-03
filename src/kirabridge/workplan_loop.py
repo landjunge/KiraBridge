@@ -30,6 +30,7 @@ def native_scope(config, binding):
     scope = config.workplan_loop.cli.get("codex")
     if (
         scope is None
+        or not scope.enabled
         or binding is None
         or (scope.thread_id, scope.session_id) != (binding.thread_id, binding.session_id)
         or not config.threaddesk.enabled
@@ -50,9 +51,10 @@ def native_scope(config, binding):
 
 
 def availability(config):
+    scope = config.workplan_loop.cli.get("codex")
     if sys.platform != "darwin":
         codex = "unsupported"
-    elif "codex" not in config.workplan_loop.cli:
+    elif scope is None or not scope.enabled:
         codex = "disabled"
     elif native_scope(config, config.visible_handoffs.native_codex) is None:
         codex = "binding_unavailable"
@@ -101,7 +103,14 @@ def _board_status(board, scope, turn_id, started, observed):
 
 class WorkplanLoop:
     def __init__(self, bridge):
+        from kirabridge.workplan_claude import ClaudeWorkplanHooks
+        from kirabridge.workplan_opencode_service import OpenCodeWorkplan
+        from kirabridge.workplan_qwen import QwenWorkplanHooks
+
         self.bridge = bridge
+        self.qwen_hooks = QwenWorkplanHooks()
+        self.claude_hooks = ClaudeWorkplanHooks()
+        self.opencode = OpenCodeWorkplan(bridge, self)
         self._arm_task: asyncio.Task | None = None
         self._accepting_arms = True
 
@@ -131,6 +140,9 @@ class WorkplanLoop:
 
     async def stop(self):
         self._accepting_arms = False
+        await self.opencode.stop()
+        self.qwen_hooks.set_enabled(False)
+        self.claude_hooks.set_enabled(False)
         if self._arm_task is not None:
             self._arm_task.cancel()
             await asyncio.gather(self._arm_task, return_exceptions=True)

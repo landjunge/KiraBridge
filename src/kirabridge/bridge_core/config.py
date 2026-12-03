@@ -21,6 +21,9 @@ from kirabridge.openrouter_models import (
     OPENROUTER_PAID_MODELS,
 )
 from kirabridge.roles import RoleProfilesConfig
+from kirabridge.workplan_claude import ClaudeWorkplanScope
+from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope
+from kirabridge.workplan_qwen import QwenWorkplanScope
 
 _FULL_KEYBOARD_CAPABILITIES = frozenset(
     {
@@ -704,6 +707,7 @@ class NativeCodexBinding(BaseModel):
 class WorkplanScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    enabled: bool = True
     workspace: str = Field(min_length=1, max_length=4096)
     threaddesk_workspace: str = Field(min_length=1, max_length=4096)
     threaddesk_workspace_id: str | None = Field(default=None, pattern=r"^ws-[0-9a-f]{32}$")
@@ -725,6 +729,9 @@ class WorkplanLoopConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     cli: dict[Literal["codex"], WorkplanScope] = Field(default_factory=dict)
+    qwen: QwenWorkplanScope | None = None
+    claude: ClaudeWorkplanScope | None = None
+    opencode: OpenCodeWorkplanScope | None = None
 
 
 class VisibleHandoffConfig(BaseModel):
@@ -772,8 +779,14 @@ class Config(BaseModel):
             value.pop("acp_pap_host", None)
         if not self.roles.products and self.roles.housekeeper is None:
             value.pop("roles", None)
-        if not self.workplan_loop.cli:
+        if (
+            not self.workplan_loop.cli
+            and self.workplan_loop.qwen is None
+            and self.workplan_loop.claude is None
+        ):
             value.pop("workplan_loop", None)
+        elif self.workplan_loop.claude is None:
+            value["workplan_loop"].pop("claude", None)
         return value
 
     @model_validator(mode="before")

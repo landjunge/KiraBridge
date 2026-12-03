@@ -180,6 +180,27 @@ async def test_live_native_completion_continues_each_open_turn_then_finishes(
     assert decisions(delivery[0]) == ["sent", "sent", "completed"]
 
 
+async def test_codex_workplan_can_be_disabled_without_losing_binding(
+    delivery, binding, tmp_path, monkeypatch
+):
+    bridge, *_ = delivery
+    binding, board = configure(delivery, binding, tmp_path)
+    monkeypatch.setattr("kirabridge.workplan_loop.sys.platform", "darwin")
+    assert (
+        bridge.health("chatgpt", include_diagnostics=False)["workplan_loop"]["codex"]
+        == "configured"
+    )
+    scope = bridge.config.workplan_loop.cli["codex"]
+    bridge.config.workplan_loop.cli["codex"] = scope.model_copy(update={"enabled": False})
+    assert (
+        bridge.health("chatgpt", include_diagnostics=False)["workplan_loop"]["codex"] == "disabled"
+    )
+    protocol = WorkplanProtocol(binding, board, [(PENDING, ["open"])])
+    assert await send(delivery, protocol) == ["One newly authorized test request"]
+    assert bridge.config.visible_handoffs.native_codex == binding
+    assert decisions(bridge) == []
+
+
 @pytest.mark.parametrize(
     ("footer", "statuses", "mutation", "decision"),
     [

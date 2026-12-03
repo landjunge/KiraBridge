@@ -780,7 +780,9 @@ class SessionManager:
                 await self.transport(args.pane_id).insert(args.pane_id, args.text)
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
-    async def press_return(self, principal, pane_id, expected_pid, *, expected_screen=None):
+    async def press_return(
+        self, principal, pane_id, expected_pid, *, expected_screen=None, before_transport=None
+    ):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
         async with self.lock:
@@ -792,11 +794,13 @@ class SessionManager:
                     "visible_selection_required",
                     "Native agent input requires a task-owned selection",
                 )
+            if identities is not None and expected_screen is None:
+                raise BridgeError(
+                    "visible_input_unknown", "Return requires the verified inserted widget"
+                )
+            if before_transport is not None:
+                await before_transport()
             if identities is not None:
-                if expected_screen is None:
-                    raise BridgeError(
-                        "visible_input_unknown", "Return requires the verified inserted widget"
-                    )
                 await self.terminal_app.press_return(
                     pane_id, identity_guard=identities, expected_screen=expected_screen
                 )

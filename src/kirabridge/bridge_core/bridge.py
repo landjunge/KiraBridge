@@ -557,7 +557,36 @@ class Bridge:
                 "readiness": "not_checked",
             },
             "message_receiver_scope": "bridge_dispatcher_for_configured_receivers",
-            "workplan_loop": workplan_availability(self.config),
+            "workplan_loop": {
+                **workplan_availability(self.config),
+                "qwen": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.qwen is None
+                    else "enabled"
+                    if self.workplan_loop.qwen_hooks.enabled
+                    else "configured"
+                ),
+                "claude": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.claude is None
+                    else "enabled"
+                    if self.workplan_loop.claude_hooks.enabled
+                    else "configured"
+                ),
+                "opencode": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.opencode is None
+                    else "enabled"
+                    if self.workplan_loop.opencode.enabled
+                    else "configured"
+                ),
+            },
         }
         if include_diagnostics:
             maintenance = self.store.maintenance_state()

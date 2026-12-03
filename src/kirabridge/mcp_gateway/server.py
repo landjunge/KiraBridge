@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import sys
+import time
 from collections.abc import Callable
 from functools import cache
 from typing import Any, Literal
@@ -185,6 +188,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         request = None if transport == "stdio" else ctx.request_context.request
         header = request.headers.get(HEADER) if request is not None else None
         return verify(bridge.store, identity(ctx), header)
+
+    def require_loopback_hook(ctx: Context):
+        request = ctx.request_context.request if transport != "stdio" else None
+        if (
+            request is None
+            or request.client is None
+            or request.client.host not in ("127.0.0.1", "::1")
+        ):
+            raise BridgeError(
+                "workplan_hook_binding", "Workplan hooks require local authenticated HTTP"
+            )
 
     def safe(action: Callable):
         try:
@@ -599,7 +613,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def workplan_loop_context(ctx: Context) -> dict[str, Any]:
-        """Read the active turn and whiteboard IDs for the configured native Codex workplan."""
+        """Read the active turn and whiteboard IDs of the assigned CLI Workplan."""
         from kirabridge.workplan_loop import native_scope
 
         def authorized_scope(name):
@@ -615,6 +629,26 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         try:
             name = identity(ctx)
+            opencode = bridge.config.workplan_loop.opencode
+            if opencode is not None and name == opencode.principal:
+                session = session_of(ctx)
+                if session is not None and session.startswith("opencode#"):
+                    require_loopback_hook(ctx)
+                    return bridge.workplan_loop.opencode.context(name, session)
+            for agent in ("qwen", "claude"):
+                scope = getattr(bridge.config.workplan_loop, agent)
+                if (
+                    scope is not None
+                    and name == scope.principal
+                    and session_of(ctx) == scope.host_session
+                ):
+                    require_loopback_hook(ctx)
+                    module, hooks, _ = visible_workplan(agent)
+                    if not hooks.enabled:
+                        raise BridgeError(
+                            "workplan_scope_unavailable", "Visible Workplan is disabled"
+                        )
+                    return hooks.context(module.resolve_binding(bridge, name, scope.host_session))
             binding, scope = (item.model_copy(deep=True) for item in authorized_scope(name))
             host = bridge.message_receiver.direct.codex_host
             async with host.connection(binding) as (rpc, generation):
@@ -644,6 +678,163 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {
                 "error": {"code": "internal_error", "message": "Request could not be completed"}
             }
+
+    def visible_workplan(agent):
+        from kirabridge import workplan_claude, workplan_qwen
+
+        if agent == "claude":
+            return workplan_claude, bridge.workplan_loop.claude_hooks, "local"
+        return workplan_qwen, bridge.workplan_loop.qwen_hooks, "qwen"
+
+    def visible_workplan_owner(ctx):
+        require_loopback_hook(ctx)
+        if identity(ctx) != "local" or session_of(ctx) is not None:
+            raise BridgeError("workplan_hook_binding", "Visible Workplan requires the local owner")
+
+    def visible_workplan_switch(ctx, agent, enabled):
+        def action():
+            visible_workplan_owner(ctx)
+            module, hooks, _ = visible_workplan(agent)
+            if enabled:
+                scope = getattr(bridge.config.workplan_loop, agent)
+                if sys.platform != "darwin" or scope is None:
+                    raise BridgeError(
+                        "workplan_scope_unavailable", "No configured native Workplan profile"
+                    )
+                module.resolve_binding(bridge, scope.principal, scope.host_session)
+            hooks.set_enabled(enabled)
+            return {"enabled": hooks.enabled}
+
+        return safe(action)
+
+    def visible_workplan_binding(ctx, agent):
+        def action():
+            visible_workplan_owner(ctx)
+            module, _, target = visible_workplan(agent)
+            bridge.security.principal("local", "session.inspect")
+            terminal = bridge.config.visible_handoffs.bindings.get(target)
+            if terminal is None:
+                raise BridgeError("workplan_hook_binding", "No native Workplan binding is assigned")
+            return {
+                "pane_id": terminal.pane_id,
+                "expected_pid": terminal.expected_pid,
+                "agent_pid": terminal.agent_pid,
+                "generation": module.binding_generation(bridge, terminal),
+            }
+
+        return safe(action)
+
+    async def visible_workplan_hook(ctx, agent, event):
+        try:
+            require_loopback_hook(ctx)
+            module, hooks, _ = visible_workplan(agent)
+            name, host_session = identity(ctx), session_of(ctx)
+
+            def assigned_binding():
+                if not hooks.enabled:
+                    raise BridgeError("workplan_scope_unavailable", "Visible Workplan is disabled")
+                return module.resolve_binding(bridge, name, host_session)
+
+            binding = assigned_binding()
+            payload = module.hook_payload(json.dumps(event, ensure_ascii=False).encode())
+            received_at = time.time()
+            turn = hooks.accept(binding, payload, received_at=received_at)
+            result = None
+            if turn is not None:
+                proof = received_at if agent == "claude" else payload
+                result = await hooks.finish_idle(bridge, turn, proof, assigned_binding)
+            return {
+                "observed": True,
+                "return_sent": bool(result and result.get("return_sent") is True),
+            }
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, ValueError, TypeError, TimeoutError):
+            return {
+                "error": {"code": "workplan_hook_unconfirmed", "message": "Native hook unavailable"}
+            }
+
+    @server.tool(annotations=write)
+    async def workplan_qwen_switch(ctx: Context, enabled: bool) -> dict[str, Any]:
+        """Set the runtime Qwen Workplan switch for the local bridge owner."""
+        return visible_workplan_switch(ctx, "qwen", enabled)
+
+    @server.tool(annotations=read)
+    async def workplan_qwen_binding(ctx: Context) -> dict[str, Any]:
+        """Read the recorded native binding of the locally assigned Qwen CLI."""
+        return visible_workplan_binding(ctx, "qwen")
+
+    @server.tool(annotations=write)
+    async def workplan_qwen_hook(ctx: Context, event: dict[str, Any]) -> dict[str, Any]:
+        """Receive a running Qwen project's matching native Workplan hook."""
+        return await visible_workplan_hook(ctx, "qwen", event)
+
+    @server.tool(annotations=write)
+    async def workplan_claude_switch(ctx: Context, enabled: bool) -> dict[str, Any]:
+        """Set the runtime Claude Workplan switch for the local bridge owner."""
+        return visible_workplan_switch(ctx, "claude", enabled)
+
+    @server.tool(annotations=read)
+    async def workplan_claude_binding(ctx: Context) -> dict[str, Any]:
+        """Read the recorded native binding of the locally assigned Claude CLI."""
+        return visible_workplan_binding(ctx, "claude")
+
+    @server.tool(annotations=write)
+    async def workplan_claude_hook(ctx: Context, event: dict[str, Any]) -> dict[str, Any]:
+        """Receive the assigned Claude session's native Workplan hook."""
+        return await visible_workplan_hook(ctx, "claude", event)
+
+    @server.tool(annotations=write)
+    async def workplan_opencode_switch(ctx: Context, enabled: bool) -> dict[str, Any]:
+        """Enable or disable the assigned OpenCode live observer for the local owner."""
+        try:
+            visible_workplan_owner(ctx)
+            observer = bridge.workplan_loop.opencode
+            if enabled:
+                await observer.start()
+            else:
+                await observer.stop()
+            return {"enabled": observer.enabled}
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, ValueError, TimeoutError):
+            return {
+                "error": {
+                    "code": "workplan_opencode_scope",
+                    "message": "OpenCode scope unavailable",
+                }
+            }
+
+    @server.tool(annotations=read)
+    async def workplan_opencode_binding(ctx: Context, backend_pid: int) -> dict[str, Any]:
+        """Read generation digests for the assigned OpenCode TUI and one local server PID."""
+        from kirabridge.bridge_core.models import digest
+        from kirabridge.workplan_opencode_service import backend_generation
+
+        def action():
+            visible_workplan_owner(ctx)
+            bridge.security.principal("local", "session.inspect")
+            terminal = bridge.config.visible_handoffs.bindings.get("opencode")
+            backend = backend_generation(backend_pid)
+            if terminal is None or backend is None:
+                raise BridgeError(
+                    "workplan_opencode_scope", "Assigned OpenCode processes unavailable"
+                )
+            current = bridge.visible_handoffs.fresh_pair(terminal)
+            if not current or current != bridge.visible_handoffs.recorded_generations(
+                terminal, "opencode"
+            ):
+                raise BridgeError(
+                    "workplan_opencode_scope", "Assigned OpenCode TUI generation unavailable"
+                )
+            return {
+                "tui_pid": terminal.agent_pid,
+                "tui_generation": digest(current),
+                "backend_pid": backend_pid,
+                "backend_generation": backend,
+            }
+
+        return safe(action)
 
     @server.tool(annotations=write)
     async def workplan_loop_arm(ctx: Context) -> dict[str, Any]:
