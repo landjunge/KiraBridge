@@ -447,7 +447,7 @@ async def test_same_live_reservation_stays_busy_and_is_not_sent_twice(visible):
     assert again.value.code == "visible_target_busy" and not transport["calls"]
 
 
-async def test_historical_activity_delivers_once_and_current_activity_or_text_waits(
+async def test_historical_activity_delivers_once_and_current_activity_or_text_discards(
     visible, monkeypatch
 ):
     bridge, transport = visible
@@ -462,24 +462,23 @@ async def test_historical_activity_delivers_once_and_current_activity_or_text_wa
     transport["text"] = BUSY
     assert not await bridge.message_receiver._dispatch_next()
     waiting_job = bridge.messages.get("chatgpt", waiting["id"])["processing"]
-    assert waiting_job["state"] == "queued" and waiting_job["claimed"] is None
+    assert waiting_job["state"] == "failed" and waiting_job["claimed"] is None
     assert waiting_job["evidence"]["reason"] == "visible_target_working"
     assert waiting_job["evidence"]["terminal_input_attempted"] is False
+    assert waiting_job["evidence"]["automatic_retry"] is False
     transport["text"] = IDLE
-    assert await bridge.message_receiver._dispatch_next()
-    assert processed == [sent["id"], waiting["id"]]
+    assert not await bridge.message_receiver._dispatch_next()
+    assert processed == [sent["id"]]
     typed = enqueue(bridge, key="typed")
     transport["text"] = NONEMPTY
     assert not await bridge.message_receiver._dispatch_next()
     typed_job = bridge.messages.get("chatgpt", typed["id"])["processing"]
-    assert typed_job["state"] == "queued" and typed_job["claimed"] is None
+    assert typed_job["state"] == "failed" and typed_job["claimed"] is None
     assert typed_job["evidence"]["reason"] == "visible_input_not_empty"
     assert typed_job["evidence"]["terminal_input_attempted"] is False
     transport["text"] = IDLE
-    assert await bridge.message_receiver._dispatch_next()
-    assert processed == [sent["id"], waiting["id"], typed["id"]]
     assert not await bridge.message_receiver._dispatch_next()
-    assert processed == [sent["id"], waiting["id"], typed["id"]]
+    assert processed == [sent["id"]]
 
 
 async def test_two_consecutive_replies_each_return_once_then_reopen_keeps_results(visible, config):

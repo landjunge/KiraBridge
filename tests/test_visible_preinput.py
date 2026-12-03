@@ -75,7 +75,7 @@ class LocalRecipientPool:
 
 
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app"])
-async def test_proven_preinput_abort_can_resume_once_without_replaying_a_return(
+async def test_proven_preinput_abort_is_discarded_and_never_resumed_or_replayed(
     visible, monkeypatch, sender
 ):
     bridge, transport = visible
@@ -87,29 +87,18 @@ async def test_proven_preinput_abort_can_resume_once_without_replaying_a_return(
     await receiver._process(pool, message, first_run)
     queued = bridge.messages.get(sender, sent["id"])
     assert checks == ["grok", "grok"] and transport["calls"] == []
-    assert queued["processing"]["state"] == "queued"
-    assert queued["processing"]["run_id"] is None
+    assert queued["processing"]["state"] == "failed"
     assert queued["processing"]["started"] is None
-    assert queued["processing"]["evidence"]["terminal_input_attempted"] is False
     assert bridge.visible_handoffs.status(sender, first_run)["state"] == "interrupted"
-    assert bridge.store.db.execute("SELECT count(*) FROM completion_notices").fetchone()[0] == 0
-
-    # Only the proved pre-input abort permits another observation and a new run.
-    monkeypatch.setattr(bridge.visible_handoffs, "check_target", original)
-    transport["text"] = "╭──────╮\n│ ❯      │\n╰────── Grok 1.0 ─╯"
-    await bridge.visible_handoffs.dispatch_ready(sender, "grok")
-    message, second_run = receiver._claim(sent["id"])
-    assert second_run != first_run
-    await receiver._process(pool, message, second_run)
-    completed = bridge.messages.get(sender, sent["id"])
-    assert completed["processing"]["state"] == "completed", completed
-    assert completed["acknowledged"] is not None
-    assert transport["calls"] == ["insert", "return"]
-    assert bridge.visible_handoffs.status(sender, first_run)["state"] == "interrupted"
-    assert bridge.visible_handoffs.status(sender, second_run)["state"] == "completed"
+    # The abort is reported to the sender once as a failure, never as a completed turn.
     assert bridge.store.db.execute("SELECT count(*) FROM completion_notices").fetchone()[0] == 1
+
+    # Queues are off: the aborted message is never requeued, resumed or replayed.
+    with pytest.raises(BridgeError):
+        receiver.resume_unsent(sent["id"])
     assert receiver._claim(sent["id"]) is None
-    assert transport["calls"] == ["insert", "return"]
+    assert transport["calls"] == []
+    assert bridge.messages.get(sender, sent["id"])["processing"]["state"] == "failed"
 
 
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app", "codex", "grok"])
