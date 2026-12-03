@@ -210,6 +210,34 @@ Antwort, ein fehlendes Idle oder ein wechselnder Turn verhindert die
 Folgeeingabe. Die gemeinsame Terminalroute prüft die leere Eingabe und den
 aktuellen Owner-Status vor dem einmaligen Absenden.
 
+### Sichtbare Grok-Abnahme
+
+Starte diese Abnahme erst, wenn die lokale Terminal-Sitzung ein eindeutig
+beobachtbares Testfenster zulässt. Koordiniere höchstens einen sichtbaren
+Workplan-Test gleichzeitig. Der Test bricht ab, wenn der Fensternachweis
+fehlt. Prüfe bei einem Abbruch anhand der ausgegebenen Fenster- und TTY-ID,
+ob das Testfenster noch offen ist, bevor du den Test erneut startest.
+
+Starte das Harness mit dem Python der installierten KiraBridge-Version,
+der geprüften Grok-Binärdatei und dem installierten ThreadDeskServer.
+
+```sh
+/absolut/installierte-kirabridge/.venv/bin/python -sB \
+  scripts/accept_workplan_visible_native.py --agent grok \
+  --executable /absolut/grok-1.0.94-macos-x86_64 \
+  --threaddesk-source /absolut/installierter-threaddesk/src \
+  --threaddesk-server /absolut/ThreadDesk.app/Contents/Resources/bin/ThreadDeskServer \
+  --open-owned-terminal
+```
+
+Der Test setzt den Titel der temporären Grok-Sitzung vor dem Start in
+einer privaten PTY. Das sichtbare Fenster übernimmt diese Sitzung erst
+nach Prüfung von Fenster, TTY und Prozess. Grok kann ausschließlich den
+lokalen Modellserver erreichen. Das Harness prüft zwei synthetische
+Modellaufrufe, einen echten Paste mit genau einem Return, den daraus
+entstandenen nativen Folgeprompt und die Statusbelege des installierten
+ThreadDeskServers in einem neuen SQLite-Workspace.
+
 ## Status pro Antwortturn
 
 Der Read `workplan_loop_context` liefert `thread_id`, `session_id`, `turn_id` und `whiteboard_id` aus der vergebenen nativen Sitzung. Die bestehende ThreadDesk-Operation `whiteboard.append` speichert am zurückgegebenen Whiteboard genau einen eindeutigen Status als strukturierte Entry-Metadaten. Verwende für den Beitrag `entry_type: "note"` und für die Entscheidung das Feld `state` in den Metadaten.

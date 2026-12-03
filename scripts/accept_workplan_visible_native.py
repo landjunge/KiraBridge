@@ -4,21 +4,34 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
+import fcntl
+import hashlib
 import json
 import os
+import pty
+import select
 import shlex
 import signal
+import struct
 import sys
 import tempfile
+import termios
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
 
-from kirabridge import workplan_claude, workplan_qwen
+from kirabridge import workplan_claude, workplan_grok, workplan_qwen
 from kirabridge.bridge_core.bridge import Bridge
-from kirabridge.bridge_core.config import Config, PrincipalConfig, VisibleTerminalBinding
+from kirabridge.bridge_core.config import (
+    AgentConfig,
+    Config,
+    PrincipalConfig,
+    VisibleTerminalBinding,
+)
 from kirabridge.bridge_core.models import digest
 from kirabridge.session_identity import issue
 from kirabridge.session_manager import process_is
@@ -28,6 +41,7 @@ START = "Run this isolated Workplan acceptance fixture."
 PENDING = "Native fixture.\nAuftrag nicht abgearbeitet"
 DONE = "Native fixture.\nAuftrag erledigt"
 EVENTS = ("UserPromptSubmit", "Stop", "StopFailure", "Notification")
+GROK_TITLE = "KiraBridge Workplan fixture"
 RECORDER = """import json, sys, time
 from pathlib import Path
 value = json.load(sys.stdin)
@@ -70,9 +84,13 @@ def model_peer(agent):
             if agent == "claude" and self.path.startswith("/v1/messages"):
                 self.write_response("text/event-stream", claude_response(model, answer, len(calls)))
             elif (
-                agent == "qwen" and self.path == "/v1/chat/completions" and model == "fixture-model"
+                agent in {"qwen", "grok"}
+                and self.path == "/v1/chat/completions"
+                and model == "fixture-model"
             ):
-                self.write_response("text/event-stream", qwen_response(answer, len(calls)))
+                self.write_response(
+                    "text/event-stream", chat_completions_response(answer, len(calls))
+                )
             else:
                 self.send_error(400)
 
@@ -116,7 +134,7 @@ def claude_response(model, answer, ordinal):
     )
 
 
-def qwen_response(answer, ordinal):
+def chat_completions_response(answer, ordinal):
     output = []
     for delta, reason in (({"role": "assistant"}, None), ({"content": answer}, None), ({}, "stop")):
         record = {
@@ -128,6 +146,94 @@ def qwen_response(answer, ordinal):
         }
         output.append(f"data: {json.dumps(record)}\n\n")
     return "".join(output) + "data: [DONE]\n\n"
+
+
+@contextmanager
+def private_pty(command, cwd):
+    """Run a bounded diagnostic PTY without creating a Terminal.app window."""
+    pid, descriptor = pty.fork()
+    if pid == 0:
+        try:
+            os.chdir(cwd)
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 110, 0, 0))
+            os.execv(command[0], command)
+        finally:
+            os._exit(127)
+    try:
+        yield descriptor
+    finally:
+        os.close(descriptor)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        os.waitpid(pid, 0)
+
+
+def read_pty(descriptor, marker, *, timeout=10):
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    while marker not in output and time.monotonic() < deadline and len(output) < 1_000_000:
+        if not select.select([descriptor], [], [], 0.1)[0]:
+            continue
+        try:
+            chunk = os.read(descriptor, 65536)
+        except OSError as exc:
+            if exc.errno != errno.EIO:
+                raise
+            break
+        if not chunk:
+            break
+        output.extend(chunk)
+        if b"\x1b[6n" in chunk:
+            os.write(descriptor, b"\x1b[1;1R")
+    if marker not in output:
+        raise RuntimeError("The private Grok PTY did not acknowledge its expected fixture step")
+
+
+def seed_grok_title(launch, project, native_session, grok_home, log):
+    """Pin the private title with the native command before any model prompt."""
+    with private_pty([*launch, "--session-id", native_session], project) as descriptor:
+        read_pty(descriptor, b"fixture-model")
+        os.write(descriptor, f"/rename {GROK_TITLE}\r".encode())
+        read_pty(descriptor, f'Session renamed to "{GROK_TITLE}"'.encode())
+        os.write(descriptor, b"/quit\r")
+    if hook_events(log):
+        raise RuntimeError("Grok title preparation unexpectedly fired a work hook")
+    roots = list((grok_home / "sessions").glob(f"*/{native_session}/summary.json"))
+    if len(roots) != 1 or json.loads(roots[0].read_text()).get("title_is_manual") is not True:
+        raise RuntimeError("Grok did not persist the private manual title")
+
+
+def install_grok_fixture(home, env, settings, endpoint, recorder, log):
+    grok_home = home / ".grok"
+    hook_dir = grok_home / "hooks"
+    hook_dir.mkdir(parents=True, mode=0o700)
+    env.update(GROK_HOME=str(grok_home), GROK_FIXTURE_KEY="local-fixture")
+    (grok_home / "config.toml").write_text(
+        "[ui]\nprompt_suggestions = false\n"
+        "[features]\ntitle_refresh = false\nturn_summary = false\n"
+        "[model_providers.fixture]\n"
+        f'base_url = "{endpoint}/v1"\n'
+        'env_key = "GROK_FIXTURE_KEY"\napi_backend = "chat_completions"\n'
+        '[model.fixture-model]\nmodel = "fixture-model"\n'
+        'name = "fixture-model"\nmodel_provider = "fixture"\ncontext_window = 128000\n'
+    )
+    native_hook = {
+        "type": "command",
+        "command": sys.executable,
+        "args": [str(recorder), str(log)],
+    }
+    settings["hooks"] = {
+        name: [
+            {
+                **({"matcher": "idle_prompt"} if name == "Notification" else {}),
+                "hooks": [native_hook],
+            }
+        ]
+        for name in workplan_grok.HOOK_EVENTS
+    }
+    return grok_home, hook_dir / "workplan.json"
 
 
 def private_launch(agent, executable, root, port, native_session):
@@ -198,6 +304,9 @@ def private_launch(agent, executable, root, port, native_session):
             native_session,
             START,
         ]
+    elif agent == "grok":
+        grok_home, location = install_grok_fixture(home, env, settings, endpoint, recorder, log)
+        args = ["--model", "fixture-model", "--trust", "--no-auto-update"]
     else:
         settings.update(
             telemetry={"enabled": False},
@@ -231,12 +340,25 @@ def private_launch(agent, executable, root, port, native_session):
             "-i",
             START,
         ]
-    location.write_text(json.dumps(settings))
+    if agent != "grok":
+        location.write_text(json.dumps(settings))
     original_home = json.dumps(str(Path.home().resolve()))
     sandbox = (
         f"(version 1) (allow default) (deny file-write* (subpath {original_home})) "
         '(deny network-outbound) (allow network-outbound (remote tcp "localhost:*"))'
     )
+    if agent == "grok":
+        sandbox = (
+            f"(version 1) (allow default) (deny file-write* (subpath {original_home})) "
+            '(deny network-outbound (remote ip "*:*")) '
+            f'(allow network-outbound (remote ip "localhost:{port}"))'
+        )
+    launch_executable = executable
+    if agent == "grok":
+        # macOS ps uses the launch name. The Workplan gate independently checks
+        # the kernel's canonical image path against the pinned installed binary.
+        launch_executable = root / "grok"
+        launch_executable.symlink_to(executable)
     launch = [
         "/usr/bin/env",
         "-i",
@@ -244,9 +366,13 @@ def private_launch(agent, executable, root, port, native_session):
         "/usr/bin/sandbox-exec",
         "-p",
         sandbox,
-        str(executable),
+        str(launch_executable),
         *args,
     ]
+    if agent == "grok":
+        seed_grok_title(launch, project, native_session, grok_home, log)
+        location.write_text(json.dumps(settings))
+        launch += ["--resume", native_session, START]
     script = root / "run.sh"
     gate = root / "start-authorized"
     script.write_text(
@@ -350,10 +476,13 @@ def sqlite_owner(root, source):
 
 async def acceptance_turn(module, hooks, assign, log, ordinal, state, release, append_status):
     start = await receive_hook(log, "UserPromptSubmit", ordinal)
+    prompt_id = start.get("promptId", start.get("prompt_id"))
     binding = assign()
     payload = module.hook_payload(json.dumps(start).encode())
     hooks.accept(binding, payload, received_at=start["_received_at"])
-    context = hooks.context(binding, start["prompt_id"])
+    context = (
+        hooks.context(binding) if module is workplan_grok else hooks.context(binding, prompt_id)
+    )
     append_status(context, state)
     release[ordinal - 1].set()
     stop = await receive_hook(log, "Stop", ordinal)
@@ -363,13 +492,13 @@ async def acceptance_turn(module, hooks, assign, log, ordinal, state, release, a
     idle = await receive_hook(log, "Notification", ordinal, idle=True)
     idle_payload = module.hook_payload(json.dumps(idle).encode())
     turn = hooks.accept(binding, idle_payload, received_at=idle["_received_at"])
-    if turn is None or turn.prompt_id != start["prompt_id"]:
+    if turn is None or turn.prompt_id != prompt_id:
         raise RuntimeError("Native fixture hooks did not establish the same completed prompt")
     proof = idle["_received_at"] if module is workplan_claude else idle_payload
     return turn, proof
 
 
-async def accept(agent, executable, owner_source, owner_python):
+async def accept(agent, executable, owner_source, owner_python, owner_server):
     server, calls, release = model_peer(agent)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -379,8 +508,10 @@ async def accept(agent, executable, owner_source, owner_python):
             command, log, project = private_launch(
                 agent, executable, root, server.server_port, session
             )
+            if calls:
+                raise RuntimeError("The fixture made a model request before the owned launch")
             workspace, workspace_id, board_id, append_status = sqlite_owner(root, owner_source)
-            target = "local" if agent == "claude" else "qwen"
+            target = "local" if agent == "claude" else agent
             policy = PrincipalConfig(
                 capabilities=[
                     "session.inspect",
@@ -394,22 +525,29 @@ async def accept(agent, executable, owner_source, owner_python):
                 approval_mode="automatic",
                 permission_level="full",
             )
-            config = Config(data_dir=str(root / "bridge"), principals={"local": policy})
+            kind = {"claude": "claude_acp", "grok": "grok_acp", "qwen": "qwen_acp"}[agent]
+            config = Config(
+                data_dir=str(root / "bridge"),
+                principals={"local": policy},
+                agents={agent: AgentConfig(kind=kind, executable=str(executable))},
+            )
             config.threaddesk.enabled = True
             config.threaddesk.storage = "sqlite"
             config.threaddesk.dynamic_read_proxy = True
             config.threaddesk.workspace = str(workspace)
-            config.threaddesk.command = str(owner_python)
-            config.threaddesk.source_root = str(owner_source)
-            config.threaddesk.args = ["-m", "threaddesk.ui.mcp_stdio"]
+            if owner_server is not None:
+                config.threaddesk.command = str(owner_server)
+                config.threaddesk.args = ["--mcp"]
+            else:
+                config.threaddesk.command = str(owner_python)
+                config.threaddesk.source_root = str(owner_source)
+                config.threaddesk.args = ["-m", "threaddesk.ui.mcp_stdio"]
             bridge = Bridge(config)
             terminal = bridge.sessions.terminal_app
-            module = workplan_claude if agent == "claude" else workplan_qwen
-            hooks = (
-                bridge.workplan_loop.claude_hooks
-                if agent == "claude"
-                else bridge.workplan_loop.qwen_hooks
-            )
+            module = {"claude": workplan_claude, "grok": workplan_grok, "qwen": workplan_qwen}[
+                agent
+            ]
+            hooks = getattr(bridge.workplan_loop, f"{agent}_hooks")
             try:
                 await bridge.threaddesk.connect()
                 baseline = await terminal.catalog()
@@ -469,21 +607,26 @@ async def accept(agent, executable, owner_source, owner_python):
                     flush=True,
                 )
                 start = await receive_hook(log, "UserPromptSubmit", 1)
-                if start.get("session_id") != session or start.get("cwd") != str(project):
+                if start.get("sessionId", start.get("session_id")) != session or start.get(
+                    "cwd"
+                ) != str(project):
                     raise RuntimeError("Native hook is outside the private fixture session")
                 async with asyncio.timeout(5):
                     while len(calls) == 0:  # noqa: ASYNC110 -- wait for fixture model traffic
                         await asyncio.sleep(0.05)
                 if len(calls) != 1:
                     raise RuntimeError("Fixture session changed before its one continuation")
-                transcript = Path(start["transcript_path"]).resolve(strict=True)
+                transcript_path = start.get("transcriptPath", start.get("transcript_path"))
+                if not transcript_path:
+                    raise RuntimeError("The initial hook did not prove its native transcript")
+                transcript = Path(transcript_path).resolve(strict=True)
                 if not transcript.is_relative_to(root / "home"):
                     raise RuntimeError("Native transcript is outside the private fixture home")
                 visible = VisibleTerminalBinding(
                     pane_id=pane,
                     expected_pid=row["expected_pid"],
                     agent_pid=process["pid"],
-                    ready_pattern="❯" if agent == "claude" else "Type your request",
+                    ready_pattern="Type your request" if agent == "qwen" else "❯",
                     busy_pattern="",
                 )
                 config.visible_handoffs.bindings[target] = visible
@@ -494,14 +637,21 @@ async def accept(agent, executable, owner_source, owner_python):
                     target, visible, generations, "exact_match_bootstrap"
                 )
                 host_session, _ = issue(bridge.store, "local", agent)
-                scope_type = (
-                    module.ClaudeWorkplanScope if agent == "claude" else module.QwenWorkplanScope
+                scope_type = {
+                    "claude": workplan_claude.ClaudeWorkplanScope,
+                    "grok": workplan_grok.GrokWorkplanBinding,
+                    "qwen": workplan_qwen.QwenWorkplanScope,
+                }[agent]
+                workspace_fields = (
+                    {"cwd": str(project), "executable": str(executable)}
+                    if agent == "grok"
+                    else {"workspace": str(project)}
                 )
                 scope = scope_type(
+                    **workspace_fields,
                     principal="local",
                     host_session=host_session,
                     native_session=session,
-                    workspace=str(project),
                     transcript_path=str(transcript),
                     pane_id=pane,
                     expected_pid=visible.expected_pid,
@@ -617,21 +767,43 @@ async def accept(agent, executable, owner_source, owner_python):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agent", choices=("claude", "qwen"), required=True)
+    parser.add_argument("--agent", choices=("claude", "grok", "qwen"), required=True)
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--open-owned-terminal", action="store_true")
     parser.add_argument("--threaddesk-source", type=Path, required=True)
-    parser.add_argument("--threaddesk-python", type=Path, required=True)
+    owner = parser.add_mutually_exclusive_group(required=True)
+    owner.add_argument("--threaddesk-python", type=Path)
+    owner.add_argument("--threaddesk-server", type=Path)
     args = parser.parse_args()
     if not args.open_owned_terminal or sys.platform != "darwin":
         parser.error("Use --open-owned-terminal only in a coordinated macOS test session")
     if not args.executable.is_absolute() or not os.access(args.executable, os.X_OK):
         parser.error("Provide the absolute path to the installed CLI executable")
     source = args.threaddesk_source.resolve(strict=True)
-    python = args.threaddesk_python.absolute()
-    if not source.is_dir() or not os.access(python, os.X_OK):
-        parser.error("Provide the ThreadDesk source directory and Python executable")
-    asyncio.run(accept(args.agent, args.executable, source, python))
+    python = args.threaddesk_python.absolute() if args.threaddesk_python else None
+    server = args.threaddesk_server.resolve(strict=True) if args.threaddesk_server else None
+    if not source.is_dir() or not os.access(python or server, os.X_OK):
+        parser.error("Provide the ThreadDesk source directory and owner executable")
+    executable = args.executable.resolve(strict=True)
+    if args.agent == "grok":
+        python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+        installed = Path(sys.executable).absolute().parent.parent / "lib" / python_version
+        if not Path(workplan_grok.__file__).resolve().is_relative_to(installed / "site-packages"):
+            parser.error("Use the installed KiraBridge release's Python to test Grok")
+        if server is None:
+            parser.error("Use --threaddesk-server to test Grok with the installed SQLite owner")
+        with executable.open("rb") as binary:
+            binary_sha = hashlib.file_digest(binary, "sha256").hexdigest()
+        if binary_sha != workplan_grok._REVIEWED_BINARY:
+            parser.error("Grok Build does not match the reviewed 1.0.94 Intel binary")
+    lock = Path(f"/private/tmp/kirabridge-workplan-visible-{os.getuid()}.lock")
+    descriptor = os.open(lock, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    with os.fdopen(descriptor, "r+") as live_test:
+        try:
+            fcntl.flock(live_test, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error("A visible Workplan fixture is already running")
+        asyncio.run(accept(args.agent, executable, source, python, server))
 
 
 if __name__ == "__main__":
