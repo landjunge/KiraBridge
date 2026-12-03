@@ -18,8 +18,9 @@ from kirabridge.workplan_grok import grok_hook_settings
 
 
 @pytest.mark.parametrize("board_state", ["open", "blocked"])
+@pytest.mark.parametrize("backend", ["json", "sqlite"])
 async def test_visible_grok_http_continues_one_authenticated_turn(
-    http_bridge, native_turn, monkeypatch, board_state
+    http_bridge, native_turn, monkeypatch, board_state, backend
 ):
     bridge, endpoint = http_bridge
     _, profile, rows, write, start, stop, idle = native_turn
@@ -36,7 +37,7 @@ async def test_visible_grok_http_continues_one_authenticated_turn(
     cfg = bridge.config
     cfg.visible_handoffs.bindings["grok"] = terminal
     cfg.threaddesk.enabled = True
-    cfg.threaddesk.storage = "sqlite"
+    cfg.threaddesk.storage = backend
     cfg.threaddesk.workspace = profile.cwd
     cfg.principals["local"].capabilities += ["session.inspect", "threaddesk.read", "session.input"]
     cfg.principals["local"].agents.append("grok")
@@ -64,7 +65,7 @@ async def test_visible_grok_http_continues_one_authenticated_turn(
         yield
 
     async def read_status(principal, scope, receipt):
-        assert principal == "local" and scope == cfg.workplan_loop.grok
+        assert principal == "local" and scope == cfg.workplan_loop.grok.with_owner_backend(backend)
         assert receipt["turn_id"] == PROMPT
         return board_state, "entry", 1, 1
 

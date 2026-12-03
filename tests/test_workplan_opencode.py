@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.workplan_opencode import (
     OpenCodeEventCursor,
     OpenCodeTurn,
@@ -314,7 +314,9 @@ def test_post_idle_update_keeps_entire_prior_user_identity(change):
 
 
 @pytest.mark.asyncio
-async def test_open_open_completed_stays_on_one_live_connection(native, monkeypatch):
+@pytest.mark.parametrize("backend", ["json", "sqlite"])
+async def test_open_open_completed_stays_on_one_live_connection(native, monkeypatch, backend):
+    process_pair = {"backend": 2, "tui": 123}
     scope = OpenCodeWorkplanScope(
         principal="local",
         host_session="opencode#1",
@@ -323,12 +325,12 @@ async def test_open_open_completed_stays_on_one_live_connection(native, monkeypa
         profile="opencode",
         backend_pid=2,
         backend_generation="a" * 64,
-        tui_generation="b" * 64,
+        tui_generation=digest(process_pair),
         tui_scope=f"{native.directory}/scope.json",
         whiteboard_id="workplan-board",
         threaddesk_workspace=native.directory,
         threaddesk_workspace_id="ws-" + "0" * 32,
-    )
+    ).with_owner_backend(backend)
     terminal = SimpleNamespace(agent_pid=123)
     profile = SimpleNamespace(
         kind="opencode_http",
@@ -435,13 +437,32 @@ async def test_open_open_completed_stays_on_one_live_connection(native, monkeypa
 
     monkeypatch.setattr("kirabridge.workplan_opencode_service.require_listener", listener)
     monkeypatch.setattr("kirabridge.workplan_opencode.submit_native", submit)
+    monkeypatch.setattr("kirabridge.workplan_opencode_service.sys.platform", "darwin")
+    monkeypatch.setattr(
+        "kirabridge.workplan_opencode_service.backend_generation",
+        lambda _pid: scope.backend_generation,
+    )
+    monkeypatch.setattr(
+        "kirabridge.session_identity.sessions",
+        lambda *_: [{"id": scope.host_session, "agent": "opencode", "state": "active"}],
+    )
     bridge = SimpleNamespace(
-        config=object(),
+        config=SimpleNamespace(
+            threaddesk=SimpleNamespace(
+                enabled=True, storage=backend, workspace=scope.threaddesk_workspace
+            ),
+            workplan_loop=SimpleNamespace(opencode=scope.with_owner_backend(None)),
+            visible_handoffs=SimpleNamespace(bindings={"opencode": terminal}),
+            agents={"opencode": profile},
+        ),
+        visible_handoffs=SimpleNamespace(
+            fresh_pair=lambda *_: process_pair,
+            recorded_generations=lambda *_: process_pair,
+        ),
         security=SimpleNamespace(principal=lambda *_: SimpleNamespace(agents=["opencode"])),
         store=SimpleNamespace(assert_accepting=lambda: None),
     )
     manager = OpenCodeWorkplan(bridge, SimpleNamespace(_read_status=read_status, _record=record))
-    monkeypatch.setattr(manager, "resolve", lambda: (scope, profile, terminal))
     manager.task = asyncio.get_running_loop().create_future()
 
     def active(value):

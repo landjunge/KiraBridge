@@ -14,12 +14,13 @@ from functools import lru_cache
 from pathlib import Path
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.cli_adapters._legacy_readiness import grok_input_state, input_view
 from kirabridge.workplan_claude import _transcript_tail
 from kirabridge.workplan_qwen import _native_time
+from kirabridge.workplan_visible import VisibleOwnerScope
 
 NATIVE_VERSION = "1.0.94"
 HOOK_EVENTS = ("UserPromptSubmit", "Stop", "StopFailure", "StopCancelled", "Notification")
@@ -45,7 +46,7 @@ _HOOK_FIELDS = (
 _EVENT_NAMES = {"user_prompt_submit", "stop", "stop_failure", "stop_cancelled", "notification"}
 
 
-class GrokWorkplanBinding(BaseModel):
+class GrokWorkplanBinding(VisibleOwnerScope):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     principal: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}$")
@@ -142,7 +143,7 @@ def resolve_binding(bridge, principal, host_session):
         or (scope.principal, scope.host_session) != (principal, host_session)
         or terminal is None
         or not owner.enabled
-        or owner.storage != "sqlite"
+        or owner.storage not in ("json", "sqlite")
         or owner.workspace != scope.threaddesk_workspace
         or (terminal.pane_id, terminal.expected_pid, terminal.agent_pid)
         != (scope.pane_id, scope.expected_pid, scope.agent_pid)
@@ -164,7 +165,7 @@ def resolve_binding(bridge, principal, host_session):
     workspace = Path(scope.cwd)
     if workspace.resolve(strict=True) != workspace:
         raise BridgeError("workplan_hook_binding", "Assigned Grok workspace changed")
-    return scope
+    return scope.with_owner_backend(owner.storage)
 
 
 def grok_hook_settings(cli_path, config_path):

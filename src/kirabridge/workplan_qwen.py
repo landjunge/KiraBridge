@@ -75,7 +75,7 @@ def resolve_binding(bridge, principal, host_session):
         or (scope.principal, scope.host_session) != (principal, host_session)
         or terminal is None
         or not owner.enabled
-        or owner.storage != "sqlite"
+        or owner.storage not in ("json", "sqlite")
         or owner.workspace != scope.threaddesk_workspace
         or (terminal.pane_id, terminal.expected_pid, terminal.agent_pid)
         != (scope.pane_id, scope.expected_pid, scope.agent_pid)
@@ -107,6 +107,7 @@ def resolve_binding(bridge, principal, host_session):
         scope.model,
         scope.threaddesk_workspace,
         scope.threaddesk_workspace_id,
+        owner.storage,
     )
 
 
@@ -203,6 +204,7 @@ class QwenWorkplanBinding:
     model: str
     threaddesk_workspace: str = ""
     threaddesk_workspace_id: str | None = None
+    _owner_backend: str | None = None
 
     @property
     def thread_id(self):

@@ -5,6 +5,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
+import pytest
 from test_mcp import http_bridge  # noqa: F401
 from test_workplan_claude import FINAL, PROMPT, SESSION, turn_fixture  # noqa: F401
 
@@ -15,8 +16,9 @@ from kirabridge.session_identity import issue
 from kirabridge.workplan_claude import ClaudeWorkplanScope, claude_hook_settings
 
 
+@pytest.mark.parametrize("backend", ["json", "sqlite"])
 async def test_visible_claude_mcp_uses_private_session_and_one_verified_return(
-    http_bridge, turn_fixture, monkeypatch
+    http_bridge, turn_fixture, monkeypatch, backend
 ):
     bridge, endpoint = http_bridge
     _, event, records, write = turn_fixture
@@ -34,7 +36,7 @@ async def test_visible_claude_mcp_uses_private_session_and_one_verified_return(
     cfg = bridge.config
     cfg.visible_handoffs.bindings["local"] = terminal
     cfg.threaddesk.enabled = True
-    cfg.threaddesk.storage = "sqlite"
+    cfg.threaddesk.storage = backend
     cfg.threaddesk.workspace = event["cwd"]
     cfg.principals["local"].capabilities += ["session.inspect", "threaddesk.read", "session.input"]
     cfg.principals["local"].agents.append("claude")
@@ -68,7 +70,9 @@ async def test_visible_claude_mcp_uses_private_session_and_one_verified_return(
         yield
 
     async def read_status(principal, scope, receipt):
-        assert principal == "local" and scope == cfg.workplan_loop.claude
+        assert principal == "local" and scope == cfg.workplan_loop.claude.with_owner_backend(
+            backend
+        )
         assert receipt["turn_id"] == PROMPT
         return "open", "entry", 1, 1
 

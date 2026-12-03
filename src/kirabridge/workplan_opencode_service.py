@@ -10,12 +10,13 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, digest
+from kirabridge.workplan_visible import VisibleOwnerScope
 
 
-class OpenCodeWorkplanScope(BaseModel):
+class OpenCodeWorkplanScope(VisibleOwnerScope):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     principal: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}$")
@@ -190,7 +191,7 @@ class OpenCodeWorkplan:
             or scope is None
             or terminal is None
             or not owner.enabled
-            or owner.storage != "sqlite"
+            or owner.storage not in ("json", "sqlite")
             or owner.workspace != scope.threaddesk_workspace
             or not any(
                 row["id"] == scope.host_session
@@ -215,7 +216,7 @@ class OpenCodeWorkplan:
             raise BridgeError("workplan_opencode_scope", "OpenCode process generation changed")
         for capability in ("session.inspect", "threaddesk.read"):
             bridge.security.principal(scope.principal, capability)
-        return scope, profile, terminal
+        return scope.with_owner_backend(owner.storage), profile, terminal
 
     def context(self, principal, host_session):
         if not self.enabled or self.active_user is None:

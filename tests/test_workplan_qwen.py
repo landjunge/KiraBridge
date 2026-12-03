@@ -322,7 +322,10 @@ async def test_exact_immediate_literal_flow(binding, monkeypatch, condition):
 
 
 @pytest.mark.asyncio
-async def test_real_http_hook_authentication_and_runtime_switch(http_bridge, binding, monkeypatch):
+@pytest.mark.parametrize("backend", ["json", "sqlite"])
+async def test_real_http_hook_authentication_and_runtime_switch(
+    http_bridge, binding, monkeypatch, backend
+):
     bridge, endpoint = http_bridge
     monkeypatch.setattr("kirabridge.mcp_gateway.server.sys.platform", "darwin")
     assigned, key = issue(bridge.store, "local", "qwen")
@@ -343,7 +346,7 @@ async def test_real_http_hook_authentication_and_runtime_switch(http_bridge, bin
     )
     bridge.config.visible_handoffs.bindings["qwen"] = terminal
     bridge.config.threaddesk.enabled = True
-    bridge.config.threaddesk.storage = "sqlite"
+    bridge.config.threaddesk.storage = backend
     bridge.config.threaddesk.workspace = binding.cwd
     bridge.config.principals["local"].capabilities += ["session.inspect", "threaddesk.read"]
     bridge.config.workplan_loop.qwen = QwenWorkplanScope(

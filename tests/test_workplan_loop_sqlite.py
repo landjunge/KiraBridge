@@ -22,7 +22,7 @@ from test_workplan_loop import (  # noqa: F401
     visible,
 )
 
-from kirabridge.bridge_core.models import digest
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.threaddesk_dynamic import read_workplan_status
 
 WORKSPACE = "ws-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -30,9 +30,10 @@ TOOL = "td_whiteboard__workplan_ustatus"
 
 
 class Owner:
-    def __init__(self, protocol, mutation=None):
+    def __init__(self, protocol, mutation=None, *, backend="sqlite"):
         self.protocol = protocol
         self.mutation = mutation
+        self.backend = backend
         self.calls = []
         self.sessions = {} if mutation == "cold" else {"threaddesk": object()}
         self.generation = ("owner", 1)
@@ -105,7 +106,11 @@ class Owner:
         )
         result = {
             "schema": "threaddesk.whiteboard-workplan-status.v1",
-            "backend": "json" if self.mutation == "wrong_backend" else "sqlite",
+            "backend": (
+                ("json" if self.backend == "sqlite" else "sqlite")
+                if self.mutation == "wrong_backend"
+                else self.backend
+            ),
             "status": "archived" if self.mutation == "archived" else "open",
             "thread_id": BOARD,
             "revision": len(self.calls) if self.mutation == "changed_revision" else 24,
@@ -194,20 +199,58 @@ async def test_sqlite_uncertain_owner_evidence_is_consumed(
     assert len(calls) == requests
 
 
+@pytest.mark.parametrize(
+    ("mutation", "message", "calls"),
+    [
+        ("cold", "owner is unavailable", 0),
+        ("replaced_peer", "connection changed", 1),
+        ("wrong_backend", "result is incomplete", 1),
+        ("bad_digest", "result is incomplete", 1),
+    ],
+)
+async def test_json_owner_fails_closed(
+    delivery, binding, tmp_path, monkeypatch, mutation, message, calls
+):
+    bridge, *_ = delivery
+    binding, board = configure(delivery, binding, tmp_path)
+    protocol = WorkplanProtocol(binding, board, [(PENDING, [])])
+    owner = Owner(protocol, mutation, backend="json")
+    bridge.config.threaddesk.dynamic_read_proxy = True
+    scope = bridge.config.workplan_loop.cli["codex"].model_copy(
+        update={"threaddesk_workspace_id": WORKSPACE}
+    )
+    monkeypatch.setattr(bridge.threaddesk, "pool", owner)
+    monkeypatch.setattr(bridge.threaddesk, "read_operation_catalog", owner.read_operation_catalog)
+    protocol.reply_turns.append({"id": "exact-native-turn"})
+    with pytest.raises(BridgeError, match=message):
+        await read_workplan_status(bridge, "chatgpt", scope, "exact-native-turn", backend="json")
+    assert len(owner.calls) == calls
+
+
 @pytest.mark.skipif(
-    not os.environ.get("KIRABRIDGE_TEST_SQLITE_WORKPLAN_SOURCE"),
+    not (
+        os.environ.get("KIRABRIDGE_TEST_SQLITE_WORKPLAN_SOURCE")
+        or os.environ.get("KIRABRIDGE_TEST_WORKPLAN_SERVER")
+    ),
     reason="Pinned ThreadDesk Owner source with whiteboard.workplan_status required",
 )
-async def test_real_sqlite_owner_routes_exact_status_read(delivery, binding, tmp_path):
+@pytest.mark.parametrize("backend", ["json", "sqlite"])
+async def test_real_owner_routes_exact_status_read(delivery, binding, tmp_path, backend):
     bridge, *_ = delivery
     binding, _ = configure(delivery, binding, tmp_path)
     settings = bridge.config.threaddesk
-    settings.source_root = str(Path(os.environ["KIRABRIDGE_TEST_SQLITE_WORKPLAN_SOURCE"]).resolve())
-    settings.command = os.environ.get("KIRABRIDGE_TEST_SQLITE_WORKPLAN_PYTHON", sys.executable)
-    settings.args = ["-m", "threaddesk.ui.mcp_stdio"]
-    settings.storage = "sqlite"
+    server = os.environ.get("KIRABRIDGE_TEST_WORKPLAN_SERVER")
+    if server:
+        settings.command = server
+        settings.args = ["--mcp"]
+    else:
+        source_root = Path(os.environ["KIRABRIDGE_TEST_SQLITE_WORKPLAN_SOURCE"]).resolve()
+        assert (source_root / "threaddesk/ui/mcp_stdio.py").is_file()
+        settings.source_root = str(source_root)
+        settings.command = os.environ.get("KIRABRIDGE_TEST_SQLITE_WORKPLAN_PYTHON", sys.executable)
+        settings.args = ["-m", "threaddesk.ui.mcp_stdio"]
+    settings.storage = backend
     settings.dynamic_read_proxy = True
-    assert (Path(settings.source_root) / "threaddesk/ui/mcp_stdio.py").is_file()
     manager = bridge.threaddesk
 
     async def owner(tool, args):
@@ -227,7 +270,7 @@ async def test_real_sqlite_owner_routes_exact_status_read(delivery, binding, tmp
                 "workspace_id": workspace_id,
                 "operation_id": "fixture-create-board",
                 "expected_revision": 0,
-                "arguments": {"title": "SQLite Workplan fixture"},
+                "arguments": {"title": "Workplan owner fixture"},
             },
         )
         thread = parent["result"]["thread"]
@@ -247,7 +290,7 @@ async def test_real_sqlite_owner_routes_exact_status_read(delivery, binding, tmp
                 "expected_revision": thread["revision"],
                 "arguments": {
                     "id": board_id,
-                    "actor": "SQLite fixture",
+                    "actor": "Workplan fixture",
                     "actor_type": "codex",
                     "entry_type": "note",
                     "content": "Fixture publishes a structured status.",
@@ -263,11 +306,27 @@ async def test_real_sqlite_owner_routes_exact_status_read(delivery, binding, tmp
                 },
             },
         )
-        response = await read_workplan_status(bridge, "chatgpt", scope, "exact-native-turn")
-        other = await read_workplan_status(bridge, "chatgpt", scope, "neighbor-turn")
-        assert response["backend"] == "sqlite"
+        response = await read_workplan_status(
+            bridge, "chatgpt", scope, "exact-native-turn", backend=backend
+        )
+        other = await read_workplan_status(
+            bridge, "chatgpt", scope, "neighbor-turn", backend=backend
+        )
+        assert response["backend"] == backend
         assert response["status"] == "open"
         assert [x["id"] for x in response["metadata_entries"]] == [written["result"]["entry"]["id"]]
         assert other["metadata_entries"] == []
+        # The workspace ID is path-derived and does not attest the store type.
+        # Keep the actual connected owner and flip only the client's configuration.
+        mismatched_backend = "sqlite" if backend == "json" else "json"
+        settings.storage = mismatched_backend
+        with pytest.raises(BridgeError, match="owner result is incomplete"):
+            await read_workplan_status(
+                bridge, "chatgpt", scope, "exact-native-turn", backend=mismatched_backend
+            )
+        with pytest.raises(BridgeError, match="owner is unavailable"):
+            await read_workplan_status(
+                bridge, "chatgpt", scope, "exact-native-turn", backend=backend
+            )
     finally:
         await manager.close()

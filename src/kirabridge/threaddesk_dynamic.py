@@ -610,8 +610,8 @@ _WORKPLAN_STATUS_COMMAND = "whiteboard.workplan_status"
 _WORKPLAN_STATUS_TOOL = "td_whiteboard__workplan_ustatus"
 
 
-async def read_workplan_status(bridge, principal, scope, turn_id):
-    """Call the opt-in owner read on the already connected, configured SQLite peer."""
+async def read_workplan_status(bridge, principal, scope, turn_id, *, backend="sqlite"):
+    """Call the opt-in owner read on the already connected, configured peer."""
     manager = bridge.threaddesk
     peer = "threaddesk"
 
@@ -619,11 +619,15 @@ async def read_workplan_status(bridge, principal, scope, turn_id):
         _guard(bridge, principal)
         if (
             manager.settings.workspace != scope.threaddesk_workspace
-            or manager.settings.storage != "sqlite"
+            or bridge.config.threaddesk.workspace != scope.threaddesk_workspace
+            or backend not in ("json", "sqlite")
+            or bridge.config.threaddesk.storage != backend
+            or manager.settings.storage != backend
+            or not scope.threaddesk_workspace_id
             or peer not in manager.pool.sessions
             or manager.pool.catalog_recovery_pending(peer)
         ):
-            raise BridgeError("workplan_board_unavailable", "SQLite owner is unavailable")
+            raise BridgeError("workplan_board_unavailable", "ThreadDesk owner is unavailable")
 
     guard()
     manager.check_configuration()
@@ -635,7 +639,7 @@ async def read_workplan_status(bridge, principal, scope, turn_id):
     def verify_generation():
         guard()
         if manager.pool._generation(peer) != generation:
-            raise BridgeError("workplan_board_changed", "SQLite owner connection changed")
+            raise BridgeError("workplan_board_changed", "ThreadDesk owner connection changed")
 
     verify_generation()
     tools = [item for item in catalog_items if item.name == _WORKPLAN_STATUS_TOOL]
@@ -654,7 +658,9 @@ async def read_workplan_status(bridge, principal, scope, turn_id):
         or contract["version"] != 1
         or contract.get("availability") != "available"
     ):
-        raise BridgeError("threaddesk_tool_denied", "SQLite owner lacks the Workplan status read")
+        raise BridgeError(
+            "threaddesk_tool_denied", "ThreadDesk owner lacks the Workplan status read"
+        )
     args = {
         "workspace_id": scope.threaddesk_workspace_id,
         "arguments": {
@@ -672,21 +678,21 @@ async def read_workplan_status(bridge, principal, scope, turn_id):
         result, mutation=False, verified_read_tool=_WORKPLAN_STATUS_TOOL
     )
     if not success or not _envelope(value, scope.threaddesk_workspace_id, _WORKPLAN_STATUS_COMMAND):
-        raise BridgeError("workplan_board_unavailable", "SQLite owner response is unconfirmed")
+        raise BridgeError("workplan_board_unavailable", "ThreadDesk owner response is unconfirmed")
     board = value["result"]
     if (
         not isinstance(board, dict)
         or value.get("result_digest") != digest(board)
         or board.get("schema") != "threaddesk.whiteboard-workplan-status.v1"
         or board.get("thread_id") != scope.whiteboard_id
-        or board.get("backend") != "sqlite"
+        or board.get("backend") != backend
         or board.get("status") != "open"
         or board.get("complete") is not True
         or type(board.get("revision")) is not int
         or board["revision"] < 0
         or not isinstance(board.get("metadata_entries"), list)
     ):
-        raise BridgeError("workplan_board_unavailable", "SQLite owner result is incomplete")
+        raise BridgeError("workplan_board_unavailable", "ThreadDesk owner result is incomplete")
     return {**board, "owner_generation": generation}
 
 

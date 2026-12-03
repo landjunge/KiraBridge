@@ -2,7 +2,18 @@
 
 import time
 
+from pydantic import BaseModel, PrivateAttr
+
 from kirabridge.bridge_core.models import BridgeError, digest
+
+
+class VisibleOwnerScope(BaseModel):
+    _owner_backend: str | None = PrivateAttr(default=None)
+
+    def with_owner_backend(self, backend):
+        bound = self.model_copy()
+        bound._owner_backend = backend
+        return bound
 
 
 async def finish_visible(

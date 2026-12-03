@@ -12,7 +12,11 @@ Das Modul prüft live bestätigte Antworten aus der zugewiesenen nativen CLI-Sit
 | OpenCode 1.4.4 | Zugewiesene sichtbare Sitzung mit privatem Backend unter macOS |
 | Grok Build 1.0.94 alpha (`49fbe53cca3a`) | Geprüfte macOS-Intel-Binärdatei mit dem unten genannten SHA-256 |
 
-## Konfiguration
+## ThreadDesk-Owner für sichtbare Sitzungen
+
+Für Qwen, Claude, Grok und OpenCode ist die exakte `threaddesk_workspace_id` aus dem Owner-Katalog bei JSON und SQLite erforderlich. Der dynamische ThreadDesk-Leseproxy muss freigegeben sein. Der bereits verbundene Owner muss `whiteboard.workplan_status` anbieten und denselben Store-Typ wie `threaddesk.storage` bestätigen. Bei fehlendem oder wechselndem Anschluss, abweichendem Store-Typ oder unbekannter Antwort unterbleibt die Folgeeingabe.
+
+## Codex-Konfiguration
 
 Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende native Codex-Root-Bindung unter macOS mit einem lokalen ThreadDesk-JSON- oder SQLite-Workspace. Die vorhandene Sitzung muss geladen sein. Der Einstieg erfolgt über einen adressierten Auftrag oder durch die ausdrückliche Armierung eines gerade aktiven Turns. `bridge_health.workplan_loop` zeigt die konfigurierte Verfügbarkeit.
 
@@ -37,7 +41,7 @@ die gebundenen IDs. Bestehende Profile ohne dieses Feld bleiben aktiviert.
 }
 ```
 
-Für SQLite muss `threaddesk.storage` auf `"sqlite"` stehen und der autorisierte dynamische ThreadDesk-Leseproxy aktiviert sein. Ergänze im Codex-Profil `threaddesk_workspace_id` mit der Workspace-ID aus dem ThreadDesk-Owner-Katalog. Der bereits verbundene Owner muss `whiteboard.workplan_status` als Leseoperation anbieten. KiraBridge prüft die Workspace-ID, den vom Owner gemeldeten SQLite-Store und die vollständige Statusantwort. Ein älterer, nicht verbundener oder gewechselter Owner lässt den Turn ohne Folgeeingabe enden. Für JSON entfällt `threaddesk_workspace_id`.
+Für SQLite muss `threaddesk.storage` auf `"sqlite"` stehen und der autorisierte dynamische ThreadDesk-Leseproxy aktiviert sein. Ergänze im Codex-Profil `threaddesk_workspace_id` mit der Workspace-ID aus dem ThreadDesk-Owner-Katalog. Der bereits verbundene Owner muss `whiteboard.workplan_status` als Leseoperation anbieten. KiraBridge prüft die Workspace-ID, den vom Owner gemeldeten SQLite-Store und die vollständige Statusantwort. Ein älterer, nicht verbundener oder gewechselter Owner lässt den Turn ohne Folgeeingabe enden. Im Codex-Profil entfällt `threaddesk_workspace_id` für JSON.
 
 Der ursprüngliche adressierte Auftrag muss eine Antwort anfordern. Für die spätere Eingabe gelten die aktuellen automatischen Freigaben für `agent.execute` und `session.input` einschließlich des bestehenden Eingabepuffers. Zusätzlich prüft KiraBridge `session.inspect` und `threaddesk.read`.
 
@@ -50,7 +54,7 @@ Die Armierung gilt einmalig für den aktuell beobachteten Turn auf derselben Hos
 ## Qwen Code 0.28.6
 
 Für Qwen unter macOS beginnt der Workplan mit einer ausdrücklich gebundenen
-sichtbaren Sitzung und einem ThreadDesk-SQLite-Owner. Das optionale
+sichtbaren Sitzung und einem verbundenen ThreadDesk-Owner mit JSON oder SQLite. Das optionale
 `[workplan_loop.qwen]`-Profil enthält `principal`, die bestehende
 `host_session` (zum Beispiel `qwen#2`), Qwens `native_session`, das exakt
 gewählte `model`, den absoluten kanonischen `workspace` und Qwens absoluten
@@ -58,7 +62,7 @@ gewählte `model`, den absoluten kanonischen `workspace` und Qwens absoluten
 `expected_pid`, `agent_pid` und `generation` für die vorhandene native
 Zuweisung. Übernimm diese vier Werte gemeinsam. `whiteboard_id`,
 `threaddesk_workspace` und `threaddesk_workspace_id` binden den Status an den
-bereits verbundenen SQLite-Owner.
+bereits verbundenen ThreadDesk-Owner.
 
 Die zugewiesene Qwen-Sitzung und ihr KiraBridge-MCP-Client verwenden die bereits
 ausgestellte Sitzungsdatei über `KIRABRIDGE_SESSION_FILE`.
@@ -95,7 +99,7 @@ Das Profil verwendet die als `local` zugewiesene sichtbare Claude-Sitzung.
 `kirabridge workplan-loop claude-binding` gibt die vier Werte für das zugewiesene
 Terminal und seine Prozessgeneration aus. Setze `model` auf die exakte Sonnet-ID
 der Sitzung und starte diese mit `--effort low`. Der bestehende ThreadDesk-Owner
-muss für diesen sichtbaren Pfad SQLite verwenden.
+muss für diesen sichtbaren Pfad JSON oder SQLite verwenden.
 
 Erzeuge mit `kirabridge workplan-loop claude-settings --launcher /absolut/kirabridge`
 einen Hook-Ausschnitt für die private Settings-Datei. Übergib diese Datei beim
@@ -166,7 +170,7 @@ einen neuen bereinigten Beleg.
 ## Grok Build 1.0.94 alpha auf macOS Intel
 
 Das optionale Profil `[workplan_loop.grok]` bindet eine vorhandene sichtbare
-Grok-Build-Sitzung an den lokalen ThreadDesk-SQLite-Owner. Verwende
+Grok-Build-Sitzung an den lokalen ThreadDesk-Owner mit JSON oder SQLite. Verwende
 `principal`, die zugewiesene private `host_session` (`grok#2`), die native
 Grok-Sitzungs-UUID unter `native_session`, den exakten Modellnamen unter
 `model` und das kanonische Arbeitsverzeichnis unter `cwd`. `transcript_path`

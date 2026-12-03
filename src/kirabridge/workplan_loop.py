@@ -325,17 +325,26 @@ class WorkplanLoop:
                 return
 
     async def _read_status(self, principal, scope, receipt):
+        from kirabridge.bridge_core.config import WorkplanScope
+
         turn_id = receipt["turn_id"]
-        if scope.threaddesk_workspace_id is None:
+        codex_scope = isinstance(scope, WorkplanScope)
+        if codex_scope and scope.threaddesk_workspace_id is None:
             board = await self.bridge.threaddesk.read_workplan_status_entries(scope)
         else:
             from kirabridge.threaddesk_dynamic import read_workplan_status
 
-            board = await read_workplan_status(self.bridge, principal, scope, turn_id)
+            board = await read_workplan_status(
+                self.bridge,
+                principal,
+                scope,
+                turn_id,
+                backend="sqlite" if codex_scope else scope._owner_backend,
+            )
         status = _board_status(board, scope, turn_id, receipt["accepted_at"], time.time())
         if status is None:
             return None
-        return (*status, board.get("revision"), board.get("owner_generation"))
+        return (*status, board.get("revision"), board.get("owner_generation"), board.get("backend"))
 
     async def _continue(self, principal, scope, binding, host, receipt, key, status, timeout):
         turn_id = receipt["turn_id"]
