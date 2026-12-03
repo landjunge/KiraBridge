@@ -8,7 +8,6 @@ import pytest
 from test_direct_delivery import delivery  # noqa: F401
 from test_visible_handoff import visible  # noqa: F401
 
-from kirabridge.bridge_core.models import AgentInput, TaskRequest
 from kirabridge.message_manager import MessageSend
 
 
@@ -102,63 +101,3 @@ async def test_actual_sent_handoff_survives_waiter_shutdown_and_late_reply(
         assert transport["calls"] == ["insert", "return"]
     finally:
         await receiver.stop()
-
-
-@pytest.mark.parametrize("first", ["message", "task"])
-async def test_message_and_native_task_share_existing_handoff_input_guard(delivery, first):
-    bridge, transport, _, _, _ = delivery
-    transport["reply"] = False
-    receiver = bridge.message_receiver
-
-    async def execute(task, running, progress):
-        return await bridge.visible_handoffs.execute(
-            task, AgentInput.model_validate(task["args"]), running, progress
-        )
-
-    bridge.tasks.executor = execute
-    bridge.tasks.preflight = None
-    await bridge.tasks.start()
-    await receiver.start()
-    message = MessageSend(
-        recipient="grok",
-        conversation_id="mixed-message-task",
-        idempotency_key="mixed-message-task",
-        body="One fake terminal turn",
-        kind="work",
-        dispatch=True,
-    )
-    request = TaskRequest(
-        task_id="mixed-native",
-        idempotency_key="mixed-native",
-        operation="agent.execute",
-        arguments={
-            "agent": "grok",
-            "prompt": "Another fake terminal turn",
-            "cwd": "/tmp",
-            "timeout": 3,
-        },
-    )
-    try:
-        if first == "message":
-            await receiver.send("chatgpt", message)
-            token = bridge.security.grant("chatgpt", request)
-            bridge.submit("chatgpt", request, token)
-            rejected = await bridge.tasks.wait_delivery(request.task_id)
-            assert rejected["state"] == "failed"
-            assert rejected["error"]["code"] == "visible_target_busy"
-        else:
-            token = bridge.security.grant("chatgpt", request)
-            bridge.submit("chatgpt", request, token)
-            admitted = await bridge.tasks.wait_delivery(request.task_id)
-            assert admitted["state"] == "running"
-            rejected = await receiver.send("chatgpt", message)
-            assert rejected["processing"]["state"] == "queued"
-            assert rejected["processing"]["claimed"] is None
-            assert rejected["processing"]["evidence"]["waiting_for_visible_target"] is True
-            assert rejected["processing"]["evidence"]["reason"] == "visible_target_busy"
-            assert rejected["processing"]["evidence"]["terminal_input_attempted"] is False
-        assert transport["calls"] == ["insert", "return"]
-        assert bridge.store.db.execute("SELECT count(*) FROM visible_handoffs").fetchone()[0] == 1
-    finally:
-        await receiver.stop()
-        await bridge.tasks.stop()

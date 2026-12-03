@@ -514,8 +514,7 @@ class EventPush:
     def recover(self):
         # Process-level exclusive lock is required by the sidecar before this.
         self.db.execute(
-            "UPDATE deliveries SET state=CASE WHEN attempts<3 THEN 'pending' "
-            "ELSE 'unknown' END,reason='sender_restart' WHERE state='sending'"
+            "UPDATE deliveries SET state='unknown',reason='sender_restart' WHERE state='sending'"
         )
 
     def collect(self):
@@ -596,7 +595,7 @@ class EventPush:
             authorized = await self.authorize_task(sub["task_id"])
         except (EventError, httpx.HTTPError, TimeoutError):
             failures = row["auth_failures"] + 1
-            state = "pending" if failures < 3 else "authorization_unknown"
+            state = "authorization_unknown"  # Queues are off: no automatic retry.
             self.db.execute(
                 "UPDATE deliveries SET "
                 "auth_failures=?,state=?,next_at=?,reason=? WHERE event_id=? AND state='pending'",
@@ -629,14 +628,12 @@ class EventPush:
             headers = signed_headers(sub, row["event_id"], row["body"].encode())
             status, _ = await self.sender.post(sub["url"], row["body"].encode(), headers)
             state = "webhook_accepted" if 200 <= status < 300 else "rejected"
-            retry = status == 429 or status >= 500
         except (httpx.HTTPError, TimeoutError):
-            state, retry, reason = "unknown", True, "transport_outcome_unknown"
+            state, reason = "unknown", "transport_outcome_unknown"
         except EventError as exc:
-            state, retry, reason = "rejected", False, exc.reason.split(":", 1)[0]
+            state, reason = "rejected", exc.reason.split(":", 1)[0]
         attempts = row["attempts"] + 1
-        if retry and attempts < 3:
-            state = "pending"
+        # Queues are off: a failed webhook post is never retried or redelivered.
         with self.journal.transaction():
             self.db.execute(
                 "UPDATE deliveries SET state=?,http_status=?,reason=?,next_at=? WHERE event_id=?",

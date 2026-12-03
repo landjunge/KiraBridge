@@ -108,7 +108,7 @@ def test_timeout_survives_restart_and_does_not_append_or_dispatch(voices, config
         monkeypatch.setattr(
             module, "time", SimpleNamespace(time=lambda: pending["message_buffer"]["expires"] + 1)
         )
-        with pytest.raises(BridgeError, match="expired"):
+        with pytest.raises(BridgeError, match="Buffers are off"):
             reopened.messages.voice_policy.release("grok_app", pending["id"], "go-go-go")
         expired = reopened.messages.send("grok_app", message("chatgpt"))
         assert expired["message_buffer"]["state"] == "expired"
@@ -118,13 +118,13 @@ def test_timeout_survives_restart_and_does_not_append_or_dispatch(voices, config
         reopened.store.close()
 
 
-def test_pending_release_gets_fresh_sequence_after_newer_deliveries(voices):
+def test_pending_release_is_refused_because_queues_are_off(voices):
     pending = legacy_buffer(voices, "grok_app", message("chatgpt"))
     newer = voices.messages.send("grok_app", message("chatgpt", "neu go-go-go", "new"))
-    sent = voices.messages.voice_policy.release("grok_app", pending["id"], "go-go-go")
-    assert sent["seq"] > newer["seq"]
-    result = voices.messages.receive("chatgpt", after=newer["seq"])
-    assert [m["id"] for m in result["messages"]] == [sent["id"]]
+    # Queues are off: a buffered message is never delivered later.
+    with pytest.raises(BridgeError, match="Buffers are off"):
+        voices.messages.voice_policy.release("grok_app", pending["id"], "go-go-go")
+    assert not voices.messages.receive("chatgpt", after=newer["seq"])["messages"]
 
 
 def test_shared_channel_has_three_members_and_permanent_paginated_log(voices, config):
@@ -271,7 +271,7 @@ def test_team_messages_need_no_special_token_and_voice_pair_uses_private_log(voi
         voices.messages.get("codex", private["id"])
 
 
-def test_failed_release_rolls_back_archive_and_keeps_original_waiting_buffer(voices, config):
+def test_release_never_delivers_and_keeps_original_waiting_buffer(voices, config):
     held = legacy_buffer(voices, "grok_app", message())
     config.principals["codex"].message_peers = []
     with pytest.raises(BridgeError):
@@ -279,10 +279,9 @@ def test_failed_release_rolls_back_archive_and_keeps_original_waiting_buffer(voi
     assert voices.messages.get("grok_app", held["id"])["message_buffer"]["state"] == "waiting"
     assert voices.store.db.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
     config.principals["codex"].message_peers = ["grok_app"]
-    assert (
-        voices.messages.voice_policy.release("grok_app", held["id"], "go-go-go")["body"]
-        == "Daniels Diktat"
-    )
+    with pytest.raises(BridgeError, match="Buffers are off"):
+        voices.messages.voice_policy.release("grok_app", held["id"], "go-go-go")
+    assert voices.store.db.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app"])

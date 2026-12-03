@@ -106,6 +106,7 @@ class VoiceMessagePolicy:
         from kirabridge.message_manager import MessageSend
 
         self.channel.security.principal(principal)
+        raise BridgeError("queue_disabled", "Buffers are off; messages are never delivered later")
         self.expire()
         if token != SUFFIX:
             raise BridgeError("invalid_release_token", "The exact go-go-go token is required")

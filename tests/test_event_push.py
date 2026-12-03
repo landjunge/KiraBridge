@@ -184,9 +184,9 @@ async def test_fast_completion_archive_survives_existing_consumer_ack(push, brid
 
 @pytest.mark.parametrize(
     "status,state,attempts",
-    [(503, "rejected", 3), (429, "rejected", 3), (410, "rejected", 1), (413, "rejected", 1)],
+    [(503, "rejected", 1), (429, "rejected", 1), (410, "rejected", 1), (413, "rejected", 1)],
 )
-async def test_bounded_retries_stable_identity_and_no_retry_permanent(
+async def test_queues_off_single_attempt_never_retried(
     push, bridge, config, status, state, attempts
 ):
     await finish(push, bridge, config, code=7)
@@ -208,17 +208,12 @@ async def test_unknown_delivery_recovery_and_no_resubmit(push, bridge, config):
     push.sender.timeout = True
     assert await push.deliver_once()
     push.db.execute("UPDATE deliveries SET state='sending',next_at=0")
-    old = dict(push.db.execute("SELECT * FROM deliveries").fetchone())
     push.recover()
     push.sender.timeout = False
-    assert await push.deliver_once()
-    now = dict(push.db.execute("SELECT * FROM deliveries").fetchone())
-    assert now["body"] == old["body"] and now["event_id"] == old["event_id"]
-    assert now["state"] == "webhook_accepted" and now["attempts"] == 2
-    assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
-    push.db.execute("UPDATE deliveries SET state='sending',attempts=3")
-    push.recover()
+    # Queues are off: an interrupted delivery becomes unknown and is never re-sent.
     assert push.db.execute("SELECT state FROM deliveries").fetchone()[0] == "unknown"
+    assert not await push.deliver_once()
+    assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
 
 
 async def test_stop_expiry_revocation_and_race(push, bridge, config):
@@ -300,7 +295,7 @@ async def test_pinned_tcp_preserves_tls_hostname_and_signature(monkeypatch):
     assert headers["webhook-signature"] == "v1," + expected
 
 
-async def test_authorization_outage_stops_after_three_checks_without_sending(push, bridge, config):
+async def test_authorization_outage_fails_once_without_sending(push, bridge, config):
     await finish(push, bridge, config)
 
     async def unavailable(task):
@@ -312,7 +307,7 @@ async def test_authorization_outage_stops_after_three_checks_without_sending(pus
         push.db.execute("UPDATE deliveries SET next_at=0")
     row = dict(push.db.execute("SELECT * FROM deliveries").fetchone())
     assert row["state"] == "authorization_unknown"
-    assert row["auth_failures"] == 3 and row["attempts"] == 0
+    assert row["auth_failures"] == 1 and row["attempts"] == 0
     assert len(push.sender.calls) == 1  # challenge only
     assert push.status()["chat_ui_receipt_independently_verified"] is False
 
@@ -328,7 +323,7 @@ async def test_explicit_subscription_required_and_unknown_transport_stays_unknow
         await push.deliver_once()
         push.db.execute("UPDATE deliveries SET next_at=0")
     row = dict(push.db.execute("SELECT * FROM deliveries").fetchone())
-    assert row["state"] == "unknown" and row["attempts"] == 3
+    assert row["state"] == "unknown" and row["attempts"] == 1
     observations = str([tuple(r) for r in push.db.execute("SELECT * FROM observations")])
     assert SECRET not in observations and URL not in observations
     assert json.loads(row["body"])["data"]["receipt_token"] not in observations
