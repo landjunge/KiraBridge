@@ -30,6 +30,11 @@ TEXT = "Local synthetic proof.\nAuftrag nicht abgearbeitet"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--opencode", type=pathlib.Path, default=shutil.which("opencode"))
 parser.add_argument("--tmux", type=pathlib.Path, default=shutil.which("tmux"))
+parser.add_argument(
+    "--threaddesk-server",
+    type=pathlib.Path,
+    help="Exercise Bridge Workplan with this packaged Owner",
+)
 parser.add_argument("--evidence", type=pathlib.Path, help="Create a new sanitized JSON receipt")
 options = parser.parse_args()
 if sys.platform != "darwin" or not options.opencode or not options.tmux:
@@ -38,6 +43,7 @@ if sys.platform != "darwin" or not options.opencode or not options.tmux:
 
 class Stub(http.server.BaseHTTPRequestHandler):
     calls = []
+    before_reply = None
 
     def log_message(self, *_):
         pass
@@ -45,6 +51,8 @@ class Stub(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         value = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.calls.append([self.path, value.get("model")])
+        if callback := type(self).before_reply:
+            callback(len(self.calls))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -63,6 +71,243 @@ class Stub(http.server.BaseHTTPRequestHandler):
             self.wfile.write(("data: " + json.dumps(data) + "\n\n").encode())
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
+
+
+async def exercise_bridge(root, project, base, server_pid, tui_pid, sid, scopefile, get, send):
+    """Use the actual Bridge and packaged SQLite Owner on the fixture's native channel."""
+    import asyncio
+
+    from kirabridge.bridge_core.bridge import Bridge
+    from kirabridge.bridge_core.config import Config
+    from kirabridge.bridge_core.models import BridgeError, digest
+    from kirabridge.session_identity import issue, verify
+    from kirabridge.threaddesk_dynamic import read_workplan_status
+    from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope, backend_generation
+
+    workspace = root / "threaddesk"
+    workspace.mkdir(mode=0o700)
+    os.environ["KB_ACCEPT_OPENCODE_USERNAME"] = "opencode"
+    os.environ["KB_ACCEPT_OPENCODE_PASSWORD"] = "synthetic-server-token"
+    config = Config.model_validate(
+        {
+            "data_dir": str(root / "bridge"),
+            "agents": {
+                "opencode": {
+                    "kind": "opencode_http",
+                    "server_url": base,
+                    "server_username_env": "KB_ACCEPT_OPENCODE_USERNAME",
+                    "server_password_env": "KB_ACCEPT_OPENCODE_PASSWORD",
+                    "model": f"{PROVIDER}/{MODEL}",
+                }
+            },
+            "principals": {
+                "fixture": {
+                    "approval_mode": "automatic",
+                    "agents": ["opencode"],
+                    "capabilities": [
+                        "session.inspect",
+                        "session.input",
+                        "terminal.execute",
+                        "agent.execute",
+                        "threaddesk.read",
+                    ],
+                }
+            },
+            "threaddesk": {
+                "enabled": True,
+                "command": str(options.threaddesk_server.resolve(strict=True)),
+                "args": ["--mcp"],
+                "workspace": str(workspace),
+                "storage": "sqlite",
+                "dynamic_read_proxy": True,
+            },
+            "visible_handoffs": {
+                "bindings": {
+                    "opencode": {
+                        "pane_id": "terminal:1:ttys001",
+                        "expected_pid": tui_pid,
+                        "agent_pid": tui_pid,
+                        "ready_pattern": ".",
+                    }
+                }
+            },
+        }
+    )
+    bridge = Bridge(config)
+    manager = bridge.threaddesk
+    observer = bridge.workplan_loop.opencode
+    principal = "fixture"
+    host, credential = issue(bridge.store, principal, "opencode")
+    neighbor, neighbor_key = issue(bridge.store, principal, "opencode")
+
+    # The fixture has a private tmux pane instead of a Terminal.app window.
+    # Generation comes from the actual fixture PID and is re-read each time.
+    pair = (backend_generation(tui_pid), backend_generation(tui_pid))
+    assert all(pair)
+    bridge.visible_handoffs.fresh_pair = lambda _: (backend_generation(tui_pid),) * 2
+    bridge.visible_handoffs.recorded_generations = lambda *_: pair
+
+    async def owner(tool, args):
+        wire = await manager.pool.call("threaddesk", tool, args)
+        ok, value = manager.decode(wire, mutation=False)
+        assert ok, value
+        return value
+
+    async def wait_until(callback):
+        async with asyncio.timeout(10):
+            while (value := callback()) is None:  # noqa: ASYNC110 — observe public fixture state
+                await asyncio.sleep(0.025)
+            return value
+
+    try:
+        await manager.connect()
+        owner_id = (await owner("command_catalog", {"limit": 1}))["workspace_id"]
+        board = (
+            await owner(
+                "td_whiteboard__create",
+                {
+                    "workspace_id": owner_id,
+                    "operation_id": "accept-create",
+                    "expected_revision": 0,
+                    "arguments": {"title": "Private OpenCode acceptance"},
+                },
+            )
+        )["result"]["thread"]
+        scope = OpenCodeWorkplanScope(
+            principal=principal,
+            host_session=host,
+            native_session=sid,
+            workspace=str(project),
+            profile="opencode",
+            backend_pid=server_pid,
+            backend_generation=backend_generation(server_pid),
+            tui_generation=digest(pair),
+            tui_scope=str(scopefile),
+            whiteboard_id=board["id"],
+            threaddesk_workspace=str(workspace),
+            threaddesk_workspace_id=owner_id,
+        )
+        config.workplan_loop.opencode = scope
+        receipt_ids = []
+        loop = asyncio.get_running_loop()
+
+        async def record_status(ordinal):
+            await wait_until(lambda: observer.active_user)
+            session = verify(bridge.store, principal, f"{host}:{credential}")
+            actual = observer.context(principal, session)
+            assert actual == {
+                "whiteboard_id": board["id"],
+                "thread_id": sid,
+                "session_id": scope.session_id,
+                "turn_id": scope.turn_id(observer.active_user),
+            }
+            try:
+                other = verify(bridge.store, principal, f"{neighbor}:{neighbor_key}")
+                observer.context(principal, other)
+                raise AssertionError("Neighbor session matched")
+            except BridgeError as error:
+                assert error.code == "workplan_opencode_scope"
+            metadata = {key: value for key, value in actual.items() if key != "whiteboard_id"}
+            metadata.update(version=1, state="open" if ordinal == 1 else "blocked")
+            result = (
+                await owner(
+                    "td_whiteboard__append",
+                    {
+                        "workspace_id": owner_id,
+                        "operation_id": f"accept-status-{ordinal}",
+                        "expected_revision": board["revision"],
+                        "arguments": {
+                            "id": board["id"],
+                            "actor": "Private fixture",
+                            "actor_type": "system",
+                            "entry_type": "note",
+                            "content": "Synthetic status",
+                            "metadata": {"workplan_loop": metadata},
+                        },
+                    },
+                )
+            )["result"]
+            board["revision"] += 1
+            receipt_ids.append(result["entry"]["id"])
+            direct = await read_workplan_status(bridge, principal, scope, actual["turn_id"])
+            assert [entry["id"] for entry in direct["metadata_entries"]] == [receipt_ids[-1]]
+
+        def publish(ordinal):
+            asyncio.run_coroutine_threadsafe(record_status(ordinal), loop).result(12)
+
+        Stub.before_reply = publish
+        assert not observer.enabled
+        await observer.start()
+        assert observer.enabled
+        await asyncio.to_thread(send)
+        try:
+            await wait_until(lambda: True if not observer.enabled else None)
+        except TimeoutError:
+            states = [
+                row[0]
+                for row in bridge.store.db.execute(
+                    "SELECT state FROM workplan_decisions ORDER BY created"
+                )
+            ]
+            messages = await asyncio.to_thread(get, f"/session/{sid}/message?limit=8")
+            native = [
+                (
+                    row["info"]["role"],
+                    row["info"].get("finish"),
+                    [p.get("text") for p in row["parts"] if p["type"] == "text"],
+                )
+                for row in messages
+            ]
+            print("native_fixture_timeout", native)
+            raise RuntimeError(
+                f"Expected pause: {len(Stub.calls)} local model calls, "
+                f"{len(receipt_ids)} Board statuses, durable states {states}"
+            ) from None
+        await observer.stop()
+        assert not observer.enabled
+        rows = list(
+            bridge.store.db.execute("SELECT state FROM workplan_decisions ORDER BY created")
+        )
+        assert [row[0] for row in rows] == ["attempt_unknown", "paused"]
+        assert len(set(receipt_ids)) == 2
+        audit = bridge.store.db.execute(
+            "SELECT metadata FROM audit WHERE kind IN ('workplan_loop.attempt_unknown', "
+            "'workplan_loop.paused') ORDER BY seq"
+        )
+        assert [json.loads(row[0])["status_entry_id"] for row in audit] == receipt_ids
+        await observer.start()
+        assert observer.enabled
+        await observer.stop()
+        assert not observer.enabled
+        messages = await asyncio.to_thread(get, f"/session/{sid}/message?limit=8")
+        follows = [
+            row
+            for row in messages
+            if row["info"]["role"] == "user" and row["parts"][0]["text"] == "Weitermachen"
+        ]
+        assert len(follows) == 1 and len(Stub.calls) == 2
+        return {
+            "native_version": "1.4.4",
+            "bridge_workplan_scope": "Bridge, authenticated HostSession, exact native socket",
+            "threaddesk_owner": "packaged server, temporary SQLite Board",
+            "native_positive_and_blocked": ["attempt_unknown", "paused"],
+            "native_submit_count": len(follows),
+            "off": True,
+            "pane_observation": "private tmux PID generation in place of Terminal.app discovery",
+            "kirabridge_source": str(pathlib.Path(workplan_opencode.__file__).resolve()),
+        }
+    finally:
+        Stub.before_reply = None
+        await observer.stop()
+        await manager.close()
+
+
+def emit(receipt):
+    if options.evidence:
+        with options.evidence.open("x") as out:
+            json.dump(receipt, out, indent=2)
+            out.write("\n")
+    print(json.dumps(receipt))
 
 
 with tempfile.TemporaryDirectory(prefix="kb-opencode-native-") as name:
@@ -272,6 +517,23 @@ with tempfile.TemporaryDirectory(prefix="kb-opencode-native-") as name:
         assert renderer.observe(before, binding)["ready"], before
         import asyncio
 
+        if options.threaddesk_server:
+            tui_pid = int(subprocess.check_output([*tmux, "display-message", "-p", "#{pane_pid}"]))
+            assert session["version"] == "1.4.4"
+
+            def send_initial():
+                subprocess.check_call([*tmux, "send-keys", "-l", "Begin fixture workplan"])
+                subprocess.check_call([*tmux, "send-keys", "Enter"])
+
+            emit(
+                asyncio.run(
+                    exercise_bridge(
+                        root, project, base, server.pid, tui_pid, sid, scopefile, get, send_initial
+                    )
+                )
+            )
+            sys.exit(0)
+
         from kirabridge.workplan_opencode import observe_turn
 
         asyncio.run(
@@ -427,11 +689,7 @@ with tempfile.TemporaryDirectory(prefix="kb-opencode-native-") as name:
             "negative_cases": ["shell", "draft", "stale cursor", "replay"],
             "kirabridge_source": str(pathlib.Path(workplan_opencode.__file__).resolve()),
         }
-        if options.evidence:
-            with options.evidence.open("x") as out:
-                json.dump(receipt, out, indent=2)
-                out.write("\n")
-        print(json.dumps(receipt))
+        emit(receipt)
     finally:
         if "tmux" in locals():
             subprocess.run(
