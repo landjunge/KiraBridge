@@ -38,14 +38,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist/previous
-          gh release download v0.8.0rc49 -R landjunge/KiraBridge -p '*.whl' -D dist/previous
-          echo '4bb45a7cb61811df1878f48c18f5bf4dede84081a3b237bdf2c1ed5e5b504e27  dist/previous/kirabridge-0.8.0rc49-py3-none-any.whl' | shasum -a 256 -c -
+          gh release download v0.8.0rc83 -R landjunge/KiraBridge -p '*.whl' -D dist/previous
+          echo '469e74735c3c589843daef41b56114a0b4a60e23933b242a386f20139a5a1a27  dist/previous/kirabridge-0.8.0rc83-py3-none-any.whl' | shasum -a 256 -c -
       - name: Actual isolated launchd install, upgrade, restart and rollback
         run: >-
           uv run python scripts/accept_macos_release.py dist/candidate
           --root dist/accept-ci-rc15
-          --previous-wheel dist/previous/kirabridge-0.8.0rc49-py3-none-any.whl
-          --previous-commit edc44290831b5b79e5d1f64238bcf09e4fe8b85a
+          --previous-wheel dist/previous/kirabridge-0.8.0rc83-py3-none-any.whl
+          --previous-commit fa6ce03bb9650472ace191afeae61d2f9f60b2ba
       - name: Collect isolated package acceptance report
         if: ${{ !cancelled() && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
         continue-on-error: true
