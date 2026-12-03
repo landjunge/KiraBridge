@@ -18,9 +18,18 @@ from kirabridge.bridge_core.models import BridgeError, digest
 _TAIL_BYTES = 262144
 _EVENT_AGE_SECONDS = 15
 _NATIVE_VERSION = "0.28.6"
-_HOOK_FIELDS = ("hook_event_name", "session_id", "cwd", "transcript_path", "timestamp",
-                "agent_id", "prompt_id", "stop_hook_active", "last_assistant_message",
-                "notification_type")
+_HOOK_FIELDS = (
+    "hook_event_name",
+    "session_id",
+    "cwd",
+    "transcript_path",
+    "timestamp",
+    "agent_id",
+    "prompt_id",
+    "stop_hook_active",
+    "last_assistant_message",
+    "notification_type",
+)
 
 
 class QwenWorkplanScope(BaseModel):
@@ -42,9 +51,14 @@ class QwenWorkplanScope(BaseModel):
 
     @model_validator(mode="after")
     def absolute_paths(self):
-        if not all(Path(value).is_absolute() for value in (
-            self.workspace, self.transcript_path, self.threaddesk_workspace,
-        )):
+        if not all(
+            Path(value).is_absolute()
+            for value in (
+                self.workspace,
+                self.transcript_path,
+                self.threaddesk_workspace,
+            )
+        ):
             raise ValueError("Qwen Workplan paths must be absolute")
         return self
 
@@ -57,13 +71,18 @@ def resolve_binding(bridge, principal, host_session):
     terminal = bridge.config.visible_handoffs.bindings.get("qwen")
     owner = bridge.config.threaddesk
     if (
-        scope is None or (scope.principal, scope.host_session) != (principal, host_session)
-        or terminal is None or not owner.enabled or owner.storage != "sqlite"
+        scope is None
+        or (scope.principal, scope.host_session) != (principal, host_session)
+        or terminal is None
+        or not owner.enabled
+        or owner.storage != "sqlite"
         or owner.workspace != scope.threaddesk_workspace
         or (terminal.pane_id, terminal.expected_pid, terminal.agent_pid)
         != (scope.pane_id, scope.expected_pid, scope.agent_pid)
-        or not any(row["id"] == host_session and row["agent"] == "qwen" and row["state"] == "active"
-                   for row in sessions(bridge.store, principal))
+        or not any(
+            row["id"] == host_session and row["agent"] == "qwen" and row["state"] == "active"
+            for row in sessions(bridge.store, principal)
+        )
     ):
         raise BridgeError("workplan_hook_binding", "No matching authenticated Qwen Workplan scope")
     for capability in ("session.inspect", "threaddesk.read"):
@@ -75,9 +94,19 @@ def resolve_binding(bridge, principal, host_session):
     if workspace.resolve(strict=True) != workspace or transcript.resolve(strict=True) != transcript:
         raise BridgeError("workplan_hook_binding", "Assigned Qwen paths changed")
     return QwenWorkplanBinding(
-        scope.principal, scope.host_session, scope.native_session, scope.workspace, scope.transcript_path,
-        scope.pane_id, scope.expected_pid, scope.agent_pid, scope.generation, scope.whiteboard_id, scope.model,
-        scope.threaddesk_workspace, scope.threaddesk_workspace_id,
+        scope.principal,
+        scope.host_session,
+        scope.native_session,
+        scope.workspace,
+        scope.transcript_path,
+        scope.pane_id,
+        scope.expected_pid,
+        scope.agent_pid,
+        scope.generation,
+        scope.whiteboard_id,
+        scope.model,
+        scope.threaddesk_workspace,
+        scope.threaddesk_workspace_id,
     )
 
 
@@ -85,7 +114,9 @@ def binding_generation(bridge, terminal):
     recorded = bridge.visible_handoffs.recorded_generations(terminal, "qwen")
     current = bridge.visible_handoffs.fresh_pair(terminal)
     if not recorded or current != recorded:
-        raise BridgeError("workplan_hook_binding", "Assigned Qwen process generation is unavailable")
+        raise BridgeError(
+            "workplan_hook_binding", "Assigned Qwen process generation is unavailable"
+        )
     return digest(recorded)
 
 
@@ -97,7 +128,10 @@ def hook_payload(raw):
     except (ValueError, RecursionError):
         raise BridgeError("workplan_hook_invalid", "Qwen hook must carry one JSON object") from None
     if not isinstance(value, dict) or value.get("hook_event_name") not in (
-        "UserPromptSubmit", "Stop", "StopFailure", "Notification",
+        "UserPromptSubmit",
+        "Stop",
+        "StopFailure",
+        "Notification",
     ):
         raise BridgeError("workplan_hook_invalid", "Unsupported Qwen hook type")
     result = {key: value[key] for key in _HOOK_FIELDS if key in value}
@@ -111,11 +145,23 @@ def qwen_hook_settings(cli_path, config_path):
     if not all(Path(path).is_absolute() for path in (cli_path, config_path)):
         raise BridgeError("workplan_hook_binding", "Hook paths must be absolute")
     argv = [str(cli_path), "--config", str(config_path), "workplan-loop", "qwen-hook"]
-    hook = {"name": "KiraBridge Workplan", "type": "command", "command": shlex.join(argv), "timeout": 12}
-    return {"hooks": {
-        event: [{**({"matcher": "^idle_prompt$"} if event == "Notification" else {}), "hooks": [hook]}]
-        for event in ("UserPromptSubmit", "Stop", "StopFailure", "Notification")
-    }}
+    hook = {
+        "name": "KiraBridge Workplan",
+        "type": "command",
+        "command": shlex.join(argv),
+        "timeout": 12,
+    }
+    return {
+        "hooks": {
+            event: [
+                {
+                    **({"matcher": "^idle_prompt$"} if event == "Notification" else {}),
+                    "hooks": [hook],
+                }
+            ]
+            for event in ("UserPromptSubmit", "Stop", "StopFailure", "Notification")
+        }
+    }
 
 
 async def relay_qwen_hook(config, raw):
@@ -137,7 +183,9 @@ async def relay_qwen_hook(config, raw):
         await pool.connect(destination)
         result = await pool.call("daemon", "workplan_qwen_hook", {"event": event})
         if result.isError or (result.structuredContent or {}).get("error") is not None:
-            raise BridgeError("workplan_hook_unconfirmed", "Qwen hook was not confirmed by KiraBridge")
+            raise BridgeError(
+                "workplan_hook_unconfirmed", "Qwen hook was not confirmed by KiraBridge"
+            )
 
 
 @dataclass(frozen=True)
@@ -219,12 +267,15 @@ class QwenWorkplanHooks:
             and event.get("transcript_path") == binding.transcript_path
             and event.get("agent_id") in (None, "")
         ):
-            raise BridgeError("workplan_hook_binding", "Hook does not match the assigned Qwen session")
+            raise BridgeError(
+                "workplan_hook_binding", "Hook does not match the assigned Qwen session"
+            )
         key = binding.host_session
         stamp = _native_time(event)
         if (
             not 0 <= received_at - stamp <= _EVENT_AGE_SECONDS
-            or stamp < self._enabled_at or stamp <= self._last_seen.get(key, 0)
+            or stamp < self._enabled_at
+            or stamp <= self._last_seen.get(key, 0)
         ):
             return None
         self._last_seen[key] = stamp
@@ -236,8 +287,10 @@ class QwenWorkplanHooks:
         prompt = event.get("prompt_id")
         if event_name == "UserPromptSubmit":
             self._active.pop(key, None)
-            if isinstance(prompt, str) and 1 <= len(prompt) <= 512 and (
-                current is None or current.prompt_id != prompt
+            if (
+                isinstance(prompt, str)
+                and 1 <= len(prompt) <= 512
+                and (current is None or current.prompt_id != prompt)
             ):
                 self._active[key] = QwenTurn(binding, prompt, received_at, stamp)
             return None
@@ -245,17 +298,22 @@ class QwenWorkplanHooks:
             self._active.pop(key, None)
             final = event.get("last_assistant_message")
             if (
-                current is not None and current.prompt_id == prompt and current.final_text is None
+                current is not None
+                and current.prompt_id == prompt
+                and current.final_text is None
                 and event.get("stop_hook_active") is False
-                and isinstance(final, str) and 0 < len(final) <= _TAIL_BYTES
+                and isinstance(final, str)
+                and 0 < len(final) <= _TAIL_BYTES
             ):
                 self._active[key] = QwenTurn(binding, prompt, current.accepted_at, stamp, final)
             return None
         if event_name == "StopFailure":
             self._active.pop(key, None)
         if (
-            event_name == "Notification" and event.get("notification_type") == "idle_prompt"
-            and current is not None and current.final_text is not None
+            event_name == "Notification"
+            and event.get("notification_type") == "idle_prompt"
+            and current is not None
+            and current.final_text is not None
         ):
             self._active.pop(key, None)
             if prompt in (None, "", current.prompt_id):
@@ -265,13 +323,18 @@ class QwenWorkplanHooks:
     def context(self, binding, prompt_id=None):
         current = self._active.get(binding.host_session)
         if (
-            current is None or current.binding != binding or current.final_text is not None
-            or prompt_id is not None and current.prompt_id != prompt_id
+            current is None
+            or current.binding != binding
+            or current.final_text is not None
+            or prompt_id is not None
+            and current.prompt_id != prompt_id
         ):
             raise BridgeError("workplan_hook_binding", "No active Qwen turn matches this context")
         return {
-            "thread_id": binding.thread_id, "session_id": binding.session_id,
-            "turn_id": current.turn_id, "whiteboard_id": binding.whiteboard_id,
+            "thread_id": binding.thread_id,
+            "session_id": binding.session_id,
+            "turn_id": current.turn_id,
+            "whiteboard_id": binding.whiteboard_id,
         }
 
     def unchanged(self, turn, idle_event):
@@ -284,11 +347,17 @@ class QwenWorkplanHooks:
         from kirabridge.workplan_visible import finish_visible
 
         return await finish_visible(
-            bridge, "qwen", turn, assigned_binding,
-            lambda: (self.unchanged(turn, idle_event)
-                     and 0 <= time.time() - _native_time(idle_event) <= _EVENT_AGE_SECONDS),
+            bridge,
+            "qwen",
+            turn,
+            assigned_binding,
+            lambda: (
+                self.unchanged(turn, idle_event)
+                and 0 <= time.time() - _native_time(idle_event) <= _EVENT_AGE_SECONDS
+            ),
             lambda: transcript_tip_matches(turn),
         )
+
 
 def transcript_tip_matches(turn):
     """Prove that the stopped prompt still owns the latest terminal transcript reply."""
@@ -319,7 +388,8 @@ def transcript_tip_matches(turn):
     for line in lines:
         row = json.loads(line)
         if (
-            row.get("sessionId") != turn.binding.native_session or row.get("cwd") != turn.binding.cwd
+            row.get("sessionId") != turn.binding.native_session
+            or row.get("cwd") != turn.binding.cwd
             or row.get("version") != _NATIVE_VERSION
         ):
             return False
@@ -331,7 +401,9 @@ def transcript_tip_matches(turn):
         elif row.get("type") == "tool_result":
             last_assistant = None
     if (
-        last_user != turn.prompt_id or last_assistant is None or last_assistant.get("backgroundTurn")
+        last_user != turn.prompt_id
+        or last_assistant is None
+        or last_assistant.get("backgroundTurn")
         or last_assistant.get("model") != turn.binding.model
     ):
         return False
@@ -340,7 +412,11 @@ def transcript_tip_matches(turn):
         return False
     if any("functionCall" in part for part in parts):
         return False
-    texts = [part["text"] for part in parts if not part.get("thought") and isinstance(part.get("text"), str)]
+    texts = [
+        part["text"]
+        for part in parts
+        if not part.get("thought") and isinstance(part.get("text"), str)
+    ]
     return bool(texts) and "".join(texts) == turn.final_text
 
 
