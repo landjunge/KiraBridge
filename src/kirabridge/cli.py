@@ -487,6 +487,55 @@ async def execute(args) -> None:
         emit({"config": str(destination), "workspace": str(workspace)})
         return
     config = load_config(args.config)
+    if args.command == "workplan-loop":
+        from kirabridge.local_runtime import default_config, peer
+        from kirabridge.mcp_gateway.client import MCPClientPool
+        from kirabridge.workplan_claude import claude_hook_settings, relay_claude_hook
+        from kirabridge.workplan_grok import grok_hook_settings, relay_grok_hook
+        from kirabridge.workplan_qwen import qwen_hook_settings, relay_qwen_hook
+
+        agent, action = args.action.split("-", 1)
+        if agent == "opencode" and action == "prepare":
+            from kirabridge.workplan_opencode_service import prepare
+
+            emit(prepare(config, args.tui_config))
+            return
+        if action == "hook":
+            relay = {"claude": relay_claude_hook, "grok": relay_grok_hook, "qwen": relay_qwen_hook}[
+                agent
+            ]
+            await relay(config, sys.stdin.buffer.read(262145))
+            return
+        if action == "settings":
+            settings = {
+                "claude": claude_hook_settings,
+                "grok": grok_hook_settings,
+                "qwen": qwen_hook_settings,
+            }[agent]
+            configured = args.config or os.environ.get("KIRABRIDGE_CONFIG")
+            path = Path(configured).expanduser().absolute() if configured else default_config()
+            emit(settings(args.launcher, path))
+            return
+        async with MCPClientPool(call_timeout=10) as pool:
+            await pool.connect(peer(config, "local"))
+            if action == "status":
+                result = await pool.call("daemon", "bridge_health", {})
+                value = (result.structuredContent or {}).get("workplan_loop") or {
+                    "error": {"code": "invalid_workplan_response"},
+                }
+            elif action == "binding":
+                arguments = {"backend_pid": args.backend_pid} if agent == "opencode" else {}
+                result = await pool.call("daemon", f"workplan_{agent}_binding", arguments)
+                value = result.structuredContent or {"error": {"code": "invalid_workplan_response"}}
+            else:
+                result = await pool.call(
+                    "daemon", f"workplan_{agent}_switch", {"enabled": action == "on"}
+                )
+                value = result.structuredContent or {"error": {"code": "invalid_workplan_response"}}
+            emit(value)
+            if result.isError or value.get("error"):
+                raise SystemExit(1)
+        return
     if args.command == "grok-connector":
         from kirabridge.grok_connector import effective_settings, state_dir
         from kirabridge.grok_connector.runtime import (
@@ -1174,6 +1223,39 @@ def main() -> None:
     setup = sub.add_parser("setup", help="Create private local policy, credentials and CLI command")
     setup.add_argument("--workspace", default=str(Path.home() / "workspace/KiraBridge"))
     sub.add_parser("status", help="Query the running local daemon")
+    workplan = sub.add_parser("workplan-loop", help="Control the assigned visible Workplan")
+    workplan_actions = workplan.add_subparsers(dest="action", required=True)
+    workplan_actions.add_parser(
+        "opencode-on", help="Watch the assigned OpenCode native event channel"
+    )
+    workplan_actions.add_parser("opencode-off", help="Stop observing the assigned OpenCode channel")
+    workplan_actions.add_parser("opencode-status", help="Read registered Workplan availability")
+    opencode_binding = workplan_actions.add_parser(
+        "opencode-binding", help="Read native generation digests"
+    )
+    opencode_binding.add_argument("--backend-pid", type=int, required=True)
+    opencode_prepare = workplan_actions.add_parser(
+        "opencode-prepare", help="Create the assigned TUI plugin config and private scope file"
+    )
+    opencode_prepare.add_argument("--tui-config", type=Path, required=True)
+    for agent in ("qwen", "claude", "grok"):
+        workplan_actions.add_parser(f"{agent}-on", help=f"Enable the configured {agent} scope")
+        workplan_actions.add_parser(
+            f"{agent}-off", help=f"Disable {agent} and discard pending evidence"
+        )
+        workplan_actions.add_parser(
+            f"{agent}-status", help="Read Workplan capability and runtime state"
+        )
+        workplan_actions.add_parser(
+            f"{agent}-binding", help=f"Read the assigned native {agent} identity"
+        )
+        settings = workplan_actions.add_parser(
+            f"{agent}-settings", help=f"Print a scoped {agent} hook fragment"
+        )
+        settings.add_argument("--launcher", required=True, type=Path)
+        workplan_actions.add_parser(
+            f"{agent}-hook", help=f"Relay one native {agent} hook from stdin"
+        )
     openrouter = sub.add_parser("openrouter", help="Manage local OpenRouter credentials")
     openrouter_actions = openrouter.add_subparsers(dest="action", required=True)
     openrouter_actions.add_parser(
@@ -1512,7 +1594,13 @@ def main() -> None:
             output["diagnostic"] = exc.diagnostic
         emit(
             output,
-            stream=sys.stderr if args.command in {"serve", "connect"} else sys.stdout,
+            stream=sys.stderr
+            if (
+                args.command in {"serve", "connect"}
+                or args.command == "workplan-loop"
+                and args.action in {"qwen-hook", "claude-hook", "grok-hook"}
+            )
+            else sys.stdout,
         )
         raise SystemExit(1) from None
 

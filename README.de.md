@@ -63,6 +63,8 @@ KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen �
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabh채ngig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tats채chlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
 
+Der zuschaltbare Workplan Loop ist in Entwicklung. Er setzt einen offenen Plan in derselben unterst체tzten CLI-Sitzung fort, sobald ThreadDesk den Planstatus best채tigt und die CLI eingabebereit ist. [Workplan Loop](docs/WORKPLAN-LOOP.md)
+
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
 
 **Du konzentrierst dich auf deine Ziele. Dein KI-Team k체mmert sich um die Arbeitsteilung.**

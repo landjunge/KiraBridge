@@ -1,0 +1,65 @@
+{
+  "source_base": "c90d17b5",
+  "provider": "OpenCode",
+  "version": "1.4.4",
+  "surface": "native OpenCode attach in a fixture-owned tmux pane",
+  "native_backend": "OpenCode serve, protected loopback, v1 HTTP API",
+  "isolation": {
+    "xdg": "temporary XDG config/data/state/cache",
+    "network": "Seatbelt localhost TCP only",
+    "operator_home_write": "denied",
+    "terminal_app_window_used": false,
+    "model_calls": [
+      [
+        "/v1/chat/completions",
+        "fixture"
+      ]
+    ]
+  },
+  "server_auth": {
+    "unauthenticated_owner_read": 401,
+    "session_read_matches_configured_directory": true,
+    "preexisting_connected_event": true
+  },
+  "events": {
+    "status_sequence": [
+      "busy",
+      "busy",
+      "busy",
+      "idle"
+    ],
+    "native_idle_event": true,
+    "assistant_parent_matches_user": true,
+    "native_completion_ms_from_user_admission": 149,
+    "completion_finish": "stop",
+    "post_event_status": {},
+    "live_observer_verified": true
+  },
+  "attached_fixture": {
+    "final_visible": true,
+    "composer_ready": true,
+    "composer_input_empty": true,
+    "composer_protocol_state": "not_bound"
+  },
+  "registration_enabled": false,
+  "automatic_continuation_sent": false,
+  "scoped_plugin_followup_probe": {
+    "same_fixture_isolation": true,
+    "native_route_switch_observed_in_same_process": true,
+    "challenge_socket_mode": "0600",
+    "native_peer_pid_and_hmac_verified": true,
+    "single_model": "fixture-provider/fixture",
+    "route_session_prompt_ref_focus_empty_idle_verified": true,
+    "shell_mode_distinguished_by_native_editor_traits": true,
+    "refusal_checks": [
+      "shell",
+      "draft",
+      "stale cursor",
+      "replay"
+    ],
+    "one_literal_followup_read_back": true,
+    "synthetic_model_calls": 2,
+    "shared_gateway_registered": false,
+    "terminal_app_window_used": false
+  }
+}

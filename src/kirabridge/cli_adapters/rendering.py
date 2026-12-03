@@ -379,6 +379,13 @@ def insertion_observed(target, raw, text, before, *, cwd=None, home=None, column
 
         if grok_insertion_observed(raw, text, before):
             return True
+        # The fallback is for the old undecorated frame. A titled native
+        # composer must prove its entire frame through the strict renderer.
+        if not all(
+            re.fullmatch(r"╭─*(?:╮)? *", frame.partition("\n")[0])
+            for frame in (previous_view, view)
+        ):
+            return False
         marker = re.search(r"(?m)^[ \t]*│[ \t]*❯ ?", view)
         if marker is None:
             return False

@@ -1,0 +1,19 @@
+{
+  "origin": "Grok Build 1.0.94 alpha Intel, isolated loopback fixture in Apple Terminal tab.history(), exact padded composer rows; no Return sent",
+  "before": [
+    "╭──────────────────────────────────────────── KiraBridge Workplan fixture ─╮  ",
+    "  │ ❯                                                                        │  ",
+    "  ╰──────────────────────────────────────────── fixture-model · auto-review ─╯  ",
+    "                                                                                ",
+    "  Shift+Tab:mode  │  Ctrl+x:shortcuts                                           ",
+    "                                                                                "
+  ],
+  "after": [
+    "╭──────────────────────────────────────────── KiraBridge Workplan fixture ─╮  ",
+    "  │ ❯ Weitermachen                                                           │  ",
+    "  ╰──────────────────────────────────────────── fixture-model · auto-review ─╯  ",
+    "                                                                                ",
+    "  Enter:send  │  Opt+Enter:newline  │  Shift+Tab:mode  │  Ctrl+x:shortcuts      ",
+    "                                                                                "
+  ]
+}

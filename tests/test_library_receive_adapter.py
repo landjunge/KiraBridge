@@ -49,7 +49,7 @@ async def setup(receiver, filename="native.txt", data=b"native search sentinel")
             "action": "create",
             "operation_id": "native-project",
             "expected_revision": 0,
-            "data": {"title": "Synthetic adapter acceptance"},
+            "data": {"title": "Synthetic adapter acceptance", "parent_thread_id": None},
         },
         "create",
     )

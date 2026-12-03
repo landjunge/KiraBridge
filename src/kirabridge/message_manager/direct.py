@@ -16,6 +16,7 @@ from kirabridge.bridge_core.models import BridgeError, UncertainExecution, canon
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.team_manager.coordinator_prefix import with_role
+from kirabridge.workplan_loop import native_scope as workplan_scope
 
 
 class DirectDelivery:
@@ -51,6 +52,7 @@ class DirectDelivery:
         "native_codex_host_unavailable",
         "native_codex_host_unsupported",
         "native_codex_target_not_ready",
+        "native_codex_target_busy",
         "native_codex_target_changed",
         "native_codex_rpc_rejected",
         "native_codex_scope_changed",
@@ -605,6 +607,7 @@ class DirectDelivery:
     async def _deliver_native(self, principal, message, event, binding):
         """One new-record attempt on the assigned root; old messages stay untouched."""
         bridge, identifier = self.receiver.bridge, message["id"]
+        scope = workplan_scope(bridge.config, binding)
         policy = bridge.security.principal(principal, "agent.execute")
         if "codex" not in policy.agents:
             raise BridgeError("agent_denied", "Codex is not granted to this identity")
@@ -742,20 +745,23 @@ class DirectDelivery:
         # Wake the caller on submitted input while reply observation continues.
         event.set()
         if observe_reply:
-            await self._observe_native_reply(message, binding, evidence)
+            await self._observe_native_reply(
+                message, binding, evidence, **({"scope": scope} if scope else {})
+            )
 
-    async def _observe_native_reply(self, message, binding, evidence, *, timeout=None):
+    async def _observe_native_reply(self, message, binding, evidence, *, timeout=None, scope=None):
         bridge = self.receiver.bridge
         identifier = message["id"]
         if timeout is None:
             timeout = bridge.config.messaging.receivers["codex"].timeout
         try:
-            text = await self.codex_host.wait_reply(
+            reply = await self.codex_host.wait_reply(
                 binding,
                 evidence["turn_id"],
                 message["body"],
                 timeout,
                 cwd=evidence.get("thread_cwd"),
+                **({"return_generation": True} if scope else {}),
             )
         except TimeoutError:
             error = "native_codex_reply_timeout"
@@ -763,6 +769,12 @@ class DirectDelivery:
             error = failure.code
         else:
             error = None
+            if scope is not None:
+                text, generation = reply
+                if generation != evidence.get("host_generation"):
+                    scope = None
+            else:
+                text = reply
             evidence = {
                 **evidence,
                 "completion_scope": "local_agent_turn",
@@ -786,10 +798,13 @@ class DirectDelivery:
             row = bridge.store.db.execute(
                 "SELECT state,run_id FROM message_jobs WHERE message_id=?", (identifier,)
             ).fetchone()
-            if row and row["state"] == "running" and row["run_id"] == evidence["run_id"]:
-                self.receiver._finish(
-                    identifier, "unknown" if error else "completed", evidence, error
-                )
+            if not row or row["state"] != "running" or row["run_id"] != evidence["run_id"]:
+                return
+            self.receiver._finish(identifier, "unknown" if error else "completed", evidence, error)
+        if error is None and scope is not None:
+            await bridge.workplan_loop.completed(
+                message["sender"], scope, binding, self.codex_host, evidence, text, timeout
+            )
 
     async def stop(self):
         """Cancel only this instance's attempts; preserve delivered reply waiters."""

@@ -21,6 +21,10 @@ from kirabridge.openrouter_models import (
     OPENROUTER_PAID_MODELS,
 )
 from kirabridge.roles import RoleProfilesConfig
+from kirabridge.workplan_claude import ClaudeWorkplanScope
+from kirabridge.workplan_grok import GrokWorkplanBinding
+from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope
+from kirabridge.workplan_qwen import QwenWorkplanScope
 
 _FULL_KEYBOARD_CAPABILITIES = frozenset(
     {
@@ -701,6 +705,37 @@ class NativeCodexBinding(BaseModel):
         return self
 
 
+class WorkplanScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = True
+    workspace: str = Field(min_length=1, max_length=4096)
+    threaddesk_workspace: str = Field(min_length=1, max_length=4096)
+    threaddesk_workspace_id: str | None = Field(default=None, pattern=r"^ws-[0-9a-f]{32}$")
+    arm_principal: str | None = Field(default=None, min_length=1, max_length=80)
+    whiteboard_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+    thread_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    session_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+
+    @model_validator(mode="after")
+    def absolute_workspace(self):
+        if not all(
+            Path(path).is_absolute() for path in (self.workspace, self.threaddesk_workspace)
+        ):
+            raise ValueError("Workplan workspace must be an absolute path")
+        return self
+
+
+class WorkplanLoopConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cli: dict[Literal["codex"], WorkplanScope] = Field(default_factory=dict)
+    qwen: QwenWorkplanScope | None = None
+    claude: ClaudeWorkplanScope | None = None
+    grok: GrokWorkplanBinding | None = None
+    opencode: OpenCodeWorkplanScope | None = None
+
+
 class VisibleHandoffConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: Literal[True] = True
@@ -746,6 +781,18 @@ class Config(BaseModel):
             value.pop("acp_pap_host", None)
         if not self.roles.products and self.roles.housekeeper is None:
             value.pop("roles", None)
+        if (
+            not self.workplan_loop.cli
+            and self.workplan_loop.qwen is None
+            and self.workplan_loop.claude is None
+            and self.workplan_loop.grok is None
+            and self.workplan_loop.opencode is None
+        ):
+            value.pop("workplan_loop", None)
+        else:
+            for provider in ("claude", "grok"):
+                if getattr(self.workplan_loop, provider) is None:
+                    value["workplan_loop"].pop(provider, None)
         return value
 
     @model_validator(mode="before")
@@ -805,6 +852,7 @@ class Config(BaseModel):
     voice_messaging: VoiceMessagingConfig = Field(default_factory=VoiceMessagingConfig)
     voice_channel: VoiceChannelConfig = Field(default_factory=VoiceChannelConfig)
     visible_handoffs: VisibleHandoffConfig = Field(default_factory=VisibleHandoffConfig)
+    workplan_loop: WorkplanLoopConfig = Field(default_factory=WorkplanLoopConfig)
     acp_pap_host: AcpPapHostConfig = Field(default_factory=AcpPapHostConfig)
 
     terminal: TerminalConfig = Field(default_factory=TerminalConfig)

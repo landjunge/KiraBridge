@@ -25,7 +25,7 @@ async def test_actual_knowledge_history_reentry_replay_and_scope(config, tmp_pat
                 "operation_id": "k-create",
                 "action": "create",
                 "expected_revision": 0,
-                "data": {"title": "Synthetic knowledge acceptance"},
+                "data": {"title": "Synthetic knowledge acceptance", "parent_thread_id": None},
             },
         )
         thread = created["result"]["value"]
@@ -150,7 +150,7 @@ async def test_actual_knowledge_history_reentry_replay_and_scope(config, tmp_pat
                     "operation_id": "k-other",
                     "action": "create",
                     "expected_revision": 0,
-                    "data": {"title": "Other synthetic thread"},
+                    "data": {"title": "Other synthetic thread", "parent_thread_id": None},
                 },
             )
         )["result"]["value"]

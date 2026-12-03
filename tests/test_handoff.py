@@ -85,7 +85,7 @@ async def issued(bridge, suffix=""):
             "operation_id": "create" + suffix,
             "action": "create",
             "expected_revision": 0,
-            "data": {"title": "Synthetic bounded workflow"},
+            "data": {"title": "Synthetic bounded workflow", "parent_thread_id": None},
         },
     )
     thread = created["result"]["value"]

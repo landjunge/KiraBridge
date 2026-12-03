@@ -396,6 +396,9 @@ class Bridge:
                 self.diagnostics.maintain()
 
         self.tasks.maintenance = maintain
+        from kirabridge.workplan_loop import WorkplanLoop
+
+        self.workplan_loop = WorkplanLoop(self)
         self.message_receiver = MessageReceiver(self)
         from kirabridge.team_manager import TeamManager
         from kirabridge.team_manager.dispatcher import TeamDispatcher
@@ -490,6 +493,7 @@ class Bridge:
         from kirabridge.discovery import snapshot
         from kirabridge.permissions import automatic_for, permission_summary
         from kirabridge.terminal_access import terminal_access
+        from kirabridge.workplan_loop import availability as workplan_availability
 
         result = {
             "name": "KiraBridge",
@@ -553,6 +557,45 @@ class Bridge:
                 "readiness": "not_checked",
             },
             "message_receiver_scope": "bridge_dispatcher_for_configured_receivers",
+            "workplan_loop": {
+                **workplan_availability(self.config),
+                "qwen": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.qwen is None
+                    else "enabled"
+                    if self.workplan_loop.qwen_hooks.enabled
+                    else "configured"
+                ),
+                "claude": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.claude is None
+                    else "enabled"
+                    if self.workplan_loop.claude_hooks.enabled
+                    else "configured"
+                ),
+                "grok": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.grok is None
+                    else "enabled"
+                    if self.workplan_loop.grok_hooks.enabled
+                    else "configured"
+                ),
+                "opencode": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.opencode is None
+                    else "enabled"
+                    if self.workplan_loop.opencode.enabled
+                    else "configured"
+                ),
+            },
         }
         if include_diagnostics:
             maintenance = self.store.maintenance_state()
@@ -1350,6 +1393,7 @@ class Bridge:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         try:
+            await self.workplan_loop.stop()
             try:
                 await self.team_dispatcher.stop()
             finally:

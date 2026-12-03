@@ -387,22 +387,22 @@ def test_checkout_rejects_foreign_or_mutated_source(pinned_repo, kind):
 
 
 def test_workflow_checkout_pins_match_the_gate_constants():
-    """A pin changed in only one place fails CI later with "Wrong checkout pin"."""
+    """Checkout refs must resolve to the pins enforced by the local gate."""
     import re
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
-    pinned = {
-        repo.lower(): ref
-        for repo, ref in re.findall(
-            r"repository:\s*landjunge/(\S+)\s*\n\s*ref:\s*([0-9a-f]{40})", workflow
-        )
-        if repo.lower() != "threaddesk"
+    pinned = re.findall(r"repository:\s*landjunge/(\S+)\s*\n\s*ref:\s*([^\n]+)", workflow)
+    thread_desk = [ref for repo, ref in pinned if repo == "ThreadDesk"]
+    assert {repo.lower(): ref for repo, ref in pinned if repo != "ThreadDesk"} == {
+        "tollgate": gate.TOLLGATE
     }
-    thread_desk = re.findall(
-        r"repository:\s*landjunge/ThreadDesk\s*\n\s*ref:\s*([0-9a-f]{40})", workflow
-    )
-    assert pinned == {"tollgate": gate.TOLLGATE}
-    assert thread_desk == [gate.LEGACY_TD, gate.REMOTE_TD]
+    assert thread_desk == ["${{ steps.legacy-td.outputs.sha }}", gate.REMOTE_TD]
+    read_pin = workflow.split("id: legacy-td\n", 1)[1].split("\n      - name:", 1)[0]
+    assert "from scripts.ci_remote_tests import LEGACY_TD; print(LEGACY_TD)" in read_pin
+    assert '[[ "$pin" =~ ^[0-9a-f]{40}$ ]]' in read_pin
+    assert "printf 'sha=%s" in read_pin
+    assert '"$pin" >> "$GITHUB_OUTPUT"' in read_pin
+    assert re.fullmatch(r"[0-9a-f]{40}", gate.LEGACY_TD)
 
 
 def test_manual_scopes_run_windows_for_linux_windows_and_all_and_macos_only_for_all():

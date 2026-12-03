@@ -159,14 +159,16 @@ async def test_real_threaddesk_roundtrip_and_reconnect(bridge, config, tmp_path)
             "operation_id": "once-create",
             "action": "create",
             "expected_revision": 0,
-            "data": {"title": "Synthetic integration thread"},
+            "data": {"title": "Synthetic integration thread", "parent_thread_id": None},
         }
         original = await call("threaddesk.manage", create)
         thread_id, revision = original["thread_id"], original["revision"]
         replay = await call("threaddesk.manage", create)
         assert replay["duplicate"] and replay["thread_id"] == thread_id
         conflict = await call(
-            "threaddesk.manage", {**create, "data": {"title": "changed"}}, expected="failed"
+            "threaddesk.manage",
+            {**create, "data": {"title": "changed", "parent_thread_id": None}},
+            expected="failed",
         )
         assert conflict["error"]["code"] == "operation_conflict"
         second = await call(
@@ -175,7 +177,7 @@ async def test_real_threaddesk_roundtrip_and_reconnect(bridge, config, tmp_path)
                 "operation_id": "parent-create",
                 "action": "create",
                 "expected_revision": 0,
-                "data": {"title": "Synthetic parent for organization"},
+                "data": {"title": "Synthetic parent for organization", "parent_thread_id": None},
             },
         )
         for action, data in [

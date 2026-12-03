@@ -200,6 +200,9 @@ class Store:
                     "ON activation_runs((1)) WHERE state IN "
                     "('draining','activating','verifying','recovering','failed_blocked')"
                 )
+                from kirabridge.workplan_loop import install_schema as install_workplan_schema
+
+                install_workplan_schema(self.db)
                 from kirabridge.voice_channel import SCHEMA as VOICE_SCHEMA
 
                 for statement in VOICE_SCHEMA:

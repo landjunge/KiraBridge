@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Literal, get_args
 from uuid import uuid4
 
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.filesystem_manager import PathScope
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _CONTENT_LIMIT = 65536
@@ -26,6 +28,7 @@ _PAGE_CONTENT_CHARS = 48000
 _QUERY_LIMIT = 200
 _SNIPPET_LIMIT = 200
 _SEARCH_LIMIT = 20
+_WORKPLAN_JSON_LIMIT = 2 * 1024 * 1024
 # The allowed values are part of the MCP tool schema (Literal -> JSON-schema enum), so a
 # client such as ChatGPT sees them instead of guessing "assistant" or "ai".
 WhiteboardEntryType = Literal[
@@ -93,6 +96,107 @@ def read_whiteboard(
         "untrusted": True,
     }
     return result
+
+
+def read_workplan_status(workspace: str, thread_id: str) -> dict:
+    """Read the fixed JSON owner's status metadata using descriptor-bound paths."""
+    if not _ID.fullmatch(thread_id):
+        raise BridgeError("invalid_arguments", "Whiteboard thread id is invalid")
+    scope = PathScope([workspace])
+    root = Path(workspace)
+    with scope.directory(str(root / "threads")) as threads:
+        filename = f"{thread_id}.json"
+        thread = _owned_json(threads, filename)
+        context = thread.get("context", {})
+        extra = context.get("extra", {}) if isinstance(context, dict) else None
+        lifecycle = extra.get("whiteboard") if isinstance(extra, dict) else None
+        if (
+            not isinstance(extra, dict)
+            or thread.get("id") != thread_id
+            or thread.get("status") not in {"idea", "active", "paused", "done"}
+            or (
+                "whiteboard" in extra
+                and (
+                    not isinstance(lifecycle, dict)
+                    or type(lifecycle.get("version")) is not int
+                    or lifecycle != {"version": 1, "state": "open"}
+                )
+            )
+            or _thread_in_trash(scope, root, thread_id)
+        ):
+            raise BridgeError("workplan_board_unavailable", "Workplan Whiteboard is unavailable")
+        with scope.directory(str(root / "whiteboard" / thread_id)) as board:
+            names = _json_names(board)
+            entries = []
+            for name in names:
+                item = _owned_json(board, name)
+                metadata = item.get("metadata", {})
+                if not isinstance(metadata, dict):
+                    raise BridgeError("workplan_status_unavailable", "Status metadata is malformed")
+                if "workplan_loop" in metadata:
+                    if item.get("id") != name.removesuffix(".json"):
+                        raise BridgeError(
+                            "workplan_status_unavailable", "Status entry identity changed"
+                        )
+                    entries.append(
+                        {
+                            "id": item["id"],
+                            "thread_id": item.get("thread_id"),
+                            "created_at": item.get("created_at"),
+                            "value": metadata["workplan_loop"],
+                        }
+                    )
+            if (
+                names != _json_names(board)
+                or thread != _owned_json(threads, filename)
+                or _thread_in_trash(scope, root, thread_id)
+            ):
+                raise BridgeError(
+                    "workplan_board_changed", "Workplan Whiteboard changed during read"
+                )
+    return {"thread_id": thread_id, "metadata_entries": entries}
+
+
+def _json_names(fd):
+    return {name for name in os.listdir(fd) if name.endswith(".json")}
+
+
+def _owned_json(parent, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise BridgeError("workplan_board_unavailable", "Whiteboard data is unavailable")
+        raw = stream.read(_WORKPLAN_JSON_LIMIT + 1)
+        if len(raw) > _WORKPLAN_JSON_LIMIT:
+            raise BridgeError("workplan_board_unavailable", "Whiteboard data exceeds read limit")
+    value = json.loads(raw)
+    if not isinstance(value, dict):
+        raise BridgeError("workplan_board_unavailable", "Whiteboard data is malformed")
+    return value
+
+
+def _thread_in_trash(scope, root, thread_id):
+    try:
+        with scope.directory(str(root / "trash")) as folder:
+            names = _json_names(folder)
+            entries = [_owned_json(folder, name) for name in names]
+            if names != _json_names(folder):
+                raise BridgeError("workplan_board_changed", "ThreadDesk trash changed during read")
+    except BridgeError as error:
+        if error.code == "not_found":
+            return False
+        raise
+    latest = max(
+        (
+            row
+            for row in entries
+            if row.get("kind") == "thread" and row.get("object_id") == thread_id
+        ),
+        key=lambda row: row["generation"],
+        default=None,
+    )
+    return latest is not None and latest.get("state") != "restored"
 
 
 def _active_thread(root: Path) -> str | None:
