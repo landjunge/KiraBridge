@@ -551,16 +551,6 @@ async def accept(agent, executable, owner_source, owner_python):
                     raise RuntimeError("Fixture did not observe exactly one confirmed continuation")
                 if bridge.store.db.execute("SELECT COUNT(*) FROM message_jobs").fetchone()[0]:
                     raise RuntimeError("Fixture unexpectedly queued an input")
-                if (
-                    await terminal.process_identity(process["pid"], detailed=True)
-                    == identities[process["pid"]]
-                ):
-                    os.kill(process["pid"], signal.SIGTERM)
-                if (
-                    await terminal.process_identity(row["expected_pid"], detailed=True)
-                    == identities[row["expected_pid"]]
-                ):
-                    await terminal.close_tab(pane)
                 print(
                     json.dumps(
                         {
@@ -570,9 +560,52 @@ async def accept(agent, executable, owner_source, owner_python):
                             "returns": 1,
                             "follow_ups": 1,
                             "provider": "loopback-fixture",
-                            "passed": True,
+                            "continuation_verified": True,
                         }
+                    ),
+                    flush=True,
+                )
+                if (
+                    await terminal.process_identity(process["pid"], detailed=True)
+                    != identities[process["pid"]]
+                    or await terminal.process_identity(row["expected_pid"], detailed=True)
+                    != identities[row["expected_pid"]]
+                ):
+                    raise RuntimeError("Fixture process identity changed; no cleanup attempted")
+                os.kill(process["pid"], signal.SIGTERM)
+                async with asyncio.timeout(7):
+                    while True:  # noqa: ASYNC110 -- wait for this own fixture shell to become idle
+                        rows = await terminal.catalog()
+                        exact = [entry for entry in rows if entry["pane_id"] == pane]
+                        if (
+                            not terminal.last_catalog_incomplete
+                            and len(exact) == 1
+                            and exact[0]["expected_pid"] == row["expected_pid"]
+                            and exact[0]["busy"] is False
+                        ):
+                            break
+                        await asyncio.sleep(0.2)
+                if (
+                    await terminal.process_identity(row["expected_pid"], detailed=True)
+                    != identities[row["expected_pid"]]
+                ):
+                    raise RuntimeError("Fixture shell changed; no close attempted")
+                result = await terminal.close_tab(pane)
+                if result.get("closed") is not True:
+                    print(
+                        json.dumps(
+                            {
+                                "event": "fixture_close_unconfirmed",
+                                "pane_id": pane,
+                                "result": result,
+                            }
+                        ),
+                        flush=True,
                     )
+                    raise RuntimeError("The exact fixture window could not be safely closed")
+                print(
+                    json.dumps({"event": "fixture_closed", "pane_id": pane, "passed": True}),
+                    flush=True,
                 )
             finally:
                 await bridge.threaddesk.close()

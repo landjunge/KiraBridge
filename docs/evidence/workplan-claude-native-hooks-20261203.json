@@ -1,0 +1,59 @@
+{
+  "claude_version": "2.1.335",
+  "fixture_model": "claude-sonnet-5-5",
+  "effort": "low",
+  "native_pty_rehearsals": {
+    "synthetic_provider": "loopback-only Anthropic-compatible SSE",
+    "single_response_and_local_read_tool_round_trip": true,
+    "user_prompt_submit_stop_and_idle_share_exact_prompt_uuid": true,
+    "idle_delay_after_stop_seconds_approximately": 60,
+    "latest_root_transcript_verifier": "passed",
+    "generated_exec_args_form": "passed",
+    "observed_transcript_start_before_hook_reception_ms": 347
+  },
+  "gated_boot_rehearsal": {
+    "source_commit": "da1ea70c",
+    "claude_and_qwen_native_private_pty": true,
+    "hooks_and_provider_requests_before_release": 0,
+    "native_submit_stop_pairs_after_each_release": 1
+  },
+  "native_terminal_attempts": [
+    {
+      "source_commit": "98e2d253",
+      "logical_window_id": 46476,
+      "tty": "ttys009",
+      "blocker": "Owned agent PID and TTY catalog observation timed out",
+      "pastes": 0,
+      "returns": 0,
+      "follow_up_turns": 0,
+      "own_fixture_cleanup": "Exact fixture command, login shell PID, TTY and window verified before close; absence verified afterward"
+    },
+    {
+      "source_commit": "3fa31cd1",
+      "logical_window_id": 46563,
+      "tty": "ttys009",
+      "blocker": "Native CG and AX window proof could not uniquely bind the creation nonce",
+      "pastes": 0,
+      "returns": 0,
+      "follow_up_turns": 0,
+      "own_fixture_cleanup": "Exact own Claude process terminated; close refused without effect because three other logical windows had identical bounds; shell remains idle"
+    }
+  ],
+  "follow_up_read_only_physical_observation": {
+    "logical_fixture_nonce_present": true,
+    "logical_fixture_frontmost": false,
+    "logical_fixture_minimized": false,
+    "visible_cg_windows": 1,
+    "visible_ax_windows": 1,
+    "minimized_ax_windows": 6,
+    "fixture_nonce_matches_across_three_cg_snapshots": [0, 0, 0],
+    "fixture_nonce_matches_across_three_ax_snapshots": [0, 0, 0],
+    "visible_cg_and_ax_titles_coherent": false,
+    "initial_failing_snapshot_counts": "not captured",
+    "title_lag_or_took_over_at_creation": "not established"
+  },
+  "workplan_mcp_and_transport_fixture": "passed; exact one literal and Return, late board block prevents Return",
+  "physical_paste_and_return_acceptance": "blocked before input",
+  "qwen_physical_terminal_attempted": false,
+  "production_service_or_settings_changed": false
+}
