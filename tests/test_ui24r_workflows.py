@@ -16,6 +16,7 @@ class MixerFixture:
         self.ignore_effects = False
         self.invalid_multitrack_session = False
         self.pending_record_flush = False
+        self.seek_switches_track = False
         self.create_activates_show = False
         self.withhold_reply = set()
         self.recall_values: dict[tuple[str, ...], dict] = {}
@@ -30,12 +31,16 @@ class MixerFixture:
             "var.currentState": 0,
             "var.currentTrack": "Song",
             "var.currentPlaylist": "Set",
+            "var.currentLength": 120,
+            "var.currentTrackPos": 0.125,
             "var.mtk.present": 1,
             "var.mtk.rec.currentState": 0,
             "var.mtk.rec.busy": 0,
             "var.mtk.currentState": 0,
             "var.mtk.session": "First",
             "var.mtk.playsession": "",
+            "var.mtk.currentLength": 90,
+            "var.mtk.currentTrackPos": 0.25,
             "var.mtk.soundcheck": 0,
             "i.0.mtkrec": 0,
             "i.0.mix": 0.25,
@@ -127,6 +132,11 @@ class MixerFixture:
             self.state["var.mtk.session"] = args[0]
         elif command == "MEDIA_SWITCH_TRACK":
             self.state["var.currentPlaylist"], self.state["var.currentTrack"] = args
+        elif command in ("MTK_JUMP_TO", "MEDIA_JUMP_TO"):
+            key = "var.mtk.currentTrackPos" if command == "MTK_JUMP_TO" else "var.currentTrackPos"
+            self.state[key] = float(args[0])
+            if self.seek_switches_track:
+                self.state["var.currentTrack"] = "Another song"
         elif command in ("MTK_PLAY", "MTK_PAUSE", "MTK_STOP"):
             self.state["var.mtk.currentState"] = {"MTK_PLAY": 2, "MTK_PAUSE": 1, "MTK_STOP": 0}[
                 command
@@ -482,6 +492,66 @@ async def test_multitrack_surfaces_firmware_rejection_without_resending_play(mix
     assert result.data["device_notice"] == "Session folder is corrupt or incomplete"
     assert result.data["observed"]["var.mtk.currentState"] == 0
     assert [frame for _, frame in backend.frames] == ["3:::MTK_PLAY"]
+
+
+@pytest.mark.parametrize(
+    "kind,state_key,paused,position_key,frame",
+    [
+        ("stereo", "var.currentState", 3, "var.currentTrackPos", "MEDIA_JUMP_TO"),
+        ("multitrack", "var.mtk.currentState", 1, "var.mtk.currentTrackPos", "MTK_JUMP_TO"),
+    ],
+)
+async def test_seek_confirms_same_paused_media_in_a_new_session(
+    mixer, kind, state_key, paused, position_key, frame
+):
+    backend, target = mixer
+    backend.state[state_key] = paused
+    if kind == "multitrack":
+        backend.state["var.mtk.playsession"] = "First"
+    result = await perform(target, f"mixer.player.{kind}.seek", position=0.625)
+    assert result.status == "confirmed"
+    assert result.data["observed"][position_key] == 0.625
+    assert backend.connection_count == 2
+    assert backend.frames == [(1, f"3:::{frame}^0.625")]
+
+
+async def test_seek_in_a_running_player_verifies_a_discontinuous_position_change(mixer):
+    backend, target = mixer
+    backend.state["var.mtk.currentState"] = 2
+    backend.state["var.mtk.playsession"] = "First"
+    result = await perform(target, "mixer.player.multitrack.seek", position=0.125)
+    assert result.status == "confirmed"
+    assert result.data["observed"]["var.mtk.playsession"] == "First"
+    assert backend.frames == [(1, "3:::MTK_JUMP_TO^0.125")]
+
+
+async def test_seek_reports_unknown_if_the_observed_track_changed(mixer):
+    backend, target = mixer
+    backend.seek_switches_track = True
+    result = await perform(target, "mixer.player.stereo.seek", position=0.75)
+    assert result.status == "unknown"
+    assert result.data["reason"] == "readback_mismatch"
+    assert result.data["observed"]["var.currentTrack"] == "Another song"
+    assert backend.frames == [(1, "3:::MEDIA_JUMP_TO^0.75")]
+
+
+async def test_seek_does_not_confirm_a_position_already_matching_running_playback(mixer):
+    backend, target = mixer
+    backend.state["var.currentState"] = 2
+    backend.ignore_effects = True
+    result = await perform(target, "mixer.player.stereo.seek", position=0.125)
+    assert result.status == "unknown"
+    assert result.data["observed"]["var.currentTrackPos"] == 0.125
+    assert backend.frames == [(1, "3:::MEDIA_JUMP_TO^0.125")]
+
+
+async def test_seek_omits_dispatch_without_a_loaded_session(mixer):
+    backend, target = mixer
+    backend.state["var.mtk.currentLength"] = 0
+    result = await perform(target, "mixer.player.multitrack.seek", position=0.75)
+    assert result.status == "not_sent"
+    assert result.data["reason"] == "media_not_loaded"
+    assert backend.frames == []
 
 
 async def test_stereo_track_selection_requires_the_fresh_named_playlist_and_track(mixer):

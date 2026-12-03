@@ -30,12 +30,16 @@ _STEREO_BUSY = "var.recBusy"
 _STEREO_PLAYER = "var.currentState"
 _STEREO_TRACK = "var.currentTrack"
 _STEREO_PLAYLIST = "var.currentPlaylist"
+_STEREO_LENGTH = "var.currentLength"
+_STEREO_POSITION = "var.currentTrackPos"
 _MTK_PRESENT = "var.mtk.present"
 _MTK_RECORDING = "var.mtk.rec.currentState"
 _MTK_BUSY = "var.mtk.rec.busy"
 _MTK_PLAYER = "var.mtk.currentState"
 _MTK_SESSION = "var.mtk.session"
 _MTK_PLAYING = "var.mtk.playsession"
+_MTK_LENGTH = "var.mtk.currentLength"
+_MTK_POSITION = "var.mtk.currentTrackPos"
 _SOUNDCHECK = "var.mtk.soundcheck"
 _INVALID_SESSION = "Session folder is corrupt or incomplete"
 _FACTORY_SHOW = "Default"
@@ -109,6 +113,10 @@ class RecordOptions(MixOptions):
 
 class PlayerOptions(MixOptions):
     state: Literal["playing", "paused", "stopped"]
+
+
+class SeekOptions(MixOptions):
+    position: UnitValue
 
 
 class SelectSessionOptions(MixOptions):
@@ -222,8 +230,8 @@ _STEREO_FIELDS = {
     "player_state": _STEREO_PLAYER,
     "playlist": _STEREO_PLAYLIST,
     "track": _STEREO_TRACK,
-    "track_length": "var.currentLength",
-    "track_position": "var.currentTrackPos",
+    "track_length": _STEREO_LENGTH,
+    "track_position": _STEREO_POSITION,
 }
 _MTK_FIELDS = {
     "present": _MTK_PRESENT,
@@ -234,8 +242,8 @@ _MTK_FIELDS = {
     "playing_session": _MTK_PLAYING,
     "recording_session": "var.mtk.rec.session",
     "recording_time": "var.mtk.rec.time",
-    "track_length": "var.mtk.currentLength",
-    "track_position": "var.mtk.currentTrackPos",
+    "track_length": _MTK_LENGTH,
+    "track_position": _MTK_POSITION,
     "soundcheck": _SOUNDCHECK,
     "dropouts": "var.mtk.dropouts",
     "free_space": "var.mtk.freespace",
@@ -402,16 +410,21 @@ async def _check_state(
     initial: StateWatch,
     expected: Mapping[str, WireValue],
     result: dict,
+    *,
+    matches: Callable[[StateWatch], bool] | None = None,
 ) -> HardwareObservation:
     watch = StateWatch(expected)
+
+    def expected_readback(state: StateWatch) -> bool:
+        if matches is not None:
+            return matches(state)
+        return all(wire_equal(state.values.get(key), value) for key, value in expected.items())
+
     reason = await observe_direct(
         uri,
         watch,
         timeout,
-        lambda state: (
-            state.identity != initial.identity
-            or all(wire_equal(state.values.get(key), value) for key, value in expected.items())
-        ),
+        lambda state: state.identity != initial.identity or expected_readback(state),
     )
     data = {**result, "observed": watch.values}
     if len(watch.identity) == 2 and watch.identity != initial.identity:
@@ -811,6 +824,91 @@ async def set_multitrack_player(target: str, config: PlayerOptions) -> HardwareO
     return await _set_player(target, config, multitrack=True)
 
 
+async def _seek_player(
+    target: str, config: SeekOptions, *, multitrack: bool
+) -> HardwareObservation:
+    if multitrack:
+        command = "MTK_JUMP_TO"
+        present, player, length, position = _MTK_PRESENT, _MTK_PLAYER, _MTK_LENGTH, _MTK_POSITION
+        identities = (_MTK_SESSION, _MTK_PLAYING)
+        busy = (_MTK_RECORDING, _MTK_BUSY)
+        paused = 1
+    else:
+        command = "MEDIA_JUMP_TO"
+        present, player = _STEREO_PRESENT, _STEREO_PLAYER
+        length, position = _STEREO_LENGTH, _STEREO_POSITION
+        identities = (_STEREO_TRACK, _STEREO_PLAYLIST)
+        busy = ()
+        paused = 3
+    uri = websocket_uri(target)
+    loop = asyncio.get_running_loop()
+    prepared_at = 0.0
+    result = {"requested_position": config.position, "attempted": False}
+    keys = (position, length, present, player, *identities, *busy)
+
+    async def prepare(socket, watch: _WorkflowWatch):
+        nonlocal prepared_at
+        state = watch.values
+        if state[present] != 1:
+            return HardwareObservation("not_sent", {**result, "reason": "media_not_present"})
+        if state[player] not in (0, 2, paused):
+            return HardwareObservation("not_sent", {**result, "reason": "unknown_player_state"})
+        if any(state[key] != 0 for key in busy):
+            return HardwareObservation("not_sent", {**result, "reason": "recorder_busy"})
+        duration, current = state[length], state[position]
+        media_key = _MTK_PLAYING if multitrack and state[player] != 0 else identities[0]
+        media_name = state[media_key]
+        if (
+            not isinstance(duration, (int, float))
+            or duration <= 0
+            or not isinstance(current, (int, float))
+            or not 0 <= current <= 1
+            or not isinstance(media_name, str)
+            or not media_name
+        ):
+            return HardwareObservation("not_sent", {**result, "reason": "media_not_loaded"})
+        if state[player] != 2 and wire_equal(current, config.position):
+            return HardwareObservation("already_set", {**result, "observed": dict(state)})
+        prepared_at = loop.time()
+        return _WritePlan(f"{command}^{config.position}", {**state, position: config.position})
+
+    initial, plan = await _send_once(uri, config.timeout, keys, prepare, result)
+    if isinstance(plan, HardwareObservation):
+        return plan
+    result["verification"] = "track_position"
+    if initial.values[player] != 2:
+        return await _check_state(uri, config.timeout, initial, plan.expected, result)
+
+    def matches(state: StateWatch) -> bool:
+        if any(
+            not wire_equal(state.values.get(key), value)
+            for key, value in plan.expected.items()
+            if key != position
+        ):
+            return False
+        observed = state.values[position]
+        if not isinstance(observed, (int, float)) or not 0 <= observed <= 1:
+            return False
+        advances = (loop.time() - prepared_at) / float(initial.values[length])
+        target = config.position
+        former = float(initial.values[position])
+        # A running track advances between dispatch and readback. A position
+        # that could also be ordinary playback does not prove a seek.
+        return target - 1e-6 <= observed <= min(
+            1.0, target + advances + 1e-6
+        ) and not former - 1e-6 <= observed <= min(1.0, former + advances + 1e-6)
+
+    return await _check_state(uri, config.timeout, initial, plan.expected, result, matches=matches)
+
+
+async def seek_stereo_player(target: str, config: SeekOptions) -> HardwareObservation:
+    return await _seek_player(target, config, multitrack=False)
+
+
+async def seek_multitrack_player(target: str, config: SeekOptions) -> HardwareObservation:
+    return await _seek_player(target, config, multitrack=True)
+
+
 async def select_stereo_track(target: str, config: SelectStereoTrackOptions) -> HardwareObservation:
     uri = websocket_uri(target)
     expected = {_STEREO_PLAYLIST: config.playlist, _STEREO_TRACK: config.track}
@@ -968,6 +1066,9 @@ WORKFLOW_OPERATIONS = (
         select_stereo_track,
     ),
     HardwareWriteOperation(
+        "mixer.player.stereo.seek", "Seek in stereo playback", SeekOptions, seek_stereo_player
+    ),
+    HardwareWriteOperation(
         "mixer.player.multitrack.set",
         "Set multitrack playback state",
         PlayerOptions,
@@ -978,6 +1079,12 @@ WORKFLOW_OPERATIONS = (
         "Select a multitrack session",
         SelectSessionOptions,
         select_multitrack_session,
+    ),
+    HardwareWriteOperation(
+        "mixer.player.multitrack.seek",
+        "Seek in multitrack playback",
+        SeekOptions,
+        seek_multitrack_player,
     ),
     HardwareWriteOperation(
         "mixer.soundcheck.set", "Set soundcheck mode", SoundcheckOptions, set_soundcheck

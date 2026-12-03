@@ -51,6 +51,8 @@ Show and recorder responses describe their verification scope. Recall verifies t
 
 Recorder operations allow 20 seconds for observation by default. `recording_flush_pending` means the recording has stopped and the mixer is still finalizing the files. Read the workflow state again before removing media. When the firmware reports a corrupt or incomplete multitrack session, the Play operation returns `device_reported_invalid_session` with the device's message.
 
+Seek within loaded media with `mixer.player.stereo.seek` or `mixer.player.multitrack.seek` and `{"position":0.5}`. Position runs from zero to one. The independent readback verifies the same media and its new position. While playback is running, a position compatible with uninterrupted playback remains `unknown`.
+
 ## Adding an adapter
 
 Implement the protocol in a device module. Register its `HardwareAdapter` with an ID, transport, supported capabilities, a Pydantic read-options model and an asynchronous reader. Add a `HardwareWriteOperation` for each supported write, with its own options model and writer. The registry validates options before invoking the handler. Return a `HardwareObservation` with `ready` for a complete read, and include a reason and the evidence available when the result is incomplete. Keep protocol details and target parsing in the device module. The CLI dispatches by adapter and operation ID.
