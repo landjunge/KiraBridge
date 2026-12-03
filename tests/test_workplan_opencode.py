@@ -352,6 +352,7 @@ async def test_open_open_completed_stays_on_one_live_connection(native, monkeypa
             native.status("busy"),
             native.message(answer),
             native.status("idle"),
+            native.message({**user, "summary": {"title": "post-idle update"}}),
         ):
             broadcast(event)
 

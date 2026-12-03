@@ -290,6 +290,7 @@ async def observe_turn(
             )
         guard()
         cursor = OpenCodeEventCursor(session_id, directory, model)
+        prior_user = None
         position = 0
         worker = None
 
@@ -337,13 +338,27 @@ async def observe_turn(
             async for event in _event_frames(stream):
                 guard()
                 kind = event.get("type")
-                if _object(event.get("properties")).get("sessionID") == session_id and kind in (
+                properties = _object(event.get("properties"))
+                if properties.get("sessionID") == session_id and kind in (
                     "message.updated",
                     "message.removed",
                     "session.status",
                     "session.error",
                     "session.deleted",
                 ):
+                    if kind == "message.updated" and prior_user is not None:
+                        info = _object(properties.get("info"))
+                        if (
+                            info.get("role") == "user"
+                            and info.get("sessionID") == session_id
+                            and info.get("id") == prior_user["id"]
+                            and info.get("model") == prior_user["model"]
+                            and _object(info.get("time")).get("created")
+                            == prior_user["time"]["created"]
+                        ):
+                            # OpenCode 1.4.4 emits a follow-up update for the same
+                            # user after idle. It cannot open a new turn.
+                            continue
                     position += 1
                 proof = cursor.accept(event)
                 if kind == "server.connected" and on_connected:
@@ -355,6 +370,7 @@ async def observe_turn(
                         else None
                     )
                 if proof is not None:
+                    prior_user = proof[0]
                     if on_turn is None:
                         return await submit_candidate(proof, position)
                     if worker is not None and not worker.done():
