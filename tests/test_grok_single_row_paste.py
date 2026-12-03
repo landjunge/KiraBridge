@@ -3,6 +3,7 @@
 import asyncio
 import json
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -263,3 +264,77 @@ async def test_whitespace_only_payload_is_never_proved_by_an_unchanged_box():
     assert not insertion_observed(BEFORE_PLACEHOLDER, text, BEFORE_PLACEHOLDER)
     with pytest.raises(Exception):  # noqa: B017 - refused before any paste
         await GrokBuildAdapter().preflight_input(None, None, "   ", {"text": BEFORE})
+
+
+def _native_titled_frames():
+    path = Path(__file__).parent / "fixtures" / "grok-1.0.94-titled-paste.json"
+    capture = json.loads(path.read_text())
+    return tuple("\n".join(capture[frame]) + "\n" for frame in ("before", "after"))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "none",
+        "wrong-draft",
+        "extra-cell-space",
+        "changed-title",
+        "changed-model",
+        "changed-footer",
+        "deceptive-enter",
+        "malformed-title",
+        "stashed-title",
+        "prior-nonblank",
+        "bare-footer",
+        "quoted-draft",
+        "control-character",
+    ],
+)
+async def test_real_native_titled_paste_replayed_in_python_and_javascript(change):
+    before, after = _native_titled_frames()
+    literal = "Weitermachen"
+    title = "KiraBridge Workplan fixture"
+    if change == "wrong-draft":
+        after = after.replace(literal, "Weitermachen!")
+    elif change == "extra-cell-space":
+        after = after.replace(literal, "Weiter machen")
+    elif change == "changed-title":
+        after = after.replace(title, "Different title")
+    elif change == "changed-model":
+        after = after.replace("fixture-model", "another-model")
+    elif change == "changed-footer":
+        after = after.replace("auto-review", "review-blocked")
+    elif change == "deceptive-enter":
+        after = after.replace("Enter:send", "Enter:confirm permission")
+    elif change in ("malformed-title", "stashed-title"):
+        replacement = "Invalid ─ embedded rule" if change == "malformed-title" else "Stashed"
+        before, after = (frame.replace(title, replacement) for frame in (before, after))
+    elif change == "prior-nonblank":
+        before = before.replace("❯  ", "❯ x", 1)
+    elif change == "bare-footer":
+        before, after = (
+            frame.replace(" fixture-model · auto-review ", "─").replace(" ─╯", "─╯")
+            for frame in (before, after)
+        )
+    elif change == "quoted-draft":
+        after = literal + "\n" + before
+    elif change == "control-character":
+        after = after.replace(literal, "Weiter\x1b[2Jmachen")
+    expected = change == "none"
+    assert insertion_observed(after, literal, before) is expected
+    assert renderer_observed("grok", after, literal, before) is expected
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node required for isolated JavaScript echo replay")
+    source = paste_source(literal) + "process.stdout.write(JSON.stringify(observedPaste("
+    source += json.dumps(before) + "," + json.dumps(after) + ")));"
+    child = await asyncio.create_subprocess_exec(
+        node,
+        "-",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    output, error = await child.communicate(source.encode())
+    assert child.returncode == 0, error.decode()
+    assert json.loads(output) is expected
