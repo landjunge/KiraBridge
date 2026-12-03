@@ -235,7 +235,10 @@ async def exercise_bridge(root, project, base, server_pid, tui_pid, sid, scopefi
             )["result"]
             board["revision"] += 1
             receipt_ids.append(result["entry"]["id"])
-            direct = await read_workplan_status(bridge, principal, scope, actual["turn_id"])
+            resolved, _, _ = observer.resolve()
+            direct = await read_workplan_status(
+                bridge, principal, resolved, actual["turn_id"], backend=resolved._owner_backend
+            )
             assert direct["backend"] == options.threaddesk_storage
             assert [entry["id"] for entry in direct["metadata_entries"]] == [receipt_ids[-1]]
 
