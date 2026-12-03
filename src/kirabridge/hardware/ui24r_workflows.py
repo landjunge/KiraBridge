@@ -71,6 +71,24 @@ class ShowItemOptions(ShowOptions):
     name: WireName
 
 
+def _rename_destination(value: str) -> str:
+    value = _wire_name(value).strip(" ")
+    if value in (".", "..") or "/" in value or "\\" in value:
+        raise ValueError("Use a name within the selected show or list")
+    return value
+
+
+RenameDestination = Annotated[str, Field(strict=True), AfterValidator(_rename_destination)]
+
+
+class RenameShowOptions(ShowOptions):
+    new_name: RenameDestination
+
+
+class RenameShowItemOptions(ShowItemOptions):
+    new_name: RenameDestination
+
+
 class RecallInputExpectation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -712,6 +730,153 @@ async def delete_cue(target: str, config: ShowItemOptions) -> HardwareObservatio
     return await _delete_item(target, config, "cue")
 
 
+async def _rename_listing(
+    target: str,
+    config: RenameShowOptions | RenameShowItemOptions,
+    kind: Literal["show", "snapshot", "cue"],
+) -> HardwareObservation:
+    uri = websocket_uri(target)
+    new_name = config.new_name
+    if kind == "show":
+        old_name = config.show
+        request = _SHOW_LIST
+        active_key = _CURRENT_SHOW
+        reserved_name = None
+        command = f"RENAMESHOW^{old_name}^{new_name}"
+    else:
+        assert isinstance(config, RenameShowItemOptions)
+        old_name = config.name
+        request = _show_items(kind, config.show)
+        active_key = _CURRENT_SNAPSHOT if kind == "snapshot" else _CURRENT_CUE
+        reserved_name = _INITIAL_SNAPSHOT
+        command = f"RENAME{kind.upper()}^{config.show}^{old_name}^{config.show}^{new_name}"
+    result = {
+        "show": config.show,
+        "kind": kind,
+        "name": old_name,
+        "new_name": new_name,
+        "attempted": False,
+    }
+    if old_name != old_name.strip(" ") or config.show != config.show.strip(" "):
+        return HardwareObservation("not_sent", {**result, "reason": "firmware_trims_source_name"})
+    if reserved_name in (old_name, new_name):
+        return HardwareObservation("not_sent", {**result, "reason": "reserved_name"})
+
+    async def prepare(socket, watch: _WorkflowWatch):
+        entries, reason = await _request_list(socket, watch, request, config.timeout)
+        if entries is None:
+            return HardwareObservation("not_sent", {**result, "reason": reason})
+        if old_name not in entries:
+            return HardwareObservation("not_sent", {**result, "reason": "name_not_listed"})
+        if old_name == new_name:
+            return HardwareObservation("already_set", result)
+        if new_name in entries:
+            return HardwareObservation("not_sent", {**result, "reason": "name_already_exists"})
+        expected = dict(watch.values)
+        if expected[_CURRENT_SHOW] == config.show and expected[active_key] == old_name:
+            expected[active_key] = new_name
+        return _WritePlan(command, expected)
+
+    initial, plan = await _send_once(uri, config.timeout, _SHOW_KEYS, prepare, result)
+    if isinstance(plan, HardwareObservation):
+        return plan
+    after, entries, reason = await _read_independent_list(
+        uri, config.timeout, initial, request, _SHOW_KEYS
+    )
+    if entries is None:
+        return HardwareObservation("unknown", {**result, "reason": reason})
+    result["old_name_listed"] = old_name in entries
+    result["new_name_listed"] = new_name in entries
+    result["active_selection_after"] = after.values
+    if result["old_name_listed"] or not result["new_name_listed"]:
+        return HardwareObservation("unknown", {**result, "reason": "rename_listing_mismatch"})
+    result["verification"] = "renamed_in_list"
+    if after.values == initial.values and after.values != plan.expected and kind != "cue":
+        return await _update_renamed_active_label(
+            uri, config.timeout, initial, plan, request, active_key, result
+        )
+    if after.values != plan.expected:
+        reason = (
+            "active_cue_label_still_old"
+            if kind == "cue" and after.values == initial.values
+            else "active_selection_mismatch"
+        )
+        return HardwareObservation("unknown", {**result, "reason": reason})
+    return HardwareObservation("confirmed", result)
+
+
+async def _update_renamed_active_label(
+    uri: str,
+    timeout: float,
+    initial: StateWatch,
+    rename: _WritePlan,
+    request: _ListRequest,
+    active_key: str,
+    result: dict,
+) -> HardwareObservation:
+    old_name, new_name = result["name"], result["new_name"]
+    label = {"attempted": False}
+
+    async def prepare(socket, watch: _WorkflowWatch):
+        entries, reason = await _request_list(socket, watch, request, timeout)
+        if watch.identity != initial.identity:
+            reason = "identity_changed"
+        elif entries is not None:
+            label["observed"] = dict(watch.values)
+            result["old_name_listed"] = old_name in entries
+            result["new_name_listed"] = new_name in entries
+            if result["old_name_listed"] or not result["new_name_listed"]:
+                reason = "rename_listing_changed"
+            elif watch.values == rename.expected:
+                return HardwareObservation("already_set", label)
+            elif watch.values == initial.values:
+                return _WritePlan(f"SETS^{active_key}^{new_name}", rename.expected)
+            else:
+                reason = "active_selection_changed"
+        return HardwareObservation("not_sent", {**label, "reason": reason})
+
+    _, dispatch = await _send_once(uri, timeout, _SHOW_KEYS, prepare, label)
+    if isinstance(dispatch, HardwareObservation):
+        label = {"status": dispatch.status, **dispatch.data}
+    else:
+        after, entries, reason = await _read_independent_list(
+            uri, timeout, initial, request, _SHOW_KEYS
+        )
+        label["observed"] = after.values
+        if entries is not None:
+            result["old_name_listed"] = old_name in entries
+            result["new_name_listed"] = new_name in entries
+            if result["old_name_listed"] or not result["new_name_listed"]:
+                reason = "rename_listing_changed"
+            elif after.values == rename.expected:
+                label["status"] = "confirmed"
+            else:
+                reason = "active_selection_mismatch"
+        if "status" not in label:
+            label.update(status="unknown", reason=reason)
+    if label.get("reason") == "rename_listing_changed":
+        result["verification"] = "rename_observed_before_listing_changed"
+    result["selection_update"] = label
+    result["active_selection_after"] = label.get("observed", result["active_selection_after"])
+    if label["status"] in ("confirmed", "already_set"):
+        return HardwareObservation("confirmed", result)
+    return HardwareObservation(
+        "unknown", {**result, "reason": "active_selection_update_unconfirmed"}
+    )
+
+
+async def rename_show(target: str, config: RenameShowOptions) -> HardwareObservation:
+    return await _rename_listing(target, config, "show")
+
+
+async def rename_snapshot(target: str, config: RenameShowItemOptions) -> HardwareObservation:
+    return await _rename_listing(target, config, "snapshot")
+
+
+async def rename_cue(target: str, config: RenameShowItemOptions) -> HardwareObservation:
+    return await _rename_listing(target, config, "cue")
+
+
 async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool):
     uri = websocket_uri(target)
     busy, present, recording, command = (
@@ -727,10 +892,11 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
         if baseline not in (0, 1):
             return HardwareObservation("not_sent", {**result, "reason": "invalid_recording_state"})
         result["previous_active"] = bool(baseline)
+        result["media_present"] = watch.values[present] == 1
         if config.expected_active is not None and baseline != config.expected_active:
             return HardwareObservation("not_sent", {**result, "reason": "recording_state_changed"})
         if baseline == config.active:
-            if not config.active and watch.values[busy] != 0:
+            if not config.active and watch.values[present] != 0 and watch.values[busy] != 0:
                 return HardwareObservation(
                     "unknown", {**result, "reason": "recording_flush_pending"}
                 )
@@ -763,6 +929,7 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
         not config.active
         and observation.data.get("reason") == "readback_mismatch"
         and values.get(recording) == 0
+        and values.get(present) == 1
         and values.get(busy) not in (0, None)
     ):
         return HardwareObservation(
@@ -1049,6 +1216,7 @@ WORKFLOW_OPERATIONS = (
         "mixer.show.create", "Create a show without loading it", ShowOptions, create_show
     ),
     HardwareWriteOperation("mixer.show.load", "Load a show", RecallShowOptions, load_show),
+    HardwareWriteOperation("mixer.show.rename", "Rename a show", RenameShowOptions, rename_show),
     HardwareWriteOperation(
         "mixer.show.delete", "Delete an inactive empty show", ShowOptions, delete_show
     ),
@@ -1062,11 +1230,15 @@ WORKFLOW_OPERATIONS = (
         "mixer.snapshot.update", "Update a snapshot", ShowItemOptions, update_snapshot
     ),
     HardwareWriteOperation(
+        "mixer.snapshot.rename", "Rename a snapshot", RenameShowItemOptions, rename_snapshot
+    ),
+    HardwareWriteOperation(
         "mixer.snapshot.delete", "Delete an inactive snapshot", ShowItemOptions, delete_snapshot
     ),
     HardwareWriteOperation("mixer.cue.recall", "Recall a cue", RecallShowItemOptions, recall_cue),
     HardwareWriteOperation("mixer.cue.create", "Create a cue", ShowItemOptions, create_cue),
     HardwareWriteOperation("mixer.cue.update", "Update a cue", ShowItemOptions, update_cue),
+    HardwareWriteOperation("mixer.cue.rename", "Rename a cue", RenameShowItemOptions, rename_cue),
     HardwareWriteOperation(
         "mixer.cue.delete", "Delete an inactive cue", ShowItemOptions, delete_cue
     ),

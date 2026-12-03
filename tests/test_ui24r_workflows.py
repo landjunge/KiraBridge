@@ -19,6 +19,9 @@ class MixerFixture:
         self.pending_record_flush = False
         self.seek_switches_track = False
         self.create_activates_show = False
+        self.ignore_active_label_update = False
+        self.external_rename_on_connection = None
+        self.external_select_on_connection = None
         self.withhold_reply = set()
         self.recall_values: dict[tuple[str, ...], dict] = {}
         self.identity = {"model": "ui24", "firmware": "3.3.8293-ui24"}
@@ -62,6 +65,12 @@ class MixerFixture:
     async def serve(self, socket):
         self.connection_count += 1
         session = self.connection_count
+        if session == self.external_rename_on_connection:
+            self.lists["SHOWLIST"] = tuple(
+                "External" if name == "New" else name for name in self.lists["SHOWLIST"]
+            )
+        if session == self.external_select_on_connection:
+            self.state["var.currentShow"] = "Other"
         entries = {**self.identity, **self.state}
         wire = [
             f"{'SETS' if isinstance(value, str) else 'SETD'}^{key}^{value}"
@@ -118,6 +127,23 @@ class MixerFixture:
             self.lists["SHOWLIST"] = tuple(show for show in self.lists["SHOWLIST"] if show != name)
             del self.lists[f"SNAPSHOTLIST^{name}"]
             del self.lists[f"CUELIST^{name}"]
+        elif command == "RENAMESHOW":
+            previous, new = args
+            self.lists["SHOWLIST"] = tuple(
+                new if show == previous else show for show in self.lists["SHOWLIST"]
+            )
+            for kind in ("SNAPSHOTLIST", "CUELIST"):
+                self.lists[f"{kind}^{new}"] = self.lists.pop(f"{kind}^{previous}")
+        elif command in ("RENAMESNAPSHOT", "RENAMECUE"):
+            show, previous, destination_show, new = args
+            assert show == destination_show
+            listing = f"{command[6:]}LIST^{show}"
+            self.lists[listing] = tuple(
+                new if item == previous else item for item in self.lists[listing]
+            )
+        elif command == "SETS" and args[0] in ("var.currentShow", "var.currentSnapshot"):
+            if not self.ignore_active_label_update:
+                self.state[args[0]] = args[1]
         elif command in ("SAVECUE", "SAVESNAPSHOT"):
             show, name = args
             listing = f"{command[4:]}LIST^{show}"
@@ -346,6 +372,146 @@ async def test_show_conflict_and_factory_show_are_refused_without_mutation(mixer
 
 
 @pytest.mark.parametrize(
+    "kind,options,listing,command,active_key,active_after",
+    [
+        (
+            "show",
+            {"show": "Other"},
+            "SHOWLIST",
+            "RENAMESHOW^Other^New",
+            "var.currentShow",
+            "Fixture",
+        ),
+        (
+            "snapshot",
+            {"show": "Fixture", "name": "Start"},
+            "SNAPSHOTLIST^Fixture",
+            "RENAMESNAPSHOT^Fixture^Start^Fixture^New",
+            "var.currentSnapshot",
+            "New",
+        ),
+        (
+            "cue",
+            {"show": "Other", "name": "Start"},
+            "CUELIST^Other",
+            "RENAMECUE^Other^Start^Other^New",
+            "var.currentCue",
+            "Start",
+        ),
+    ],
+)
+async def test_rename_checks_current_list_and_reads_back_using_a_new_connection(
+    mixer, kind, options, listing, command, active_key, active_after
+):
+    backend, target = mixer
+    backend.lists["CUELIST^Other"] = ("Start",)
+    backend.state["var.currentCue"] = "Start"
+    result = await perform(target, f"mixer.{kind}.rename", **options, new_name="New")
+    assert result.status == "confirmed"
+    assert result.data["verification"] == "renamed_in_list"
+    assert result.data["old_name_listed"] is False
+    assert result.data["new_name_listed"] is True
+    assert result.data["active_selection_after"][active_key] == active_after
+    expected_frames = [(1, f"3:::{listing}"), (1, f"3:::{command}"), (2, f"3:::{listing}")]
+    if kind == "snapshot":
+        expected_frames.extend(
+            [(3, f"3:::{listing}"), (3, "3:::SETS^var.currentSnapshot^New"), (4, f"3:::{listing}")]
+        )
+        assert result.data["selection_update"]["status"] == "confirmed"
+    assert backend.frames == expected_frames
+
+
+async def test_rename_does_not_send_when_a_different_item_already_has_the_name(mixer):
+    backend, target = mixer
+    taken = await perform(
+        target, "mixer.snapshot.rename", show="Fixture", name="Start", new_name="End"
+    )
+    assert taken.status == "not_sent"
+    assert taken.data["reason"] == "name_already_exists"
+    same = await perform(
+        target, "mixer.snapshot.rename", show="Fixture", name="Start", new_name="Start"
+    )
+    assert same.status == "already_set"
+    assert backend.frames == [(1, "3:::SNAPSHOTLIST^Fixture"), (2, "3:::SNAPSHOTLIST^Fixture")]
+
+
+async def test_active_show_rename_uses_the_firmware_trimmed_name_in_both_stages(mixer):
+    backend, target = mixer
+    result = await perform(target, "mixer.show.rename", show="Fixture", new_name=" New ")
+    assert result.status == "confirmed"
+    assert result.data["new_name"] == "New"
+    assert result.data["active_selection_after"]["var.currentShow"] == "New"
+    assert backend.frames == [
+        (1, "3:::SHOWLIST"),
+        (1, "3:::RENAMESHOW^Fixture^New"),
+        (2, "3:::SHOWLIST"),
+        (3, "3:::SHOWLIST"),
+        (3, "3:::SETS^var.currentShow^New"),
+        (4, "3:::SHOWLIST"),
+    ]
+
+
+@pytest.mark.parametrize("connection,attempted", [(3, False), (4, True)])
+async def test_active_show_rename_compares_the_list_during_the_label_update(
+    mixer, connection, attempted
+):
+    backend, target = mixer
+    backend.external_rename_on_connection = connection
+    result = await perform(target, "mixer.show.rename", show="Fixture", new_name="New")
+    assert result.status == "unknown"
+    assert result.data["reason"] == "active_selection_update_unconfirmed"
+    assert result.data["new_name_listed"] is False
+    assert result.data["selection_update"]["reason"] == "rename_listing_changed"
+    assert result.data["selection_update"]["attempted"] is attempted
+    assert ((3, "3:::SETS^var.currentShow^New") in backend.frames) is attempted
+
+
+async def test_active_show_rename_returns_the_newer_selection_if_another_client_switches(mixer):
+    backend, target = mixer
+    backend.external_select_on_connection = 3
+    result = await perform(target, "mixer.show.rename", show="Fixture", new_name="New")
+    assert result.status == "unknown"
+    assert result.data["active_selection_after"]["var.currentShow"] == "Other"
+    assert result.data["selection_update"]["reason"] == "active_selection_changed"
+    assert result.data["selection_update"]["attempted"] is False
+
+
+@pytest.mark.parametrize(
+    "ignored,reason",
+    [(True, "rename_listing_mismatch"), (False, "active_selection_update_unconfirmed")],
+)
+async def test_rename_reports_uncertain_effects_without_sending_again(mixer, ignored, reason):
+    backend, target = mixer
+    backend.ignore_effects = ignored
+    backend.ignore_active_label_update = True
+    result = await perform(target, "mixer.show.rename", show="Fixture", new_name="New")
+    assert result.status == "unknown"
+    assert result.data["reason"] == reason
+    assert backend.frames.count((1, "3:::RENAMESHOW^Fixture^New")) == 1
+    assert len([frame for _, frame in backend.frames if frame.startswith("3:::SETS^")]) == int(
+        not ignored
+    )
+
+
+async def test_active_cue_rename_exposes_stale_active_name_without_recalling_it(mixer):
+    backend, target = mixer
+    backend.lists["CUELIST^Fixture"] = ("Before",)
+    backend.state["var.currentCue"] = "Before"
+    result = await perform(
+        target, "mixer.cue.rename", show="Fixture", name="Before", new_name="After"
+    )
+    assert result.status == "unknown"
+    assert result.data["reason"] == "active_cue_label_still_old"
+    assert result.data["verification"] == "renamed_in_list"
+    assert result.data["active_selection_after"]["var.currentCue"] == "Before"
+    assert backend.frames == [
+        (1, "3:::CUELIST^Fixture"),
+        (1, "3:::RENAMECUE^Fixture^Before^Fixture^After"),
+        (2, "3:::CUELIST^Fixture"),
+    ]
+
+
+@pytest.mark.parametrize(
     "kind,listing,active_key",
     [
         ("snapshot", "SNAPSHOTLIST^Fixture", "var.currentSnapshot"),
@@ -431,6 +597,16 @@ async def test_recorder_exposes_known_firmware_errors_without_repeating_toggle(
     )
     assert backend.connection_count == 2
     assert backend.frames == [(1, f"3:::{command}")]
+
+
+async def test_stereo_idle_busy_flag_without_media_is_not_a_pending_write(mixer):
+    backend, target = mixer
+    backend.state["var.present"] = 0
+    backend.state["var.recBusy"] = 1
+    stopped = await perform(target, "mixer.recorder.stereo.set", active=False)
+    assert stopped.status == "already_set"
+    assert stopped.data["media_present"] is False
+    assert backend.frames == []
 
 
 async def test_lost_record_readback_never_repeats_a_toggle(mixer):
