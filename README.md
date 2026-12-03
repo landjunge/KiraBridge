@@ -63,6 +63,8 @@ Assign the coordinator role to an agent to organize your AI team. The coordinato
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
 
+In development, the opt-in Workplan Loop continues an unfinished plan in the same supported CLI session when ThreadDesk confirms the plan status and the CLI is ready. [Workplan Loop](docs/WORKPLAN-LOOP.md)
+
 You do not have to operate every terminal yourself or pass on every task individually.
 
 **Focus on your goals. Your AI team handles the division of work.**
