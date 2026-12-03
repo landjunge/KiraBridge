@@ -42,6 +42,14 @@ _MTK_LENGTH = "var.mtk.currentLength"
 _MTK_POSITION = "var.mtk.currentTrackPos"
 _SOUNDCHECK = "var.mtk.soundcheck"
 _INVALID_SESSION = "Session folder is corrupt or incomplete"
+_STEREO_RECORDING_ERRORS = frozenset(
+    ("$REC_ERRCREATE", "$REC_ERRNOACCESS", "$REC_ERRNOSTICK", "$REC_ERRSEQ", "$REC_ERRWRITE")
+)
+_MULTITRACK_RECORDING_ERRORS = _STEREO_RECORDING_ERRORS | {
+    "$REC_ERRDROPOUT",
+    "$REC_ERRNOSELECT",
+    "$REC_ERRPLAYING",
+}
 _FACTORY_SHOW = "Default"
 _INITIAL_SNAPSHOT = "* Init *"
 
@@ -176,12 +184,18 @@ def _show_items(kind: Literal["snapshot", "cue"], show: str) -> _ListRequest:
 
 
 class _WorkflowWatch(StateWatch):
-    def __init__(self, keys: Iterable[str] = (), optional: Iterable[str] = ()):
+    def __init__(
+        self,
+        keys: Iterable[str] = (),
+        optional: Iterable[str] = (),
+        notices: frozenset[str] = frozenset(),
+    ):
         self.required = frozenset(keys)
         super().__init__(self.required.union(optional))
         self.pending_list: _ListRequest | None = None
         self.list_entries: tuple[str, ...] | None = None
-        self.playback_notice: str | None = None
+        self.notices = notices
+        self.device_notice: str | None = None
 
     @property
     def status(self) -> str:
@@ -196,12 +210,18 @@ class _WorkflowWatch(StateWatch):
         if any(self.identity.get(key) != value for key, value in identity.items()):
             self.list_entries = None
             self.pending_list = None
-            self.playback_notice = None
+            self.device_notice = None
+            if self.status == "unsupported_identity":
+                return
         if not isinstance(payload, str) or not payload.startswith("3:::"):
             return
         lines = payload[4:].splitlines()
-        if f"MSG^{_INVALID_SESSION}" in lines:
-            self.playback_notice = _INVALID_SESSION
+        for line in lines:
+            if line.startswith("MSG^"):
+                message = line[4:].partition("^")[0]
+                if message in self.notices:
+                    self.device_notice = message
+                    break
         if self.pending_list is None or self.list_entries is not None:
             return
         prefix = self.pending_list.reply_prefix
@@ -361,7 +381,8 @@ async def _read_lists(
 class _WritePlan:
     command: str
     expected: Mapping[str, WireValue]
-    watch_mtk_start: bool = False
+    notice_field: str | None = None
+    notices: frozenset[str] = frozenset()
 
 
 async def _send_once(
@@ -385,19 +406,22 @@ async def _send_once(
             result["observed_identity"] = dict(watch.identity)
             result["attempted"] = attempted = True
             await asyncio.wait_for(socket.send(f"3:::{plan.command}"), timeout)
-            if plan.watch_mtk_start:
-                playback = _WorkflowWatch(optional=(_MTK_PLAYER,))
-                playback.identity.update(watch.identity)
+            field = plan.notice_field
+            if field is not None:
+                feedback = _WorkflowWatch(optional=(field,), notices=plan.notices)
+                feedback.identity.update(watch.identity)
                 await observe(
                     socket,
-                    playback,
+                    feedback,
                     min(0.8, timeout),
                     lambda state: (
-                        playback.playback_notice is not None or state.values.get(_MTK_PLAYER) == 2
+                        state.identity != watch.identity
+                        or feedback.device_notice is not None
+                        or wire_equal(state.values.get(field), plan.expected[field])
                     ),
                 )
-                if playback.playback_notice is not None:
-                    result["device_notice"] = playback.playback_notice
+                if feedback.identity == watch.identity and feedback.device_notice is not None:
+                    result["device_notice"] = feedback.device_notice
     except CONNECTION_ERRORS:
         if not attempted:
             return watch, HardwareObservation("not_sent", {**result, "reason": "connection_error"})
@@ -722,7 +746,8 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
         expected = {recording: config.active, present: 1}
         if not config.active:
             expected[busy] = 0
-        return _WritePlan(command, expected)
+        notices = _MULTITRACK_RECORDING_ERRORS if multitrack else _STEREO_RECORDING_ERRORS
+        return _WritePlan(command, expected, notice_field=recording, notices=notices)
 
     initial, plan = await _send_once(uri, config.timeout, keys, prepare, result)
     if isinstance(plan, HardwareObservation):
@@ -730,6 +755,10 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
     result["verification"] = "recorder_state"
     observation = await _check_state(uri, config.timeout, initial, plan.expected, result)
     values = observation.data.get("observed", {})
+    if observation.data.get("reason") == "readback_mismatch" and "device_notice" in result:
+        return HardwareObservation(
+            "unknown", {**observation.data, "reason": "device_reported_recording_error"}
+        )
     if (
         not config.active
         and observation.data.get("reason") == "readback_mismatch"
@@ -797,11 +826,14 @@ async def _set_player(target: str, config: PlayerOptions, *, multitrack: bool):
             else:
                 expected[_STEREO_TRACK] = selected
                 expected[_STEREO_PLAYLIST] = watch.values[_STEREO_PLAYLIST]
-        return _WritePlan(
-            f"{prefix}_{action}",
-            expected,
-            watch_mtk_start=multitrack and config.state == "playing",
-        )
+        if multitrack and config.state == "playing":
+            return _WritePlan(
+                f"{prefix}_{action}",
+                expected,
+                notice_field=player,
+                notices=frozenset((_INVALID_SESSION,)),
+            )
+        return _WritePlan(f"{prefix}_{action}", expected)
 
     initial, plan = await _send_once(uri, config.timeout, keys, prepare, result)
     if isinstance(plan, HardwareObservation):

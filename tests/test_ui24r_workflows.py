@@ -15,6 +15,7 @@ class MixerFixture:
         self.connection_count = 0
         self.ignore_effects = False
         self.invalid_multitrack_session = False
+        self.recording_notice = None
         self.pending_record_flush = False
         self.seek_switches_track = False
         self.create_activates_show = False
@@ -77,6 +78,8 @@ class MixerFixture:
                 await self._reply_list(socket, body)
             elif body == "MTK_PLAY" and self.invalid_multitrack_session:
                 await socket.send("3:::MSG^Session folder is corrupt or incomplete")
+            elif body in ("RECTOGGLE", "MTK_REC_TOGGLE") and self.recording_notice:
+                await socket.send(f"3:::MSG^{self.recording_notice}")
             elif self.ignore_effects:
                 # The writer sees an echo but a new session still reads the old value.
                 await socket.send(message)
@@ -405,6 +408,29 @@ async def test_record_sends_one_toggle_for_each_confirmed_change(mixer, operatio
     assert stopped.status == "confirmed"
     assert stopped.data["observed"][field] == 0
     assert [frame for _, frame in backend.frames] == [f"3:::{command}"] * 2
+
+
+@pytest.mark.parametrize(
+    "mode,command,message,reason",
+    [
+        ("stereo", "RECTOGGLE", "$REC_ERRCREATE", "device_reported_recording_error"),
+        ("multitrack", "MTK_REC_TOGGLE", "$REC_ERRNOSELECT", "device_reported_recording_error"),
+        ("multitrack", "MTK_REC_TOGGLE", "$REC_ERRSESSNAME", "readback_mismatch"),
+    ],
+)
+async def test_recorder_exposes_known_firmware_errors_without_repeating_toggle(
+    mixer, mode, command, message, reason
+):
+    backend, target = mixer
+    backend.recording_notice = message
+    observation = await perform(target, f"mixer.recorder.{mode}.set", active=True)
+    assert observation.status == "unknown"
+    assert observation.data["reason"] == reason
+    assert observation.data.get("device_notice") == (
+        message if reason == "device_reported_recording_error" else None
+    )
+    assert backend.connection_count == 2
+    assert backend.frames == [(1, f"3:::{command}")]
 
 
 async def test_lost_record_readback_never_repeats_a_toggle(mixer):
