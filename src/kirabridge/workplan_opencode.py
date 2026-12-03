@@ -138,6 +138,12 @@ class OpenCodeEventCursor:
                 self.conflict = True
 
 
+def same_user_after_idle(info, previous):
+    return type(_object(info.get("time")).get("created")) is int and {
+        key: value for key, value in info.items() if key != "summary"
+    } == {key: value for key, value in previous.items() if key != "summary"}
+
+
 def assistant_matches(info, directory, model):
     return _object(info.get("path")).get("cwd") == directory and all(
         info.get(key) == value for key, value in model.items()
@@ -346,19 +352,13 @@ async def observe_turn(
                     "session.error",
                     "session.deleted",
                 ):
-                    if kind == "message.updated" and prior_user is not None:
+                    if prior_user is not None and kind == "message.updated":
                         info = _object(properties.get("info"))
-                        if (
-                            info.get("role") == "user"
-                            and info.get("sessionID") == session_id
-                            and info.get("id") == prior_user["id"]
-                            and info.get("model") == prior_user["model"]
-                            and _object(info.get("time")).get("created")
-                            == prior_user["time"]["created"]
-                        ):
-                            # OpenCode 1.4.4 emits a follow-up update for the same
-                            # user after idle. It cannot open a new turn.
+                        if same_user_after_idle(info, prior_user):
+                            # 1.4.4 can publish the preceding user's summary after idle.
+                            # Only this exact prior source may leave the cursor current.
                             continue
+                    prior_user = None
                     position += 1
                 proof = cursor.accept(event)
                 if kind == "server.connected" and on_connected:

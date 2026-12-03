@@ -16,6 +16,7 @@ from kirabridge.workplan_opencode import (
     OpenCodeTurn,
     _wire_tag,
     observe_turn,
+    same_user_after_idle,
     submit_native,
 )
 from kirabridge.workplan_opencode_service import (
@@ -287,6 +288,29 @@ async def test_native_submit_authenticates_the_peer_and_consumes_before_writing(
                 )
         expected = {"peer_changed": [], "decided": ["reserve"]}.get(fault, ["reserve", "write"])
         assert history == expected
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "msg_New"},
+        {"sessionID": "ses_other"},
+        {"time": {"created": 2}},
+        {"model": {"providerID": "other", "modelID": "other"}},
+        {"agent": "different"},
+    ],
+)
+def test_post_idle_update_keeps_entire_prior_user_identity(change):
+    original = {
+        "id": "msg_Prior",
+        "sessionID": SESSION,
+        "role": "user",
+        "model": MODEL,
+        "time": {"created": 1},
+    }
+    summary = {"title": "post-idle update"}
+    assert same_user_after_idle({**original, "summary": summary}, original)
+    assert not same_user_after_idle({**original, "summary": summary, **change}, original)
 
 
 @pytest.mark.asyncio
