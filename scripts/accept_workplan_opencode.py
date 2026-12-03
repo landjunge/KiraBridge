@@ -35,6 +35,12 @@ parser.add_argument(
     type=pathlib.Path,
     help="Exercise Bridge Workplan with this packaged Owner",
 )
+parser.add_argument(
+    "--threaddesk-storage",
+    choices=("json", "sqlite"),
+    default="sqlite",
+    help="Backend of the private Board used by --threaddesk-server (default: sqlite)",
+)
 parser.add_argument("--evidence", type=pathlib.Path, help="Create a new sanitized JSON receipt")
 options = parser.parse_args()
 if sys.platform != "darwin" or not options.opencode or not options.tmux:
@@ -118,7 +124,7 @@ async def exercise_bridge(root, project, base, server_pid, tui_pid, sid, scopefi
                 "command": str(options.threaddesk_server.resolve(strict=True)),
                 "args": ["--mcp"],
                 "workspace": str(workspace),
-                "storage": "sqlite",
+                "storage": options.threaddesk_storage,
                 "dynamic_read_proxy": True,
             },
             "visible_handoffs": {
@@ -230,6 +236,7 @@ async def exercise_bridge(root, project, base, server_pid, tui_pid, sid, scopefi
             board["revision"] += 1
             receipt_ids.append(result["entry"]["id"])
             direct = await read_workplan_status(bridge, principal, scope, actual["turn_id"])
+            assert direct["backend"] == options.threaddesk_storage
             assert [entry["id"] for entry in direct["metadata_entries"]] == [receipt_ids[-1]]
 
         def publish(ordinal):
@@ -289,7 +296,8 @@ async def exercise_bridge(root, project, base, server_pid, tui_pid, sid, scopefi
         return {
             "native_version": "1.4.4",
             "bridge_workplan_scope": "Bridge, authenticated HostSession, exact native socket",
-            "threaddesk_owner": "packaged server, temporary SQLite Board",
+            "threaddesk_owner": "packaged server, temporary Board",
+            "threaddesk_storage": options.threaddesk_storage,
             "native_positive_and_blocked": ["attempt_unknown", "paused"],
             "native_submit_count": len(follows),
             "off": True,
