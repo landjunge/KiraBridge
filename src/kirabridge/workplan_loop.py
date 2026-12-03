@@ -30,8 +30,17 @@ def native_scope(config, binding):
         or binding is None
         or (scope.thread_id, scope.session_id) != (binding.thread_id, binding.session_id)
         or not config.threaddesk.enabled
-        or config.threaddesk.storage != "json"
         or config.threaddesk.workspace != scope.threaddesk_workspace
+        or (config.threaddesk.storage == "json" and scope.threaddesk_workspace_id is not None)
+        or (
+            config.threaddesk.storage == "sqlite"
+            and (
+                scope.threaddesk_workspace_id is None
+                or not (
+                    config.threaddesk.dynamic_read_proxy or config.threaddesk.dynamic_tool_proxy
+                )
+            )
+        )
     ):
         return None
     return scope
@@ -165,13 +174,13 @@ class WorkplanLoop:
             try:
                 self._authorize(principal, scope, binding, cwd)
                 async with asyncio.timeout(timeout):
-                    status = await self._read_status(scope, receipt)
+                    status = await self._read_status(principal, scope, receipt)
             except (BridgeError, OSError, TypeError, ValueError, KeyError, TimeoutError):
                 status = None
             if status is None:
                 self._record(key, "status_unknown", principal, scope, turn_id)
                 return
-            state, entry_id = status
+            state, entry_id, *_ = status
             if state == "blocked":
                 self._record(key, "paused", principal, scope, turn_id, entry_id)
                 return
@@ -183,7 +192,7 @@ class WorkplanLoop:
                 return
 
             receipt = await self._continue(
-                principal, scope, binding, host, receipt, key, entry_id, timeout
+                principal, scope, binding, host, receipt, key, status, timeout
             )
             if receipt is None:
                 return
@@ -201,16 +210,26 @@ class WorkplanLoop:
                 self._settle(key, "reply_unknown", principal, receipt["turn_id"])
                 return
 
-    async def _read_status(self, scope, receipt):
-        board = await self.bridge.threaddesk.read_workplan_status_entries(scope)
-        return _board_status(board, scope, receipt["turn_id"], receipt["accepted_at"], time.time())
-
-    async def _continue(self, principal, scope, binding, host, receipt, key, entry_id, timeout):
+    async def _read_status(self, principal, scope, receipt):
         turn_id = receipt["turn_id"]
+        if scope.threaddesk_workspace_id is None:
+            board = await self.bridge.threaddesk.read_workplan_status_entries(scope)
+        else:
+            from kirabridge.threaddesk_dynamic import read_workplan_status
+
+            board = await read_workplan_status(self.bridge, principal, scope, turn_id)
+        status = _board_status(board, scope, turn_id, receipt["accepted_at"], time.time())
+        if status is None:
+            return None
+        return (*status, board.get("revision"), board.get("owner_generation"))
+
+    async def _continue(self, principal, scope, binding, host, receipt, key, status, timeout):
+        turn_id = receipt["turn_id"]
+        _, entry_id, *_ = status
         attempted = False
 
         async def before_observe():
-            if await self._read_status(scope, receipt) != ("open", entry_id):
+            if await self._read_status(principal, scope, receipt) != status:
                 raise BridgeError("workplan_status_changed", "Workplan Whiteboard status changed")
 
         async def before_send(current):

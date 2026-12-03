@@ -4,7 +4,7 @@ Das Modul prüft live bestätigte Antworten aus der adressierten nativen Codex-S
 
 ## Konfiguration
 
-Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende native Codex-Root-Bindung unter macOS und einen lokalen ThreadDesk-JSON-Workspace. Die vorhandene Sitzung muss geladen sein. Andere CLI-Adapter, SQLite-Whiteboards, private TUI-Turns und nachträglich wiederhergestellte Antworten haben derzeit keinen Einstieg in das Modul. `bridge_health.workplan_loop` zeigt die konfigurierte Verfügbarkeit.
+Ohne den Eintrag bleibt das Modul aus. Der Pilot unterstützt die bestehende native Codex-Root-Bindung unter macOS mit einem lokalen ThreadDesk-JSON- oder SQLite-Workspace. Die vorhandene Sitzung muss geladen sein. Für andere CLI-Adapter, private TUI-Turns und nachträglich wiederhergestellte Antworten steht derzeit kein Einstieg bereit. `bridge_health.workplan_loop` zeigt die konfigurierte Verfügbarkeit.
 
 Die Werte in diesem Ausschnitt sind Platzhalter. Verwende die kanonischen absoluten Workspace-Pfade, die IDs der vorhandenen `visible_handoffs.native_codex`-Bindung und die ausdrücklich gewählte Whiteboard-ID.
 
@@ -24,11 +24,13 @@ Die Werte in diesem Ausschnitt sind Platzhalter. Verwende die kanonischen absolu
 }
 ```
 
+Für SQLite muss `threaddesk.storage` auf `"sqlite"` stehen und der autorisierte dynamische ThreadDesk-Leseproxy aktiviert sein. Ergänze im Codex-Profil `threaddesk_workspace_id` mit der Workspace-ID aus dem ThreadDesk-Owner-Katalog. Der bereits verbundene Owner muss `whiteboard.workplan_status` als Leseoperation anbieten. KiraBridge prüft die Workspace-ID, den vom Owner gemeldeten SQLite-Store und die vollständige Statusantwort. Ein älterer, nicht verbundener oder gewechselter Owner lässt den Turn ohne Folgeeingabe enden. Für JSON entfällt `threaddesk_workspace_id`.
+
 Der ursprüngliche adressierte Auftrag muss eine Antwort anfordern. Für die spätere Eingabe gelten die aktuellen automatischen Freigaben für `agent.execute` und `session.input` einschließlich des bestehenden Eingabepuffers. Zusätzlich prüft KiraBridge `session.inspect` und `threaddesk.read`.
 
 ## Status pro Antwortturn
 
-Der Statusautor ruft während des aktiven Turns `workplan_loop_context` auf. Der Read liefert `thread_id`, `session_id`, `turn_id` und `whiteboard_id` aus der vergebenen nativen Sitzung. Die bestehende ThreadDesk-Operation `whiteboard.append` speichert am zurückgegebenen Whiteboard genau einen eindeutigen Status als strukturierte Entry-Metadaten.
+Der Statusautor ruft während des aktiven Turns `workplan_loop_context` auf. Der Read liefert `thread_id`, `session_id`, `turn_id` und `whiteboard_id` aus der vergebenen nativen Sitzung. Die bestehende ThreadDesk-Operation `whiteboard.append` speichert am zurückgegebenen Whiteboard genau einen eindeutigen Status als strukturierte Entry-Metadaten. Verwende für den Beitrag `entry_type: "note"` und für die Entscheidung das Feld `state` in den Metadaten.
 
 ```json
 {
