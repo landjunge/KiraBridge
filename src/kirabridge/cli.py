@@ -368,6 +368,8 @@ async def execute(args) -> None:
         emit(result)
         if args.action == "read" and result["status"] != "ready":
             raise SystemExit(1)
+        if args.action == "write" and result["status"] not in ("confirmed", "already_set"):
+            raise SystemExit(3 if result["status"] == "unknown" else 1)
         return
     if args.command == "openrouter":
         from kirabridge.agent_manager.openrouter_credentials import (
@@ -1146,7 +1148,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command")
     from kirabridge.hardware.cli import configure_parser as configure_hardware_parser
 
-    configure_hardware_parser(sub.add_parser("hardware", help="Read devices with local adapters"))
+    configure_hardware_parser(sub.add_parser("hardware", help="Use local hardware adapters"))
     paths_cmd = sub.add_parser(
         "paths", help="Show resolved directories (read-only; manifests only with the flag)"
     )

@@ -4,24 +4,38 @@ import re
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, WebSocketException
 
-from kirabridge.hardware.registry import HardwareAdapter, HardwareObservation
+from kirabridge.hardware.registry import (
+    HardwareAdapter,
+    HardwareObservation,
+    HardwareWriteOperation,
+)
 
 _SUPPORTED_IDENTITIES = {("ui24", "3.3.8293-ui24"), ("ui24", "3.5.8328-ui24")}
 _KEEPALIVE = "3:::ALIVE"
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+InputChannel = Annotated[int, Field(strict=True, ge=1, le=24)]
+ObservationTimeout = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class ReadOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    channels: list[Annotated[int, Field(strict=True, ge=1, le=24)]] = Field(
+    channels: list[InputChannel] = Field(
         default_factory=lambda: list(range(1, 25)), min_length=1, max_length=24
     )
-    timeout: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 5.0
+    timeout: ObservationTimeout = 5.0
+
+
+class SetMuteOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel: InputChannel
+    muted: StrictBool
+    timeout: ObservationTimeout = 5.0
 
 
 def _websocket_uri(target: str) -> str:
@@ -44,16 +58,22 @@ class _DirectConnection(connect):
         return exc
 
 
+def _connection(uri: str, timeout: float) -> _DirectConnection:
+    return _DirectConnection(
+        uri, open_timeout=timeout, close_timeout=1, ping_interval=None, proxy=None
+    )
+
+
 class _MixerState:
-    def __init__(self, channels: tuple[int, ...]):
+    def __init__(self, channels: tuple[int, ...], parameters: tuple[str, ...] = ("mix", "mute")):
         self.channels = channels
         self.keys = {
             f"i.{channel - 1}.{parameter}": (channel, parameter)
             for channel in channels
-            for parameter in ("mix", "mute")
+            for parameter in parameters
         }
         self.identity: dict[str, str] = {}
-        self.values: dict[tuple[int, str], float | bool] = {}
+        self.values: dict[tuple[int, str], float | int | bool] = {}
 
     @property
     def status(self) -> str:
@@ -80,6 +100,9 @@ class _MixerState:
                 if parameter[1] == "mute":
                     if value in ("0", "1"):
                         self.values[parameter] = value == "1"
+                elif parameter[1] == "stereoIndex":
+                    if value in ("-1", "0", "1"):
+                        self.values[parameter] = int(value)
                 elif _NUMBER.fullmatch(value):
                     number = float(value)
                     if math.isfinite(number) and 0 <= number <= 1:
@@ -130,24 +153,79 @@ async def _observe(socket, state: _MixerState, timeout: float) -> str:
     return state.status
 
 
+async def _observe_direct(uri: str, state: _MixerState, timeout: float) -> str:
+    try:
+        async with _connection(uri, timeout) as socket:
+            return await _observe(socket, state, timeout)
+    except (TimeoutError, OSError, WebSocketException):
+        return "connection_error"
+
+
 async def read(target: str, config: ReadOptions) -> HardwareObservation:
     uri = _websocket_uri(target)
     state = _MixerState(tuple(dict.fromkeys(config.channels)))
-    try:
-        async with _DirectConnection(
-            uri, open_timeout=config.timeout, close_timeout=1, ping_interval=None, proxy=None
-        ) as socket:
-            reason = await _observe(socket, state, config.timeout)
-    except (TimeoutError, OSError, WebSocketException):
-        reason = "connection_error"
+    reason = await _observe_direct(uri, state, config.timeout)
     return state.result(reason)
+
+
+async def set_mute(target: str, config: SetMuteOptions) -> HardwareObservation:
+    uri = _websocket_uri(target)
+    channel = config.channel
+    initial = _MixerState((channel,), ("mute", "stereoIndex"))
+    scope = {"channel": channel, "requested_muted": config.muted}
+    write_attempted = False
+    try:
+        async with _connection(uri, config.timeout) as socket:
+            reason = await _observe(socket, initial, config.timeout)
+            if reason != "ready":
+                return HardwareObservation("not_sent", {**scope, "reason": reason})
+            if initial.values[channel, "mute"] is config.muted:
+                return HardwareObservation("already_set", {**scope, "muted": config.muted})
+            if initial.values[channel, "stereoIndex"] != -1:
+                return HardwareObservation("not_sent", {**scope, "reason": "stereo_linked"})
+            write_attempted = True
+            frame = f"3:::SETD^i.{channel - 1}.mute^{int(config.muted)}"
+            await asyncio.wait_for(socket.send(frame), timeout=config.timeout)
+    except (TimeoutError, OSError, WebSocketException):
+        if not write_attempted:
+            return HardwareObservation("not_sent", {**scope, "reason": "connection_error"})
+
+    # A new connection supplies independent state even if sending or closing was uncertain.
+    readback = _MixerState((channel,), ("mute", "stereoIndex"))
+    reason = await _observe_direct(uri, readback, config.timeout)
+    result = {**scope, "previous_muted": initial.values[channel, "mute"]}
+    if reason != "ready":
+        return HardwareObservation("unknown", {**result, "reason": reason})
+    if readback.identity != initial.identity:
+        return HardwareObservation("unknown", {**result, "reason": "identity_changed"})
+    if readback.values[channel, "stereoIndex"] != -1:
+        return HardwareObservation("unknown", {**result, "reason": "stereo_link_changed"})
+    observed = readback.values[channel, "mute"]
+    if observed is not config.muted:
+        return HardwareObservation(
+            "unknown", {**result, "reason": "readback_mismatch", "muted": observed}
+        )
+    return HardwareObservation("confirmed", {**result, "muted": observed})
 
 
 ADAPTER = HardwareAdapter(
     id="soundcraft-ui24r",
     name="Soundcraft Ui24R",
     transport="websocket",
-    capabilities=("device.identity.read", "mixer.input.fader.read", "mixer.input.mute.read"),
+    capabilities=(
+        "device.identity.read",
+        "mixer.input.fader.read",
+        "mixer.input.mute.read",
+        "mixer.input.mute.set",
+    ),
     read_options=ReadOptions,
     reader=read,
+    write_operations=(
+        HardwareWriteOperation(
+            id="mixer.input.mute.set",
+            name="Set the mute of an unlinked input",
+            options=SetMuteOptions,
+            writer=set_mute,
+        ),
+    ),
 )
