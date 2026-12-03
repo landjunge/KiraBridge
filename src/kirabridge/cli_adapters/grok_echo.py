@@ -105,8 +105,24 @@ def _titled_paste_matches(lines, text, after):
         or shortcuts is None
     ):
         return False
+    indent, keys, padding, newline = shortcuts.groups()
+    if padding:
+        # Apple Terminal's tab.history() returns full-width cells. The new
+        # shortcut occupies exactly as many trailing cells as it adds.
+        width = len(lines[1]) - 1
+        prefix_width = len(_DRAFT_SHORTCUT_PREFIX)
+        if (
+            len(lines[2]) != width + 1
+            or lines[3] != " " * width + "\n"
+            or len(lines[4]) - len(newline) != width
+            or len(padding) < prefix_width
+        ):
+            return False
+        padding = padding[prefix_width:]
+    elif lines[3] != "\n":
+        return False
     lines[1] = cells[1] + text.ljust(len(cells[2])) + cells[3]
-    lines[4] = shortcuts[1] + _DRAFT_SHORTCUT_PREFIX + "".join(shortcuts.groups()[1:])
+    lines[4] = indent + _DRAFT_SHORTCUT_PREFIX + keys + padding + newline
     return after == "".join(lines)
 
 
@@ -187,8 +203,16 @@ def _titled_paste_source():
         "const shortcut=shortcutsPattern.exec(rows[4]);"
         "if(!titledCells||!shortcut||rawPayload.length>titledCells[2].length||"
         "!/^ *$/.test(titledCells[2]))return false;"
+        "const prefix=" + json.dumps(_DRAFT_SHORTCUT_PREFIX) + ";"
+        "let padding=shortcut[3];"
+        "if(padding.length){"
+        "const width=rows[1].length;"
+        "if(rows[2].length!==width||rows[3]!==' '.repeat(width)||"
+        "rows[4].length!==width||padding.length<prefix.length)return false;"
+        "padding=padding.slice(prefix.length);}"
+        "else if(rows[3]!=='')return false;"
         "rows[1]=titledCells[1]+rawPayload.padEnd(titledCells[2].length,' ')+titledCells[3];"
-        "rows[4]=shortcut[1]+" + json.dumps(_DRAFT_SHORTCUT_PREFIX) + "+shortcut[2]+shortcut[3];"
+        "rows[4]=shortcut[1]+prefix+shortcut[2]+padding;"
         "return current===rows.join('\\n');}"
     )
 
