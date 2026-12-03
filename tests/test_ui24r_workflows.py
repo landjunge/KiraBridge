@@ -14,6 +14,8 @@ class MixerFixture:
         self.frames: list[tuple[int, str]] = []
         self.connection_count = 0
         self.ignore_effects = False
+        self.invalid_multitrack_session = False
+        self.pending_record_flush = False
         self.create_activates_show = False
         self.withhold_reply = set()
         self.recall_values: dict[tuple[str, ...], dict] = {}
@@ -68,6 +70,8 @@ class MixerFixture:
                 continue
             if body in self.lists:
                 await self._reply_list(socket, body)
+            elif body == "MTK_PLAY" and self.invalid_multitrack_session:
+                await socket.send("3:::MSG^Session folder is corrupt or incomplete")
             elif self.ignore_effects:
                 # The writer sees an echo but a new session still reads the old value.
                 await socket.send(message)
@@ -117,6 +121,8 @@ class MixerFixture:
         elif command in ("RECTOGGLE", "MTK_REC_TOGGLE"):
             key = "var.isRecording" if command == "RECTOGGLE" else "var.mtk.rec.currentState"
             self.state[key] = 1 - self.state[key]
+            if command == "MTK_REC_TOGGLE" and self.pending_record_flush and self.state[key] == 0:
+                self.state["var.mtk.rec.busy"] = 1
         elif command == "MTK_SELECT":
             self.state["var.mtk.session"] = args[0]
         elif command == "MEDIA_SWITCH_TRACK":
@@ -401,6 +407,18 @@ async def test_lost_record_readback_never_repeats_a_toggle(mixer):
     assert backend.frames == [(1, "3:::MTK_REC_TOGGLE")]
 
 
+async def test_multitrack_reports_pending_flush_separately_from_stop(mixer):
+    backend, target = mixer
+    backend.state["var.mtk.rec.currentState"] = 1
+    backend.pending_record_flush = True
+    stop = await perform(target, "mixer.recorder.multitrack.set", active=False)
+    pending = await perform(target, "mixer.recorder.multitrack.set", active=False)
+    assert stop.status == pending.status == "unknown"
+    assert stop.data["reason"] == pending.data["reason"] == "recording_flush_pending"
+    assert stop.data["observed"]["var.mtk.rec.currentState"] == 0
+    assert [frame for _, frame in backend.frames] == ["3:::MTK_REC_TOGGLE"]
+
+
 @pytest.mark.parametrize(
     "key,value,reason",
     [
@@ -452,6 +470,18 @@ async def test_soundcheck_and_arming_are_absolute_settings(mixer):
         "3:::SETD^var.mtk.soundcheck^1",
         "3:::SETD^i.0.mtkrec^1",
     }
+
+
+async def test_multitrack_surfaces_firmware_rejection_without_resending_play(mixer):
+    backend, target = mixer
+    backend.invalid_multitrack_session = True
+    result = await perform(target, "mixer.player.multitrack.set", state="playing")
+
+    assert result.status == "unknown"
+    assert result.data["reason"] == "device_reported_invalid_session"
+    assert result.data["device_notice"] == "Session folder is corrupt or incomplete"
+    assert result.data["observed"]["var.mtk.currentState"] == 0
+    assert [frame for _, frame in backend.frames] == ["3:::MTK_PLAY"]
 
 
 async def test_stereo_track_selection_requires_the_fresh_named_playlist_and_track(mixer):

@@ -169,6 +169,7 @@ result sidebar previews files from the team's work folder.
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Local hardware adapters and Soundcraft Ui24R controls](docs/HARDWARE-ADAPTERS.md) (development)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 

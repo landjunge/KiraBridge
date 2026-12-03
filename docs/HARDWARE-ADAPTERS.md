@@ -49,6 +49,8 @@ Include both inputs of a stereo pair when using `mixer.input.fader.set`. Use `mi
 
 Show and recorder responses describe their verification scope. Recall verifies the active name. Pass `verify` to also confirm known values with entries such as `{"channel":24,"fader_normalized":0,"pan":0.5}`. Snapshot and Cue creation verifies fresh list membership. A storage update whose contents cannot be independently read back stays `unknown`. Record start and stop observe the recorder's state. Check the resulting files to verify audio and format. The adapter sends one recorder toggle after a fresh opposing baseline.
 
+Recorder operations allow 20 seconds for observation by default. `recording_flush_pending` means the recording has stopped and the mixer is still finalizing the files. Read the workflow state again before removing media. When the firmware reports a corrupt or incomplete multitrack session, the Play operation returns `device_reported_invalid_session` with the device's message.
+
 ## Adding an adapter
 
 Implement the protocol in a device module. Register its `HardwareAdapter` with an ID, transport, supported capabilities, a Pydantic read-options model and an asynchronous reader. Add a `HardwareWriteOperation` for each supported write, with its own options model and writer. The registry validates options before invoking the handler. Return a `HardwareObservation` with `ready` for a complete read, and include a reason and the evidence available when the result is incomplete. Keep protocol details and target parsing in the device module. The CLI dispatches by adapter and operation ID.

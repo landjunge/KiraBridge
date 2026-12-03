@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from kirabridge.hardware.registry import HardwareObservation, HardwareWriteOperation
-from kirabridge.hardware.ui24r_mix import InputChannel, MixOptions, UnitValue
+from kirabridge.hardware.ui24r_mix import InputChannel, MixOptions, ObservationTimeout, UnitValue
 from kirabridge.hardware.ui24r_protocol import (
     CONNECTION_ERRORS,
     StateWatch,
@@ -37,6 +37,7 @@ _MTK_PLAYER = "var.mtk.currentState"
 _MTK_SESSION = "var.mtk.session"
 _MTK_PLAYING = "var.mtk.playsession"
 _SOUNDCHECK = "var.mtk.soundcheck"
+_INVALID_SESSION = "Session folder is corrupt or incomplete"
 _FACTORY_SHOW = "Default"
 _INITIAL_SNAPSHOT = "* Init *"
 
@@ -103,6 +104,7 @@ class RecallShowItemOptions(ShowItemOptions):
 class RecordOptions(MixOptions):
     active: StrictBool
     expected_active: StrictBool | None = None
+    timeout: ObservationTimeout = 20.0
 
 
 class PlayerOptions(MixOptions):
@@ -171,6 +173,7 @@ class _WorkflowWatch(StateWatch):
         super().__init__(self.required.union(optional))
         self.pending_list: _ListRequest | None = None
         self.list_entries: tuple[str, ...] | None = None
+        self.playback_notice: str | None = None
 
     @property
     def status(self) -> str:
@@ -185,13 +188,16 @@ class _WorkflowWatch(StateWatch):
         if any(self.identity.get(key) != value for key, value in identity.items()):
             self.list_entries = None
             self.pending_list = None
-        if self.pending_list is None or self.list_entries is not None:
-            return
+            self.playback_notice = None
         if not isinstance(payload, str) or not payload.startswith("3:::"):
             return
+        lines = payload[4:].splitlines()
+        if f"MSG^{_INVALID_SESSION}" in lines:
+            self.playback_notice = _INVALID_SESSION
+        if self.pending_list is None or self.list_entries is not None:
+            return
         prefix = self.pending_list.reply_prefix
-        for line in payload[4:].split("\n"):
-            line = line.rstrip("\r")
+        for line in lines:
             if line.startswith(prefix):
                 self.list_entries = tuple(name for name in line[len(prefix) :].split("^") if name)
                 return
@@ -347,6 +353,7 @@ async def _read_lists(
 class _WritePlan:
     command: str
     expected: Mapping[str, WireValue]
+    watch_mtk_start: bool = False
 
 
 async def _send_once(
@@ -370,6 +377,19 @@ async def _send_once(
             result["observed_identity"] = dict(watch.identity)
             result["attempted"] = attempted = True
             await asyncio.wait_for(socket.send(f"3:::{plan.command}"), timeout)
+            if plan.watch_mtk_start:
+                playback = _WorkflowWatch(optional=(_MTK_PLAYER,))
+                playback.identity.update(watch.identity)
+                await observe(
+                    socket,
+                    playback,
+                    min(0.8, timeout),
+                    lambda state: (
+                        playback.playback_notice is not None or state.values.get(_MTK_PLAYER) == 2
+                    ),
+                )
+                if playback.playback_notice is not None:
+                    result["device_notice"] = playback.playback_notice
     except CONNECTION_ERRORS:
         if not attempted:
             return watch, HardwareObservation("not_sent", {**result, "reason": "connection_error"})
@@ -673,6 +693,10 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
         if config.expected_active is not None and baseline != config.expected_active:
             return HardwareObservation("not_sent", {**result, "reason": "recording_state_changed"})
         if baseline == config.active:
+            if not config.active and watch.values[busy] != 0:
+                return HardwareObservation(
+                    "unknown", {**result, "reason": "recording_flush_pending"}
+                )
             return HardwareObservation("already_set", result)
         if watch.values[present] != 1:
             return HardwareObservation("not_sent", {**result, "reason": "media_not_present"})
@@ -691,7 +715,19 @@ async def _set_recording(target: str, config: RecordOptions, *, multitrack: bool
     if isinstance(plan, HardwareObservation):
         return plan
     result["verification"] = "recorder_state"
-    return await _check_state(uri, config.timeout, initial, plan.expected, result)
+    observation = await _check_state(uri, config.timeout, initial, plan.expected, result)
+    values = observation.data.get("observed", {})
+    if (
+        not config.active
+        and observation.data.get("reason") == "readback_mismatch"
+        and values.get(recording) == 0
+        and values.get(busy) not in (0, None)
+    ):
+        return HardwareObservation(
+            "unknown",
+            {**observation.data, "reason": "recording_flush_pending"},
+        )
+    return observation
 
 
 async def set_stereo_recording(target: str, config: RecordOptions) -> HardwareObservation:
@@ -748,13 +784,23 @@ async def _set_player(target: str, config: PlayerOptions, *, multitrack: bool):
             else:
                 expected[_STEREO_TRACK] = selected
                 expected[_STEREO_PLAYLIST] = watch.values[_STEREO_PLAYLIST]
-        return _WritePlan(f"{prefix}_{action}", expected)
+        return _WritePlan(
+            f"{prefix}_{action}",
+            expected,
+            watch_mtk_start=multitrack and config.state == "playing",
+        )
 
     initial, plan = await _send_once(uri, config.timeout, keys, prepare, result)
     if isinstance(plan, HardwareObservation):
         return plan
     result["verification"] = "player_state"
-    return await _check_state(uri, config.timeout, initial, plan.expected, result)
+    observation = await _check_state(uri, config.timeout, initial, plan.expected, result)
+    if observation.status == "unknown" and "device_notice" in result:
+        return HardwareObservation(
+            "unknown",
+            {**observation.data, "reason": "device_reported_invalid_session"},
+        )
+    return observation
 
 
 async def set_stereo_player(target: str, config: PlayerOptions) -> HardwareObservation:

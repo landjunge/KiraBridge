@@ -169,6 +169,7 @@ Arbeitsordner des Teams.
 - [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
+- [Lokale Hardwareadapter und Bedienung des Soundcraft Ui24R](docs/HARDWARE-ADAPTERS.md) (Entwicklungsstand)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)
 
