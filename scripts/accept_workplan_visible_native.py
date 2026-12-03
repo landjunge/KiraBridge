@@ -72,7 +72,27 @@ def model_peer(agent):
                 return
             request = json.loads(self.rfile.read(length))
             model = request.get("model")
-            calls.append({"model": model, "path": self.path})
+            last_user = next(
+                (
+                    message.get("content")
+                    for message in reversed(request.get("messages", []))
+                    if message.get("role") == "user"
+                ),
+                None,
+            )
+            if isinstance(last_user, list):
+                last_user = " ".join(
+                    part["text"]
+                    for part in last_user
+                    if isinstance(part, dict) and isinstance(part.get("text"), str)
+                )
+            text = last_user if isinstance(last_user, str) else ""
+            intended = (
+                "continuation"
+                if CONTINUATION_TEXT in text
+                else ("initial" if START in text else "other")
+            )
+            calls.append({"model": model, "path": self.path, "intended_turn": intended})
             if len(calls) > 2:
                 self.send_error(400)
                 return
@@ -310,6 +330,8 @@ def private_launch(agent, executable, root, port, native_session):
     else:
         settings.update(
             telemetry={"enabled": False},
+            memory={"enableManagedAutoMemory": False},
+            ui={"enableFollowupSuggestions": False},
             general={"enableAutoUpdate": False, "enableAutoUpdateNotification": False},
             security={"folderTrust": {"enabled": False}},
         )
@@ -441,17 +463,19 @@ async def owned_row(terminal, opened, initial_ttys, initial_windows, agent=None)
             await asyncio.sleep(0.15)
 
 
-def sqlite_owner(root, source):
+def fixture_owner(root, source, storage):
     sys.path.insert(0, str(source))
     from threaddesk.api.service import ThreadService
     from threaddesk.services.commands.model import workspace_identity
+    from threaddesk.storage.json_store import JsonStore
     from threaddesk.storage.sqlite_store import SQLiteStore
 
     if not Path(sys.modules["threaddesk"].__file__).resolve().is_relative_to(source):
         raise RuntimeError("ThreadDesk fixture source does not match the selected checkout")
     workspace = root / "board"
     workspace.mkdir(mode=0o700)
-    owner_store = SQLiteStore(workspace)
+    store_type = {"json": JsonStore, "sqlite": SQLiteStore}[storage]
+    owner_store = store_type(workspace)
     service = ThreadService(store=owner_store)
     board = service.create("Isolated macOS Workplan acceptance")
 
@@ -498,7 +522,7 @@ async def acceptance_turn(module, hooks, assign, log, ordinal, state, release, a
     return turn, proof
 
 
-async def accept(agent, executable, owner_source, owner_python, owner_server):
+async def accept(agent, executable, owner_source, owner_python, owner_server, owner_storage):
     server, calls, release = model_peer(agent)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -510,7 +534,9 @@ async def accept(agent, executable, owner_source, owner_python, owner_server):
             )
             if calls:
                 raise RuntimeError("The fixture made a model request before the owned launch")
-            workspace, workspace_id, board_id, append_status = sqlite_owner(root, owner_source)
+            workspace, workspace_id, board_id, append_status = fixture_owner(
+                root, owner_source, owner_storage
+            )
             target = "local" if agent == "claude" else agent
             policy = PrincipalConfig(
                 capabilities=[
@@ -532,7 +558,7 @@ async def accept(agent, executable, owner_source, owner_python, owner_server):
                 agents={agent: AgentConfig(kind=kind, executable=str(executable))},
             )
             config.threaddesk.enabled = True
-            config.threaddesk.storage = "sqlite"
+            config.threaddesk.storage = owner_storage
             config.threaddesk.dynamic_read_proxy = True
             config.threaddesk.workspace = str(workspace)
             if owner_server is not None:
@@ -693,13 +719,34 @@ async def accept(agent, executable, owner_source, owner_python, owner_server):
                         "SELECT state FROM workplan_decisions ORDER BY created"
                     )
                 ]
+                queue_count = bridge.store.db.execute(
+                    "SELECT COUNT(*) FROM message_jobs"
+                ).fetchone()[0]
+                print(
+                    json.dumps(
+                        {
+                            "event": "final_invariant",
+                            "agent": agent,
+                            "prompt_count": len(submitted),
+                            "exact_expected_prompts": submitted == [START, CONTINUATION_TEXT],
+                            "prompt_flags": [
+                                value in (START, CONTINUATION_TEXT) for value in submitted
+                            ],
+                            "provider_count": len(calls),
+                            "provider_calls": calls,
+                            "decisions": decisions,
+                            "queue_count": queue_count,
+                        }
+                    ),
+                    flush=True,
+                )
                 if (
                     submitted != [START, CONTINUATION_TEXT]
                     or len(calls) != 2
                     or decisions != ["sent", "completed"]
                 ):
                     raise RuntimeError("Fixture did not observe exactly one confirmed continuation")
-                if bridge.store.db.execute("SELECT COUNT(*) FROM message_jobs").fetchone()[0]:
+                if queue_count:
                     raise RuntimeError("Fixture unexpectedly queued an input")
                 print(
                     json.dumps(
@@ -771,6 +818,7 @@ def main():
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--open-owned-terminal", action="store_true")
     parser.add_argument("--threaddesk-source", type=Path, required=True)
+    parser.add_argument("--threaddesk-storage", choices=("json", "sqlite"), default="sqlite")
     owner = parser.add_mutually_exclusive_group(required=True)
     owner.add_argument("--threaddesk-python", type=Path)
     owner.add_argument("--threaddesk-server", type=Path)
@@ -791,7 +839,7 @@ def main():
         if not Path(workplan_grok.__file__).resolve().is_relative_to(installed / "site-packages"):
             parser.error("Use the installed KiraBridge release's Python to test Grok")
         if server is None:
-            parser.error("Use --threaddesk-server to test Grok with the installed SQLite owner")
+            parser.error("Use --threaddesk-server to test Grok with the installed ThreadDesk owner")
         with executable.open("rb") as binary:
             binary_sha = hashlib.file_digest(binary, "sha256").hexdigest()
         if binary_sha != workplan_grok._REVIEWED_BINARY:
@@ -803,7 +851,7 @@ def main():
             fcntl.flock(live_test, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             parser.error("A visible Workplan fixture is already running")
-        asyncio.run(accept(args.agent, executable, source, python, server))
+        asyncio.run(accept(args.agent, executable, source, python, server, args.threaddesk_storage))
 
 
 if __name__ == "__main__":
