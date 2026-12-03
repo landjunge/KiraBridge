@@ -361,6 +361,14 @@ def parse_request(path: str) -> TaskRequest:
 
 
 async def execute(args) -> None:
+    if args.command == "hardware":
+        from kirabridge.hardware.cli import execute as execute_hardware
+
+        result = await execute_hardware(args)
+        emit(result)
+        if args.action == "read" and result["status"] != "ready":
+            raise SystemExit(1)
+        return
     if args.command == "openrouter":
         from kirabridge.agent_manager.openrouter_credentials import (
             credential_status,
@@ -1136,6 +1144,9 @@ def main() -> None:
     # Not required: --doctor/--repair are a flag-based entry point without a subcommand;
     # the fallback below defaults a missing command to "status".
     sub = parser.add_subparsers(dest="command")
+    from kirabridge.hardware.cli import configure_parser as configure_hardware_parser
+
+    configure_hardware_parser(sub.add_parser("hardware", help="Read devices with local adapters"))
     paths_cmd = sub.add_parser(
         "paths", help="Show resolved directories (read-only; manifests only with the flag)"
     )
