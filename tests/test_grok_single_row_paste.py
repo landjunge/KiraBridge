@@ -266,12 +266,13 @@ async def test_whitespace_only_payload_is_never_proved_by_an_unchanged_box():
         await GrokBuildAdapter().preflight_input(None, None, "   ", {"text": BEFORE})
 
 
-def _native_titled_frames():
-    path = Path(__file__).parent / "fixtures" / "grok-1.0.94-titled-paste.json"
+def _native_titled_frames(fixture):
+    path = Path(__file__).parent / "fixtures" / f"grok-1.0.94-{fixture}-paste.json"
     capture = json.loads(path.read_text())
     return tuple("\n".join(capture[frame]) + "\n" for frame in ("before", "after"))
 
 
+@pytest.mark.parametrize("fixture", ["titled", "terminal-history"])
 @pytest.mark.parametrize(
     "change",
     [
@@ -290,8 +291,8 @@ def _native_titled_frames():
         "control-character",
     ],
 )
-async def test_real_native_titled_paste_replayed_in_python_and_javascript(change):
-    before, after = _native_titled_frames()
+async def test_real_native_titled_paste_replayed_in_python_and_javascript(change, fixture):
+    before, after = _native_titled_frames(fixture)
     literal = "Weitermachen"
     title = "KiraBridge Workplan fixture"
     if change == "wrong-draft":
@@ -320,7 +321,11 @@ async def test_real_native_titled_paste_replayed_in_python_and_javascript(change
         after = literal + "\n" + before
     elif change == "control-character":
         after = after.replace(literal, "Weiter\x1b[2Jmachen")
-    expected = change == "none"
+    await _assert_native_titled_paste(before, after, change == "none")
+
+
+async def _assert_native_titled_paste(before, after, expected):
+    literal = "Weitermachen"
     assert insertion_observed(after, literal, before) is expected
     assert renderer_observed("grok", after, literal, before) is expected
     node = shutil.which("node")
@@ -338,3 +343,24 @@ async def test_real_native_titled_paste_replayed_in_python_and_javascript(change
     output, error = await child.communicate(source.encode())
     assert child.returncode == 0, error.decode()
     assert json.loads(output) is expected
+
+
+@pytest.mark.parametrize(
+    "change", ["retained-padding", "dropped-padding", "off-by-one", "trimmed-both", "uneven-before"]
+)
+async def test_terminal_history_padding_cannot_be_guessed_or_trimmed(change):
+    before, after = _native_titled_frames("terminal-history")
+    previous, current = (value.splitlines() for value in (before, after))
+    if change == "retained-padding":
+        current[4] += " " * 37
+    elif change == "dropped-padding":
+        current[4] = current[4].rstrip(" ")
+    elif change == "off-by-one":
+        current[4] = current[4][:-1]
+    elif change == "trimmed-both":
+        previous[4] = previous[4].rstrip(" ")
+        current[4] = current[4].rstrip(" ")
+    elif change == "uneven-before":
+        previous[4] = previous[4][:-1]
+        current[4] = current[4][:-1]
+    await _assert_native_titled_paste("\n".join(previous) + "\n", "\n".join(current) + "\n", False)
