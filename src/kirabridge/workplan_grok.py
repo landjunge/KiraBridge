@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import stat
+import sys
 import time
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, digest
+from kirabridge.cli_adapters._legacy_readiness import grok_input_state, input_view
 from kirabridge.workplan_claude import _transcript_tail
 from kirabridge.workplan_qwen import _native_time
 
@@ -36,21 +45,37 @@ _HOOK_FIELDS = (
 _EVENT_NAMES = {"user_prompt_submit", "stop", "stop_failure", "stop_cancelled", "notification"}
 
 
-@dataclass(frozen=True)
-class GrokWorkplanBinding:
-    principal: str
-    host_session: str
-    native_session: str
-    cwd: str
-    transcript_path: str
-    pane_id: str
-    expected_pid: int
-    agent_pid: int
-    generation: str
-    model: str
-    whiteboard_id: str
-    threaddesk_workspace: str
-    threaddesk_workspace_id: str
+class GrokWorkplanBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    principal: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}$")
+    host_session: str = Field(pattern=r"^grok#[1-9][0-9]{0,6}$")
+    native_session: str = Field(pattern=r"^[a-f0-9-]{36}$")
+    cwd: str = Field(min_length=1, max_length=4096)
+    transcript_path: str = Field(min_length=1, max_length=4096)
+    executable: str = Field(min_length=1, max_length=4096)
+    pane_id: str = Field(pattern=r"^terminal:[0-9]+:ttys[0-9]+$")
+    expected_pid: int = Field(gt=0)
+    agent_pid: int = Field(gt=0)
+    generation: str = Field(pattern=r"^[a-f0-9]{64}$")
+    model: str = Field(pattern=r"^[A-Za-z0-9_.:/-]{1,128}$")
+    whiteboard_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    threaddesk_workspace: str = Field(min_length=1, max_length=4096)
+    threaddesk_workspace_id: str = Field(pattern=r"^ws-[0-9a-f]{32}$")
+
+    @model_validator(mode="after")
+    def bound_paths(self):
+        if str(UUID(self.native_session)) != self.native_session or not all(
+            Path(value).is_absolute()
+            for value in (
+                self.cwd,
+                self.transcript_path,
+                self.executable,
+                self.threaddesk_workspace,
+            )
+        ):
+            raise ValueError("Grok Workplan needs an exact session and absolute paths")
+        return self
 
     @property
     def thread_id(self):
@@ -59,6 +84,129 @@ class GrokWorkplanBinding:
     @property
     def session_id(self):
         return "grok-session-" + digest(self.host_session)
+
+
+_REVIEWED_BINARY = "2def1f317779c0803d761c4c7d33439d845a023c3a74eb0160703ad58ee51a75"
+
+
+@lru_cache(maxsize=8)
+def _binary_digest(path, identity):
+    with open(path, "rb") as binary:
+        current = os.fstat(binary.fileno())
+        if _binary_identity(current) != identity:
+            return None
+        checksum = hashlib.file_digest(binary, "sha256").hexdigest()
+        return checksum if _binary_identity(os.fstat(binary.fileno())) == identity else None
+
+
+def _binary_identity(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns
+
+
+def _reviewed_process(scope):
+    from kirabridge.platform_adapters.codex_host import _process_path
+
+    path = Path(scope.executable)
+    try:
+        if path.resolve(strict=True) != path or _process_path(scope.agent_pid) != str(path):
+            return False
+        info = path.stat()
+    except (OSError, BridgeError):
+        return False
+    return (
+        stat.S_ISREG(info.st_mode)
+        and not info.st_mode & 0o022
+        and _binary_digest(path, _binary_identity(info)) == _REVIEWED_BINARY
+    )
+
+
+def binding_generation(bridge, terminal):
+    handoff = bridge.visible_handoffs
+    recorded = handoff.recorded_generations(terminal, "grok")
+    if not recorded or handoff.fresh_pair(terminal) != recorded:
+        raise BridgeError(
+            "workplan_hook_binding", "Assigned Grok process generation is unavailable"
+        )
+    return digest(recorded)
+
+
+def resolve_binding(bridge, principal, host_session):
+    from kirabridge.session_identity import sessions
+
+    scope = bridge.config.workplan_loop.grok
+    terminal = bridge.config.visible_handoffs.bindings.get("grok")
+    owner = bridge.config.threaddesk
+    if (
+        sys.platform != "darwin"
+        or scope is None
+        or (scope.principal, scope.host_session) != (principal, host_session)
+        or terminal is None
+        or not owner.enabled
+        or owner.storage != "sqlite"
+        or owner.workspace != scope.threaddesk_workspace
+        or (terminal.pane_id, terminal.expected_pid, terminal.agent_pid)
+        != (scope.pane_id, scope.expected_pid, scope.agent_pid)
+        or not any(
+            row["id"] == host_session
+            and row["agent"] == "grok"
+            and row["state"] == "active"
+            and row["lifecycle"] != "archived"
+            for row in sessions(bridge.store, principal)
+        )
+    ):
+        raise BridgeError("workplan_hook_binding", "No authenticated Grok Workplan binding")
+    for capability in ("session.inspect", "threaddesk.read"):
+        bridge.security.principal(principal, capability)
+    if "grok" not in bridge.security.principal(principal, "agent.execute").agents:
+        raise BridgeError("agent_denied", "Grok Build is not granted")
+    if binding_generation(bridge, terminal) != scope.generation or not _reviewed_process(scope):
+        raise BridgeError("workplan_hook_binding", "Assigned Grok Build 1.0.94 process changed")
+    workspace = Path(scope.cwd)
+    if workspace.resolve(strict=True) != workspace:
+        raise BridgeError("workplan_hook_binding", "Assigned Grok workspace changed")
+    return scope
+
+
+def grok_hook_settings(cli_path, config_path):
+    """Generate an exec-argument hook fragment for the selected private project."""
+    if not all(Path(path).is_absolute() for path in (cli_path, config_path)):
+        raise BridgeError("workplan_hook_binding", "Hook paths must be absolute")
+    hook = {
+        "type": "command",
+        "command": str(cli_path),
+        "args": ["--config", str(config_path), "workplan-loop", "grok-hook"],
+        "timeout": 12,
+    }
+    return {
+        "hooks": {
+            event: [
+                {
+                    **({"matcher": "idle_prompt"} if event == "Notification" else {}),
+                    "hooks": [hook],
+                }
+            ]
+            for event in HOOK_EVENTS
+        }
+    }
+
+
+async def relay_grok_hook(config, raw):
+    from kirabridge.local_runtime import peer
+    from kirabridge.mcp_gateway.client import MCPClientPool
+    from kirabridge.session_identity import header_from_environment
+
+    scope = config.workplan_loop.grok
+    credential = header_from_environment()
+    if scope is None or not credential or credential.partition(":")[0] != scope.host_session:
+        return
+    destination = peer(config, scope.principal)
+    if destination.session != credential:
+        raise BridgeError("workplan_hook_binding", "Assigned Grok credential changed")
+    async with MCPClientPool(call_timeout=10) as pool:
+        await pool.connect(destination)
+        result = await pool.call("daemon", "workplan_grok_hook", {"event": hook_payload(raw)})
+        if result.isError or (result.structuredContent or {}).get("error") is not None:
+            raise BridgeError("workplan_hook_unconfirmed", "Grok hook confirmation unavailable")
 
 
 @dataclass(frozen=True)
@@ -106,6 +254,15 @@ def hook_payload(raw):
 
 def _prompt_id(value):
     return isinstance(value, str) and re.fullmatch(r"[!-~]{1,256}", value) is not None
+
+
+def _exact_empty_composer(screen):
+    view = input_view("grok", screen)
+    return (
+        grok_input_state(view) is True
+        and len(view.splitlines()) >= 3
+        and re.fullmatch(r"\s*[│┃]\s*❯\s*[│┃]\s*", view.splitlines()[1]) is not None
+    )
 
 
 def _matching_root(binding, event):
@@ -241,6 +398,7 @@ class GrokWorkplanHooks:
             assigned_binding,
             event_current,
             lambda: transcript_tip_matches(turn, stamp),
+            exact_empty=_exact_empty_composer,
         )
 
 

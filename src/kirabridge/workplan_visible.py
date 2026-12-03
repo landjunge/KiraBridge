@@ -5,7 +5,16 @@ import time
 from kirabridge.bridge_core.models import BridgeError, digest
 
 
-async def finish_visible(bridge, target, turn, assigned_binding, event_current, transcript_matches):
+async def finish_visible(
+    bridge,
+    target,
+    turn,
+    assigned_binding,
+    event_current,
+    transcript_matches,
+    *,
+    exact_empty=None,
+):
     """Consume verified provider evidence with the existing literal Terminal route.
 
     Callers provide live owner, event-cursor and native transcript checks. They
@@ -98,6 +107,8 @@ async def finish_visible(bridge, target, turn, assigned_binding, event_current, 
             or ready_at < observing
             or observation.get("ready") is not True
             or observation.get("input_empty") is not True
+            or exact_empty is not None
+            and not exact_empty(before["text"])
         ):
             raise BridgeError(
                 "workplan_visible_not_ready", "No current native Workplan readiness proof"

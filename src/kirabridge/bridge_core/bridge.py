@@ -577,6 +577,15 @@ class Bridge:
                     if self.workplan_loop.claude_hooks.enabled
                     else "configured"
                 ),
+                "grok": (
+                    "unsupported"
+                    if sys.platform != "darwin"
+                    else "disabled"
+                    if self.config.workplan_loop.grok is None
+                    else "enabled"
+                    if self.workplan_loop.grok_hooks.enabled
+                    else "configured"
+                ),
                 "opencode": (
                     "unsupported"
                     if sys.platform != "darwin"

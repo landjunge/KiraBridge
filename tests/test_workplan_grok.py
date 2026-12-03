@@ -1,5 +1,4 @@
 import json
-from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -22,19 +21,20 @@ def native_turn(tmp_path):
     transcript = tmp_path / SESSION / "updates.jsonl"
     transcript.parent.mkdir()
     binding = GrokWorkplanBinding(
-        "operator",
-        "grok#2",
-        SESSION,
-        str(tmp_path),
-        str(transcript),
-        "terminal:1:ttys002",
-        2,
-        3,
-        "generation",
-        "synthetic-local",
-        "board",
-        str(tmp_path),
-        "ws-id",
+        principal="operator",
+        host_session="grok#2",
+        native_session=SESSION,
+        cwd=str(tmp_path),
+        transcript_path=str(transcript),
+        executable=str(tmp_path / "grok"),
+        pane_id="terminal:1:ttys002",
+        expected_pid=2,
+        agent_pid=3,
+        generation="a" * 64,
+        model="synthetic-local",
+        whiteboard_id="board",
+        threaddesk_workspace=str(tmp_path),
+        threaddesk_workspace_id="ws-" + "0" * 32,
     )
     hooks = GrokWorkplanHooks()
     hooks.enabled = True
@@ -107,7 +107,9 @@ def test_native_idle_matches_only_current_successful_turn(native_turn):
     assert transcript_tip_matches(finished, 162)
     assert hooks.accept(binding, idle, received_at=163) is None
     with pytest.raises(BridgeError):
-        hooks.accept(replace(binding, native_session="different"), idle, received_at=163)
+        hooks.accept(
+            binding.model_copy(update={"native_session": "different"}), idle, received_at=163
+        )
 
 
 @pytest.mark.parametrize(
@@ -162,3 +164,30 @@ def test_duplicate_stop_invalidates_candidate(native_turn):
     hooks.accept(binding, stop, received_at=102)
     write()
     assert hooks.accept(binding, idle, received_at=162) is None
+
+
+def test_standalone_visible_profiles_round_trip(native_turn, tmp_path):
+    from kirabridge.bridge_core.config import Config
+    from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope
+
+    _, grok, *_ = native_turn
+    workdir = str(tmp_path)
+    opencode = OpenCodeWorkplanScope(
+        principal="operator",
+        host_session="opencode#1",
+        native_session="ses_fixture",
+        workspace=workdir,
+        profile="private",
+        backend_pid=10,
+        backend_generation="a" * 64,
+        tui_generation="b" * 64,
+        tui_scope=str(tmp_path / "scope.json"),
+        whiteboard_id="board",
+        threaddesk_workspace=workdir,
+        threaddesk_workspace_id="ws-" + "0" * 32,
+    )
+    for name, profile in (("grok", grok), ("opencode", opencode)):
+        original = Config.model_validate({"workplan_loop": {name: profile.model_dump()}})
+        serialized = original.model_dump()
+        assert serialized["workplan_loop"][name] == profile.model_dump()
+        assert getattr(Config.model_validate(serialized).workplan_loop, name) == profile

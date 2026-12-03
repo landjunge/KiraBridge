@@ -22,6 +22,7 @@ from kirabridge.openrouter_models import (
 )
 from kirabridge.roles import RoleProfilesConfig
 from kirabridge.workplan_claude import ClaudeWorkplanScope
+from kirabridge.workplan_grok import GrokWorkplanBinding
 from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope
 from kirabridge.workplan_qwen import QwenWorkplanScope
 
@@ -731,6 +732,7 @@ class WorkplanLoopConfig(BaseModel):
     cli: dict[Literal["codex"], WorkplanScope] = Field(default_factory=dict)
     qwen: QwenWorkplanScope | None = None
     claude: ClaudeWorkplanScope | None = None
+    grok: GrokWorkplanBinding | None = None
     opencode: OpenCodeWorkplanScope | None = None
 
 
@@ -783,10 +785,14 @@ class Config(BaseModel):
             not self.workplan_loop.cli
             and self.workplan_loop.qwen is None
             and self.workplan_loop.claude is None
+            and self.workplan_loop.grok is None
+            and self.workplan_loop.opencode is None
         ):
             value.pop("workplan_loop", None)
-        elif self.workplan_loop.claude is None:
-            value["workplan_loop"].pop("claude", None)
+        else:
+            for provider in ("claude", "grok"):
+                if getattr(self.workplan_loop, provider) is None:
+                    value["workplan_loop"].pop(provider, None)
         return value
 
     @model_validator(mode="before")

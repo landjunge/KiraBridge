@@ -635,7 +635,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 if session is not None and session.startswith("opencode#"):
                     require_loopback_hook(ctx)
                     return bridge.workplan_loop.opencode.context(name, session)
-            for agent in ("qwen", "claude"):
+            for agent in ("qwen", "claude", "grok"):
                 scope = getattr(bridge.config.workplan_loop, agent)
                 if (
                     scope is not None
@@ -680,10 +680,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             }
 
     def visible_workplan(agent):
-        from kirabridge import workplan_claude, workplan_qwen
+        from kirabridge import workplan_claude, workplan_grok, workplan_qwen
 
         if agent == "claude":
             return workplan_claude, bridge.workplan_loop.claude_hooks, "local"
+        if agent == "grok":
+            return workplan_grok, bridge.workplan_loop.grok_hooks, "grok"
         return workplan_qwen, bridge.workplan_loop.qwen_hooks, "qwen"
 
     def visible_workplan_owner(ctx):
@@ -783,6 +785,21 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def workplan_claude_hook(ctx: Context, event: dict[str, Any]) -> dict[str, Any]:
         """Receive the assigned Claude session's native Workplan hook."""
         return await visible_workplan_hook(ctx, "claude", event)
+
+    @server.tool(annotations=write)
+    async def workplan_grok_switch(ctx: Context, enabled: bool) -> dict[str, Any]:
+        """Set the runtime Grok Build Workplan switch for the local bridge owner."""
+        return visible_workplan_switch(ctx, "grok", enabled)
+
+    @server.tool(annotations=read)
+    async def workplan_grok_binding(ctx: Context) -> dict[str, Any]:
+        """Read the recorded native binding of the locally assigned Grok Build CLI."""
+        return visible_workplan_binding(ctx, "grok")
+
+    @server.tool(annotations=write)
+    async def workplan_grok_hook(ctx: Context, event: dict[str, Any]) -> dict[str, Any]:
+        """Receive the assigned Grok Build session's native Workplan hook."""
+        return await visible_workplan_hook(ctx, "grok", event)
 
     @server.tool(annotations=write)
     async def workplan_opencode_switch(ctx: Context, enabled: bool) -> dict[str, Any]:

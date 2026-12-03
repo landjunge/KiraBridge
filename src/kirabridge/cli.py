@@ -491,6 +491,7 @@ async def execute(args) -> None:
         from kirabridge.local_runtime import default_config, peer
         from kirabridge.mcp_gateway.client import MCPClientPool
         from kirabridge.workplan_claude import claude_hook_settings, relay_claude_hook
+        from kirabridge.workplan_grok import grok_hook_settings, relay_grok_hook
         from kirabridge.workplan_qwen import qwen_hook_settings, relay_qwen_hook
 
         agent, action = args.action.split("-", 1)
@@ -500,11 +501,17 @@ async def execute(args) -> None:
             emit(prepare(config, args.tui_config))
             return
         if action == "hook":
-            relay = relay_claude_hook if agent == "claude" else relay_qwen_hook
+            relay = {"claude": relay_claude_hook, "grok": relay_grok_hook, "qwen": relay_qwen_hook}[
+                agent
+            ]
             await relay(config, sys.stdin.buffer.read(262145))
             return
         if action == "settings":
-            settings = claude_hook_settings if agent == "claude" else qwen_hook_settings
+            settings = {
+                "claude": claude_hook_settings,
+                "grok": grok_hook_settings,
+                "qwen": qwen_hook_settings,
+            }[agent]
             configured = args.config or os.environ.get("KIRABRIDGE_CONFIG")
             path = Path(configured).expanduser().absolute() if configured else default_config()
             emit(settings(args.launcher, path))
@@ -1231,7 +1238,7 @@ def main() -> None:
         "opencode-prepare", help="Create the assigned TUI plugin config and private scope file"
     )
     opencode_prepare.add_argument("--tui-config", type=Path, required=True)
-    for agent in ("qwen", "claude"):
+    for agent in ("qwen", "claude", "grok"):
         workplan_actions.add_parser(f"{agent}-on", help=f"Enable the configured {agent} scope")
         workplan_actions.add_parser(
             f"{agent}-off", help=f"Disable {agent} and discard pending evidence"
@@ -1591,7 +1598,7 @@ def main() -> None:
             if (
                 args.command in {"serve", "connect"}
                 or args.command == "workplan-loop"
-                and args.action in {"qwen-hook", "claude-hook"}
+                and args.action in {"qwen-hook", "claude-hook", "grok-hook"}
             )
             else sys.stdout,
         )

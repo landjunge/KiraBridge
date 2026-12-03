@@ -104,12 +104,14 @@ def _board_status(board, scope, turn_id, started, observed):
 class WorkplanLoop:
     def __init__(self, bridge):
         from kirabridge.workplan_claude import ClaudeWorkplanHooks
+        from kirabridge.workplan_grok import GrokWorkplanHooks
         from kirabridge.workplan_opencode_service import OpenCodeWorkplan
         from kirabridge.workplan_qwen import QwenWorkplanHooks
 
         self.bridge = bridge
         self.qwen_hooks = QwenWorkplanHooks()
         self.claude_hooks = ClaudeWorkplanHooks()
+        self.grok_hooks = GrokWorkplanHooks()
         self.opencode = OpenCodeWorkplan(bridge, self)
         self._arm_task: asyncio.Task | None = None
         self._accepting_arms = True
@@ -143,6 +145,7 @@ class WorkplanLoop:
         await self.opencode.stop()
         self.qwen_hooks.set_enabled(False)
         self.claude_hooks.set_enabled(False)
+        self.grok_hooks.set_enabled(False)
         if self._arm_task is not None:
             self._arm_task.cancel()
             await asyncio.gather(self._arm_task, return_exceptions=True)
