@@ -1843,76 +1843,8 @@ class TeamManager:
         }
 
     def defer_native_ping_before_attempt(self, team_id, principal, message_id, stage):
-        """Durably schedule a bounded retry only while no attempt/outcome exists."""
-        return False  # Queues are off: no scheduled native-ping retry; fail now.
-        binding = self.config.visible_handoffs.native_codex
-        if binding is None or stage not in {"host_prepare", "host_deliver"}:
-            return False
-        binding_sha256 = digest(binding.model_dump())
-        now = time.time()
-        with self.store.transaction():
-            message = self.store.db.execute(
-                "SELECT recipient,acknowledged FROM team_messages WHERE team_id=? AND id=?",
-                (team_id, message_id),
-            ).fetchone()
-            if message is None or message["recipient"] != "codex" or message["acknowledged"]:
-                return False
-            outcomes = self.store.db.execute(
-                "SELECT seq,kind,metadata FROM team_events WHERE team_id=? AND object_id=? "
-                "AND kind IN ('team.message_native_ping_idle_pending',"
-                "'team.message_native_ping_denied','team.message_native_ping_failed',"
-                "'team.message_native_ping_submitting','team.message_native_ping_submitted',"
-                "'team.message_native_ping_unknown','team.message_native_ping_pre_attempt_exhausted',"
-                "'team.message_native_ping_pre_attempt_deferred') ORDER BY seq",
-                (team_id, message_id),
-            ).fetchall()
-            if any(
-                row["kind"] != "team.message_native_ping_pre_attempt_deferred" for row in outcomes
-            ):
-                return False
-            prior = (
-                self._native_ping_pre_attempt_defer_state(outcomes[-1]["metadata"])
-                if outcomes
-                else None
-            )
-            if outcomes and (
-                prior is None
-                or prior["retry_after"] > now
-                or prior["binding_sha256"] != binding_sha256
-            ):
-                return False
-            retry_count = prior["retry_count"] + 1 if prior else 1
-            metadata = {
-                "error_code": "native_codex_host_unavailable",
-                "stage": stage,
-                "native_input_attempted": False,
-                "retry_count": retry_count,
-                "binding_sha256": binding_sha256,
-            }
-            if retry_count >= NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES:
-                self._event(
-                    team_id,
-                    principal,
-                    "team.message_native_ping_pre_attempt_exhausted",
-                    message_id,
-                    **metadata,
-                    retry_scheduled=False,
-                    automatic_retry=False,
-                )
-                return False
-            delay_seconds = min(2**retry_count, 8)
-            self._event(
-                team_id,
-                principal,
-                "team.message_native_ping_pre_attempt_deferred",
-                message_id,
-                **metadata,
-                retry_scheduled=True,
-                retry_after=now + delay_seconds,
-                delay_seconds=delay_seconds,
-                automatic_retry=True,
-            )
-            return True
+        """Queues are off: a native ping that cannot start now is never rescheduled."""
+        return False
 
     RETURN_PATH_PUSH = {
         "team_reply_push": "not_supported",
