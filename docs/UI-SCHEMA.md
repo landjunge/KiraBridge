@@ -56,7 +56,7 @@ regular tab if a Showbox is removed. The shared player mounts inside the
 existing sidebar. Its three layers occupy the same square and preserve the
 source aspect ratio. Layer timings, media and text come from the campaign.
 The host can set the panel background, caption colour, corner radius and
-control colour using the corresponding \`--showbox-*\` CSS properties.
+control colour using the corresponding `--showbox-*` CSS properties.
 
 The toolbar carries four controls in order: next campaign, previous campaign,
 play/stop and sound. Each symbol occupies 5 × 5 CSS pixels inside a 26 × 26
@@ -65,8 +65,8 @@ selection and server sync state are independent per app and side. An offscreen
 panel stops playback while its sync remains active. Reduced-motion mode starts
 with playback stopped and omits the opacity fades.
 
-The web and embedded hosts share \`console_assets/showbox.mjs\` and
-\`console_assets/showbox.css\`. The presentation changes only once the project,
+The web and embedded hosts share `console_assets/showbox.mjs` and
+`console_assets/showbox.css`. The presentation changes only once the project,
 media lengths, SHA-256 checksums and media metadata have been verified and the
 new package committed to the local catalogue. The catalogue uses IndexedDB
 under the host's persistent origin, with separate records for each app and
@@ -76,11 +76,14 @@ the last valid presentation in place. A rollback is accepted when the server
 publishes an older package with a higher publication number.
 
 Campaign management belongs to the host app's settings. The player accepts
-a verified ZIP through \`importCampaign(file)\` and keeps the selected campaign's
-ID even if the package version changes. \`selectCampaign(null)\` returns to the
-automatic server feed. Imports are stored in the user's browser storage for
-the current app, side and persistent origin. A remote package cannot write to
-another channel or choose a user's local campaign.
+a verified ZIP through `importCampaign(file)` and keeps the selected campaign's
+ID even if the package version changes. `selectCampaign(null)` returns to the
+automatic server feed. The player's status callback reports the explicit
+`selection` (or `null` for the automatic feed) independently of `pointer`, the
+server publication, and `displayed`, the campaign currently shown. Settings
+use `selection` for the picker. Imports are stored in the user's browser
+storage for the current app, side and persistent origin. A remote package
+cannot write to another channel or choose a user's local campaign.
 
 ### KirOS team workspace
 

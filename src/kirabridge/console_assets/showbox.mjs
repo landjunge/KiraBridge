@@ -578,7 +578,13 @@ export function mountShowbox(host, {
     if (status.textContent !== label) status.textContent = label;
     status.hidden = !label;
     if (root.dataset.showboxState !== next) root.dataset.showboxState = next;
-    onStatus?.({ state: next, pointer: state.active?.pointer, displayed: active?.pointer, error });
+    onStatus?.({
+      state: next,
+      pointer: state.active?.pointer,
+      displayed: active?.pointer,
+      selection: state.selection ?? null,
+      error,
+    });
   }
 
   function controls() {

@@ -21,8 +21,11 @@ const index = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href=
   + '<script type="module">'
   + 'import {mountShowbox} from "/showbox.mjs";'
   + 'const common = {app:"threaddesk",baseUrl:"/showbox/v1/",pollIntervalMs:350,locale:"en"};'
-  + 'window.leftBox = mountShowbox(document.querySelector("#left"), {...common,seite:"links"});'
-  + 'window.rightBox = mountShowbox(document.querySelector("#right"), {...common,seite:"rechts"});'
+  + 'window.showboxStatus = {};'
+  + 'window.leftBox = mountShowbox(document.querySelector("#left"), {...common,seite:"links",'
+  + 'onStatus: status => window.showboxStatus.left = status});'
+  + 'window.rightBox = mountShowbox(document.querySelector("#right"), {...common,seite:"rechts",'
+  + 'onStatus: status => window.showboxStatus.right = status});'
   + '</script>';
 
 function campaign(seite, kampagne, version, text, number, withMedia = false) {
@@ -131,8 +134,16 @@ async function run() {
     assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Left content");
     await right.getByRole("button", { name: "Previous campaign" }).click();
     await page.waitForFunction(() => window.rightBox.getSelectedCampaign() === "guide");
+    assert.deepEqual(await page.evaluate(() => {
+      const { selection, pointer, displayed } = window.showboxStatus.right;
+      return [selection, pointer.kampagne, displayed.kampagne];
+    }), ["guide", "new", "guide"]);
     await page.evaluate(() => window.rightBox.selectCampaign(null));
     await waitPublication(page, "right", 2);
+    assert.deepEqual(await page.evaluate(() => {
+      const { selection, pointer, displayed } = window.showboxStatus.right;
+      return [selection, pointer.kampagne, displayed.kampagne];
+    }), [null, "new", "new"]);
 
     fixture.right = fixture.bad;
     await waitState(page, "right", "stale");
@@ -158,6 +169,10 @@ async function run() {
     assert.equal(await page.locator("#right .showbox-layer-text").textContent(), "Right update");
     assert.equal(await page.locator("#right .showbox img").evaluate(image => image.naturalWidth), 1);
     assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Personal archived text");
+    assert.deepEqual(await page.evaluate(() => {
+      const { selection, pointer, displayed } = window.showboxStatus.left;
+      return [selection, pointer.kampagne, displayed.kampagne];
+    }), ["personal", "left", "personal"]);
 
     const rollbackStart = performance.now();
     fixture.offline = false;
