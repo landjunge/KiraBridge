@@ -63,6 +63,8 @@ def is_unambiguous_coordinator(bridge, principal):
 
 def role_prefix(bridge, recipient):
     """Return the prefix for the current coordinator, else an empty string."""
+    if not bridge.config.hooks.coordinator_prefix:
+        return ""
     if not is_coordinator(bridge, recipient):
         return ""
     clis = ", ".join(sorted(bridge.config.agents))

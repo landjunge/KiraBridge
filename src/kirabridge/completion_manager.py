@@ -176,7 +176,12 @@ def completion_payload(task, event_seq, *, source="task"):
 
 
 def record_notice(store, principal, target, source, source_id, event_seq, payload):
-    """Caller owns transaction: outcome and notice commit together or neither does."""
+    """Caller owns transaction: outcome and notice commit together or neither does.
+
+    With ``hooks.completion_notices`` off nothing is recorded; the outcome stands alone.
+    """
+    if not getattr(store, "completion_notices_enabled", True):
+        return
     notice_id = f"completion-{source}-{event_seq}"
     store.db.execute(
         "INSERT INTO completion_notices"

@@ -585,3 +585,12 @@ def test_maintain_auto_acks_orphan_targets_and_prunes_only_old_acknowledged(brid
         "SELECT metadata FROM audit WHERE kind='completion.auto_acknowledged'"
     ).fetchall()
     assert len(audit) == 1 and json.loads(audit[0][0])["count"] == 2
+
+
+async def test_completion_notices_switch_off_records_no_notice(bridge, config):
+    automatic(config)
+    bridge.store.completion_notices_enabled = False
+    bridge.prepare("local", terminal(config, "print('quiet')", task_id="quiet-task"))
+    async with bridge:
+        await bridge.tasks.wait("local", "quiet-task")
+        assert bridge.completions.receive("local")["notices"] == []
