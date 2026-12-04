@@ -15,6 +15,7 @@ import kirabridge.approval_console as console
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import Config, PrincipalConfig
 from kirabridge.bridge_core.models import State, TaskRequest
+from kirabridge.operator_application import operator_application
 
 KEY = "synthetic-console-browser-key-" + "x" * 48
 
@@ -96,7 +97,7 @@ async def main(root):
     port = listener.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     console.PORT, console.ORIGIN = port, url
-    app = console.ApprovalConsole(bridge, KEY)
+    app = console.ApprovalConsole(operator_application(bridge), KEY)
     server = uvicorn.Server(
         uvicorn.Config(app, log_level="critical", access_log=False, lifespan="off")
     )

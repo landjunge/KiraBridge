@@ -69,6 +69,27 @@ func descendants(_ view: NSView) -> [NSView] {
 let suite = "de.netzwerkpunkt.family-collections-test." + UUID().uuidString
 let preferences = UserDefaults(suiteName: suite)!
 defer { preferences.removePersistentDomain(forName: suite) }
+let showboxSplit = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
+                                      preferences: preferences, showboxTheme: "dark")
+_ = showboxSplit.view
+let showboxRails = [showboxSplit.splitViewItems[0], showboxSplit.splitViewItems[2]]
+precondition(showboxRails.allSatisfy { $0.viewController is FamilyShowboxSideController })
+func checkShowboxRails(_ width: CGFloat, _ left: Bool, _ right: Bool) {
+    precondition(showboxRails.allSatisfy { $0.minimumThickness == width && $0.maximumThickness == width })
+    precondition(showboxSplit.showboxOptions?.0 == left && showboxSplit.showboxOptions?.1 == right)
+}
+checkShowboxRails(256, true, true)
+showboxSplit.setShowboxes(left: false, right: true)
+checkShowboxRails(256, false, true)
+showboxSplit.setShowboxes(left: false, right: false)
+checkShowboxRails(240, false, false)
+showboxSplit.useKirOSPanels(true)
+checkShowboxRails(256, true, true)
+showboxSplit.setShowboxes(left: true, right: false)
+showboxSplit.useKirOSPanels(false)
+checkShowboxRails(240, false, false)
+showboxSplit.useKirOSPanels(true)
+checkShowboxRails(256, true, false)
 let productView = NSView()
 var picked: [FamilyCollection] = []
 var originalsOpened = 0

@@ -72,6 +72,12 @@ class ApprovalConsole:
                 Route("/style.css", self.asset),
                 Route("/networkpunkt.css", self.asset),
                 Route("/center.js", self.asset),
+                Route("/center-showboxes.mjs", self.asset),
+                Route("/showbox.mjs", self.asset),
+                Route("/showbox.css", self.asset),
+                Route("/showbox-panel.mjs", self.asset),
+                Route("/family-showbox.css", self.asset),
+                Route("/showbox-panel", self.showbox_panel),
                 Route("/coordinator.js", self.asset),
                 Route("/keyboard.js", self.asset),
                 Route("/center.css", self.asset),
@@ -133,6 +139,12 @@ class ApprovalConsole:
                 scope, receive, send
             )
 
+        showbox_surface = scope["path"] in {"/", "/showbox-panel"}
+        local_media_sources = b"'self' blob:" if showbox_surface else b"'self'"
+        connect_sources = b"'self'"
+        if showbox_surface:
+            connect_sources += b" https://v2202608211799501333.goodsrv.de"
+
         async def secure_send(message):
             if message["type"] == "http.response.start":
                 message["headers"] = list(message.get("headers", [])) + [
@@ -142,8 +154,9 @@ class ApprovalConsole:
                     (
                         b"content-security-policy",
                         b"default-src 'none'; script-src 'self'; style-src 'self'; "
-                        b"img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
-                        b"frame-ancestors 'none'",
+                        b"img-src " + local_media_sources + b"; media-src " + local_media_sources
+                        + b"; connect-src " + connect_sources
+                        + b"; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
                     ),
                 ]
             await send(message)
@@ -225,6 +238,9 @@ class ApprovalConsole:
 
     async def index(self, request: Request):
         return HTMLResponse((ASSETS / "center.html").read_text())
+
+    async def showbox_panel(self, request: Request):
+        return HTMLResponse((ASSETS / "showbox-panel.html").read_text())
 
     async def asset(self, request: Request):
         name = request.url.path.removeprefix("/")

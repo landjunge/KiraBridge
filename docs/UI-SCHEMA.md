@@ -51,6 +51,62 @@ or loss of its WebKit content process releases the helper and restores
 KiraBridge when the dashboard was visible. Quitting KiraBridge closes the
 helper's lifetime pipe.
 
+### Optional Showbox side panels
+
+Each product shell owns its optional left and right Showbox tabs, the sidebar
+width, the placement of campaign import and selection, and the fallback to a
+regular tab if a Showbox is removed. The shared player mounts inside the
+existing sidebar. Its three layers occupy the same square and preserve the
+source aspect ratio. Layer timings, media and text come from the campaign.
+The host can set the panel background, caption colour, corner radius and
+control colour using the corresponding `--showbox-*` CSS properties.
+
+The toolbar carries four controls in order: next campaign, previous campaign,
+play/stop and sound. Each symbol occupies 5 × 5 CSS pixels inside a 26 × 26
+pixel button with a keyboard focus indicator. Playback, sound, campaign
+selection and server sync state are independent per app and side. An offscreen
+panel stops playback while its sync remains active. Reduced-motion mode starts
+with playback stopped and omits the opacity fades.
+
+The web and embedded hosts share `console_assets/showbox.mjs` and
+`console_assets/showbox.css`. The presentation changes only once the project,
+media lengths, SHA-256 checksums and media metadata have been verified and the
+new package committed to the local catalogue. The catalogue uses IndexedDB
+under the host's persistent origin, with separate records for each app and
+side. Desktop adapters that use a loopback origin must keep their port and
+data store stable across launches. A failed request or rejected package leaves
+the last valid presentation in place. A rollback is accepted when the server
+publishes an older package with a higher publication number.
+
+Campaign management belongs to the host app's settings. The player accepts
+a verified ZIP through `importCampaign(file)` and keeps the selected campaign's
+ID even if the package version changes. `selectCampaign(null)` returns to the
+automatic server feed. The player's status callback reports the explicit
+`selection` (or `null` for the automatic feed) independently of `pointer`, the
+server publication, and `displayed`, the campaign currently shown. Settings
+use `selection` for the picker. Imports are stored in the user's browser
+storage for the current app, side and persistent origin. A remote package
+cannot write to another channel or choose a user's local campaign.
+
+The KiraBridge and KirOS workspaces have independent left and right Showbox
+tabs. Both rails use a fixed width of 256 points in AppKit and 256 CSS pixels
+in the wide browser layout while either tab is enabled. Disabling a selected
+Showbox returns to the regular sidebar and removes its tab. In a narrow window
+the existing sidebar collapse and inspector overlay keep the central content
+available. Controls under **Settings** enable a tab independently. **Manage
+campaign** under each player opens its automatic or local campaign picker and
+the ZIP import for that exact app and side.
+
+KiraBridge's macOS companion remains Swift/AppKit. Its Showbox WebViews reuse
+the persistent data store and the stable loopback origin of the console. The
+WebViews load the package-only panel from the console after its local page
+is available. They have no native console message handlers. The Mac app keeps
+the existing KirOS team workspace and terminals while switching the sidebars.
+The browser's **KirOS** destination shows the authenticated status already
+available from KiraBridge and links to the existing Terminals, Agent sessions
+and Settings views. KirOS team layouts and detach controls remain in the
+Mac workspace.
+
 ### KirOS team workspace
 
 The KirOS icon and name button open the same retained workspace.
@@ -70,7 +126,7 @@ The native app verifies the release again before each explicit CLI start.
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-The two KiraBridge and KirOS sidebars have a fixed width of 240 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
+The KiraBridge and KirOS sidebars share the Family title-bar controls. Their regular fixed width is 240 points per side, and it increases to 256 points while a Showbox tab is enabled. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
 KirOS uses its green product accent for active module and session tabs.
 
 The native collection bar supports K1, K2, and K3 for product views that provide
@@ -244,7 +300,7 @@ re-observe the attribute once within the tree's existing deadline.
 
 ## Responsive layout
 
-The minimum desktop content size is 820 × 600 points. The center reserves 670 points. The process panel spans 176–220 points and the inspector 292–370 points, independently resizable. AppKit accounts for divider thickness. When a panel cannot fit, its toolbar control is unavailable and the stored width and visibility preference are retained. Widening restores the applicable preference.
+The minimum desktop content size is 820 × 600 points. The center reserves 670 points. The regular side panels are 240 points wide. Enabling either Showbox tab sets both panels to 256 points. AppKit accounts for divider thickness. When a panel cannot fit, its toolbar control is unavailable and the stored visibility preference is retained. Widening restores the applicable preference.
 
 Verify the compact 820 × 680-point window, a middle width with only the process panel, and a 1728 × 1240-point wide window. Check DE/EN and both appearances. At 820 × 680, the voice-assistant heading should start within the upper 200 points. The content width must fit the viewport. Confirm the same selected agent, visible focus, menu selection, view restoration, and access to loading, error, and empty states.
 

@@ -54,6 +54,10 @@ enum FamilyLocalization {
         "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
         "toolbar.sidebar": ("Agenten", "Agents"),
         "toolbar.inspector": ("Details", "Details"),
+        "showbox.left": ("Showbox links", "Left showbox"),
+        "showbox.right": ("Showbox rechts", "Right showbox"),
+        "showbox.connecting": ("Showbox wartet auf die lokale Konsole.", "Showbox is waiting for the local console."),
+        "showbox.kirosTeams": ("KirOS-Teams", "KirOS teams"),
         "family.products": ("Produkte der Familie", "Family products"),
         "family.selected": ("Ausgewählt", "Selected"),
         "family.language": ("Sprache", "Language"),
@@ -591,12 +595,16 @@ final class FamilySettingsController: NSViewController {
     private let dataFolder = NSButton()
     private let dataFolderStatus = label("", size: 12)
     private let resetPanels = NSButton()
+    private let leftShowbox = NSButton()
+    private let rightShowbox = NSButton()
     private var folderStatusKey: String?
     private var theme: String
     var onLanguage: ((String) -> Void)?
     var onTheme: ((String) -> Void)?
     var onOpenDataFolder: ((@escaping (Bool) -> Void) -> Void)?
     var onResetPanels: (() -> Void)?
+    var showboxes: (left: Bool, right: Bool)?
+    var onShowboxes: ((Bool, Bool) -> Void)?
 
     init(theme: String) {
         self.theme = theme
@@ -606,8 +614,8 @@ final class FamilySettingsController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 340,
-                                       height: onResetPanels == nil ? 156 : 192))
+        let height: CGFloat = (onResetPanels == nil ? 156 : 192) + (showboxes == nil ? 0 : 42)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: height))
         let fields = NSGridView(views: [[languageLabel, language], [appearanceLabel, appearance]])
         fields.columnSpacing = 18
         fields.rowSpacing = 9
@@ -623,8 +631,20 @@ final class FamilySettingsController: NSViewController {
         folderAction.alignment = .leading
         folderAction.spacing = 2
         dataFolderStatus.textColor = .secondaryLabelColor
-        let actions = [heading, fields, folderAction] as [NSView]
-        let stack = NSStackView(views: actions + (onResetPanels == nil ? [] : [resetPanels]))
+        var actions = [heading, fields, folderAction] as [NSView]
+        if onResetPanels != nil { actions.append(resetPanels) }
+        if let showboxes {
+            for (control, enabled) in [(leftShowbox, showboxes.left), (rightShowbox, showboxes.right)] {
+                control.setButtonType(.switch)
+                control.state = enabled ? .on : .off
+                control.target = self
+                control.action = #selector(selectShowboxes)
+            }
+            let showboxOptions = NSStackView(views: [leftShowbox, rightShowbox])
+            showboxOptions.spacing = 12
+            actions.append(showboxOptions)
+        }
+        let stack = NSStackView(views: actions)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -659,6 +679,8 @@ final class FamilySettingsController: NSViewController {
         dataFolderStatus.stringValue = folderStatusKey.map { L($0) } ?? ""
         dataFolderStatus.isHidden = folderStatusKey == nil
         resetPanels.title = L("settings.resetPanels")
+        leftShowbox.title = L("showbox.left")
+        rightShowbox.title = L("showbox.right")
     }
 
     @objc private func selectLanguage() {
@@ -685,6 +707,10 @@ final class FamilySettingsController: NSViewController {
     }
 
     @objc private func resetSidebarLayout() { onResetPanels?() }
+
+    @objc private func selectShowboxes() {
+        onShowboxes?(leftShowbox.state == .on, rightShowbox.state == .on)
+    }
 
     @objc private func selectTheme() {
         theme = appearance.indexOfSelectedItem == 0 ? "light" : "dark"
@@ -996,6 +1022,8 @@ final class MainSplitController: NSSplitViewController {
     let sidebar: AgentSidebarViewController
     let main: CenterViewController
     let inspector: InspectorViewController
+    private let leftShowbox: FamilyShowboxSideController?
+    private let rightShowbox: FamilyShowboxSideController?
     private let preferences: UserDefaults?
     private var leftCollapsed = false, rightCollapsed = false
     private var lastFit: CGFloat = 0
@@ -1003,10 +1031,21 @@ final class MainSplitController: NSSplitViewController {
     private var bridgePanels: (Bool, Bool)?
     var onPanelsChanged: (() -> Void)?
 
-    init(webView: WKWebView, preferences: UserDefaults?) {
+    init(webView: WKWebView, preferences: UserDefaults?, showboxTheme: String? = nil,
+         showboxOrigin: URL = URL(string: "http://127.0.0.1:8766")!) {
         sidebar = AgentSidebarViewController(); main = CenterViewController(webView: webView)
         inspector = InspectorViewController()
         self.preferences = preferences
+        if let preferences, let showboxTheme {
+            let store = webView.configuration.websiteDataStore
+            leftShowbox = FamilyShowboxSideController(regular: sidebar, side: "links", preferences: preferences,
+                store: store, theme: showboxTheme, origin: showboxOrigin)
+            rightShowbox = FamilyShowboxSideController(regular: inspector, side: "rechts", preferences: preferences,
+                store: store, theme: showboxTheme, origin: showboxOrigin)
+        } else {
+            leftShowbox = nil
+            rightShowbox = nil
+        }
         leftCollapsed = preferences?.bool(forKey: "family_left_collapsed") ?? false
         rightCollapsed = preferences?.bool(forKey: "family_right_collapsed") ?? false
         super.init(nibName: nil, bundle: nil)
@@ -1014,14 +1053,59 @@ final class MainSplitController: NSSplitViewController {
     required init?(coder: NSCoder) { fatalError() }
     override func viewDidLoad() {
         super.viewDidLoad()
-        let s = NSSplitViewItem(sidebarWithViewController: sidebar)
-        s.minimumThickness = FamilyLayout.sidePanelWidth; s.maximumThickness = FamilyLayout.sidePanelWidth; s.canCollapse = true
-        let m = NSSplitViewItem(viewController: main); m.minimumThickness = FamilyLayout.mainMin
-        let i = NSSplitViewItem(viewController: inspector)
-        i.minimumThickness = FamilyLayout.sidePanelWidth; i.maximumThickness = FamilyLayout.sidePanelWidth; i.canCollapse = true
+        let s = NSSplitViewItem(sidebarWithViewController: leftShowbox as NSViewController? ?? sidebar)
+        let m = NSSplitViewItem(viewController: main)
+        let i = NSSplitViewItem(viewController: rightShowbox as NSViewController? ?? inspector)
+        s.canCollapse = true
+        i.canCollapse = true
+        m.minimumThickness = FamilyLayout.mainMin
+        applyColumnWidths(left: s, right: i)
         addSplitViewItem(s); addSplitViewItem(m); addSplitViewItem(i)
     }
-    func localize() { sidebar.localize(); main.localize(); inspector.localize() }
+
+    var sidePanelWidth: CGFloat {
+        leftShowbox?.enabled == true || rightShowbox?.enabled == true
+            ? FamilyLayout.showboxWidth : FamilyLayout.sidePanelWidth
+    }
+
+    private func applyColumnWidths(left: NSSplitViewItem, right: NSSplitViewItem) {
+        let width = sidePanelWidth
+        for item in [left, right] {
+            item.minimumThickness = min(item.minimumThickness, width)
+            item.maximumThickness = width
+            item.minimumThickness = width
+        }
+    }
+
+    private func reloadColumnWidths() {
+        guard splitViewItems.count == 3 else { return }
+        applyColumnWidths(left: splitViewItems[0], right: splitViewItems[2])
+        lastFit = 0
+        fitColumns(to: view.bounds.width)
+    }
+
+    func localize() {
+        sidebar.localize(); main.localize(); inspector.localize()
+        leftShowbox?.localize(); rightShowbox?.localize()
+    }
+
+    func showboxConsoleReady() {
+        leftShowbox?.localConsoleReady(); rightShowbox?.localConsoleReady()
+    }
+
+    func showboxTheme(_ value: String) {
+        leftShowbox?.setTheme(value); rightShowbox?.setTheme(value)
+    }
+
+    var showboxOptions: (Bool, Bool)? {
+        guard let leftShowbox, let rightShowbox else { return nil }
+        return (leftShowbox.enabled, rightShowbox.enabled)
+    }
+
+    func setShowboxes(left: Bool, right: Bool) {
+        leftShowbox?.setEnabled(left); rightShowbox?.setEnabled(right)
+        reloadColumnWidths()
+    }
 
     func useKirOSPanels(_ active: Bool) {
         guard active != usingKirOSPanels else { return }
@@ -1033,15 +1117,17 @@ final class MainSplitController: NSSplitViewController {
             (leftCollapsed, rightCollapsed) = bridgePanels
         }
         usingKirOSPanels = active
-        lastFit = 0
-        fitColumns(to: view.bounds.width)
+        let app = active ? "kiros" : "kirabridge"
+        leftShowbox?.switchWorkspace(app); rightShowbox?.switchWorkspace(app)
+        reloadColumnWidths()
     }
 
     private func panelAvailability(at width: CGFloat) -> (left: Bool, right: Bool) {
         let room = width - FamilyLayout.mainMin, divider = splitView.dividerThickness
-        let left = room >= FamilyLayout.sidePanelWidth + divider
-        let occupied = left && !leftCollapsed ? FamilyLayout.sidePanelWidth + divider : 0
-        return (left, room - occupied >= FamilyLayout.sidePanelWidth + divider)
+        let panelSpace = sidePanelWidth + divider
+        let left = room >= panelSpace
+        let occupied = left && !leftCollapsed ? panelSpace : 0
+        return (left, room - occupied >= panelSpace)
     }
     var canToggleSidebar: Bool { panelAvailability(at: view.bounds.width).left }
     var canToggleInspector: Bool { panelAvailability(at: view.bounds.width).right }
@@ -1064,7 +1150,7 @@ final class MainSplitController: NSSplitViewController {
 
     func resetPanelLayout() {
         let prefix = usingKirOSPanels ? "kiros" : "family"
-        for key in ["left_collapsed", "right_collapsed", "left_width", "right_width"] {
+        for key in ["left_collapsed", "right_collapsed"] {
             preferences?.removeObject(forKey: "\(prefix)_\(key)")
         }
         leftCollapsed = false

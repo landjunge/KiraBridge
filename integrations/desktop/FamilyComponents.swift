@@ -6,6 +6,7 @@ import AppKit
 enum FamilyLayout {
     // Columns (NSSplitViewController)
     static let sidePanelWidth: CGFloat = 240
+    static let showboxWidth: CGFloat = 256
     static let mainMin: CGFloat = 670
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
@@ -15,8 +16,9 @@ enum FamilyLayout {
     static let wordmarkSize: CGFloat = 28
     static let tabBarHeight: CGFloat = 34
 
-    static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat) -> NSSize {
-        let bothPanelsWidth = 2 * sidePanelWidth + mainMin + 2 * divider
+    static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat,
+                            panelWidth: CGFloat = sidePanelWidth) -> NSSize {
+        let bothPanelsWidth = 2 * panelWidth + mainMin + 2 * divider
         return NSSize(width: min(available.width, max(requested.width, bothPanelsWidth)),
                       height: min(available.height, requested.height))
     }

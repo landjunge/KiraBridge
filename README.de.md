@@ -147,6 +147,8 @@ markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie brauch
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
 sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+Die Mac-App und die Browserkonsole bieten für KiraBridge und KirOS getrennte Showboxen links und rechts. In den **Einstellungen** lässt sich jeder Reiter einzeln einblenden. Unter **Kampagne verwalten** wählst du den Serverstand oder importierst eine eigene Kampagnen-ZIP. Schlägt eine Aktualisierung fehl, bleibt die zuletzt geprüfte Kampagne verfügbar.
+
 ## Downloads
 
 - **macOS Intel:** Veröffentlichte Desktop-Pakete.

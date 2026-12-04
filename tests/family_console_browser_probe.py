@@ -311,7 +311,9 @@ async def run():
                     lambda request: posts.append(request.url) if request.method == "POST" else None,
                 )
                 await page.add_init_script(
-                    "localStorage.setItem('kirabridge.session', %s)"
+                    "localStorage.setItem('kirabridge.session', %s);"
+                    "localStorage.setItem('family.showbox.kirabridge.links.visible', 'false');"
+                    "localStorage.setItem('family.showbox.kirabridge.rechts.visible', 'false');"
                     % json.dumps(signed_token(KEY, "session"))
                 )
                 release_observations = asyncio.Event()
