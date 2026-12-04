@@ -24,10 +24,10 @@ let first = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
                      backing: .buffered, defer: false)
 let second = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
                       backing: .buffered, defer: false)
-let firstHost = FamilyWindowMagnet(window: first, store: store, initialFrame: initial, hasPeers: false,
-                                   workAreas: { [initial] })
-let secondHost = FamilyWindowMagnet(window: second, store: store, initialFrame: initial, hasPeers: true,
-                                    workAreas: { [initial] })
+let firstHost = FamilyWindowMagnet(window: first, store: store, initialFrame: initial,
+                                   hasPeers: false, workAreas: { [initial] })
+let secondHost = FamilyWindowMagnet(window: second, store: store, initialFrame: initial,
+                                    hasPeers: true, workAreas: { [initial] })
 precondition(firstHost.state?.enabled == true && first.frame == initial && second.frame == initial)
 precondition(first.minSize == FamilyWindowMagnet.minimumFrameSize)
 precondition(FamilyWindowMagnet.icon.isTemplate && FamilyWindowMagnet.icon.size.width == 17)
@@ -61,8 +61,8 @@ precondition((try! store.read()).frame?.rect == independent)
 
 let third = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
                      backing: .buffered, defer: false)
-let thirdHost = FamilyWindowMagnet(window: third, store: store, initialFrame: initial, hasPeers: true,
-                                   workAreas: { [initial] })
+let thirdHost = FamilyWindowMagnet(window: third, store: store, initialFrame: initial,
+                                   hasPeers: true, workAreas: { [initial] })
 precondition(thirdHost.state?.enabled == true && third.frame == independent)
 let restarted = try store.join(at: initial, hasPeers: false)
 precondition(restarted.frame?.rect == initial)

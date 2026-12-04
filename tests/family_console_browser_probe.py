@@ -36,7 +36,9 @@ from kirabridge.team_manager.models import TeamCreate, TeamMessageSend
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "family-console-browser-probe-" + "x" * 48
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-OUTPUT = Path(os.environ.get("KB_CONSOLE_PROBE_OUTPUT", ROOT / "docs/evidence/family-console-p1-20261126"))
+OUTPUT = Path(
+    os.environ.get("KB_CONSOLE_PROBE_OUTPUT", ROOT / "docs/evidence/family-console-p1-20261126")
+)
 
 
 async def run():
@@ -478,10 +480,9 @@ async def run():
                       };
                     }"""
                 )
-                assert (
-                    geometry["left"] == geometry["right"] == 240
-                    and geometry["center"] >= 670
-                ), geometry
+                assert geometry["left"] == geometry["right"] == 240 and geometry["center"] >= 670, (
+                    geometry
+                )
                 assert geometry["bodyBg"] == "rgb(18, 19, 22)" and geometry["rounding"] == "0px", (
                     geometry
                 )
