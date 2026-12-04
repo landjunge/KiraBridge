@@ -74,6 +74,7 @@ class ApprovalConsole:
                 Route("/center.js", self.asset),
                 Route("/center-showboxes.mjs", self.asset),
                 Route("/showbox.mjs", self.asset),
+                Route("/showbox-demos.mjs", self.asset),
                 Route("/showbox.css", self.asset),
                 Route("/showbox-panel.mjs", self.asset),
                 Route("/family-showbox.css", self.asset),

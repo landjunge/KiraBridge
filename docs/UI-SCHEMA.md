@@ -68,6 +68,12 @@ selection and server sync state are independent per app and side. An offscreen
 panel stops playback while its sync remains active. Reduced-motion mode starts
 with playback stopped and omits the opacity fades.
 
+KiraBridge campaigns can add text tips and short, built-in visual demos.
+The two arrow controls step through those entries without leaving the Showbox.
+Tips stay on screen until the reader moves on. In playback, the opening scene
+and visual demos form a loop. The demo descriptions remain readable with
+reduced motion. This uses the existing sidebar layout and control positions.
+
 The web and embedded hosts share `console_assets/showbox.mjs` and
 `console_assets/showbox.css`. The presentation changes only once the project,
 media lengths, SHA-256 checksums and media metadata have been verified and the
