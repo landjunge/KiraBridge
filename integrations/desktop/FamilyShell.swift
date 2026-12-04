@@ -304,6 +304,7 @@ final class ProductHeaderView: NSStackView {
             name.focusRingType = .none
             name.cell?.lineBreakMode = .byTruncatingTail
             nameRow.addArrangedSubview(name)
+            name.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight).isActive = true
             nameButtons.append(name)
         }
         selectProduct(ids[selfIndex])
@@ -435,10 +436,36 @@ func productHeaderResourceURL(_ name: String, extension ext: String?) -> URL? {
 
 // MARK: FamilyHeader.swift
 
+final class FamilyWordmark: NSView {
+    private let title: NSAttributedString
+
+    override init(frame: NSRect) {
+        let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
+        let text = NSMutableAttributedString(string: "Kira", attributes: [
+            .foregroundColor: Palette.wordmark, .font: font])
+        text.append(NSAttributedString(string: "Bridge", attributes: [
+            .foregroundColor: Palette.brand, .font: font]))
+        title = text
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(title.string)
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+        let size = title.size()
+        return NSSize(width: ceil(size.width), height: ceil(size.height))
+    }
+
+    override func draw(_ dirtyRect: NSRect) { title.draw(at: .zero) }
+}
+
 /// The shared product header stays above the live split controllers.
 final class FamilyHeaderView: LayoutView {
     let products = ProductHeaderView()
-    let wordmark = NSTextField(labelWithString: "")
+    let wordmark = FamilyWordmark(frame: .zero)
     let detail = NSTextField(labelWithString: "")
     let statusDot = SurfaceView(frame: .zero)
     let restartButton = NSButton()
@@ -446,13 +473,6 @@ final class FamilyHeaderView: LayoutView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.background
-        let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
-        let name = NSMutableAttributedString(string: "Kira", attributes: [
-            .foregroundColor: Palette.wordmark, .font: font])
-        name.append(NSAttributedString(string: "Bridge", attributes: [
-            .foregroundColor: Palette.brand, .font: font]))
-        wordmark.attributedStringValue = name
-        wordmark.setAccessibilityLabel("KiraBridge")
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
         detail.lineBreakMode = .byTruncatingTail
@@ -475,7 +495,7 @@ final class FamilyHeaderView: LayoutView {
             let pad = FamilyLayout.pad
             let midY = rect.midY
             let height = self.wordmark.intrinsicContentSize.height
-            let nameWidth = ceil(self.wordmark.intrinsicContentSize.width) + 2
+            let nameWidth = self.wordmark.intrinsicContentSize.width
             let productWidth = self.products.requiredWidth
             self.wordmark.frame = NSRect(x: pad, y: (midY - height / 2).rounded(), width: nameWidth, height: height)
             self.statusDot.frame = NSRect(x: self.wordmark.frame.maxX + pad, y: floor(midY - 2.5), width: 5, height: 5)
