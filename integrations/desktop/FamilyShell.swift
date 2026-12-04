@@ -581,7 +581,7 @@ final class FamilySettingsController: NSViewController {
 
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 340,
-                                       height: onResetPanels == nil ? 186 : 222))
+                                       height: onResetPanels == nil ? 156 : 192))
         let fields = NSGridView(views: [[languageLabel, language], [appearanceLabel, appearance]])
         fields.columnSpacing = 18
         fields.rowSpacing = 9
@@ -592,10 +592,13 @@ final class FamilySettingsController: NSViewController {
         dataFolder.isEnabled = onOpenDataFolder != nil
         resetPanels.bezelStyle = .rounded
         resetPanels.target = self; resetPanels.action = #selector(resetSidebarLayout)
-        let actions = [heading, fields, dataFolder, dataFolderStatus] as [NSView]
-        let stack = NSStackView(views: actions + (onResetPanels == nil ? [] : [resetPanels]))
-        stack.setCustomSpacing(2, after: dataFolder)
+        let folderAction = NSStackView(views: [dataFolder, dataFolderStatus])
+        folderAction.orientation = .vertical
+        folderAction.alignment = .leading
+        folderAction.spacing = 2
         dataFolderStatus.textColor = .secondaryLabelColor
+        let actions = [heading, fields, folderAction] as [NSView]
+        let stack = NSStackView(views: actions + (onResetPanels == nil ? [] : [resetPanels]))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
