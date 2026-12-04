@@ -7,7 +7,7 @@ This document records the current source contract for the macOS app and the stan
 | Surface | Structure and owner |
 | --- | --- |
 | Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both rows use the same product actions. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. A 28-point wordmark is vertically centered, with a square service indicator and icon-only restart immediately after it. |
-| Title bar and settings | The four items control the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
+| Title bar and settings | The toolbar centers the Magnet mode button and contains controls for the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
@@ -51,12 +51,45 @@ or loss of its WebKit content process releases the helper and restores
 KiraBridge when the dashboard was visible. Quitting KiraBridge closes the
 helper's lifetime pipe.
 
+### Native window geometry and Magnet mode
+
+The primary macOS window opens in the usable area of the main display with the
+title bar visible. When a participating Family window is already open and Magnet
+mode is on, the opening window adopts the shared outer frame. In this host the
+Family header is 100 points high and each open sidebar is 240 points wide.
+Auxiliary windows and the embedded KirOS workspace remain inside their existing
+window lifecycle.
+
+The centered toolbar icon is green while Magnet mode is on. The default is on.
+While it is on, only the foreground primary window publishes moves and resizes;
+each participating Mac app applies the shared outer frame to its own window.
+Turning the mode off allows separate geometry. Turning it on publishes the
+frame of the window whose title bar received the click. The native icon row
+opens or focuses the matching Family bundle through Launch Services without
+hiding or repositioning other windows. The named buttons continue to open the
+available in-window work areas. KirOS opens its embedded workspace when no
+standalone KirOS app is installed. The authenticated WebKit switch continues
+using its existing request contract.
+
+The shared file is `Window Magnet/state.json` in the KiraBridge Family
+application-support directory (or `KIRABRIDGE_FAMILY_HOME`). Its version-1
+snapshot contains `version`, `revision`, `enabled`, and an optional `frame` with
+`x`, `y`, `width` and `height`. Coordinates are outer window points in the
+AppKit global desktop coordinate system, with a bottom-left origin. Writers
+take an exclusive flock on `Window Magnet/state.lock` and atomically replace
+the snapshot after a change. Each app watches that directory and updates its
+own native window. A frame on a disconnected display is ignored. The normal
+minimum outer window size is 820 × 640 points, limited by unusually small
+displays.
+
 ### KirOS team workspace
 
-The KirOS icon and name button open the same retained workspace.
+The KirOS icon and name button open the separate `KirOS.app` when it is available. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
-The native app verifies the release again before each explicit CLI start.
+The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.
+
+`python scripts/build_desktop_app.py --out /private/path/KiraBridge.app --kiros-out /private/path/KirOS.app` builds both signed local candidates from the same commit. The workspace app has its own bundle identifier `de.netzwerkpunkt.kiros` and takes part in the same window magnet. Launching CLI panes requires the verified active KiraBridge and KirOS runtime installation.
 
 | Control | Behavior |
 | --- | --- |

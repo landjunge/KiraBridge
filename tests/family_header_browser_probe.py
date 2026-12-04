@@ -72,7 +72,9 @@ async def run(output, browser, receipt_only=False):
                             const r=document.querySelector(s).getBoundingClientRect();
                             return {x:r.x,y:r.y,width:r.width,height:r.height};
                           };
-                          return {bar:rect(document.querySelector('.kb-tool-icons') ? '.kb-tool-icons' : '.np-appbar'),wordmark:rect('.kb-wordmark'),
+                          const appbar = document.querySelector('.kb-tool-icons')
+                            ? '.kb-tool-icons' : '.np-appbar';
+                          return {bar:rect(appbar),wordmark:rect('.kb-wordmark'),
                             language:rect('.kb-language'),
                             overflow:document.documentElement.scrollWidth>innerWidth,
                             buttons:[...document.querySelectorAll('.np-appbar-button')].map(e=>({width:e.offsetWidth,height:e.offsetHeight})),
@@ -98,15 +100,24 @@ async def run(output, browser, receipt_only=False):
                         if route == "/":
                             product_names = page.locator(".kb-tool-switcher button")
                             assert await product_names.all_text_contents() == [
-                                "KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"
+                                "KiraBridge",
+                                "ThreadDesk",
+                                "4AllPass",
+                                "TollGate",
+                                "Agent Authority",
+                                "KirOS",
                             ]
-                            widths = await product_names.evaluate_all("buttons => buttons.map(b => b.offsetWidth)")
+                            widths = await product_names.evaluate_all(
+                                "buttons => buttons.map(b => b.offsetWidth)"
+                            )
                             assert max(widths) - min(widths) <= 1
                             assert await product_names.first.get_attribute("aria-current") == "page"
                             assert await page.locator("#bridge-indicator .dot").evaluate(
                                 "e => e.offsetWidth === 5 && e.offsetHeight === 5"
                             )
-                            assert await page.locator(".kb-kiros-icon img").evaluate("img => img.complete && img.naturalWidth > 0")
+                            assert await page.locator(".kb-kiros-icon img").evaluate(
+                                "img => img.complete && img.naturalWidth > 0"
+                            )
                             await product_names.last.click()
                             dialog = page.locator("dialog[open]")
                             assert "KiraBridge-Mac-App" in await dialog.inner_text()

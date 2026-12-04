@@ -7,6 +7,8 @@ let home = URL(fileURLWithPath: args[1], isDirectory: true)
 let resolver = FamilyInstalledKirOS(home: home, bundle: URL(fileURLWithPath: args[2], isDirectory: true),
                                     version: args[3], commit: args[4])
 let launcher = URL(fileURLWithPath: args[5])
+let activeResolver = FamilyInstalledKirOS.forActiveRelease(home: home)
+precondition(activeResolver?.resolve() != nil && activeResolver?.resolve() == resolver.resolve())
 let valid = try Data(contentsOf: launcher)
 var created = 0
 var terminal: FamilyTerminal!
