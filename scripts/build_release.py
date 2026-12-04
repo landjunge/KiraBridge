@@ -26,7 +26,7 @@ THREADDESK = "2446e141281faf525da82a963cfd0731bb52fda4"
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
 # scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "308dd42d8322f58423948bac0f90bc931a7e514d"
+KIROS = "0fd5b73fe4664f15faecd91420bd08d2f93b7dfc"
 # TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
 # agent_gate before each agent run and books each run's reported cost in its ledger.
 # The installer records the installed package fingerprint in release.json.
