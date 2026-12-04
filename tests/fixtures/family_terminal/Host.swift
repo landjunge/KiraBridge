@@ -1,3 +1,5 @@
+import CoreText
+
 NSApplication.shared.setActivationPolicy(.prohibited)
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
@@ -56,7 +58,12 @@ for width: CGFloat in [820, 1440] {
             let text = header.statusText.frame
             precondition(header.statusText.stringValue == L(key) && header.statusText.alignment == .left)
             precondition(abs(dot.midY - text.midY) <= 1 && text.minX - dot.maxX == 6)
-            precondition(text.width >= header.statusText.intrinsicContentSize.width)
+            let font = header.statusText.font!
+            let glyphs = NSAttributedString(string: L(key), attributes: [.font: font])
+            let line = CTLineCreateWithAttributedString(glyphs)
+            let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
+            let drawable = header.statusText.cell!.titleRect(forBounds: header.statusText.bounds)
+            precondition(drawable.width >= ceil(advance) + font.pointSize / 4)
             precondition(header.bounds.contains(dot.union(text)))
             for other in [header.wordmark, header.products, header.restartButton, header.detail] as [NSView] {
                 precondition(!dot.union(text).intersects(other.frame))
