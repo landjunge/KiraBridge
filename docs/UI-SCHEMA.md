@@ -6,12 +6,12 @@ This document records the current source contract for the macOS app and the stan
 
 | Surface | Structure and owner |
 | --- | --- |
-| macOS title bar | AppKit owns the window, independent panel controls, Permissions, and Settings. |
-| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, DE/EN, service status, and the confirmed service restart command. The six controls remain in the AppKit header across KiraBridge destinations and the TollGate pilot view. |
+| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, service status, and the confirmed service restart command. The six controls stay in the AppKit header across KiraBridge destinations and the TollGate pilot view. The KiraBridge and KirOS segments are centered as a group in the module row. The selected KirOS team appears in the header when the team controls are out of view. |
+| Title bar and settings | The four items control the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
-| Desktop inspector | AppKit owns the selected agent ID. Sidebar rows and card actions refer to that ID. The native right panel and the inline fallback use the same selection. |
+| Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
 | Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
@@ -52,17 +52,54 @@ The native app verifies the release again before each explicit CLI start.
 
 | Control | Behavior |
 | --- | --- |
-| Team tabs and **+** | Switch teams or create a team. **Edit team** changes its name, optional ThreadDesk and KiraBridge Team IDs, CLI/model choices, and coordinator and worker roles. A running pane retains its CLI launch settings. |
-| CLI tabs and **+** | Choose a pane or start one new session from the team's saved CLI profiles. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
+| Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
+| Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
-| Left sidebar | Shows the selected team's roster, roles and linked ThreadDesk and KiraBridge IDs. Opens the same Team Editor as the center. |
-| Right sidebar | Lists recent files from the active team's work folder. Quick Look previews supported files. |
+| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the existing process list. A selected team shows compact member cards with a CLI-specific border, model and role controls. Activating a member opens its properties in KirOS. W and K open the Team editor for that member. The highlighted control reflects the saved launch role. The sidebar indicates which products have links. |
+| Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
+| KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-The sidebars share the Family title-bar controls and resizable dividers. KirOS
-remembers its panel widths and visibility independently. Narrow windows collapse
+The sidebars share the Family title-bar controls and resizable dividers. KiraBridge
+and KirOS each remember their panel widths and visibility independently. Narrow windows collapse
 panels as space requires. Grid and split panes share the available terminal canvas.
+KirOS uses its green product accent for active module and session tabs.
+
+The native collection bar supports K1, K2, and K3 for product views that provide
+collection data. It stores the visible tabs and current tab independently for
+each product. **Choose tabs** toggles visibility and keeps at least one tab
+available. **Open original** delegates to the existing product-window action.
+The selected tab uses the corresponding product accent. The bar stores view
+preferences only. The product controls membership and access to records. The
+TollGate test-home pilot continues to use its existing dashboard and navigation.
+
+### ThreadDesk work area
+
+The ThreadDesk header target opens the native read-only work area when the local
+console is ready. Its left panel searches marked threads and boards from the
+active K1–K3 collection. The middle panel reads the selected original. The right
+panel lazily expands typed and authorized dependency records, including Library
+file relationships. The shared title-bar controls toggle the two side panels.
+ThreadDesk retains its own view preferences. **Open original** uses the existing
+ThreadDesk window action. Mark changes belong to ThreadDesk's original interface.
+
+The authenticated console uses three read endpoints under
+`/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`
+query accepts a `kind` and an exact `id`. Both accept an offset and bind subsequent
+pages to the observed `workspace_id` and ordered-result `snapshot`. A changed
+snapshot requires a fresh first page. The `document` query accepts an exact
+thread `id`, its `workspace_id`, a `board` flag and an entry offset. It provides
+bounded thread text and paged board entries. Existing operator authentication
+and ThreadDesk read policy cover all three endpoints. The native view treats
+responses as text and discards results from prior selections. A peer without
+the product read commands shows an unavailable state with the original app
+still accessible.
+
+The macOS package records the ThreadDesk source commit in its release manifest.
+Its desktop pin in `scripts/build_release.py` supplies the collection and
+dependency commands. Historical CI fixtures keep their own ThreadDesk pins.
 
 KiraBridge stores launch profiles and layout in `kiros-workspace.json` in its
 resolved config directory. It saves the selected team and pane, mode, ordering,
@@ -161,8 +198,20 @@ Terminal access reports the explicit observation of the local terminal source wh
 | Navigation and language | AppKit segmented controls keep one item selected. Main segments use a 25-point frame. DE and EN each have a 44-point segment. Tools uses a 28-point frame and native menu keyboard behavior. |
 | KirOS card activity | An observed KirOS process keeps the card's start action disabled and points to the KirOS tab or an existing visible session. The process observation does not identify a selectable terminal or confirm a Team receiver. |
 | Model, effort, and permission picker | Real HTML select controls use at least a 28-pixel layout height in embedded CLI cards. The closed value fits its control. The native menu retains the full option text and standard keyboard selection. Unavailable choices use the disabled state. |
-| Sidebar and detail selection | Arrow keys, Home, and End move within the native list and keep its focus. Return, Space, click, or assistive activation can open inline details when the inspector is folded. Escape or Close returns focus to the originating native row when available or to the corresponding visible card control. Wide card selection exposes pressed state and compact inline details expose expanded state. |
-| Coordinator and links | The K control names the role action and exposes the current pressed state. Verified coordinator color is paired with a role label. Voice-assistant actions are links. Service restart retains its confirmation dialog. |
+| Agent card properties | Clicking the card or activating its title opens Overview, Configuration, Sessions, Communication, and Permissions. The title exposes expanded state. The browser tabs support arrow keys, Home and End. Escape or Close restores focus to the corresponding card control. With the native inspector open, selecting a process row can also show its context there. |
+| Role controls | Both card surfaces use 25 × 25 logical points or CSS pixels for W (green), K (blue), and H (red). Active signals use the role color and an accessible name, inactive signals use gray. Console W opens the profile's role under Permissions. Console K uses the existing coordinator operation, with an exact eligible session required for a handoff. H is reserved for the global operator binding and stays inactive in the team controls while the role is paused. |
+| Links and restart | Voice-assistant actions are links. Service restart retains its confirmation dialog. |
+
+The native Inbox and console use the selected workspace team's KiraBridge link.
+An unlinked or inaccessible team keeps that evidence unavailable. With no selected
+workspace team, the existing default Team remains in use.
+
+Console properties read the authenticated inventory and Team evidence. Configuration
+and Permissions use the existing launch choices and label their scope. Sessions
+lists matching Team identities and links to Terminals. Permissions links to the
+existing KiraBridge permissions console. Communication reports routing
+and acknowledgement metadata for matching events from the latest 50 Team messages.
+Missing or unavailable observations remain visible as such.
 
 ## Accessibility observations
 

@@ -334,7 +334,7 @@ def test_package_rejects_license_pin_and_archive_corruption_before_preparation(
     assert not (tmp_path / "must-not-exist").exists()
 
 
-def test_builder_bundles_threaddesk_library_at_the_ci_pin(tmp_path, monkeypatch):
+def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeypatch):
     import subprocess
 
     module = script("build_release")
@@ -352,14 +352,14 @@ def test_builder_bundles_threaddesk_library_at_the_ci_pin(tmp_path, monkeypatch)
     ):
         subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
     pin = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
-    monkeypatch.setattr(module, "git_blob", lambda c, n: f'LEGACY_TD = "{pin}"\n'.encode())
-    assert module.threaddesk_library(COMMIT, repo) == (
+    monkeypatch.setattr(module, "THREADDESK", pin)
+    assert module.threaddesk_library(repo) == (
         pin,
         {"threaddesk/pyproject.toml": b"[project]\n", "threaddesk/src/threaddesk/__init__.py": b""},
     )
-    monkeypatch.setattr(module, "git_blob", lambda c, n: b'LEGACY_TD = "' + b"c" * 40 + b'"\n')
+    monkeypatch.setattr(module, "THREADDESK", "c" * 40)
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
-        module.threaddesk_library(COMMIT, repo)
+        module.threaddesk_library(repo)
 
 
 def test_builder_builds_kiros_wheel_at_the_pin_reproducibly(tmp_path, monkeypatch):

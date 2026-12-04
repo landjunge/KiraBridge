@@ -1,6 +1,7 @@
 """Composition root for the trusted local operator, never exposed as an MCP tool."""
 
 from dataclasses import dataclass
+from functools import partial
 
 from kirabridge.audit_manager import AuditReader, AuditWriter
 from kirabridge.bridge_core.config import load_config
@@ -14,6 +15,7 @@ from kirabridge.operator_actions import (
 from kirabridge.operator_control import OperatorControl
 from kirabridge.operator_platform import LocalDaemonClient, LocalProcessPlatform
 from kirabridge.operator_queries import OperatorQueries
+from kirabridge.threaddesk_family_read import family_read
 
 
 class OperatorConfiguration:
@@ -40,6 +42,7 @@ class OperatorApplication:
     team: TeamOperatorPorts
     connectors: ConnectorAdministration
     authorize_operator: object
+    threaddesk_family: object
 
 
 def operator_application(bridge):
@@ -82,4 +85,5 @@ def operator_application(bridge):
         TeamOperatorPorts(bridge.config, bridge.security, bridge.teams),
         connectors,
         lambda: authorize_principal("local"),
+        partial(family_read, bridge),
     )

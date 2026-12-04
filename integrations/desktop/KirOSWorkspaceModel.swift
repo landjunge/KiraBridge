@@ -107,6 +107,28 @@ struct KirOSWorkspace: Codable, Equatable {
     var teams: [KirOSTeam] = []
     var selectedTeamID: UUID?
 
+    private static func teamNameKey(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    var teamChoices: [(id: UUID, title: String)] {
+        let keys = teams.map { Self.teamNameKey($0.name) }
+        let totals = Dictionary(grouping: keys, by: { $0 }).mapValues(\.count)
+        var counts: [String: Int] = [:]
+        var used = Set(keys)
+        return zip(teams, keys).map { team, key in
+            let name = team.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard totals[key, default: 0] > 1 else { return (team.id, name) }
+            var title: String
+            repeat {
+                counts[key, default: 0] += 1
+                title = "\(name) · \(counts[key, default: 0])"
+            } while !used.insert(Self.teamNameKey(title)).inserted
+            return (team.id, title)
+        }
+    }
+
     fileprivate func validate() throws {
         try Self.requireUnique(teams.map(\.id))
         try Self.requireUnique(teams.flatMap { $0.members.map(\.id) })

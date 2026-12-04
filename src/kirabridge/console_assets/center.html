@@ -5,6 +5,7 @@
 <div class="workspace family-workspace" id="family-workspace"><aside class="process-panel" id="process-panel" aria-label="Prozesse"><div class="section-heading"><h2 data-kb-text="processes">Prozesse</h2><button id="refresh" class="icon-button" title="Zustände neu prüfen" aria-label="Zustände neu prüfen">↻</button></div><div class="mobile-service-control"><label class="sr-only" for="mobile-process">Prozess wählen</label><select id="mobile-process"></select><button id="mobile-start">Start</button><button id="mobile-restart">Neustart</button></div><div id="processes" class="process-list"></div><p class="small" id="observed-at">Noch keine Beobachtung</p></aside><div class="panel-resizer" role="separator" aria-orientation="vertical" aria-valuemin="176" aria-valuemax="220" tabindex="0" aria-label="Breite der Prozessleiste ändern" data-resize="left"></div>
 <section class="main-panel"><nav class="tabs" aria-label="Bereiche"><button data-view="overview" aria-selected="true" data-kb-text="overview">Übersicht</button><button data-view="terminals" aria-selected="false" data-kb-text="terminals">Terminals</button><button data-view="agents" aria-selected="false" data-kb-text="agents">Agenten</button><button data-view="keyboard" aria-selected="false" data-kb-text="keyboard">Tastatur</button><button data-view="doctor" aria-selected="false" data-kb-text="doctor">Doktor</button><button data-view="permissions" aria-selected="false" data-kb-text="permissions">Rechte</button></nav>
 <div class="view family-overview" id="overview">
+  <div id="overview-home">
   <section class="family-section">
     <div class="section-heading"><h2 data-kb-text="voiceAssistants">Sprachassistenten</h2></div>
     <div id="voice-cards" class="voice-cards" aria-busy="true"></div>
@@ -14,13 +15,28 @@
     <div class="section-heading"><h2 data-kb-text="cliAgents">Agenten-CLIs</h2><div class="section-tools"><span class="small coordinator-summary" id="coordinator-summary" role="status" data-kb-text="coordinatorUnknown">Koordinator ungeprüft</span><button type="button" id="agents-reload" class="quiet np-button" data-kb-text="reload">Neu laden</button></div></div>
     <div id="cli-cards" class="cli-cards" aria-busy="true"></div>
     <p id="cli-status" class="small" role="status" data-kb-text="checkingAgents">Agentenstatus wird geladen …</p>
-    <section id="inline-agent-details" class="agent-inspector np-card" aria-labelledby="inline-agent-heading" hidden>
-      <div class="section-heading"><h3 id="inline-agent-heading" tabindex="-1" data-kb-text="agentDetails">Agentendetails</h3><button type="button" class="np-button" data-details-clear data-kb-text="closeDetails">Schließen</button></div>
-      <div data-agent-inspector></div>
-    </section>
   </section>
   <div class="summary-row"><div class="np-card"><span class="small" data-kb-text="peers">Teamnachrichten</span><strong id="peer-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div><div class="np-card"><span class="small" data-kb-text="currentPermission">Aktuelle Freigabe</span><strong id="permission-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div></div>
   <div id="pending-summary" class="pending-summary"></div>
+  </div>
+  <section id="inline-agent-details" class="agent-properties" aria-labelledby="inline-agent-heading" hidden>
+    <div class="section-heading">
+      <h2 id="inline-agent-heading" tabindex="-1"></h2>
+      <button type="button" class="np-button" data-details-clear data-kb-text="closeDetails">Schließen</button>
+    </div>
+    <div class="agent-property-tabs" role="tablist" aria-label="Agenteneigenschaften">
+      <button id="agent-tab-summary" type="button" role="tab" data-agent-tab="summary" aria-controls="agent-panel-summary" aria-selected="true">Übersicht</button>
+      <button id="agent-tab-configuration" type="button" role="tab" data-agent-tab="configuration" aria-controls="agent-panel-configuration" aria-selected="false" tabindex="-1">Konfiguration</button>
+      <button id="agent-tab-sessions" type="button" role="tab" data-agent-tab="sessions" aria-controls="agent-panel-sessions" aria-selected="false" tabindex="-1">Sitzungen</button>
+      <button id="agent-tab-communication" type="button" role="tab" data-agent-tab="communication" aria-controls="agent-panel-communication" aria-selected="false" tabindex="-1">Kommunikation</button>
+      <button id="agent-tab-permissions" type="button" role="tab" data-agent-tab="permissions" aria-controls="agent-panel-permissions" aria-selected="false" tabindex="-1">Berechtigungen</button>
+    </div>
+    <div id="agent-panel-summary" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-summary" tabindex="0"></div>
+    <div id="agent-panel-configuration" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-configuration" tabindex="0" hidden></div>
+    <div id="agent-panel-sessions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-sessions" tabindex="0" hidden></div>
+    <div id="agent-panel-communication" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-communication" tabindex="0" hidden></div>
+    <div id="agent-panel-permissions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-permissions" tabindex="0" hidden></div>
+  </section>
 </div>
 
 <section class="view family-settings" id="settings" hidden aria-labelledby="settings-heading"><div class="section-heading"><h2 id="settings-heading" data-kb-text="settingsHeading">Einstellungen</h2><button type="button" class="quiet np-button" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button></div><section class="detail-placeholder np-card"><h3 data-kb-text="displaySettings">Darstellung</h3><p data-kb-text="displaySettingsHelp">Sprache und Seitenleisten werden lokal für diese Konsole gespeichert. Berechtigungen werden separat verwaltet.</p><div class="settings-row"><span data-kb-text="language">Sprache</span><div class="settings-actions"><button type="button" class="np-button" data-kb-language="de">Deutsch</button><button type="button" class="np-button" data-kb-language="en">English</button></div></div><div class="settings-row"><span data-kb-text="appearance">Farbschema</span><div class="settings-actions"><button type="button" class="np-button" data-theme-choice="light" aria-pressed="false" data-kb-text="light">Hell</button><button type="button" class="np-button" data-theme-choice="dark" aria-pressed="true" data-kb-text="dark">Dunkel</button></div></div><div class="settings-row"><span data-kb-text="sidebars">Seitenleisten</span><div class="settings-actions"><button type="button" class="np-button" data-panel-toggle="left" aria-controls="process-panel" aria-expanded="true" data-kb-text="processSidebar">Prozesse</button><button type="button" class="np-button" data-panel-toggle="right" aria-controls="details-panel" aria-expanded="true" data-kb-text="detailsSidebar">Details</button></div></div><div class="settings-row"><span data-kb-text="layout">Layout</span><button type="button" class="np-button" id="reset-family-layout" data-kb-text="resetLayout">Standardlayout wiederherstellen</button></div></section></section>

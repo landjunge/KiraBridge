@@ -379,6 +379,25 @@ final class CenterViewController: NSViewController {
     deinit { timer?.invalidate() }
 
     private var inboxTeam = ""
+    private var selectedBridgeTeam: String?
+    private var hasSelectedWorkspaceTeam = false
+
+    @discardableResult
+    func setWorkspaceTeam(_ team: KirOSTeam?) -> Bool {
+        let link = team?.bridgeTeamID
+        let selected = team != nil
+        guard link != selectedBridgeTeam || selected != hasSelectedWorkspaceTeam else { return false }
+        selectedBridgeTeam = link
+        hasSelectedWorkspaceTeam = selected
+        inboxTeam = ""
+        refreshID = nil
+        var next = state
+        next.coordinator = selected && link == nil ? .unavailable(nil) : .loading
+        next.inbox = selected && link == nil ? .unavailable(nil) : .loading
+        apply(next)
+        refresh()
+        return true
+    }
 
     func refresh() {
         guard let api, refreshID == nil, !webView.isLoading, KiraBridgeApp.isConsoleURL(webView.url) else { return }
@@ -420,13 +439,20 @@ final class CenterViewController: NSViewController {
                     self.apply(next)
                     return requests.leave()
                 }
-                let team = teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
-                next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (teams.isEmpty ? "" : nil))
+                let team = self.hasSelectedWorkspaceTeam
+                    ? self.selectedBridgeTeam.flatMap { id in teams.first { $0["id"] as? String == id } }
+                    : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
+                let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
+                if team == nil && !emptyDefault {
+                    next.coordinator = .unavailable(nil)
+                } else {
+                    next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
+                }
                 guard let teamID = team?["id"] as? String, !teamID.isEmpty,
                       let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
                         .union(CharacterSet(charactersIn: "-._~"))) else {
                     self.inboxTeam = ""
-                    next.inbox = next.inbox.read(teams.isEmpty ? [] : nil)
+                    next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
                     self.apply(next)
                     return requests.leave()
                 }
