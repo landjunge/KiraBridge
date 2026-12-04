@@ -206,6 +206,12 @@ The native Inbox and console use the selected workspace team's KiraBridge link.
 An unlinked or inaccessible team keeps that evidence unavailable. With no selected
 workspace team, the existing default Team remains in use.
 
+Console role indicators and properties use the selected team's authenticated
+roster to match a CLI profile to one active principal. The same principal scopes
+sessions, communication, and coordinator actions. When several active members
+share a profile, the indicators stay neutral and the Team view provides member
+selection.
+
 Console properties read the authenticated inventory and Team evidence. Configuration
 and Permissions use the existing launch choices and label their scope. Sessions
 lists matching Team identities and links to Terminals. Permissions links to the

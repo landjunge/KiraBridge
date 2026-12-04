@@ -53,6 +53,7 @@ async def run():
             "team.write",
             "agent.execute",
         ]
+        linked_qwen = "linked_qwen"
         principals = {
             name: PrincipalConfig(
                 approval_mode="automatic",
@@ -60,7 +61,7 @@ async def run():
                 capabilities=capabilities.copy(),
                 roots=[str(root)],
             )
-            for name in ("local", "codex", "claude", "qwen")
+            for name in ("local", "codex", "claude", "qwen", linked_qwen)
         }
 
         def stub(name, version="1.0.0", *, runnable=True):
@@ -95,8 +96,10 @@ async def run():
             team=TeamConfig(
                 enabled=True,
                 workers={
-                    name: TeamWorkerConfig(agent=name, cwd=str(root))
-                    for name in ("local", "codex", "claude", "qwen")
+                    name: TeamWorkerConfig(
+                        agent="qwen" if name == linked_qwen else name, cwd=str(root)
+                    )
+                    for name in principals
                 },
             ),
         )
@@ -127,7 +130,7 @@ async def run():
             TeamCreate(
                 team_id=linked_team,
                 name="Linked Family team",
-                members={"local": "coordinator", "qwen": "worker"},
+                members={"local": "coordinator", linked_qwen: "worker"},
                 coordinator="local",
                 idempotency_key="linked-team-visual-fixture",
             ),
@@ -136,10 +139,21 @@ async def run():
             "local",
             TeamMessageSend(
                 team_id=linked_team,
-                recipient="qwen",
+                recipient=linked_qwen,
                 body="linked fixture message body",
                 kind="result",
                 idempotency_key="linked-team-communication-fixture",
+            ),
+        )
+        shared_profile_team = "shared-profile-fixture"
+        bridge.teams.create(
+            "local",
+            TeamCreate(
+                team_id=shared_profile_team,
+                name="Two members with one CLI profile",
+                members={"local": "coordinator", "qwen": "worker", linked_qwen: "worker"},
+                coordinator="local",
+                idempotency_key="shared-profile-visual-fixture",
             ),
         )
         application = operator_application(bridge)
@@ -760,6 +774,34 @@ async def run():
                 )
                 await expect(linked_communication).not_to_contain_text(
                     "linked fixture message body"
+                )
+
+                await linked_communication.press("Escape")
+                qwen_coordinator = compact.locator('.cli-card[data-agent="qwen"] .coordinator')
+                async with compact.expect_request(f"**/api/team/{linked_team}/roles") as handoff:
+                    await qwen_coordinator.click()
+                assert (await handoff.value).post_data_json["member"] == linked_qwen
+                await expect(qwen_coordinator).to_have_attribute("aria-pressed", "true")
+                await expect(compact.locator("#coordinator-summary")).to_have_text(
+                    f"Coordinator: {linked_qwen}"
+                )
+
+                await compact.evaluate(
+                    "(id)=>window.kbSetWorkspaceTeam(id,true)", shared_profile_team
+                )
+                await expect(qwen_coordinator).to_be_disabled()
+                await expect(qwen_coordinator).to_have_attribute(
+                    "title",
+                    "Several team members use this profile. Select the member in the team view.",
+                )
+                await expect(linked_worker).to_have_attribute("data-active", "false")
+                await qwen_details.click()
+                await compact.get_by_role("tab", name="Communication").click()
+                await expect(linked_communication).to_contain_text(
+                    "Several team members use this profile."
+                )
+                await expect(linked_communication).not_to_contain_text(
+                    f"Received #{linked_message['seq']}"
                 )
 
                 await compact.evaluate("window.kbSetWorkspaceTeam(null,true)")

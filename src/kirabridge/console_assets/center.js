@@ -27,6 +27,7 @@ let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogR
 let terminalTransportObservations={};
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
+let teamProfilePrincipals=new Map();
 let agentInventoryLoading=false,teamLoad=null;
 let workspaceTeam=nativeConsole?null:{selected:false,id:null};
 let doctorResult=null,doctorBusy=false,doctorError=false;
@@ -321,21 +322,36 @@ function launchReason(agent){
   localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  return "";
 }
-function coordinatorAction(agent){
+function profileTeamBinding(agent){
+ const principals=teamProfilePrincipals.get(agent.id);
+ if(principals?.size===1){
+  const [principal]=principals;
+  return {principal,member:teamMembers[principal]};
+ }
+ return {reason:principals?.size>1?
+  localized("Mehrere Teammitglieder nutzen dieses Profil. Wähle das Mitglied in der Teamansicht.",
+   "Several team members use this profile. Select the member in the team view."):
+  localized("Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet.",
+   "This profile is not assigned to an active member of the displayed team.")};
+}
+function coordinatorAction(agent,binding=profileTeamBinding(agent)){
  const availability=propertyTeamStatus(coordinatorSnapshot);
  if(availability)return {reason:availability};
- if(coordinatorPrincipal===agent.id)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
+ const {principal,reason}=binding;
+ if(!principal)return {reason};
+ if(coordinatorPrincipal===principal)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
  const blocked=reason=>({reason});
  if(!coordinatorSnapshot||!Number.isSafeInteger(coordinatorSnapshot.revision)||agentError)return blocked(localized("Teamstatus ist nicht verfügbar.","Team status is unavailable."));
  if(!coordinatorSnapshot.can_manage)return blocked(localized("Dein Zugang darf Teamrollen nicht ändern.","Your access cannot change team roles."));
  if(coordinatorSnapshot.pending||coordinatorBusy)return blocked(localized("Ein Rollenwechsel ist bereits in Prüfung.","A role change is already being checked."));
  if(coordinatorSnapshot.lifecycle_enabled===true){
-  const candidates=(coordinatorSnapshot.candidates||[]).filter(session=>session.principal===agent.id);
-  if(candidates.length===1)return {type:"handoff",candidate:candidates[0]};
+  const candidates=(coordinatorSnapshot.candidates||[]).filter(session=>
+   session.principal===principal&&(!session.agent||session.agent===agent.id));
+  if(candidates.length===1)return {type:"handoff",principal,candidate:candidates[0]};
   if(candidates.length>1)return blocked(localized("Wähle die genaue Sitzung in der Teamansicht.","Select the exact session in the team view."));
   return blocked(localized("Für diesen Agenten fehlt eine bestätigte Sitzung.","This agent has no confirmed eligible session."));
  }
- if(coordinatorSnapshot.lifecycle_enabled===false&&teamMembers[agent.id]?.active===true)return {type:"role"};
+ if(coordinatorSnapshot.lifecycle_enabled===false)return {type:"role",principal};
  return blocked(localized("Dieser Agent ist kein aktives Teammitglied.","This agent is not an active team member."));
 }
 function updateCard(card,agent){
@@ -346,18 +362,19 @@ function updateCard(card,agent){
  play.disabled=Boolean(startReason);
  play.title=startReason||localized("Sichtbares Terminal öffnen","Open a visible terminal");
  card.querySelectorAll(".cli-controls select").forEach(select=>select.disabled=Boolean(startReason)||select.options.length<2);
- const role=coordinatorAction(agent), mark=card.querySelector(".coordinator");
+ const binding=profileTeamBinding(agent),role=coordinatorAction(agent,binding);
+ const mark=card.querySelector(".coordinator");
  mark.disabled=!role.type;
  mark.setAttribute("aria-pressed",String(Boolean(role.current)));
  mark.title=role.reason||localized("Als Koordinator wählen","Set as coordinator");
  mark.setAttribute("aria-label",mark.title);
- const member=!teamLoad&&coordinatorSnapshot?teamMembers[agent.id]:null;
+ const member=propertyTeamStatus(coordinatorSnapshot)?null:binding.member;
  const worker=member?.active===true&&member.role==="worker"&&!role.current;
  const workerButton=card.querySelector(".worker-role");
  workerButton.dataset.active=String(worker);
  workerButton.title=worker?
   localized("Worker im aktuellen Team · Eigenschaften öffnen","Worker in the current team · Open properties"):
-  localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
+  binding.reason||localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
  workerButton.setAttribute("aria-label",workerButton.title);
  const cardReason=card.querySelector(".cli-action-status");
  cardReason.textContent=startReason;
@@ -481,10 +498,11 @@ function agentPropertyAction(label,action){
  const button=node("button",label,"np-button");
  button.type="button";button.addEventListener("click",action);return button;
 }
-function agentTeamSessions(agent,team){
+function agentTeamSessions(agent,team,principal){
+ if(!principal)return [];
  const sessions=new Map();
  for(const entry of [...(team?.inventory||[]),...(team?.candidates||[]),team?.session]){
-  if(entry?.principal===agent.id&&entry.session_id&&entry.lifecycle!=="archived"&&
+  if(entry?.principal===principal&&entry.session_id&&entry.lifecycle!=="archived"&&
      (!entry.agent||entry.agent===agent.id)){
    sessions.set(entry.session_id,{...sessions.get(entry.session_id),...entry});
   }
@@ -505,14 +523,15 @@ function propertyTeamStatus(team){
 function renderAgentDetails(){
  const agent=agentCatalog?.agents.find(item=>item.id===selectedAgent);
  const team=teamLoad?null:coordinatorSnapshot;
- const member=agent&&team&&teamMembers[agent.id];
- const sessions=agent?agentTeamSessions(agent,team):[];
+ const binding=agent&&team?profileTeamBinding(agent):{};
+ const {principal,member,reason}=binding;
+ const sessions=agent?agentTeamSessions(agent,team,principal):[];
  const session=sessions.length===1?sessions[0]:null;
  const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
- const role=team?.coordinator===agent?.id?"coordinator":member?.active?member.role:null;
+ const role=principal&&team?.coordinator===principal?"coordinator":member?.role;
  const open=Boolean(agent&&propertiesOpen);
  const startReason=agent?launchReason(agent):"";
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,team?.revision,sessions,member,group,agentError,
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,team?.revision,sessions,binding,group,agentError,
   agent&&agentStatus(agent),propertyTeamStatus(team),coordinatorTeamId,role,open,propertyTab,agentMessages,startReason]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
@@ -581,7 +600,7 @@ function renderAgentDetails(){
   appendLaunchOptions(["model","effort"]);
   break;
  case "sessions": {
-  const availability=propertyTeamStatus(team);
+  const availability=propertyTeamStatus(team)||reason;
   if(availability)panel.append(node("p",availability,"small"));
   else if(!sessions.length)message("Für dieses Profil wurde keine Teamsitzung ermittelt.",
    "No team session was found for this profile.");
@@ -598,7 +617,7 @@ function renderAgentDetails(){
   break;
  }
  case "communication":
-  renderAgentCommunication(panel,agent,member,sessions,team);
+  renderAgentCommunication(panel,binding,sessions,team);
   break;
  case "permissions":
   panel.append(agentFacts([
@@ -616,21 +635,16 @@ function renderAgentDetails(){
  }
  if(focusedControl)[...panel.querySelectorAll("select")].find(select=>select.dataset.choiceKey===focusedControl)?.focus();
 }
-function renderAgentCommunication(panel,agent,member,sessions,team){
- const availability=propertyTeamStatus(team);
+function renderAgentCommunication(panel,binding,sessions,team){
+ const availability=propertyTeamStatus(team)||binding.reason;
  if(availability){panel.append(node("p",availability,"small"));return;}
- if(!member?.active||!coordinatorTeamId){
-  panel.append(node("p",localized("Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet.",
-   "This profile is not assigned to an active member of the displayed team."),"small"));
-  return;
- }
- const agentId=agent.id,teamId=coordinatorTeamId;
- const key=JSON.stringify([teamId,agentId,team.revision,sessions.map(entry=>entry.session_id)]);
+ const {principal}=binding,teamId=coordinatorTeamId;
+ const key=JSON.stringify([teamId,principal,team.revision,sessions.map(entry=>entry.session_id)]);
  const refresh=()=>{
   const read={key,state:"pending"};agentMessages=read;renderAgentDetails();
   observe("/api/team/"+encodeURIComponent(teamId)+"/messages?latest=1&limit=50",{cache:"no-store"}).then(data=>{
    const ids=new Set(sessions.map(entry=>entry.session_id));
-   const matches=(principal,session)=>principal===agentId&&(!session||ids.has(session));
+   const matches=(member,session)=>member===principal&&(!session||ids.has(session));
    read.messages=data.messages.flatMap(item=>{
     const incoming=matches(item.recipient,item.recipient_session);
     if(!incoming&&!matches(item.sender,item.sender_session))return [];
@@ -711,7 +725,7 @@ if(nativeConsole)window.kbSetWorkspaceTeam=(bridgeTeamID,hasSelectedTeam)=>{
  if(workspaceTeam?.id===id&&workspaceTeam.selected===selected)return;
  workspaceTeam={selected,id};
  teamLoad=null;coordinatorSnapshot=null;coordinatorPrincipal=null;coordinatorTeamId=null;
- coordinatorBusy=false;teamMembers={};agentMessages=null;
+ coordinatorBusy=false;teamMembers={};teamProfilePrincipals=new Map();agentMessages=null;
  if(selected&&!id){renderCoordinatorSummary();updateAgentCardStatuses();}
  else loadCoordinator();
 };
@@ -756,7 +770,14 @@ async function readCoordinator(scope){
   observe(path+"/coordinator",{cache:"no-store"}),
   team.members?Promise.resolve(team.members):observe(path,{cache:"no-store"}).then(value=>value.members),
  ]);
- return {id:team.id,snapshot,members};
+ const profilePrincipals=new Map();
+ for(const {principal,agent} of data.roster||[]){
+  if(!agent||members?.[principal]?.active!==true)continue;
+  const principals=profilePrincipals.get(agent)||new Set();
+  principals.add(principal);
+  profilePrincipals.set(agent,principals);
+ }
+ return {id:team.id,snapshot,members,profilePrincipals};
 }
 function loadCoordinator(){
  if(teamLoad)return teamLoad;
@@ -766,6 +787,7 @@ function loadCoordinator(){
   if(scope!==workspaceTeam)return;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
+  teamProfilePrincipals=value?.profilePrincipals||new Map();
  }).finally(()=>{
   if(teamLoad!==pending)return;
   teamLoad=null;renderCoordinatorSummary();updateAgentCardStatuses();
@@ -822,21 +844,22 @@ function requestCoordinatorHandoff(agent){
  const action=coordinatorAction(agent);
  if(!action.type||!coordinatorTeamId)return;
  const scope=workspaceTeam,teamId=coordinatorTeamId,revision=coordinatorSnapshot.revision;
+ const {principal}=action;
  coordinatorBusy=true;updateAgentCardStatuses();
  return perform(async()=>{
-  if(scope!==workspaceTeam)return;
   try{
+   if(scope!==workspaceTeam||profileTeamBinding(agent).principal!==principal)return;
    const path="/api/team/"+encodeURIComponent(teamId);
    const request={expected_revision:revision,idempotency_key:uuid()};
    if(action.type==="handoff"){
-    const {principal,session_id,generation}=action.candidate;
+    const {session_id,generation}=action.candidate;
     await api(path+"/coordinator/handoff",{method:"POST",body:JSON.stringify({...request,principal,session_id,generation})});
-   }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:agent.id,role:"coordinator",active:true})});
+   }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:principal,role:"coordinator",active:true})});
    await teamLoad;
    if(scope!==workspaceTeam)return;
    await loadCoordinator();
    if(scope!==workspaceTeam)return;
-   notice(coordinatorTeamId===teamId&&coordinatorPrincipal===agent.id?
+   notice(coordinatorTeamId===teamId&&coordinatorPrincipal===principal?
     localized("Koordinatorrolle bestätigt.","Coordinator role confirmed."):
     localized("Rollenwechsel angefordert. Die Übernahme ist noch nicht bestätigt.","Role change requested. The handoff is not confirmed yet."));
   }catch(error){
