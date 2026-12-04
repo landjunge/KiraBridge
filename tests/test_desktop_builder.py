@@ -252,3 +252,16 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert calls[4] == ["/usr/bin/codesign", "--force", "--sign", "-", str(child)]
     assert calls[5] == ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)]
     assert calls[6] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]
+
+    kiros = tmp_path / "KirOS.app"
+    builder.build_kiros_bundle(kiros, destination)
+    kiros_info = plistlib.loads((kiros / "Contents/Info.plist").read_bytes())
+    assert kiros_info["CFBundleIdentifier"] == "de.netzwerkpunkt.kiros"
+    assert kiros_info["CFBundleExecutable"] == "KirOS"
+    assert kiros_info["CFBundleIconFile"] == "KirOS"
+    assert kiros_info["KiraBridgeSourceCommit"] == commit
+    assert "KiraBridgeSystemProtocol" not in kiros_info
+    assert (kiros / "Contents/MacOS/KirOS").read_bytes() == b"compiled-fixture"
+    assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"raster-fixture"
+    with pytest.raises(FileExistsError):
+        builder.build_kiros_bundle(kiros, destination)

@@ -24,13 +24,18 @@ PRODUCT_HEADER_ASSETS = (
 )
 
 
-def build(destination=None):
+def build(destination=None, *, kiros_destination=None):
     if sys.platform != "darwin":
         raise RuntimeError("The native companion is for macOS; other systems use the browser")
     root = Path(__file__).resolve().parents[1]
     bundle = Path(destination) if destination else Path.home() / "Applications/KiraBridge.app"
     if bundle.is_symlink() or bundle.exists():
         raise RuntimeError("Use a new app destination; existing installations are preserved")
+    kiros = Path(kiros_destination) if kiros_destination else None
+    if kiros is not None and (kiros.is_symlink() or kiros.exists() or kiros.resolve() == bundle.resolve()
+                              or kiros.resolve().is_relative_to(bundle.resolve())
+                              or bundle.resolve().is_relative_to(kiros.resolve())):
+        raise RuntimeError("KiraBridge and KirOS require separate new app destinations")
     if subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True):
         raise RuntimeError("Commit all source changes before building the companion")
     commit = subprocess.check_output(
@@ -228,7 +233,37 @@ def build(destination=None):
         capture_output=True,
         timeout=30,
     )
+    if kiros is not None:
+        build_kiros_bundle(kiros, bundle)
     return str(bundle)
+
+
+def build_kiros_bundle(destination, companion):
+    """Package the same compiled workspace with its own macOS app identity."""
+    contents = destination / "Contents"
+    source = companion / "Contents"
+    destination.mkdir(parents=True, exist_ok=False)
+    (contents / "MacOS").mkdir(parents=True)
+    shutil.copy2(source / "MacOS/KiraBridge", contents / "MacOS/KirOS")
+    shutil.copy2(source / "MacOS/FamilyPTYChild", contents / "MacOS/FamilyPTYChild")
+    resources = contents / "Resources"
+    shutil.copytree(source / "Resources", resources, ignore=shutil.ignore_patterns("KiraBridge.icns"))
+    subprocess.run(
+        ["/usr/bin/sips", "-s", "format", "icns", str(resources / "ProductHeader/KirOS.png"),
+         "--out", str(resources / "KirOS.icns")],
+        check=True, capture_output=True, timeout=30,
+    )
+    info = plistlib.loads((source / "Info.plist").read_bytes())
+    for key in ("KiraBridgeSystemProtocol", "KiraBridgeKeyboardProtocol", "KiraBridgeMouseProtocol",
+                "KiraBridgeFamilyWindowProtocol"):
+        info.pop(key, None)
+    info.update(CFBundleExecutable="KirOS", CFBundleIdentifier="de.netzwerkpunkt.kiros",
+                CFBundleName="KirOS", CFBundleDisplayName="KirOS", CFBundleIconFile="KirOS",
+                CFBundleGetInfoString=f'KirOS Desktop ({info["KiraBridgeSourceCommit"][:12]})')
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    for arguments in (["--force", "--sign", "-"], ["--verify", "--deep", "--strict"]):
+        subprocess.run(["/usr/bin/codesign", *arguments, str(destination)],
+                       check=True, capture_output=True, timeout=30)
 
 
 if __name__ == "__main__":
@@ -236,4 +271,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--out", type=Path, help="New .app destination; existing apps are preserved"
     )
-    print(build(parser.parse_args().out))
+    parser.add_argument("--kiros-out", type=Path, help="Build a separate KirOS.app beside the companion")
+    args = parser.parse_args()
+    if args.kiros_out is not None and args.out is None:
+        parser.error("--kiros-out requires an explicit --out for the KiraBridge companion")
+    print(build(args.out, kiros_destination=args.kiros_out))
+    if args.kiros_out is not None:
+        print(args.kiros_out)

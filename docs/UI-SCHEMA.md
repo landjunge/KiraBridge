@@ -84,10 +84,12 @@ displays.
 
 ### KirOS team workspace
 
-The KirOS icon and name button open the same retained workspace.
+The KirOS icon and name button open the separate `KirOS.app` when it is available. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
-The native app verifies the release again before each explicit CLI start.
+The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.
+
+`python scripts/build_desktop_app.py --out /private/path/KiraBridge.app --kiros-out /private/path/KirOS.app` builds both signed local candidates from the same commit. The workspace app has its own bundle identifier `de.netzwerkpunkt.kiros` and takes part in the same window magnet. Launching CLI panes requires the verified active KiraBridge and KirOS runtime installation.
 
 | Control | Behavior |
 | --- | --- |

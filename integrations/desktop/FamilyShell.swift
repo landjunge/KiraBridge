@@ -49,6 +49,8 @@ enum FamilyLocalization {
     private static let table: [String: (String, String)] = [
         "app.about": ("Über KiraBridge", "About KiraBridge"),
         "app.quit": ("KiraBridge beenden", "Quit KiraBridge"),
+        "kiros.about": ("Über KirOS", "About KirOS"),
+        "kiros.quit": ("KirOS beenden", "Quit KirOS"),
         "app.openError": ("KiraBridge konnte nicht geöffnet werden", "KiraBridge could not be opened"),
         "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
         "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
@@ -235,6 +237,12 @@ class LayoutView: SurfaceView {
 
 // MARK: ProductHeader.swift
 
+enum FamilyHostProduct {
+    static let isKirOS = Bundle.main.bundleIdentifier == "de.netzwerkpunkt.kiros"
+    static let id = isKirOS ? "kiros" : "kirabridge"
+    static let title = isKirOS ? "KirOS" : "KiraBridge"
+}
+
 /// UI metadata only. No collector, process or transport state is inferred.
 final class ProductHeaderView: NSStackView {
     static let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
@@ -244,8 +252,7 @@ final class ProductHeaderView: NSStackView {
     var requiredWidth: CGFloat {
         CGFloat(ids.count) * Self.targetSize + CGFloat(ids.count - 1) * Self.targetSpacing
     }
-    /// The KiraBridge desktop app is the first catalog entry.
-    private let selfIndex = 0
+    private var selfIndex: Int { ids.firstIndex(of: FamilyHostProduct.id) ?? 0 }
     var onOpen: ((String) -> Void)?
     var onFocusProduct: ((String) -> Void)?
     var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
@@ -372,7 +379,7 @@ final class ProductHeaderView: NSStackView {
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
-        if button is ProductIconButton, id != "kirabridge", let onFocusProduct {
+        if button is ProductIconButton, id != FamilyHostProduct.id, let onFocusProduct {
             onFocusProduct(id)
             return
         }
@@ -452,10 +459,10 @@ final class FamilyWordmark: NSView {
 
     override init(frame: NSRect) {
         let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
-        let text = NSMutableAttributedString(string: "Kira", attributes: [
+        let text = NSMutableAttributedString(string: FamilyHostProduct.isKirOS ? "Kir" : "Kira", attributes: [
             .foregroundColor: Palette.wordmark, .font: font])
-        text.append(NSAttributedString(string: "Bridge", attributes: [
-            .foregroundColor: Palette.brand, .font: font]))
+        text.append(NSAttributedString(string: FamilyHostProduct.isKirOS ? "OS" : "Bridge", attributes: [
+            .foregroundColor: FamilyHostProduct.isKirOS ? Palette.kirosBrand : Palette.brand, .font: font]))
         title = text
         super.init(frame: frame)
         setAccessibilityElement(true)
@@ -499,6 +506,8 @@ final class FamilyHeaderView: LayoutView {
         restartButton.isBordered = false
         restartButton.target = self
         restartButton.action = #selector(restartService)
+        statusDot.isHidden = FamilyHostProduct.isKirOS
+        restartButton.isHidden = FamilyHostProduct.isKirOS
         [wordmark, products, products.nameRow, statusDot, restartButton, detail].forEach { addSubview($0) }
         localize()
         arrange = { [weak self] rect in

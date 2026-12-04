@@ -54,6 +54,21 @@ struct FamilyInstalledKirOS {
         let error: String
     }
 
+    /// The standalone window runs the CLI from the same verified active release
+    /// as the embedded workspace. The desktop bundle supplies no executable path.
+    static func forActiveRelease(home: URL) -> Self? {
+        let reader = Self(home: home, bundle: home, version: "", commit: "")
+        let prefix = home.appendingPathComponent(".local/share/kirabridge/install")
+        guard let active: Activation = reader.receipt(prefix.appendingPathComponent("current.json")),
+              active.version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?$"#,
+                                   options: .regularExpression) != nil,
+              active.commit.range(of: #"^[0-9a-f]{40}$"#, options: .regularExpression) != nil else { return nil }
+        let bundle = prefix.appendingPathComponent("releases")
+            .appendingPathComponent(active.version + "-" + active.commit.prefix(12))
+            .appendingPathComponent("native/KiraBridge.app")
+        return Self(home: home, bundle: bundle, version: active.version, commit: active.commit)
+    }
+
     func makeTerminal(member: KirOSMember, team: KirOSTeam) -> FamilyTerminal? {
         guard let launch = resolve() else { return nil }
         let interpreter = launch.executable.deletingLastPathComponent().appendingPathComponent("python")
