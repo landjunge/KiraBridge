@@ -438,7 +438,7 @@ async def run():
                 await expect(page.locator("#permissions")).to_be_visible()
                 await page.locator('[data-view="overview"]').click()
                 await expect(tabs.last).to_have_attribute("aria-selected", "true")
-                await page.locator('[data-go="settings"]').click()
+                await page.locator('.kb-header-actions [data-go="settings"]').click()
                 assert await page.locator("#settings").is_visible()
                 assert "Darstellung" in await page.locator("#settings").inner_text()
                 await page.locator('[data-theme-choice="light"]').click()
