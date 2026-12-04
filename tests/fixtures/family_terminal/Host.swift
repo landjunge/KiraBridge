@@ -45,6 +45,7 @@ for width: CGFloat in [820, 980, 1440] {
     precondition(names.allSatisfy { abs($0.frame.width - names[0].frame.width) <= 1
         && $0.frame.height == FamilyLayout.fieldHeight })
     precondition(abs(header.wordmark.frame.midY - header.bounds.midY) <= 1)
+    precondition(header.wordmark.frame.maxY < row.frame.minY)
     let dot = header.statusDot.frame
     precondition(dot.size == NSSize(width: 5, height: 5))
     precondition(dot.minX - header.wordmark.frame.maxX == header.wordmark.frame.minX)

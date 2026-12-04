@@ -9,8 +9,8 @@ enum FamilyLayout {
     static let mainMin: CGFloat = 670
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
-    static let headerHeight: CGFloat = 94
-    static let headerGap: CGFloat = 8
+    static let headerHeight: CGFloat = 100
+    static let headerGap: CGFloat = 12
     static let productNameWidth: CGFloat = 110
     static let wordmarkSize: CGFloat = 28
     static let tabBarHeight: CGFloat = 34

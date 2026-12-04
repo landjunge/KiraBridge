@@ -36,8 +36,8 @@
 
 .kb-top-chrome .kb-product-header {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  column-gap: 8px;
-  padding-block: 8px;
+  gap: 12px 8px;
+  padding-block: 12px;
 }
 .kb-brand-status {
   grid-row: 1;
