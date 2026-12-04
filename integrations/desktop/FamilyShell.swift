@@ -108,6 +108,10 @@ enum FamilyLocalization {
         "restart.confirm": ("Neustart", "Restart"),
         "toolbar.permissions": ("Rechte", "Permissions"),
         "toolbar.settings": ("Einstellungen", "Settings"),
+        "settings.openDataFolder": ("KiraBridge-Datenordner öffnen", "Open KiraBridge data folder"),
+        "settings.resolvingDataFolder": ("Datenordner wird ermittelt …", "Finding data folder…"),
+        "settings.dataFolderUnavailable": ("Datenordner konnte nicht geöffnet werden.", "Could not open the data folder."),
+        "settings.resetPanels": ("Seitenleisten zurücksetzen", "Reset sidebars"),
         "toolbar.kirosSidebarNarrow": ("Teamleiste braucht ein breiteres Fenster", "Team sidebar needs a wider window"),
         "toolbar.kirosSidebarShow": ("Teamleiste einblenden", "Show team sidebar"),
         "toolbar.kirosSidebarHide": ("Teamleiste ausblenden", "Hide team sidebar"),
@@ -558,9 +562,15 @@ final class FamilySettingsController: NSViewController {
     private let appearanceLabel = label("family.appearance", size: 13)
     private let language = NSPopUpButton()
     private let appearance = NSPopUpButton()
+    private let dataFolder = NSButton()
+    private let dataFolderStatus = label("", size: 12)
+    private let resetPanels = NSButton()
+    private var folderStatusKey: String?
     private var theme: String
     var onLanguage: ((String) -> Void)?
     var onTheme: ((String) -> Void)?
+    var onOpenDataFolder: ((@escaping (Bool) -> Void) -> Void)?
+    var onResetPanels: (() -> Void)?
 
     init(theme: String) {
         self.theme = theme
@@ -570,13 +580,22 @@ final class FamilySettingsController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 126))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 340,
+                                       height: onResetPanels == nil ? 186 : 222))
         let fields = NSGridView(views: [[languageLabel, language], [appearanceLabel, appearance]])
         fields.columnSpacing = 18
         fields.rowSpacing = 9
         fields.column(at: 0).xPlacement = .leading
         fields.column(at: 1).xPlacement = .fill
-        let stack = NSStackView(views: [heading, fields])
+        dataFolder.bezelStyle = .rounded
+        dataFolder.target = self; dataFolder.action = #selector(openDataFolder)
+        dataFolder.isEnabled = onOpenDataFolder != nil
+        resetPanels.bezelStyle = .rounded
+        resetPanels.target = self; resetPanels.action = #selector(resetSidebarLayout)
+        let actions = [heading, fields, dataFolder, dataFolderStatus] as [NSView]
+        let stack = NSStackView(views: actions + (onResetPanels == nil ? [] : [resetPanels]))
+        stack.setCustomSpacing(2, after: dataFolder)
+        dataFolderStatus.textColor = .secondaryLabelColor
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -607,12 +626,36 @@ final class FamilySettingsController: NSViewController {
         appearance.removeAllItems()
         appearance.addItems(withTitles: [L("family.light"), L("family.dark")])
         appearance.selectItem(at: theme == "light" ? 0 : 1)
+        dataFolder.title = L("settings.openDataFolder")
+        dataFolderStatus.stringValue = folderStatusKey.map { L($0) } ?? ""
+        dataFolderStatus.isHidden = folderStatusKey == nil
+        resetPanels.title = L("settings.resetPanels")
     }
 
     @objc private func selectLanguage() {
         onLanguage?(language.indexOfSelectedItem == 1 ? "en" : "de")
         localize()
     }
+
+    @objc private func openDataFolder() {
+        guard let onOpenDataFolder, dataFolder.isEnabled else { return }
+        dataFolder.isEnabled = false
+        folderStatusKey = "settings.resolvingDataFolder"
+        localize()
+        onOpenDataFolder { [weak self] opened in
+            guard let self else { return }
+            self.dataFolder.isEnabled = true
+            self.folderStatusKey = opened ? nil : "settings.dataFolderUnavailable"
+            self.localize()
+            if !opened {
+                NSAccessibility.post(element: self.dataFolderStatus, notification: .announcementRequested,
+                    userInfo: [.announcement: self.dataFolderStatus.stringValue,
+                               .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            }
+        }
+    }
+
+    @objc private func resetSidebarLayout() { onResetPanels?() }
 
     @objc private func selectTheme() {
         theme = appearance.indexOfSelectedItem == 0 ? "light" : "dark"
@@ -1065,6 +1108,19 @@ final class MainSplitController: NSSplitViewController {
             rightWidth = inspector.view.frame.width
             preferences?.set(Double(rightWidth), forKey: usingKirOSPanels ? "kiros_right_width" : "family_right_width")
         }
+    }
+
+    func resetPanelLayout() {
+        let prefix = usingKirOSPanels ? "kiros" : "family"
+        for key in ["left_collapsed", "right_collapsed", "left_width", "right_width"] {
+            preferences?.removeObject(forKey: "\(prefix)_\(key)")
+        }
+        leftCollapsed = false
+        rightCollapsed = false
+        leftWidth = 180
+        rightWidth = 300
+        lastFit = 0
+        fitColumns(to: view.bounds.width)
     }
 
     func toggleSidebar() {

@@ -122,6 +122,23 @@ enum DesktopBootstrap {
     }
 }
 
+struct DesktopDataFolder: Decodable {
+    let contract: String
+    let data: String
+
+    static func resolve(_ receipt: Data) -> URL? {
+        guard let report = try? JSONDecoder().decode(Self.self, from: receipt),
+              report.contract == "directory-architecture-v1",
+              report.data.hasPrefix("/"), report.data.utf8.count <= 4096,
+              !report.data.utf8.contains(0) else { return nil }
+        let url = URL(fileURLWithPath: report.data, isDirectory: true).standardizedFileURL
+        guard url.path != "/", url.resolvingSymlinksInPath().path == url.path,
+              let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+              values.isDirectory == true else { return nil }
+        return url
+    }
+}
+
 enum DesktopNavigationDecision: String { case allow, external, deny }
 
 struct DesktopLoginReceipt {
@@ -860,9 +877,36 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let controller = FamilySettingsController(theme: current == .aqua ? "light" : "dark")
         controller.onLanguage = { [weak self] code in self?.applyFamilyLanguage(code) }
         controller.onTheme = { [weak self] theme in self?.setFamilyTheme(theme) }
+        controller.onOpenDataFolder = { [weak self] completion in
+            guard let self else { completion(false); return }
+            self.openResolvedDataFolder(completion: completion)
+        }
+        if let mainSplit, !mainSplit.view.isHidden {
+            controller.onResetPanels = { [weak mainSplit] in
+                guard let mainSplit, !mainSplit.view.isHidden else { return }
+                mainSplit.resetPanelLayout()
+            }
+        }
         settingsPopover.behavior = .transient
         settingsPopover.contentViewController = controller
         settingsPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+    }
+
+    private func openResolvedDataFolder(completion: @escaping (Bool) -> Void) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let launcher = home.appendingPathComponent(".local/bin/kirabridge")
+        let environment = ProcessInfo.processInfo.environment
+        DispatchQueue.global().async {
+            let receipt = try? DesktopBootstrap.run(executable: launcher, arguments: ["paths"],
+                                                    environment: environment, timeout: 10)
+            DispatchQueue.main.async {
+                guard let receipt, let folder = DesktopDataFolder.resolve(receipt) else {
+                    completion(false)
+                    return
+                }
+                completion(NSWorkspace.shared.open(folder))
+            }
+        }
     }
 
     private var activeThreadDeskFamily: ThreadDeskFamilyView? {

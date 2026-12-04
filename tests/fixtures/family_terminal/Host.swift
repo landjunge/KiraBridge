@@ -97,6 +97,20 @@ precondition(!relaunched.sidebarVisible && relaunched.inspectorVisible)
 relaunched.useKirOSPanels(true)
 precondition(relaunched.sidebarVisible && !relaunched.inspectorVisible)
 
+relaunched.resetPanelLayout()
+precondition(relaunched.sidebarVisible && relaunched.inspectorVisible)
+precondition(preferences.object(forKey: "kiros_right_collapsed") == nil)
+precondition(preferences.bool(forKey: "family_left_collapsed"))
+
+let fixtureDirectory = home.resolvingSymlinksInPath()
+func folderReceipt(_ path: String, contract: String = "directory-architecture-v1") -> Data {
+    try! JSONSerialization.data(withJSONObject: ["contract": contract, "data": path])
+}
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path)) == fixtureDirectory)
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path, contract: "unknown")) == nil)
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.appendingPathComponent("missing").path)) == nil)
+precondition(DesktopDataFolder.resolve(folderReceipt("/")) == nil)
+
 split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
 split.localize()
 split.sidebar.setAgents(.available(AgentInfo.sample))
@@ -109,6 +123,10 @@ let sidebarButtons = (descendants(split.sidebar.view) + descendants(split.inspec
 precondition(!sidebarButtons.contains { ["Settings", "Permissions", "Permissions and approvals"].contains($0.title) })
 let settings = FamilySettingsController(theme: "dark")
 settings.onLanguage = { FamilyLocalization.choose($0) }
+var folderOpen: ((Bool) -> Void)?
+settings.onOpenDataFolder = { folderOpen = $0 }
+var panelResets = 0
+settings.onResetPanels = { panelResets += 1 }
 var themeChoice: String?
 settings.onTheme = { themeChoice = $0 }
 let controls = descendants(settings.view).compactMap { $0 as? NSPopUpButton }
@@ -121,6 +139,18 @@ precondition(language.accessibilityLabel() == "Sprache" && appearance.titleOfSel
 appearance.selectItem(withTitle: "Hell")
 NSApp.sendAction(appearance.action!, to: appearance.target, from: appearance)
 precondition(themeChoice == "light")
+let settingsButtons = descendants(settings.view).compactMap { $0 as? NSButton }
+let folderButton = settingsButtons.first { $0.title == "KiraBridge-Datenordner öffnen" }!
+let resetButton = settingsButtons.first { $0.title == "Seitenleisten zurücksetzen" }!
+NSApp.sendAction(folderButton.action!, to: folderButton.target, from: folderButton)
+precondition(folderOpen != nil && !folderButton.isEnabled)
+folderOpen?(false)
+precondition(folderButton.isEnabled)
+precondition(descendants(settings.view).compactMap { $0 as? NSTextField }.contains {
+    $0.stringValue == "Datenordner konnte nicht geöffnet werden." && !$0.isHiddenOrHasHiddenAncestor
+})
+NSApp.sendAction(resetButton.action!, to: resetButton.target, from: resetButton)
+precondition(panelResets == 1)
 FamilyLocalization.choose("en")
 let member = KirOSMember(cli: .kiros)
 let team = KirOSTeam(name: "Fixture", members: [member])
