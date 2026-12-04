@@ -64,7 +64,23 @@ let tabChooser = descendants(tdTabs).compactMap { $0 as? NSPopUpButton }.first!
 let hideSecond = tabChooser.item(withTitle: "K2")!
 NSApp.sendAction(hideSecond.action!, to: hideSecond.target, from: hideSecond)
 precondition(tdTabs.collections == [.k1, .k3] && picked == [.k1, .k3])
-let original = descendants(tdTabs).compactMap { $0 as? NSButton }.first { $0.title == "Open original" }!
+let original = descendants(tdTabs).compactMap { $0 as? NSButton }.first { $0.title == "Open ThreadDesk" }!
+precondition(original.accessibilityLabel() == "Open ThreadDesk")
+let wideFrame = owner.frame
+owner.setContentSize(NSSize(width: 820, height: 610))
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
+precondition(original.frame.maxX <= tdTabs.bounds.maxX)
+precondition(original.intrinsicContentSize.width <= original.frame.width)
+FamilyLocalization.choose("de")
+tdTabs.localize()
+precondition(original.title == "ThreadDesk öffnen" && original.accessibilityLabel() == original.title)
+precondition(original.intrinsicContentSize.width <= original.frame.width)
+FamilyLocalization.choose("en")
+tdTabs.localize()
+owner.setFrame(wideFrame, display: false)
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
 original.performClick(nil)
 precondition(originalsOpened == 1)
 for product in [FamilyWorkArea.vault, .tollgate, .authority] {

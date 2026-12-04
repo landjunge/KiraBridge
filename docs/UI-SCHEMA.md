@@ -70,7 +70,8 @@ KirOS uses its green product accent for active module and session tabs.
 The native collection bar supports K1, K2, and K3 for product views that provide
 collection data. It stores the visible tabs and current tab independently for
 each product. **Choose tabs** toggles visibility and keeps at least one tab
-available. **Open original** delegates to the existing product-window action.
+available. The product-opening command delegates to the existing product-window
+action.
 The selected tab uses the corresponding product accent. The bar stores view
 preferences only. The product controls membership and access to records. The
 TollGate test-home pilot continues to use its existing dashboard and navigation.
@@ -87,8 +88,9 @@ as local ThreadDesk view preferences. The document keeps at least 300 points
 when space permits. A narrow view can fit a panel to the available space or
 temporarily hide it, and widening restores the chosen layout. The outer window
 and the selected record stay in place when either panel is toggled.
-**Open original** uses the existing ThreadDesk window action. Mark changes belong
-to ThreadDesk's original interface.
+**Open ThreadDesk** opens or focuses the original workspace. Opening the selected
+record in that workspace is pending. Mark changes belong to ThreadDesk's original
+interface.
 
 The authenticated console uses three read endpoints under
 `/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`
