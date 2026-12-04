@@ -566,7 +566,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.uiDelegate = self
         view.navigationDelegate = self
-        let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
+        let theme = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? "light" : "dark"
+        let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil,
+                                        showboxTheme: snapshot == nil ? theme : nil)
         let workspace: KirOSWorkspaceController?
         if snapshot == nil {
             workspace = KirOSWorkspaceController(
@@ -882,6 +884,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             self.openResolvedDataFolder(completion: completion)
         }
         if let mainSplit, !mainSplit.view.isHidden {
+            controller.showboxes = mainSplit.showboxOptions
+            controller.onShowboxes = { [weak mainSplit] left, right in mainSplit?.setShowboxes(left: left, right: right) }
             controller.onResetPanels = { [weak mainSplit] in
                 guard let mainSplit, !mainSplit.view.isHidden else { return }
                 mainSplit.resetPanelLayout()
@@ -1027,6 +1031,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         applyWorkspaceTheme(theme)
         if snapshot == nil { UserDefaults.standard.set(theme, forKey: "family_theme") }
         syncConsoleTheme(theme)
+        mainSplit?.showboxTheme(theme)
     }
 
     private func syncConsoleTheme(_ theme: String) {
@@ -1161,6 +1166,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 self.mainSplit?.main.setConsoleState(.unavailable, newPage: true)
                 return
             }
+            self.mainSplit?.showboxConsoleReady()
             self.mainSplit?.main.setConsoleState(.ready, newPage: true)
             self.syncConsoleLanguage(FamilyLocalization.language)
             self.syncWorkspaceTeam()

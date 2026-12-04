@@ -1,0 +1,106 @@
+.family-showbox-document {
+  --showbox-background: #24272d;
+  background: #1c1e23;
+  color: #e7e9ed;
+  color-scheme: dark;
+  margin: 0;
+  padding: 8px;
+  font: 13px -apple-system, system-ui, sans-serif;
+}
+
+[data-showbox-theme="light"] .family-showbox-document {
+  --showbox-background: #dee2e9;
+  background: #f0f2f5;
+  color: #222630;
+  color-scheme: light;
+}
+
+.family-showbox-tabs {
+  display: flex;
+  gap: 4px;
+  margin-block-end: 8px;
+}
+
+.family-showbox-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px;
+}
+
+.family-showbox-tabs [aria-selected="true"] {
+  border-color: currentColor;
+}
+
+.family-showbox-management {
+  margin-block: 8px;
+  padding-block: 6px;
+  border-top: 1px solid currentColor;
+}
+
+.family-showbox-management summary {
+  cursor: pointer;
+}
+
+.family-showbox-management label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block: 6px;
+}
+
+.family-showbox-management input,
+.family-showbox-management select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.family-showbox-management p:empty {
+  display: none;
+}
+
+.family-showbox-tabs[hidden],
+[data-family-showbox-content][hidden],
+[data-family-showbox-regular][hidden],
+[data-family-kiros-regular][hidden] {
+  display: none;
+}
+
+[data-family-showbox-app="kiros"] {
+  --showbox-background: #172f2a;
+}
+
+[data-family-showbox-app="kirabridge"] {
+  --showbox-background: #36222f;
+}
+
+@media (min-width: 1181px) {
+  .workspace.family-workspace.family-showbox-layout {
+    --family-showbox-width: 256px;
+    grid-template-columns: var(--family-showbox-width) minmax(0, 1fr) var(--family-showbox-width);
+  }
+  .workspace.family-workspace.family-showbox-layout.left-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr) var(--family-showbox-width);
+  }
+  .workspace.family-workspace.family-showbox-layout.right-collapsed {
+    grid-template-columns: var(--family-showbox-width) minmax(0, 1fr) 0;
+  }
+  .workspace.family-workspace.family-showbox-layout.left-collapsed.right-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+  .family-showbox-layout > .process-panel { grid-column: 1; }
+  .family-showbox-layout > .main-panel { grid-column: 2; }
+  .family-showbox-layout > .details-panel { grid-column: 3; }
+}
+
+.family-showbox-layout > .panel-resizer {
+  display: none;
+}
+
+.native-shell #family-showbox-settings {
+  display: none;
+}
+
+.family-showbox-layout [data-family-showbox-content] {
+  width: min(100%, 256px);
+}

@@ -6,6 +6,7 @@ import AppKit
 enum FamilyLayout {
     // Columns (NSSplitViewController)
     static let sidebarMin: CGFloat = 176, sidebarMax: CGFloat = 220
+    static let showboxWidth: CGFloat = 256
     static let mainMin: CGFloat = 670
     static let inspectorMin: CGFloat = 292, inspectorMax: CGFloat = 370
     static let minWindowWidth: CGFloat = 820

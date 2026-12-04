@@ -147,6 +147,8 @@ for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+The Mac companion and browser console can show independent left and right Showboxes for KiraBridge and KirOS. Enable each tab in **Settings**. **Manage campaign** selects the server feed or imports a personal campaign ZIP. When an update fails, the last verified campaign remains available.
+
 ## Downloads
 
 - **macOS Intel:** Published desktop packages.

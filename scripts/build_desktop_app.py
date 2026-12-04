@@ -44,6 +44,7 @@ def build(destination=None):
     native_sources = [
         source,
         root / "integrations/desktop/FamilyShell.swift",
+        root / "integrations/desktop/FamilyShowbox.swift",
         root / "integrations/desktop/FamilyTerminal.swift",
         root / "integrations/desktop/FamilyInstalledKirOS.swift",
         root / "integrations/desktop/KirOSWorkspaceModel.swift",

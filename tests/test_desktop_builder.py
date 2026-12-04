@@ -123,6 +123,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         for name in (
             "main.swift",
             "FamilyShell.swift",
+            "FamilyShowbox.swift",
             "FamilyTerminal.swift",
             "FamilyInstalledKirOS.swift",
             "KirOSWorkspaceModel.swift",

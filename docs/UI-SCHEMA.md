@@ -85,6 +85,25 @@ use `selection` for the picker. Imports are stored in the user's browser
 storage for the current app, side and persistent origin. A remote package
 cannot write to another channel or choose a user's local campaign.
 
+The KiraBridge and KirOS workspaces have independent left and right Showbox
+tabs. Both rails use a fixed width of 256 points in AppKit and 256 CSS pixels
+in the wide browser layout while either tab is enabled. Disabling a selected
+Showbox returns to the regular sidebar and removes its tab. In a narrow window
+the existing sidebar collapse and inspector overlay keep the central content
+available. Controls under **Settings** enable a tab independently. **Manage
+campaign** under each player opens its automatic or local campaign picker and
+the ZIP import for that exact app and side.
+
+KiraBridge's macOS companion remains Swift/AppKit. Its Showbox WebViews reuse
+the persistent data store and the stable loopback origin of the console. The
+WebViews load the package-only panel from the console after its local page
+is available. They have no native console message handlers. The Mac app keeps
+the existing KirOS team workspace and terminals while switching the sidebars.
+The browser's **KirOS** destination shows the authenticated status already
+available from KiraBridge and links to the existing Terminals, Agent sessions
+and Settings views. KirOS team layouts and detach controls remain in the
+Mac workspace.
+
 ### KirOS team workspace
 
 The sixth Family target and the KirOS tab open the same retained workspace.
