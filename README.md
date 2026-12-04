@@ -99,7 +99,7 @@ With a configured and reachable server environment, you can work with ThreadDesk
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Protected management of credentials and API keys, separate from agent work.
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
-- **[KirOS](https://github.com/landjunge/KirOS):** A shared session environment for AI agents, currently in development.
+- **[KirOS](https://github.com/landjunge/KirOS):** The workspace in development for organizing agent teams and starting their terminal sessions.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** The design tool within the product family.
 
 ## The Janitor – Keep your growing knowledge organized
@@ -141,6 +141,11 @@ Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
 result sidebar previews files from the team's work folder.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
+
+The macOS development source also provides a read-only **ThreadDesk** work area
+for marked threads, whiteboards and their visible dependencies. It requires a
+compatible ThreadDesk connection. The full ThreadDesk app remains available
+from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
 ## Downloads
 

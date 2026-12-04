@@ -99,7 +99,7 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
-- **[KirOS](https://github.com/landjunge/KirOS):** Die in Entwicklung befindliche gemeinsame Sitzungsumgebung für KI-Agenten.
+- **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
 
 ## Der Hausmeister – Ordnung für dein wachsendes Wissen
@@ -141,6 +141,11 @@ Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
+
+Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
+markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
+eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
+sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
 
 ## Downloads
 

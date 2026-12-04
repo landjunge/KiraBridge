@@ -47,6 +47,82 @@ async def test_console_denies_unauthenticated_external_and_cross_origin_access(b
         assert (await remote.get("/", headers=authenticated())).status_code == 403
 
 
+async def test_family_threaddesk_stays_on_authorized_source(bridge, monkeypatch):
+    calls = []
+
+    async def read(_bridge, principal, name, args):
+        assert _bridge is bridge and principal == "local"
+        calls.append((name, args))
+        workspace = "ws-fixture"
+        if name == "command_catalog":
+            value = {"schema": "threaddesk.command-catalog.v1", "workspace_id": workspace}
+        elif name == "td_family__workspace__list":
+            assert args == {
+                "workspace_id": workspace,
+                "arguments": {"slot": "K2", "offset": 0, "limit": 12},
+            }
+            value = {
+                "workspace_id": workspace,
+                "command": "family.workspace.list",
+                "result": {
+                    "items": [
+                        {
+                            "id": "board-1",
+                            "kind": "thread",
+                            "title": "Fixture",
+                            "board": True,
+                            "internal_value": "omit from KiraBridge",
+                        }
+                    ],
+                    "next_offset": 1,
+                    "total": 2,
+                    "snapshot": "a" * 64,
+                },
+            }
+        elif name == "get_thread":
+            assert args == {"id": "board-1", "max_chars": 6000}
+            value = {"id": "board-1", "title": "Fixture", "notes": "Original note"}
+        else:
+            assert name == "td_whiteboard__list"
+            assert args["workspace_id"] == workspace
+            value = {
+                "workspace_id": workspace,
+                "command": "whiteboard.list",
+                "result": {"items": [{"content": "Original entry"}], "next_offset": None},
+            }
+        return {"success": True, "value": value}
+
+    monkeypatch.setattr("kirabridge.threaddesk_family_read.read", read)
+    async with client(ApprovalConsole(operator_application(bridge), KEY)) as browser:
+        base = "/api/family/threaddesk/"
+        assert (await browser.get(base + "collection?slot=K2")).status_code == 401
+        assert calls == []
+        headers = authenticated()
+        assert (
+            await browser.get(base + "collection?slot=K2&slot=K1", headers=headers)
+        ).status_code == 400
+        assert calls == []
+        result = await browser.get(base + "collection?slot=K2", headers=headers)
+        assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+        assert result.json()["items"][0]["board"] is True and "internal_value" not in result.text
+        assert result.json()["workspace_id"] == "ws-fixture" and result.json()["next_offset"] == 1
+        before = len(calls)
+        result = await browser.get(
+            base + "links?kind=thread&id=board-1&workspace_id=ws-foreign", headers=headers
+        )
+        assert (
+            result.status_code == 409
+            and result.json()["error"] == "threaddesk_family_source_changed"
+        )
+        assert [name for name, _ in calls[before:]] == ["command_catalog"]
+        result = await browser.get(
+            base + "document?id=board-1&board=true&workspace_id=ws-fixture", headers=headers
+        )
+        assert result.status_code == 200 and result.json()["entries"] == [
+            {"content": "Original entry"}
+        ]
+
+
 async def test_private_login_ticket_is_short_lived_one_use_and_bound_to_server(bridge):
     app = ApprovalConsole(operator_application(bridge), KEY)
     ticket = signed_token(KEY, "login:" + app.instance)

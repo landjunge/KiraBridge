@@ -24,12 +24,155 @@ owner.contentViewController = content
 owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
+for width: CGFloat in [1440, 980] {
+    owner.setContentSize(NSSize(width: width, height: 780))
+    owner.layoutIfNeeded()
+    content.view.layoutSubtreeIfNeeded()
+    let tabs = content.moduleTabs
+    precondition(tabs.segmentCount == 2 && tabs.frame.width == 220)
+    precondition(abs(tabs.frame.midX - content.view.bounds.midX) < 0.5)
+}
+owner.setContentSize(NSSize(width: 1440, height: 780))
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
 let buttons = content.header.products.arrangedSubviews.compactMap { $0 as? NSButton }
+FamilyLocalization.choose("en")
+func descendants(_ view: NSView) -> [NSView] {
+    [view] + view.subviews.flatMap(descendants)
+}
+let suite = "de.netzwerkpunkt.family-collections-test." + UUID().uuidString
+let preferences = UserDefaults(suiteName: suite)!
+defer { preferences.removePersistentDomain(forName: suite) }
+let productView = NSView()
+var picked: [FamilyCollection] = []
+var originalsOpened = 0
+let startSize = owner.frame.size
+func showCollections(_ product: FamilyWorkArea) -> FamilyCollectionBar {
+    content.showWorkspace(product, content: productView, preferences: preferences,
+                          select: { picked.append($0) }, openOriginal: { originalsOpened += 1 })
+    content.view.layoutSubtreeIfNeeded()
+    return descendants(content.view).compactMap { $0 as? FamilyCollectionBar }.first!
+}
+let tdTabs = showCollections(.threaddesk)
+let tdSegments = descendants(tdTabs).compactMap { $0 as? NSSegmentedControl }.first!
+precondition(tdTabs.collections == FamilyCollection.allCases && picked == [.k1])
+precondition(tdSegments.selectedSegmentBezelColor != nil && content.moduleTabs.isHiddenOrHasHiddenAncestor)
+tdSegments.selectedSegment = 2
+NSApp.sendAction(tdSegments.action!, to: tdSegments.target, from: tdSegments)
+precondition(tdTabs.selected == .k3 && picked == [.k1, .k3])
+let tabChooser = descendants(tdTabs).compactMap { $0 as? NSPopUpButton }.first!
+let hideSecond = tabChooser.item(withTitle: "K2")!
+NSApp.sendAction(hideSecond.action!, to: hideSecond.target, from: hideSecond)
+precondition(tdTabs.collections == [.k1, .k3] && picked == [.k1, .k3])
+let original = descendants(tdTabs).compactMap { $0 as? NSButton }.first { $0.title == "Open ThreadDesk" }!
+precondition(original.accessibilityLabel() == "Open ThreadDesk")
+let wideFrame = owner.frame
+owner.setContentSize(NSSize(width: 820, height: 610))
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
+precondition(original.frame.maxX <= tdTabs.bounds.maxX)
+precondition(original.intrinsicContentSize.width <= original.frame.width)
+FamilyLocalization.choose("de")
+tdTabs.localize()
+precondition(original.title == "ThreadDesk öffnen" && original.accessibilityLabel() == original.title)
+precondition(original.intrinsicContentSize.width <= original.frame.width)
+FamilyLocalization.choose("en")
+tdTabs.localize()
+owner.setFrame(wideFrame, display: false)
+owner.layoutIfNeeded()
+content.view.layoutSubtreeIfNeeded()
+original.performClick(nil)
+precondition(originalsOpened == 1)
+for product in [FamilyWorkArea.vault, .tollgate, .authority] {
+    precondition(showCollections(product).collections == FamilyCollection.allCases)
+    precondition(picked.last == .k1)
+}
+let restoredTD = showCollections(.threaddesk)
+precondition(restoredTD.collections == [.k1, .k3] && restoredTD.selected == .k3)
+buttons.first!.performClick(nil)
+precondition(productView.superview == nil && owner.frame.size == startSize)
+precondition(!content.moduleTabs.isHiddenOrHasHiddenAncestor)
+
+let sizing = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
+                                 preferences: preferences)
+sizing.view.frame = NSRect(x: 0, y: 0, width: 1440, height: 600)
+sizing.fitColumns(to: 1440)
+sizing.toggleSidebar()
+precondition(!sizing.sidebarVisible && sizing.inspectorVisible)
+sizing.useKirOSPanels(true)
+precondition(sizing.sidebarVisible && sizing.inspectorVisible)
+sizing.toggleInspector()
+precondition(sizing.sidebarVisible && !sizing.inspectorVisible)
+sizing.useKirOSPanels(false)
+precondition(!sizing.sidebarVisible && sizing.inspectorVisible)
+let relaunched = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
+                                     preferences: preferences)
+relaunched.view.frame = sizing.view.frame
+relaunched.fitColumns(to: 1440)
+precondition(!relaunched.sidebarVisible && relaunched.inspectorVisible)
+relaunched.useKirOSPanels(true)
+precondition(relaunched.sidebarVisible && !relaunched.inspectorVisible)
+
+relaunched.resetPanelLayout()
+precondition(relaunched.sidebarVisible && relaunched.inspectorVisible)
+precondition(preferences.object(forKey: "kiros_right_collapsed") == nil)
+precondition(preferences.bool(forKey: "family_left_collapsed"))
+
+let fixtureDirectory = home.resolvingSymlinksInPath()
+func folderReceipt(_ path: String, contract: String = "directory-architecture-v1") -> Data {
+    try! JSONSerialization.data(withJSONObject: ["contract": contract, "data": path])
+}
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path)) == fixtureDirectory)
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path, contract: "unknown")) == nil)
+precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.appendingPathComponent("missing").path)) == nil)
+precondition(DesktopDataFolder.resolve(folderReceipt("/")) == nil)
+
+split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
+split.localize()
+split.sidebar.setAgents(.available(AgentInfo.sample))
+content.updateKirOSContext()
+let teamSelector = descendants(split.sidebar.view).compactMap { $0 as? NSPopUpButton }.first!
+precondition(teamSelector.titleOfSelectedItem == "All agents")
+precondition(descendants(split.sidebar.view).contains { ($0 as? NSTextField)?.stringValue == "Codex" && !$0.isHiddenOrHasHiddenAncestor })
+precondition(!descendants(content.header).contains { $0 is NSSegmentedControl })
+let sidebarButtons = (descendants(split.sidebar.view) + descendants(split.inspector.view)).compactMap { $0 as? NSButton }
+precondition(!sidebarButtons.contains { ["Settings", "Permissions", "Permissions and approvals"].contains($0.title) })
+let settings = FamilySettingsController(theme: "dark")
+settings.onLanguage = { FamilyLocalization.choose($0) }
+var folderOpen: ((Bool) -> Void)?
+settings.onOpenDataFolder = { folderOpen = $0 }
+var panelResets = 0
+settings.onResetPanels = { panelResets += 1 }
+var themeChoice: String?
+settings.onTheme = { themeChoice = $0 }
+let controls = descendants(settings.view).compactMap { $0 as? NSPopUpButton }
+let language = controls.first { $0.accessibilityLabel() == "Language" }!
+let appearance = controls.first { $0.accessibilityLabel() == "Color scheme" }!
+precondition(language.titleOfSelectedItem == "English" && appearance.titleOfSelectedItem == "Dark")
+language.selectItem(withTitle: "Deutsch")
+NSApp.sendAction(language.action!, to: language.target, from: language)
+precondition(language.accessibilityLabel() == "Sprache" && appearance.titleOfSelectedItem == "Dunkel")
+appearance.selectItem(withTitle: "Hell")
+NSApp.sendAction(appearance.action!, to: appearance.target, from: appearance)
+precondition(themeChoice == "light")
+let settingsButtons = descendants(settings.view).compactMap { $0 as? NSButton }
+let folderButton = settingsButtons.first { $0.title == "KiraBridge-Datenordner öffnen" }!
+let resetButton = settingsButtons.first { $0.title == "Seitenleisten zurücksetzen" }!
+NSApp.sendAction(folderButton.action!, to: folderButton.target, from: folderButton)
+precondition(folderOpen != nil && !folderButton.isEnabled)
+folderOpen?(false)
+precondition(folderButton.isEnabled)
+precondition(descendants(settings.view).compactMap { $0 as? NSTextField }.contains {
+    $0.stringValue == "Datenordner konnte nicht geöffnet werden." && !$0.isHiddenOrHasHiddenAncestor
+})
+NSApp.sendAction(resetButton.action!, to: resetButton.target, from: resetButton)
+precondition(panelResets == 1)
 FamilyLocalization.choose("en")
 let member = KirOSMember(cli: .kiros)
 let team = KirOSTeam(name: "Fixture", members: [member])
 buttons.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
+precondition(content.moduleTabs.selectedSegmentBezelColor != nil)
 precondition(workspace.saveTeam(team))
 try FileManager.default.removeItem(at: launcher)
 let pane = workspace.addPane(for: member.id)!
@@ -80,8 +223,20 @@ precondition(handle.bridgeSessionID == "kiros#42")
 precondition(String(handle.processID!) == originalPID)
 buttons.first!.performClick(nil)
 precondition(!split.main.terminalVisible)
-buttons.last!.performClick(nil)
+precondition(teamSelector.titleOfSelectedItem == "Fixture")
+precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
+teamSelector.selectItem(withTitle: "All agents")
+NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
+precondition(workspace.selectedTeam == nil && !split.main.terminalVisible && created == 1)
+teamSelector.selectItem(withTitle: "Fixture")
+NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
+precondition(workspace.selectedTeam?.id == team.id && !split.main.terminalVisible && created == 1)
+let profile = descendants(split.sidebar.view).compactMap { $0 as? AgentRowView }.first {
+    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · Default model · Worker"
+}!
+precondition(profile.accessibilityPerformPress())
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)
+precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 precondition(handle.sessionID == sessionID && handle.bridgeSessionID == "kiros#42")
 precondition(awaitText("own-pty Grüße:").contains("own-pty Grüße: " + originalPID))
 terminal.view.evaluateJavaScript("terminal.paste('fixture\\n');")

@@ -31,7 +31,7 @@ from kirabridge.bridge_core.config import (
 )
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operator_application import operator_application
-from kirabridge.team_manager.models import TeamCreate
+from kirabridge.team_manager.models import TeamCreate, TeamMessageSend
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "family-console-browser-probe-" + "x" * 48
@@ -53,6 +53,7 @@ async def run():
             "team.write",
             "agent.execute",
         ]
+        linked_qwen = "linked_qwen"
         principals = {
             name: PrincipalConfig(
                 approval_mode="automatic",
@@ -60,7 +61,7 @@ async def run():
                 capabilities=capabilities.copy(),
                 roots=[str(root)],
             )
-            for name in ("local", "codex", "claude", "qwen")
+            for name in ("local", "codex", "claude", "qwen", linked_qwen)
         }
 
         def stub(name, version="1.0.0", *, runnable=True):
@@ -95,8 +96,10 @@ async def run():
             team=TeamConfig(
                 enabled=True,
                 workers={
-                    name: TeamWorkerConfig(agent=name, cwd=str(root))
-                    for name in ("local", "codex", "claude", "qwen")
+                    name: TeamWorkerConfig(
+                        agent="qwen" if name == linked_qwen else name, cwd=str(root)
+                    )
+                    for name in principals
                 },
             ),
         )
@@ -109,6 +112,48 @@ async def run():
                 members={"local": "coordinator", "codex": "worker"},
                 coordinator="local",
                 idempotency_key="family-console-fixture",
+            ),
+        )
+        message = bridge.teams.send(
+            "local",
+            TeamMessageSend(
+                team_id="kirabridge-team",
+                recipient="codex",
+                body="fixture message body",
+                kind="result",
+                idempotency_key="property-communication-fixture",
+            ),
+        )
+        linked_team = "linked-team-fixture"
+        bridge.teams.create(
+            "local",
+            TeamCreate(
+                team_id=linked_team,
+                name="Linked Family team",
+                members={"local": "coordinator", linked_qwen: "worker"},
+                coordinator="local",
+                idempotency_key="linked-team-visual-fixture",
+            ),
+        )
+        linked_message = bridge.teams.send(
+            "local",
+            TeamMessageSend(
+                team_id=linked_team,
+                recipient=linked_qwen,
+                body="linked fixture message body",
+                kind="result",
+                idempotency_key="linked-team-communication-fixture",
+            ),
+        )
+        shared_profile_team = "shared-profile-fixture"
+        bridge.teams.create(
+            "local",
+            TeamCreate(
+                team_id=shared_profile_team,
+                name="Two members with one CLI profile",
+                members={"local": "coordinator", "qwen": "worker", linked_qwen: "worker"},
+                coordinator="local",
+                idempotency_key="shared-profile-visual-fixture",
             ),
         )
         application = operator_application(bridge)
@@ -313,6 +358,23 @@ async def run():
                 await expect(codex.locator(".coordinator")).to_be_enabled()
                 await expect(claude.locator(".coordinator")).to_be_disabled()
                 await expect(qwen.locator(".coordinator")).to_be_disabled()
+                for card in await page.locator(".cli-card").all():
+                    roles = card.locator(".role-indicator")
+                    await expect(roles).to_have_text(["W", "K", "H"])
+                    sizes = await roles.evaluate_all(
+                        "buttons => buttons.map(button => "
+                        "[button.offsetWidth, button.offsetHeight])"
+                    )
+                    assert sizes == [[25, 25]] * 3, sizes
+                    await expect(card.locator(".housekeeper-role")).to_be_disabled()
+                await expect(codex.locator(".worker-role")).to_have_attribute("data-active", "true")
+                await expect(qwen.locator(".worker-role")).to_have_attribute("data-active", "false")
+                await codex.locator(".worker-role").click()
+                await expect(page.get_by_role("tab", name="Berechtigungen")).to_have_attribute(
+                    "aria-selected", "true"
+                )
+                await page.get_by_role("tab", name="Berechtigungen").press("Escape")
+                await expect(codex.locator(".agent-details-trigger")).to_be_focused()
                 await expect(page.locator(".voice-card").first).to_contain_text(
                     "Textzugriff bestätigt · Sprache ungeprüft"
                 )
@@ -338,8 +400,42 @@ async def run():
                 await expect(codex.locator('.cli-controls [aria-label="Denkstufe"]')).to_have_value(
                     "low"
                 )
-                await codex.locator(".agent-details-trigger").click()
+                codex_properties = codex.get_by_role("button", name="Eigenschaften: Codex")
+                await codex_properties.press("Enter")
+                properties = page.locator("#inline-agent-details")
+                await expect(properties).to_be_visible()
+                await expect(page.locator("#overview-home")).to_be_hidden()
+                await expect(page.locator("#inline-agent-heading")).to_be_focused()
                 await expect(page.locator("#details-panel")).to_contain_text("gpt-5-codex")
+                tabs = properties.get_by_role("tab")
+                await expect(tabs).to_have_text(
+                    ["Übersicht", "Konfiguration", "Sitzungen", "Kommunikation", "Berechtigungen"]
+                )
+                await expect(properties.get_by_role("tabpanel")).to_contain_text("Kompatibilität")
+                await tabs.first.press("ArrowRight")
+                await expect(tabs.nth(1)).to_be_focused()
+                configuration = properties.get_by_role("tabpanel", name="Konfiguration")
+                await expect(configuration).to_contain_text("gpt-5-codex")
+                await expect(configuration.get_by_role("combobox", name="Denkstufe")).to_have_value(
+                    "low"
+                )
+                await tabs.nth(2).click()
+                await expect(properties.get_by_role("tabpanel")).to_contain_text(
+                    "keine Teamsitzung ermittelt"
+                )
+                await tabs.nth(3).click()
+                communication = properties.get_by_role("tabpanel", name="Kommunikation")
+                await expect(communication).to_contain_text(
+                    f"Eingang #{message['seq']} · Unbestätigt"
+                )
+                await expect(communication).not_to_contain_text("fixture message body")
+                await tabs.nth(3).press("End")
+                await expect(tabs.last).to_be_focused()
+                await expect(properties.get_by_role("tabpanel")).to_contain_text("CLI-Sandbox")
+                await properties.get_by_role("button", name="KiraBridge-Rechte öffnen").click()
+                await expect(page.locator("#permissions")).to_be_visible()
+                await page.locator('[data-view="overview"]').click()
+                await expect(tabs.last).to_have_attribute("aria-selected", "true")
                 await page.locator('[data-go="settings"]').click()
                 assert await page.locator("#settings").is_visible()
                 assert "Darstellung" in await page.locator("#settings").inner_text()
@@ -352,6 +448,9 @@ async def run():
                 await page.locator('[data-theme-choice="dark"]').click()
                 assert await page.locator("html").get_attribute("data-theme") == "dark"
                 await page.locator('#settings [data-go="overview"]').click()
+                await expect(tabs.last).to_have_attribute("aria-selected", "true")
+                await properties.get_by_role("button", name="Schließen").click()
+                await expect(codex_properties).to_be_focused()
                 left = page.locator('[data-resize="left"]')
                 await left.focus()
                 await page.keyboard.press("ArrowRight")
@@ -432,6 +531,9 @@ async def run():
                 await expect(codex.locator(".coordinator")).to_have_attribute(
                     "aria-pressed", "true"
                 )
+                await expect(codex.locator(".worker-role")).to_have_attribute(
+                    "data-active", "false"
+                )
 
                 async def unavailable(route):
                     await route.fulfill(status=503, json={"error": "fixture_unavailable"})
@@ -458,10 +560,13 @@ async def run():
                 service.update(active=True, state="active", detail="Aktiv")
                 await page.locator("#refresh").click()
                 await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
-                inspector = page.locator("#details-panel")
+                await codex_properties.click()
+                await expect(properties.get_by_role("tabpanel")).to_contain_text("Aktiv")
+                await tabs.nth(2).click()
                 await expect(
-                    inspector.get_by_role("button", name="Terminals öffnen")
+                    properties.get_by_role("button", name="Terminals öffnen")
                 ).to_be_visible()
+                await tabs.nth(2).press("Escape")
 
                 await page.route("**/api/control/status", unavailable)
                 await page.locator("#refresh").click()
@@ -471,9 +576,6 @@ async def run():
                 await expect(codex.locator(".agent-state")).to_have_text("Zuvor beobachtet")
                 await expect(page.locator("#observed-at")).to_contain_text("Zuletzt beobachtet")
                 await expect(codex.locator(".play")).to_be_disabled()
-                await expect(
-                    inspector.get_by_role("button", name="Terminals öffnen")
-                ).to_have_count(0)
                 await page.unroute("**/api/control/status", unavailable)
                 await page.locator("#refresh").click()
                 await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
@@ -485,9 +587,6 @@ async def run():
                 await expect(codex.locator(".coordinator")).to_have_attribute(
                     "aria-pressed", "true"
                 )
-                await expect(
-                    inspector.get_by_role("button", name="Terminals öffnen")
-                ).to_have_count(0)
                 service.update(active=False, state="inactive", detail="Inaktiv")
                 services.append(service)
                 await page.locator("#agents-reload").click()
@@ -583,6 +682,13 @@ async def run():
                 )
                 await compact.goto(url + "/?shell=native&lang=de", wait_until="networkidle")
                 await expect(compact.locator("html")).to_have_attribute("lang", "de")
+                await expect(compact.locator("#coordinator-summary")).to_contain_text(
+                    "Teamstatus wird geladen"
+                )
+                await compact.evaluate("window.kbSetWorkspaceTeam(null,false)")
+                await expect(compact.locator("#coordinator-summary")).to_have_text(
+                    "Koordinator: codex"
+                )
                 for chrome in (".kb-product-header", ".main-panel>.tabs", "#footer-state"):
                     await expect(compact.locator(chrome)).to_be_hidden()
                 assert await compact.locator(".main-panel").evaluate(
@@ -590,6 +696,11 @@ async def run():
                 )
                 await expect(compact.locator("#footer-version")).to_be_visible()
                 await expect(compact.locator(".cli-card")).to_have_count(5)
+                roles = compact.locator(".cli-card .role-indicator")
+                sizes = await roles.evaluate_all(
+                    "buttons => buttons.map(button => [button.offsetWidth, button.offsetHeight])"
+                )
+                assert sizes == [[25, 25]] * 15, sizes
                 assert await compact.locator("body").evaluate("e=>e.scrollWidth===innerWidth")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-de.png"))
                 qwen_details = compact.locator(
@@ -600,25 +711,115 @@ async def run():
                     "window.workspaceEvents.some(e=>e.type==='selection'&&e.id==='qwen')"
                 )
                 await expect(compact.locator("#inline-agent-details")).to_be_visible()
-                await expect(compact.locator("#inline-agent-details")).to_contain_text(
-                    "qwen3.8-flash"
-                )
                 await expect(compact.locator("#inline-agent-heading")).to_be_focused()
+                await compact.get_by_role("tab", name="Konfiguration").click()
+                await expect(compact.get_by_role("tabpanel")).to_contain_text("qwen3.8-flash")
+                assert await compact.get_by_role("tab", name="Konfiguration").evaluate(
+                    "tab => getComputedStyle(tab).borderBottomWidth === '2px'"
+                )
                 await compact.screenshot(
                     path=str(OUTPUT / "kirabridge-native-compact-details-de.png")
                 )
+                # Selection originating in a card stays in the central properties view.
                 await compact.evaluate("window.kbSetWorkspaceAgent('qwen',true,false)")
+                await expect(compact.locator("#inline-agent-details")).to_be_visible()
+                # A different native sidebar selection belongs to the visible inspector.
+                await compact.evaluate("window.kbSetWorkspaceAgent('codex',true,false)")
                 await expect(compact.locator("#inline-agent-details")).to_be_hidden()
-                await expect(qwen_details).to_have_attribute("aria-pressed", "true")
-                await compact.evaluate("window.kbSetWorkspaceAgent('qwen',false,false)")
+                # A sidebar selection with no inspector opens the central properties.
+                await compact.evaluate("window.kbSetWorkspaceAgent('qwen',false,true)")
                 await expect(compact.locator("#inline-agent-details")).to_be_visible()
                 await compact.evaluate("window.kbSetLanguage('en')")
                 await expect(compact.locator("html")).to_have_attribute("lang", "en")
-                await expect(compact.locator("#inline-agent-details")).to_contain_text(
-                    "Configured model"
-                )
-                await compact.locator("#inline-agent-heading").press("Escape")
+                await compact.get_by_role("tab", name="Configuration").click()
+                await expect(compact.get_by_role("tabpanel")).to_contain_text("Configured model")
+                await compact.get_by_role("tab", name="Configuration").press("Escape")
                 await expect(qwen_details).to_be_focused()
+
+                previous_request_started = asyncio.Event()
+                resume_previous_request = asyncio.Event()
+
+                async def hold_previous_team(route):
+                    previous_request_started.set()
+                    await resume_previous_request.wait()
+                    await route.continue_()
+
+                previous_team_route = "**/api/team/kirabridge-team/coordinator"
+                await compact.route(previous_team_route, hold_previous_team)
+                await compact.evaluate("window.kbSetWorkspaceTeam('kirabridge-team',true)")
+                await asyncio.wait_for(previous_request_started.wait(), 5)
+                await compact.evaluate("(id)=>window.kbSetWorkspaceTeam(id,true)", linked_team)
+                linked_worker = compact.locator('.cli-card[data-agent="qwen"] .worker-role')
+                await expect(linked_worker).to_have_attribute("data-active", "true")
+                async with compact.expect_response(previous_team_route) as delayed_response:
+                    resume_previous_request.set()
+                await (await delayed_response.value).finished()
+                await compact.evaluate(
+                    "()=>new Promise(resolve=>requestAnimationFrame("
+                    "()=>requestAnimationFrame(resolve)))"
+                )
+                await compact.unroute(previous_team_route, hold_previous_team)
+                await expect(compact.locator("#coordinator-summary")).to_have_text(
+                    "Coordinator: local"
+                )
+                await expect(linked_worker).to_have_attribute("data-active", "true")
+                await expect(
+                    compact.locator('.cli-card[data-agent="codex"] .coordinator')
+                ).to_be_disabled()
+                await qwen_details.click()
+                await compact.get_by_role("tab", name="Communication").click()
+                linked_communication = compact.get_by_role("tabpanel", name="Communication")
+                await expect(linked_communication).to_contain_text(
+                    f"Received #{linked_message['seq']} · Unacknowledged"
+                )
+                await expect(linked_communication).not_to_contain_text(
+                    "linked fixture message body"
+                )
+
+                await linked_communication.press("Escape")
+                qwen_coordinator = compact.locator('.cli-card[data-agent="qwen"] .coordinator')
+                async with compact.expect_request(f"**/api/team/{linked_team}/roles") as handoff:
+                    await qwen_coordinator.click()
+                assert (await handoff.value).post_data_json["member"] == linked_qwen
+                await expect(qwen_coordinator).to_have_attribute("aria-pressed", "true")
+                await expect(compact.locator("#coordinator-summary")).to_have_text(
+                    f"Coordinator: {linked_qwen}"
+                )
+
+                await compact.evaluate(
+                    "(id)=>window.kbSetWorkspaceTeam(id,true)", shared_profile_team
+                )
+                await expect(qwen_coordinator).to_be_disabled()
+                await expect(qwen_coordinator).to_have_attribute(
+                    "title",
+                    "Several team members use this profile. Select the member in the team view.",
+                )
+                await expect(linked_worker).to_have_attribute("data-active", "false")
+                await qwen_details.click()
+                await compact.get_by_role("tab", name="Communication").click()
+                await expect(linked_communication).to_contain_text(
+                    "Several team members use this profile."
+                )
+                await expect(linked_communication).not_to_contain_text(
+                    f"Received #{linked_message['seq']}"
+                )
+
+                await compact.evaluate("window.kbSetWorkspaceTeam(null,true)")
+                await expect(linked_communication).to_contain_text(
+                    "This KirOS team is not linked to a KiraBridge team."
+                )
+                await expect(linked_worker).to_have_attribute("data-active", "false")
+                await compact.evaluate("window.kbSetWorkspaceTeam('unreadable-fixture-team',true)")
+                await expect(linked_communication).to_contain_text("Team status unavailable")
+                await expect(
+                    compact.locator('.cli-card[data-agent="qwen"] .coordinator')
+                ).to_be_disabled()
+                await linked_communication.press("Escape")
+                await compact.evaluate("window.kbSetWorkspaceTeam(null,false)")
+                await expect(compact.locator("#coordinator-summary")).to_have_text(
+                    "Coordinator: codex"
+                )
+
                 for name in ("overview", "terminals", "agents", "keyboard", "doctor", "settings"):
                     assert await compact.evaluate(
                         "(name)=>window.kbShowWorkspace(name,'',false)", name

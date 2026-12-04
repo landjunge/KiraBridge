@@ -27,9 +27,18 @@ let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogR
 let terminalTransportObservations={};
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
+let teamProfilePrincipals=new Map();
 let agentInventoryLoading=false,teamLoad=null;
+let workspaceTeam=nativeConsole?null:{selected:false,id:null};
 let doctorResult=null,doctorBusy=false,doctorError=false;
-let selectedAgent=null,detailsTrigger=null,detailsFingerprint="";
+let selectedAgent=null,detailsFingerprint="",propertiesOpen=false,propertyTab="summary",agentMessages=null;
+const propertyTabs={
+ summary:["Übersicht","Overview"],
+ configuration:["Konfiguration","Configuration"],
+ sessions:["Sitzungen","Sessions"],
+ communication:["Kommunikation","Communication"],
+ permissions:["Berechtigungen","Permissions"],
+};
 const selectedCLIProfiles=new Map();
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
 const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok Chat",codex:"Codex",grok:"Grok Build (CLI)"};
@@ -78,8 +87,9 @@ function showView(name, fromHost=false){
 }
 if(nativeConsole)window.kbShowWorkspace=(name,section,focus)=>{
  if((section!==""&&(name!=="overview"||section!=="cli-cards"))||!showView(name,true))return false;
- const target=section?$(section):$(name).querySelector("h2");
- if(section)target.scrollIntoView({block:"start"});
+ const target=name==="overview"&&propertiesOpen&&!$("inline-agent-details").hidden?
+  $("inline-agent-heading"):section?$(section):$(name).querySelector("h2");
+ if(section&&target)target.scrollIntoView({block:"start"});
  if(focus&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:Boolean(section)});}
  return !$(name).hidden;
 };
@@ -261,6 +271,7 @@ function renderConnections(){
  }));
 }
 function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));reportWorkspace({type:"theme",theme:selected});}
+window.kbSetTheme=setTheme;
 function initTheme(){let theme="dark";try{theme=localStorage.getItem("kirabridge.theme")||theme;}catch(_){/* Appearance preference is optional. */}setTheme(theme);document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>setTheme(button.dataset.themeChoice)));}
 function addOption(select,value,label){const option=node("option",label);option.value=value;select.append(option);}
 function compatibilityText(agent){
@@ -311,19 +322,36 @@ function launchReason(agent){
   localized("Die Sitzung läuft bereits. Öffne sie unter Terminals.","The session is already running. Open it under Terminals.");
  return "";
 }
-function coordinatorAction(agent){
- if(teamLoad)return {reason:localized("Teamstatus wird geladen …","Loading team status …")};
- if(coordinatorPrincipal===agent.id)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
+function profileTeamBinding(agent){
+ const principals=teamProfilePrincipals.get(agent.id);
+ if(principals?.size===1){
+  const [principal]=principals;
+  return {principal,member:teamMembers[principal]};
+ }
+ return {reason:principals?.size>1?
+  localized("Mehrere Teammitglieder nutzen dieses Profil. Wähle das Mitglied in der Teamansicht.",
+   "Several team members use this profile. Select the member in the team view."):
+  localized("Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet.",
+   "This profile is not assigned to an active member of the displayed team.")};
+}
+function coordinatorAction(agent,binding=profileTeamBinding(agent)){
+ const availability=propertyTeamStatus(coordinatorSnapshot);
+ if(availability)return {reason:availability};
+ const {principal,reason}=binding;
+ if(!principal)return {reason};
+ if(coordinatorPrincipal===principal)return {current:true,reason:localized("Aktueller Koordinator","Current coordinator")};
  const blocked=reason=>({reason});
  if(!coordinatorSnapshot||!Number.isSafeInteger(coordinatorSnapshot.revision)||agentError)return blocked(localized("Teamstatus ist nicht verfügbar.","Team status is unavailable."));
  if(!coordinatorSnapshot.can_manage)return blocked(localized("Dein Zugang darf Teamrollen nicht ändern.","Your access cannot change team roles."));
  if(coordinatorSnapshot.pending||coordinatorBusy)return blocked(localized("Ein Rollenwechsel ist bereits in Prüfung.","A role change is already being checked."));
- const candidate=(coordinatorSnapshot.candidates||[]).find(session=>session.principal===agent.id);
  if(coordinatorSnapshot.lifecycle_enabled===true){
-  if(candidate)return {type:"handoff",candidate};
+  const candidates=(coordinatorSnapshot.candidates||[]).filter(session=>
+   session.principal===principal&&(!session.agent||session.agent===agent.id));
+  if(candidates.length===1)return {type:"handoff",principal,candidate:candidates[0]};
+  if(candidates.length>1)return blocked(localized("Wähle die genaue Sitzung in der Teamansicht.","Select the exact session in the team view."));
   return blocked(localized("Für diesen Agenten fehlt eine bestätigte Sitzung.","This agent has no confirmed eligible session."));
  }
- if(coordinatorSnapshot.lifecycle_enabled===false&&teamMembers[agent.id]?.active===true)return {type:"role"};
+ if(coordinatorSnapshot.lifecycle_enabled===false)return {type:"role",principal};
  return blocked(localized("Dieser Agent ist kein aktives Teammitglied.","This agent is not an active team member."));
 }
 function updateCard(card,agent){
@@ -334,22 +362,25 @@ function updateCard(card,agent){
  play.disabled=Boolean(startReason);
  play.title=startReason||localized("Sichtbares Terminal öffnen","Open a visible terminal");
  card.querySelectorAll(".cli-controls select").forEach(select=>select.disabled=Boolean(startReason)||select.options.length<2);
- const role=coordinatorAction(agent), mark=card.querySelector(".coordinator");
+ const binding=profileTeamBinding(agent),role=coordinatorAction(agent,binding);
+ const mark=card.querySelector(".coordinator");
  mark.disabled=!role.type;
  mark.setAttribute("aria-pressed",String(Boolean(role.current)));
  mark.title=role.reason||localized("Als Koordinator wählen","Set as coordinator");
  mark.setAttribute("aria-label",mark.title);
+ const member=propertyTeamStatus(coordinatorSnapshot)?null:binding.member;
+ const worker=member?.active===true&&member.role==="worker"&&!role.current;
+ const workerButton=card.querySelector(".worker-role");
+ workerButton.dataset.active=String(worker);
+ workerButton.title=worker?
+  localized("Worker im aktuellen Team · Eigenschaften öffnen","Worker in the current team · Open properties"):
+  binding.reason||localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
+ workerButton.setAttribute("aria-label",workerButton.title);
  const cardReason=card.querySelector(".cli-action-status");
- cardReason.textContent=startReason||(!role.current&&!role.type&&coordinatorSnapshot?role.reason:"");
- const details=card.querySelector(".agent-details-trigger"),selected=String(selectedAgent===agent.id);
- if(nativeConsole&&document.documentElement.classList.contains("native-inspector-visible")){
-  details.removeAttribute("aria-controls");details.removeAttribute("aria-expanded");
-  details.setAttribute("aria-pressed",selected);
- }else{
-  details.removeAttribute("aria-pressed");
-  details.setAttribute("aria-controls",nativeConsole?"inline-agent-details":"inline-agent-details details-panel");
-  details.setAttribute("aria-expanded",selected);
- }
+ cardReason.textContent=startReason;
+ const details=card.querySelector(".agent-details-trigger");
+ details.setAttribute("aria-controls","inline-agent-details");
+ details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
 }
 function agentCard(agent,group){
  const profiles=group?.profiles||[];
@@ -357,12 +388,20 @@ function agentCard(agent,group){
  card.dataset.agent=agent.cli;card.dataset.agentId=agent.id;
  const kindNames={codex:"OpenAI Codex",claude_code:"Claude Code",qwen_acp:"Qwen Code",kiros:localized("Modelle über KiraBridge","Models through KiraBridge")};
  const identity=node("div",undefined,"provider-lockup"), names=node("div");
- names.append(node("h3",agent.name,"cli-card-title"));
+ const heading=node("h3",undefined,"cli-card-title");
+ const details=node("button",agent.name,"agent-details-trigger");
+ details.type="button";
+ details.setAttribute("aria-label",localized("Eigenschaften: ","Properties: ")+agent.name);
+ details.addEventListener("click",()=>selectAgent(agent));
+ heading.append(details);names.append(heading);
  if(kindNames[agent.kind]&&kindNames[agent.kind]!==agent.name)names.append(node("div",kindNames[agent.kind],"cli-card-subtitle"));
  identity.append(names);
  const head=node("div",undefined,"cli-card-header"), state=node("div",undefined,"agent-state np-status");
  state.append(node("span",undefined,"dot np-status-dot"),node("span"));
  head.append(identity,state);
+ card.addEventListener("click",event=>{
+  if(!event.target.closest("button,select,label,a"))selectAgent(agent);
+ });
  card.append(head);
  if(profiles.length>1){
   const select=node("select",undefined,"np-dropdown");
@@ -378,6 +417,31 @@ function agentCard(agent,group){
   const field=node("label",undefined,"cli-profile");
   field.append(node("span",localized("Profil","Profile")),select);card.append(field);
  }
+ const {controls,model,effort,permission}=agentLaunchControls(agent);
+ if(controls.children.length&&!agent.retired)card.append(controls);
+ const actions=node("div",undefined,"cli-card-actions");
+ const play=node("button",localized("Starten","Start"),"play np-button");
+ const worker=node("button","W","role-indicator worker-role np-button");
+ const coordinator=node("button","K","role-indicator coordinator np-button");
+ const housekeeper=node("button","H","role-indicator housekeeper-role np-button");
+ for(const button of [play,worker,coordinator,housekeeper])button.type="button";
+ housekeeper.disabled=true;
+ housekeeper.title=localized("Hausmeister · globale Betreiberrolle","Housekeeper · global operator role");
+ housekeeper.setAttribute("aria-label",housekeeper.title);
+ play.addEventListener("click",()=>startAgent(agent,{
+  model:model.value,effort:effort.value,permission:permission.value,
+ }));
+ worker.addEventListener("click",()=>{
+  selectAgent(agent);
+  selectPropertyTab("permissions",true);
+ });
+ coordinator.addEventListener("click",()=>requestCoordinatorHandoff(agent));
+ actions.append(play,worker,coordinator,housekeeper);
+ card.append(node("p",undefined,"cli-action-status small"),actions);
+ updateCard(card,agent);
+ return card;
+}
+function agentLaunchControls(agent,keys=["model","effort","permission"]){
  const controls=node("div",undefined,"cli-controls");
  const selected=launchChoices.get(agent.id)||{};
  function control(key,label,choices){
@@ -386,8 +450,15 @@ function agentCard(agent,group){
   select.setAttribute("aria-label",label);
   for(const [value,caption] of choices)addOption(select,value,caption);
   if(choices.some(([value])=>value===selected[key]))select.value=selected[key];
-  select.addEventListener("change",()=>{selected[key]=select.value;launchChoices.set(agent.id,selected);});
-  if(choices.length>1){
+  select.addEventListener("change",()=>{
+   launchChoices.set(agent.id,{...launchChoices.get(agent.id),[key]:select.value});
+   for(const other of document.querySelectorAll(".cli-controls select")){
+    if(other.dataset.choiceKey===key&&other.closest("[data-agent-id]")?.dataset.agentId===agent.id){
+     other.value=select.value;
+    }
+   }
+  });
+  if(keys.includes(key)&&choices.length>1){
    const field=node("label");field.append(node("span",label),select);controls.append(field);
   }
   return select;
@@ -396,7 +467,7 @@ function agentCard(agent,group){
  const choices=agent.launch_choices||{};
  const model=control("model",localized("Startmodell","Launch model"),
   (choices.model||[]).map(value=>[value,value==="configured"?agent.model:value==="cli-default"?standard:value]));
- if(choices.model?.length===1&&choices.model[0]==="cli-default")controls.append(node("span",
+ if(keys.includes("model")&&choices.model?.length===1&&choices.model[0]==="cli-default")controls.append(node("span",
   localized("Startmodell folgt dem CLI-Standard","Launch model follows CLI default"),"small"));
  const effort=control("effort",localized("Denkstufe","Reasoning effort"),
   (choices.effort||[]).map(value=>[value,value==="default"?standard:value]));
@@ -415,113 +486,252 @@ function agentCard(agent,group){
   localized("Der Plan-Modus verwendet die Regeln der jeweiligen CLI.","Plan mode uses the rules of the selected CLI.");
  permission.title=permissionHelp;
  permission.setAttribute("aria-description",permissionHelp);
- if(controls.children.length&&!agent.retired)card.append(controls);
- const actions=node("div",undefined,"cli-card-actions");
- const play=node("button",localized("Starten","Start"),"play np-button");
- const role=node("button","K","coordinator np-button");
- const details=node("button",localized("Details","Details"),"agent-details-trigger np-button");
- for(const button of [play,role,details])button.type="button";
- play.addEventListener("click",()=>startAgent(agent,{
-  model:model.value,effort:effort.value,permission:permission.value,
- }));
- role.addEventListener("click",()=>requestCoordinatorHandoff(agent));
- details.addEventListener("click",()=>selectAgent(agent,details));
- actions.append(play,role,details);
- card.append(node("p",undefined,"cli-action-status small"),actions);
- updateCard(card,agent);
- return card;
+ return {controls,model,effort,permission};
+}
+function agentFacts(values){
+ const list=node("dl",undefined,"agent-facts");
+ for(const [label,value] of values)list.append(node("dt",label),node("dd",value==null||value===""?
+  localized("Nicht ermittelt","Not available"):String(value)));
+ return list;
+}
+function agentPropertyAction(label,action){
+ const button=node("button",label,"np-button");
+ button.type="button";button.addEventListener("click",action);return button;
+}
+function agentTeamSessions(agent,team,principal){
+ if(!principal)return [];
+ const sessions=new Map();
+ for(const entry of [...(team?.inventory||[]),...(team?.candidates||[]),team?.session]){
+  if(entry?.principal===principal&&entry.session_id&&entry.lifecycle!=="archived"&&
+     (!entry.agent||entry.agent===agent.id)){
+   sessions.set(entry.session_id,{...sessions.get(entry.session_id),...entry});
+  }
+ }
+ return [...sessions.values()];
+}
+function describeTeamRole(role){
+ const labels={coordinator:localized("Koordinator","Coordinator"),worker:localized("Worker","Worker"),
+  reviewer:localized("Prüfung","Reviewer"),observer:localized("Beobachtung","Observer")};
+ return labels[role];
+}
+function propertyTeamStatus(team){
+ if(workspaceTeam?.selected&&!workspaceTeam.id)return localized(
+  "Dieses KirOS-Team ist mit keinem KiraBridge-Team verknüpft.","This KirOS team is not linked to a KiraBridge team.");
+ if(!workspaceTeam||teamLoad)return localized("Teamstatus wird geladen …","Loading team status …");
+ return !team?localized("Teamstatus nicht verfügbar","Team status unavailable"):"";
 }
 function renderAgentDetails(){
  const agent=agentCatalog?.agents.find(item=>item.id===selectedAgent);
- const teamSnapshot=teamLoad?null:coordinatorSnapshot;
- const rolePrincipal=teamSnapshot?.coordinator;
- const session=agent&&(teamSnapshot?.session?.principal===agent.id?teamSnapshot.session:
-  (teamSnapshot?.candidates||[]).find(item=>item.principal===agent.id));
- const member=agent&&teamSnapshot&&teamMembers[agent.id];
+ const team=teamLoad?null:coordinatorSnapshot;
+ const binding=agent&&team?profileTeamBinding(agent):{};
+ const {principal,member,reason}=binding;
+ const sessions=agent?agentTeamSessions(agent,team,principal):[];
+ const session=sessions.length===1?sessions[0]:null;
  const group=agentCatalog?.cli_cards?.find(item=>item.cli===agent?.cli);
- const installations=group?.installations||[];
- const activity=agent?agentActivity(agent):null;
- const fingerprint=JSON.stringify([document.documentElement.lang,agent,session,member,group,agentError,statusError,activity,Boolean(teamLoad),rolePrincipal]);
+ const role=principal&&team?.coordinator===principal?"coordinator":member?.role;
+ const open=Boolean(agent&&propertiesOpen);
+ const startReason=agent?launchReason(agent):"";
+ const fingerprint=JSON.stringify([document.documentElement.lang,agent,team?.revision,sessions,binding,group,agentError,
+  agent&&agentStatus(agent),propertyTeamStatus(team),coordinatorTeamId,role,open,propertyTab,agentMessages,startReason]);
  if(fingerprint===detailsFingerprint)return;
  detailsFingerprint=fingerprint;
- $("inline-agent-details").hidden=!agent;
+ $("inline-agent-details").hidden=!open;
+ $("overview-home").hidden=open;
  if(agent)reportWorkspace({
-  type:"context", id:agent.id, role:rolePrincipal===agent.id?"coordinator":member?.role||"",
-  session:session?.session_id||"", host:session?.host_label||"", effort:agent.effort||""
+  type:"context",id:agent.id,role:role||"",session:session?.session_id||"",
+  host:session?.host_label||"",effort:agent.effort||""
  });
- for(const host of document.querySelectorAll("[data-agent-inspector]")){
-  if(!agent){host.replaceChildren(node("p",localized("Öffne die Details einer Agentenkarte.","Open details on an agent card."),"small"));continue;}
-  const roles={coordinator:localized("Koordinator","Coordinator"),worker:localized("Bearbeitung","Worker"),reviewer:localized("Prüfung","Reviewer"),observer:localized("Beobachtung","Observer")};
-  const values=[
+ const summary=document.querySelector("[data-agent-inspector]");
+ if(agent){
+  summary.replaceChildren(node("h3",agent.name),agentFacts([
+   [localized("Status","Status"),agentStatus(agent)[1]],
+   [localized("Eingerichtetes Modell","Configured model"),agent.model],
+   [localized("Teamrolle","Team role"),describeTeamRole(role)],
+  ]));
+ }else summary.replaceChildren(node("p",localized("Öffne die Eigenschaften einer Agentenkarte.",
+  "Open properties on an agent card."),"small"));
+ if(!open)return;
+ $("inline-agent-heading").textContent=localized("Eigenschaften: ","Properties: ")+agent.name;
+ const tabs=$("inline-agent-details").querySelector('[role="tablist"]');
+ tabs.setAttribute("aria-label",localized("Agenteneigenschaften","Agent properties"));
+ for(const tab of tabs.querySelectorAll("[data-agent-tab]")){
+  const selected=tab.dataset.agentTab===propertyTab;
+  tab.textContent=localized(...propertyTabs[tab.dataset.agentTab]);
+  tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
+  $(tab.getAttribute("aria-controls")).hidden=!selected;
+ }
+ const panel=$("agent-panel-"+propertyTab);
+ const focusedControl=document.activeElement.closest?.("[role=tabpanel]")===panel?
+  document.activeElement.dataset.choiceKey:null;
+ panel.dataset.agentId=agent.id;
+ panel.removeAttribute("aria-busy");
+ panel.replaceChildren();
+ const message=(de,en)=>panel.append(node("p",localized(de,en),"small"));
+ const appendLaunchOptions=keys=>{
+  const {controls}=agentLaunchControls(agent,keys);
+  if(agent.retired||!controls.childElementCount)return;
+  for(const select of controls.querySelectorAll("select"))select.disabled=Boolean(startReason);
+  panel.append(controls);
+  if(startReason)panel.append(node("p",startReason,"small"));
+  else message("Diese Auswahl gilt für den nächsten Start.","These choices apply to the next launch.");
+ };
+ switch(propertyTab){
+ case "summary": {
+  panel.append(agentFacts([
    [localized("Status","Status"),agentStatus(agent)[1]],
    [localized("Version","Version"),agent.version],
    [localized("Kompatibilität","Compatibility"),compatibilityText(agent)],
    [localized("Schnittstelle","Interface"),agent.kind],
+   [localized("Teamrolle","Team role"),describeTeamRole(role)],
+  ]));
+  const installations=group?.installations||[];
+  if(installations.length){
+   const paths=node("ul",undefined,"small agent-property-list");
+   for(const item of installations)paths.append(node("li",item.executable+(item.version?" · v"+item.version:"")));
+   panel.append(node("h3",localized("Beobachtete Installationen","Observed installations")),paths);
+  }
+  break;
+ }
+ case "configuration":
+  panel.append(agentFacts([
    [localized("Eingerichtetes Modell","Configured model"),agent.model],
    [localized("Eingerichtete Denkstufe","Configured reasoning effort"),agent.effort],
-   [localized("Teamrolle","Team role"),rolePrincipal===agent.id?roles.coordinator:roles[member?.role]],
-   [localized("Sitzung","Session"),session?.session_id],
-   [localized("Rechner","Host"),session?.host_label],
-  ];
-  const list=node("dl",undefined,"agent-facts");
-  for(const [label,value] of values)if(value)list.append(node("dt",label),node("dd",String(value)));
-  host.replaceChildren(node("h3",agent.name),list);
-  if(installations.length){
-   const paths=node("ul",undefined,"small");
-   for(const item of installations)paths.append(node("li",item.executable+
-    (item.version?" · v"+item.version:"")));
-   host.append(node("h4",localized("Beobachtete Installationen","Observed installations")),paths);
+  ]));
+  appendLaunchOptions(["model","effort"]);
+  break;
+ case "sessions": {
+  const availability=propertyTeamStatus(team)||reason;
+  if(availability)panel.append(node("p",availability,"small"));
+  else if(!sessions.length)message("Für dieses Profil wurde keine Teamsitzung ermittelt.",
+   "No team session was found for this profile.");
+  else{
+   const states={active:localized("Aktiv","Active"),idle:localized("Bereit","Idle"),unknown:localized("Ungeklärt","Unconfirmed")};
+   for(const entry of sessions)panel.append(agentFacts([
+    [localized("Sitzung","Session"),entry.session_id],
+    [localized("Status","Status"),states[entry.state||entry.workspace_state]],
+    [localized("Rechner","Host"),entry.host_label],
+   ]));
   }
-  if(group?.cli_process_observed===true)host.append(node("p",localized("CLI-Prozess beobachtet","CLI process observed"),"small"));
-  if(teamLoad)host.append(node("p",localized("Teamstatus wird geladen …","Loading team status …"),"small"));
-  else if(!teamSnapshot)host.append(node("p",localized("Teamstatus nicht verfügbar.","Team status unavailable."),"small"));
-  else if(!session)host.append(node("p",localized("Keine bestätigte Sitzung im Team.","No confirmed team session."),"small"));
-  if(activity===true){
-   const go=node("button",localized("Terminals öffnen","Open terminals"),"np-button");
-   go.type="button";go.addEventListener("click",()=>showView("terminals"));host.append(go);
-  }
+  if(group?.cli_process_observed===true)message("CLI-Prozess beobachtet.","CLI process observed.");
+  panel.append(agentPropertyAction(localized("Terminals öffnen","Open terminals"),()=>showView("terminals")));
+  break;
  }
+ case "communication":
+  renderAgentCommunication(panel,binding,sessions,team);
+  break;
+ case "permissions":
+  panel.append(agentFacts([
+   [localized("Teamrolle","Team role"),describeTeamRole(role)],
+   [localized("CLI-Sandbox","CLI sandbox"),{
+    "read-only":localized("Nur lesen","Read-only"),
+    "workspace-write":localized("Schreiben im Arbeitsbereich","Workspace writes"),
+    "danger-full-access":localized("Ohne CLI-Sandbox","No CLI sandbox"),
+   }[agent.sandbox_mode]],
+  ]));
+  appendLaunchOptions(["permission"]);
+  message("Die Teamrolle legt keine Systemfreigaben fest.","System permissions are configured separately from team roles.");
+  panel.append(agentPropertyAction(localized("KiraBridge-Rechte öffnen","Open KiraBridge permissions"),()=>showView("permissions")));
+  break;
+ }
+ if(focusedControl)[...panel.querySelectorAll("select")].find(select=>select.dataset.choiceKey===focusedControl)?.focus();
 }
-function selectAgent(agent,trigger){
- if(selectedAgent===agent.id){clearDetails();return;}
- if(reportWorkspace({type:"selection",id:agent.id})){detailsTrigger=trigger;return;}
- selectedAgent=agent.id;detailsTrigger=trigger;
- updateAgentCardStatuses();
- const inline=$("inline-agent-heading");
- if(inline.getClientRects().length)inline.focus();
- else{
-  if($("family-workspace").classList.contains("right-collapsed"))document.querySelector('.kb-header-actions [data-panel-toggle="right"]').click();
-  $("agent-details-heading").focus();
+function renderAgentCommunication(panel,binding,sessions,team){
+ const availability=propertyTeamStatus(team)||binding.reason;
+ if(availability){panel.append(node("p",availability,"small"));return;}
+ const {principal}=binding,teamId=coordinatorTeamId;
+ const key=JSON.stringify([teamId,principal,team.revision,sessions.map(entry=>entry.session_id)]);
+ const refresh=()=>{
+  const read={key,state:"pending"};agentMessages=read;renderAgentDetails();
+  observe("/api/team/"+encodeURIComponent(teamId)+"/messages?latest=1&limit=50",{cache:"no-store"}).then(data=>{
+   const ids=new Set(sessions.map(entry=>entry.session_id));
+   const matches=(member,session)=>member===principal&&(!session||ids.has(session));
+   read.messages=data.messages.flatMap(item=>{
+    const incoming=matches(item.recipient,item.recipient_session);
+    if(!incoming&&!matches(item.sender,item.sender_session))return [];
+    return [{incoming,seq:item.seq,acknowledged:item.acknowledged}];
+   }).slice(-10).reverse();
+   read.state="ready";
+  }).catch(()=>{read.state="unavailable";}).finally(()=>{if(agentMessages===read)renderAgentDetails();});
+ };
+ if(agentMessages?.key!==key){refresh();return;}
+ if(agentMessages.state==="pending"){
+  panel.setAttribute("aria-busy","true");
+  panel.append(node("p",localized("Teamnachrichten werden geprüft …","Checking team messages …"),"small"));
+  return;
  }
+ if(agentMessages.state==="unavailable"){
+  panel.append(node("p",localized("Teamnachrichten konnten für diesen Zugang nicht gelesen werden.",
+   "Team messages are unavailable for this account."),"small"));
+ }else if(agentMessages.messages.length){
+  const list=node("ul",undefined,"agent-property-list");
+  for(const entry of agentMessages.messages){
+   const direction=entry.incoming?localized("Eingang","Received"):localized("Ausgang","Sent");
+   const acknowledged=entry.acknowledged!=null?localized("Bestätigt","Acknowledged"):localized("Unbestätigt","Unacknowledged");
+   list.append(node("li",direction+" #"+entry.seq+" · "+acknowledged));
+  }
+  panel.append(list);
+ }else panel.append(node("p",localized("Keine zugeordneten Nachrichten unter den letzten 50 Teamnachrichten.",
+  "No matching messages among the latest 50 team messages."),"small"));
+ panel.append(agentPropertyAction(localized("Nachrichten aktualisieren","Refresh messages"),()=>{
+  panel.focus();refresh();
+ }));
+}
+function selectPropertyTab(tab,focus=false){
+ propertyTab=tab;renderAgentDetails();
+ if(focus)$("agent-tab-"+tab).focus();
+}
+function selectAgent(agent){
+ if(propertiesOpen&&selectedAgent===agent.id)return;
+ propertiesOpen=true;propertyTab="summary";agentMessages=null;
+ reportWorkspace({type:"selection",id:agent.id});
+ selectedAgent=agent.id;updateAgentCardStatuses();
+ $("inline-agent-heading").focus();
+}
+function closeAgentProperties(){
+ const previous=selectedAgent;
+ propertiesOpen=false;selectedAgent=null;agentMessages=null;
+ updateAgentCardStatuses();
+ const card=[...$("cli-cards").children].find(item=>item.dataset.agentId===previous);
+ (card?.querySelector(".agent-details-trigger")||$("agents-reload")).focus();
 }
 function clearDetails(){
- if(reportWorkspace({type:"selection",id:null}))return;
- selectedAgent=null;
- updateAgentCardStatuses();
- detailsTrigger?.focus();detailsTrigger=null;
+ reportWorkspace({type:"selection",id:null});
+ closeAgentProperties();
 }
 if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
+ const wasInspectorVisible=document.documentElement.classList.contains("native-inspector-visible");
  document.documentElement.classList.toggle("native-inspector-visible",inspectorVisible===true);
  const previous=selectedAgent;
  selectedAgent=typeof id==="string"?id:null;
+ if(selectedAgent!==previous){
+  propertiesOpen=Boolean(selectedAgent&&!inspectorVisible);
+  propertyTab="summary";agentMessages=null;
+ }else if(selectedAgent&&wasInspectorVisible&&!inspectorVisible){
+  propertiesOpen=true;
+ }
  const group=agentCatalog?.cli_cards?.find(item=>item.profiles.includes(selectedAgent));
  if(group&&selectedCLIProfiles.get(group.cli)!==selectedAgent){
   selectedCLIProfiles.set(group.cli,selectedAgent);
   renderAgentCards();
  }else updateAgentCardStatuses();
  if(!focus)return;
- if(selectedAgent&&!inspectorVisible&&activeView==="overview"){
-  const heading=$("inline-agent-heading");
-  if(heading.getClientRects().length)heading.focus();
- }else if(!selectedAgent&&previous){
-  const priorCard=[...$("cli-cards").children].find(card=>card.dataset.agentId===previous);
-  (priorCard?.querySelector(".agent-details-trigger")||$("agents-reload")).focus();
-  detailsTrigger=null;
- }
+ if(selectedAgent&&propertiesOpen&&activeView==="overview"&&!$("inline-agent-details").hidden){
+  $("inline-agent-heading").focus();
+ }else if(!selectedAgent&&previous)closeAgentProperties();
+};
+if(nativeConsole)window.kbSetWorkspaceTeam=(bridgeTeamID,hasSelectedTeam)=>{
+ const selected=hasSelectedTeam===true;
+ const id=selected&&typeof bridgeTeamID==="string"&&bridgeTeamID.length<=128?bridgeTeamID||null:null;
+ if(workspaceTeam?.id===id&&workspaceTeam.selected===selected)return;
+ workspaceTeam={selected,id};
+ teamLoad=null;coordinatorSnapshot=null;coordinatorPrincipal=null;coordinatorTeamId=null;
+ coordinatorBusy=false;teamMembers={};teamProfilePrincipals=new Map();agentMessages=null;
+ if(selected&&!id){renderCoordinatorSummary();updateAgentCardStatuses();}
+ else loadCoordinator();
 };
 function renderCoordinatorSummary(){
- $("coordinator-summary").textContent=teamLoad?localized("Teamstatus wird geladen …","Loading team status …"):
-  coordinatorSnapshot?(coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected")):localized("Teamstatus nicht verfügbar","Team status unavailable");
+ $("coordinator-summary").textContent=propertyTeamStatus(coordinatorSnapshot)||
+  (coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected"));
 }
 function renderAgentCards(){
  const host=$("cli-cards"),status=$("cli-status");
@@ -540,9 +750,6 @@ function renderAgentCards(){
  const newFocusCard=[...host.children].find(card=>card.dataset.agentId===focusCard);
  if(focusKey)newFocusCard?.querySelector("."+focusKey)?.focus({preventScroll:true});
  if(focusField)[...(newFocusCard?.querySelectorAll("select")||[])].find(select=>select.dataset.choiceKey===focusField)?.focus({preventScroll:true});
- if(selectedAgent){
-  detailsTrigger=[...host.children].find(card=>card.dataset.agentId===selectedAgent)?.querySelector(".agent-details-trigger")||null;
- }
  status.textContent=agentError?(agentCatalog?
   localized("Agentenstatus nicht verfügbar. Zuletzt beobachtete Karten werden angezeigt.","Agent status is unavailable. Showing the last observed cards."):
   localized("Agentenstatus nicht verfügbar. Nutze „Neu laden“.","Agent status is unavailable. Use Reload to try again.")):
@@ -551,28 +758,43 @@ function renderAgentCards(){
  status.hidden=!status.textContent;
  renderAgentDetails();
 }
-async function readCoordinator(){
+async function readCoordinator(scope){
  const data=await observe("/api/team",{cache:"no-store"});
- const first=(data.teams||[]).find(item=>item.id==="kirabridge-team")||(data.teams||[])[0];
- if(!first?.id)return null;
- const path="/api/team/"+encodeURIComponent(first.id);
+ if(scope!==workspaceTeam)return null;
+ const teams=data.teams||[];
+ const team=scope.selected?teams.find(item=>item.id===scope.id):
+  (teams.find(item=>item.id==="kirabridge-team")||teams[0]);
+ if(!team?.id)return null;
+ const path="/api/team/"+encodeURIComponent(team.id);
  const [snapshot,members]=await Promise.all([
   observe(path+"/coordinator",{cache:"no-store"}),
-  first.members?Promise.resolve(first.members):observe(path,{cache:"no-store"}).then(value=>value.members),
+  team.members?Promise.resolve(team.members):observe(path,{cache:"no-store"}).then(value=>value.members),
  ]);
- return {id:first.id,snapshot,members};
+ const profilePrincipals=new Map();
+ for(const {principal,agent} of data.roster||[]){
+  if(!agent||members?.[principal]?.active!==true)continue;
+  const principals=profilePrincipals.get(agent)||new Set();
+  principals.add(principal);
+  profilePrincipals.set(agent,principals);
+ }
+ return {id:team.id,snapshot,members,profilePrincipals};
 }
 function loadCoordinator(){
  if(teamLoad)return teamLoad;
- teamLoad=readCoordinator().catch(()=>null).then(value=>{
+ const scope=workspaceTeam;
+ if(!scope||(scope.selected&&!scope.id))return null;
+ const pending=readCoordinator(scope).catch(()=>null).then(value=>{
+  if(scope!==workspaceTeam)return;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
   coordinatorPrincipal=coordinatorSnapshot?.coordinator||null;teamMembers=value?.members||{};
+  teamProfilePrincipals=value?.profilePrincipals||new Map();
  }).finally(()=>{
-  teamLoad=null;
-  renderCoordinatorSummary();updateAgentCardStatuses();
+  if(teamLoad!==pending)return;
+  teamLoad=null;renderCoordinatorSummary();updateAgentCardStatuses();
  });
+ teamLoad=pending;
  renderCoordinatorSummary();updateAgentCardStatuses();
- return teamLoad;
+ return pending;
 }
 function loadAgentCards(fresh=false,checkStatus=false){
  if(agentLoad)return agentLoad;
@@ -621,22 +843,34 @@ function startAgent(agent,options){
 function requestCoordinatorHandoff(agent){
  const action=coordinatorAction(agent);
  if(!action.type||!coordinatorTeamId)return;
- const teamId=coordinatorTeamId,revision=coordinatorSnapshot.revision;
+ const scope=workspaceTeam,teamId=coordinatorTeamId,revision=coordinatorSnapshot.revision;
+ const {principal}=action;
  coordinatorBusy=true;updateAgentCardStatuses();
  return perform(async()=>{
   try{
+   if(scope!==workspaceTeam||profileTeamBinding(agent).principal!==principal)return;
    const path="/api/team/"+encodeURIComponent(teamId);
    const request={expected_revision:revision,idempotency_key:uuid()};
    if(action.type==="handoff"){
-    const {principal,session_id,generation}=action.candidate;
+    const {session_id,generation}=action.candidate;
     await api(path+"/coordinator/handoff",{method:"POST",body:JSON.stringify({...request,principal,session_id,generation})});
-   }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:agent.id,role:"coordinator",active:true})});
-   await teamLoad;await loadCoordinator();
-   notice(coordinatorTeamId===teamId&&coordinatorPrincipal===agent.id?
+   }else await api(path+"/roles",{method:"POST",body:JSON.stringify({...request,member:principal,role:"coordinator",active:true})});
+   await teamLoad;
+   if(scope!==workspaceTeam)return;
+   await loadCoordinator();
+   if(scope!==workspaceTeam)return;
+   notice(coordinatorTeamId===teamId&&coordinatorPrincipal===principal?
     localized("Koordinatorrolle bestätigt.","Coordinator role confirmed."):
     localized("Rollenwechsel angefordert. Die Übernahme ist noch nicht bestätigt.","Role change requested. The handoff is not confirmed yet."));
-  }catch(error){await teamLoad;await loadCoordinator();throw error;}
-  finally{coordinatorBusy=false;updateAgentCardStatuses();}
+  }catch(error){
+   if(scope!==workspaceTeam)return;
+   await teamLoad;
+   if(scope!==workspaceTeam)return;
+   await loadCoordinator();
+   if(scope===workspaceTeam)throw error;
+  }finally{
+   if(scope===workspaceTeam){coordinatorBusy=false;updateAgentCardStatuses();}
+  }
  });
 }
 function updateAgentCardStatuses(){
@@ -1102,7 +1336,19 @@ $("terminal-select").addEventListener("change",()=>{
 });
 for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
-$("inline-agent-details").addEventListener("keydown",event=>{if(event.key==="Escape")clearDetails();});
+const properties=$("inline-agent-details"),tabButtons=[...properties.querySelectorAll("[data-agent-tab]")];
+for(const tab of tabButtons)tab.addEventListener("click",()=>selectPropertyTab(tab.dataset.agentTab));
+properties.addEventListener("keydown",event=>{
+ if(event.key==="Escape"){
+  event.preventDefault();clearDetails();return;
+ }
+ const index=tabButtons.indexOf(event.target);
+ if(index<0)return;
+ const next={ArrowLeft:(index-1+tabButtons.length)%tabButtons.length,
+  ArrowRight:(index+1)%tabButtons.length,Home:0,End:tabButtons.length-1}[event.key];
+ if(next===undefined)return;
+ event.preventDefault();selectPropertyTab(tabButtons[next].dataset.agentTab,true);
+});
 bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{

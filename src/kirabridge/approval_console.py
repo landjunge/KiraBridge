@@ -94,6 +94,7 @@ class ApprovalConsole:
                 Route("/api/tasks", self.tasks),
                 Route("/api/tasks/{task_id}", self.task),
                 Route("/api/tasks/{task_id}/{decision}", self.decide, methods=["POST"]),
+                Route("/api/family/threaddesk/{resource}", self.threaddesk_family),
             ],
         )
         from kirabridge.team_console import TeamConsole
@@ -163,6 +164,15 @@ class ApprovalConsole:
             raise BridgeError("unauthorized", "Open the console from this Mac")
         if request.method == "POST" and request.headers.get("origin") != ORIGIN:
             raise BridgeError("csrf", "A local browser decision is required")
+
+    async def threaddesk_family(self, request: Request):
+        self.authenticate(request)
+        pairs = request.query_params.multi_items()
+        query = dict(pairs)
+        if len(pairs) != len(query):
+            raise BridgeError("invalid_request", "Workspace parameters must be unique")
+        result = await self.application.threaddesk_family(request.path_params["resource"], query)
+        return JSONResponse(result)
 
     async def health(self, request: Request):
         challenge = request.headers.get("x-kirabridge-challenge", "")
