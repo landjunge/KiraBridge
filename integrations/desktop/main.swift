@@ -322,6 +322,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     var familyContent: FamilyContentController?
     private var threadDeskFamilyView: ThreadDeskFamilyView?
     private let settingsPopover = NSPopover()
+    private var windowMagnet: FamilyWindowMagnet?
+    private weak var magnetButton: NSButton?
     var bootstrapInProgress = false
     var bootstrapCleanupUnknown = false
     var familySwitchInProgress = false
@@ -584,6 +586,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         let content = FamilyContentController(split: split, kirosWorkspace: workspace)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
+        content.header.products.onFocusProduct = { [weak self] target in self?.openStandaloneFamilyProduct(target) }
         content.onWorkspaceTeamChanged = { [weak self] in self?.syncWorkspaceTeam() }
         content.onWorkAreaChanged = { [weak self] in self?.syncPanels() }
 #if FAMILY_WINDOW_BROKER
@@ -619,22 +622,16 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let toolbar = NSToolbar(identifier: "KiraBridgeFamilyToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
+        toolbar.centeredItemIdentifier = .init("toolbar.magnet")
         window.toolbar = toolbar
         window.toolbarStyle = .unifiedCompact
         if snapshot == nil {
-            window.center()
-            if let screen = window.screen ?? NSScreen.main {
-                let workArea = screen.visibleFrame
-                let content = window.contentRect(forFrameRect: workArea)
-                let size = FamilyLayout.startupSize(requested: frame.size, available: content.size,
-                                                    divider: split.splitView.dividerThickness)
-                window.contentMinSize = NSSize(width: min(FamilyLayout.minWindowWidth, content.width),
-                                               height: min(FamilyLayout.minWindowHeight, content.height))
-                window.setContentSize(size)
-                let origin = NSPoint(x: workArea.midX - window.frame.width / 2,
-                                     y: workArea.midY - window.frame.height / 2)
-                window.setFrameOrigin(origin)
-            }
+            let workArea = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? window.frame
+            let magnet = FamilyWindowMagnet(window: window, initialFrame: workArea,
+                                            hasPeers: FamilyWindowMagnet.hasRunningPeers())
+            windowMagnet = magnet
+            magnet.onStateChange = { [weak self] _ in self?.syncMagnetButton() }
+            syncMagnetButton()
             window.makeKeyAndOrderFront(nil)
         }
         mainSplit = split
@@ -649,6 +646,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         if snapshot == nil { UserDefaults.standard.set(code, forKey: "family_language") }
         updateApplicationMenu()
         familyContent?.header.localize()
+        syncMagnetButton()
         familyContent?.localizeWorkArea()
         threadDeskFamilyView?.localize()
         mainSplit?.localize()
@@ -689,9 +687,15 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     private func openStandaloneFamilyProduct(_ appId: String) {
+        guard snapshot == nil else { return }
         familyContent?.header.showDetail(L("family.switching"))
-        performFamilySwitch(appId: appId) { [weak self] outcome in
-            self?.familyContent?.header.showDetail(L("family." + outcome))
+        FamilyWindowMagnet.focus(appId) { [weak self] opened in
+            guard let self else { return }
+            if opened || (appId == "kiros" && self.familyContent?.selectModule(1) == true) {
+                self.familyContent?.header.showDetail("")
+            } else {
+                self.familyContent?.header.showDetail(L("family.failed"))
+            }
         }
     }
 
@@ -806,7 +810,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.init("toolbar.sidebar"), .flexibleSpace, .init("toolbar.permissions"),
+        [.init("toolbar.sidebar"), .flexibleSpace, .init("toolbar.magnet"), .flexibleSpace, .init("toolbar.permissions"),
          .init("toolbar.settings"), .init("toolbar.inspector")]
     }
 
@@ -822,6 +826,14 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         case "toolbar.sidebar":
             item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: item.label)
             item.action = #selector(toggleSidebar)
+        case "toolbar.magnet":
+            let button = NSButton(image: FamilyWindowMagnet.icon, target: self,
+                                  action: #selector(toggleMagnet))
+            button.bezelStyle = .toolbar
+            button.setButtonType(.pushOnPushOff)
+            magnetButton = button
+            item.view = button
+            syncMagnetButton()
         case "toolbar.permissions":
             item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)
             item.action = #selector(openConsolePermissions)
@@ -839,6 +851,21 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         return item
     }
+
+    private func syncMagnetButton() {
+        guard let button = magnetButton else { return }
+        let enabled = windowMagnet?.state?.enabled ?? (snapshot != nil)
+        button.isEnabled = windowMagnet?.state != nil
+        button.state = enabled ? .on : .off
+        button.contentTintColor = enabled ? Palette.green : .secondaryLabelColor
+        button.toolTip = L(button.isEnabled ? (enabled ? "toolbar.magnetOn" : "toolbar.magnetOff")
+                                           : "toolbar.magnetUnavailable")
+        button.setAccessibilityLabel(L("toolbar.magnet"))
+        button.setAccessibilityHelp(button.toolTip)
+        button.setAccessibilityValue(L(enabled ? "toolbar.magnetEnabled" : "toolbar.magnetDisabled"))
+    }
+
+    @objc private func toggleMagnet() { windowMagnet?.toggle() }
 
     @objc func toggleSidebar() {
         if let desk = activeThreadDeskFamily {

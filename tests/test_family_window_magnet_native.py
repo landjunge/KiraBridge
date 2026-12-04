@@ -1,0 +1,100 @@
+"""Verify the Family window store and the real AppKit window adapter in isolation."""
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS AppKit")
+def test_family_window_magnet_propagates_outer_frames(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    fixture = tmp_path / "main.swift"
+    fixture.write_text(
+        """
+import AppKit
+
+NSApplication.shared.setActivationPolicy(.prohibited)
+let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let store = FamilyMagnetStore(directory: directory)
+let initial = NSRect(x: 0, y: 25, width: 1200, height: 800)
+let first = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
+                     backing: .buffered, defer: false)
+let second = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
+                      backing: .buffered, defer: false)
+let firstHost = FamilyWindowMagnet(window: first, store: store, initialFrame: initial, hasPeers: false,
+                                   workAreas: { [initial] })
+let secondHost = FamilyWindowMagnet(window: second, store: store, initialFrame: initial, hasPeers: true,
+                                    workAreas: { [initial] })
+precondition(firstHost.state?.enabled == true && first.frame == initial && second.frame == initial)
+precondition(first.minSize == FamilyWindowMagnet.minimumFrameSize)
+precondition(FamilyWindowMagnet.icon.isTemplate && FamilyWindowMagnet.icon.size.width == 17)
+
+func waitFor(_ condition: () -> Bool) {
+    let deadline = Date().addingTimeInterval(3)
+    while !condition() && Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+    }
+    precondition(condition())
+}
+
+let moved = NSRect(x: 100, y: 40, width: 1000, height: 720)
+first.setFrame(moved, display: false)
+let initialState = try store.read()
+precondition(try! store.publish(initial).revision == initialState.revision)
+let movedState = try store.publish(first.frame)
+precondition(movedState.revision == initialState.revision + 1)
+waitFor { second.frame == first.frame }
+
+firstHost.toggle()
+waitFor { secondHost.state?.enabled == false }
+let independent = NSRect(x: 130, y: 80, width: 950, height: 680)
+second.setFrame(independent, display: false)
+let pausedState = try store.read()
+precondition(try! store.publish(first.frame) == pausedState)
+precondition(first.frame != second.frame)
+secondHost.toggle()
+waitFor { firstHost.state?.enabled == true && first.frame == second.frame }
+precondition((try! store.read()).frame?.rect == independent)
+
+let third = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
+                     backing: .buffered, defer: false)
+let thirdHost = FamilyWindowMagnet(window: third, store: store, initialFrame: initial, hasPeers: true,
+                                   workAreas: { [initial] })
+precondition(thirdHost.state?.enabled == true && third.frame == independent)
+let restarted = try store.join(at: initial, hasPeers: false)
+precondition(restarted.frame?.rect == initial)
+waitFor { first.frame == initial && second.frame == initial && third.frame == initial }
+
+var unknownOpened: Bool?
+FamilyWindowMagnet.focus("external-app") { unknownOpened = $0 }
+precondition(unknownOpened == false)
+precondition(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
+print("AppKit frames, toggle, cold join and change observation passed")
+""",
+        encoding="utf-8",
+    )
+    binary = tmp_path / "family-magnet"
+    compile_result = subprocess.run(
+        [
+            "xcrun",
+            "swiftc",
+            "-swift-version",
+            "5",
+            str(root / "integrations/desktop/FamilyWindowMagnet.swift"),
+            str(fixture),
+            "-o",
+            str(binary),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert compile_result.returncode == 0, compile_result.stderr
+    result = subprocess.run(
+        [str(binary), str(tmp_path / "shared")], capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "AppKit frames, toggle, cold join and change observation passed" in result.stdout

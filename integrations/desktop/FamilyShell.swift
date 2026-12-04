@@ -53,6 +53,12 @@ enum FamilyLocalization {
         "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
         "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
         "toolbar.sidebar": ("Agenten", "Agents"),
+        "toolbar.magnet": ("Magnetmodus", "Magnet mode"),
+        "toolbar.magnetOn": ("Magnetmodus aus", "Turn magnet mode off"),
+        "toolbar.magnetOff": ("Magnetmodus an", "Turn magnet mode on"),
+        "toolbar.magnetUnavailable": ("Magnetmodus nicht verfügbar", "Magnet mode unavailable"),
+        "toolbar.magnetEnabled": ("Aktiv", "On"),
+        "toolbar.magnetDisabled": ("Aus", "Off"),
         "toolbar.inspector": ("Details", "Details"),
         "family.products": ("Produkte der Familie", "Family products"),
         "family.selected": ("Ausgewählt", "Selected"),
@@ -241,6 +247,7 @@ final class ProductHeaderView: NSStackView {
     /// The KiraBridge desktop app is the first catalog entry.
     private let selfIndex = 0
     var onOpen: ((String) -> Void)?
+    var onFocusProduct: ((String) -> Void)?
     var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
     var nameRowWidth: CGFloat {
         CGFloat(ids.count) * FamilyLayout.productNameWidth + CGFloat(ids.count - 1) * Self.targetSpacing
@@ -365,6 +372,10 @@ final class ProductHeaderView: NSStackView {
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
+        if button is ProductIconButton, id != "kirabridge", let onFocusProduct {
+            onFocusProduct(id)
+            return
+        }
         if id == "kiros" {
             if onOpenKirOS?() != true { onDetail?(L("family.kirosPending")) }
         } else {
