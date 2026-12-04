@@ -468,6 +468,7 @@ final class FamilyHeaderView: LayoutView {
         products.onDetail = { [weak self] text in self?.showDetail(text) }
         statusDot.rounded = 4.5
         statusText.font = .systemFont(ofSize: 11); statusText.textColor = Palette.muted
+        statusText.cell?.usesSingleLineMode = true
         statusText.alignment = .left
         statusText.lineBreakMode = .byTruncatingTail
         statusText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -488,7 +489,13 @@ final class FamilyHeaderView: LayoutView {
             self.restartButton.frame = NSRect(x: limit - restartWidth, y: 8, width: restartWidth, height: FamilyLayout.buttonHeight)
             let textX = self.products.frame.maxX + 29
             if limit - restartWidth - 10 - textX < 200 {
-                let messageWidth = min(258, ceil(self.statusText.intrinsicContentSize.width))
+                let font = self.statusText.font ?? .systemFont(ofSize: 11)
+                let measure = NSAttributedString(string: self.statusText.stringValue, attributes: [.font: font])
+                let slot = NSRect(x: 0, y: 0, width: 258, height: 16)
+                let titleWidth = self.statusText.cell?.titleRect(forBounds: slot).width ?? slot.width
+                let cellPadding = max(0, slot.width - titleWidth)
+                // NSTextField can truncate at its reported intrinsic width during drawing.
+                let messageWidth = min(slot.width, ceil(measure.size().width + cellPadding + font.pointSize / 2))
                 let messageX = limit - messageWidth
                 self.statusDot.frame = NSRect(x: messageX - 15, y: 48, width: 9, height: 9)
                 self.statusText.frame = NSRect(x: messageX, y: 45, width: messageWidth, height: 16)

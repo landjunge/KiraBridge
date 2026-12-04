@@ -17,7 +17,8 @@ This document records the current source contract for the macOS app and the stan
 
 The KiraBridge service dot sits immediately before its status label. At narrow
 widths the pair moves to the right of the lower header row. The compact text
-bounds track the localized status without shifting the product controls.
+bounds reserve room for the localized glyphs and AppKit's drawing margin
+without shifting the product controls.
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
