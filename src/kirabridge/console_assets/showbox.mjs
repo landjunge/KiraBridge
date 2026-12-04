@@ -525,7 +525,7 @@ function layerOpacity(metadata, time, reduced) {
 }
 
 export function mountShowbox(host, {
-  app, seite, baseUrl, pollIntervalMs = 30_000, locale = "de", onStatus,
+  app, seite, baseUrl, pollIntervalMs = 30_000, locale = "de", onStatus, storage: suppliedStorage,
 }) {
   requireValue(APPS.has(app) && SIDES.has(seite), "Invalid Showbox channel");
   requireValue(integer(pollIntervalMs, 250, 3_600_000), "Invalid Showbox sync interval");
@@ -533,7 +533,7 @@ export function mountShowbox(host, {
   const window = document.defaultView;
   const motion = window.matchMedia(REDUCED_MOTION);
   const scope = new AbortController();
-  const storage = channelStore(`${app}/${seite}`);
+  const storage = suppliedStorage ?? channelStore(`${app}/${seite}`);
   const root = document.createElement("section");
   const stage = document.createElement("div");
   const toolbar = document.createElement("div");
