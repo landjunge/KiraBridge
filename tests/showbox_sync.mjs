@@ -117,7 +117,7 @@ test("rejects foreign, unsafe, oversized and future-format data", () => {
   }, pointer), /fade timing/);
 });
 
-test("imports a deflated folder ZIP with personal Medien paths and rejects wrong side or incomplete package", async () => {
+test("imports deflated and stored folder ZIPs with original media and rejects wrong side or incomplete package", async () => {
   const directory = await mkdtemp(join(tmpdir(), "showbox-zip-"));
   try {
     const folder = join(directory, "Private Kampagne");
@@ -132,6 +132,10 @@ test("imports a deflated folder ZIP with personal Medien paths and rejects wrong
     assert.equal(imported.project.ebenen[0].medium, "medien/front.png");
     assert.deepEqual(Buffer.from(imported.files["medien/front.png"]), png);
     await assert.rejects(readCampaignZip(archive, app, "links"), /identity mismatch/);
+
+    execFileSync("zip", ["-q", "-0", "-r", "stored.zip", "Private Kampagne"], { cwd: directory });
+    const stored = await readCampaignZip(new Blob([await readFile(join(directory, "stored.zip"))]), app, seite);
+    assert.deepEqual(Buffer.from(stored.files["medien/front.png"]), png);
 
     execFileSync("zip", ["-q", "incomplete.zip", "Private Kampagne/projekt.json"], { cwd: directory });
     const incomplete = new Blob([await readFile(join(directory, "incomplete.zip"))]);

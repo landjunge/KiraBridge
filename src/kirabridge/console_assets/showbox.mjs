@@ -330,7 +330,7 @@ export async function readCampaignZip(file, app, seite) {
     const record = project.medien[key];
     const bytes = await unpackZipEntry(entries.get(prefix + path), record.bytes);
     requireValue(await digest(bytes) === record.sha256 && mediaSignature(key, bytes), "Invalid Showbox ZIP media");
-    files.push([key, bytes.buffer]);
+    files.push([key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)]);
   }
   return { pointer, project, files: Object.fromEntries(files) };
 }
