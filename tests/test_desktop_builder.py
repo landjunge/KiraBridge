@@ -201,6 +201,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     destination = tmp_path / "candidate.app"
     assert builder.build(destination) == str(destination)
     info = plistlib.loads((destination / "Contents/Info.plist").read_bytes())
+    assert info["CFBundleVersion"] == "2"
     assert info["CFBundleShortVersionString"] == "0.8.0"
     assert info["KiraBridgeVersion"] == "0.8.0rc18"
     assert info["KiraBridgeSourceCommit"] == commit
