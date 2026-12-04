@@ -94,8 +94,6 @@ async def test_proven_preinput_abort_is_discarded_and_never_resumed_or_replayed(
     assert bridge.store.db.execute("SELECT count(*) FROM completion_notices").fetchone()[0] == 1
 
     # Queues are off: the aborted message is never requeued, resumed or replayed.
-    with pytest.raises(BridgeError):
-        receiver.resume_unsent(sent["id"])
     assert receiver._claim(sent["id"]) is None
     assert transport["calls"] == []
     assert bridge.messages.get(sender, sent["id"])["processing"]["state"] == "failed"

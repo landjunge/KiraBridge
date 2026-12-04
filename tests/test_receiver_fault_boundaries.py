@@ -14,39 +14,30 @@ from kirabridge.bridge_core.models import BridgeError
 
 
 @pytest.mark.parametrize("wait_reason", ["desktop_locked", "visible_target_working"])
-async def test_visible_wait_preserves_absolute_connection_deadline(
+async def test_not_ready_target_discards_at_once_without_connecting(
     visible, monkeypatch, wait_reason
 ):
     bridge, transport = visible
     fake_receiver(monkeypatch, bridge, [])
     sent = enqueue(bridge, key="retry-visible-flapping")
-    clock, attempts = [1000.0], []
-    blocked = [False]
+    attempts = []
 
     async def ready(*args):
-        if blocked[0]:
-            raise BridgeError(wait_reason, "Must wait without extending the connection deadline")
+        raise BridgeError(wait_reason, "A busy or locked target never makes the message wait")
 
     async def connect(*args):
-        attempts.append(clock[0])
+        attempts.append(True)
         raise BridgeError("peer_connection", "Secret connection details")
 
     monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", ready)
     monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool.connect", connect)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.time.time", lambda: clock[0])
-    receiver = bridge.message_receiver
-    assert not await receiver._dispatch_next()
-    first = bridge.messages.get("chatgpt", sent["id"])["processing"]["evidence"]["receiver_retry"]
-    clock[0], blocked[0] = 1002.0, True
-    assert not await receiver._dispatch_next()
-    waiting = bridge.messages.get("chatgpt", sent["id"])["processing"]
-    assert waiting["evidence"].get("receiver_retry") == first
-    clock[0], blocked[0] = 1003.0, False
-    assert not await receiver._dispatch_next()
+    assert not await bridge.message_receiver._dispatch_next()
     ended = bridge.messages.get("chatgpt", sent["id"])["processing"]
-    assert ended["state"] == "failed" and ended["error"] == "peer_connection"
-    assert attempts == [1000.0] and not transport["calls"]
-    assert ended["evidence"]["receiver_retry"]["deadline"] == 1003.0
+    assert ended["state"] == "failed" and ended["error"] == wait_reason
+    assert attempts == [] and not transport["calls"]
+    assert "receiver_retry" not in ended["evidence"]
+    assert not await bridge.message_receiver._dispatch_next()
+    assert attempts == []
 
 
 @pytest.mark.parametrize(

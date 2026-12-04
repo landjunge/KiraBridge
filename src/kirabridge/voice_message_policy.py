@@ -4,7 +4,6 @@ import json
 import time
 
 from kirabridge.bridge_core.models import BridgeError, digest
-from kirabridge.session_input_policy import SUFFIX
 from kirabridge.voice_channel import VOICE_PRINCIPALS
 
 
@@ -103,40 +102,6 @@ class VoiceMessagePolicy:
         return self._deliver(principal, message, completion_target, transport)
 
     def release(self, principal, message_id, token):
-        from kirabridge.message_manager import MessageSend
-
+        """Buffers are off: nothing is held, so nothing can be released later."""
         self.channel.security.principal(principal)
         raise BridgeError("queue_disabled", "Buffers are off; messages are never delivered later")
-        self.expire()
-        if token != SUFFIX:
-            raise BridgeError("invalid_release_token", "The exact go-go-go token is required")
-        with self.store.transaction():
-            row = self.store.db.execute(
-                "SELECT * FROM voice_message_buffers WHERE id=? AND sender=?",
-                (message_id, principal),
-            ).fetchone()
-            if not row:
-                raise BridgeError("not_found", "Voice message buffer not found")
-            if row["state"] == "expired" or (
-                row["state"] == "waiting" and row["expires"] <= time.time()
-            ):
-                raise BridgeError("message_buffer_expired", "Voice message buffer expired")
-            if row["state"] == "released":
-                return self._released(principal, row)
-            payload = json.loads(row["request"])
-            transport = payload.pop("_transport", "message")
-            if transport == "team":
-                from kirabridge.team_manager.models import TeamMessageSend
-
-                request = TeamMessageSend.model_validate(payload)
-            else:
-                request = MessageSend.model_validate(payload)
-            self.store.db.execute(
-                "UPDATE voice_message_buffers SET state='released',released=? WHERE id=?",
-                (time.time(), message_id),
-            )
-            result = self._deliver(
-                principal, request, row["completion_target"], transport, message_id=message_id
-            )
-            self.store.audit("message.released", principal, None, {"message_id": message_id})
-        return result

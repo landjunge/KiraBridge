@@ -1,6 +1,5 @@
 # Imported pytest fixture is intentionally used as test parameters.
 # ruff: noqa: F811
-import json
 
 import pytest
 from test_mcp import http_bridge  # noqa: F401
@@ -191,41 +190,6 @@ async def test_busy_codex_does_not_block_ready_grok_and_same_target_keeps_order(
     assert processed == [third["id"]]
     assert bridge.messages.get("chatgpt", first["id"])["processing"]["claimed"] is None
     assert bridge.messages.get("chatgpt", second["id"])["processing"]["claimed"] is None
-
-
-@pytest.mark.parametrize("guard", ["unknown", "started", "ack", "handoff", "wrong_error"])
-def test_explicit_resume_refuses_any_possibly_executed_message(visible, guard):
-    bridge, transport = visible
-    sent = enqueue(bridge)
-    bridge.message_receiver._claim(sent["id"])
-    run_id = bridge.messages.get("chatgpt", sent["id"])["processing"]["run_id"]
-    with bridge.store.transaction():
-        bridge.message_receiver._finish(sent["id"], "failed", {}, "visible_target_busy")
-        if guard == "unknown":
-            bridge.store.db.execute(
-                "UPDATE message_jobs SET state='unknown' WHERE message_id=?", (sent["id"],)
-            )
-        elif guard == "started":
-            bridge.store.db.execute(
-                "UPDATE message_jobs SET started=1 WHERE message_id=?", (sent["id"],)
-            )
-        elif guard == "ack":
-            incoming = bridge.messages.receive("grok")["messages"][0]
-            bridge.messages.ack("grok", sent["id"], incoming["receipt"])
-        elif guard == "wrong_error":
-            bridge.store.db.execute(
-                "UPDATE message_jobs SET error='peer_unknown' WHERE message_id=?", (sent["id"],)
-            )
-        else:
-            binding = json.dumps(bridge.config.visible_handoffs.bindings["grok"].model_dump())
-            bridge.store.db.execute(
-                "INSERT INTO visible_handoffs "
-                "VALUES(?,'chatgpt','grok','h',?,?,'unknown',1,1,'{}')",
-                (run_id, binding, sent["id"]),
-            )
-    with pytest.raises(BridgeError, match="do not resend"):
-        bridge.message_receiver.resume_unsent(sent["id"])
-    assert not transport["calls"]
 
 
 def _ticket_message(**fields):

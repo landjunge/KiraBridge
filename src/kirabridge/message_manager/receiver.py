@@ -1128,221 +1128,20 @@ class MessageReceiver:
         """Queues are off: a not-ready target discards the message instead of waiting."""
         self._discard_unsent(message_id, reason, observation)
 
-    def _waiting_legacy_unused(self, message_id, reason, observation=None):
-        """A pre-dispatch observation is not a failed turn or an input attempt.
-
-        Most reasons here wait for an external state change with no deadline of
-        their own (a busy session, a locked Mac): the state will eventually move.
-        A reason in OBSERVATION_RETRY_CODES is different -- a technical read-only
-        probe failure with no proof it will ever clear -- so it gets the same
-        no-input deferral but bounded: a capped exponential backoff and a fixed
-        retry deadline (OBSERVATION_RETRY_WINDOW), after which it is finished as
-        a final failure instead of waiting forever.
-        """
-        now = time.time()
-        with self.bridge.store.transaction():
-            row = self.bridge.store.db.execute(
-                "SELECT state,evidence FROM message_jobs WHERE message_id=?", (message_id,)
-            ).fetchone()
-            previous = json.loads(row["evidence"]) if row else {}
-            retry = None
-            if reason in self.OBSERVATION_RETRY_CODES:
-                saved = previous.get("observation_retry") or {}
-                first = saved.get("first_failure_at", now)
-                attempts = saved.get("attempts", 0) + 1
-                deadline = saved.get("deadline", first + self.OBSERVATION_RETRY_WINDOW)
-                if now >= deadline:
-                    retry = {
-                        "first_failure_at": first,
-                        "attempts": attempts,
-                        "deadline": deadline,
-                    }
-                    self._observation_retry_expired(message_id, reason, observation, retry)
-                    return
-                retry = {
-                    "first_failure_at": first,
-                    "attempts": attempts,
-                    "deadline": deadline,
-                    "next_attempt_at": min(deadline, now + min(30, 2 ** min(attempts, 5))),
-                }
-            evidence = {
-                "session_scope": "existing_visible_terminal",
-                "waiting_for_visible_target": True,
-                "reason": reason,
-                "terminal_input_attempted": False,
-                "waiting_message": {
-                    "session_busy": "Die Sitzung ist belegt; die Nachricht wartet ohne Eingabe.",
-                    "visible_target_busy": "Eine frühere Übergabe muss noch abgeglichen werden.",
-                    "visible_target_not_ready": (
-                        "Das Agentenfenster ist noch nicht eingabebereit."
-                    ),
-                    "desktop_locked": "Mac gesperrt; die Nachricht wartet ohne Eingabe.",
-                    "desktop_session_inactive": "Die Mac-Sitzung ist nicht am Bildschirm aktiv.",
-                    "visible_target_working": "Der angebundene Agent arbeitet; Nachricht wartet.",
-                    "visible_input_not_empty": (
-                        "Vorhandener Eingabetext wird nicht überschrieben."
-                    ),
-                    "visible_target_scrolled": "Zur aktuellen Eingabeansicht zurückkehren.",
-                    "visible_target_unknown": "Bereitschaft nicht eindeutig; Diagnose ansehen.",
-                    "execution_busy": "Ein früherer Lauf ist noch offen; die Nachricht wartet.",
-                    "delivery_timeout": (
-                        "Die Zustellung wartete ohne Eingabe und wird erneut geprüft."
-                    ),
-                    "session_observation_timeout": (
-                        "Die reine Beobachtung war zu langsam; "
-                        "wird ohne Eingabe befristet erneut versucht."
-                    ),
-                    "session_observation_invalid": (
-                        "Die reine Prozessbeobachtung war unvollständig; "
-                        "wird ohne Eingabe befristet erneut versucht."
-                    ),
-                    "visible_absence_unproven": (
-                        "Die reine Abwesenheitsprüfung war nicht belastbar; "
-                        "wird ohne Eingabe befristet erneut versucht."
-                    ),
-                }[reason],
-            }
-            if retry is not None:
-                evidence["observation_retry"] = retry
-            if observation is not None:
-                evidence["observation"] = observation
-            if "receiver_retry" in previous:
-                evidence["receiver_retry"] = previous["receiver_retry"]
-
-            def comparable(value):
-                value = {**value}
-                if "observation" in value:
-                    value["observation"] = {**value["observation"]}
-                    value["observation"].pop("observed_at", None)
-                return value
-
-            if row and row["state"] == "queued" and previous != evidence:
-                self.bridge.store.db.execute(
-                    "UPDATE message_jobs SET evidence=? WHERE message_id=?",
-                    (canonical(evidence), message_id),
-                )
-                if comparable(previous) != comparable(evidence):
-                    self.messages._event(
-                        message_id, "message.waiting_for_visible_target", "local", evidence
-                    )
-
-    def _queue_unsent(self, message_id, reason, run_id, state, *, observation=None):
-        """Only without input or with a recorded preinput abort; never replay uncertainty."""
-        return False  # Queues are off: a failed or unsent message is never requeued.
-        if reason not in self.WAIT_REASONS or state not in {"running", "failed"}:
-            return False
-        with self.bridge.store.transaction():
-            row = self.bridge.store.db.execute(
-                "SELECT j.*,m.acknowledged FROM message_jobs j JOIN messages m "
-                "ON m.id=j.message_id WHERE j.message_id=?",
-                (message_id,),
-            ).fetchone()
-            handoffs = self.bridge.store.db.execute(
-                "SELECT state,evidence FROM visible_handoffs WHERE id=? OR message_id=?",
-                (run_id, message_id),
-            ).fetchall()
-            if (
-                not row
-                or row["state"] != state
-                or row["run_id"] != run_id
-                or row["started"] is not None
-                or row["acknowledged"] is not None
-                or state == "failed"
-                and row["error"] != reason
-                or any(
-                    h["state"] != "interrupted"
-                    or json.loads(h["evidence"]).get("preinput_abort") is not True
-                    or json.loads(h["evidence"]).get("terminal_input_attempted") is not False
-                    for h in handoffs
-                )
-            ):
-                return False
-            self.bridge.store.db.execute(
-                "UPDATE message_jobs SET state='queued',run_id=NULL,claimed=NULL,started=NULL,"
-                "finished=NULL,error=NULL,reply_id=NULL,execution_cwd=NULL WHERE message_id=?",
-                (message_id,),
-            )
-            evidence = {
-                "previous_run_id": run_id,
-                "previous_state": state,
-                "reason": reason,
-                "terminal_input_attempted": False,
-            }
-            self.messages._event(message_id, "message.unsent_requeued", "local", evidence)
-            self.bridge.store.audit(
-                "message.unsent_requeued", "local", None, {"message_id": message_id, **evidence}
-            )
-            self._waiting(message_id, reason, observation)
-        return True
-
-    def resume_unsent(self, message_id):
-        """Explicit internal repair of a proven pre-input failure, not automatic replay."""
-        row = self.bridge.store.db.execute(
-            "SELECT error,run_id FROM message_jobs WHERE message_id=?", (message_id,)
-        ).fetchone()
-        if not row or not self._queue_unsent(message_id, row["error"], row["run_id"], "failed"):
-            raise BridgeError(
-                "delivery_reconciliation_required", "An input may have occurred; do not resend"
-            )
-        self.messages.wake.set()
-
     def _preflight_failed(self, message_id, recipient, code):
-        """Persist failures before claim; only connection setup can be retried safely."""
+        """Queues are off: a failure before claim is final, never retried."""
         with self.bridge.store.transaction():
             row = self.bridge.store.db.execute(
-                "SELECT state,evidence FROM message_jobs WHERE message_id=?", (message_id,)
+                "SELECT state FROM message_jobs WHERE message_id=?", (message_id,)
             ).fetchone()
             if not row or row["state"] != "queued":
                 return
-            previous = json.loads(row["evidence"])
-            now = time.time()
-            retry = previous.get("receiver_retry", {})
-            first = retry.get("first_failure_at", now)
-            attempts = retry.get("attempts", 0) + 1
-            deadline = retry.get(
-                "deadline", first + self.bridge.config.messaging.receivers[recipient].timeout
-            )
             evidence = {
                 "phase": "receiver_connect",
                 "reason": code,
                 "terminal_input_attempted": False,
-                "receiver_retry": {
-                    "first_failure_at": first,
-                    "attempts": attempts,
-                    "deadline": deadline,
-                },
             }
-            if True:  # Queues are off: no automatic connection retry.
-                self._finish(message_id, "failed", evidence, code)
-                return
-            if self._deferred_unsent({"evidence": row["evidence"]}):
-                # Keep the deferred-unsent markers (and their reason): the loop must still
-                # pick this job up again, and the deadline below is then actually checked.
-                evidence = {
-                    **{
-                        key: previous[key]
-                        for key in (
-                            "session_scope",
-                            "waiting_for_visible_target",
-                            "waiting_message",
-                            "observation",
-                            "observation_retry",
-                            "reason",
-                        )
-                        if key in previous
-                    },
-                    **{k: v for k, v in evidence.items() if k != "reason"},
-                    "receiver_reason": code,
-                }
-            evidence["waiting_for_receiver"] = True
-            evidence["receiver_retry"]["next_attempt_at"] = min(
-                deadline, now + min(30, 2 ** min(attempts, 5))
-            )
-            self.bridge.store.db.execute(
-                "UPDATE message_jobs SET evidence=? WHERE message_id=?",
-                (canonical(evidence), message_id),
-            )
-            self.messages._event(message_id, "message.waiting_for_receiver", "local", evidence)
+            self._finish(message_id, "failed", evidence, code)
 
     def _unexpected_dispatch_failure(self, message_id):
         """Never replay an unexpected fault after claim or expose exception contents."""
@@ -1755,18 +1554,6 @@ class MessageReceiver:
             if delivery_event is not None:
                 self.direct.fail(message_id, exc)
                 return  # One admission attempt; no pre-input requeue or replay.
-            if (
-                delivery_event is None
-                and isinstance(exc, BridgeError)
-                and self._queue_unsent(
-                    message_id,
-                    exc.code,
-                    run_id,
-                    "running",
-                    observation=self.direct._observation(exc),
-                )
-            ):
-                return  # Readiness changed before any input attempt.
             state = (
                 "unknown"
                 if isinstance(exc, UncertainExecution)

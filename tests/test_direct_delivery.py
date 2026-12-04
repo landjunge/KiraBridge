@@ -779,12 +779,7 @@ async def test_queues_off_failed_message_is_never_requeued(delivery):
     receiver = bridge.message_receiver
     sent = new_message(bridge, "no-requeue")
     receiver._finish(sent["id"], "failed", {}, "visible_target_busy")
-    row = bridge.store.db.execute(
-        "SELECT error,run_id FROM message_jobs WHERE message_id=?", (sent["id"],)
-    ).fetchone()
-    assert receiver._queue_unsent(sent["id"], row["error"], row["run_id"], "failed") is False
-    with pytest.raises(BridgeError):
-        receiver.resume_unsent(sent["id"])
+    assert receiver._claim(sent["id"]) is None
     assert job(bridge, sent)["state"] == "failed"
 
 
