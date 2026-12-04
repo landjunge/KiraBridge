@@ -11,6 +11,11 @@ const providers = require(process.env.KB_PLAYWRIGHT_MODULE || "playwright");
 
 const assets = resolve(__dirname, "../src/kirabridge/console_assets");
 const assetTypes = { "/showbox.css": "text/css", "/showbox.mjs": "application/javascript" };
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQsU0DAAEgALjRuCWBAAAAAElFTkSuQmCC",
+  "base64",
+);
+const pixelManifest = { sha256: createHash("sha256").update(pixel).digest("hex"), bytes: pixel.length };
 const index = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/showbox.css">'
   + '<div id="left" style="width: 240px"></div><div id="right" style="width: 240px"></div>'
   + '<script type="module">'
@@ -20,11 +25,13 @@ const index = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href=
   + 'window.rightBox = mountShowbox(document.querySelector("#right"), {...common,seite:"rechts"});'
   + '</script>';
 
-function campaign(seite, kampagne, version, text, number) {
+function campaign(seite, kampagne, version, text, number, withMedia = false) {
   const identity = { app: "threaddesk", seite, kampagne, version };
   const manifest = JSON.stringify({
     ...identity, format: 1, dauer_ms: 2500,
-    ebenen: [{ typ: "text", text, einblendung_ms: 300, ausblendung_ms: 300 }, null, null], medien: {},
+    ebenen: [withMedia ? { typ: "bild", medium: "medien/sample.png" } : null,
+      { typ: "text", text, einblendung_ms: 300, ausblendung_ms: 300 }, null],
+    medien: withMedia ? { "medien/sample.png": pixelManifest } : {},
   });
   const pointer = {
     ...identity, veroeffentlichung: number,
@@ -36,10 +43,10 @@ function campaign(seite, kampagne, version, text, number) {
 
 async function startServer() {
   const left = campaign("links", "left", "1.0", "Left content", 1);
-  const old = campaign("rechts", "guide", "1.0", "Right original", 1);
-  const next = campaign("rechts", "new", "2.0", "Right update", 2);
+  const old = campaign("rechts", "guide", "1.0", "Right original", 1, true);
+  const next = campaign("rechts", "new", "2.0", "Right update", 2, true);
   const bad = campaign("rechts", "bad", "3.0", "Must never appear", 3);
-  const rollback = campaign("rechts", "guide", "1.0", "Right original", 4);
+  const rollback = campaign("rechts", "guide", "1.0", "Right original", 4, true);
   const projects = new Map(
     [left, old, next, bad].map(({ pointer, manifest }) =>
       ["/" + pointer.seite + "/" + pointer.paket + "projekt.json", manifest])
@@ -60,6 +67,10 @@ async function startServer() {
     } else if (url.pathname === prefix + "/links/current.json" || url.pathname === prefix + "/rechts/current.json") {
       response.setHeader("Cache-Control", "no-store");
       response.end(JSON.stringify((url.pathname.includes("/links/") ? fixture.left : fixture.right).pointer));
+    } else if (url.pathname === prefix + "/rechts/" + old.pointer.paket + "medien/sample.png"
+      || url.pathname === prefix + "/rechts/" + next.pointer.paket + "medien/sample.png") {
+      response.setHeader("Content-Type", "image/png");
+      response.end(pixel);
     } else if (projects.has(url.pathname.slice(prefix.length))) {
       response.end(projects.get(url.pathname.slice(prefix.length)));
     } else {
@@ -115,8 +126,9 @@ async function run() {
     fixture.right = fixture.next;
     await waitPublication(page, "right", 2);
     const syncMs = Math.round(performance.now() - syncStart);
-    assert.equal(await right.locator(".showbox-layer").textContent(), "Right update");
-    assert.equal(await page.locator("#left .showbox-layer").textContent(), "Left content");
+    assert.equal(await right.locator(".showbox-layer-text").textContent(), "Right update");
+    assert.equal(await right.locator("img").evaluate(image => image.naturalWidth), 1);
+    assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Left content");
     await right.getByRole("button", { name: "Previous campaign" }).click();
     await page.waitForFunction(() => window.rightBox.getSelectedCampaign() === "guide");
     await page.evaluate(() => window.rightBox.selectCampaign(null));
@@ -125,14 +137,15 @@ async function run() {
     fixture.right = fixture.bad;
     await waitState(page, "right", "stale");
     await waitPublication(page, "right", 2);
-    assert.equal(await right.locator(".showbox-layer").textContent(), "Right update");
+    assert.equal(await right.locator(".showbox-layer-text").textContent(), "Right update");
+    assert.equal(await right.locator("img").evaluate(image => image.naturalWidth), 1);
 
     const local = campaign("links", "personal", "3.1", "Personal archived text").manifest;
     await fs.writeFile(join(directory, "projekt.json"), local);
     execFileSync("zip", ["-q", "private.zip", "projekt.json"], { cwd: directory });
     const archive = Array.from(await fs.readFile(join(directory, "private.zip")));
     await page.evaluate(bytes => leftBox.importCampaign(new Blob([new Uint8Array(bytes)])), archive);
-    assert.equal(await page.locator("#left .showbox-layer").textContent(), "Personal archived text");
+    assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Personal archived text");
     assert.deepEqual(run.pageErrors, []);
 
     fixture.offline = true;
@@ -142,22 +155,23 @@ async function run() {
     ({ context, page } = run);
     await waitState(page, "right", "stale");
     await waitPublication(page, "right", 2);
-    assert.equal(await page.locator("#right .showbox-layer").textContent(), "Right update");
-    assert.equal(await page.locator("#left .showbox-layer").textContent(), "Personal archived text");
+    assert.equal(await page.locator("#right .showbox-layer-text").textContent(), "Right update");
+    assert.equal(await page.locator("#right .showbox img").evaluate(image => image.naturalWidth), 1);
+    assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Personal archived text");
 
     const rollbackStart = performance.now();
     fixture.offline = false;
     fixture.right = fixture.rollback;
     await waitPublication(page, "right", 4);
     const rollbackMs = Math.round(performance.now() - rollbackStart);
-    assert.equal(await page.locator("#right .showbox-layer").textContent(), "Right original");
-    assert.equal(await page.locator("#left .showbox-layer").textContent(), "Personal archived text");
+    assert.equal(await page.locator("#right .showbox-layer-text").textContent(), "Right original");
+    assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Personal archived text");
     await page.evaluate(() => leftBox.selectCampaign(null));
-    assert.equal(await page.locator("#left .showbox-layer").textContent(), "Left content");
+    assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Left content");
     assert.deepEqual(run.pageErrors, []);
     if (process.env.KB_SHOWBOX_SCREENSHOT) await page.screenshot({ path: process.env.KB_SHOWBOX_SCREENSHOT });
     console.log(JSON.stringify({ browser: engine.name(), syncMs, rollbackMs, badPackagePreserved: true,
-      browserRelaunchOffline: true, selectionRelaunchOffline: true, controls: 4, icons: "5x5" }));
+      browserRelaunchOffline: true, mediaRelaunchOffline: true, selectionRelaunchOffline: true, controls: 4, icons: "5x5" }));
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));

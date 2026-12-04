@@ -66,7 +66,8 @@ test("downloads and verifies every asset with bounded, anonymous requests", asyn
   assert.deepEqual(result.pointer, fixture.pointer);
   assert.deepEqual(Object.keys(result.files), ["medien/front.png", "medien/back.png"]);
   assert.equal(result.project.ebenen[0].fadeIn, 100);
-  assert.equal(result.files["medien/front.png"].type, "image/png");
+  assert.ok(result.files["medien/front.png"] instanceof ArrayBuffer);
+  assert.deepEqual(Buffer.from(result.files["medien/front.png"]), png);
 });
 
 test("accepts rollback with a higher publication number and rejects stale or conflicting pointers", async () => {
@@ -129,7 +130,7 @@ test("imports a deflated folder ZIP with personal Medien paths and rejects wrong
     const imported = await readCampaignZip(archive, app, seite);
     assert.equal(imported.pointer.kampagne, "intro");
     assert.equal(imported.project.ebenen[0].medium, "medien/front.png");
-    assert.deepEqual(Buffer.from(await imported.files["medien/front.png"].arrayBuffer()), png);
+    assert.deepEqual(Buffer.from(imported.files["medien/front.png"]), png);
     await assert.rejects(readCampaignZip(archive, app, "links"), /identity mismatch/);
 
     execFileSync("zip", ["-q", "incomplete.zip", "Private Kampagne/projekt.json"], { cwd: directory });

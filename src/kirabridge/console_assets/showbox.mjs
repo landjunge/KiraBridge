@@ -217,7 +217,7 @@ export async function fetchCampaign({
       requireValue(bytes.byteLength === record.bytes && await digest(bytes) === record.sha256,
         "Showbox media checksum mismatch");
       requireValue(mediaSignature(path, bytes), "Invalid Showbox media signature");
-      return [path, new Blob([bytes], { type: mediaType(path) })];
+      return [path, bytes.buffer];
     }));
     return { pointer, project, files: Object.fromEntries(files) };
   } finally {
@@ -330,7 +330,7 @@ export async function readCampaignZip(file, app, seite) {
     const record = project.medien[key];
     const bytes = await unpackZipEntry(entries.get(prefix + path), record.bytes);
     requireValue(await digest(bytes) === record.sha256 && mediaSignature(key, bytes), "Invalid Showbox ZIP media");
-    files.push([key, new Blob([bytes], { type: mediaType(key) })]);
+    files.push([key, bytes.buffer]);
   }
   return { pointer, project, files: Object.fromEntries(files) };
 }
@@ -470,7 +470,12 @@ async function preparePresentation(campaign, document, parentSignal) {
       } else {
         media.alt = "";
       }
-      const url = URL.createObjectURL(campaign.files[metadata.medium]);
+      const bytes = campaign.files[metadata.medium];
+      // Some WKWebView data stores cannot commit Blobs. Persist binary data
+      // as ArrayBuffers and create a Blob when rendering. Accept Blob records
+      // written by the original player when restoring an existing catalogue.
+      const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: mediaType(metadata.medium) });
+      const url = URL.createObjectURL(blob);
       layers.push({ element, metadata, video, media, url });
       media.src = url;
       element.append(media);
