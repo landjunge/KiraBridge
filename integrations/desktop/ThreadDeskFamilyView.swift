@@ -130,6 +130,19 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
                                   NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
     private let read: (String, @escaping (Any?) -> Void) -> Void
     private let preferences: UserDefaults?
+    private static let sidebarMinimum: CGFloat = 176
+    private static let inspectorMinimum: CGFloat = 220
+    private static let documentMinimum: CGFloat = 300
+    private static let sidebarWidthKey = "family.threaddesk.sidebar.width"
+    private static let inspectorWidthKey = "family.threaddesk.inspector.width"
+    private static let sidebarCollapsedKey = "family.threaddesk.sidebar.collapsed"
+    private static let inspectorCollapsedKey = "family.threaddesk.inspector.collapsed"
+    private var sidebarWidth: CGFloat
+    private var inspectorWidth: CGFloat
+    private var sidebarCollapsed: Bool
+    private var inspectorCollapsed: Bool
+    private var fittedWidth: CGFloat?
+    private var fittingColumns = false
     private let navigation = NSViewController()
     private let document = NSViewController()
     private let dependencies = NSViewController()
@@ -178,6 +191,12 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
     init(read: @escaping (String, @escaping (Any?) -> Void) -> Void, preferences: UserDefaults?) {
         self.read = read
         self.preferences = preferences
+        sidebarWidth = Self.savedWidth(preferences, key: Self.sidebarWidthKey,
+                                       minimum: Self.sidebarMinimum, fallback: 220)
+        inspectorWidth = Self.savedWidth(preferences, key: Self.inspectorWidthKey,
+                                         minimum: Self.inspectorMinimum, fallback: 290)
+        sidebarCollapsed = preferences?.bool(forKey: Self.sidebarCollapsedKey) ?? false
+        inspectorCollapsed = preferences?.bool(forKey: Self.inspectorCollapsedKey) ?? false
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -229,31 +248,103 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
 
         let sidebar = NSSplitViewItem(sidebarWithViewController: navigation)
         sidebar.canCollapse = true
-        sidebar.minimumThickness = 176
-        sidebar.preferredThicknessFraction = 0.21
+        sidebar.minimumThickness = Self.sidebarMinimum
         let main = NSSplitViewItem(viewController: document)
-        main.minimumThickness = 300
+        main.minimumThickness = Self.documentMinimum
         let inspector = NSSplitViewItem(viewController: dependencies)
         inspector.canCollapse = true
-        inspector.minimumThickness = 220
-        inspector.preferredThicknessFraction = 0.28
+        inspector.minimumThickness = Self.inspectorMinimum
         for item in [sidebar, main, inspector] { addSplitViewItem(item) }
-        sidebar.isCollapsed = preferences?.bool(forKey: "family.threaddesk.sidebar.collapsed") ?? false
-        inspector.isCollapsed = preferences?.bool(forKey: "family.threaddesk.inspector.collapsed") ?? false
         localize()
     }
 
     var sidebarVisible: Bool { splitViewItems.first.map { !$0.isCollapsed } ?? true }
     var inspectorVisible: Bool { splitViewItems.last.map { !$0.isCollapsed } ?? true }
 
-    func toggleSidebar() { togglePanel(0, key: "family.threaddesk.sidebar.collapsed") }
-    func toggleInspector() { togglePanel(2, key: "family.threaddesk.inspector.collapsed") }
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        fitColumns()
+    }
 
-    private func togglePanel(_ index: Int, key: String) {
-        guard splitViewItems.indices.contains(index) else { return }
-        let panel = splitViewItems[index]
-        panel.isCollapsed.toggle()
-        preferences?.set(panel.isCollapsed, forKey: key)
+    private static func savedWidth(_ preferences: UserDefaults?, key: String,
+                                   minimum: CGFloat, fallback: CGFloat) -> CGFloat {
+        guard let value = preferences?.object(forKey: key) as? NSNumber else { return fallback }
+        let width = CGFloat(value.doubleValue)
+        return width.isFinite && width >= minimum ? width : fallback
+    }
+
+    func toggleSidebar() {
+        let required = Self.documentMinimum + Self.sidebarMinimum + splitView.dividerThickness
+        guard view.bounds.width >= required else { return }
+        sidebarCollapsed = sidebarVisible
+        preferences?.set(sidebarCollapsed, forKey: Self.sidebarCollapsedKey)
+        fittedWidth = nil
+        fitColumns()
+    }
+
+    func toggleInspector() {
+        let divider = splitView.dividerThickness
+        let reserved = sidebarVisible ? Self.sidebarMinimum + divider : 0
+        guard view.bounds.width >= Self.documentMinimum + reserved + Self.inspectorMinimum + divider else { return }
+        inspectorCollapsed = inspectorVisible
+        preferences?.set(inspectorCollapsed, forKey: Self.inspectorCollapsedKey)
+        fittedWidth = nil
+        fitColumns()
+    }
+
+    private func fitColumns() {
+        // The split view can exceed its host while both pane minimums apply.
+        let width = view.bounds.width
+        guard splitViewItems.count == 3, width > 0, fittedWidth != width else { return }
+        fittedWidth = width
+        fittingColumns = true
+        defer { fittingColumns = false }
+        let divider = splitView.dividerThickness
+        let room = width - Self.documentMinimum
+        let left = splitViewItems[0]
+        let right = splitViewItems[2]
+        let showLeft = !sidebarCollapsed && room >= Self.sidebarMinimum + divider
+        let leftMinimum = showLeft ? Self.sidebarMinimum + divider : 0
+        let showRight = !inspectorCollapsed && room >= leftMinimum + Self.inspectorMinimum + divider
+        if left.isCollapsed == showLeft { left.isCollapsed = !showLeft }
+        if right.isCollapsed == showRight { right.isCollapsed = !showRight }
+        splitView.layoutSubtreeIfNeeded()
+
+        let rightMinimum = showRight ? Self.inspectorMinimum + divider : 0
+        let fittedLeft = showLeft ? min(sidebarWidth, room - rightMinimum - divider) : 0
+        let leftSpace = showLeft ? fittedLeft + divider : 0
+        if showLeft { splitView.setPosition(fittedLeft, ofDividerAt: 0) }
+        if showRight {
+            let fittedRight = min(inspectorWidth, room - leftSpace - divider)
+            splitView.setPosition(width - fittedRight - divider, ofDividerAt: 1)
+        }
+    }
+
+    override func splitViewDidResizeSubviews(_ notification: Notification) {
+        super.splitViewDidResizeSubviews(notification)
+        guard !fittingColumns, splitViewItems.count == 3,
+              let event = NSApp.currentEvent, let window = splitView.window,
+              event.window === window, !window.inLiveResize,
+              [.leftMouseDragged, .leftMouseUp].contains(event.type) else { return }
+        recordDividerChange(at: splitView.convert(event.locationInWindow, from: nil))
+    }
+
+    func recordDividerChange(at point: NSPoint) {
+        let panes = splitView.arrangedSubviews
+        guard panes.count == 3, (0...splitView.bounds.height).contains(point.y) else { return }
+        let left = panes[0].frame
+        let right = panes[2].frame
+        if sidebarVisible && abs(point.x - left.maxX) <= 8 {
+            let width = left.width
+            guard width.isFinite, width >= Self.sidebarMinimum else { return }
+            sidebarWidth = width
+            preferences?.set(Double(width), forKey: Self.sidebarWidthKey)
+        } else if inspectorVisible && abs(point.x - right.minX) <= 8 {
+            let width = right.width
+            guard width.isFinite, width >= Self.inspectorMinimum else { return }
+            inspectorWidth = width
+            preferences?.set(Double(width), forKey: Self.inspectorWidthKey)
+        }
     }
 
     func localize() {

@@ -82,8 +82,13 @@ console is ready. Its left panel searches marked threads and boards from the
 active K1–K3 collection. The middle panel reads the selected original. The right
 panel lazily expands typed and authorized dependency records, including Library
 file relationships. The shared title-bar controls toggle the two side panels.
-ThreadDesk retains its own view preferences. **Open original** uses the existing
-ThreadDesk window action. Mark changes belong to ThreadDesk's original interface.
+ThreadDesk saves each panel's visibility and the width chosen with its divider
+as local ThreadDesk view preferences. The document keeps at least 300 points
+when space permits. A narrow view can fit a panel to the available space or
+temporarily hide it, and widening restores the chosen layout. The outer window
+and the selected record stay in place when either panel is toggled.
+**Open original** uses the existing ThreadDesk window action. Mark changes belong
+to ThreadDesk's original interface.
 
 The authenticated console uses three read endpoints under
 `/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`

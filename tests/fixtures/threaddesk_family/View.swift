@@ -60,10 +60,17 @@ struct TestThreadDeskFamilyView {
         NSApplication.shared.setActivationPolicy(.prohibited)
         FamilyLocalization.choose("de")
         let calls = FixtureReads()
-        let surface = ThreadDeskFamilyView(read: calls.get, preferences: nil)
+        let suite = "ThreadDeskPanelFixture-\(UUID().uuidString)"
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(184, forKey: "family_left_width")
+        prefs.set(342, forKey: "kiros_right_width")
+        let surface = ThreadDeskFamilyView(read: calls.get, preferences: prefs)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.contentViewController = surface
+        let host = window.contentView!
+        host.addSubview(surface.view)
+        surface.view.frame = host.bounds
         let find = { (name: String) in children(surface.view).first { $0.identifier?.rawValue == name }! }
         let table = find("ThreadDeskFamilyThreads") as! NSTableView
         let search = find("ThreadDeskFamilySearch") as! NSSearchField
@@ -132,6 +139,72 @@ struct TestThreadDeskFamilyView {
         drain()
         precondition(outline.numberOfRows == 4)
         precondition(calls.pending.isEmpty)
+        let split = surface.splitView
+        let leftKey = "family.threaddesk.sidebar.width"
+        let rightKey = "family.threaddesk.inspector.width"
+        func resize(_ width: CGFloat) {
+            surface.view.frame.size.width = width
+            surface.view.needsLayout = true
+            surface.view.layoutSubtreeIfNeeded()
+            drain()
+        }
+        func widths(_ expectedLeft: CGFloat, _ expectedRight: CGFloat) {
+            let left = split.subviews[0].frame.width
+            let right = split.subviews[2].frame.width
+            precondition(abs(left - expectedLeft) <= 1 && abs(right - expectedRight) <= 1,
+                         "Unexpected pane widths: \(left), \(right)")
+        }
+
+        resize(1100)
+        split.setPosition(270, ofDividerAt: 0)
+        surface.recordDividerChange(at: NSPoint(x: split.subviews[0].frame.maxX, y: 200))
+        let storedLeft = prefs.double(forKey: leftKey)
+        precondition(abs(storedLeft - 270) <= 1 && prefs.object(forKey: rightKey) == nil)
+        split.setPosition(split.bounds.width - 320 - split.dividerThickness, ofDividerAt: 1)
+        surface.recordDividerChange(at: NSPoint(x: split.subviews[2].frame.minX, y: 200))
+        widths(270, 320)
+        let storedRight = prefs.double(forKey: rightKey)
+        precondition(abs(storedRight - 320) <= 1, "Saved right width: \(storedRight)")
+
+        let windowBounds = window.frame
+        surface.toggleSidebar()
+        precondition(!surface.sidebarVisible && surface.inspectorVisible)
+        surface.toggleSidebar()
+        surface.toggleInspector()
+        precondition(surface.sidebarVisible && !surface.inspectorVisible)
+        surface.toggleInspector()
+        widths(270, 320)
+        precondition(window.frame == windowBounds)
+        precondition(table.selectedRow == 1 && preview.string.contains("Original board entry"))
+
+        resize(820)
+        precondition(surface.sidebarVisible && surface.inspectorVisible)
+        precondition(split.subviews[1].frame.width >= 300)
+        precondition(split.subviews[2].frame.width < 320)
+        resize(660)
+        precondition(surface.sidebarVisible && !surface.inspectorVisible,
+                     "narrow bounds \(surface.view.bounds), \(split.bounds), panes \(split.subviews.map { $0.frame })")
+        precondition(prefs.double(forKey: leftKey) == storedLeft)
+        precondition(prefs.double(forKey: rightKey) == storedRight)
+        surface.toggleInspector()
+        precondition(!prefs.bool(forKey: "family.threaddesk.inspector.collapsed"))
+        resize(1100)
+        widths(270, 320)
+
+        surface.toggleInspector()
+        let reopened = ThreadDeskFamilyView(read: calls.get, preferences: prefs)
+        surface.view.removeFromSuperview()
+        host.addSubview(reopened.view)
+        reopened.view.frame = host.bounds
+        reopened.view.layoutSubtreeIfNeeded()
+        drain()
+        precondition(reopened.sidebarVisible && !reopened.inspectorVisible)
+        reopened.toggleInspector()
+        precondition(abs(reopened.splitView.subviews[0].frame.width - 270) <= 1)
+        precondition(abs(reopened.splitView.subviews[2].frame.width - 320) <= 1)
+        precondition(prefs.double(forKey: "family_left_width") == 184)
+        precondition(prefs.double(forKey: "kiros_right_width") == 342)
+
         print("ThreadDesk native search, exact scope, delayed responses, document paging and safe link expansion passed")
     }
 }
