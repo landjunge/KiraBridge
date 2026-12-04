@@ -105,6 +105,98 @@ async def test_unique_new_window_keeps_exact_handle_and_command(tmp_path, native
     authorization.window_outcome.assert_called_once_with("chatgpt", "new-window", "opened")
 
 
+def controlled_open(tmp_path):
+    selected = row(
+        window_id=123, visual_window_id=456, process_owner_verified=True, controlled_shell=True
+    )
+    manager, native, authorization = manager_for_open(tmp_path, [selected])
+    receipt = {
+        "tty": selected["tty"],
+        "window_id": 123,
+        "opened": True,
+        "creation_bound": True,
+        "separate_window": True,
+        "tagged": True,
+        "physical_window": {"cg_window_id": 456},
+    }
+    native.open.return_value = receipt
+    token = {"generation": "new-shell", "zdotdir": str(tmp_path), "tag": "controlled-shell"}
+    manager.zle_readiness = SimpleNamespace(
+        create=AsyncMock(return_value=token), bind=AsyncMock(), close_session=AsyncMock()
+    )
+    timeout = BridgeError("session_observation_timeout", "Read-only process observation timed out")
+    timeout.provider_error = {"phase": "native_process_catalog", "reason": "timeout"}
+    return manager, native, authorization, selected, receipt, token, timeout
+
+
+async def test_controlled_open_recovers_from_one_read_only_timeout(
+    tmp_path, native_session_platform
+):
+    manager, native, authorization, selected, receipt, token, timeout = controlled_open(tmp_path)
+    native.catalog.side_effect = [timeout, [selected]]
+    on_created = AsyncMock()
+
+    result = await manager.open(
+        "chatgpt",
+        SessionOpen(cwd=str(tmp_path), controlled_shell=True),
+        task_id="new-window",
+        on_created=on_created,
+    )
+
+    assert result["pane_id"] == selected["pane_id"]
+    assert result["expected_pid"] == selected["expected_pid"]
+    assert result["creation_receipt"] == receipt
+    assert result["lifecycle"]["command"] == "not_requested"
+    assert native.catalog.await_count == 2
+    native.open.assert_awaited_once()
+    native.send_confirmed.assert_not_awaited()
+    manager.zle_readiness.bind.assert_awaited_once_with(token, selected)
+    authorization.window_outcome.assert_called_once_with("chatgpt", "new-window", "opened")
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_code", "catalog_observations"),
+    [
+        ("second_timeout", "session_observation_timeout", 2),
+        ("replaced_window", "visible_target_changed", 2),
+        ("unverified_owner", "visible_target_changed", 2),
+        ("unproved_creation", "session_observation_timeout", 1),
+        ("incomplete_catalog", "session_catalog_incomplete", 1),
+    ],
+)
+async def test_controlled_open_recovery_preserves_readback_gates(
+    tmp_path, native_session_platform, failure, expected_code, catalog_observations
+):
+    manager, native, authorization, selected, receipt, _, timeout = controlled_open(tmp_path)
+    if failure == "unproved_creation":
+        receipt["tagged"] = False
+    if failure == "incomplete_catalog":
+        native.catalog.side_effect = BridgeError("session_catalog_incomplete", "Incomplete read")
+    elif failure == "second_timeout":
+        native.catalog.side_effect = [timeout, timeout]
+    else:
+        if failure == "replaced_window":
+            selected["visual_window_id"] = 789
+        if failure == "unverified_owner":
+            selected["process_owner_verified"] = False
+        native.catalog.side_effect = [timeout, [selected]]
+
+    with pytest.raises(UncertainExecution) as error:
+        await manager.open(
+            "chatgpt", SessionOpen(cwd=str(tmp_path), controlled_shell=True), task_id="new-window"
+        )
+
+    assert error.value.code == expected_code
+    assert error.value.provider_error["creation_receipt"] == receipt
+    assert error.value.provider_error["command_submission"] == "not_requested"
+    assert error.value.provider_error["automatic_retry"] is False
+    assert native.catalog.await_count == catalog_observations
+    native.open.assert_awaited_once()
+    native.send_confirmed.assert_not_awaited()
+    manager.zle_readiness.bind.assert_not_awaited()
+    authorization.window_outcome.assert_called_once_with("chatgpt", "new-window", "opened")
+
+
 async def test_interactive_agent_start_reports_bound_process_lifecycle(
     tmp_path, native_session_platform
 ):
