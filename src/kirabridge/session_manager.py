@@ -1403,9 +1403,38 @@ class SessionManager:
                 self.authorization.window_outcome(principal, task_id, "unknown")
                 raise
             self.authorization.window_outcome(principal, task_id, "opened")
+            physical_window = result.get("physical_window") or {}
+            can_reobserve = (
+                zle_shell is not None
+                and result.get("creation_bound") is True
+                and result.get("separate_window") is True
+                and result.get("tagged") is True
+                and type(result.get("window_id")) is int
+                and type(physical_window.get("cg_window_id")) is int
+            )
+            reobserved = False
             try:
                 for _ in range(20):
-                    sessions = await self._opened_native_catalog()
+                    try:
+                        sessions = await self._opened_native_catalog()
+                    except BridgeError as error:
+                        observation = getattr(error, "provider_error", None) or {}
+                        if (
+                            not can_reobserve
+                            or reobserved
+                            or error.code != "session_observation_timeout"
+                            or observation.get("phase") != "native_process_catalog"
+                            or observation.get("reason") != "timeout"
+                        ):
+                            raise
+                        # The confirmed window already exists. Retry only its
+                        # read-only observation, never its creation or input.
+                        reobserved = True
+                        try:
+                            async with asyncio.timeout(12):
+                                sessions = await self._opened_native_catalog()
+                        except TimeoutError as deadline:
+                            raise error from deadline
                     matches = [s for s in sessions if s["tty"] == result["tty"]]
                     if len(matches) > 1 or any(s.get("identity_ambiguous") for s in matches):
                         raise BridgeError(
@@ -1414,6 +1443,15 @@ class SessionManager:
                         )
                     selected = matches[0] if matches else None
                     if selected:
+                        if reobserved and (
+                            selected.get("window_id") != result["window_id"]
+                            or selected.get("visual_window_id") != physical_window["cg_window_id"]
+                            or selected.get("process_owner_verified") is not True
+                        ):
+                            raise BridgeError(
+                                "visible_target_changed",
+                                "The observed Terminal window no longer matches the created shell",
+                            )
                         if zle_shell is not None:
                             await self.zle_readiness.bind(zle_shell, selected)
                             self.require_current_catalog(selected["pane_id"])
