@@ -817,8 +817,9 @@ export function mountShowbox(host, {
     },
     async importCampaign(file) {
       requireValue(!scope.signal.aborted, "Showbox is closed");
-      const campaign = await readCampaignZip(file, app, seite);
       return enqueue(async () => {
+        const campaign = await readCampaignZip(file, app, seite);
+        if (scope.signal.aborted) return;
         const prepared = await preparePresentation(campaign, document, scope.signal);
         let next;
         try {

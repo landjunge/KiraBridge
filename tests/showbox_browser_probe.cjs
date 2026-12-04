@@ -155,6 +155,26 @@ async function run() {
     await fs.writeFile(join(directory, "projekt.json"), local);
     execFileSync("zip", ["-q", "private.zip", "projekt.json"], { cwd: directory });
     const archive = Array.from(await fs.readFile(join(directory, "private.zip")));
+    const selectionAfterImport = await page.evaluate(async bytes => {
+      const file = new Blob([new Uint8Array(bytes)]);
+      const archiveBytes = await file.arrayBuffer();
+      let startRead;
+      let finishRead;
+      const readStarted = new Promise(resolve => { startRead = resolve; });
+      const readFinished = new Promise(resolve => { finishRead = resolve; });
+      file.arrayBuffer = () => {
+        startRead();
+        return readFinished;
+      };
+
+      const imported = leftBox.importCampaign(file);
+      await readStarted;
+      const automatic = leftBox.selectCampaign(null);
+      finishRead(archiveBytes);
+      await Promise.all([imported, automatic]);
+      return leftBox.getSelectedCampaign();
+    }, archive);
+    assert.equal(selectionAfterImport, "left", "A slow ZIP must not overwrite a later selection");
     await page.evaluate(bytes => leftBox.importCampaign(new Blob([new Uint8Array(bytes)])), archive);
     assert.equal(await page.locator("#left .showbox-layer-text").textContent(), "Personal archived text");
     assert.deepEqual(run.pageErrors, []);

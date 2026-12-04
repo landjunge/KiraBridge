@@ -176,7 +176,7 @@ def build(destination=None):
                 "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
                 "CFBundleName": "KiraBridge",
                 "CFBundleDisplayName": "KiraBridge",
-                "CFBundleVersion": "3",
+                "CFBundleVersion": "4",
                 "CFBundleShortVersionString": numeric_version.group(1),
                 "CFBundleGetInfoString": f"KiraBridge {version} ({commit[:12]})",
                 "CFBundleIconFile": "KiraBridge",
