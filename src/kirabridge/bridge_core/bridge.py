@@ -265,6 +265,7 @@ class Bridge:
         )
         from kirabridge.completion_manager import CompletionManager
 
+        self.store.completion_notices_enabled = config.hooks.completion_notices
         self.completions = CompletionManager(self.store, self.security)
         self.messages = MessageManager(config, self.store, self.security)
         from kirabridge.visible_handoff import VisibleHandoffs

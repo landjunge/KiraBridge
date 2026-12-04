@@ -659,6 +659,16 @@ class VoiceChannelConfig(BaseModel):
     conversation_id: str = Field(default="eve-kira-shared", pattern=r"^[\w-]{1,128}$")
 
 
+class HooksConfig(BaseModel):
+    """Kill switches for automatic agent-communication hooks; both default to on."""
+
+    model_config = ConfigDict(extra="forbid")
+    # Role text prepended to messages for the current coordinator.
+    coordinator_prefix: bool = True
+    # Completion notices recorded on task, team-work and message completion.
+    completion_notices: bool = True
+
+
 class VisibleTerminalBinding(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pane_id: str = Field(pattern=r"^terminal:[0-9]+:ttys[0-9]+$")
@@ -851,6 +861,7 @@ class Config(BaseModel):
     session_input_policy: SessionInputPolicyConfig = Field(default_factory=SessionInputPolicyConfig)
     voice_messaging: VoiceMessagingConfig = Field(default_factory=VoiceMessagingConfig)
     voice_channel: VoiceChannelConfig = Field(default_factory=VoiceChannelConfig)
+    hooks: HooksConfig = Field(default_factory=HooksConfig)
     visible_handoffs: VisibleHandoffConfig = Field(default_factory=VisibleHandoffConfig)
     workplan_loop: WorkplanLoopConfig = Field(default_factory=WorkplanLoopConfig)
     acp_pap_host: AcpPapHostConfig = Field(default_factory=AcpPapHostConfig)

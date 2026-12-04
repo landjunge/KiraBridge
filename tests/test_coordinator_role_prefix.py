@@ -117,3 +117,11 @@ def test_role_text_fixed_rules_short():
     assert "zuerst die Skills" not in ROLE_TEXT
     assert "Opus nur" not in ROLE_TEXT and "schwierigen" not in ROLE_TEXT
     assert len(ROLE_TEXT) < 1500
+
+
+def test_prefix_switch_off_never_prefixes_the_coordinator(delivery):
+    bridge = delivery[0]
+    set_coordinator(bridge, "codex")
+    assert with_role(bridge, "codex", "Mach das.")[1] != ""
+    bridge.config.hooks.coordinator_prefix = False
+    assert with_role(bridge, "codex", "Mach das.") == ("Mach das.", "")
