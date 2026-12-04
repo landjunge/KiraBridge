@@ -99,7 +99,7 @@ final class FamilyShowboxSideController: NSViewController, WKNavigationDelegate,
     private func update() {
         guard isViewLoaded else { return }
         let kirOS = app == "kiros", left = side == "links"
-        let regularTitle = left ? (kirOS ? "showbox.kirosTeams" : "family.processes") : "family.details"
+        let regularTitle = left ? (kirOS ? "showbox.kirosTeams" : "family.agents") : "family.details"
         tabs.setLabel(L(regularTitle), forSegment: 0)
         tabs.setLabel(L(left ? "showbox.left" : "showbox.right"), forSegment: 1)
         tabs.setAccessibilityLabel(L(left ? "toolbar.sidebar" : "toolbar.inspector"))

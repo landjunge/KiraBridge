@@ -4,11 +4,24 @@ import hashlib
 import importlib.util
 import json
 import plistlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+
+def test_native_showbox_regular_tabs_have_translations():
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+    showbox = (desktop / "FamilyShowbox.swift").read_text()
+    localization = (desktop / "FamilyShell.swift").read_text()
+    regular_title = re.search(r"let regularTitle = ([^\n]+)", showbox)
+    assert regular_title
+    keys = re.findall(r'"([\w.]+)"', regular_title[1])
+    assert len(keys) == 3
+    for key in keys:
+        assert f'"{key}": (' in localization
 
 
 def test_native_navigation_opens_existing_console_destinations():
@@ -201,7 +214,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     destination = tmp_path / "candidate.app"
     assert builder.build(destination) == str(destination)
     info = plistlib.loads((destination / "Contents/Info.plist").read_bytes())
-    assert info["CFBundleVersion"] == "2"
+    assert info["CFBundleVersion"] == "3"
     assert info["CFBundleShortVersionString"] == "0.8.0"
     assert info["KiraBridgeVersion"] == "0.8.0rc18"
     assert info["KiraBridgeSourceCommit"] == commit
