@@ -32,10 +32,44 @@ for width: CGFloat in [1440, 980] {
     precondition(tabs.segmentCount == 2 && tabs.frame.width == 220)
     precondition(abs(tabs.frame.midX - content.view.bounds.midX) < 0.5)
 }
-owner.setContentSize(NSSize(width: 1440, height: 780))
-owner.layoutIfNeeded()
-content.view.layoutSubtreeIfNeeded()
-let buttons = content.header.products.arrangedSubviews.compactMap { $0 as? NSButton }
+let header = content.header
+let statusStates: [(ConsoleRead<Bool>, String)] = [
+    (.available(true), "status.running"),
+    (.available(false), "status.inactive"),
+    (.unavailable(nil), "status.unknown"),
+    (.loading, "status.loading"),
+]
+for width: CGFloat in [820, 1440] {
+    owner.setContentSize(NSSize(width: width, height: 780))
+    owner.layoutIfNeeded()
+    content.view.layoutSubtreeIfNeeded()
+    precondition(abs(header.products.frame.midX - header.bounds.midX) < 0.5)
+    for language in ["de", "en"] {
+        FamilyLocalization.choose(language)
+        header.localize()
+        header.showTeamContext("Family mit gemeinsamem Arbeitsbereich")
+        var runningDotX: CGFloat?
+        for (status, key) in statusStates {
+            header.setBridgeStatus(status)
+            header.layoutSubtreeIfNeeded()
+            let dot = header.statusDot.frame
+            let text = header.statusText.frame
+            precondition(header.statusText.stringValue == L(key) && header.statusText.alignment == .left)
+            precondition(abs(dot.midY - text.midY) <= 1 && text.minX - dot.maxX == 6)
+            precondition(text.width >= header.statusText.intrinsicContentSize.width)
+            precondition(header.bounds.contains(dot.union(text)))
+            for other in [header.wordmark, header.products, header.restartButton, header.detail] as [NSView] {
+                precondition(!dot.union(text).intersects(other.frame))
+            }
+            if key == "status.running" { runningDotX = dot.minX }
+            if key == "status.inactive", let runningDotX {
+                precondition(width == 820 ? dot.minX < runningDotX : dot.minX == runningDotX)
+            }
+        }
+    }
+}
+header.showTeamContext(nil)
+let buttons = header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)

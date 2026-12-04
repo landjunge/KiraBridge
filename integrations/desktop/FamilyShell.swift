@@ -468,6 +468,7 @@ final class FamilyHeaderView: LayoutView {
         products.onDetail = { [weak self] text in self?.showDetail(text) }
         statusDot.rounded = 4.5
         statusText.font = .systemFont(ofSize: 11); statusText.textColor = Palette.muted
+        statusText.alignment = .left
         statusText.lineBreakMode = .byTruncatingTail
         statusText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         restartButton.target = self; restartButton.action = #selector(restartService)
@@ -487,14 +488,14 @@ final class FamilyHeaderView: LayoutView {
             self.restartButton.frame = NSRect(x: limit - restartWidth, y: 8, width: restartWidth, height: FamilyLayout.buttonHeight)
             let textX = self.products.frame.maxX + 29
             if limit - restartWidth - 10 - textX < 200 {
-                self.statusDot.frame = NSRect(x: rect.width - 289, y: 48, width: 9, height: 9)
-                self.statusText.frame = NSRect(x: rect.width - 274, y: 45, width: 258, height: 16)
-                self.statusText.alignment = .right
+                let messageWidth = min(258, ceil(self.statusText.intrinsicContentSize.width))
+                let messageX = limit - messageWidth
+                self.statusDot.frame = NSRect(x: messageX - 15, y: 48, width: 9, height: 9)
+                self.statusText.frame = NSRect(x: messageX, y: 45, width: messageWidth, height: 16)
             } else {
                 self.statusDot.frame = NSRect(x: self.products.frame.maxX + 14, y: 17, width: 9, height: 9)
                 self.statusText.frame = NSRect(x: textX, y: 13,
                                                width: max(0, limit - restartWidth - 10 - textX), height: 16)
-                self.statusText.alignment = .left
             }
             let detailEnd = self.statusDot.frame.minY > 40 ? self.statusDot.frame.minX - 10 : rect.width - 16
             let teamWidth = self.teamContext.isHidden ? 0 : min(200, max(0, (detailEnd - 16) / 3))
@@ -531,8 +532,12 @@ final class FamilyHeaderView: LayoutView {
         case .available(false): key = "status.inactive"; color = Palette.amber
         }
         statusDot.color = color
-        statusText.stringValue = L(key)
-        statusText.toolTip = statusText.stringValue
+        let message = L(key)
+        if statusText.stringValue != message {
+            statusText.stringValue = message
+            statusText.toolTip = message
+            needsLayout = true
+        }
     }
     @objc private func restartService() {
         let alert = NSAlert()
