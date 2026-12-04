@@ -6,19 +6,22 @@ This document records the current source contract for the macOS app and the stan
 
 | Surface | Structure and owner |
 | --- | --- |
-| Family header | A 64-point header holds the wordmark, six 44 × 44-point product targets, service status, and the confirmed service restart command. The six controls stay in the AppKit header across KiraBridge destinations and the TollGate pilot view. The KiraBridge and KirOS segments are centered as a group in the module row. The selected KirOS team appears in the header when the team controls are out of view. |
-| Title bar and settings | The four items control the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores visibility and divider widths for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
+| Family header | The 94-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both rows use the same product actions. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. A 28-point wordmark is vertically centered, with a square service indicator and icon-only restart immediately after it. |
+| Title bar and settings | The four items control the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
-| Standalone console | The browser owns its routes, theme and panel settings, and selection. Its full header, tabs, panels, and footer are available. |
+| Standalone console | The browser uses the same product order, title and status treatment. The name buttons wrap into two rows on narrow screens. Agent CLI cards live in the left sidebar, agent details in the right sidebar, and service controls under Diagnostics. KirOS opens within the Mac workspace. The browser shows where to open it. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
-The KiraBridge service dot sits immediately before its status label. At narrow
-widths the pair moves to the right of the lower header row. The compact text
-bounds reserve room for the localized glyphs and AppKit's drawing margin
-without shifting the product controls.
+The accessible service indicator is a 5 × 5 point square on Mac and 5 × 5 CSS
+pixels on the web. It is gray while the state is unknown, yellow during maintenance
+or paused admission, and red when the service reports an error. Solid green
+indicates readiness and pulsing green indicates work in progress, using the
+existing task, message and team-work counts. Reduced-motion mode uses a solid
+indicator. The status has a tooltip and accessible text. Restart keeps its existing
+confirmation and uses the existing restart path in each host.
 
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
@@ -50,7 +53,7 @@ helper's lifetime pipe.
 
 ### KirOS team workspace
 
-The sixth Family target and the KirOS tab open the same retained workspace.
+The KirOS icon and name button open the same retained workspace.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
 The native app verifies the release again before each explicit CLI start.
@@ -63,13 +66,11 @@ The native app verifies the release again before each explicit CLI start.
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
-| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the existing process list. A selected team shows compact member cards with a CLI-specific border, model and role controls. Activating a member opens its properties in KirOS. W and K open the Team editor for that member. The highlighted control reflects the saved launch role. The sidebar indicates which products have links. |
+| Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the compact agent cards. A selected team shows compact member cards with a CLI-specific border, model and role controls. Activating a member opens its properties in KirOS. W and K open the Team editor for that member. The highlighted control reflects the saved launch role. The sidebar indicates which products have links. |
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-The sidebars share the Family title-bar controls and resizable dividers. KiraBridge
-and KirOS each remember their panel widths and visibility independently. Narrow windows collapse
-panels as space requires. Grid and split panes share the available terminal canvas.
+The two KiraBridge and KirOS sidebars have a fixed width of 240 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
 KirOS uses its green product accent for active module and session tabs.
 
 The native collection bar supports K1, K2, and K3 for product views that provide

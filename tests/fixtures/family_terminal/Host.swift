@@ -1,5 +1,3 @@
-import CoreText
-
 NSApplication.shared.setActivationPolicy(.prohibited)
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
@@ -26,57 +24,42 @@ owner.contentViewController = content
 owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
-for width: CGFloat in [1440, 980] {
-    owner.setContentSize(NSSize(width: width, height: 780))
-    owner.layoutIfNeeded()
-    content.view.layoutSubtreeIfNeeded()
-    let tabs = content.moduleTabs
-    precondition(tabs.segmentCount == 2 && tabs.frame.width == 220)
-    precondition(abs(tabs.frame.midX - content.view.bounds.midX) < 0.5)
-}
 let header = content.header
-let statusStates: [(ConsoleRead<Bool>, String)] = [
-    (.available(true), "status.running"),
-    (.available(false), "status.inactive"),
-    (.unavailable(nil), "status.unknown"),
-    (.loading, "status.loading"),
+let statusStates: [(FamilyServiceStatus, String)] = [
+    (.ready, "status.running"), (.working, "status.working"), (.paused, "status.inactive"),
+    (.maintenance, "status.maintenance"), (.failed, "status.failed"),
+    (.unknown, "status.unknown"), (.checking, "status.loading"),
 ]
-for width: CGFloat in [820, 1440] {
+let buttons = header.products.arrangedSubviews.compactMap { $0 as? NSButton }
+let names = header.products.nameRow.arrangedSubviews.compactMap { $0 as? CompactActionButton }
+precondition(names.map(\.title) == ProductHeaderView.names)
+precondition(names.first?.selectedBorder != nil)
+for width: CGFloat in [820, 980, 1440] {
     owner.setContentSize(NSSize(width: width, height: 780))
     owner.layoutIfNeeded()
     content.view.layoutSubtreeIfNeeded()
+    let row = header.products.nameRow
     precondition(abs(header.products.frame.midX - header.bounds.midX) < 0.5)
+    precondition(abs(row.frame.midX - header.bounds.midX) < 0.5)
+    precondition(header.products.frame.minY == row.frame.minY - header.products.frame.maxY)
+    precondition(names.allSatisfy { abs($0.frame.width - names[0].frame.width) <= 1 })
+    precondition(abs(header.wordmark.frame.midY - header.bounds.midY) <= 1)
+    let dot = header.statusDot.frame
+    precondition(dot.size == NSSize(width: 5, height: 5))
+    precondition(dot.minX - header.wordmark.frame.maxX == header.wordmark.frame.minX)
+    precondition(header.restartButton.frame.minX > dot.maxX)
+    precondition(!header.restartButton.frame.intersects(header.products.frame))
     for language in ["de", "en"] {
         FamilyLocalization.choose(language)
         header.localize()
-        header.showTeamContext("Family mit gemeinsamem Arbeitsbereich")
-        var runningDotX: CGFloat?
         for (status, key) in statusStates {
             header.setBridgeStatus(status)
-            header.layoutSubtreeIfNeeded()
-            let dot = header.statusDot.frame
-            let text = header.statusText.frame
-            precondition(header.statusText.stringValue == L(key) && header.statusText.alignment == .left)
-            precondition(abs(dot.midY - text.midY) <= 1 && text.minX - dot.maxX == 6)
-            let font = header.statusText.font!
-            let glyphs = NSAttributedString(string: L(key), attributes: [.font: font])
-            let line = CTLineCreateWithAttributedString(glyphs)
-            let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
-            let drawable = header.statusText.cell!.titleRect(forBounds: header.statusText.bounds)
-            precondition(drawable.width >= ceil(advance) + font.pointSize / 4)
-            precondition(header.bounds.contains(dot.union(text)))
-            for other in [header.wordmark, header.products, header.restartButton, header.detail] as [NSView] {
-                precondition(!dot.union(text).intersects(other.frame))
-            }
-            if key == "status.running" { runningDotX = dot.minX }
-            if key == "status.inactive", let runningDotX {
-                precondition(width == 820 ? dot.minX < runningDotX : dot.minX == runningDotX)
-            }
+            precondition(header.statusDot.accessibilityLabel() == L(key))
+            precondition(header.statusDot.frame == dot)
         }
     }
+    precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)
 }
-header.showTeamContext(nil)
-let buttons = header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
@@ -97,7 +80,7 @@ func showCollections(_ product: FamilyWorkArea) -> FamilyCollectionBar {
 let tdTabs = showCollections(.threaddesk)
 let tdSegments = descendants(tdTabs).compactMap { $0 as? NSSegmentedControl }.first!
 precondition(tdTabs.collections == FamilyCollection.allCases && picked == [.k1])
-precondition(tdSegments.selectedSegmentBezelColor != nil && content.moduleTabs.isHiddenOrHasHiddenAncestor)
+precondition(tdSegments.selectedSegmentBezelColor != nil && names[1].selectedBorder != nil)
 tdSegments.selectedSegment = 2
 NSApp.sendAction(tdSegments.action!, to: tdSegments.target, from: tdSegments)
 precondition(tdTabs.selected == .k3 && picked == [.k1, .k3])
@@ -132,7 +115,7 @@ let restoredTD = showCollections(.threaddesk)
 precondition(restoredTD.collections == [.k1, .k3] && restoredTD.selected == .k3)
 buttons.first!.performClick(nil)
 precondition(productView.superview == nil && owner.frame.size == startSize)
-precondition(!content.moduleTabs.isHiddenOrHasHiddenAncestor)
+precondition(!header.products.nameRow.isHiddenOrHasHiddenAncestor && names[0].selectedBorder != nil)
 
 let sizing = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
                                  preferences: preferences)
@@ -211,9 +194,9 @@ precondition(panelResets == 1)
 FamilyLocalization.choose("en")
 let member = KirOSMember(cli: .kiros)
 let team = KirOSTeam(name: "Fixture", members: [member])
-buttons.last!.performClick(nil)
+names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
-precondition(content.moduleTabs.selectedSegmentBezelColor != nil)
+precondition(names.last?.selectedBorder != nil)
 precondition(workspace.saveTeam(team))
 try FileManager.default.removeItem(at: launcher)
 let pane = workspace.addPane(for: member.id)!

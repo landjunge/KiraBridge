@@ -711,7 +711,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         content.showWorkspace(.threaddesk, content: surface.view, preferences: .standard,
                               select: { [weak surface] slot in surface?.select(slot) },
                               openOriginal: { [weak self] in self?.openStandaloneFamilyProduct("threaddesk") })
-        content.header.showDetail("ThreadDesk")
+        content.header.showDetail("")
         return true
     }
 
@@ -729,7 +729,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
            (try? session.admission.revalidate()) != nil {
             tollGateRequested = true
             familyContent?.showTollGate(session.view)
-            familyContent?.header.showDetail("TollGate")
+            familyContent?.header.showDetail("")
             return
         }
         guard !familySwitchInProgress, tollGateSession == nil else { return }
@@ -753,7 +753,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 tollGateSession = session
                 if tollGateRequested {
                     familyContent?.showTollGate(session.view)
-                    familyContent?.header.showDetail("TollGate")
+                    familyContent?.header.showDetail("")
                 }
                 session.begin { [weak self, weak session] reason in
                     guard let self, self.tollGateSession === session else { return }
@@ -800,7 +800,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         guard tollGateRequested else { return false }
         tollGateRequested = false
         familyContent?.showTollGate(nil)
-        familyContent?.header.showDetail("KiraBridge")
+        familyContent?.header.showDetail("")
         return true
     }
 #endif

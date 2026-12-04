@@ -137,18 +137,35 @@ function renderStatusTime(){
  const checkedAt=Number.isFinite(statusData?.observed_at)?new Intl.DateTimeFormat(localized("de-DE","en-US"),{timeStyle:"short"}).format(statusData.observed_at*1000):"";
  $("observed-at").textContent=checkedAt?(statusError?localized("Zuletzt beobachtet um ","Last observed at "):localized("Geprüft um ","Checked at "))+checkedAt:"";
 }
+function renderHeaderStatus(state,label,restartAvailable=false){
+ const indicator=$("bridge-indicator"),restart=$("header-restart");
+ indicator.dataset.state=state;
+ indicator.title=label;
+ if($("bridge-status-text").textContent!==label)$("bridge-status-text").textContent=label;
+ restart.disabled=!restartAvailable;
+ const restartLabel=localized("KiraBridge-Dienst neu starten","Restart the KiraBridge service");
+ restart.title=restartLabel;
+ restart.setAttribute("aria-label",restartLabel);
+}
 function renderStatus(data){
  window.dispatchEvent(new CustomEvent("np-kirabridge-status",{detail:data}));
  statusData=data;
  statusError=false;
  renderServices();
  const live=data.bridge?.dispatcher_active===true;
- const label=data.maintenance?localized("Wartung läuft","Maintenance in progress"):
-  live?localized("KiraBridge läuft","KiraBridge is running"):
-  data.services?.find(item=>item.id==="bridge")?.active?localized("KiraBridge antwortet nicht","KiraBridge is not responding"):
-  localized("KiraBridge ist inaktiv","KiraBridge is inactive");
- $("bridge-indicator").className="bridge-indicator "+(live?"active":"inactive");
- $("bridge-indicator").replaceChildren(node("span",undefined,"dot"),node("span",label));
+ const bridge=data.services?.find(item=>item.id==="bridge");
+ const working=live&&["tasks","message_jobs","team_work"].some(key=>data.busy?.[key]>0);
+ const state=data.maintenance?"maintenance":data.bridge?.error?"failed":working?"working":live?"ready":data.bridge?.dispatcher_active===false?"paused":"unknown";
+ const labels={
+  maintenance:localized("Wartung läuft","Maintenance in progress"),
+  failed:localized("KiraBridge antwortet nicht","KiraBridge is not responding"),
+  working:localized("KiraBridge verarbeitet Aufträge","KiraBridge is processing work"),
+  ready:localized("KiraBridge läuft","KiraBridge is running"),
+  paused:localized("KiraBridge nimmt keine Aufträge an","KiraBridge is not accepting requests"),
+  unknown:localized("Dienststatus nicht verfügbar","Service status unavailable")
+ };
+ const label=labels[state];
+ renderHeaderStatus(state,label,bridge?.restart_available===true);
  renderStatusTime();
  $("footer-state").textContent=label;
  renderVersion(data);
@@ -901,13 +918,13 @@ function refresh(announce=false){
   renderServices();renderStatusTime();updateAgentCardStatuses();
   window.dispatchEvent(new Event("np-kirabridge-unreachable"));
   const label=error.unauthorized?localized("Nicht angemeldet","Signed out"):localized("Dienststatus nicht verfügbar","Service status unavailable");
-  $("bridge-indicator").className="bridge-indicator inactive";
-  $("bridge-indicator").replaceChildren(node("span",undefined,"dot"),node("span",label));
+  renderHeaderStatus("unknown",label);
   $("footer-state").textContent=label;
   if(announce)notice(label,true);
  }).finally(()=>{refreshPromise=null;});
  return refreshPromise;
 }
+$("header-restart").addEventListener("click",()=>perform(()=>act("bridge","restart")));
 let actionQueue=Promise.resolve();function perform(callback){const pending=actionQueue.then(async()=>{busy=true;try{await callback();}catch(e){notice(e.message,true);}finally{busy=false;}});actionQueue=pending.catch(()=>{});return pending;}
 function renderDoctor(){
  const repairButton=$("doctor-repair");
@@ -1254,22 +1271,16 @@ async function loadApprovals(){
   }catch(e){notice(e.message,true);}
 }
 function initFamilyLayout(){
- const workspace=$("family-workspace"),key="kirabridge.family-layout.v1",compact=matchMedia("(max-width:1320px)");
+ const workspace=$("family-workspace"),key="kirabridge.family-layout.v1",compact=matchMedia("(max-width:1180px)");
  let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(_){/* Existing preference may be unreadable. */}
- const limits={left:[176,220],right:[292,370]};
- const clamp=(side,width)=>Math.max(limits[side][0],Math.min(limits[side][1],width));
- const state={left:clamp("left",Number(saved.left)||208),right:clamp("right",Number(saved.right)||320),
-  leftCollapsed:saved.leftCollapsed===true,rightCollapsed:typeof saved.rightCollapsed==="boolean"?saved.rightCollapsed:null};
- const collapsed=side=>side==="left"?state.leftCollapsed:state.rightCollapsed??compact.matches;
- const handles=[...workspace.querySelectorAll("[data-resize]")],toggles=[...document.querySelectorAll("[data-panel-toggle]")];
+ const state={leftCollapsed:typeof saved.leftCollapsed==="boolean"?saved.leftCollapsed:null,
+  rightCollapsed:typeof saved.rightCollapsed==="boolean"?saved.rightCollapsed:null};
+ const collapsed=side=>state[side+"Collapsed"]??compact.matches;
+ const toggles=[...document.querySelectorAll("[data-panel-toggle]")];
+ if(!nativeConsole)$("agent-sidebar").append(document.querySelector(".cli-section"));
  function update(save=false){
-  for(const side of ["left","right"]){
-   workspace.style.setProperty("--family-"+side,state[side]+"px");
-   workspace.classList.toggle(side+"-collapsed",collapsed(side));
-  }
-  workspace.classList.toggle("right-user-expanded",!collapsed("right"));
+  for(const side of ["left","right"])workspace.classList.toggle(side+"-collapsed",collapsed(side));
   for(const button of toggles)button.setAttribute("aria-expanded",String(!collapsed(button.dataset.panelToggle)));
-  for(const handle of handles)handle.setAttribute("aria-valuenow",String(state[handle.dataset.resize]));
   if(save)try{localStorage.setItem(key,JSON.stringify(state));}catch(_){/* Layout preference is optional. */}
  }
  update();compact.addEventListener("change",()=>update());
@@ -1277,35 +1288,6 @@ function initFamilyLayout(){
   const side=button.dataset.panelToggle;
   state[side+"Collapsed"]=!collapsed(side);update(true);
  });
- for(const handle of handles){
-  const side=handle.dataset.resize;
-  let pointer=null;
-  function resize(x){
-   const rect=workspace.getBoundingClientRect();
-   state[side]=clamp(side,side==="left"?x-rect.left:rect.right-x);
-   update(true);
-  }
-  function end(pointerId){
-   if(pointerId!==pointer)return;
-   pointer=null;handle.classList.remove("resizer-active");
-   if(handle.hasPointerCapture(pointerId))handle.releasePointerCapture(pointerId);
-  }
-  handle.addEventListener("pointerdown",event=>{
-   if(pointer!==null||event.button!==0||collapsed(side))return;
-   pointer=event.pointerId;handle.setPointerCapture(pointer);
-   handle.classList.add("resizer-active");resize(event.clientX);
-  });
-  handle.addEventListener("pointermove",event=>{if(event.pointerId===pointer)resize(event.clientX);});
-  for(const event of ["pointerup","pointercancel","lostpointercapture"])handle.addEventListener(event,input=>end(input.pointerId));
-  window.addEventListener("blur",()=>{if(pointer!==null)end(pointer);});
-  handle.addEventListener("keydown",event=>{
-   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)||collapsed(side))return;
-   event.preventDefault();
-   if(event.key==="Home"||event.key==="End")state[side]=limits[side][event.key==="Home"?0:1];
-   else state[side]=clamp(side,state[side]+(event.key==="ArrowRight"?8:-8)*(side==="left"?1:-1));
-   update(true);
-  });
- }
 }
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));document.querySelectorAll('input[name="permission"]').forEach(n=>n.addEventListener("change",()=>{document.querySelectorAll('input[name="permission"]').forEach(r=>delete r.dataset.edited);n.dataset.edited="true";}));
 $("reset-family-layout").addEventListener("click",()=>{try{localStorage.removeItem("kirabridge.family-layout.v1");}catch(_){/* Layout preference is optional. */}location.reload();});
@@ -1358,7 +1340,10 @@ window.addEventListener("np-kirabridge-language",()=>{
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
  renderConnections();
- if(statusData&&!statusError)renderStatus(statusData);else{renderServices();renderStatusTime();}
+ if(statusData&&!statusError)renderStatus(statusData);else{
+  renderHeaderStatus("unknown",statusError?localized("Dienststatus nicht verfügbar","Service status unavailable"):localized("Dienststatus wird geprüft","Checking service status"));
+  renderServices();renderStatusTime();
+ }
  renderDoctor();
  renderCoordinatorSummary();
  if(agentCatalog||agentError)renderAgentCards();

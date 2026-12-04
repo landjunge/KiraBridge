@@ -36,7 +36,7 @@ from kirabridge.team_manager.models import TeamCreate, TeamMessageSend
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "family-console-browser-probe-" + "x" * 48
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-OUTPUT = ROOT / "docs/evidence/family-console-p1-20261126"
+OUTPUT = Path(os.environ.get("KB_CONSOLE_PROBE_OUTPUT", ROOT / "docs/evidence/family-console-p1-20261126"))
 
 
 async def run():
@@ -451,12 +451,9 @@ async def run():
                 await expect(tabs.last).to_have_attribute("aria-selected", "true")
                 await properties.get_by_role("button", name="Schließen").click()
                 await expect(codex_properties).to_be_focused()
-                left = page.locator('[data-resize="left"]')
-                await left.focus()
-                await page.keyboard.press("ArrowRight")
-                assert await left.get_attribute("aria-valuenow") == "216"
-                await page.keyboard.press("ArrowLeft")
-                assert await left.get_attribute("aria-valuenow") == "208"
+                assert await page.locator("[data-resize]").count() == 0
+                assert await page.locator("#agent-sidebar .cli-card").count() > 0
+                assert await page.locator("#agent-sidebar .process-card").count() == 0
                 await page.locator('.kb-header-actions [data-panel-toggle="left"]').click()
                 assert "left-collapsed" in (
                     await page.locator("#family-workspace").get_attribute("class")
@@ -474,7 +471,7 @@ async def run():
                       const w = e.getBoundingClientRect();
                       return {
                         viewport: [innerWidth, innerHeight], workspace: [w.width, w.height],
-                        left: box('#process-panel').width, center: box('.main-panel').width,
+                        left: box('#agent-sidebar').width, center: box('.main-panel').width,
                         right: box('#details-panel').width,
                         bodyBg: getComputedStyle(document.body).backgroundColor,
                         rounding: getComputedStyle(e.querySelector('.cli-card')).borderRadius
@@ -482,18 +479,14 @@ async def run():
                     }"""
                 )
                 assert (
-                    176 <= geometry["left"] <= 220
+                    geometry["left"] == geometry["right"] == 240
                     and geometry["center"] >= 670
-                    and 292 <= geometry["right"] <= 370
                 ), geometry
                 assert geometry["bodyBg"] == "rgb(18, 19, 22)" and geometry["rounding"] == "0px", (
                     geometry
                 )
                 assert await page.locator("footer #notice").count() == 1
-                process_height = await page.locator(".process-card").first.evaluate(
-                    "e=>e.getBoundingClientRect().height"
-                )
-                assert process_height <= 40, process_height
+                assert await page.locator("#doctor .process-card").count() > 0
                 assert (
                     await page.locator('.cli-card[data-agent="codex"] .play').evaluate(
                         "e=>getComputedStyle(e).backgroundColor"
