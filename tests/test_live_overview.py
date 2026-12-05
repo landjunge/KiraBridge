@@ -220,11 +220,31 @@ class FakeBridge:
 
 @pytest.fixture
 def peer(monkeypatch):
+    """Peer stand-in shaped like the real one: nested value, untrusted envelopes."""
     calls = []
     state = {"threads": [], "revision": 3}
 
+    def wrap(field, value):
+        return f'<untrusted source="threaddesk.{field}">\n{value}\n</untrusted>'
+
     async def fake_read(bridge, principal, name, arguments):
         calls.append(("read", name, arguments))
+        if name == "get_thread":
+            found = next((t for t in state["threads"] if t["id"] == arguments.get("id")), None)
+            if found is None:
+                return {"success": False, "error": {"code": "not_found"}}
+            return {
+                "success": True,
+                "value": {
+                    "thread": {
+                        "id": found["id"],
+                        "title": wrap("title", found["title"]),
+                        "description": wrap("description", found.get("description", "")),
+                        "notes": wrap("notes", found.get("notes", "")),
+                        "revision": found["revision"],
+                    }
+                },
+            }
         return {"success": True, "value": list(state["threads"])}
 
     async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
@@ -232,16 +252,29 @@ def peer(monkeypatch):
         action = arguments.get("action")
         if action == "create":
             state["threads"].append(
-                {"id": "ov1", "title": arguments["data"]["title"], "revision": 0}
+                {
+                    "id": "ov1",
+                    "title": arguments["data"]["title"],
+                    "description": arguments["data"]["description"],
+                    "revision": 0,
+                    "notes": "",
+                }
             )
             return {
                 "success": True,
-                "thread": {"id": "ov1", "revision": 0},
+                "value": {
+                    "action": "create",
+                    "thread_id": "ov1",
+                    "thread": {"id": "ov1", "revision": 0},
+                },
             }
         thread = state["threads"][0]
         thread["revision"] = state["revision"] = thread["revision"] + 1
         thread["notes"] = arguments["data"]["text"]
-        return {"success": True, "thread": {"id": "ov1", "revision": thread["revision"]}}
+        return {
+            "success": True,
+            "value": {"thread": {"id": "ov1", "revision": thread["revision"]}},
+        }
 
     monkeypatch.setattr(threaddesk_dynamic, "read", fake_read)
     monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
@@ -273,6 +306,64 @@ async def test_second_publish_with_same_content_does_not_write(peer):
         writes_before
     )
     assert second["fetch"] == {"tool": "get_thread", "arguments": {"id": "ov1"}}
+
+
+async def test_a_new_process_does_not_republish_an_unchanged_overview(peer):
+    # The live failure this guards: every CLI call is its own process, so an in-memory
+    # digest made each one rewrite the same document and then collide with its own
+    # already-finished durable task (idempotency_conflict).
+    await lo.publish(peer["bridge"], "local", snapshot([row()]), limits={"title": "T"})
+    calls_before = len([c for c in peer["calls"] if c[0] == "call"])
+
+    again = await lo.publish(FakeBridge(), "local", snapshot([row()]), limits={"title": "T"})
+
+    assert again["written"] is False and again["reason"] == "unchanged"
+    assert len([c for c in peer["calls"] if c[0] == "call"]) == calls_before
+
+
+async def test_a_changed_state_is_still_published_by_a_new_process(peer):
+    await lo.publish(FakeBridge(), "local", snapshot([row()]), limits={"title": "T"})
+
+    result = await lo.publish(
+        FakeBridge(),
+        "local",
+        snapshot([row(agent_running=False, agents=[])]),
+        limits={"title": "T"},
+    )
+
+    assert result["written"] is True
+
+
+async def test_each_attempt_gets_its_own_operation_id(peer):
+    await lo.publish(peer["bridge"], "local", snapshot([row()]), limits={"title": "T"})
+    await lo.publish(
+        peer["bridge"],
+        "local",
+        snapshot([row(agent_running=False, agents=[])]),
+        limits={"title": "T"},
+    )
+    ids = [c[3] for c in peer["calls"] if c[0] == "call" and c[2].get("action") == "set_note"]
+
+    assert len(ids) == 2 and len(set(ids)) == 2
+
+
+async def test_unreadable_stored_document_still_publishes(monkeypatch):
+    # Failing closed here would silently keep a stale overview; rewriting a current one
+    # is harmless.
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        return {"success": True, "value": {"thread": {"id": "ov1", "revision": 4}}}
+
+    async def read(bridge, principal, name, arguments):
+        if name == "list_threads":
+            return {"success": True, "value": [{"id": "ov1", "title": "T", "revision": 3}]}
+        raise BridgeError("threaddesk_unreachable", "peer down")
+
+    monkeypatch.setattr(threaddesk_dynamic, "read", read)
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+
+    result = await lo.publish(FakeBridge(), "local", snapshot([row()]), limits={"title": "T"})
+
+    assert result["written"] is True
 
 
 async def test_force_rewrites_the_same_content(peer):

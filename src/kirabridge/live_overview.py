@@ -319,8 +319,9 @@ async def publish(
     board = await ensure_thread(
         bridge, principal, (limits or {}).get("title", "Live-Projektübersicht")
     )
-    state = _publish_state(bridge)
-    if not force and state.get("sha256") == document["sha256"]:
+    if not force and await _already_stored(
+        bridge, principal, board["thread_id"], document["sha256"]
+    ):
         return {
             "written": False,
             "reason": "unchanged",
@@ -328,8 +329,11 @@ async def publish(
             "sha256": document["sha256"],
             "fetch": _fetch(board["thread_id"]),
         }
-    key = document["sha256"][:24]
-    operation = f"overview-note-{key}"
+    # A durable task keys on operation_id, so reusing one content hash for a later
+    # attempt collides with the finished task instead of reporting no change. The
+    # attempt token keeps retries of this one call idempotent; expected_revision is
+    # what actually protects against losing an update.
+    operation = f"overview-note-{document['sha256'][:16]}-{int(time.time() * 1000)}"
     result = await threaddesk_dynamic.call(
         bridge,
         principal,
@@ -350,7 +354,6 @@ async def publish(
     value = result.get("value") if isinstance(result.get("value"), dict) else {}
     written_thread = value.get("thread") or result.get("thread") or {}
     revision = written_thread.get("revision") or value.get("revision") or board["revision"] + 1
-    state.update({"sha256": document["sha256"], "published_at": time.time(), "revision": revision})
     return {
         "written": True,
         **board,
@@ -361,13 +364,49 @@ async def publish(
     }
 
 
-def _publish_state(bridge) -> dict:
-    """In-process memory of the last published digest; a restart republishes harmlessly."""
-    state = getattr(bridge, "_live_overview_state", None)
-    if state is None:
-        state = {}
-        bridge._live_overview_state = state
-    return state
+def document_signature(text: str) -> str | None:
+    """Recover the state signature from a stored overview document.
+
+    Comparing rendered text would defeat the guard: the document repeats each
+    project's observation time, and any new collection stamps it afresh. The embedded
+    JSON block carries the state itself, and signature() already ignores the time
+    fields, so unchanged state hashes the same across processes.
+    """
+    marker = "```json\n"
+    start = text.rfind(marker)
+    if start < 0:
+        return None
+    body = text[start + len(marker) :].split("\n```", 1)[0]
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict) or parsed.get("schema") != OVERVIEW_SCHEMA:
+        return None
+    return hashlib.sha256(signature(parsed).encode("utf-8")).hexdigest()
+
+
+async def _already_stored(bridge, principal: str, thread_id: str, digest: str) -> bool:
+    """Ask ThreadDesk what it actually holds, so the guard outlives this process.
+
+    An in-process memory of the last digest would make every separate CLI call, and
+    every daemon restart, republish the same unchanged document. When the stored
+    document cannot be read, this reports a change: writing an up-to-date overview is
+    safe, silently keeping a stale one is not.
+    """
+    from kirabridge import threaddesk_dynamic
+
+    try:
+        stored = await threaddesk_dynamic.read(bridge, principal, "get_thread", {"id": thread_id})
+    except BridgeError:
+        return False
+    value = stored.get("value") if isinstance(stored.get("value"), dict) else {}
+    thread = value.get("thread") or value
+    notes = thread.get("notes")
+    if not isinstance(notes, str) or not notes.strip():
+        return False
+    stored_digest = document_signature(unwrap(notes))
+    return stored_digest is not None and stored_digest == digest
 
 
 def hausmeister_order(document: dict) -> str:
