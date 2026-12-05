@@ -114,13 +114,16 @@ async def test_sibling_worktree_maps_back_to_its_main_repo(repo: Path, tmp_path:
 
 
 async def test_live_agents_matches_cli_names_and_skips_gui_bundles(monkeypatch):
+    # The uid must be the real one: live_agents only sees this user's processes, and a
+    # hardcoded id would silently match nothing on another machine.
+    mine, other = os.getuid(), os.getuid() + 1
     ps_output = "\n".join(
         (
-            "  501  100 ttys001 /Users/x/.local/lib/qwen-code/node/bin/node",
-            "  501  101 ttys002 /Users/x/.codex/packages/current/bin/codex",
-            "  501  102 ??       /Applications/Claude.app/Contents/MacOS/Claude",
-            "  501  103 ttys003 /usr/bin/git",
-            "    0  104 ttys004 /Users/x/.local/bin/claude",
+            f"  {mine}  100 ttys001 /Users/x/.local/lib/qwen-code/node/bin/node",
+            f"  {mine}  101 ttys002 /Users/x/.codex/packages/current/bin/codex",
+            f"  {mine}  102 ??       /Applications/Claude.app/Contents/MacOS/Claude",
+            f"  {mine}  103 ttys003 /usr/bin/git",
+            f"  {other}  104 ttys004 /Users/x/.local/bin/claude",
         )
     )
     cwds = {100: "/Users/x/KiraBridge", 101: "/Users/x/other", 102: "/"}
@@ -167,7 +170,7 @@ def test_directory_escape_roundtrip():
 
 async def test_collect_merges_processes_git_and_staleness(repo: Path, monkeypatch):
     projects = [ProjectSpec("proj", repo)]
-    ps_output = "  501  900 ttys001 /Users/x/.local/bin/claude\n"
+    ps_output = f"  {os.getuid()}  900 ttys001 /Users/x/.local/bin/claude\n"
 
     async def fake_run(argv, cwd=None):
         if argv[0].endswith("ps"):
