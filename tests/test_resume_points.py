@@ -108,6 +108,43 @@ def test_old_open_orders_are_marked_stale_and_carry_their_age():
     assert item["stale"] is True and 1.9 < item["age_hours"] < 2.1
 
 
+def test_order_without_any_time_never_crashes_the_join():
+    # Live data has 45 team_work rows with started IS NULL, 4 of them still open.
+    # Subtracting None from now raised TypeError, which would end the daemon's
+    # refresh loop permanently.
+    store = Store()
+    store.db.execute(
+        "INSERT INTO team_work(id,title,state,assignee,core_task_id,evidence,error,"
+        "created,started,finished,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        ("wnull", "ohne Zeit", "queued_manual", "qwen", "tnull", "{}", None, None, None, None, 99),
+    )
+    store.db.execute(
+        "INSERT INTO tasks(id,args,error) VALUES(?,?,?)",
+        ("tnull", json.dumps({"cwd": PROJECT}), None),
+    )
+    store.flush()
+
+    item = orders(store)[0]
+
+    assert item["since"] is None and item["age_hours"] is None
+    assert item["stale"] is False
+
+
+def test_resume_for_survives_an_order_without_a_time():
+    store = Store()
+    store.db.execute(
+        "INSERT INTO team_work(id,title,state,assignee,core_task_id,evidence,error,"
+        "created,started,finished,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        ("wnull2", "zeitlos", "queued", "qwen", None, "{}", None, None, None, None, 98),
+    )
+    store.db.execute("INSERT INTO team_sessions(work_id,cwd) VALUES(?,?)", ("wnull2", PROJECT))
+    store.flush()
+
+    resume = rp.resume_for("KiraBridge", base_row(agents=[]), orders(store))
+
+    assert resume["next_step"] == "zeitlos" and resume["open_orders"] == 1
+
+
 def test_resume_names_the_last_done_step_and_the_next_open_one():
     store = Store()
     store.work("w1", title="Plan geschrieben", state="completed", cwd=PROJECT, task_id="t1")

@@ -366,6 +366,62 @@ async def test_unreadable_stored_document_still_publishes(monkeypatch):
     assert result["written"] is True
 
 
+def test_workspace_id_matches_threaddesk_derivation():
+    # ThreadDesk derives it itself: "ws-" + sha256(resolved workspace path)[:32]
+    import hashlib
+    from pathlib import Path
+
+    bridge = FakeBridge()
+    path = str(Path(bridge.config.threaddesk.workspace).resolve())
+    assert lo.workspace_id(bridge) == "ws-" + hashlib.sha256(path.encode()).hexdigest()[:32]
+
+
+async def test_hausmeister_gets_the_command_envelope(monkeypatch):
+    # Observed live: td_* command tools take (workspace_id, arguments, operation_id,
+    # expected_revision); passing the command's own fields flat fails invalid_arguments.
+    seen = {}
+
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        seen["name"] = name
+        seen["arguments"] = arguments
+        seen["operation_id"] = operation_id
+        return {
+            "success": True,
+            "value": {"result": {"job": {"id": "job-1"}, "duplicate": False}},
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+
+    out = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+
+    assert seen["name"] == "td_hausmeister__enqueue"
+    assert set(seen["arguments"]) == {
+        "workspace_id",
+        "arguments",
+        "operation_id",
+        "expected_revision",
+    }
+    assert seen["arguments"]["workspace_id"].startswith("ws-")
+    assert seen["arguments"]["arguments"]["thread_id"] == "ov1"
+    assert len(seen["arguments"]["arguments"]["order"]) <= lo.HAUSMEISTER_ORDER_LIMIT
+    assert seen["arguments"]["expected_revision"] == 9
+    assert seen["arguments"]["operation_id"] == seen["operation_id"]
+    assert out == {"requested": True, "duplicate": False, "job_id": "job-1", "error": None}
+
+
+async def test_a_refused_review_does_not_undo_the_published_overview(monkeypatch):
+    async def failing_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        raise BridgeError("invalid_arguments", "rejected")
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", failing_call)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+
+    out = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 4)
+
+    assert out["requested"] is False and out["error"] == "invalid_arguments"
+
+
 async def test_force_rewrites_the_same_content(peer):
     bridge = peer["bridge"]
     snap = snapshot([row()])
@@ -482,3 +538,76 @@ def test_a_broken_observer_cannot_undo_a_committed_transition(tmp_path):
         store.close()
 
     assert task["state"] == State.COMPLETED
+
+
+class RecordingStore:
+    def __init__(self):
+        self.rows = []
+
+    def audit(self, kind, principal, task_id, metadata):
+        self.rows.append((kind, metadata))
+
+
+class TimerBridge:
+    config = type(
+        "C",
+        (),
+        {
+            "live_overview": type("L", (), {"enabled": True, "min_publish_seconds": 5})(),
+            "threaddesk": type("T", (), {"workspace": "/tmp/ws"})(),
+        },
+    )()
+
+    def __init__(self):
+        self.store = RecordingStore()
+
+
+async def test_an_unexpected_error_does_not_end_the_refresh_loop(monkeypatch):
+    # Observed risk: 45 team_work rows have started IS NULL. A TypeError escaping here
+    # would stop the daemon refreshing the overview for the rest of its life.
+    async def explode(*args, **kwargs):
+        raise TypeError("unsupported operand type(s) for -: 'float' and 'NoneType'")
+
+    monkeypatch.setattr(lo, "refresh", explode)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    result = await service.run_now("timer")
+
+    assert result["trigger"] == "timer"
+    assert result["error"] == "TypeError"
+
+
+async def test_each_pass_leaves_one_audit_row(monkeypatch):
+    async def unchanged(*args, **kwargs):
+        return {"overview": {"written": False, "sha256": "abc123def456", "reason": "unchanged"}}
+
+    monkeypatch.setattr(lo, "refresh", unchanged)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    await service.run_now("timer")
+    service.last_run = 0  # skip the debounce wait so the case stays fast
+    await service.run_now("event")
+
+    kinds = [row[0] for row in bridge.store.rows]
+    outcomes = [row[1]["outcome"] for row in bridge.store.rows]
+    triggers = [row[1]["trigger"] for row in bridge.store.rows]
+
+    assert kinds == ["overview.refresh", "overview.refresh"]
+    assert outcomes == ["unchanged", "unchanged"]
+    assert triggers == ["timer", "event"]
+
+
+async def test_a_failing_pass_is_recorded_and_does_not_raise(monkeypatch):
+    async def broken(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(lo, "refresh", broken)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    out = await service.run_now("timer")
+
+    assert out["error"] == "ValueError"
+    assert bridge.store.rows[-1][1]["outcome"] == "error"

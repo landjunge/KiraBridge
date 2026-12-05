@@ -101,15 +101,21 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
         if project is None:
             continue
         started = row["started"] or row["created"]
+        # An order that was created but never timed can carry no time at all.
+        # Subtracting None from now is a TypeError, and an unhandled one here would
+        # kill the daemon's refresh loop for the rest of its life.
+        since = started if isinstance(started, (int, float)) else None
         grouped.setdefault(project, []).append(
             {
                 "id": row["id"],
                 "title": row["title"],
                 "state": row["state"],
                 "assignee": row["assignee"],
-                "since": started,
-                "age_hours": round((now - started) / 3600, 1) if started else None,
-                "stale": bool(row["state"] in OPEN_STATES) and (now - started) > stale_seconds,
+                "since": since,
+                "age_hours": round((now - since) / 3600, 1) if since else None,
+                "stale": bool(row["state"] in OPEN_STATES)
+                and since is not None
+                and (now - since) > stale_seconds,
                 "error": row["task_error"] or row["error"],
                 "evidence": _loads(row["evidence"], {}),
             }
