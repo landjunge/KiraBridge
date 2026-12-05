@@ -234,13 +234,28 @@ def _fetch(thread_id: str) -> dict:
     return {"tool": "get_thread", "arguments": {"id": thread_id}}
 
 
+_UNTRUSTED = re.compile(r'^\s*<untrusted source="[^"]*">\s*(.*?)\s*</untrusted>\s*$', re.DOTALL)
+
+
+def unwrap(value: str | None) -> str:
+    """ThreadDesk returns fields as untrusted data inside an explicit envelope.
+
+    Comparing the raw string against a marker never matches once that envelope is
+    there, which would make the idempotent find-or-create silently create a second
+    overview thread under any other title.
+    """
+    text = (value or "").strip()
+    match = _UNTRUSTED.match(text)
+    return (match.group(1) if match else text).strip()
+
+
 def find_overview(threads: list, title: str) -> dict | None:
     """The description marker wins; the title is only a fallback for a manual board."""
     for row in threads:
-        if (row.get("description") or "").strip() == OVERVIEW_MARKER:
+        if unwrap(row.get("description")) == OVERVIEW_MARKER:
             return row
     for row in threads:
-        if row.get("title") == title:
+        if unwrap(row.get("title")) == title:
             return row
     return None
 
@@ -270,12 +285,20 @@ async def ensure_thread(bridge, principal: str, title: str) -> dict:
         },
         operation,
     )
-    thread = result.get("thread") or {}
-    if not result.get("success") or not thread.get("id"):
-        raise BridgeError("overview_thread_failed", "Could not create the overview thread")
+    # call() nests the peer answer under "value": reading result["thread"] finds
+    # nothing on a mutation that actually succeeded, and the caller would then
+    # create a second overview board on every restart.
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    thread = value.get("thread") or result.get("thread") or {}
+    thread_id = thread.get("id") or value.get("thread_id") or result.get("thread_id")
+    if not result.get("success") or not thread_id:
+        reason = (result.get("error") or {}).get("code") or value.get("action") or "no_thread_id"
+        raise BridgeError(
+            "overview_thread_failed", f"Could not create the overview thread: {reason}"
+        )
     return {
-        "thread_id": thread["id"],
-        "revision": int(thread.get("revision") or 0),
+        "thread_id": thread_id,
+        "revision": int(thread.get("revision") or value.get("revision") or 0),
         "created": True,
     }
 
@@ -296,8 +319,9 @@ async def publish(
     board = await ensure_thread(
         bridge, principal, (limits or {}).get("title", "Live-Projektübersicht")
     )
-    state = _publish_state(bridge)
-    if not force and state.get("sha256") == document["sha256"]:
+    if not force and await _already_stored(
+        bridge, principal, board["thread_id"], document["sha256"]
+    ):
         return {
             "written": False,
             "reason": "unchanged",
@@ -305,8 +329,11 @@ async def publish(
             "sha256": document["sha256"],
             "fetch": _fetch(board["thread_id"]),
         }
-    key = document["sha256"][:24]
-    operation = f"overview-note-{key}"
+    # A durable task keys on operation_id, so reusing one content hash for a later
+    # attempt collides with the finished task instead of reporting no change. The
+    # attempt token keeps retries of this one call idempotent; expected_revision is
+    # what actually protects against losing an update.
+    operation = f"overview-note-{document['sha256'][:16]}-{int(time.time() * 1000)}"
     result = await threaddesk_dynamic.call(
         bridge,
         principal,
@@ -324,8 +351,9 @@ async def publish(
     if not result.get("success"):
         code = ((result.get("error") or {}).get("code")) or "overview_publish_failed"
         raise BridgeError(code, "Could not publish the live overview")
-    revision = (result.get("thread") or {}).get("revision", board["revision"] + 1)
-    state.update({"sha256": document["sha256"], "published_at": time.time(), "revision": revision})
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    written_thread = value.get("thread") or result.get("thread") or {}
+    revision = written_thread.get("revision") or value.get("revision") or board["revision"] + 1
     return {
         "written": True,
         **board,
@@ -336,13 +364,49 @@ async def publish(
     }
 
 
-def _publish_state(bridge) -> dict:
-    """In-process memory of the last published digest; a restart republishes harmlessly."""
-    state = getattr(bridge, "_live_overview_state", None)
-    if state is None:
-        state = {}
-        bridge._live_overview_state = state
-    return state
+def document_signature(text: str) -> str | None:
+    """Recover the state signature from a stored overview document.
+
+    Comparing rendered text would defeat the guard: the document repeats each
+    project's observation time, and any new collection stamps it afresh. The embedded
+    JSON block carries the state itself, and signature() already ignores the time
+    fields, so unchanged state hashes the same across processes.
+    """
+    marker = "```json\n"
+    start = text.rfind(marker)
+    if start < 0:
+        return None
+    body = text[start + len(marker) :].split("\n```", 1)[0]
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict) or parsed.get("schema") != OVERVIEW_SCHEMA:
+        return None
+    return hashlib.sha256(signature(parsed).encode("utf-8")).hexdigest()
+
+
+async def _already_stored(bridge, principal: str, thread_id: str, digest: str) -> bool:
+    """Ask ThreadDesk what it actually holds, so the guard outlives this process.
+
+    An in-process memory of the last digest would make every separate CLI call, and
+    every daemon restart, republish the same unchanged document. When the stored
+    document cannot be read, this reports a change: writing an up-to-date overview is
+    safe, silently keeping a stale one is not.
+    """
+    from kirabridge import threaddesk_dynamic
+
+    try:
+        stored = await threaddesk_dynamic.read(bridge, principal, "get_thread", {"id": thread_id})
+    except BridgeError:
+        return False
+    value = stored.get("value") if isinstance(stored.get("value"), dict) else {}
+    thread = value.get("thread") or value
+    notes = thread.get("notes")
+    if not isinstance(notes, str) or not notes.strip():
+        return False
+    stored_digest = document_signature(unwrap(notes))
+    return stored_digest is not None and stored_digest == digest
 
 
 def hausmeister_order(document: dict) -> str:
