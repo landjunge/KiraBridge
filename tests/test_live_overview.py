@@ -1,0 +1,325 @@
+"""The overview is one in-place document: one fetch, one write per real change."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from kirabridge import live_overview as lo
+from kirabridge import threaddesk_dynamic
+from kirabridge.bridge_core.models import BridgeError
+
+
+def row(**overrides):
+    base = {
+        "project": "KiraBridge",
+        "path": "/Users/x/KiraBridge",
+        "board_title": "KiraBridge Arbeiten",
+        "git": {
+            "available": True,
+            "branch": "main",
+            "local_commit": {"sha": "a" * 40, "short": "abc1234", "date": "2026-12-05T10:00:00Z"},
+            "last_push": {"sha": "a" * 40, "when": "2026-12-05T10:05:00Z", "push_confirmed": True},
+            "upstream": "origin/main",
+            "ahead": 0,
+            "behind": 0,
+            "uncommitted": {"tracked": 0, "untracked": 0, "total": 0},
+        },
+        "agents": ["qwen"],
+        "agent_running": True,
+        "waiting_orders": [],
+        "stale": False,
+        "observed_at": time.time(),
+    }
+    base.update(overrides)
+    return base
+
+
+def snapshot(rows):
+    return {"collected_at": 1700000000.0, "projects": rows, "unassigned": []}
+
+
+def test_stand_prefers_the_most_urgent_signal():
+    assert lo.project_stand(row(), ["irgendwas"]) == "widerspruch"
+    assert lo.project_stand(row(), []) == "agent arbeitet"
+    assert lo.project_stand(row(agent_running=False, waiting_orders=[{"id": "1"}]), []) == (
+        "auftrag wartet"
+    )
+    assert lo.project_stand(row(agent_running=False, stale=True), []) == "veraltet"
+    assert (
+        lo.project_stand(
+            row(agent_running=False, git={**row()["git"], "uncommitted": {"total": 3}}), []
+        )
+        == "unfertig"
+    )
+    assert lo.project_stand(row(agent_running=False), []) == "ruhend"
+
+
+def test_unpushed_commits_and_missing_upstream_are_both_contradictions():
+    one_ahead = row(git={**row()["git"], "ahead": 1})
+    many_ahead = row(git={**row()["git"], "ahead": 4})
+    assert lo.conflicts_of(one_ahead, None) == ["1 lokaler Commit nicht auf dem Server"]
+    assert lo.conflicts_of(many_ahead, None) == ["4 lokale Commits nicht auf dem Server"]
+    assert any(
+        "ohne Upstream" in note
+        for note in lo.conflicts_of(row(git={**row()["git"], "upstream": None}), None)
+    )
+    assert lo.conflicts_of(row(), None) == []
+
+
+def test_a_fetch_moved_upstream_is_not_reported_as_a_contradiction():
+    # Nearly every project looks like this after an ordinary fetch; flagging it
+    # would bury the real findings. push_confirmed still shows in the table.
+    fetched = row(
+        git={
+            **row()["git"],
+            "ahead": 0,
+            "last_push": {"sha": "a" * 40, "when": "2026-12-05T10:05:00Z", "push_confirmed": False},
+        }
+    )
+
+    assert lo.conflicts_of(fetched, None) == []
+    assert "nur fetch" in lo.render(snapshot([fetched]))["text"]
+
+
+def test_board_claiming_done_with_unsaved_files_is_a_contradiction():
+    dirty = row(git={**row()["git"], "uncommitted": {"tracked": 2, "untracked": 0, "total": 2}})
+    notes = lo.conflicts_of(dirty, {"claim": "abgeschlossen", "agent": "qwen"})
+    assert any("abgeschlossen" in note and "ungesichert" in note for note in notes)
+
+
+def test_fetch_window_names_the_exact_read():
+    document = lo.render(snapshot([row()]))
+    assert document["project_count"] == 1
+    body = json.loads(document["text"].split("```json\n")[1].split("\n```")[0])
+    assert body["schema"] == lo.OVERVIEW_SCHEMA
+    assert body["projects"][0]["name"] == "KiraBridge"
+
+
+def test_relooking_at_an_unchanged_state_does_not_count_as_a_change():
+    # Wall-clock observation must not move the write guard, or every refresh publishes.
+    first = lo.render(snapshot([row(observed_at=1700000000.0)]))
+    again = lo.render(snapshot([row(observed_at=1700099999.0)]))
+    changed = lo.render(snapshot([row(agent_running=False, agents=[], observed_at=1700000000.0)]))
+
+    assert first["sha256"] == again["sha256"]
+    assert first["sha256"] != changed["sha256"]
+    assert again["text"] != first["text"]  # the timestamp still shows in the document
+
+
+def test_a_new_commit_changes_the_state_signature():
+    pushed = row()
+    ahead = row(
+        git={
+            **row()["git"],
+            "local_commit": {"sha": "b" * 40, "short": "fff9999", "date": "2026-12-06T09:00:00Z"},
+        }
+    )
+
+    assert lo.render(snapshot([pushed]))["sha256"] != lo.render(snapshot([ahead]))["sha256"]
+
+
+def test_render_hides_projects_beyond_the_limit_and_says_so():
+    rows = [row(project=f"p{index}") for index in range(5)]
+    document = lo.render(snapshot(rows), limits={"max_projects": 2})
+
+    assert document["project_count"] == 2 and document["hidden_count"] == 3
+    assert "max_projects=2" in document["text"]
+
+
+def test_credentials_never_reach_the_document():
+    leaky = row(path="https://user:secrettoken123@github.com/x/y", project="t*ok*n")
+    document = lo.render(snapshot([leaky]))
+
+    assert "secrettoken123" not in document["text"]
+
+
+def test_marker_wins_over_a_manual_thread_with_the_same_title():
+    threads = [
+        {"id": "manual", "title": "Live-Projektübersicht", "description": ""},
+        {"id": "owned", "title": "Etwas anderes", "description": lo.OVERVIEW_MARKER},
+    ]
+
+    assert lo.find_overview(threads, "Live-Projektübersicht")["id"] == "owned"
+
+
+class FakeBridge:
+    def __init__(self):
+        self.config = type("C", (), {"threaddesk": type("T", (), {"workspace": "/tmp/ws"})()})()
+
+
+@pytest.fixture
+def peer(monkeypatch):
+    calls = []
+    state = {"threads": [], "revision": 3}
+
+    async def fake_read(bridge, principal, name, arguments):
+        calls.append(("read", name, arguments))
+        return {"success": True, "value": list(state["threads"])}
+
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        calls.append(("call", name, arguments, operation_id))
+        action = arguments.get("action")
+        if action == "create":
+            state["threads"].append(
+                {"id": "ov1", "title": arguments["data"]["title"], "revision": 0}
+            )
+            return {
+                "success": True,
+                "thread": {"id": "ov1", "revision": 0},
+            }
+        thread = state["threads"][0]
+        thread["revision"] = state["revision"] = thread["revision"] + 1
+        thread["notes"] = arguments["data"]["text"]
+        return {"success": True, "thread": {"id": "ov1", "revision": thread["revision"]}}
+
+    monkeypatch.setattr(threaddesk_dynamic, "read", fake_read)
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+    return {"calls": calls, "threads": state["threads"], "bridge": FakeBridge()}
+
+
+async def test_ensure_thread_reuses_the_existing_board(peer):
+    peer["threads"].append({"id": "old", "title": "alt", "description": lo.OVERVIEW_MARKER})
+    peer["bridge"].config.live_overview = None
+
+    found = await lo.ensure_thread(peer["bridge"], "local", "Live-Projektübersicht")
+
+    assert found == {"thread_id": "old", "revision": 0, "created": False}
+
+
+async def test_second_publish_with_same_content_does_not_write(peer):
+    bridge = peer["bridge"]
+    snap = snapshot([row()])
+
+    first = await lo.publish(bridge, "local", snap, limits={"title": "Live-Projektübersicht"})
+    writes_before = len(
+        [c for c in peer["calls"] if c[0] == "call" and c[2]["action"] == "set_note"]
+    )
+    second = await lo.publish(bridge, "local", snap, limits={"title": "Live-Projektübersicht"})
+
+    assert first["written"] is True
+    assert second["written"] is False and second["reason"] == "unchanged"
+    assert len([c for c in peer["calls"] if c[0] == "call" and c[2]["action"] == "set_note"]) == (
+        writes_before
+    )
+    assert second["fetch"] == {"tool": "get_thread", "arguments": {"id": "ov1"}}
+
+
+async def test_force_rewrites_the_same_content(peer):
+    bridge = peer["bridge"]
+    snap = snapshot([row()])
+    await lo.publish(bridge, "local", snap, limits={"title": "T"})
+
+    forced = await lo.publish(bridge, "local", snap, limits={"title": "T"}, force=True)
+
+    assert forced["written"] is True
+
+
+async def test_set_note_overwrites_instead_of_appending(peer):
+    await lo.publish(peer["bridge"], "local", snapshot([row()]), limits={"title": "T"})
+    note_calls = [c for c in peer["calls"] if c[0] == "call" and c[2].get("action") == "set_note"]
+
+    assert len(note_calls) == 1
+    assert note_calls[0][2]["data"]["append"] is False
+    assert note_calls[0][2]["operation_id"] == note_calls[0][3]
+
+
+async def test_oversized_overview_is_refused_before_any_write(peer, monkeypatch):
+    rows = [row(project=f"projekt-{index}") for index in range(3000)]
+    monkeypatch.setitem(lo.__dict__, "NOTES_LIMIT", 200)
+
+    with pytest.raises(BridgeError):
+        lo.render(snapshot(rows))
+
+
+def test_hausmeister_order_stays_inside_its_own_limit():
+    document = {"project_count": 30, "flagged_count": 12}
+
+    order = lo.hausmeister_order(document)
+
+    assert len(order) <= lo.HAUSMEISTER_ORDER_LIMIT
+    assert "Aktualität" in order and "Widersprüche" in order
+
+
+def test_take_over_candidates_excludes_agents_already_running():
+    class Workers:
+        workers = {
+            "codex": type("W", (), {"agent": "codex"})(),
+            "qwen": type("W", (), {"agent": "qwen"})(),
+            "grok": type("W", (), {"agent": None})(),
+        }
+
+    config = type("C", (), {"team": Workers()})()
+
+    assert lo.take_over_candidates(config, {"agents": ["qwen"]}) == ["codex", "grok"]
+
+
+def _seed_task(store, task_id: str, operation: str) -> None:
+    import time as _time
+
+    store.db.execute(
+        "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,state,created,updated,"
+        "attempt,evidence) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            task_id,
+            "local",
+            task_id,
+            "hash-" + task_id,
+            operation,
+            "{}",
+            "created",
+            _time.time(),
+            _time.time(),
+            1,
+            "{}",
+        ),
+    )
+    store.db.commit()
+
+
+def _walk_to_running(store, task_id: str) -> None:
+    from kirabridge.bridge_core.models import State
+
+    for state in (State.QUEUED, State.ACCEPTED, State.RUNNING):
+        store.transition(task_id, state, {"reason": state.value})
+
+
+def test_terminal_transition_notifies_the_observer_after_the_commit(tmp_path):
+    from kirabridge.bridge_core.models import State
+    from kirabridge.task_manager.store import Store
+
+    store = Store(tmp_path / "bridge.sqlite3")
+    seen = []
+    store.on_terminal_state = lambda task_id, state: seen.append((task_id, state))
+    try:
+        _seed_task(store, "t1", "overview.refresh")
+        _walk_to_running(store, "t1")
+        assert seen == []  # a non-terminal move must not wake the overview
+        store.transition("t1", State.COMPLETED, {"reason": "done"})
+    finally:
+        store.close()
+
+    assert seen == [("t1", State.COMPLETED)]
+
+
+def test_a_broken_observer_cannot_undo_a_committed_transition(tmp_path):
+    from kirabridge.bridge_core.models import State
+    from kirabridge.task_manager.store import Store
+
+    store = Store(tmp_path / "bridge.sqlite3")
+
+    def explode(task_id, state):
+        raise RuntimeError("observer is on fire")
+
+    store.on_terminal_state = explode
+    try:
+        _seed_task(store, "t2", "clipboard.read")
+        _walk_to_running(store, "t2")
+        store.transition("t2", State.COMPLETED, {"reason": "done"})
+        task = store.get("t2", "local")
+    finally:
+        store.close()
+
+    assert task["state"] == State.COMPLETED

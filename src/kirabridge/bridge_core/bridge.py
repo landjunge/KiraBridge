@@ -27,6 +27,7 @@ from kirabridge.bridge_core.models import (
     HandoffReference,
     HandoffStartInput,
     ImageInput,
+    LiveOverviewInput,
     MoveInput,
     ObservationReadInput,
     PathInput,
@@ -145,6 +146,7 @@ INPUTS = {
     "threaddesk.manage": ThreadDeskManageInput,
     "threaddesk.knowledge": ThreadDeskKnowledgeInput,
     "observations.read": ObservationReadInput,
+    "overview.refresh": LiveOverviewInput,
     "workflow.stop": WorkflowStopInput,
     "agent.status": EmptyInput,
     "logs.live": LiveLogsInput,
@@ -400,6 +402,11 @@ class Bridge:
         from kirabridge.workplan_loop import WorkplanLoop
 
         self.workplan_loop = WorkplanLoop(self)
+        from kirabridge import live_overview
+
+        self.live_overview = live_overview.attach(self)
+        if self.live_overview is not None:
+            self.store.on_terminal_state = self.live_overview.observe
         self.message_receiver = MessageReceiver(self)
         from kirabridge.team_manager import TeamManager
         from kirabridge.team_manager.dispatcher import TeamDispatcher
@@ -1135,6 +1142,11 @@ class Bridge:
             from kirabridge.threaddesk_dynamic import execute as dynamic_execute
 
             return await dynamic_execute(self, task, args, running)
+        if operation == "overview.refresh":
+            from kirabridge import live_overview
+
+            await running({"evidence_type": "local_operation_entered", "operation": operation})
+            return await live_overview.refresh(self, principal, force=args.force)
         if operation.startswith("threaddesk."):
             return await self.threaddesk.execute(task, args, running)
         if operation == "observations.read":
@@ -1378,6 +1390,8 @@ class Bridge:
                     )
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
+            if self.live_overview is not None:
+                self._overview_task = asyncio.create_task(self.live_overview.maintain())
         except BaseException:
             for stop in (
                 self.team_dispatcher.stop,
@@ -1393,6 +1407,10 @@ class Bridge:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        pending = getattr(self, "_overview_task", None)
+        if pending is not None:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
         try:
             await self.workplan_loop.stop()
             try:

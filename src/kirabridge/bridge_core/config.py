@@ -780,6 +780,27 @@ class AcpPapHostConfig(BaseModel):
     enabled: bool = Field(default=False, strict=True)
 
 
+class ProjectEntry(BaseModel):
+    """One declared project: its checkout and the existing board that carries its detail."""
+
+    model_config = ConfigDict(extra="forbid")
+    path: str
+    board_title: str | None = None
+
+
+class LiveOverviewConfig(BaseModel):
+    """The single mutable overview document; never a per-event append."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    title: str = Field(default="Live-Projektübersicht", min_length=1, max_length=120)
+    # Publishes inside this window collapse into one; events stay the trigger.
+    min_publish_seconds: float = Field(default=45, ge=5, le=3600)
+    stale_seconds: float = Field(default=3600, ge=60, le=604800)
+    max_projects: int = Field(default=24, ge=1, le=200)
+    ask_hausmeister: bool = True
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -803,6 +824,10 @@ class Config(BaseModel):
             for provider in ("claude", "grok"):
                 if getattr(self.workplan_loop, provider) is None:
                     value["workplan_loop"].pop(provider, None)
+        if not self.projects:
+            value.pop("projects", None)
+        if self.live_overview == LiveOverviewConfig():
+            value.pop("live_overview", None)
         return value
 
     @model_validator(mode="before")
@@ -865,6 +890,8 @@ class Config(BaseModel):
     visible_handoffs: VisibleHandoffConfig = Field(default_factory=VisibleHandoffConfig)
     workplan_loop: WorkplanLoopConfig = Field(default_factory=WorkplanLoopConfig)
     acp_pap_host: AcpPapHostConfig = Field(default_factory=AcpPapHostConfig)
+    projects: dict[str, ProjectEntry] = Field(default_factory=dict)
+    live_overview: LiveOverviewConfig = Field(default_factory=LiveOverviewConfig)
 
     terminal: TerminalConfig = Field(default_factory=TerminalConfig)
 

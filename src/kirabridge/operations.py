@@ -118,6 +118,7 @@ for _name in (
     "threaddesk.dynamic",
     "threaddesk.manage",
     "threaddesk.knowledge",
+    "overview.refresh",
     "admin.execute",
 ):
     OPERATIONS[_name] = Operation(
@@ -145,7 +146,7 @@ for _name in (
         else "bridge.health"
         if _name == "platform.status"
         else "threaddesk.manage"
-        if _name == "threaddesk.dynamic"
+        if _name in {"threaddesk.dynamic", "overview.refresh"}
         else "task.cancel"
         if _name == "queue.control"
         else "files.inspect"
