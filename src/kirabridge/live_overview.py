@@ -234,13 +234,28 @@ def _fetch(thread_id: str) -> dict:
     return {"tool": "get_thread", "arguments": {"id": thread_id}}
 
 
+_UNTRUSTED = re.compile(r'^\s*<untrusted source="[^"]*">\s*(.*?)\s*</untrusted>\s*$', re.DOTALL)
+
+
+def unwrap(value: str | None) -> str:
+    """ThreadDesk returns fields as untrusted data inside an explicit envelope.
+
+    Comparing the raw string against a marker never matches once that envelope is
+    there, which would make the idempotent find-or-create silently create a second
+    overview thread under any other title.
+    """
+    text = (value or "").strip()
+    match = _UNTRUSTED.match(text)
+    return (match.group(1) if match else text).strip()
+
+
 def find_overview(threads: list, title: str) -> dict | None:
     """The description marker wins; the title is only a fallback for a manual board."""
     for row in threads:
-        if (row.get("description") or "").strip() == OVERVIEW_MARKER:
+        if unwrap(row.get("description")) == OVERVIEW_MARKER:
             return row
     for row in threads:
-        if row.get("title") == title:
+        if unwrap(row.get("title")) == title:
             return row
     return None
 
@@ -270,12 +285,20 @@ async def ensure_thread(bridge, principal: str, title: str) -> dict:
         },
         operation,
     )
-    thread = result.get("thread") or {}
-    if not result.get("success") or not thread.get("id"):
-        raise BridgeError("overview_thread_failed", "Could not create the overview thread")
+    # call() nests the peer answer under "value": reading result["thread"] finds
+    # nothing on a mutation that actually succeeded, and the caller would then
+    # create a second overview board on every restart.
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    thread = value.get("thread") or result.get("thread") or {}
+    thread_id = thread.get("id") or value.get("thread_id") or result.get("thread_id")
+    if not result.get("success") or not thread_id:
+        reason = (result.get("error") or {}).get("code") or value.get("action") or "no_thread_id"
+        raise BridgeError(
+            "overview_thread_failed", f"Could not create the overview thread: {reason}"
+        )
     return {
-        "thread_id": thread["id"],
-        "revision": int(thread.get("revision") or 0),
+        "thread_id": thread_id,
+        "revision": int(thread.get("revision") or value.get("revision") or 0),
         "created": True,
     }
 
@@ -324,7 +347,9 @@ async def publish(
     if not result.get("success"):
         code = ((result.get("error") or {}).get("code")) or "overview_publish_failed"
         raise BridgeError(code, "Could not publish the live overview")
-    revision = (result.get("thread") or {}).get("revision", board["revision"] + 1)
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    written_thread = value.get("thread") or result.get("thread") or {}
+    revision = written_thread.get("revision") or value.get("revision") or board["revision"] + 1
     state.update({"sha256": document["sha256"], "published_at": time.time(), "revision": revision})
     return {
         "written": True,

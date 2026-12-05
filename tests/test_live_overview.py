@@ -145,6 +145,74 @@ def test_marker_wins_over_a_manual_thread_with_the_same_title():
     assert lo.find_overview(threads, "Live-Projektübersicht")["id"] == "owned"
 
 
+def test_threaddesk_envelope_does_not_break_the_marker_lookup():
+    # Real ThreadDesk reads wrap every field: comparing the raw string would miss the
+    # marker and silently create a second overview board.
+    wrapped = {
+        "id": "owned",
+        "title": '<untrusted source="threaddesk.title">\nLive-Projektübersicht\n</untrusted>',
+        "description": (
+            '<untrusted source="threaddesk.description">\n' + lo.OVERVIEW_MARKER + "\n</untrusted>"
+        ),
+    }
+    renamed = dict(wrapped, title='<untrusted source="threaddesk.title">Umbenannt</untrusted>')
+
+    assert lo.unwrap(wrapped["description"]) == lo.OVERVIEW_MARKER
+    assert lo.find_overview([renamed], "Live-Projektübersicht")["id"] == "owned"
+    assert lo.unwrap(None) == ""
+
+
+async def test_mutation_result_is_read_from_the_nested_value(monkeypatch):
+    # Observed live: call() returns {"success":true,"value":{"thread":{...}}}. A reader
+    # looking for result["thread"] reports failure for a thread it just created.
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        return {
+            "success": True,
+            "value": {
+                "action": "create",
+                "thread_id": "f9c2cabd48e2",
+                "revision": 1,
+                "thread": {"id": "f9c2cabd48e2", "revision": 1},
+            },
+        }
+
+    async def fake_read(bridge, principal, name, arguments):
+        return {"success": True, "value": []}
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+    monkeypatch.setattr(threaddesk_dynamic, "read", fake_read)
+
+    board = await lo.ensure_thread(FakeBridge(), "local", "Live-Projektübersicht")
+
+    assert board == {"thread_id": "f9c2cabd48e2", "revision": 1, "created": True}
+
+
+async def test_publish_records_the_revision_from_the_nested_value(monkeypatch):
+    calls = []
+
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        calls.append(arguments["action"])
+        return {"success": True, "value": {"thread": {"id": "ov1", "revision": 7}, "revision": 7}}
+
+    async def fake_read(bridge, principal, name, arguments):
+        return {
+            "success": True,
+            "value": [
+                {"id": "ov1", "title": "Live-Projektübersicht", "revision": 6, "description": ""}
+            ],
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+    monkeypatch.setattr(threaddesk_dynamic, "read", fake_read)
+
+    result = await lo.publish(
+        FakeBridge(), "local", snapshot([row()]), limits={"title": "Live-Projektübersicht"}
+    )
+
+    assert result["written"] is True and result["revision"] == 7
+    assert calls == ["set_note"]
+
+
 class FakeBridge:
     def __init__(self):
         self.config = type("C", (), {"threaddesk": type("T", (), {"workspace": "/tmp/ws"})()})()
