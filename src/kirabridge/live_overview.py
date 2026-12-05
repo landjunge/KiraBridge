@@ -620,7 +620,42 @@ class LiveOverview:
             self.last_result["trigger"] = trigger
         except BridgeError as exc:
             self.last_result = {"trigger": trigger, "error": exc.code}
+        except Exception as exc:  # noqa: BLE001 - a bad pass must not end the loop
+            # Without this, one unexpected value in the operator's own task rows
+            # would stop the overview from ever refreshing again, silently.
+            self.last_result = {
+                "trigger": trigger,
+                "error": f"{type(exc).__name__}",
+            }
+        self._record(trigger)
         return self.last_result
+
+    def _record(self, trigger: str) -> None:
+        """One audit row per pass, so the loop can be proven alive from the chain."""
+        store = getattr(self.bridge, "store", None)
+        if store is None:
+            return
+        result = self.last_result or {}
+        overview = result.get("overview") or {}
+        try:
+            store.audit(
+                "overview.refresh",
+                "local",
+                None,
+                {
+                    "trigger": trigger,
+                    "outcome": (
+                        "error"
+                        if result.get("error")
+                        else ("written" if overview.get("written") else "unchanged")
+                    ),
+                    "error": result.get("error"),
+                    "sha256": (overview.get("sha256") or result.get("sha256") or "")[:16],
+                    "projects": result.get("project_count"),
+                },
+            )
+        except Exception:  # noqa: BLE001 - observability must not break the refresh
+            pass
 
     async def maintain(self) -> None:
         """Timer floor so a project with no new events still ages visibly."""

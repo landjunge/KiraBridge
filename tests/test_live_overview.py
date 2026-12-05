@@ -538,3 +538,76 @@ def test_a_broken_observer_cannot_undo_a_committed_transition(tmp_path):
         store.close()
 
     assert task["state"] == State.COMPLETED
+
+
+class RecordingStore:
+    def __init__(self):
+        self.rows = []
+
+    def audit(self, kind, principal, task_id, metadata):
+        self.rows.append((kind, metadata))
+
+
+class TimerBridge:
+    config = type(
+        "C",
+        (),
+        {
+            "live_overview": type("L", (), {"enabled": True, "min_publish_seconds": 5})(),
+            "threaddesk": type("T", (), {"workspace": "/tmp/ws"})(),
+        },
+    )()
+
+    def __init__(self):
+        self.store = RecordingStore()
+
+
+async def test_an_unexpected_error_does_not_end_the_refresh_loop(monkeypatch):
+    # Observed risk: 45 team_work rows have started IS NULL. A TypeError escaping here
+    # would stop the daemon refreshing the overview for the rest of its life.
+    async def explode(*args, **kwargs):
+        raise TypeError("unsupported operand type(s) for -: 'float' and 'NoneType'")
+
+    monkeypatch.setattr(lo, "refresh", explode)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    result = await service.run_now("timer")
+
+    assert result["trigger"] == "timer"
+    assert result["error"] == "TypeError"
+
+
+async def test_each_pass_leaves_one_audit_row(monkeypatch):
+    async def unchanged(*args, **kwargs):
+        return {"overview": {"written": False, "sha256": "abc123def456", "reason": "unchanged"}}
+
+    monkeypatch.setattr(lo, "refresh", unchanged)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    await service.run_now("timer")
+    service.last_run = 0  # skip the debounce wait so the case stays fast
+    await service.run_now("event")
+
+    kinds = [row[0] for row in bridge.store.rows]
+    outcomes = [row[1]["outcome"] for row in bridge.store.rows]
+    triggers = [row[1]["trigger"] for row in bridge.store.rows]
+
+    assert kinds == ["overview.refresh", "overview.refresh"]
+    assert outcomes == ["unchanged", "unchanged"]
+    assert triggers == ["timer", "event"]
+
+
+async def test_a_failing_pass_is_recorded_and_does_not_raise(monkeypatch):
+    async def broken(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(lo, "refresh", broken)
+    bridge = TimerBridge()
+    service = lo.LiveOverview(bridge)
+
+    out = await service.run_now("timer")
+
+    assert out["error"] == "ValueError"
+    assert bridge.store.rows[-1][1]["outcome"] == "error"
