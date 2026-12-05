@@ -1,0 +1,540 @@
+"""The one mutable Live-Projektübersicht document and its publish guard.
+
+The overview is a single ThreadDesk thread whose notes are rewritten in place,
+so ChatGPT needs exactly one fetch and an event that changes nothing writes
+nothing. Per-project detail stays in the existing "… Arbeiten" boards.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+import time
+
+from kirabridge.bridge_core.models import BridgeError
+
+OVERVIEW_MARKER = "kirabridge-live-overview:v1"
+OVERVIEW_SCHEMA = "kirabridge.live-overview/v1"
+NOTES_LIMIT = 100_000
+HAUSMEISTER_ORDER_LIMIT = 500
+# Timestamps describe when we looked, not how the project stands. They must stay out
+# of the write guard or every idle refresh would count as a change and publish again.
+_TIME_FIELDS = ("observed_at", "generated_at", "seen_at", "last_seen", "last_seen_age_seconds")
+
+
+def signature(body: dict) -> str:
+    def strip(value):
+        if isinstance(value, dict):
+            return {
+                key: strip(item) for key, item in sorted(value.items()) if key not in _TIME_FIELDS
+            }
+        if isinstance(value, list):
+            return [strip(item) for item in value]
+        return value
+
+    return json.dumps(strip(body), ensure_ascii=False, sort_keys=True, default=str)
+
+
+# ThreadDesk refuses notes containing credentials. A git remote URL can legally
+# carry one, so the rendered text is scrubbed before it can fail a whole publish.
+_SECRET_LIKE = re.compile(
+    r"(?i)(?:[?&](?:access_token|auth|key|token)=|://[^/\s:@]{1,64}:[^/\s:@]{1,64}@)"
+)
+_TOKEN_RUN = re.compile(r"[A-Za-z0-9_\-]{24,}")
+_STANDS = ("widerspruch", "agent arbeitet", "auftrag wartet", "veraltet", "unfertig", "ruhend")
+
+
+def scrub(value: str) -> str:
+    if not _SECRET_LIKE.search(value):
+        return value
+    hidden = _SECRET_LIKE.sub("[geschützt]", value)
+    return _TOKEN_RUN.sub("[gekürzt]", hidden)
+
+
+def _shorten(value: str, limit: int) -> str:
+    text = " ".join(str(value or "").split())
+    return text if len(text) <= limit else text[: max(0, limit - 1)] + "…"
+
+
+def _stamp(seconds: float | None) -> str:
+    if not isinstance(seconds, (int, float)):
+        return "–"
+    return time.strftime("%Y-%m-%d %H:%M", time.gmtime(seconds)) + "Z"
+
+
+def _iso(value: str | None) -> str:
+    return (value or "")[:16].replace("T", " ") or "–"
+
+
+def project_stand(row: dict, conflicts: list[str]) -> str:
+    """One label per project, most urgent first; a contradiction outruns a live agent."""
+    if conflicts:
+        return "widerspruch"
+    if row.get("agent_running"):
+        return "agent arbeitet"
+    if row.get("waiting_orders"):
+        return "auftrag wartet"
+    if row.get("stale"):
+        return "veraltet"
+    if (row.get("git", {}).get("uncommitted") or {}).get("total"):
+        return "unfertig"
+    return "ruhend"
+
+
+def conflicts_of(row: dict, resume: dict | None) -> list[str]:
+    """Deterministic contradictions between what a project claims and what it shows."""
+    notes = []
+    git = row.get("git") or {}
+    uncommitted = (git.get("uncommitted") or {}).get("total") or 0
+    if resume and resume.get("claim") == "abgeschlossen" and uncommitted:
+        notes.append(f"Board meldiert abgeschlossen, {uncommitted} Dateien noch ungesichert")
+    ahead = git.get("ahead")
+    if isinstance(ahead, int) and ahead > 0:
+        notes.append(f"{ahead} {commits_word(ahead)} nicht auf dem Server")
+    if git.get("upstream") is None and git.get("available"):
+        notes.append("Branch ohne Upstream — letzter Push nicht belegbar")
+    # A remote-tracking ref moved by a plain fetch is normal traffic, not a
+    # contradiction; last_push.push_confirmed already states that in the table.
+    if row.get("agent_running") and row.get("stale"):
+        notes.append("Agent läuft, Projekt gilt dennoch als veraltet")
+    if not row.get("agents") and resume and resume.get("agent"):
+        notes.append(f"Letzter Agent {resume['agent']} ohne fortlebenden Prozess")
+    return notes
+
+
+def commits_word(count: int) -> str:
+    return "lokaler Commit" if count == 1 else "lokale Commits"
+
+
+def _row_json(row: dict, stand: str, conflicts: list[str], resume: dict | None) -> dict:
+    git = row.get("git") or {}
+    return {
+        "name": row["project"],
+        "stand": stand,
+        "branch": git.get("branch"),
+        "last_local_commit": git.get("local_commit"),
+        "last_push": git.get("last_push"),
+        "ahead": git.get("ahead"),
+        "behind": git.get("behind"),
+        "uncommitted": git.get("uncommitted"),
+        "agents": row.get("agents") or [],
+        "agent_running": bool(row.get("agent_running")),
+        "waiting_orders": row.get("waiting_orders") or [],
+        "taking_over": row.get("taking_over") or [],
+        "next_step": (resume or {}).get("next_step"),
+        "last_step": (resume or {}).get("last_step"),
+        "interrupted": (resume or {}).get("interrupted"),
+        "conflicts": conflicts,
+        "stale": bool(row.get("stale")),
+        "observed_at": row.get("observed_at"),
+        "board_title": row.get("board_title"),
+    }
+
+
+def render(
+    snapshot: dict,
+    *,
+    resumes: dict[str, dict] | None = None,
+    limits: dict | None = None,
+) -> dict:
+    """Render the whole overview document plus its hash; nothing is written here."""
+    limits = limits or {}
+    max_projects = int(limits.get("max_projects", 24))
+    resumes = resumes or {}
+    moment = snapshot.get("collected_at") or time.time()
+    rows = list(snapshot.get("projects") or [])
+    shown, hidden = rows[:max_projects], len(rows) - max_projects
+    payload = []
+    for row in shown:
+        resume = resumes.get(row["project"])
+        conflicts = conflicts_of(row, resume)
+        payload.append(_row_json(row, project_stand(row, conflicts), conflicts, resume))
+    lines = [
+        "# Live-Projektübersicht",
+        f"Aktualisiert: {_stamp(moment)} · {len(payload)} Projekte · Schema: {OVERVIEW_SCHEMA}",
+        "Ein Ereignis ohne Änderung schreibt nichts. Details je Projekt im eigenen Arbeiten-Board.",
+        "",
+        "| Projekt | Stand | Letzter Commit | Letzter Push | Uncommitted | Agent | Nächster Schritt | Zeitstempel |",  # noqa: E501
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for item in payload:
+        commit = item["last_local_commit"] or {}
+        push = item["last_push"] or {}
+        uncommitted = item["uncommitted"] or {}
+        agents = ", ".join(item["agents"]) or "–"
+        if item["agent_running"]:
+            agents += " (live)"
+        lines.append(
+            "| "
+            + " | ".join(
+                (
+                    _shorten(item["name"], 40),
+                    item["stand"],
+                    _shorten(f"{commit.get('short', '–')} ({_iso(commit.get('date'))})", 46),
+                    _shorten(
+                        f"{(push.get('sha') or '')[:8] or '–'} ({_iso(push.get('when'))}"
+                        + (", Push" if push.get("push_confirmed") else ", nur fetch")
+                        + ")"
+                        if push
+                        else "–",
+                        46,
+                    ),
+                    f"{uncommitted.get('tracked', 0)}+{uncommitted.get('untracked', 0)}",
+                    _shorten(agents, 30),
+                    _shorten(item["next_step"] or "–", 60),
+                    _iso(commit.get("date")),
+                )
+            )
+            + " |"
+        )
+    flagged = [item for item in payload if item["conflicts"] or item["stale"]]
+    lines += ["", "## Prüfung (Aktualität und Widersprüche)"]
+    if flagged:
+        for item in flagged:
+            if item["stale"]:
+                lines.append(f"- {item['name']}: keine Aktivität innerhalb des Zeitlimits")
+            for note in item["conflicts"]:
+                lines.append(f"- {item['name']}: {note}")
+    else:
+        lines.append("- keine Auffälligkeit")
+    stalled = [item for item in payload if item["waiting_orders"]]
+    if stalled:
+        lines += ["", "## Liegen gebliebene Aufträge"]
+        for item in stalled:
+            for order in item["waiting_orders"][:3]:
+                owners = ", ".join(order.get("may_take_over") or []) or "niemand angemeldet"
+                lines.append(
+                    f"- {item['name']} · {_shorten(order.get('title'), 70)} · "
+                    f"{order.get('state')} · seit {order.get('age_hours')} h · übernehmen: {owners}"
+                )
+    if hidden > 0:
+        lines += ["", f"{hidden} weitere Projekte nicht angezeigt (max_projects={max_projects})."]
+    body = {"schema": OVERVIEW_SCHEMA, "generated_at": moment, "projects": payload}
+    lines += [
+        "",
+        "```json",
+        json.dumps(body, ensure_ascii=False, separators=(",", ":"), default=str),
+        "```",
+    ]
+    text = scrub("\n".join(lines))
+    if len(text) > NOTES_LIMIT:
+        raise BridgeError("overview_too_large", "Live overview exceeds the ThreadDesk note limit")
+    return {
+        "text": text,
+        "sha256": hashlib.sha256(signature(body).encode("utf-8")).hexdigest(),
+        "project_count": len(payload),
+        "hidden_count": max(0, hidden),
+        "flagged_count": len(flagged),
+    }
+
+
+def _fetch(thread_id: str) -> dict:
+    return {"tool": "get_thread", "arguments": {"id": thread_id}}
+
+
+def find_overview(threads: list, title: str) -> dict | None:
+    """The description marker wins; the title is only a fallback for a manual board."""
+    for row in threads:
+        if (row.get("description") or "").strip() == OVERVIEW_MARKER:
+            return row
+    for row in threads:
+        if row.get("title") == title:
+            return row
+    return None
+
+
+async def ensure_thread(bridge, principal: str, title: str) -> dict:
+    """Find the overview thread or create it as a top-level board, exactly once."""
+    from kirabridge import threaddesk_dynamic
+
+    listing = await threaddesk_dynamic.read(bridge, principal, "list_threads", {})
+    found = find_overview(listing.get("value") or [], title)
+    if found:
+        return {
+            "thread_id": found["id"],
+            "revision": int(found.get("revision") or 0),
+            "created": False,
+        }
+    operation = "overview-create-" + hashlib.sha256(title.encode()).hexdigest()[:16]
+    result = await threaddesk_dynamic.call(
+        bridge,
+        principal,
+        "thread_manage",
+        {
+            "action": "create",
+            "data": {"title": title, "description": OVERVIEW_MARKER, "parent_thread_id": None},
+            "operation_id": operation,
+            "expected_revision": 0,
+        },
+        operation,
+    )
+    thread = result.get("thread") or {}
+    if not result.get("success") or not thread.get("id"):
+        raise BridgeError("overview_thread_failed", "Could not create the overview thread")
+    return {
+        "thread_id": thread["id"],
+        "revision": int(thread.get("revision") or 0),
+        "created": True,
+    }
+
+
+async def publish(
+    bridge,
+    principal: str,
+    snapshot: dict,
+    *,
+    resumes: dict[str, dict] | None = None,
+    limits: dict | None = None,
+    force: bool = False,
+) -> dict:
+    """Rewrite the overview in place, but only when the rendered document changed."""
+    from kirabridge import threaddesk_dynamic
+
+    document = render(snapshot, resumes=resumes, limits=limits)
+    board = await ensure_thread(
+        bridge, principal, (limits or {}).get("title", "Live-Projektübersicht")
+    )
+    state = _publish_state(bridge)
+    if not force and state.get("sha256") == document["sha256"]:
+        return {
+            "written": False,
+            "reason": "unchanged",
+            **board,
+            "sha256": document["sha256"],
+            "fetch": _fetch(board["thread_id"]),
+        }
+    key = document["sha256"][:24]
+    operation = f"overview-note-{key}"
+    result = await threaddesk_dynamic.call(
+        bridge,
+        principal,
+        "thread_manage",
+        {
+            "action": "set_note",
+            "id": board["thread_id"],
+            "data": {"text": document["text"], "append": False},
+            "operation_id": operation,
+            "expected_revision": board["revision"],
+        },
+        operation,
+        compact_response=True,
+    )
+    if not result.get("success"):
+        code = ((result.get("error") or {}).get("code")) or "overview_publish_failed"
+        raise BridgeError(code, "Could not publish the live overview")
+    revision = (result.get("thread") or {}).get("revision", board["revision"] + 1)
+    state.update({"sha256": document["sha256"], "published_at": time.time(), "revision": revision})
+    return {
+        "written": True,
+        **board,
+        "revision": revision,
+        "sha256": document["sha256"],
+        "project_count": document["project_count"],
+        "fetch": _fetch(board["thread_id"]),
+    }
+
+
+def _publish_state(bridge) -> dict:
+    """In-process memory of the last published digest; a restart republishes harmlessly."""
+    state = getattr(bridge, "_live_overview_state", None)
+    if state is None:
+        state = {}
+        bridge._live_overview_state = state
+    return state
+
+
+def hausmeister_order(document: dict) -> str:
+    """Fixed, short review order: the Hausmeister judges, this module only measures."""
+    summary = (
+        f"Prüfe diese Live-Projektübersicht ({document['project_count']} Projekte) auf "
+        f"Aktualität und Widersprüche. {document['flagged_count']} Auffälligkeiten sind "
+        "im Abschnitt Prüfung aufgelistet. Nenne veraltete Projekte und Widersprüche, "
+        "die dort nicht stehen. Lösche nichts und fordere keine Schlüssel an."
+    )
+    return summary[:HAUSMEISTER_ORDER_LIMIT]
+
+
+async def ask_hausmeister(bridge, principal: str, thread_id: str, document: dict) -> dict:
+    """Hand the freshness and contradiction review to the ThreadDesk Hausmeister."""
+    from kirabridge import threaddesk_dynamic
+
+    order = hausmeister_order(document)
+    operation = "overview-review-" + document["sha256"][:24]
+    result = await threaddesk_dynamic.call(
+        bridge,
+        principal,
+        "td_hausmeister__enqueue",
+        {"thread_id": thread_id, "order": order},
+        operation,
+    )
+    value = result.get("value") or {}
+    return {
+        "requested": bool(result.get("success")),
+        "duplicate": bool(value.get("duplicate")),
+        "job_id": (value.get("job") or {}).get("id"),
+        "error": (result.get("error") or {}).get("code"),
+    }
+
+
+def take_over_candidates(config, row: dict) -> list[str]:
+    """Agents that could pick this project up: configured, and not already running here."""
+    running = set(row.get("agents") or [])
+    workers = getattr(getattr(config, "team", None), "workers", {}) or {}
+    names = []
+    for principal, worker in workers.items():
+        agent = getattr(worker, "agent", None) or principal
+        if principal in running or agent in running:
+            continue
+        names.append(principal)
+    return sorted(set(names))
+
+
+def _board_index(threads: list, wanted: set[str]) -> dict[str, str]:
+    index = {}
+    for row in threads:
+        title = row.get("title")
+        if title in wanted and title not in index:
+            index[title] = row["id"]
+    return index
+
+
+async def refresh(bridge, principal: str, *, force: bool = False) -> dict:
+    """Collect, judge, and publish once. The whole order runs through this call."""
+    from kirabridge import project_inventory, resume_points, threaddesk_dynamic
+
+    config = bridge.config
+    limits = config.live_overview
+    if not limits.enabled:
+        raise BridgeError("overview_disabled", "Live overview is disabled")
+    if not config.threaddesk.workspace:
+        raise BridgeError("overview_workspace", "ThreadDesk workspace is not configured")
+    projects = project_inventory.load_projects(config)[: limits.max_projects]
+    snapshot = await project_inventory.collect(projects, stale_seconds=limits.stale_seconds)
+    wanted = {spec.board_title for spec in projects if spec.board_title}
+    listing = await threaddesk_dynamic.read(bridge, principal, "list_threads", {})
+    threads = listing.get("value") or []
+    boards = _board_index(threads, wanted)
+    # Worker cwds widen the join: a team order may run in a worktree of the project.
+    worker_cwds: dict[str, list[str]] = {}
+    for spec in projects:
+        prefixes = [str(spec.path)]
+        for worker in (getattr(config.team, "workers", {}) or {}).values():
+            cwd = getattr(worker, "cwd", None)
+            if not cwd:
+                continue
+            resolved = project_inventory.assign_project(cwd, [spec])
+            if resolved == spec.name or (resolved is None and str(cwd).startswith(str(spec.path))):
+                prefixes.append(str(cwd))
+        worker_cwds[spec.name] = prefixes
+    grouped = resume_points.orders_for_project(
+        bridge.store, worker_cwds, stale_seconds=limits.stale_seconds
+    )
+    resumes = {}
+    for row in snapshot["projects"]:
+        orders = grouped.get(row["project"], [])
+        row["waiting_orders"] = [
+            {
+                "id": item["id"],
+                "title": item["title"],
+                "state": item["state"],
+                "age_hours": item["age_hours"],
+                "assignee": item["assignee"],
+                "may_take_over": take_over_candidates(config, row),
+            }
+            for item in orders
+            if item["stale"]
+        ]
+        resumes[row["project"]] = resume_points.resume_for(
+            row["project"], row, orders, take_over=take_over_candidates(config, row)
+        )
+    settings = {
+        "max_projects": limits.max_projects,
+        "title": limits.title,
+    }
+    published = await publish(
+        bridge, principal, snapshot, resumes=resumes, limits=settings, force=force
+    )
+    outcome = {"overview": published, "resumes": {}, "hausmeister": None}
+    if published.get("written"):
+        if limits.ask_hausmeister:
+            document = render(snapshot, resumes=resumes, limits=settings)
+            outcome["hausmeister"] = await ask_hausmeister(
+                bridge, principal, published["thread_id"], document
+            )
+        for name, resume in resumes.items():
+            spec = next((item for item in projects if item.name == name), None)
+            board = boards.get(spec.board_title) if spec and spec.board_title else None
+            if board is None:
+                outcome["resumes"][name] = {"written": False, "reason": "board_unresolved"}
+                continue
+            try:
+                outcome["resumes"][name] = await asyncio.to_thread(
+                    resume_points.write_resume_point,
+                    config.threaddesk.workspace,
+                    board,
+                    resume,
+                    actor="KiraBridge",
+                )
+            except BridgeError as exc:
+                outcome["resumes"][name] = {"written": False, "reason": exc.code}
+    outcome["project_count"] = len(snapshot["projects"])
+    outcome["unassigned_agents"] = snapshot["unassigned"]
+    return outcome
+
+
+class LiveOverview:
+    """Event-driven owner mounted on the bridge, following the workplan_loop pattern."""
+
+    def __init__(self, bridge) -> None:
+        self.bridge = bridge
+        self.last_run = 0.0
+        self.pending = False
+        self.inflight = None
+        self.last_result: dict | None = None
+
+    def observe(self, *_args, **_kwargs) -> None:
+        """Called on every terminal task transition; coalesced, never blocking."""
+        if not self.bridge.config.live_overview.enabled:
+            return
+        self.pending = True
+        task = self.inflight
+        if task is not None and not task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self.inflight = loop.create_task(self.run_now("event"))
+
+    async def run_now(self, trigger: str) -> dict:
+        self.pending = False
+        gap = self.bridge.config.live_overview.min_publish_seconds
+        since = time.time() - self.last_run
+        if trigger == "event" and since < gap:
+            # Keep the trigger alive instead of dropping the state change it reported.
+            self.pending = True
+            await asyncio.sleep(max(0.0, gap - since))
+        self.last_run = time.time()
+        try:
+            self.last_result = await refresh(self.bridge, "local", force=trigger == "manual")
+            self.last_result["trigger"] = trigger
+        except BridgeError as exc:
+            self.last_result = {"trigger": trigger, "error": exc.code}
+        return self.last_result
+
+    async def maintain(self) -> None:
+        """Timer floor so a project with no new events still ages visibly."""
+        while True:
+            await asyncio.sleep(self.bridge.config.live_overview.min_publish_seconds)
+            if self.bridge.config.live_overview.enabled:
+                await self.run_now("timer")
+
+
+def attach(bridge) -> LiveOverview | None:
+    if not bridge.config.live_overview.enabled:
+        return None
+    overview = LiveOverview(bridge)
+    bridge.live_overview = overview
+    return overview

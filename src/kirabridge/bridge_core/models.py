@@ -229,6 +229,12 @@ class ThreadDeskReadInput(Input):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
+class LiveOverviewInput(Input):
+    """force bypasses the unchanged guard; it never bypasses a permission."""
+
+    force: bool = False
+
+
 class ThreadDeskManageInput(Input):
     operation_id: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     action: Literal[

@@ -991,6 +991,28 @@ async def execute(args) -> None:
             emit(bridge.task(args.principal, args.task_id))
         elif args.command == "tasks":
             emit(bridge.list_tasks(args.principal, args.after, args.limit, args.state))
+        elif args.command == "overview":
+            from kirabridge import live_overview, project_inventory
+
+            limits = bridge.config.live_overview
+            if args.mode == "show":
+                projects = project_inventory.load_projects(bridge.config)[: limits.max_projects]
+                snapshot = await project_inventory.collect(
+                    projects, stale_seconds=limits.stale_seconds
+                )
+                emit(
+                    {
+                        "enabled": limits.enabled,
+                        "title": limits.title,
+                        "document": live_overview.render(
+                            snapshot, limits={"max_projects": limits.max_projects}
+                        ),
+                        "projects": snapshot["projects"],
+                        "unassigned_agents": snapshot["unassigned"],
+                    }
+                )
+            else:
+                emit(await live_overview.refresh(bridge, args.principal, force=args.force))
         elif args.command == "audit":
             if args.export:
                 from kirabridge.diagnostics import export_audit
@@ -1521,6 +1543,11 @@ def main() -> None:
     tasks.add_argument("--after", type=int, default=0)
     tasks.add_argument("--limit", type=int, default=100)
     tasks.add_argument("--state", choices=[state.value for state in State])
+    overview = sub.add_parser(
+        "overview", help="Live-Projektübersicht sammeln, prüfen und publizieren"
+    )
+    overview.add_argument("mode", choices=["show", "refresh"], default="show", nargs="?")
+    overview.add_argument("--force", action="store_true", help="Rewrite even when nothing changed")
     audit = sub.add_parser("audit")
     audit.add_argument("--export", help="New private bounded segment of the existing audit chain")
     audit.add_argument("--after", type=int, default=0)
