@@ -360,6 +360,7 @@ async def publish(
         "revision": revision,
         "sha256": document["sha256"],
         "project_count": document["project_count"],
+        "document": document,
         "fetch": _fetch(board["thread_id"]),
     }
 
@@ -420,24 +421,57 @@ def hausmeister_order(document: dict) -> str:
     return summary[:HAUSMEISTER_ORDER_LIMIT]
 
 
-async def ask_hausmeister(bridge, principal: str, thread_id: str, document: dict) -> dict:
-    """Hand the freshness and contradiction review to the ThreadDesk Hausmeister."""
+def workspace_id(bridge) -> str:
+    """ThreadDesk's opaque binding for the configured workspace.
+
+    Every td_* command tool takes this in its envelope. It is derived by ThreadDesk
+    itself as "ws-" + sha256(resolved workspace path), see
+    threaddesk/services/commands/model.py:workspace_identity.
+    """
+    from pathlib import Path
+
+    path = str(Path(bridge.config.threaddesk.workspace).resolve())
+    return "ws-" + hashlib.sha256(path.encode()).hexdigest()[:32]
+
+
+async def ask_hausmeister(
+    bridge, principal: str, thread_id: str, document: dict, revision: int
+) -> dict:
+    """Hand the freshness and contradiction review to the ThreadDesk Hausmeister.
+
+    Command tools take a generic envelope (workspace_id, arguments, operation_id,
+    expected_revision) rather than the command's own fields, and
+    expected_revision is the reviewed thread's revision, because the command declares
+    revision_target = "thread_id".
+    """
     from kirabridge import threaddesk_dynamic
 
     order = hausmeister_order(document)
-    operation = "overview-review-" + document["sha256"][:24]
-    result = await threaddesk_dynamic.call(
-        bridge,
-        principal,
-        "td_hausmeister__enqueue",
-        {"thread_id": thread_id, "order": order},
-        operation,
-    )
-    value = result.get("value") or {}
+    operation = f"overview-review-{document['sha256'][:16]}-{int(time.time() * 1000)}"
+    try:
+        result = await threaddesk_dynamic.call(
+            bridge,
+            principal,
+            "td_hausmeister__enqueue",
+            {
+                "workspace_id": workspace_id(bridge),
+                "arguments": {"thread_id": thread_id, "order": order},
+                "operation_id": operation,
+                "expected_revision": revision,
+            },
+            operation,
+        )
+    except BridgeError as exc:
+        # The overview is already published; a refused review must not hide that.
+        return {"requested": False, "error": exc.code}
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    inner = value.get("result") if isinstance(value.get("result"), dict) else value
     return {
         "requested": bool(result.get("success")),
-        "duplicate": bool(value.get("duplicate")),
-        "job_id": (value.get("job") or {}).get("id"),
+        "duplicate": bool(inner.get("duplicate")),
+        "job_id": (inner.get("job") or {}).get("id")
+        if isinstance(inner.get("job"), dict)
+        else None,
         "error": (result.get("error") or {}).get("code"),
     }
 
@@ -523,9 +557,9 @@ async def refresh(bridge, principal: str, *, force: bool = False) -> dict:
     outcome = {"overview": published, "resumes": {}, "hausmeister": None}
     if published.get("written"):
         if limits.ask_hausmeister:
-            document = render(snapshot, resumes=resumes, limits=settings)
+            document = published["document"]
             outcome["hausmeister"] = await ask_hausmeister(
-                bridge, principal, published["thread_id"], document
+                bridge, principal, published["thread_id"], document, published["revision"]
             )
         for name, resume in resumes.items():
             spec = next((item for item in projects if item.name == name), None)

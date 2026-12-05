@@ -366,6 +366,62 @@ async def test_unreadable_stored_document_still_publishes(monkeypatch):
     assert result["written"] is True
 
 
+def test_workspace_id_matches_threaddesk_derivation():
+    # ThreadDesk derives it itself: "ws-" + sha256(resolved workspace path)[:32]
+    import hashlib
+    from pathlib import Path
+
+    bridge = FakeBridge()
+    path = str(Path(bridge.config.threaddesk.workspace).resolve())
+    assert lo.workspace_id(bridge) == "ws-" + hashlib.sha256(path.encode()).hexdigest()[:32]
+
+
+async def test_hausmeister_gets_the_command_envelope(monkeypatch):
+    # Observed live: td_* command tools take (workspace_id, arguments, operation_id,
+    # expected_revision); passing the command's own fields flat fails invalid_arguments.
+    seen = {}
+
+    async def fake_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        seen["name"] = name
+        seen["arguments"] = arguments
+        seen["operation_id"] = operation_id
+        return {
+            "success": True,
+            "value": {"result": {"job": {"id": "job-1"}, "duplicate": False}},
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+
+    out = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+
+    assert seen["name"] == "td_hausmeister__enqueue"
+    assert set(seen["arguments"]) == {
+        "workspace_id",
+        "arguments",
+        "operation_id",
+        "expected_revision",
+    }
+    assert seen["arguments"]["workspace_id"].startswith("ws-")
+    assert seen["arguments"]["arguments"]["thread_id"] == "ov1"
+    assert len(seen["arguments"]["arguments"]["order"]) <= lo.HAUSMEISTER_ORDER_LIMIT
+    assert seen["arguments"]["expected_revision"] == 9
+    assert seen["arguments"]["operation_id"] == seen["operation_id"]
+    assert out == {"requested": True, "duplicate": False, "job_id": "job-1", "error": None}
+
+
+async def test_a_refused_review_does_not_undo_the_published_overview(monkeypatch):
+    async def failing_call(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        raise BridgeError("invalid_arguments", "rejected")
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", failing_call)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+
+    out = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 4)
+
+    assert out["requested"] is False and out["error"] == "invalid_arguments"
+
+
 async def test_force_rewrites_the_same_content(peer):
     bridge = peer["bridge"]
     snap = snapshot([row()])
