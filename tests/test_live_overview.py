@@ -387,7 +387,9 @@ async def test_hausmeister_gets_the_command_envelope(monkeypatch):
         seen["operation_id"] = operation_id
         return {
             "success": True,
-            "value": {"result": {"job": {"id": "job-1"}, "duplicate": False}},
+            "value": {
+                "result": {"ok": True, "job": {"id": "job-1"}, "duplicate": False},
+            },
         }
 
     monkeypatch.setattr(threaddesk_dynamic, "call", fake_call)
@@ -408,6 +410,24 @@ async def test_hausmeister_gets_the_command_envelope(monkeypatch):
     assert seen["arguments"]["expected_revision"] == 9
     assert seen["arguments"]["operation_id"] == seen["operation_id"]
     assert out == {"requested": True, "duplicate": False, "job_id": "job-1", "error": None}
+
+
+async def test_a_transport_success_is_not_reported_as_a_booked_review(monkeypatch):
+    # Live answer from a workspace with the Hausmeister module switched off:
+    # success=true around {"ok": false, "error": "module_disabled", "job": null}.
+    async def refused(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        return {
+            "success": True,
+            "value": {"result": {"ok": False, "error": "module_disabled", "job": None}},
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", refused)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+
+    out = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+
+    assert out["requested"] is False
+    assert out["error"] == "module_disabled" and out["job_id"] is None
 
 
 async def test_a_refused_review_does_not_undo_the_published_overview(monkeypatch):
