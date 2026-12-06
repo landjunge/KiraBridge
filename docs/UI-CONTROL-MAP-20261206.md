@@ -77,7 +77,7 @@ receipt, or a synthetic browser fixture.
 | KirOS profile properties | Overview, Configuration, Sessions, Communication, Permissions tabs; Back to terminals | Back restores the workspace and selected pane. Session/property actions reflect the selected member and team. |
 | Native Showbox side tabs | Left: Agents / Left showbox. Right: Details / Right showbox; `FamilyShowboxSideController.tabs` | Shown only when that side’s Showbox is enabled. Selected side is a per-app preference; selecting Showbox replaces the regular panel. AppKit supplies segmented-control keyboard behavior. |
 | Native Showbox settings | Showbox links / Showbox rechts switches; `FamilySettingsController.leftShowbox/rightShowbox` | Conditional per-side visibility settings. They do not import a campaign. |
-| Panel dividers | Left and right split-view separators | Resize the process and Details panels within their supported widths. Keyboard resizing depends on the focused native separator. |
+| Native side panels | Left and right split-view columns | Normal process and Details panels are fixed at 240 points. They collapse when the center needs their space; toolbar controls toggle visibility. The AppKit dividers are not user-resize controls. The embedded KirOS workspace and standalone browser have separate layout controls. |
 
 ## Showbox panel · bundle source `69c56f`, helper compatibility unresolved
 
