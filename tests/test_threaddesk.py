@@ -61,16 +61,12 @@ def test_authenticated_context_capability_requires_exact_v1(bridge):
 
     manager = bridge.threaddesk
     manager.pool.initializations["threaddesk"] = SimpleNamespace(
-        capabilities=SimpleNamespace(
-            experimental={"threaddesk.kirabridge_auth": {"version": 1}}
-        )
+        capabilities=SimpleNamespace(experimental={"threaddesk.kirabridge_auth": {"version": 1}})
     )
     assert manager.supports_authenticated_context()
 
     manager.pool.initializations["threaddesk"] = SimpleNamespace(
-        capabilities=SimpleNamespace(
-            experimental={"threaddesk.kirabridge_auth": {"version": 2}}
-        )
+        capabilities=SimpleNamespace(experimental={"threaddesk.kirabridge_auth": {"version": 2}})
     )
     assert not manager.supports_authenticated_context()
 

@@ -134,9 +134,11 @@ class ThreadDeskManager:
             if isinstance(experimental, dict)
             else None
         )
-        return isinstance(contract, dict) and type(contract.get("version")) is int and contract[
-            "version"
-        ] == 1
+        return (
+            isinstance(contract, dict)
+            and type(contract.get("version")) is int
+            and contract["version"] == 1
+        )
 
     def check_configuration(self) -> None:
         settings = self.settings

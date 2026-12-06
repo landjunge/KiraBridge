@@ -324,10 +324,7 @@ async def test_real_owner_routes_exact_status_read(delivery, binding, tmp_path, 
             bridge, "chatgpt", scope, "neighbor-turn", backend=backend
         )
         assert len(status_metas) == 2
-        assert all(
-            isinstance(meta, dict) and "kirabridge.auth.v1" in meta
-            for meta in status_metas
-        )
+        assert all(isinstance(meta, dict) and "kirabridge.auth.v1" in meta for meta in status_metas)
         assert response["backend"] == backend
         assert response["status"] == "open"
         assert [x["id"] for x in response["metadata_entries"]] == [written["result"]["entry"]["id"]]
