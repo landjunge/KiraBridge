@@ -67,6 +67,7 @@ _PEER_CODES = frozenset(
         "threaddesk_result",
         "threaddesk_response",
         "threaddesk_result_limit",
+        "threaddesk_identity_unverified",
     }
 )
 
@@ -595,7 +596,10 @@ async def read(bridge: Any, principal: str, name: str, arguments: dict[str, Any]
             raise BridgeError("threaddesk_tool_denied", "Tool is not explicitly read-only")
         _validate(tool, arguments)
     # The read runs outside the discovery lock: a hanging call must not block the catalog.
-    result = await bridge.threaddesk.pool.call("threaddesk", name, arguments)
+    manager = bridge.threaddesk
+    meta = manager.authentication_meta(principal, name, arguments)
+    call_options = {} if meta is None else {"meta": meta}
+    result = await manager.pool.call("threaddesk", name, arguments, **call_options)
     success, value = bridge.threaddesk.decode(result, mutation=False, verified_read_tool=name)
     return {
         "success": success,
@@ -672,7 +676,9 @@ async def read_workplan_status(bridge, principal, scope, turn_id, *, backend="sq
     }
     _arguments(args)
     _validate(tool, args)
-    result = await manager.pool.call(peer, _WORKPLAN_STATUS_TOOL, args)
+    meta = manager.authentication_meta(principal, _WORKPLAN_STATUS_TOOL, args)
+    call_options = {} if meta is None else {"meta": meta}
+    result = await manager.pool.call(peer, _WORKPLAN_STATUS_TOOL, args, **call_options)
     verify_generation()
     success, value = manager.decode(
         result, mutation=False, verified_read_tool=_WORKPLAN_STATUS_TOOL
@@ -725,13 +731,24 @@ async def call(
         mutation = not tool["readOnly"]
         if mutation:
             _guard(bridge, principal, mutation=True)
+            if (
+                name == "bind_handoff_run"
+                and not bridge.threaddesk.supports_authenticated_context()
+            ):
+                raise BridgeError(
+                    "threaddesk_auth_contract_missing",
+                    "ThreadDesk peer cannot authenticate the KiraBridge principal.",
+                )
             if not isinstance(operation_id, str) or not re.fullmatch(
                 r"[A-Za-z0-9_-]{1,128}", operation_id
             ):
                 raise BridgeError("invalid_arguments", "Mutation requires a stable operation_id")
             contract = digest(tool)
     if not mutation:
-        result = await bridge.threaddesk.pool.call("threaddesk", name, arguments)
+        manager = bridge.threaddesk
+        meta = manager.authentication_meta(principal, name, arguments)
+        call_options = {} if meta is None else {"meta": meta}
+        result = await manager.pool.call("threaddesk", name, arguments, **call_options)
         success, value = bridge.threaddesk.decode(result, mutation=False, verified_read_tool=name)
         return {
             "success": success,
@@ -822,12 +839,24 @@ async def execute(bridge: Any, task: dict, args: Any, running: Any) -> dict[str,
             )
         if tool["readOnly"]:
             raise BridgeError("threaddesk_tool_denied", "Read tools use the nonmutating route")
+        if (
+            args.name == "bind_handoff_run"
+            and not bridge.threaddesk.supports_authenticated_context()
+        ):
+            raise BridgeError(
+                "threaddesk_auth_contract_missing",
+                "ThreadDesk peer cannot authenticate the KiraBridge principal.",
+            )
         _validate(tool, args.arguments)
         await running({"adapter": "threaddesk", "tool": args.name, "request_sent": "about_to_send"})
         failure = None
         try:
+            meta = bridge.threaddesk.authentication_meta(
+                principal, args.name, args.arguments, task_id=task["id"]
+            )
+            call_options = {} if meta is None else {"meta": meta}
             result = await bridge.threaddesk.pool.call(
-                "threaddesk", args.name, args.arguments, task_id=task["id"]
+                "threaddesk", args.name, args.arguments, task_id=task["id"], **call_options
             )
         except BridgeError as exc:
             failure = _peer_evidence({"code": exc.code}, stage="transport")
@@ -841,6 +870,23 @@ async def execute(bridge: Any, task: dict, args: Any, running: Any) -> dict[str,
             else:
                 if not success:
                     failure = _peer_evidence(value, stage="peer_response")
+                elif args.name == "bind_handoff_run":
+                    identity = value.get("binding_identity") if isinstance(value, dict) else None
+                    expected = {
+                        "status": "verified_transport_principal",
+                        "source": "kirabridge_hmac_v1",
+                        "principal_ref": digest(principal),
+                        "operator_scope": digest(str(bridge.threaddesk.settings.workspace)),
+                        "bridge_task_id": task["id"],
+                    }
+                    if not isinstance(identity, dict) or any(
+                        identity.get(key) != expected_value
+                        for key, expected_value in expected.items()
+                    ):
+                        failure = _peer_evidence(
+                            {"code": "threaddesk_identity_unverified"},
+                            stage="peer_response",
+                        )
         if failure is not None:
             # Conflict means this ID may belong to a different original request.
             # An old receipt must never turn that conflict into current success.
@@ -908,7 +954,11 @@ async def _observe_operation(bridge: Any, args: Any, *, principal: str) -> dict[
             if status_tool is None or not status_tool["readOnly"]:
                 return None
             _validate(status_tool, status_arguments)
-        result = await bridge.threaddesk.pool.call("threaddesk", status_name, status_arguments)
+        meta = bridge.threaddesk.authentication_meta(principal, status_name, status_arguments)
+        call_options = {} if meta is None else {"meta": meta}
+        result = await bridge.threaddesk.pool.call(
+            "threaddesk", status_name, status_arguments, **call_options
+        )
         success, value = bridge.threaddesk.decode(result, mutation=False)
     except BridgeError:
         return None

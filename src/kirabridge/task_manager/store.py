@@ -424,6 +424,15 @@ class Store:
                 task_id,
                 {"from": row["state"], "to": state, "evidence_hash": digest(evidence)},
             )
+        if state in TERMINAL:
+            # Post-commit: an observer must never see a transition that rolled back,
+            # and an observer failure must not undo committed task state.
+            observer = getattr(self, "on_terminal_state", None)
+            if observer is not None:
+                try:
+                    observer(task_id, state)
+                except Exception:  # noqa: BLE001 - observers are best-effort by contract
+                    pass
 
     @staticmethod
     def lane_selection(lane):

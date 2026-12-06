@@ -84,6 +84,8 @@ While talking to ChatGPT, you can:
 
 Your agents can read shared whiteboards, retrieve development plans, work on tasks and document their results. This creates a growing knowledge network that you and your AI agents can build on together.
 
+In the development source, the optional ThreadDesk read proxy can combine local thread-field and whiteboard-entry search in one bounded request. Results report per-source coverage and may be incomplete.
+
 ## Your ideas are not tied to a location
 
 Out and about when an idea strikes? Pick up your smartphone and talk to ChatGPT.
@@ -126,6 +128,10 @@ Connect ChatGPT to your workstation. Use authorized files, supported application
 ### KiraBridge Server
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
+
+### Showbox campaign panels — development source
+
+The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
 
 ## Your AI. Your rules.
 

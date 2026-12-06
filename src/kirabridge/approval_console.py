@@ -24,6 +24,16 @@ PORT = 8766
 ORIGIN = LOCAL_APPROVAL_URL.rstrip("/")
 SESSION_AGE = 30 * 24 * 3600
 ASSETS = Path(__file__).with_name("console_assets")
+SHOWBOX_LOCAL_HOST_PATHS = frozenset(
+    {
+        "/showbox-panel",
+        "/showbox-panel.mjs",
+        "/showbox.mjs",
+        "/showbox.css",
+        "/family-showbox.css",
+        "/favicon.ico",
+    }
+)
 
 
 def signature(key: str, purpose: str, value: str) -> str:
@@ -72,6 +82,12 @@ class ApprovalConsole:
                 Route("/style.css", self.asset),
                 Route("/networkpunkt.css", self.asset),
                 Route("/center.js", self.asset),
+                Route("/center-showboxes.mjs", self.asset),
+                Route("/showbox.mjs", self.asset),
+                Route("/showbox.css", self.asset),
+                Route("/showbox-panel.mjs", self.asset),
+                Route("/family-showbox.css", self.asset),
+                Route("/showbox-panel", self.showbox_panel),
                 Route("/coordinator.js", self.asset),
                 Route("/keyboard.js", self.asset),
                 Route("/center.css", self.asset),
@@ -124,14 +140,31 @@ class ApprovalConsole:
             return await self.app(scope, receive, send)
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
         client = scope.get("client")
-        if (
-            headers.get(b"host") != f"127.0.0.1:{PORT}".encode()
-            or not client
-            or client[0] not in {"127.0.0.1", "::1"}
-        ):
+        host = headers.get(b"host")
+        loopback_host = f"127.0.0.1:{PORT}".encode()
+        panel_host = f"localhost:{PORT}".encode()
+        local_host = host == loopback_host or (
+            host == panel_host and scope["path"] in SHOWBOX_LOCAL_HOST_PATHS
+        )
+        if not local_host or not client or client[0] not in {"127.0.0.1", "::1"}:
             return await JSONResponse({"error": "local_access_only"}, status_code=403)(
                 scope, receive, send
             )
+
+        showbox_panel = scope["path"] == "/showbox-panel"
+        console_root = scope["path"] == "/"
+        local_media_sources = b"'self' blob:" if showbox_panel else b"'self'"
+        connect_sources = b"'self'"
+        if showbox_panel:
+            connect_sources += b" https://v2202608211799501333.goodsrv.de/showbox/v1/"
+        frame_sources = (
+            f"frame-src 'self' http://localhost:{PORT}; ".encode() if console_root else b""
+        )
+        frame_ancestors = (
+            f"frame-ancestors http://127.0.0.1:{PORT}".encode()
+            if showbox_panel
+            else b"frame-ancestors 'none'"
+        )
 
         async def secure_send(message):
             if message["type"] == "http.response.start":
@@ -142,8 +175,16 @@ class ApprovalConsole:
                     (
                         b"content-security-policy",
                         b"default-src 'none'; script-src 'self'; style-src 'self'; "
-                        b"img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
-                        b"frame-ancestors 'none'",
+                        b"img-src "
+                        + local_media_sources
+                        + b"; media-src "
+                        + local_media_sources
+                        + b"; connect-src "
+                        + connect_sources
+                        + b"; "
+                        + frame_sources
+                        + b"base-uri 'none'; form-action 'self'; "
+                        + frame_ancestors,
                     ),
                 ]
             await send(message)
@@ -225,6 +266,9 @@ class ApprovalConsole:
 
     async def index(self, request: Request):
         return HTMLResponse((ASSETS / "center.html").read_text())
+
+    async def showbox_panel(self, request: Request):
+        return HTMLResponse((ASSETS / "showbox-panel.html").read_text())
 
     async def asset(self, request: Request):
         name = request.url.path.removeprefix("/")

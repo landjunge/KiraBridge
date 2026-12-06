@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","terminals","agents","keyboard","doctor","permissions","settings"]);
+const consoleViews=new Set(["overview","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -78,6 +78,17 @@ function showView(name, fromHost=false){
  if(!consoleViews.has(name)||!$(name))return false;
  if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
  activeView=name;
+ if(!nativeConsole&&(name==="overview"||name==="kiros")){
+  const product=name==="kiros"?"kiros":"kirabridge", workspace=$("family-workspace");
+  if(workspace.dataset.familyWorkspaceApp!==product){
+   workspace.dataset.familyWorkspaceApp=product;
+   const address=new URL(location.href);
+   if(product==="kiros")address.searchParams.set("workspace","kiros");
+   else address.searchParams.delete("workspace");
+   history.replaceState(null,"",address);
+   window.dispatchEvent(new CustomEvent("np-kirabridge-workspace",{detail:product}));
+  }
+ }
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
  document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
  if(name==="terminals")loadTerminals();
@@ -287,7 +298,7 @@ function renderConnections(){
   return card;
  }));
 }
-function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));reportWorkspace({type:"theme",theme:selected});}
+function setTheme(theme){const selected=theme==="light"?"light":"dark";document.documentElement.dataset.theme=selected;try{localStorage.setItem("kirabridge.theme",selected);}catch(_){/* Appearance preference is optional. */}document.querySelectorAll("[data-theme-choice]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.themeChoice===selected)));window.dispatchEvent(new CustomEvent("np-kirabridge-theme",{detail:selected}));reportWorkspace({type:"theme",theme:selected});}
 window.kbSetTheme=setTheme;
 function initTheme(){let theme="dark";try{theme=localStorage.getItem("kirabridge.theme")||theme;}catch(_){/* Appearance preference is optional. */}setTheme(theme);document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>setTheme(button.dataset.themeChoice)));}
 function addOption(select,value,label){const option=node("option",label);option.value=value;select.append(option);}
@@ -750,7 +761,18 @@ function renderCoordinatorSummary(){
  $("coordinator-summary").textContent=propertyTeamStatus(coordinatorSnapshot)||
   (coordinatorPrincipal?localized("Koordinator: ","Coordinator: ")+coordinatorPrincipal:localized("Kein Koordinator festgelegt","No coordinator selected"));
 }
+function renderKirOSStatus(){
+ const agent=agentCatalog?.agents.find(item=>item.cli==="kiros");
+ let status=localized("Keine KirOS-Sitzung bestätigt.","No KirOS session confirmed.");
+ if(agentInventoryLoading)status=localized("Der KirOS-Status wird geprüft.","KirOS status is being checked.");
+ else if(agentError)status=localized("Der KirOS-Status ist nicht verfügbar.","KirOS status is unavailable.");
+ else if(agent)status=agentStatus(agent)[1];
+ const statusNode=$("kiros-web-status");
+ if(statusNode)statusNode.textContent=status;
+ window.dispatchEvent(new CustomEvent("np-kiros-catalog",{detail:status}));
+}
 function renderAgentCards(){
+ renderKirOSStatus();
  const host=$("cli-cards"),status=$("cli-status");
  const lastFocus=document.activeElement;
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
@@ -1331,7 +1353,10 @@ properties.addEventListener("keydown",event=>{
  if(next===undefined)return;
  event.preventDefault();selectPropertyTab(tabButtons[next].dataset.agentTab,true);
 });
-bindTerminalInput();initTheme();if(!nativeConsole)initFamilyLayout();
+bindTerminalInput();initTheme();if(!nativeConsole){
+ initFamilyLayout();
+ if(new URLSearchParams(location.search).get("workspace")==="kiros")showView("kiros");
+}
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{
  renderTerminalSessions($("terminal-select").value);

@@ -23,6 +23,26 @@ class NativeFailureEvidence(BaseModel):
         "keyboard_layout_validation",
         "frontmost_check",
         "focused_window_lookup",
+        "keyboard_focus_metadata",
+        "keyboard_focus_state",
+        "keyboard_key_validation",
+        "keyboard_modifier_validation",
+        "keyboard_scope_validation",
+        "keyboard_action_validation",
+        "keyboard_permission_check",
+        "keyboard_event_preflight",
+        "keyboard_event_creation",
+        "accessibility_timeout_setup",
+        "accessibility_attribute_read",
+        "accessibility_children_read",
+        "accessibility_action_names",
+        "accessibility_secure_classification",
+        "accessibility_batch_read",
+        "accessibility_owner_check",
+        "accessibility_webkit_connector",
+        "accessibility_resource_limit",
+        "accessibility_tree_timeout",
+        "accessibility_tree_changed",
         "unspecified",
     ]
     backend_effect_unknown: bool
@@ -222,11 +242,18 @@ class ThreadDeskReadInput(Input):
         "list_snapshots",
         "thread_operation_status",
         "get_reentry",
+        "search_all",
         "whiteboard_list",
         "whiteboard_get",
         "whiteboard_search",
     ]
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class LiveOverviewInput(Input):
+    """force bypasses the unchanged guard; it never bypasses a permission."""
+
+    force: bool = False
 
 
 class ThreadDeskManageInput(Input):

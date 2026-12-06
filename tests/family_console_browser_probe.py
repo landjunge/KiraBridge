@@ -328,7 +328,13 @@ async def run():
                 await page.route(connections_route, hold_observation)
                 try:
                     await page.goto(url, wait_until="domcontentloaded")
-                    await expect(page.locator(".cli-card")).to_have_count(5)
+                    try:
+                        await expect(page.locator(".cli-card")).to_have_count(5)
+                    except AssertionError as error:
+                        raise AssertionError(
+                            f"{errors=} cli={await page.locator('#cli-status').text_content()} "
+                            f"sidebar={await page.locator('#agent-sidebar').inner_text()}"
+                        ) from error
                     await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
                     await expect(page.locator("#coordinator-summary")).to_contain_text(
                         "Teamstatus wird geladen"
@@ -438,7 +444,7 @@ async def run():
                 await expect(page.locator("#permissions")).to_be_visible()
                 await page.locator('[data-view="overview"]').click()
                 await expect(tabs.last).to_have_attribute("aria-selected", "true")
-                await page.locator('[data-go="settings"]').click()
+                await page.locator('[data-go="settings"]:visible').first.click()
                 assert await page.locator("#settings").is_visible()
                 assert "Darstellung" in await page.locator("#settings").inner_text()
                 await page.locator('[data-theme-choice="light"]').click()

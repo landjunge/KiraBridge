@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import time
 from pathlib import Path
 
@@ -19,6 +22,7 @@ from kirabridge.bridge_core.models import (
     ThreadDeskManageInput,
     ThreadDeskReadInput,
     UncertainExecution,
+    canonical,
     digest,
 )
 from kirabridge.filesystem_manager import PathScope
@@ -32,6 +36,7 @@ READ_KEYS = {
     "current_thread": set(),
     "list_snapshots": {"id"},
     "thread_operation_status": {"operation_id"},
+    "search_all": {"query", "limit", "include_archived"},
     "whiteboard_list": {"id", "offset", "limit", "include_content", "order"},
     "whiteboard_get": {"id", "entry_id"},
     "whiteboard_search": {"id", "query", "limit"},
@@ -89,6 +94,51 @@ class ThreadDeskManager:
         self.observer_factory = observer_factory
         self.available_tools: set[str] = set()
         self.tool_schemas: dict[str, dict] = {}
+        self._auth_key: bytes | None = None
+        self._auth_connection: str | None = None
+
+    def authentication_meta(
+        self, principal: str, tool: str, arguments: dict, *, task_id: str | None = None
+    ) -> dict[str, dict]:
+        """Sign one exact KiraBridge→ThreadDesk request for its configured stdio peer."""
+        if self._auth_key is None or self._auth_connection is None:
+            raise BridgeError(
+                "threaddesk_auth_unavailable", "ThreadDesk peer identity is unavailable"
+            )
+        issued_at = int(time.time())
+        envelope = {
+            "version": 1,
+            "issuer": "kirabridge",
+            "principal": principal,
+            "workspace_ref": digest(str(Path(self.settings.workspace).expanduser().resolve())),
+            "operator_scope": digest(str(self.settings.workspace)),
+            "tool": tool,
+            "arguments_sha256": digest(arguments),
+            "request_id": secrets.token_hex(16),
+            "connection_id": self._auth_connection,
+            "issued_at": issued_at,
+            "expires_at": issued_at + 30,
+            "task_id": task_id,
+        }
+        signature = hmac.new(
+            self._auth_key, canonical(envelope).encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        return {"kirabridge.auth.v1": {**envelope, "signature": signature}}
+
+    def supports_authenticated_context(self) -> bool:
+        initialized = self.pool.initializations.get("threaddesk")
+        capabilities = getattr(initialized, "capabilities", None)
+        experimental = getattr(capabilities, "experimental", None)
+        contract = (
+            experimental.get("threaddesk.kirabridge_auth")
+            if isinstance(experimental, dict)
+            else None
+        )
+        return (
+            isinstance(contract, dict)
+            and type(contract.get("version")) is int
+            and contract["version"] == 1
+        )
 
     def check_configuration(self) -> None:
         settings = self.settings
@@ -142,7 +192,15 @@ class ThreadDeskManager:
             raise BridgeError("invalid_arguments", "Whiteboard offset is invalid")
         if "order" in values and values["order"] not in {"oldest", "newest"}:
             raise BridgeError("invalid_arguments", "Whiteboard order is invalid")
-        if args.tool == "whiteboard_search":
+        if args.tool == "search_all":
+            query = values.get("query")
+            if not isinstance(query, str) or not query or len(query) > 512:
+                raise BridgeError("invalid_arguments", "Unified search query is invalid")
+            if "limit" in values and (
+                type(values["limit"]) is not int or not 1 <= values["limit"] <= 100
+            ):
+                raise BridgeError("invalid_arguments", "Unified search limit is invalid")
+        elif args.tool == "whiteboard_search":
             if not isinstance(values.get("id"), str):
                 raise BridgeError("invalid_arguments", "An exact thread identifier is required")
             query = values.get("query")
@@ -282,6 +340,12 @@ class ThreadDeskManager:
             }
             if self.settings.source_root:
                 env["PYTHONPATH"] = self.settings.source_root
+            auth_key = secrets.token_bytes(32)
+            auth_connection = secrets.token_hex(16)
+            env["THREADDESK_KIRABRIDGE_AUTH_KEY"] = auth_key.hex()
+            env["THREADDESK_KIRABRIDGE_AUTH_CONNECTION"] = auth_connection
+            self._auth_key = auth_key
+            self._auth_connection = auth_connection
             try:
                 await self.pool.connect(
                     Peer(
@@ -300,6 +364,8 @@ class ThreadDeskManager:
                     raise BridgeError("threaddesk_version", "Peer lacks the required Fachvertrag")
             except BridgeError as exc:
                 await self.pool.disconnect("threaddesk")
+                self._auth_key = None
+                self._auth_connection = None
                 known = getattr(exc, "diagnostic", {})
                 if exc.code != "threaddesk_version" and "consecutive_failures" not in known:
                     counted = self.peer_failure(
@@ -309,6 +375,8 @@ class ThreadDeskManager:
                 raise
             except Exception:
                 await self.pool.disconnect("threaddesk")
+                self._auth_key = None
+                self._auth_connection = None
                 raise self.peer_failure(
                     "threaddesk_unavailable",
                     "ThreadDesk initialization failed",
@@ -438,7 +506,15 @@ class ThreadDeskManager:
                 }
             )
             try:
-                result = await self.pool.call("threaddesk", tool, values, task_id=task["id"])
+                result = await self.pool.call(
+                    "threaddesk",
+                    tool,
+                    values,
+                    task_id=task["id"],
+                    meta=self.authentication_meta(
+                        task["principal"], tool, values, task_id=task["id"]
+                    ),
+                )
             except BridgeError as exc:
                 if mutation and exc.code in {"peer_unknown", "peer_disconnected"}:
                     raise UncertainExecution(
@@ -573,4 +649,6 @@ class ThreadDeskManager:
         }
 
     async def close(self):
+        self._auth_key = None
+        self._auth_connection = None
         await self.pool.close()

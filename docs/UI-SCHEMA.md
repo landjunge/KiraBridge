@@ -23,6 +23,42 @@ existing task, message and team-work counts. Reduced-motion mode uses a solid
 indicator. The status has a tooltip and accessible text. Restart keeps its existing
 confirmation and uses the existing restart path in each host.
 
+## Showbox campaign panels
+
+The standalone console can expose a Showbox tab in each side panel. Each tab
+switches between that side's regular content and its Showbox player; the
+per-side **Showbox tabs** settings toggle visibility. Tab selection and the
+visibility setting are stored per product and side. The tabs use accessible
+`tablist`/`tab` roles and ArrowLeft/ArrowRight/Home/End navigation.
+Campaign feed requests start when a Showbox tab is selected; a previously
+selected tab is restored and may refresh immediately.
+
+The player offers previous/next campaign, play/stop, mute/unmute, and a
+**Manage campaign** disclosure with the server-feed selection and explicit ZIP
+import. The feed and media requests are anonymous read-only GETs to the
+configured Showbox origin; the page does not send console credentials or a
+referrer. In the standalone console, the player runs in a loopback `localhost`
+frame separate from the authenticated `127.0.0.1` console document. The root
+console CSP permits only that local frame and same-origin connections; the
+panel CSP permits connections only below the fixed `/showbox/v1/` feed path.
+The iframe cannot access the parent document or its console storage. The trusted
+first-party panel code does own its separate campaign store and can navigate its
+own frame, so this is not a hard navigation sandbox for compromised panel code.
+Package identity, sizes, formats, media hashes, and project fields are validated
+before display.
+Imported campaigns are stored in the local panel storage context for that
+product and side; browser and native WebKit contexts are not implicitly shared.
+In the standalone console, deselecting Showbox or collapsing its side unloads
+the iframe and stops polling; reopening it restores local data and refreshes the
+feed. The player also pauses animation and video when its document or viewport is
+hidden. The local `/showbox-panel` route serves the same player to compatible
+native Family hosts with validated app/side query values.
+
+The KiraBridge service dot sits immediately before its status label. At narrow
+widths the pair moves to the right of the lower header row. The compact text
+bounds reserve room for the localized glyphs and AppKit's drawing margin
+without shifting the product controls.
+
 Product colours reflect the running KiraBridge app and matching product bundles
 with an executable in `/Applications` or `~/Applications`. The app refreshes
 installation indicators when it becomes active. The standalone targets submit their

@@ -338,6 +338,7 @@ def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeyp
     import subprocess
 
     module = script("build_release")
+    assert module.THREADDESK == "216df8419b0a93d9608ce22cec8774f82724ced8"
     repo = tmp_path / "threaddesk"
     (repo / "src/threaddesk").mkdir(parents=True)
     (repo / "src/threaddesk/__init__.py").write_text("")

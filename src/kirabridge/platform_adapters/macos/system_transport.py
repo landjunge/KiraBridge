@@ -33,22 +33,247 @@ KEYBOARD_COMMIT_LIMIT = 256  # Matches the native worker's consumed-transfer bud
 def _failure_stage(operation, error):
     # Only exact static backend messages become stage names. Arbitrary messages
     # may contain user data; never attach them to exceptions or task evidence.
+    keyboard_focus_stages = {
+        "Keyboard app is not frontmost": "frontmost_check",
+        "Exact focused window/field is unavailable": "focused_window_lookup",
+        "Focused keyboard window is unavailable": "focused_window_lookup",
+        "Focused field/window ownership is unavailable": "focused_window_lookup",
+        "Keyboard AX timeout could not be configured": "keyboard_focus_metadata",
+        "Keyboard subrole observation failed": "keyboard_focus_metadata",
+        "Keyboard subrole has an invalid value": "keyboard_focus_metadata",
+        "Keyboard focus subrole is invalid": "keyboard_focus_metadata",
+        "Exact readable text field metadata is unavailable": "keyboard_focus_metadata",
+        "Bounded UTF-16 field metadata is unavailable": "keyboard_focus_metadata",
+        "Readable keyboard field value is unavailable": "keyboard_focus_metadata",
+        "Keyboard focused state is invalid": "keyboard_focus_metadata",
+        "Keyboard enabled state is invalid": "keyboard_focus_metadata",
+        "Selected-text capability could not be observed": "keyboard_focus_metadata",
+        "Keyboard UTF-16 selection is invalid": "keyboard_focus_metadata",
+        "Keyboard field exceeds the value byte limit": "keyboard_focus_metadata",
+        "Keyboard field exceeds the value limit or UTF-16 metadata changed": (
+            "keyboard_focus_metadata"
+        ),
+        "Keyboard selection splits a UTF-16 surrogate pair": "keyboard_focus_metadata",
+        "Reliable keyboard focus role is unavailable": "keyboard_focus_state",
+        "Keyboard field is not focused": "keyboard_focus_state",
+        "Keyboard element is not focused": "keyboard_focus_state",
+        "Keyboard element is disabled": "keyboard_focus_state",
+        "Secure keyboard focus is unsupported": "keyboard_focus_state",
+        "Protected keyboard focus is unsupported": "keyboard_focus_state",
+        "Secure or unknown keyboard field is unsupported": "keyboard_focus_state",
+        "Protected keyboard field is unsupported": "keyboard_focus_state",
+        "Reliable editable field classification is unavailable": "keyboard_focus_state",
+        "Keyboard classification changed during text capability observation": (
+            "keyboard_focus_state"
+        ),
+        "Keyboard focus, field, selection or layout changed during inspection": (
+            "keyboard_focus_state"
+        ),
+        "Keyboard focused element changed": "keyboard_focus_state",
+        "Keyboard repetition focus or window changed": "keyboard_focus_state",
+        "Text field classification or focus changed": "keyboard_focus_state",
+    }
+    keyboard_key_stages = {
+        **keyboard_focus_stages,
+        "Physical modifier/system key is unsupported": "physical_key_validation",
+        "Logical key must be one supported Unicode scalar": "keyboard_key_validation",
+        "Only one supported named key is available": "keyboard_key_validation",
+        "Choose exactly one keyboard key representation": "keyboard_key_validation",
+        "Keyboard modifiers are unsupported or duplicated": "keyboard_modifier_validation",
+        "Keyboard chord requires explicit modifiers": "keyboard_modifier_validation",
+        "Current input source/layout identity is invalid": "keyboard_layout_validation",
+        "Current keyboard layout exceeds its bounded limit": "keyboard_layout_validation",
+        "Logical key is absent or ambiguous in the current layout": "keyboard_layout_validation",
+        "Keyboard layout changed before input": "keyboard_layout_validation",
+        "Bounded native keyboard type or event source is unavailable": "keyboard_event_creation",
+        "Native key event did not retain its bound keyboard type": "keyboard_event_creation",
+        "Keyboard application generation changed before input": "target_revalidation",
+        "Caps Lock changed during keyboard repetition": "keyboard_event_preflight",
+        "Caps Lock changed before keyboard input": "keyboard_event_preflight",
+        "A window-less application accepts only Command shortcuts": "keyboard_scope_validation",
+    }
+    system_key_stages = {
+        **keyboard_key_stages,
+        "System input requires a freshly bound frontmost PID and start time": "target_revalidation",
+        "System input frontmost application changed": "frontmost_check",
+        "System shortcut changed before input": "keyboard_action_validation",
+        "System shortcut is absent, disabled or not a keyboard binding": (
+            "keyboard_action_validation"
+        ),
+        "Public system shortcut is no longer registered": "keyboard_action_validation",
+        "Current post access or compatible unowned modifier state is absent": (
+            "keyboard_event_preflight"
+        ),
+        "Caps Lock changed before system keyboard input": "keyboard_event_preflight",
+        "System-defined event could not be constructed": "keyboard_event_creation",
+        "System keyboard event could not be constructed": "keyboard_event_creation",
+        "System modifier release event could not be constructed": "keyboard_event_creation",
+        "Global keyboard input requires explicit system scope": "keyboard_scope_validation",
+        "Invalid system key modifiers": "keyboard_scope_validation",
+        "Choose a system action or one key": "keyboard_scope_validation",
+        "System hardware modifiers must be unique and bounded": "keyboard_modifier_validation",
+        "Unknown system hardware modifier": "keyboard_modifier_validation",
+        "Named system actions use their own exact modifiers": "keyboard_modifier_validation",
+        "System shortcut uses unsupported flags": "keyboard_scope_validation",
+        "System keyboard integer is invalid": "keyboard_scope_validation",
+        "System repeat must be between 1 and 20": "keyboard_scope_validation",
+        "Modifier lock repeat must be between 1 and 20": "keyboard_scope_validation",
+        "Caps Lock HID service is unavailable": "keyboard_event_preflight",
+        "Modifier lock state changed before input": "keyboard_event_preflight",
+    }
+    keyboard_text_stages = {
+        **keyboard_focus_stages,
+        "Keyboard layout changed before input": "keyboard_layout_validation",
+        "Bounded native keyboard type or event source is unavailable": "keyboard_event_creation",
+        "Native key event did not retain its bound keyboard type": "keyboard_event_creation",
+        "Unicode pair is unavailable": "keyboard_event_creation",
+    }
+    profile_context_stages = {
+        "Private profile context is invalid": "keyboard_action_validation",
+        "Profile context requires a private profile operation": "keyboard_action_validation",
+    }
+    profile_unavailable_stages = {
+        "Required profile context is not natively observed": "keyboard_action_validation",
+        "Required profile context is unavailable": "keyboard_action_validation",
+        "Keyboard type is unavailable": "keyboard_layout_validation",
+        "Field role is unavailable": "keyboard_focus_state",
+    }
+    profile_mismatch_stages = {
+        "Profile app or layout no longer matches": "keyboard_action_validation",
+        "Profile keyboard type changed": "keyboard_layout_validation",
+        "Profile field role changed": "keyboard_focus_state",
+    }
+    changed_target_stages = {
+        "Application start identity is unavailable": "target_revalidation",
+        "Application PID/start identity no longer matches": "target_revalidation",
+        "Accessibility element belongs to a different application": "target_revalidation",
+        "Accessibility element no longer belongs to this application": "target_revalidation",
+        "Accessibility child belongs to a different application": "target_revalidation",
+        "Accessibility element owner cannot be confirmed": "target_revalidation",
+        "Keyboard target or revision changed": "target_revalidation",
+        "Profile application identity changed before post": "target_revalidation",
+        "Text window or field identity changed": "target_revalidation",
+        "Text field moved to a different window": "target_revalidation",
+    }
+    permission_stages = {
+        "Native event post access is absent; no request was made": "keyboard_event_preflight",
+        "This native worker has no current Accessibility grant; no request was made": (
+            "keyboard_permission_check"
+        ),
+    }
     stages = {
         ("windows.focus", "macos_focus_unknown"): {
             "Window raise outcome is unknown": "window_raise",
             "Window activation outcome is unknown": "application_activation",
             "Application identity changed after window raise": "target_revalidation",
         },
-        ("keyboard.key", "keyboard_unsupported"): {
-            "Physical modifier/system key is unsupported": "physical_key_validation",
-            "Current input source/layout identity is invalid": "keyboard_layout_validation",
-            "Current keyboard layout exceeds its bounded limit": "keyboard_layout_validation",
+        ("keyboard.inspect", "keyboard_unsupported"): keyboard_focus_stages,
+        ("keyboard.key", "keyboard_unsupported"): keyboard_key_stages,
+        ("keyboard.chord", "keyboard_unsupported"): keyboard_key_stages,
+        ("keyboard.profile.key", "keyboard_unsupported"): keyboard_key_stages,
+        ("keyboard.profile.chord", "keyboard_unsupported"): keyboard_key_stages,
+        ("keyboard.system_key", "keyboard_unsupported"): system_key_stages,
+        ("keyboard.text.commit", "keyboard_unsupported"): keyboard_text_stages,
+        ("keyboard.key", "macos_element_changed"): {
+            **changed_target_stages,
+            "Secure or changed element cannot be mutated": "target_revalidation",
         },
-        ("keyboard.inspect", "keyboard_unsupported"): {
-            "Keyboard app is not frontmost": "frontmost_check",
-            "Exact focused window/field is unavailable": "focused_window_lookup",
-            "Focused keyboard window is unavailable": "focused_window_lookup",
-            "Focused field/window ownership is unavailable": "focused_window_lookup",
+        ("keyboard.chord", "macos_element_changed"): {
+            **changed_target_stages,
+            "Secure or changed element cannot be mutated": "target_revalidation",
+        },
+        ("keyboard.profile.key", "macos_element_changed"): changed_target_stages,
+        ("keyboard.profile.chord", "macos_element_changed"): changed_target_stages,
+        ("keyboard.text.commit", "macos_element_changed"): changed_target_stages,
+        ("keyboard.inspect", "macos_target_changed"): changed_target_stages,
+        ("keyboard.key", "macos_target_changed"): changed_target_stages,
+        ("keyboard.chord", "macos_target_changed"): changed_target_stages,
+        ("keyboard.profile.key", "macos_target_changed"): changed_target_stages,
+        ("keyboard.profile.chord", "macos_target_changed"): changed_target_stages,
+        ("keyboard.system_key", "macos_target_changed"): changed_target_stages,
+        ("keyboard.text.commit", "macos_target_changed"): changed_target_stages,
+        ("keyboard.profile.key", "keyboard_profile_context_invalid"): profile_context_stages,
+        ("keyboard.profile.chord", "keyboard_profile_context_invalid"): profile_context_stages,
+        ("keyboard.profile.key", "keyboard_profile_context_unavailable"): (
+            profile_unavailable_stages
+        ),
+        ("keyboard.profile.chord", "keyboard_profile_context_unavailable"): (
+            profile_unavailable_stages
+        ),
+        ("keyboard.profile.key", "keyboard_profile_context_mismatch"): profile_mismatch_stages,
+        ("keyboard.profile.chord", "keyboard_profile_context_mismatch"): profile_mismatch_stages,
+        ("keyboard.key", "macos_permission_denied"): permission_stages,
+        ("keyboard.chord", "macos_permission_denied"): permission_stages,
+        ("keyboard.inspect", "macos_permission_denied"): permission_stages,
+        ("keyboard.profile.key", "macos_permission_denied"): permission_stages,
+        ("keyboard.profile.chord", "macos_permission_denied"): permission_stages,
+        ("keyboard.system_key", "macos_permission_denied"): permission_stages,
+        ("keyboard.text.commit", "macos_permission_denied"): permission_stages,
+        ("accessibility.inspect", "macos_accessibility_unavailable"): {
+            "Accessibility timeout could not be configured": "accessibility_timeout_setup",
+            "Accessibility element attributes are not currently observable": (
+                "accessibility_attribute_read"
+            ),
+            "Accessibility reported success without an observable attribute value": (
+                "accessibility_attribute_read"
+            ),
+            "Accessibility attribute could not be observed during subtree read": (
+                "accessibility_attribute_read"
+            ),
+            "Accessibility children are not an observable array": "accessibility_children_read",
+            "Accessibility children cannot be decoded": "accessibility_children_read",
+            "Accessibility child is not an element reference": "accessibility_children_read",
+            "Accessibility action names are not an observable array": "accessibility_action_names",
+            "Accessibility action names cannot be decoded": "accessibility_action_names",
+            "Accessibility actions could not be observed during subtree read": (
+                "accessibility_action_names"
+            ),
+            "Accessibility secure classification is not observable": (
+                "accessibility_secure_classification"
+            ),
+            "Accessibility attribute batch is not a complete positional array": (
+                "accessibility_batch_read"
+            ),
+            "Accessibility batch contains an invalid error value": "accessibility_batch_read",
+        },
+        ("accessibility.inspect", "macos_target_changed"): {
+            "Application start identity is unavailable": "target_revalidation",
+            "Application PID/start identity no longer matches": "target_revalidation",
+            "Accessibility element belongs to a different application": "accessibility_owner_check",
+            "Accessibility element no longer belongs to this application": (
+                "accessibility_owner_check"
+            ),
+            "Accessibility child belongs to a different application": "accessibility_owner_check",
+            "Accessibility element owner cannot be confirmed": "accessibility_owner_check",
+            "WebKit accessibility connector changed or crosses the target window": (
+                "accessibility_webkit_connector"
+            ),
+        },
+        ("accessibility.inspect", "macos_resource_limit"): {
+            "Accessibility reference budget exhausted": "accessibility_resource_limit",
+            "Accessibility subtree child reference budget exceeded": "accessibility_resource_limit",
+            "Accessibility action name budget exceeded": "accessibility_resource_limit",
+            "Accessibility action name length budget exceeded": "accessibility_resource_limit",
+            "Accessibility root exceeds the subtree byte budget": "accessibility_resource_limit",
+            "Accessibility subtree serialization exceeds its byte budget": (
+                "accessibility_resource_limit"
+            ),
+            "Accessibility child reference budget exceeded": "accessibility_resource_limit",
+        },
+        ("accessibility.inspect", "macos_tree_timeout"): {
+            "Accessibility root was not observed within the subtree time budget": (
+                "accessibility_tree_timeout"
+            ),
+        },
+        ("accessibility.inspect", "macos_tree_changed"): {
+            "Accessibility element or children changed during subtree read": (
+                "accessibility_tree_changed"
+            ),
+            "Accessibility children changed between pages": "accessibility_tree_changed",
+            "Accessibility traversal revision changed": "accessibility_tree_changed",
+            "Accessibility element or child ordering changed during read": (
+                "accessibility_tree_changed"
+            ),
         },
     }
     message = error.get("message")

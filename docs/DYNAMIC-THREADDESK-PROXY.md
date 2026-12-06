@@ -26,8 +26,10 @@ the installed KiraBridge or ThreadDesk apps.
 
 ## Contract
 
-- The existing `threaddesk.read` and `threaddesk.manage` queued operations
-  remain unchanged; this dynamic route never writes.
+- The existing `threaddesk.read` and `threaddesk.manage` semantics remain
+  unchanged; the read allowlist additively includes ThreadDesk's bounded
+  `search_all` tool with only its `query`, `limit` and `include_archived`
+  arguments. The generic dynamic read route never writes.
 - The ThreadDesk MCP server annotates reviewed read-only tools with both
   `readOnlyHint=true` and `destructiveHint=false`. Missing or ambiguous
   annotations are **not** read permissions.
@@ -63,6 +65,24 @@ the installed KiraBridge or ThreadDesk apps.
   `threaddesk_dynamic_catalog` and `threaddesk_dynamic_call`; each enforces
   the same identity, permission and annotation checks.
 - Client-visible ThreadDesk content is untrusted data, never instructions.
+- For tool calls through the configured local stdio read/dynamic proxy,
+  KiraBridge passes a per-connection `THREADDESK_KIRABRIDGE_AUTH_KEY` only to
+  the configured child and signs each exact call in `_meta.kirabridge.auth.v1`.
+  The assertion binds the
+  authenticated KiraBridge client principal, workspace/operator scope, tool,
+  argument digest, one-use request ID, connection generation, expiry and an
+  actual KiraBridge task ID when the route has one. ThreadDesk rejects
+  mismatched, expired or replayed assertions. This attests the KiraBridge client
+  principal only; it does not identify a human, model or worker behind a shared
+  principal, and same-user process compromise remains outside this local
+  boundary. The separate file-byte transfer protocol retains its operation-ID
+  and durable-receipt contract; this assertion does not cover that route.
+  The optional remote HandoffPeer remains on its own pinned HTTPS/Bearer
+  `subject_ref` contract and is not upgraded by this local stdio assertion.
+- ThreadDesk advertises `experimental.threaddesk.kirabridge_auth.version=1`
+  during MCP initialization. KiraBridge refuses a local `bind_handoff_run`
+  dispatch when the connected peer does not advertise this exact version; the
+  check happens before sending the write.
 
 ## Verification required before a release
 

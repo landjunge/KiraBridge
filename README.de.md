@@ -84,6 +84,8 @@ Während du mit ChatGPT sprichst, kannst du:
 
 Deine Agenten können gemeinsame Whiteboards lesen, Entwicklungspläne abrufen, Aufgaben bearbeiten und ihre Ergebnisse dokumentieren. So entsteht ein wachsendes Wissensnetz, auf dem du und deine KI-Agenten gemeinsam aufbauen können.
 
+Im Entwicklungsquellstand kann der optionale ThreadDesk-Leseproxy die lokale Suche in Threadfeldern und Whiteboard-Einträgen in einer begrenzten Anfrage verbinden. Die Ergebnisse weisen die Abdeckung je Quelle aus und können unvollständig sein.
+
 ## Deine Ideen kennen keinen Standort
 
 Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich mit ChatGPT.
@@ -126,6 +128,10 @@ Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstüt
 ### KiraBridge Server
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
+
+### Showbox-Kampagnen — Entwicklungsstand
+
+Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
 
 ## Deine KI. Deine Regeln.
 
