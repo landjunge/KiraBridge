@@ -36,10 +36,11 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die Schaltflächen zeigen die aktuelle Paketverfügbarkeit je Plattform. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
+<!-- STATIC-INTRO:START -->
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
@@ -61,30 +62,29 @@ KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen �
 
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
-Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
-
-Der zuschaltbare Workplan Loop ist in Entwicklung. Er setzt einen offenen Plan in derselben unterstützten CLI-Sitzung fort, sobald ThreadDesk den Planstatus bestätigt und die CLI eingabebereit ist. [Workplan Loop](docs/WORKPLAN-LOOP.md)
-
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
 
 **Du konzentrierst dich auf deine Ziele. Dein KI-Team kümmert sich um die Arbeitsteilung.**
 
-## ThreadDesk – Aus Gesprächen entsteht Wissen
+## ThreadDesk – Dein Wissen bleibt bei dir.
 
-Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
+ThreadDesk ist eine Alternative zu Notion mit einem besonderen Schwerpunkt: der direkten Zusammenarbeit zwischen Menschen und KI-Agenten.
 
-Während du mit ChatGPT sprichst, kannst du:
+Wie bei Notion kannst du Informationen sammeln, Projekte organisieren, Notizen erstellen und Wissen miteinander verknüpfen. Doch ThreadDesk verfolgt einen anderen Ansatz.
 
-- Neue Threads und Whiteboards anlegen.
-- Ideen sammeln und miteinander verknüpfen.
-- Konzepte und Entwicklungspläne erarbeiten.
-- Bestehende Projekte organisieren.
-- Entscheidungen und Fortschritte dokumentieren.
-- Arbeitsaufträge für deine KI-Agenten vorbereiten.
+Deine Daten können vollständig lokal auf deinem Computer bleiben. Du benötigst weder einen externen Cloud-Dienst noch einen eigenen Server. Möchtest du unterwegs oder an mehreren Rechnern arbeiten, kannst du optional einen eigenen Server einrichten. Die Synchronisation erfolgt automatisch oder auf Wunsch über die Schaltfläche „Jetzt abgleichen“.
 
-Deine Agenten können gemeinsame Whiteboards lesen, Entwicklungspläne abrufen, Aufgaben bearbeiten und ihre Ergebnisse dokumentieren. So entsteht ein wachsendes Wissensnetz, auf dem du und deine KI-Agenten gemeinsam aufbauen können.
+ThreadDesk organisiert dein Wissen in miteinander verknüpften Threads. Dazu gehören Whiteboards, Aufgaben, Entscheidungen, Entwicklungspläne und eine eigene Dateibibliothek. Über die integrierte Suche kannst du gespeicherte Informationen und unterstützte Dateiinhalte wiederfinden.
 
-Im Entwicklungsquellstand kann der optionale ThreadDesk-Leseproxy die lokale Suche in Threadfeldern und Whiteboard-Einträgen in einer begrenzten Anfrage verbinden. Die Ergebnisse weisen die Abdeckung je Quelle aus und können unvollständig sein.
+Ein besonderer Schwerpunkt ist die Zusammenarbeit mit unterschiedlichen KI-Agenten. Über KiraBridge kannst du während eines Gesprächs mit ChatGPT neue Projekte anlegen, Ideen festhalten und Arbeitsaufträge vorbereiten. Deine Agenten können diese Aufträge abrufen, bearbeiten und ihre Ergebnisse dokumentieren.
+
+Dadurch bleibt dein Projektwissen unabhängig vom ursprünglichen Chatverlauf erhalten. Auch wenn du später mit einem anderen KI-Modell weiterarbeitest, kann dieses auf den dokumentierten Arbeitsstand zurückgreifen.
+
+Der Hausmeister soll anhand deiner selbst festgelegten Regeln regelmäßig die Wissensstruktur überprüfen, doppelte Informationen erkennen, Zusammenhänge finden und auf offene Arbeiten aufmerksam machen.
+
+Während Notion eine umfangreiche, cloudbasierte Arbeitsplattform mit eigenen KI-Funktionen bietet, setzt ThreadDesk auf lokale Datenhaltung, optionale selbst betriebene Server und die Zusammenarbeit mit unterschiedlichen KI-Systemen.
+
+**Dein Wissen gehört dir – unabhängig von deinem KI-Anbieter.**
 
 ## Deine Ideen kennen keinen Standort
 
@@ -102,7 +102,10 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
 - **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
-- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das optionale Gestaltungswerkzeug der Familie für kreative und visuelle Aufgaben. Du brauchst es nicht, um die anderen sechs Werkzeuge zu nutzen.
+
+
+Die sechs Kernprodukte ergänzen sich: Du sprichst mit deiner KI, hältst Ideen fest, organisierst dein Team, behältst Kosten und Zugänge im Blick und kannst nachvollziehen, was erledigt wurde. Du entscheidest selbst, welche Werkzeuge du benötigst. BlockDesign ergänzt diese Familie, wenn Gestaltung Teil deines Projekts ist.
 
 ## Der Hausmeister – Ordnung für dein wachsendes Wissen
 
@@ -132,6 +135,8 @@ Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Comp
 ## Deine KI. Deine Regeln.
 
 KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen und nachvollziehbare Arbeitsabläufe. Du bestimmst, welche Werkzeuge, Dateien und Aktionen deiner KI zur Verfügung stehen. Nachrichten und Ergebnisse sind in der lokalen Konsole nachvollziehbar. Die einzelnen Produkte behalten ihre eigenen Zuständigkeiten.
+
+<!-- STATIC-INTRO:END -->
 
 ## Verfügbarkeit und Entwicklungsstand
 
