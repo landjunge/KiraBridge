@@ -129,6 +129,10 @@ Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstüt
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
 
+### Showbox-Kampagnen — Entwicklungsstand
+
+Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
+
 ## Deine KI. Deine Regeln.
 
 KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen und nachvollziehbare Arbeitsabläufe. Du bestimmst, welche Werkzeuge, Dateien und Aktionen deiner KI zur Verfügung stehen. Nachrichten und Ergebnisse sind in der lokalen Konsole nachvollziehbar. Die einzelnen Produkte behalten ihre eigenen Zuständigkeiten.
