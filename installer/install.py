@@ -754,15 +754,17 @@ def bundle_member(root, name):
 
 
 def native_contract(root, manifest, commit, version):
-    """Manifest-verified regular files only; old release bundles remain rollback inputs."""
-    prefix = "native/KiraBridge.app/"
+    """Manifest-verified regular files; legacy single-app releases remain valid."""
     entries = {
         name: value for name, value in manifest["files"].items() if name.startswith("native/")
     }
     descriptor = manifest.get("native_app")
+    native_apps = manifest.get("native_apps")
     if descriptor is None:
         if (
             manifest.get("native_app_required")
+            or manifest.get("native_apps_required")
+            or native_apps is not None
             or entries
             or manifest.get("file_modes")
             or "payload/src/kirabridge/platform_adapters/macos/system_transport.py"
@@ -782,9 +784,6 @@ def native_contract(root, manifest, commit, version):
         or not isinstance(descriptor.get("binary_sha256"), str)
         or not re.fullmatch(r"[a-f0-9]{64}", descriptor["binary_sha256"])
         or manifest.get("native_app_required") is not True
-        or not entries
-        or len(entries) > 1000
-        or any(not name.startswith(prefix) for name in entries)
     ):
         raise RuntimeError("Native app descriptor identity is invalid")
     if (
@@ -794,17 +793,75 @@ def native_contract(root, manifest, commit, version):
         and descriptor["architecture"] != platform.machine()
     ):
         raise RuntimeError("Native app architecture does not match this host")
+
+    expected = {
+        "kirabridge": ("native/KiraBridge.app", "de.netzwerkpunkt.kirabridge", "KiraBridge"),
+        "kiros": ("native/KirOS.app", "de.netzwerkpunkt.kiros", "KirOS"),
+    }
+    if native_apps is None:
+        if manifest.get("native_apps_required"):
+            raise RuntimeError("Required standalone KirOS app descriptor is missing")
+        app_descriptors = {
+            "kirabridge": {
+                **descriptor,
+                "bundle_id": expected["kirabridge"][1],
+                "executable": expected["kirabridge"][2],
+            }
+        }
+    else:
+        if (
+            manifest.get("native_apps_required") is not True
+            or not isinstance(native_apps, dict)
+            or set(native_apps) != set(expected)
+        ):
+            raise RuntimeError("Native app set identity is invalid")
+        expected_primary = {
+            **descriptor,
+            "bundle_id": expected["kirabridge"][1],
+            "executable": expected["kirabridge"][2],
+        }
+        if native_apps.get("kirabridge") != expected_primary:
+            raise RuntimeError("Primary native app set descriptor differs")
+        app_descriptors = native_apps
+    for app_id, app_descriptor in app_descriptors.items():
+        bundle_path, bundle_id, executable = expected[app_id]
+        descriptor_keys = {
+            "schema",
+            "path",
+            "bundle_id",
+            "executable",
+            "source_commit",
+            "binary_sha256",
+            "signing",
+            "architecture",
+        }
+        if app_id == "kirabridge":
+            descriptor_keys.add("protocol")
+        if (
+            not isinstance(app_descriptor, dict)
+            or set(app_descriptor) != descriptor_keys
+            or app_descriptor.get("schema") != "kirabridge.native-app.v1"
+            or app_descriptor.get("path") != bundle_path
+            or app_descriptor.get("bundle_id") != bundle_id
+            or app_descriptor.get("executable") != executable
+            or app_descriptor.get("source_commit") != commit
+            or app_descriptor.get("signing") != "ad-hoc"
+            or app_descriptor.get("architecture") != descriptor["architecture"]
+            or not isinstance(app_descriptor.get("binary_sha256"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", app_descriptor["binary_sha256"])
+            or (app_id == "kirabridge" and app_descriptor.get("protocol") != 1)
+        ):
+            raise RuntimeError(f"Native {app_id} app descriptor identity is invalid")
+
+    if not entries or len(entries) > 2000:
+        raise RuntimeError("Native app file inventory is incomplete")
+    prefixes = tuple(app["path"] + "/" for app in app_descriptors.values())
+    if any(not name.startswith(prefixes) for name in entries):
+        raise RuntimeError("Native app file belongs to an undeclared bundle")
     modes = manifest.get("file_modes")
     if not isinstance(modes, dict) or set(modes) != set(entries):
         raise RuntimeError("Native app file modes are incomplete")
-    required = {
-        prefix + "Contents/Info.plist",
-        prefix + "Contents/MacOS/KiraBridge",
-        prefix + "Contents/_CodeSignature/CodeResources",
-    }
-    if not required.issubset(entries):
-        raise RuntimeError("Native app files are incomplete")
-    actual, total = set(), 0
+    actual = set()
     native = root / "native"
     if native.is_symlink() or not native.is_dir():
         raise RuntimeError("Unsafe native app directory")
@@ -816,7 +873,12 @@ def native_contract(root, manifest, commit, version):
         actual.add(path.relative_to(root).as_posix())
     if actual != set(entries):
         raise RuntimeError("Native app has unlisted or missing members")
+    totals = {app_id: 0 for app_id in app_descriptors}
+    counts = {app_id: 0 for app_id in app_descriptors}
     for name in entries:
+        app_id = next(
+            key for key, app in app_descriptors.items() if name.startswith(app["path"] + "/")
+        )
         path = bundle_member(root, name)
         mode = modes[name]
         if (
@@ -826,44 +888,70 @@ def native_contract(root, manifest, commit, version):
         ):
             raise RuntimeError("Native app file mode mismatch")
         size = path.stat().st_size
-        total += size
-        if size > 32 * 1024 * 1024 or total > 64 * 1024 * 1024:
-            raise RuntimeError("Native app exceeds package limits")
+        totals[app_id] += size
+        counts[app_id] += 1
+        if size > 32 * 1024 * 1024 or totals[app_id] > 64 * 1024 * 1024 or counts[app_id] > 1000:
+            raise RuntimeError(f"Native {app_id} app exceeds package limits")
         if sha(path) != entries[name]:
             raise RuntimeError("Native app checksum mismatch")
-    binary = prefix + "Contents/MacOS/KiraBridge"
-    if modes[binary] != 0o755 or entries[binary] != descriptor["binary_sha256"]:
-        raise RuntimeError("Native app binary pin mismatch")
-    with bundle_member(root, binary).open("rb") as stream:
-        header = stream.read(32)
-    # The companion builder emits a thin, 64-bit MH_EXECUTE, never a universal
-    # wrapper or an archive/script. CPU declarations alone cannot prove that.
-    architecture = {0x01000007: "x86_64", 0x0100000C: "arm64"}.get(
-        int.from_bytes(header[4:8], "little")
-    )
-    if (
-        len(header) != 32
-        or header[:4] != b"\xcf\xfa\xed\xfe"
-        or int.from_bytes(header[12:16], "little") != 2
-        or architecture != descriptor["architecture"]
-    ):
-        raise RuntimeError("Native app Mach-O architecture differs from descriptor")
-    info = plistlib.loads(bundle_member(root, prefix + "Contents/Info.plist").read_bytes())
-    if (
-        info.get("CFBundleIdentifier") != "de.netzwerkpunkt.kirabridge"
-        or info.get("CFBundleExecutable") != "KiraBridge"
-        or info.get("KiraBridgeSourceCommit") != commit
-        or info.get("KiraBridgeVersion") != version
-        or type(info.get("KiraBridgeSystemProtocol")) is not int
-        or info.get("KiraBridgeSystemProtocol") != 1
-    ):
-        raise RuntimeError("Native app plist identity mismatch")
-    return {
+    for app_id, app_descriptor in app_descriptors.items():
+        prefix = app_descriptor["path"] + "/"
+        binary = prefix + "Contents/MacOS/" + app_descriptor["executable"]
+        required = {
+            prefix + "Contents/Info.plist",
+            binary,
+            prefix + "Contents/_CodeSignature/CodeResources",
+        }
+        if (
+            not required.issubset(entries)
+            or modes[binary] != 0o755
+            or entries[binary] != app_descriptor["binary_sha256"]
+        ):
+            raise RuntimeError(f"Native {app_id} app files are incomplete or unpinned")
+        info = plistlib.loads(bundle_member(root, prefix + "Contents/Info.plist").read_bytes())
+        if (
+            info.get("CFBundleIdentifier") != app_descriptor["bundle_id"]
+            or info.get("CFBundleExecutable") != app_descriptor["executable"]
+            or info.get("KiraBridgeSourceCommit") != commit
+            or info.get("KiraBridgeVersion") != version
+        ):
+            raise RuntimeError(f"Native {app_id} app plist identity mismatch")
+        if app_id == "kirabridge" and (
+            type(info.get("KiraBridgeSystemProtocol")) is not int
+            or info.get("KiraBridgeSystemProtocol") != 1
+        ):
+            raise RuntimeError("Native KiraBridge system protocol mismatch")
+        if app_id == "kiros" and any(
+            key in info
+            for key in (
+                "KiraBridgeSystemProtocol",
+                "KiraBridgeKeyboardProtocol",
+                "KiraBridgeMouseProtocol",
+                "KiraBridgeFamilyWindowProtocol",
+            )
+        ):
+            raise RuntimeError("Standalone KirOS has KiraBridge-only protocols")
+        with bundle_member(root, binary).open("rb") as stream:
+            header = stream.read(32)
+        architecture = {0x01000007: "x86_64", 0x0100000C: "arm64"}.get(
+            int.from_bytes(header[4:8], "little")
+        )
+        if (
+            len(header) != 32
+            or header[:4] != b"\xcf\xfa\xed\xfe"
+            or int.from_bytes(header[12:16], "little") != 2
+            or architecture != app_descriptor["architecture"]
+        ):
+            raise RuntimeError(f"Native {app_id} Mach-O architecture differs from descriptor")
+    result = {
         "native_app_required": True,
         "native_app": descriptor,
         "files": entries,
         "file_modes": modes,
     }
+    if native_apps is not None:
+        result.update(native_apps=native_apps, native_apps_required=True)
+    return result
 
 
 def copy_native(root, destination, contract):
@@ -961,6 +1049,19 @@ def prepare_bundle(args):
         if native is not None:
             copy_native(bundle, destination, native)
             native_contract(destination, {**manifest, **native}, ref, version)
+            app_descriptors = native.get("native_apps") or {"kirabridge": native["native_app"]}
+            for app in app_descriptors.values():
+                run(
+                    [
+                        "/usr/bin/codesign",
+                        "--verify",
+                        "--deep",
+                        "--strict",
+                        destination / app["path"],
+                    ],
+                    capture=True,
+                    timeout=30,
+                )
         source = destination / "source"
         run(
             [
@@ -2914,6 +3015,18 @@ def prune_install_history(args, current_record):
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
+        desktop_helpers = None
+        for path in found:
+            kirOS_app = path / "native/KirOS.app"
+            if not kirOS_app.exists() and not kirOS_app.is_symlink():
+                continue
+            if kirOS_app.is_symlink() or not kirOS_app.is_dir():
+                protected.add(path)
+                continue
+            if desktop_helpers is None:
+                desktop_helpers = desktop_module(args)
+            if desktop_helpers.app_processes(kirOS_app, "KirOS"):
+                protected.add(path)
         used = {
             p
             for p in found
@@ -3090,6 +3203,8 @@ def rollback(args, *, _compensating=False):
                 "lock_sha256",
                 "native_app_required",
                 "native_app",
+                "native_apps_required",
+                "native_apps",
                 "files",
                 "file_modes",
                 "threaddesk",

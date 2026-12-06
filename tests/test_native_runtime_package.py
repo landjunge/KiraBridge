@@ -18,6 +18,10 @@ APP = "native/KiraBridge.app"
 BINARY = APP + "/Contents/MacOS/KiraBridge"
 INFO = APP + "/Contents/Info.plist"
 RESOURCES = APP + "/Contents/_CodeSignature/CodeResources"
+KIROS_APP = "native/KirOS.app"
+KIROS_BINARY = KIROS_APP + "/Contents/MacOS/KirOS"
+KIROS_INFO = KIROS_APP + "/Contents/Info.plist"
+KIROS_RESOURCES = KIROS_APP + "/Contents/_CodeSignature/CodeResources"
 
 
 def script(name, directory="scripts"):
@@ -70,13 +74,52 @@ def descriptor():
     }
 
 
-def make_bundle(tmp_path, *, native=True):
+def kiros_descriptor():
+    return {
+        "schema": "kirabridge.native-app.v1",
+        "path": KIROS_APP,
+        "bundle_id": "de.netzwerkpunkt.kiros",
+        "executable": "KirOS",
+        "source_commit": COMMIT,
+        "binary_sha256": hashlib.sha256(kiros_app_files()[KIROS_BINARY]).hexdigest(),
+        "signing": "ad-hoc",
+        "architecture": "x86_64",
+    }
+
+
+def kiros_app_files():
+    return {
+        KIROS_BINARY: (
+            b"\xcf\xfa\xed\xfe"
+            + (0x01000007).to_bytes(4, "little")
+            + bytes(4)
+            + (2).to_bytes(4, "little")
+            + bytes(16)
+            + b"synthetic KirOS native executable\x00\xff"
+        ),
+        KIROS_INFO: plistlib.dumps(
+            {
+                "CFBundleIdentifier": "de.netzwerkpunkt.kiros",
+                "CFBundleExecutable": "KirOS",
+                "KiraBridgeSourceCommit": COMMIT,
+                "KiraBridgeVersion": VERSION,
+            }
+        ),
+        KIROS_RESOURCES: b"synthetic KirOS signature fixture; not a real signed app",
+    }
+
+
+def make_bundle(tmp_path, *, native=True, dual=False):
     bundle = tmp_path / "bundle"
     files = {"payload/uv.lock": b"locked fixture", "wheel/test.whl": b"fixture wheel"}
     modes = {}
     if native:
         files.update(app_files())
         modes = {name: 0o755 if name == BINARY else 0o644 for name in app_files()}
+    if dual:
+        assert native
+        files.update(kiros_app_files())
+        modes.update({name: 0o755 if name == KIROS_BINARY else 0o644 for name in kiros_app_files()})
     for name, data in files.items():
         put(bundle, name, data, modes.get(name, 0o644))
     pin = {
@@ -88,6 +131,18 @@ def make_bundle(tmp_path, *, native=True):
     }
     if native:
         pin.update(native_app_required=True, native_app=descriptor(), file_modes=modes)
+    if dual:
+        pin.update(
+            native_apps_required=True,
+            native_apps={
+                "kirabridge": {
+                    **descriptor(),
+                    "bundle_id": "de.netzwerkpunkt.kirabridge",
+                    "executable": "KiraBridge",
+                },
+                "kiros": kiros_descriptor(),
+            },
+        )
     save(bundle, pin)
     return bundle, pin
 
@@ -106,6 +161,9 @@ def mocked_installer(monkeypatch):
         calls.append(tuple(map(str, argv)))
         if argv == ["/test/uv", "--version"]:
             return b"uv 0.11.6 fixture\n"
+        if argv[:2] == ["/usr/bin/codesign", "--verify"]:
+            assert argv[2:4] == ["--deep", "--strict"]
+            return b""
         assert argv[0] == "/test/uv"  # Native app, launchctl and UI are never invoked.
 
     monkeypatch.setattr(module, "run", run)
@@ -126,9 +184,57 @@ def test_fresh_prepare_embeds_exact_native_bytes_modes_and_release_pin(tmp_path,
     for name, data in app_files().items():
         assert (destination / name).read_bytes() == data
         assert (destination / name).stat().st_mode & 0o777 == pin["file_modes"][name]
-    assert len(calls) == 3  # uv version/sync/pip only; no service or native invocation.
+    assert len(calls) == 4  # uv version/sync/pip and signature check; no service or UI.
     assert module.prepare_bundle(args) == destination
-    assert len(calls) == 3  # Idempotent verification does not reinstall or replay.
+    assert len(calls) == 4  # Idempotent verification does not reinstall or replay.
+
+
+def test_dual_native_prepare_pins_copies_and_verifies_both_apps(tmp_path, monkeypatch):
+    module, calls = mocked_installer(monkeypatch)
+    bundle, pin = make_bundle(tmp_path, dual=True)
+    args = SimpleNamespace(
+        bundle=bundle, prefix=tmp_path / "isolated", cache_dir=tmp_path / "cache"
+    )
+    destination = module.prepare_bundle(args)
+    saved = json.loads((destination / "release.json").read_text())
+    assert saved["native_apps_required"] is True
+    assert saved["native_apps"] == pin["native_apps"]
+    expected_files = {**app_files(), **kiros_app_files()}
+    assert set(saved["files"]) == set(expected_files)
+    for name, data in expected_files.items():
+        assert (destination / name).read_bytes() == data
+        assert (destination / name).stat().st_mode & 0o777 == pin["file_modes"][name]
+    signature_checks = [call for call in calls if call[0] == "/usr/bin/codesign"]
+    assert len(signature_checks) == 2
+    assert {Path(call[-1]).name for call in signature_checks} == {"KiraBridge.app", "KirOS.app"}
+
+
+@pytest.mark.parametrize(
+    ("corruption", "message"),
+    [
+        ("missing_descriptor", "Native app set identity"),
+        ("wrong_bundle_id", "Native kiros app descriptor identity"),
+        ("wrong_path", "Native kiros app descriptor identity"),
+    ],
+)
+def test_dual_native_prepare_rejects_bad_kirOS_descriptor(
+    tmp_path, monkeypatch, corruption, message
+):
+    module, _ = mocked_installer(monkeypatch)
+    bundle, pin = make_bundle(tmp_path, dual=True)
+    if corruption == "missing_descriptor":
+        del pin["native_apps"]["kiros"]
+    elif corruption == "wrong_bundle_id":
+        pin["native_apps"]["kiros"]["bundle_id"] = "de.example.foreign"
+    else:
+        pin["native_apps"]["kiros"]["path"] = "native/Other.app"
+    save(bundle, pin)
+    prefix = tmp_path / "isolated"
+    with pytest.raises(RuntimeError, match=message):
+        module.prepare_bundle(
+            SimpleNamespace(bundle=bundle, prefix=prefix, cache_dir=tmp_path / "cache")
+        )
+    assert not prefix.exists()
 
 
 def test_private_bootstrap_umask_preserves_pinned_native_modes(tmp_path, monkeypatch):
@@ -186,7 +292,7 @@ def test_hash_checked_archive_extracts_and_prepares_exact_modes_under_private_um
     for name, data in app_files().items():
         assert (result / name).read_bytes() == data
         assert (result / name).stat().st_mode & 0o777 == pin["file_modes"][name]
-    assert len(calls) == 3  # Only mocked uv version/sync/pip; no native app or service.
+    assert len(calls) == 4  # uv version/sync/pip and signature check; no service or UI.
 
 
 def test_isolated_upgrade_preserves_previous_release_and_current_link(tmp_path, monkeypatch):
@@ -265,7 +371,7 @@ def test_existing_release_native_tampering_is_preserved_and_refused(tmp_path, mo
     (destination / BINARY).write_bytes(b"changed installed code")
     with pytest.raises(RuntimeError, match="checksum mismatch"):
         module.prepare_bundle(args)
-    assert (destination / BINARY).read_bytes() == b"changed installed code" and len(calls) == 3
+    assert (destination / BINARY).read_bytes() == b"changed installed code" and len(calls) == 4
 
 
 def test_wrong_native_architecture_is_rejected_before_runtime_creation(tmp_path, monkeypatch):
@@ -419,17 +525,23 @@ def builder_fixture(tmp_path, monkeypatch, host):
     def run(argv, **kwargs):
         if argv[:3] == ["uv", "build", "--wheel"]:
             (Path(argv[-1]) / "fixture.whl").write_bytes(b"fixture wheel")
+        elif argv[:2] == ["/usr/bin/codesign", "--verify"]:
+            assert argv[2:4] == ["--deep", "--strict"]
         else:
-            assert host == "darwin" and argv[:3] == ["/usr/bin/codesign", "--verify", "--strict"]
+            raise AssertionError(f"unexpected native build command: {argv}")
 
     builds = []
 
-    def native_build(destination):
+    def native_build(destination, *, kiros_destination=None):
         assert host == "darwin"
-        builds.append(destination)
+        builds.append((destination, kiros_destination))
         for name, data in app_files().items():
             relative = name.removeprefix(APP + "/")
             put(destination, relative, data, 0o755 if name == BINARY else 0o644)
+        assert kiros_destination is not None
+        for name, data in kiros_app_files().items():
+            relative = name.removeprefix(KIROS_APP + "/")
+            put(kiros_destination, relative, data, 0o755 if name == KIROS_BINARY else 0o644)
         return destination
 
     monkeypatch.setattr(module, "git", git)
@@ -457,14 +569,30 @@ def test_darwin_runtime_contains_exact_signed_app_members_and_modes(tmp_path, mo
     module, builds = builder_fixture(tmp_path, monkeypatch, "darwin")
     output = tmp_path / "out"
     module.build(output)
-    assert len(builds) == 1 and not builds[0].exists()  # Private compiler staging removed.
+    assert len(builds) == 1 and all(not path.exists() for path in builds[0])
     with tarfile.open(output / "KiraBridge-macos.tar.gz") as archive:
         pin = json.load(archive.extractfile("KiraBridge/release.json"))
         assert pin["native_app_required"] is True and pin["native_app"] == descriptor()
+        assert pin["native_apps_required"] is True
+        assert pin["native_apps"]["kirabridge"] == {
+            **descriptor(),
+            "bundle_id": "de.netzwerkpunkt.kirabridge",
+            "executable": "KiraBridge",
+        }
+        assert pin["native_apps"]["kiros"] == {
+            "schema": "kirabridge.native-app.v1",
+            "path": KIROS_APP,
+            "bundle_id": "de.netzwerkpunkt.kiros",
+            "executable": "KirOS",
+            "source_commit": COMMIT,
+            "binary_sha256": hashlib.sha256(kiros_app_files()[KIROS_BINARY]).hexdigest(),
+            "signing": "ad-hoc",
+            "architecture": "x86_64",
+        }
         desktop = archive.extractfile("KiraBridge/installer/desktop.py").read()
         assert desktop == b"fixture desktop"
         assert pin["files"]["installer/desktop.py"] == hashlib.sha256(desktop).hexdigest()
-        for name, data in app_files().items():
+        for name, data in {**app_files(), **kiros_app_files()}.items():
             member = archive.getmember("KiraBridge/" + name)
             assert archive.extractfile(member).read() == data
             assert member.mode == pin["file_modes"][name]

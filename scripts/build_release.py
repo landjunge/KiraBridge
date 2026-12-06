@@ -37,86 +37,126 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def build_native_app(destination):
+def build_native_app(destination, *, kiros_destination=None):
     """Use the existing companion builder, never a second compilation/signing path."""
     source = Path(__file__).with_name("build_desktop_app.py")
     spec = importlib.util.spec_from_file_location("_kirabridge_companion_builder", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return Path(module.build(destination))
+    return Path(module.build(destination, kiros_destination=kiros_destination))
 
 
 def native_payload(output, commit, version):
-    """Capture exact signed app bytes and modes without retaining a mutable source app."""
+    """Capture both exact signed native apps without retaining mutable source bundles."""
     with tempfile.TemporaryDirectory(prefix=".native-build-", dir=output) as temporary:
         requested = Path(temporary) / "KiraBridge.app"
-        app = build_native_app(requested)
+        requested_kiros = Path(temporary) / "KirOS.app"
+        app = build_native_app(requested, kiros_destination=requested_kiros)
         if app.is_symlink() or app.resolve() != requested.resolve() or not app.is_dir():
             raise RuntimeError("Companion builder returned an unexpected destination")
-        subprocess.run(
-            ["/usr/bin/codesign", "--verify", "--strict", str(app)],
-            check=True,
-            capture_output=True,
-            timeout=30,
+        if requested_kiros.is_symlink() or not requested_kiros.is_dir():
+            raise RuntimeError("KirOS builder returned an unexpected destination")
+
+        files, modes, native_apps = {}, {}, {}
+        specifications = (
+            ("kirabridge", app, "KiraBridge.app", "KiraBridge", "de.netzwerkpunkt.kirabridge"),
+            ("kiros", requested_kiros, "KirOS.app", "KirOS", "de.netzwerkpunkt.kiros"),
         )
-        architecture = (
-            subprocess.check_output(
-                ["/usr/bin/lipo", "-archs", str(app / "Contents/MacOS/KiraBridge")], timeout=15
+        for app_id, bundle, bundle_name, executable, bundle_id in specifications:
+            subprocess.run(
+                ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)],
+                check=True,
+                capture_output=True,
+                timeout=30,
             )
-            .decode("ascii")
-            .split()
-        )
-        if architecture != [platform.machine()] or architecture[0] not in {"x86_64", "arm64"}:
-            raise RuntimeError("Native app CPU architecture differs from build host")
-        metadata = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-        if (
-            metadata.get("CFBundleIdentifier") != "de.netzwerkpunkt.kirabridge"
-            or metadata.get("CFBundleExecutable") != "KiraBridge"
-            or metadata.get("KiraBridgeSourceCommit") != commit
-            or metadata.get("KiraBridgeVersion") != version
-            or type(metadata.get("KiraBridgeSystemProtocol")) is not int
-            or metadata.get("KiraBridgeSystemProtocol") != 1
-        ):
-            raise RuntimeError("Built companion identity differs from release")
-        files, modes, total = {}, {}, 0
-        for path in sorted(app.rglob("*")):
-            if path.is_symlink():
-                raise RuntimeError("Native app symlinks are not supported")
-            if path.is_dir():
-                continue
-            info = path.stat()
-            mode = stat.S_IMODE(info.st_mode)
-            if not stat.S_ISREG(info.st_mode) or mode not in {0o644, 0o755}:
-                raise RuntimeError("Unsafe native app file type or mode")
-            if info.st_size > 32 * 1024 * 1024 or len(files) >= 1000:
-                raise RuntimeError("Native app exceeds package limits")
-            data = path.read_bytes()
-            total += len(data)
-            if total > 64 * 1024 * 1024:
-                raise RuntimeError("Native app exceeds package limits")
-            member = "native/KiraBridge.app/" + path.relative_to(app).as_posix()
-            files[member], modes[member] = data, mode
-        binary = "native/KiraBridge.app/Contents/MacOS/KiraBridge"
-        required = {
-            binary,
-            "native/KiraBridge.app/Contents/Info.plist",
-            "native/KiraBridge.app/Contents/_CodeSignature/CodeResources",
-        }
-        if not required.issubset(files) or modes[binary] != 0o755:
-            raise RuntimeError("Signed native app files are incomplete")
-        return (
-            files,
-            modes,
-            {
+            architecture = (
+                subprocess.check_output(
+                    ["/usr/bin/lipo", "-archs", str(bundle / "Contents/MacOS" / executable)],
+                    timeout=15,
+                )
+                .decode("ascii")
+                .split()
+            )
+            if architecture != [platform.machine()] or architecture[0] not in {"x86_64", "arm64"}:
+                raise RuntimeError(f"{bundle_name} CPU architecture differs from build host")
+            metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+            if (
+                metadata.get("CFBundleIdentifier") != bundle_id
+                or metadata.get("CFBundleExecutable") != executable
+                or metadata.get("KiraBridgeSourceCommit") != commit
+                or metadata.get("KiraBridgeVersion") != version
+            ):
+                raise RuntimeError(f"{bundle_name} identity differs from release")
+            if app_id == "kirabridge" and (
+                type(metadata.get("KiraBridgeSystemProtocol")) is not int
+                or metadata.get("KiraBridgeSystemProtocol") != 1
+            ):
+                raise RuntimeError("Built companion system protocol differs from release")
+            if app_id == "kiros" and any(
+                key in metadata
+                for key in (
+                    "KiraBridgeSystemProtocol",
+                    "KiraBridgeKeyboardProtocol",
+                    "KiraBridgeMouseProtocol",
+                    "KiraBridgeFamilyWindowProtocol",
+                )
+            ):
+                raise RuntimeError("Standalone KirOS carries KiraBridge-only protocols")
+
+            app_files, app_modes, total = {}, {}, 0
+            for path in sorted(bundle.rglob("*")):
+                if path.is_symlink():
+                    raise RuntimeError("Native app symlinks are not supported")
+                if path.is_dir():
+                    continue
+                info = path.stat()
+                mode = stat.S_IMODE(info.st_mode)
+                if not stat.S_ISREG(info.st_mode) or mode not in {0o644, 0o755}:
+                    raise RuntimeError("Unsafe native app file type or mode")
+                if info.st_size > 32 * 1024 * 1024 or len(app_files) >= 1000:
+                    raise RuntimeError(f"{bundle_name} exceeds package limits")
+                data = path.read_bytes()
+                total += len(data)
+                if total > 64 * 1024 * 1024:
+                    raise RuntimeError(f"{bundle_name} exceeds package limits")
+                member = f"native/{bundle_name}/" + path.relative_to(bundle).as_posix()
+                app_files[member], app_modes[member] = data, mode
+            binary = f"native/{bundle_name}/Contents/MacOS/{executable}"
+            required = {
+                binary,
+                f"native/{bundle_name}/Contents/Info.plist",
+                f"native/{bundle_name}/Contents/_CodeSignature/CodeResources",
+            }
+            if not required.issubset(app_files) or app_modes[binary] != 0o755:
+                raise RuntimeError(f"Signed {bundle_name} files are incomplete")
+            files.update(app_files)
+            modes.update(app_modes)
+            descriptor = {
                 "schema": "kirabridge.native-app.v1",
-                "path": "native/KiraBridge.app",
-                "protocol": 1,
+                "path": f"native/{bundle_name}",
+                "bundle_id": bundle_id,
+                "executable": executable,
                 "source_commit": commit,
-                "binary_sha256": hashlib.sha256(files[binary]).hexdigest(),
+                "binary_sha256": hashlib.sha256(app_files[binary]).hexdigest(),
                 "signing": "ad-hoc",
                 "architecture": architecture[0],
-            },
-        )
+            }
+            if app_id == "kirabridge":
+                descriptor["protocol"] = 1
+                native_app = {
+                    key: descriptor[key]
+                    for key in (
+                        "schema",
+                        "path",
+                        "protocol",
+                        "source_commit",
+                        "binary_sha256",
+                        "signing",
+                        "architecture",
+                    )
+                }
+            native_apps[app_id] = descriptor
+        return files, modes, native_app, native_apps
 
 
 def git_blob(commit, name):
@@ -357,9 +397,9 @@ def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None, tollgat
     )
     wheel = next(output.glob("*.whl"))
     files = {"wheel/" + wheel.name: wheel.read_bytes()}
-    file_modes, native_app = {}, None
+    file_modes, native_app, native_apps = {}, None, None
     if sys.platform == "darwin":
-        native_files, file_modes, native_app = native_payload(output, commit, version)
+        native_files, file_modes, native_app, native_apps = native_payload(output, commit, version)
         files.update(native_files)
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
@@ -443,7 +483,12 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         "maturity": "source-pinned artifact; acceptance and publication recorded separately",
     }
     if native_app is not None:
-        manifest.update(native_app=native_app, file_modes=file_modes)
+        manifest.update(
+            native_app=native_app,
+            native_apps=native_apps,
+            native_apps_required=True,
+            file_modes=file_modes,
+        )
     if threaddesk_pin is not None:
         manifest["threaddesk"] = threaddesk_pin
     if kiros is not None:

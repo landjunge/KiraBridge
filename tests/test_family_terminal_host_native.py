@@ -3,6 +3,7 @@
 import hashlib
 import json
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -129,22 +130,110 @@ esac
             "Contents/Resources/FamilyTerminal/" + name: pty / "web" / name
             for name in ("index.html", "terminal.js", "terminal.css", "xterm.js", "xterm.css")
         },
+        "Contents/Info.plist": tmp_path / "KiraBridge-Info.plist",
+        "Contents/_CodeSignature/CodeResources": tmp_path / "KiraBridge-CodeResources",
     }
+    members["Contents/Info.plist"].write_bytes(
+        plistlib.dumps(
+            {
+                "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
+                "CFBundleExecutable": "KiraBridge",
+                "KiraBridgeSourceCommit": commit,
+                "KiraBridgeVersion": version,
+                "KiraBridgeSystemProtocol": 1,
+            }
+        )
+    )
+    members["Contents/_CodeSignature/CodeResources"].write_bytes(b"synthetic signature")
+    modes = {}
     for member, source in members.items():
         target = bundle / member
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-        signature[app_path + "/" + member] = hashlib.sha256(source.read_bytes()).hexdigest()
+        name = app_path + "/" + member
+        signature[name] = hashlib.sha256(source.read_bytes()).hexdigest()
+        modes[name] = 0o755 if member in {executable, "Contents/MacOS/FamilyPTYChild"} else 0o644
+    kiros_path = "native/KirOS.app"
+    kiros_bundle = release / kiros_path
+    kiros_members = {
+        "Contents/MacOS/KirOS": (
+            b"\xcf\xfa\xed\xfe"
+            + (0x01000007).to_bytes(4, "little")
+            + bytes(4)
+            + (2).to_bytes(4, "little")
+            + bytes(16)
+            + b"synthetic KirOS executable"
+        ),
+        "Contents/MacOS/FamilyPTYChild": launcher,
+        "Contents/Info.plist": tmp_path / "KirOS-Info.plist",
+        "Contents/_CodeSignature/CodeResources": tmp_path / "KirOS-CodeResources",
+    }
+    kiros_members["Contents/Info.plist"].write_bytes(
+        plistlib.dumps(
+            {
+                "CFBundleIdentifier": "de.netzwerkpunkt.kiros",
+                "CFBundleExecutable": "KirOS",
+                "KiraBridgeSourceCommit": commit,
+                "KiraBridgeVersion": version,
+            }
+        )
+    )
+    kiros_members["Contents/_CodeSignature/CodeResources"].write_bytes(
+        b"synthetic KirOS signature"
+    )
+    kiros_bundle.mkdir(parents=True)
+    kiros_bundle.chmod(0o700)
+    for member, source in kiros_members.items():
+        target = kiros_bundle / member
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = source if isinstance(source, bytes) else source.read_bytes()
+        target.write_bytes(data)
+        name = kiros_path + "/" + member
+        signature[name] = hashlib.sha256(data).hexdigest()
+        modes[name] = 0o755 if member in {
+            "Contents/MacOS/KirOS",
+            "Contents/MacOS/FamilyPTYChild",
+        } else 0o644
+        target.chmod(modes[name])
     pin = "a" * 40
     common = {
         "commit": commit,
         "version": version,
         "files": signature,
+        "file_modes": modes,
+        "native_app_required": True,
         "native_app": {
             "schema": "kirabridge.native-app.v1",
             "path": app_path,
+            "protocol": 1,
             "source_commit": commit,
             "binary_sha256": signature[app_path + "/" + executable],
+            "signing": "ad-hoc",
+            "architecture": platform.machine(),
+        },
+        "native_apps_required": True,
+        "native_apps": {
+            "kirabridge": {
+                "schema": "kirabridge.native-app.v1",
+                "path": app_path,
+                "bundle_id": "de.netzwerkpunkt.kirabridge",
+                "executable": "KiraBridge",
+                "source_commit": commit,
+                "binary_sha256": signature[app_path + "/" + executable],
+                "signing": "ad-hoc",
+                "architecture": platform.machine(),
+                "protocol": 1,
+            },
+            "kiros": {
+                "schema": "kirabridge.native-app.v1",
+                "path": kiros_path,
+                "bundle_id": "de.netzwerkpunkt.kiros",
+                "executable": "KirOS",
+                "source_commit": commit,
+                "binary_sha256": signature[kiros_path + "/Contents/MacOS/KirOS"],
+                "signing": "ad-hoc",
+                "architecture": platform.machine(),
+            },
         },
     }
     installed = {

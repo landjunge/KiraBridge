@@ -112,7 +112,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
     # This fixture exercises source/license packaging; native Darwin packaging
     # has its own signed-app fixture and must never invoke Swift here.
     monkeypatch.setattr(module.sys, "platform", host)
-    monkeypatch.setattr(module, "native_payload", lambda *a: ({}, {}, {}))
+    monkeypatch.setattr(module, "native_payload", lambda *a: ({}, {}, {}, {}))
     library = {"threaddesk/pyproject.toml": b"[project]\n"}
     monkeypatch.setattr(module, "threaddesk_library", lambda *a: ("b" * 40, library))
     kiros = {"kiros/kiros-0.1.0-py3-none-any.whl": b"kiros wheel"}

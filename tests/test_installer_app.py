@@ -23,8 +23,9 @@ def builder():
     return value
 
 
-def package(path, *, extra=None, mutate=None):
+def package(path, *, extra=None, mutate=None, dual=False):
     binary = "native/KiraBridge.app/Contents/MacOS/KiraBridge"
+    kiros_binary = "native/KirOS.app/Contents/MacOS/KirOS"
     files = {
         "installer/install.py": b"existing installer",
         "installer/visible_terminal.py": b"existing visibility guard",
@@ -36,6 +37,7 @@ def package(path, *, extra=None, mutate=None):
                 "KiraBridgeVersion": VERSION,
                 "CFBundleExecutable": "KiraBridge",
                 "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
+                "KiraBridgeSystemProtocol": 1,
             }
         ),
     }
@@ -46,19 +48,69 @@ def package(path, *, extra=None, mutate=None):
         "platforms": ["Darwin-x86_64"],
         "native_app_required": True,
         "native_app": {
+            "schema": "kirabridge.native-app.v1",
+            "path": "native/KiraBridge.app",
+            "protocol": 1,
             "source_commit": COMMIT,
-            "architecture": "x86_64",
             "binary_sha256": hashlib.sha256(files[binary]).hexdigest(),
+            "signing": "ad-hoc",
+            "architecture": "x86_64",
         },
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
     }
+    modes = {binary: 0o755}
+    if dual:
+        files.update(
+            {
+                kiros_binary: b"exact KirOS executable",
+                "native/KirOS.app/Contents/_CodeSignature/CodeResources": b"signature",
+                "native/KirOS.app/Contents/Info.plist": plistlib.dumps(
+                    {
+                        "KiraBridgeSourceCommit": COMMIT,
+                        "KiraBridgeVersion": VERSION,
+                        "CFBundleExecutable": "KirOS",
+                        "CFBundleIdentifier": "de.netzwerkpunkt.kiros",
+                    }
+                ),
+                "native/KiraBridge.app/Contents/_CodeSignature/CodeResources": b"signature",
+            }
+        )
+        manifest["files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+        manifest["native_apps_required"] = True
+        manifest["native_apps"] = {
+            "kirabridge": {
+                **manifest["native_app"],
+                "bundle_id": "de.netzwerkpunkt.kirabridge",
+                "executable": "KiraBridge",
+            },
+            "kiros": {
+                "schema": "kirabridge.native-app.v1",
+                "path": "native/KirOS.app",
+                "bundle_id": "de.netzwerkpunkt.kiros",
+                "executable": "KirOS",
+                "source_commit": COMMIT,
+                "binary_sha256": hashlib.sha256(files[kiros_binary]).hexdigest(),
+                "signing": "ad-hoc",
+                "architecture": "x86_64",
+            },
+        }
+        modes.update(
+            {
+                kiros_binary: 0o755,
+                "native/KirOS.app/Contents/_CodeSignature/CodeResources": 0o644,
+                "native/KirOS.app/Contents/Info.plist": 0o644,
+                "native/KiraBridge.app/Contents/Info.plist": 0o644,
+                "native/KiraBridge.app/Contents/_CodeSignature/CodeResources": 0o644,
+            }
+        )
+        manifest["file_modes"] = modes
     files["release.json"] = json.dumps(manifest).encode()
     if mutate:
         mutate(files)
     with tarfile.open(path, "w:gz") as archive:
         for name, data in files.items():
             member = tarfile.TarInfo("KiraBridge/" + name)
-            member.mode = 0o755 if name == binary else 0o644
+            member.mode = modes.get(name, 0o644)
             member.size = len(data)
             archive.addfile(member, io.BytesIO(data))
         if extra:
@@ -73,6 +125,32 @@ def test_exact_complete_release_is_accepted_without_installing(tmp_path, builder
     assert files == expected
     assert modes["native/KiraBridge.app/Contents/MacOS/KiraBridge"] == 0o755
     assert list(tmp_path.iterdir()) == [archive]
+
+
+def test_dual_native_release_tracks_both_signed_app_bundles(tmp_path, builder):
+    archive = tmp_path / "runtime.tar.gz"
+    expected = package(archive, dual=True)
+    files, modes = builder.release_files(archive, COMMIT, VERSION, "x86_64")
+    assert files == expected
+    assert modes["native/KirOS.app/Contents/MacOS/KirOS"] == 0o755
+    assert modes["native/KirOS.app/Contents/Info.plist"] == 0o644
+
+
+def test_dual_native_release_refuses_kirOS_identity_mismatch(tmp_path, builder):
+    archive = tmp_path / "runtime-dual-invalid.tar.gz"
+
+    def corrupt_kiros_identity(files):
+        path = "native/KirOS.app/Contents/Info.plist"
+        metadata = plistlib.loads(files[path])
+        metadata["CFBundleIdentifier"] = "de.example.foreign"
+        files[path] = plistlib.dumps(metadata)
+        manifest = json.loads(files["release.json"])
+        manifest["files"][path] = hashlib.sha256(files[path]).hexdigest()
+        files["release.json"] = json.dumps(manifest).encode()
+
+    package(archive, dual=True, mutate=corrupt_kiros_identity)
+    with pytest.raises(RuntimeError, match="Native kiros app identity differs"):
+        builder.release_files(archive, COMMIT, VERSION, "x86_64")
 
 
 def test_corrupt_member_is_refused_before_creation(tmp_path, builder):

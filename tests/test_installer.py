@@ -2031,6 +2031,42 @@ def test_prune_install_history_keeps_five_backups_and_used_releases(installer, t
     ]
 
 
+def test_prune_preserves_release_with_running_versioned_kirOS_app(installer, monkeypatch, tmp_path):
+    prefix = tmp_path / "install"
+    releases = [prefix / "releases" / f"0.8-{index}" for index in range(6)]
+    for index, path in enumerate(releases):
+        path.mkdir(parents=True)
+        os.utime(path, (index + 1, index + 1))
+    kirOS_app = releases[0] / "native/KirOS.app"
+    kirOS_app.mkdir(parents=True)
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    args = SimpleNamespace(
+        prefix=prefix,
+        plist=agents / "com.kirabridge.bridge.plist",
+        launcher=tmp_path / "kirabridge",
+    )
+    desktop = SimpleNamespace(
+        app_processes=lambda app, executable: (
+            [{"pid": 123, "started": "Sun Dec  6 00:00:00 2026"}]
+            if app == kirOS_app and executable == "KirOS"
+            else []
+        )
+    )
+    monkeypatch.setattr(installer, "desktop_module", lambda _args: desktop)
+    current = {"release": str(releases[1]), "previous": {"release": str(releases[2])}}
+
+    installer.prune_install_history(args, current)
+
+    assert kirOS_app.is_dir()
+    assert sorted(path.name for path in (prefix / "releases").iterdir()) == [
+        "0.8-0",
+        "0.8-1",
+        "0.8-2",
+        "0.8-5",
+    ]
+
+
 @pytest.mark.parametrize("profile_kind", ["custom", "opaque", "dynamic", "symlink"])
 def test_prune_keeps_tunnel_profile_and_rollback_sender_releases(installer, tmp_path, profile_kind):
     prefix = tmp_path / "install"

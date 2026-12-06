@@ -84,6 +84,97 @@ def release_files(archive: Path, commit: str, version: str, architecture: str):
         or metadata.get("CFBundleIdentifier") != "de.netzwerkpunkt.kirabridge"
     ):
         raise RuntimeError("Native app identity differs")
+    native_apps = manifest.get("native_apps")
+    if manifest.get("native_apps_required") or native_apps is not None:
+        expected = {
+            "kirabridge": ("native/KiraBridge.app", "de.netzwerkpunkt.kirabridge", "KiraBridge"),
+            "kiros": ("native/KirOS.app", "de.netzwerkpunkt.kiros", "KirOS"),
+        }
+        if (
+            manifest.get("native_apps_required") is not True
+            or not isinstance(native_apps, dict)
+            or set(native_apps) != set(expected)
+        ):
+            raise RuntimeError("Native app set identity differs")
+        primary = native_apps["kirabridge"]
+        if primary != {
+            **native,
+            "bundle_id": expected["kirabridge"][1],
+            "executable": expected["kirabridge"][2],
+        }:
+            raise RuntimeError("Primary native app set descriptor differs")
+        native_files = {name for name in files if name.startswith("native/")}
+        native_modes = manifest.get("file_modes")
+        if (
+            not isinstance(native_modes, dict)
+            or set(native_modes) != native_files
+            or any(modes.get(name) != native_modes.get(name) for name in native_files)
+        ):
+            raise RuntimeError("Native app file modes differ")
+        for app_id, (app_path, bundle_id, executable) in expected.items():
+            descriptor = native_apps[app_id]
+            prefix = app_path + "/"
+            binary = prefix + "Contents/MacOS/" + executable
+            info_path = prefix + "Contents/Info.plist"
+            required = {
+                binary,
+                info_path,
+                prefix + "Contents/_CodeSignature/CodeResources",
+            }
+            app_entries = {name for name in native_files if name.startswith(prefix)}
+            metadata = plistlib.loads(files[info_path]) if info_path in files else {}
+            required_descriptor_keys = {
+                "schema",
+                "path",
+                "bundle_id",
+                "executable",
+                "source_commit",
+                "binary_sha256",
+                "signing",
+                "architecture",
+            }
+            if app_id == "kirabridge":
+                required_descriptor_keys.add("protocol")
+            if (
+                not isinstance(descriptor, dict)
+                or set(descriptor) != required_descriptor_keys
+                or descriptor.get("schema") != "kirabridge.native-app.v1"
+                or descriptor.get("path") != app_path
+                or descriptor.get("bundle_id") != bundle_id
+                or descriptor.get("executable") != executable
+                or descriptor.get("source_commit") != commit
+                or descriptor.get("signing") != "ad-hoc"
+                or descriptor.get("architecture") != architecture
+                or not isinstance(descriptor.get("binary_sha256"), str)
+                or hashlib.sha256(files.get(binary, b"")).hexdigest()
+                != descriptor.get("binary_sha256")
+                or modes.get(binary) != 0o755
+                or not required.issubset(app_entries)
+                or metadata.get("CFBundleIdentifier") != bundle_id
+                or metadata.get("CFBundleExecutable") != executable
+                or metadata.get("KiraBridgeSourceCommit") != commit
+                or metadata.get("KiraBridgeVersion") != version
+            ):
+                raise RuntimeError(f"Native {app_id} app identity differs")
+            if app_id == "kirabridge" and (
+                descriptor.get("protocol") != 1 or metadata.get("KiraBridgeSystemProtocol") != 1
+            ):
+                raise RuntimeError("Native KiraBridge protocol identity differs")
+            if app_id == "kiros" and any(
+                key in metadata
+                for key in (
+                    "KiraBridgeSystemProtocol",
+                    "KiraBridgeKeyboardProtocol",
+                    "KiraBridgeMouseProtocol",
+                    "KiraBridgeFamilyWindowProtocol",
+                )
+            ):
+                raise RuntimeError("Standalone KirOS carries KiraBridge-only protocols")
+        if any(
+            not any(name.startswith(path + "/") for path, _, _ in expected.values())
+            for name in native_files
+        ):
+            raise RuntimeError("Native app set has an undeclared bundle")
     for name in ("installer/install.py", "installer/visible_terminal.py", "install.sh"):
         if name not in files:
             raise RuntimeError("Existing installer is missing")

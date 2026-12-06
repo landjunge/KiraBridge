@@ -9,6 +9,17 @@ let resolver = FamilyInstalledKirOS(home: home, bundle: URL(fileURLWithPath: arg
 let launcher = URL(fileURLWithPath: args[5])
 let activeResolver = FamilyInstalledKirOS.forActiveRelease(home: home)
 precondition(activeResolver?.resolve() != nil && activeResolver?.resolve() == resolver.resolve())
+let release = URL(fileURLWithPath: args[6]).deletingLastPathComponent()
+let kirosBundle = release.appendingPathComponent("native/KirOS.app")
+let standaloneBundle = activeResolver?.standaloneAppBundle()
+precondition(standaloneBundle?.standardizedFileURL.path == kirosBundle.standardizedFileURL.path,
+             "standalone=\(standaloneBundle?.path ?? "nil") expected=\(kirosBundle.path)")
+let kirosInfo = kirosBundle.appendingPathComponent("Contents/Info.plist")
+let originalKirosInfo = try Data(contentsOf: kirosInfo)
+try Data("tampered KirOS plist".utf8).write(to: kirosInfo)
+precondition(activeResolver?.standaloneAppBundle() == nil)
+try originalKirosInfo.write(to: kirosInfo)
+precondition(activeResolver?.standaloneAppBundle()?.standardizedFileURL.path == kirosBundle.standardizedFileURL.path)
 let valid = try Data(contentsOf: launcher)
 var created = 0
 var terminal: FamilyTerminal!

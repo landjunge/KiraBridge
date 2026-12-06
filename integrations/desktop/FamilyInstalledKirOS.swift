@@ -15,6 +15,10 @@ struct FamilyInstalledKirOS {
         let path: String
         let source_commit: String
         let binary_sha256: String
+        let bundle_id: String?
+        let executable: String?
+        let signing: String?
+        let architecture: String?
     }
 
     private struct Activation: Decodable {
@@ -22,7 +26,10 @@ struct FamilyInstalledKirOS {
         let version: String
         let commit: String
         let native_app: App
+        let native_apps: [String: App]?
+        let native_apps_required: Bool?
         let files: [String: String]
+        let file_modes: [String: Int]?
         let kiros: String
     }
 
@@ -30,7 +37,10 @@ struct FamilyInstalledKirOS {
         let version: String
         let commit: String
         let native_app: App
+        let native_apps: [String: App]?
+        let native_apps_required: Bool?
         let files: [String: String]
+        let file_modes: [String: Int]?
         let kiros: String
         let kiros_launcher_sha256: String
     }
@@ -166,14 +176,38 @@ struct FamilyInstalledKirOS {
               active.release == release.path,
               active.commit == commit, installed.commit == commit,
               active.version == version, installed.version == version,
-              active.kiros == installed.kiros,
-              installed.kiros.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil,
-              active.native_app == installed.native_app,
-              active.native_app.schema == "kirabridge.native-app.v1",
-              active.native_app.path == "native/KiraBridge.app",
-              active.native_app.source_commit == commit,
-              let data = regularFile(executable, maximum: 65536, owner: true, executable: true),
-              digest(data) == installed.kiros_launcher_sha256 else { return nil }
+               active.kiros == installed.kiros,
+               installed.kiros.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil,
+               active.native_app == installed.native_app,
+               active.native_apps == installed.native_apps,
+               active.native_apps_required == installed.native_apps_required,
+               active.file_modes == installed.file_modes,
+               active.native_app.schema == "kirabridge.native-app.v1",
+               active.native_app.path == "native/KiraBridge.app",
+               active.native_app.source_commit == commit,
+               let data = regularFile(executable, maximum: 65536, owner: true, executable: true),
+               digest(data) == installed.kiros_launcher_sha256 else { return nil }
+        if let apps = active.native_apps {
+            guard active.native_apps_required == true,
+                  Set(apps.keys) == Set(["kirabridge", "kiros"]),
+                  let companion = apps["kirabridge"], let standalone = apps["kiros"],
+                  companion.schema == active.native_app.schema,
+                  companion.path == active.native_app.path,
+                  companion.source_commit == active.native_app.source_commit,
+                  companion.binary_sha256 == active.native_app.binary_sha256,
+                  companion.bundle_id == "de.netzwerkpunkt.kirabridge",
+                  companion.executable == "KiraBridge",
+                  companion.signing == "ad-hoc",
+                  standalone.schema == "kirabridge.native-app.v1",
+                  standalone.path == "native/KirOS.app",
+                  standalone.source_commit == commit,
+                  standalone.bundle_id == "de.netzwerkpunkt.kiros",
+                  standalone.executable == "KirOS",
+                  standalone.signing == "ad-hoc",
+                  standalone.architecture == companion.architecture else { return nil }
+        } else if active.native_apps_required == true {
+            return nil
+        }
 
         // Match the native build actually in use, including the dedicated
         // launcher and local scripts that can submit bytes to the PTY.
@@ -198,6 +232,71 @@ struct FamilyInstalledKirOS {
         return Launch(document: bundle.appendingPathComponent(members[2]),
                       launcher: bundle.appendingPathComponent(members[1]),
                       executable: executable, executableHash: installed.kiros_launcher_sha256)
+    }
+
+    func standaloneAppBundle() -> URL? {
+        guard resolve() != nil else { return nil }
+        let prefix = home.appendingPathComponent(".local/share/kirabridge/install")
+        guard let active: Activation = receipt(prefix.appendingPathComponent("current.json")),
+              let apps = active.native_apps,
+              let descriptor = apps["kiros"],
+              !version.isEmpty, !commit.isEmpty else { return nil }
+        let release = prefix.appendingPathComponent("releases")
+            .appendingPathComponent(version + "-" + commit.prefix(12))
+        guard let installed: Installed = receipt(release.appendingPathComponent("release.json")),
+              installed.native_apps == active.native_apps,
+              installed.file_modes == active.file_modes,
+              descriptor.source_commit == commit,
+              descriptor.path == "native/KirOS.app" else { return nil }
+        let memberPrefix = descriptor.path + "/"
+        let installedFiles = installed.files.filter { $0.key.hasPrefix(memberPrefix) }
+        let activeFiles = active.files.filter { $0.key.hasPrefix(memberPrefix) }
+        guard !installedFiles.isEmpty, installedFiles == activeFiles,
+              let modes = installed.file_modes else { return nil }
+        let bundle = release.appendingPathComponent(descriptor.path)
+        guard safeDirectory(bundle, privateOwner: true),
+              let enumerator = FileManager.default.enumerator(
+                at: bundle, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+              ) else { return nil }
+        var actual = Set<String>()
+        for case let path as URL in enumerator {
+            guard let values = try? path.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true else { return nil }
+            if values.isDirectory == true { continue }
+            let relative = String(path.path.dropFirst(release.path.count + 1))
+            actual.insert(relative)
+        }
+        guard actual == Set(installedFiles.keys) else { return nil }
+        for (name, expected) in installedFiles {
+            let path = release.appendingPathComponent(name)
+            guard let mode = modes[name], mode == 0o644 || mode == 0o755,
+                  let data = regularFile(path, maximum: 32 * 1024 * 1024, owner: true),
+                  digest(data) == expected else { return nil }
+            var info = stat()
+            guard lstat(path.path, &info) == 0, Int(info.st_mode & 0o777) == mode else { return nil }
+        }
+        let executablePath = release.appendingPathComponent(memberPrefix + "Contents/MacOS/KirOS")
+        guard let executableData = regularFile(
+            executablePath, maximum: 32 * 1024 * 1024, owner: true, executable: true
+        ), digest(executableData) == descriptor.binary_sha256,
+              executableData.count >= 32,
+              executableData.prefix(4) == Data([0xcf, 0xfa, 0xed, 0xfe]),
+              let architecture = descriptor.architecture,
+              architecture == "x86_64" || architecture == "arm64" else { return nil }
+        let cpuType = UInt32(executableData[4])
+            | (UInt32(executableData[5]) << 8)
+            | (UInt32(executableData[6]) << 16)
+            | (UInt32(executableData[7]) << 24)
+        guard cpuType == (architecture == "x86_64" ? 0x01000007 : 0x0100000c) else { return nil }
+        let infoPath = release.appendingPathComponent(memberPrefix + "Contents/Info.plist")
+        guard let infoData = regularFile(infoPath, maximum: 65536, owner: true),
+              let infoValue = try? PropertyListSerialization.propertyList(from: infoData, format: nil),
+              let info = infoValue as? [String: Any],
+              info["CFBundleIdentifier"] as? String == descriptor.bundle_id,
+              info["CFBundleExecutable"] as? String == descriptor.executable,
+              info["KiraBridgeSourceCommit"] as? String == commit,
+              info["KiraBridgeVersion"] as? String == version else { return nil }
+        return bundle
     }
 
     private func receipt<T: Decodable>(_ path: URL) -> T? {

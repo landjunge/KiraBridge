@@ -491,10 +491,12 @@ def start(api, path):
     api.start_service(SimpleNamespace(service="launchd", plist=path))
 
 
-def app_processes(app):
+def app_processes(app, executable="KiraBridge"):
     """Bind executable plus OS process birth observation, not PID alone."""
     output = subprocess.check_output(["/bin/ps", "-axo", "pid=,lstart=,comm="], text=True)
-    executable = str(app / "Contents/MacOS/KiraBridge")
+    if not isinstance(executable, str) or Path(executable).name != executable:
+        raise RuntimeError("Unsafe desktop app executable")
+    executable = str(app / "Contents/MacOS" / executable)
     result = []
     for line in output.splitlines():
         parts = line.strip().split(None, 6)
