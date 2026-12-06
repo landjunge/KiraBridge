@@ -61,6 +61,18 @@ jobs:
             git fetch --quiet origin "$BASE_BRANCH"
             git reset --quiet --hard "origin/$BASE_BRANCH"
             python3 -I scripts/update_readme_downloads.py
+            python3 - <<'PY'
+            import pathlib, subprocess
+            for name in ("README.md", "README.de.md"):
+                def fixed(text):
+                    a, b = "<!-- STATIC-INTRO:START -->", "<!-- STATIC-INTRO:END -->"
+                    assert text.count(a) == text.count(b) == 1, name
+                    return text.split(a, 1)[1].split(b, 1)[0]
+                before = subprocess.check_output(["git", "show", "HEAD:" + name], text=True)
+                after = pathlib.Path(name).read_text()
+                if fixed(before) != fixed(after):
+                    raise SystemExit("Protected introduction changed: " + name)
+            PY
             git add -A
             # Only generated files may be committed; anything else stops the job.
             unexpected=$(git diff --cached --name-only \
