@@ -8,6 +8,7 @@ import uuid
 from contextlib import AsyncExitStack
 from copy import deepcopy
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -491,6 +492,7 @@ class MCPClientPool:
         *,
         task_id: str | None = None,
         routine_health: bool = False,
+        meta: dict[str, Any] | None = None,
     ):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.call_timeout
@@ -612,7 +614,10 @@ class MCPClientPool:
                     raise predispatch_failure
                 dispatched = True
                 self._active_calls[generation] = self._active_calls.get(generation, 0) + 1
-                result = await session.call_tool(tool, arguments)
+                if meta is None:
+                    result = await session.call_tool(tool, arguments)
+                else:
+                    result = await session.call_tool(tool, arguments, meta=meta)
                 epoch = self.health_epoch(peer_id, result) if health_tool else None
                 observation = {}
                 outcome = "response_received"

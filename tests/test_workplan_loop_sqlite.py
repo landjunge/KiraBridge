@@ -147,6 +147,7 @@ async def scenario(delivery, binding, tmp_path, monkeypatch, mutation=None):
     )
     monkeypatch.setattr(bridge.threaddesk, "pool", owner)
     monkeypatch.setattr(bridge.threaddesk, "read_operation_catalog", owner.read_operation_catalog)
+    monkeypatch.setattr(bridge.threaddesk, "authentication_meta", lambda *args, **kwargs: None)
 
     async def forbidden(*args, **kwargs):
         pytest.fail("Workplan SQLite cannot launch an Owner or use the JSON reader")
@@ -221,6 +222,7 @@ async def test_json_owner_fails_closed(
     )
     monkeypatch.setattr(bridge.threaddesk, "pool", owner)
     monkeypatch.setattr(bridge.threaddesk, "read_operation_catalog", owner.read_operation_catalog)
+    monkeypatch.setattr(bridge.threaddesk, "authentication_meta", lambda *args, **kwargs: None)
     protocol.reply_turns.append({"id": "exact-native-turn"})
     with pytest.raises(BridgeError, match=message):
         await read_workplan_status(bridge, "chatgpt", scope, "exact-native-turn", backend="json")
@@ -282,6 +284,15 @@ async def test_real_owner_routes_exact_status_read(delivery, binding, tmp_path, 
             }
         )
         bridge.config.workplan_loop.cli["codex"] = scope
+        status_metas = []
+        pool_call = manager.pool.call
+
+        async def capture_status_meta(peer, tool, args, **kwargs):
+            if tool == TOOL:
+                status_metas.append(kwargs.get("meta"))
+            return await pool_call(peer, tool, args, **kwargs)
+
+        manager.pool.call = capture_status_meta
         written = await owner(
             "td_whiteboard__append",
             {
@@ -311,6 +322,11 @@ async def test_real_owner_routes_exact_status_read(delivery, binding, tmp_path, 
         )
         other = await read_workplan_status(
             bridge, "chatgpt", scope, "neighbor-turn", backend=backend
+        )
+        assert len(status_metas) == 2
+        assert all(
+            isinstance(meta, dict) and "kirabridge.auth.v1" in meta
+            for meta in status_metas
         )
         assert response["backend"] == backend
         assert response["status"] == "open"
