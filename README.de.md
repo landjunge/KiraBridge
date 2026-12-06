@@ -66,20 +66,25 @@ Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln w
 
 **Du konzentrierst dich auf deine Ziele. Dein KI-Team kümmert sich um die Arbeitsteilung.**
 
-## ThreadDesk – Aus Gesprächen entsteht Wissen
+## ThreadDesk – Dein Wissen bleibt bei dir.
 
-Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
+ThreadDesk ist eine Alternative zu Notion mit einem besonderen Schwerpunkt: der direkten Zusammenarbeit zwischen Menschen und KI-Agenten.
 
-Während du mit ChatGPT sprichst, kannst du:
+Wie bei Notion kannst du Informationen sammeln, Projekte organisieren, Notizen erstellen und Wissen miteinander verknüpfen. Doch ThreadDesk verfolgt einen anderen Ansatz.
 
-- Neue Threads und Whiteboards anlegen.
-- Ideen sammeln und miteinander verknüpfen.
-- Konzepte und Entwicklungspläne erarbeiten.
-- Bestehende Projekte organisieren.
-- Entscheidungen und Fortschritte dokumentieren.
-- Arbeitsaufträge für deine KI-Agenten vorbereiten.
+Deine Daten können vollständig lokal auf deinem Computer bleiben. Du benötigst weder einen externen Cloud-Dienst noch einen eigenen Server. Möchtest du unterwegs oder an mehreren Rechnern arbeiten, kannst du optional einen eigenen Server einrichten. Die Synchronisation erfolgt automatisch oder auf Wunsch über die Schaltfläche „Jetzt abgleichen“.
 
-Deine Agenten können gemeinsame Whiteboards lesen, Entwicklungspläne abrufen, Aufgaben bearbeiten und ihre Ergebnisse dokumentieren. So entsteht ein wachsendes Wissensnetz, auf dem du und deine KI-Agenten gemeinsam aufbauen können.
+ThreadDesk organisiert dein Wissen in miteinander verknüpften Threads. Dazu gehören Whiteboards, Aufgaben, Entscheidungen, Entwicklungspläne und eine eigene Dateibibliothek. Über die integrierte Suche kannst du gespeicherte Informationen und unterstützte Dateiinhalte wiederfinden.
+
+Ein besonderer Schwerpunkt ist die Zusammenarbeit mit unterschiedlichen KI-Agenten. Über KiraBridge kannst du während eines Gesprächs mit ChatGPT neue Projekte anlegen, Ideen festhalten und Arbeitsaufträge vorbereiten. Deine Agenten können diese Aufträge abrufen, bearbeiten und ihre Ergebnisse dokumentieren.
+
+Dadurch bleibt dein Projektwissen unabhängig vom ursprünglichen Chatverlauf erhalten. Auch wenn du später mit einem anderen KI-Modell weiterarbeitest, kann dieses auf den dokumentierten Arbeitsstand zurückgreifen.
+
+Der Hausmeister soll anhand deiner selbst festgelegten Regeln regelmäßig die Wissensstruktur überprüfen, doppelte Informationen erkennen, Zusammenhänge finden und auf offene Arbeiten aufmerksam machen.
+
+Während Notion eine umfangreiche, cloudbasierte Arbeitsplattform mit eigenen KI-Funktionen bietet, setzt ThreadDesk auf lokale Datenhaltung, optionale selbst betriebene Server und die Zusammenarbeit mit unterschiedlichen KI-Systemen.
+
+**Dein Wissen gehört dir – unabhängig von deinem KI-Anbieter.**
 
 ## Deine Ideen kennen keinen Standort
 
