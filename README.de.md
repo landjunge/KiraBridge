@@ -141,7 +141,7 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
-Im macOS-Entwicklungsstand öffnet das **KirOS**-Icon die eigene Team-Arbeitsfläche, wenn die KirOS-App verfügbar ist. Der mittige Magnet in der Titelleiste hält kompatible Fenster deckungsgleich. Teams und Layouts werden gespeichert.
+Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
 Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.

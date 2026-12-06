@@ -254,7 +254,7 @@ struct FamilyInstalledKirOS {
         guard !installedFiles.isEmpty, installedFiles == activeFiles,
               let modes = installed.file_modes else { return nil }
         let bundle = release.appendingPathComponent(descriptor.path)
-        guard safeDirectory(bundle, privateOwner: true),
+        guard safeDirectory(bundle),
               let enumerator = FileManager.default.enumerator(
                 at: bundle, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
               ) else { return nil }

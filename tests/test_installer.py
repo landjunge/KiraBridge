@@ -1492,6 +1492,8 @@ def test_rollback_corrects_active_identity_even_when_tunnel_restart_fails(
         "source_commit": "aaaa",
         "lock_sha256": "old-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "aaaa", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc81-aaaa"),
     }
     active = {
@@ -1500,6 +1502,8 @@ def test_rollback_corrects_active_identity_even_when_tunnel_restart_fails(
         "source_commit": "bbbb",
         "lock_sha256": "new-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "bbbb", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc83-bbbb"),
         "backup": str(backup),
         "config": str(config),
@@ -1683,6 +1687,8 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
         "source_commit": "aaaa",
         "lock_sha256": "old-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "aaaa", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc81-aaaa"),
     }
     active = {
@@ -1691,6 +1697,8 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
         "source_commit": "bbbb",
         "lock_sha256": "new-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "bbbb", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc83-bbbb"),
         "backup": str(backup),
         "config": str(config),
@@ -1740,6 +1748,7 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
     assert checkpoint["version"] == "0.8.0rc81"
     assert checkpoint["commit"] == "aaaa"
     assert checkpoint["release"] == previous["release"]
+    assert checkpoint["native_apps"] == previous["native_apps"]
     assert checkpoint["rollback_core_restored"] is True
 
 

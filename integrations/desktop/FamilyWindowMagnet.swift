@@ -163,6 +163,27 @@ final class FamilyWindowMagnet {
         }
     }
 
+    static func launchTarget(
+        preferredBundle: URL?,
+        runningBundles: [URL],
+        installedBundle: URL?
+    ) -> (bundle: URL?, createsNewInstance: Bool) {
+        if let preferredBundle {
+            let preferredPath = preferredBundle.standardizedFileURL
+            let alreadyRunning = runningBundles.contains {
+                $0.standardizedFileURL == preferredPath
+            }
+            let otherInstanceRunning = runningBundles.contains {
+                $0.standardizedFileURL != preferredPath
+            }
+            return (preferredBundle, !alreadyRunning && otherInstanceRunning)
+        }
+        if runningBundles.count == 1 {
+            return (runningBundles[0], false)
+        }
+        return (installedBundle, false)
+    }
+
     /// The user's native icon click uses Launch Services only for fixed Family bundle identities.
     /// The authenticated WebKit and MCP switch path retains its existing contract.
     static func focus(_ product: String, preferredBundle: URL? = nil,
@@ -171,18 +192,25 @@ final class FamilyWindowMagnet {
         let workspace = NSWorkspace.shared
         let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
             .filter { !$0.isTerminated && $0.bundleURL != nil }
-        let found = instances.count == 1 ? instances[0].bundleURL
-            : preferredBundle ?? workspace.urlForApplication(withBundleIdentifier: id)
-        guard let url = found, Bundle(url: url)?.bundleIdentifier == id else {
+        let target = launchTarget(
+            preferredBundle: preferredBundle,
+            runningBundles: instances.compactMap(\.bundleURL),
+            installedBundle: workspace.urlForApplication(withBundleIdentifier: id)
+        )
+        guard let url = target.bundle, Bundle(url: url)?.bundleIdentifier == id else {
             completion(false)
             return
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
-        configuration.createsNewApplicationInstance = false
+        configuration.createsNewApplicationInstance = target.createsNewInstance
         workspace.openApplication(at: url, configuration: configuration) { application, error in
             DispatchQueue.main.async {
-                completion(error == nil && application?.bundleIdentifier == id)
+                completion(
+                    error == nil
+                        && application?.bundleIdentifier == id
+                        && application?.bundleURL?.standardizedFileURL == url.standardizedFileURL
+                )
             }
         }
     }

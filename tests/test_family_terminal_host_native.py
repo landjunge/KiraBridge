@@ -178,9 +178,7 @@ esac
             }
         )
     )
-    kiros_members["Contents/_CodeSignature/CodeResources"].write_bytes(
-        b"synthetic KirOS signature"
-    )
+    kiros_members["Contents/_CodeSignature/CodeResources"].write_bytes(b"synthetic KirOS signature")
     kiros_bundle.mkdir(parents=True)
     kiros_bundle.chmod(0o700)
     for member, source in kiros_members.items():
@@ -190,10 +188,15 @@ esac
         target.write_bytes(data)
         name = kiros_path + "/" + member
         signature[name] = hashlib.sha256(data).hexdigest()
-        modes[name] = 0o755 if member in {
-            "Contents/MacOS/KirOS",
-            "Contents/MacOS/FamilyPTYChild",
-        } else 0o644
+        modes[name] = (
+            0o755
+            if member
+            in {
+                "Contents/MacOS/KirOS",
+                "Contents/MacOS/FamilyPTYChild",
+            }
+            else 0o644
+        )
         target.chmod(modes[name])
     pin = "a" * 40
     common = {

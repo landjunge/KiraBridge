@@ -285,13 +285,27 @@ def build_kiros_bundle(destination, companion):
         CFBundleGetInfoString=f"KirOS Desktop ({info['KiraBridgeSourceCommit'][:12]})",
     )
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    for arguments in (["--force", "--sign", "-"], ["--verify", "--deep", "--strict"]):
-        subprocess.run(
-            ["/usr/bin/codesign", *arguments, str(destination)],
-            check=True,
-            capture_output=True,
-            timeout=30,
-        )
+    subprocess.run(
+        ["/usr/bin/codesign", "--force", "--sign", "-", str(destination)],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    executables = {
+        contents / "MacOS/KirOS",
+        contents / "MacOS/FamilyPTYChild",
+    }
+    for member in destination.rglob("*"):
+        if member.is_symlink():
+            raise RuntimeError("Unexpected symlink in the generated KirOS app")
+        if member.is_file():
+            member.chmod(0o755 if member in executables else 0o644)
+    subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
 
 
 if __name__ == "__main__":

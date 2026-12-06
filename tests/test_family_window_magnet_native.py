@@ -22,6 +22,18 @@ let store = FamilyMagnetStore(directory: directory)
 let workArea = NSRect(x: -100, y: 25, width: 1728, height: 1117)
 let preferred = FamilyWindowMagnet.centeredFrame(size: NSSize(width: 1440, height: 780),
                                                  in: workArea)
+let activeBundle = URL(fileURLWithPath: "/release/active/native/KirOS.app")
+let olderBundle = URL(fileURLWithPath: "/release/older/native/KirOS.app")
+let activeTarget = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [olderBundle], installedBundle: olderBundle)
+precondition(activeTarget.bundle == activeBundle)
+precondition(activeTarget.createsNewInstance)
+let existingTarget = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [activeBundle], installedBundle: olderBundle)
+precondition(existingTarget.bundle == activeBundle && !existingTarget.createsNewInstance)
+let fallbackTarget = FamilyWindowMagnet.launchTarget(
+    preferredBundle: nil, runningBundles: [olderBundle], installedBundle: activeBundle)
+precondition(fallbackTarget.bundle == olderBundle && !fallbackTarget.createsNewInstance)
 precondition(preferred.size == NSSize(width: 1440, height: 780))
 precondition(abs(preferred.midX - workArea.midX) <= 0.5)
 precondition(abs(preferred.midY - workArea.midY) <= 0.5)
