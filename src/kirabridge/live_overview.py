@@ -465,14 +465,24 @@ async def ask_hausmeister(
         # The overview is already published; a refused review must not hide that.
         return {"requested": False, "error": exc.code}
     value = result.get("value") if isinstance(result.get("value"), dict) else {}
-    inner = value.get("result") if isinstance(value.get("result"), dict) else value
+    inner = value.get("result") if isinstance(value.get("result"), dict) else {}
+    # A transport success is not a booking. The live answer was
+    # {"ok": false, "error": "module_disabled", "job": null} inside success=true,
+    # so reporting requested=true here would claim a review that never runs.
+    if not result.get("success"):
+        return {
+            "requested": False,
+            "duplicate": False,
+            "job_id": None,
+            "error": (result.get("error") or {}).get("code") or "enqueue_failed",
+        }
     return {
-        "requested": bool(result.get("success")),
-        "duplicate": bool(inner.get("duplicate")),
+        "requested": bool(inner.get("ok")),
+        "duplicate": bool(inner.get("duplicate") or value.get("duplicate")),
         "job_id": (inner.get("job") or {}).get("id")
         if isinstance(inner.get("job"), dict)
         else None,
-        "error": (result.get("error") or {}).get("code"),
+        "error": inner.get("error") or None,
     }
 
 
