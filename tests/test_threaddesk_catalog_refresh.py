@@ -28,6 +28,10 @@ def peer(config, names, stale):
     config.threaddesk.command = sys.executable
     config.threaddesk.workspace = config.principals["local"].roots[0]
     manager = ThreadDeskManager(config)
+    # The fixture stands in for an initialized stdio peer; keep the real
+    # request-signing precondition instead of weakening it for tests.
+    manager._auth_key = bytes(range(32))
+    manager._auth_connection = "synthetic-test-connection"
     manager.available_tools = set(stale)
     ordered = sorted(names)
     session = SimpleNamespace(
