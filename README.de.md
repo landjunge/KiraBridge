@@ -36,10 +36,11 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die Schaltflächen zeigen die aktuelle Paketverfügbarkeit je Plattform. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
+<!-- STATIC-INTRO:START -->
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
@@ -61,10 +62,6 @@ KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen �
 
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
-Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
-
-Der zuschaltbare Workplan Loop ist in Entwicklung. Er setzt einen offenen Plan in derselben unterstützten CLI-Sitzung fort, sobald ThreadDesk den Planstatus bestätigt und die CLI eingabebereit ist. [Workplan Loop](docs/WORKPLAN-LOOP.md)
-
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
 
 **Du konzentrierst dich auf deine Ziele. Dein KI-Team kümmert sich um die Arbeitsteilung.**
@@ -84,8 +81,6 @@ Während du mit ChatGPT sprichst, kannst du:
 
 Deine Agenten können gemeinsame Whiteboards lesen, Entwicklungspläne abrufen, Aufgaben bearbeiten und ihre Ergebnisse dokumentieren. So entsteht ein wachsendes Wissensnetz, auf dem du und deine KI-Agenten gemeinsam aufbauen können.
 
-Im Entwicklungsquellstand kann der optionale ThreadDesk-Leseproxy die lokale Suche in Threadfeldern und Whiteboard-Einträgen in einer begrenzten Anfrage verbinden. Die Ergebnisse weisen die Abdeckung je Quelle aus und können unvollständig sein.
-
 ## Deine Ideen kennen keinen Standort
 
 Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich mit ChatGPT.
@@ -102,7 +97,10 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
 - **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
-- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das optionale Gestaltungswerkzeug der Familie für kreative und visuelle Aufgaben. Du brauchst es nicht, um die anderen sechs Werkzeuge zu nutzen.
+
+
+Die sechs Kernprodukte ergänzen sich: Du sprichst mit deiner KI, hältst Ideen fest, organisierst dein Team, behältst Kosten und Zugänge im Blick und kannst nachvollziehen, was erledigt wurde. Du entscheidest selbst, welche Werkzeuge du benötigst. BlockDesign ergänzt diese Familie, wenn Gestaltung Teil deines Projekts ist.
 
 ## Der Hausmeister – Ordnung für dein wachsendes Wissen
 
@@ -132,6 +130,8 @@ Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Comp
 ## Deine KI. Deine Regeln.
 
 KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen und nachvollziehbare Arbeitsabläufe. Du bestimmst, welche Werkzeuge, Dateien und Aktionen deiner KI zur Verfügung stehen. Nachrichten und Ergebnisse sind in der lokalen Konsole nachvollziehbar. Die einzelnen Produkte behalten ihre eigenen Zuständigkeiten.
+
+<!-- STATIC-INTRO:END -->
 
 ## Verfügbarkeit und Entwicklungsstand
 
