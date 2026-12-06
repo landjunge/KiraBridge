@@ -1492,6 +1492,8 @@ def test_rollback_corrects_active_identity_even_when_tunnel_restart_fails(
         "source_commit": "aaaa",
         "lock_sha256": "old-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "aaaa", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc81-aaaa"),
     }
     active = {
@@ -1500,6 +1502,8 @@ def test_rollback_corrects_active_identity_even_when_tunnel_restart_fails(
         "source_commit": "bbbb",
         "lock_sha256": "new-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "bbbb", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc83-bbbb"),
         "backup": str(backup),
         "config": str(config),
@@ -1683,6 +1687,8 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
         "source_commit": "aaaa",
         "lock_sha256": "old-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "aaaa", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc81-aaaa"),
     }
     active = {
@@ -1691,6 +1697,8 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
         "source_commit": "bbbb",
         "lock_sha256": "new-lock",
         "native_app_required": False,
+        "native_apps_required": True,
+        "native_apps": {"kiros": {"source_commit": "bbbb", "path": "native/KirOS.app"}},
         "release": str(prefix / "releases/0.8.0rc83-bbbb"),
         "backup": str(backup),
         "config": str(config),
@@ -1740,6 +1748,7 @@ def test_rollback_corrects_identity_when_readiness_check_raises(installer, monke
     assert checkpoint["version"] == "0.8.0rc81"
     assert checkpoint["commit"] == "aaaa"
     assert checkpoint["release"] == previous["release"]
+    assert checkpoint["native_apps"] == previous["native_apps"]
     assert checkpoint["rollback_core_restored"] is True
 
 
@@ -2028,6 +2037,42 @@ def test_prune_install_history_keeps_five_backups_and_used_releases(installer, t
         "0.8-1",  # current
         "0.8-2",  # previous (rollback)
         "0.8-5",  # newest spare
+    ]
+
+
+def test_prune_preserves_release_with_running_versioned_kirOS_app(installer, monkeypatch, tmp_path):
+    prefix = tmp_path / "install"
+    releases = [prefix / "releases" / f"0.8-{index}" for index in range(6)]
+    for index, path in enumerate(releases):
+        path.mkdir(parents=True)
+        os.utime(path, (index + 1, index + 1))
+    kirOS_app = releases[0] / "native/KirOS.app"
+    kirOS_app.mkdir(parents=True)
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    args = SimpleNamespace(
+        prefix=prefix,
+        plist=agents / "com.kirabridge.bridge.plist",
+        launcher=tmp_path / "kirabridge",
+    )
+    desktop = SimpleNamespace(
+        app_processes=lambda app, executable: (
+            [{"pid": 123, "started": "Sun Dec  6 00:00:00 2026"}]
+            if app == kirOS_app and executable == "KirOS"
+            else []
+        )
+    )
+    monkeypatch.setattr(installer, "desktop_module", lambda _args: desktop)
+    current = {"release": str(releases[1]), "previous": {"release": str(releases[2])}}
+
+    installer.prune_install_history(args, current)
+
+    assert kirOS_app.is_dir()
+    assert sorted(path.name for path in (prefix / "releases").iterdir()) == [
+        "0.8-0",
+        "0.8-1",
+        "0.8-2",
+        "0.8-5",
     ]
 
 

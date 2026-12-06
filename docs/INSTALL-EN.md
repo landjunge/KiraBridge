@@ -102,6 +102,11 @@ or already managed by KiraBridge, the launcher follows the KiraBridge release th
 updates and rollback. An independent executable or symlink stays in place. To use the
 bundled CLI, run the path shown at the end of installation, under
 `~/.local/share/kirabridge/install/releases/<version>-<source-12>/source/.venv/bin/kiros`.
+The current main-source candidate also pins a signed standalone `KirOS.app` in
+the same versioned release and opens it directly from the KiraBridge Family
+header. Published RC84 predates this addition. It does not replace a separately
+owned `~/Applications/KirOS.app`; a running older KirOS app and its release
+remain intact until that process exits.
 
 The launchd user service continues when Terminal/browser windows close; login,
 logout, sleep and shutdown are distinct. Presentation does not own the daemon.

@@ -703,7 +703,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     private func openStandaloneFamilyProduct(_ appId: String) {
         guard snapshot == nil else { return }
         familyContent?.header.showDetail(L("family.switching"))
-        FamilyWindowMagnet.focus(appId) { [weak self] opened in
+        let preferredBundle = appId == "kiros"
+            ? FamilyInstalledKirOS.forActiveRelease(
+                home: FileManager.default.homeDirectoryForCurrentUser
+            )?.standaloneAppBundle()
+            : nil
+        FamilyWindowMagnet.focus(appId, preferredBundle: preferredBundle) { [weak self] opened in
             guard let self else { return }
             if opened || (appId == "kiros" && self.familyContent?.selectModule(1) == true) {
                 self.familyContent?.header.showDetail("")

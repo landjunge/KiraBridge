@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import plistlib
 import shutil
 import subprocess
@@ -196,6 +197,12 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             Path(argv[-1]).write_bytes(b"compiled-fixture")
         elif argv[0] == "/usr/bin/sips":
             Path(argv[-1]).write_bytes(b"raster-fixture")
+        elif argv[0] == "/usr/bin/codesign" and "--sign" in argv:
+            target = Path(argv[-1])
+            if target.suffix == ".app":
+                signature = target / "Contents/_CodeSignature/CodeResources"
+                signature.parent.mkdir(parents=True, exist_ok=True)
+                signature.write_bytes(b"synthetic signature fixture")
 
     monkeypatch.setattr(builder.subprocess, "run", compile_or_sign)
     destination = tmp_path / "candidate.app"
@@ -254,7 +261,11 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert calls[6] == ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(destination)]
 
     kiros = tmp_path / "KirOS.app"
-    builder.build_kiros_bundle(kiros, destination)
+    previous_umask = os.umask(0o077)
+    try:
+        builder.build_kiros_bundle(kiros, destination)
+    finally:
+        os.umask(previous_umask)
     kiros_info = plistlib.loads((kiros / "Contents/Info.plist").read_bytes())
     assert kiros_info["CFBundleIdentifier"] == "de.netzwerkpunkt.kiros"
     assert kiros_info["CFBundleExecutable"] == "KirOS"
@@ -263,5 +274,17 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert "KiraBridgeSystemProtocol" not in kiros_info
     assert (kiros / "Contents/MacOS/KirOS").read_bytes() == b"compiled-fixture"
     assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"raster-fixture"
+    for path in kiros.rglob("*"):
+        if path.is_file():
+            expected_mode = (
+                0o755
+                if path
+                in {
+                    kiros / "Contents/MacOS/KirOS",
+                    kiros / "Contents/MacOS/FamilyPTYChild",
+                }
+                else 0o644
+            )
+            assert path.stat().st_mode & 0o777 == expected_mode
     with pytest.raises(FileExistsError):
         builder.build_kiros_bundle(kiros, destination)

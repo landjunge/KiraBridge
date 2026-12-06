@@ -124,12 +124,21 @@ displays.
 
 ### KirOS team workspace
 
-The KirOS icon and name button open the separate `KirOS.app` when it is available. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
+The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
 The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.
 
-`python scripts/build_desktop_app.py --out /private/path/KiraBridge.app --kiros-out /private/path/KirOS.app` builds both signed local candidates from the same commit. The workspace app has its own bundle identifier `de.netzwerkpunkt.kiros` and takes part in the same window magnet. Launching CLI panes requires the verified active KiraBridge and KirOS runtime installation.
+The macOS release contains both signed native bundles under the same versioned
+release: `native/KiraBridge.app` and `native/KirOS.app`. Their manifest descriptors
+and complete file hashes pin both to the same source commit and architecture.
+KiraBridge opens the active release's KirOS bundle directly; it does not replace
+or remove a separately owned `~/Applications/KirOS.app`. A running KirOS from an
+older release remains open, and its versioned release is retained until that
+process exits. Rollback switches the active release pointer, leaving the previous
+KirOS bundle available with it.
+
+`python scripts/build_desktop_app.py --out /private/path/KiraBridge.app --kiros-out /private/path/KirOS.app` still builds both signed local candidates from the same commit. The workspace app has its own bundle identifier `de.netzwerkpunkt.kiros` and takes part in the same window magnet. Launching CLI panes requires the verified active KiraBridge and KirOS runtime installation.
 
 | Control | Behavior |
 | --- | --- |

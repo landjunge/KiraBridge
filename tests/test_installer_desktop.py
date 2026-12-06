@@ -23,6 +23,23 @@ def desktop():
     return module
 
 
+def test_app_processes_matches_requested_bundle_executable(desktop, monkeypatch, tmp_path):
+    app = tmp_path / "KiraBridge KirOS.app"
+    expected = str(app / "Contents/MacOS/KirOS")
+    monkeypatch.setattr(
+        desktop.subprocess,
+        "check_output",
+        lambda argv, text: (
+            f"123 Sun Dec  6 00:00:00 2026 {expected}\n"
+            f"456 Sun Dec  6 00:00:01 2026 {app}/Contents/MacOS/KiraBridge\n"
+        ),
+    )
+
+    assert desktop.app_processes(app, "KirOS") == [
+        {"pid": 123, "started": "Sun Dec 6 00:00:00 2026"}
+    ]
+
+
 def test_foreign_companion_is_preserved_before_service_access(desktop, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
     app = tmp_path / "Applications/KiraBridge.app"
