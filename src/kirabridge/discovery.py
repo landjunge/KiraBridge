@@ -291,13 +291,17 @@ async def inventory(bridge, principal):
 
 def _apply_tollgate_model_catalog(agent, catalog):
     """Keep local route policy separate while presenting only current TollGate models."""
-    catalog = dict(catalog) if isinstance(catalog, dict) else {
-        "schema": "kirabridge.tollgate-model-catalog.v1",
-        "source": "tollgate",
-        "status": "unavailable",
-        "reason": "invalid_catalog_response",
-        "models": [],
-    }
+    catalog = (
+        dict(catalog)
+        if isinstance(catalog, dict)
+        else {
+            "schema": "kirabridge.tollgate-model-catalog.v1",
+            "source": "tollgate",
+            "status": "unavailable",
+            "reason": "invalid_catalog_response",
+            "models": [],
+        }
+    )
     agent["model_catalog"] = catalog
     if catalog.get("status") != "available":
         catalog["selection_source"] = "local_route_policy_fallback"

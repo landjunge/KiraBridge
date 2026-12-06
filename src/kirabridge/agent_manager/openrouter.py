@@ -138,9 +138,7 @@ def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
     rates = {}
     for component in ("input", "output"):
         entries = [
-            item
-            for item in prices
-            if isinstance(item, dict) and item.get("component") == component
+            item for item in prices if isinstance(item, dict) and item.get("component") == component
         ]
         if not entries:
             raise BridgeError("provider_metadata", "TollGate model pricing is incomplete")
@@ -226,9 +224,7 @@ class OpenRouterAdapter:
                     "agent_config", "Paid OpenRouter requests require explicit limits"
                 )
             if self.model_catalog_reader is None:
-                raise BridgeError(
-                    "provider_metadata", "TollGate model catalogue is not configured"
-                )
+                raise BridgeError("provider_metadata", "TollGate model catalogue is not configured")
             catalog = await self.model_catalog_reader.read_openrouter([model])
             input_rate, output_rate = _paid_prices(catalog, model)
             model_catalog_revision = catalog.get("catalog_revision")
@@ -492,9 +488,7 @@ class OpenRouterAdapter:
             "prompt_tokens": self._token_count(usage.get("prompt_tokens")),
             "completion_tokens": self._token_count(usage.get("completion_tokens")),
             "paid_cost_upper_bound_usd": str(spent_bound) if not is_free else None,
-            "tollgate_catalog_revision": (
-                model_catalog_revision if not is_free else None
-            ),
+            "tollgate_catalog_revision": (model_catalog_revision if not is_free else None),
             "reported_cost_usd": str(reported_cost_total) if reported_cost_known else None,
             "tools_enabled": bool(tool_catalog),
         }

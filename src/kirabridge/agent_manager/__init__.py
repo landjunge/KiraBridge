@@ -742,9 +742,7 @@ class AgentManager:
                 "catalog_revision": None,
                 "sync": None,
             }
-        candidates = [
-            item["id"] for item in self.openrouter_choices(config)["selectable_models"]
-        ]
+        candidates = [item["id"] for item in self.openrouter_choices(config)["selectable_models"]]
         return await self.tollgate_model_catalog.read_openrouter(candidates)
 
     def tollgate_loader(self):
