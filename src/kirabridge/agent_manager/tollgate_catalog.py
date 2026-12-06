@@ -162,8 +162,8 @@ class TollGateModelCatalogReader:
 
     def _key(self, candidate_models):
         return (
-            self.settings.source_commit,
-            self.settings.source_package_sha256,
+            getattr(self.settings, "source_commit", None),
+            getattr(self.settings, "source_package_sha256", None),
             os.environ.get("TOLLGATE_HOME", ""),
             tuple(sorted(set(candidate_models))),
         )

@@ -593,7 +593,9 @@ class KirosVisibleAdapter:
 class AgentManager:
     def __init__(self, config: Config, terminal: TerminalManager):
         self.config = config
-        self.tollgate_model_catalog = TollGateModelCatalogReader(config.workflow_control)
+        self.tollgate_model_catalog = TollGateModelCatalogReader(
+            getattr(config, "workflow_control", None)
+        )
         self.adapters: dict[str, AgentAdapter] = {
             "codex": CodexAdapter(terminal, config),
             "grok_api": GrokAPIAdapter(),
