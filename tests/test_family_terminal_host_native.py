@@ -119,8 +119,8 @@ esac
     interpreter.chmod(0o700)
 
     signature = {}
-    bundle = tmp_path / "KiraBridge.app"
     app_path = "native/KiraBridge.app"
+    bundle = release / app_path
     executable = "Contents/MacOS/KiraBridge"
     members = {
         executable: binary,

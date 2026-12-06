@@ -141,8 +141,7 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-In the macOS development source, the **KirOS** Family tab opens a team editor and
-a workspace for app-owned CLI sessions. Teams and layouts reopen from disk.
+In the macOS development source, the **KirOS** icon opens the separate team workspace when the KirOS app is available. Both app windows participate in the centered title-bar magnet, which keeps compatible windows aligned. Teams and layouts reopen from disk.
 Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
 result sidebar previews files from the team's work folder.

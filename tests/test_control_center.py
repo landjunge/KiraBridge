@@ -137,7 +137,9 @@ async def test_control_requires_login_and_local_origin(bridge):
         assert "center.js" in (await client.get("/")).text
         assert "family-workspace" in (await client.get("/")).text
         family_css = await client.get("/family-console.css")
-        assert family_css.status_code == 200 and "minmax(670px,1fr)" in family_css.text
+        assert family_css.status_code == 200
+        expected_columns = "var(--side-panel-width) minmax(0, 1fr) var(--side-panel-width)"
+        assert expected_columns in family_css.text
         assert (await client.get("/protocol")).status_code == 200
         assert (await client.get("/api/cli")).status_code == 401
 

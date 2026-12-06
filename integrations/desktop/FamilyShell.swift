@@ -6,9 +6,8 @@
 // Names, measurements and colours are kept; only AuthorityCore dependencies are
 // replaced: AppState/Proof/Warning are absent, Localization becomes the small DE/EN
 // table below and FamilySwitchClient.productIDs becomes the fixed catalog list.
-// Block 2 adds KiraBridge-specific header state on top of the reused renderer:
-// installed products are coloured, missing ones grayed out, the active product keeps
-// a brand glow, and a polled bridge-status dot with a confirmed restart.
+// The KiraBridge host adds installed-product artwork, workspace selection,
+// and service status with a confirmed restart.
 import AppKit
 import CoreImage
 import WebKit
@@ -37,7 +36,7 @@ enum Palette {
     static let wordmark = adaptive("ffffff", "17191f")
 
     // KiraBridge brand frame, the pinned manifest colour of the own icon.
-    static let brand = hex("fc63ad")
+    static let brand = adaptive("fc63ad", "a72669")
     static let kirosBrand = adaptive("4fe08e", "246943")
     static let green = adaptive("7bdaa7", "246943"), amber = adaptive("e4be70", "805f15")
     static let risk = adaptive("f49b9b", "963737")
@@ -48,20 +47,28 @@ enum FamilyLocalization {
     static let changed = Notification.Name("KiraBridgeFamilyLocalizationChanged")
     static private(set) var language = "de"
     private static let table: [String: (String, String)] = [
-        "app.tagline": ("Deine Agenten. Ein Überblick.", "Your agents. One overview."),
         "app.about": ("Über KiraBridge", "About KiraBridge"),
         "app.quit": ("KiraBridge beenden", "Quit KiraBridge"),
+        "kiros.about": ("Über KirOS", "About KirOS"),
+        "kiros.quit": ("KirOS beenden", "Quit KirOS"),
         "app.openError": ("KiraBridge konnte nicht geöffnet werden", "KiraBridge could not be opened"),
         "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
         "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
-        "toolbar.sidebar": ("Prozesse", "Processes"),
+        "toolbar.sidebar": ("Agenten", "Agents"),
+        "toolbar.magnet": ("Magnetmodus", "Magnet mode"),
+        "toolbar.magnetOn": ("Magnetmodus aus", "Turn magnet mode off"),
+        "toolbar.magnetOff": ("Magnetmodus an", "Turn magnet mode on"),
+        "toolbar.magnetUnavailable": ("Magnetmodus nicht verfügbar", "Magnet mode unavailable"),
+        "toolbar.magnetEnabled": ("Aktiv", "On"),
+        "toolbar.magnetDisabled": ("Aus", "Off"),
         "toolbar.inspector": ("Details", "Details"),
         "family.products": ("Produkte der Familie", "Family products"),
+        "family.selected": ("Ausgewählt", "Selected"),
         "family.language": ("Sprache", "Language"),
         "family.appearance": ("Farbschema", "Color scheme"),
         "family.light": ("Hell", "Light"),
         "family.dark": ("Dunkel", "Dark"),
-        "family.processes": ("Prozesse", "Processes"),
+        "family.agents": ("Agenten", "Agents"),
         "family.details": ("Details", "Details"),
         "family.placeholder": ("Weitere Inhalte folgen.", "More content will follow."),
         "family.unknown": ("Status ungeprüft", "Status not checked"),
@@ -100,7 +107,9 @@ enum FamilyLocalization {
         "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
         "status.loading": ("Dienststatus wird geladen …", "Checking service status …"),
         "status.unknown": ("Dienststatus nicht verfügbar", "Service status unavailable"),
-        "header.restart": ("Neustart", "Restart"),
+        "status.working": ("KiraBridge verarbeitet Aufträge", "KiraBridge is processing work"),
+        "status.maintenance": ("Wartung läuft", "Maintenance in progress"),
+        "status.failed": ("KiraBridge antwortet nicht", "KiraBridge is not responding"),
         "restart.title": ("KiraBridge-Dienst neu starten", "Restart the KiraBridge service"),
         "restart.question": ("Der Hintergrunddienst wird sofort neu gestartet. Laufende Aufträge können unterbrochen werden.",
                              "The background service restarts immediately. Running tasks may be interrupted."),
@@ -118,10 +127,10 @@ enum FamilyLocalization {
         "toolbar.kirosInspectorNarrow": ("Vorschau braucht ein breiteres Fenster", "Preview needs a wider window"),
         "toolbar.kirosInspectorShow": ("Ergebnisvorschau einblenden", "Show result preview"),
         "toolbar.kirosInspectorHide": ("Ergebnisvorschau ausblenden", "Hide result preview"),
-        "toolbar.sidebarNarrow": ("Prozessleiste braucht ein breiteres Fenster", "Processes need a wider window"),
+        "toolbar.sidebarNarrow": ("Agentenleiste braucht ein breiteres Fenster", "Agents need a wider window"),
         "toolbar.inspectorNarrow": ("Detailleiste braucht ein breiteres Fenster", "Details need a wider window"),
-        "toolbar.sidebarShow": ("Prozessleiste einblenden", "Show processes"),
-        "toolbar.sidebarHide": ("Prozessleiste ausblenden", "Hide processes"),
+        "toolbar.sidebarShow": ("Agentenleiste einblenden", "Show agents"),
+        "toolbar.sidebarHide": ("Agentenleiste ausblenden", "Hide agents"),
         "toolbar.inspectorShow": ("Detailleiste einblenden", "Show details"),
         "toolbar.inspectorHide": ("Detailleiste ausblenden", "Hide details"),
         "workspace.tools": ("Werkzeuge", "Tools"), "workspace.protocol": ("Protokoll", "Activity log"),
@@ -151,7 +160,6 @@ enum FamilyLocalization {
         "inspector.role.coordinator": ("Koordinator", "Coordinator"), "inspector.role.worker": ("Bearbeitung", "Worker"),
         "inspector.role.reviewer": ("Prüfung", "Reviewer"), "inspector.role.observer": ("Beobachtung", "Observer"),
         "inspector.none": ("Keinen Agenten gewählt.", "No agent selected."),
-        "tabs.label": ("Bereich", "Area"),
         "kiros.results": ("Arbeitsergebnisse", "Work results"),
         "kiros.folder": ("KirOS-Arbeitsordner: [path]", "KirOS work folder: [path]"),
         "kiros.noFolder": ("Der KirOS-Arbeitsordner ist nicht eingerichtet.", "The KirOS work folder is not set up."),
@@ -229,19 +237,29 @@ class LayoutView: SurfaceView {
 
 // MARK: ProductHeader.swift
 
+enum FamilyHostProduct {
+    static let isKirOS = Bundle.main.bundleIdentifier == "de.netzwerkpunkt.kiros"
+    static let id = isKirOS ? "kiros" : "kirabridge"
+    static let title = isKirOS ? "KirOS" : "KiraBridge"
+}
+
 /// UI metadata only. No collector, process or transport state is inferred.
 final class ProductHeaderView: NSStackView {
-    private let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
+    static let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
     private let ids = ["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros"]
+    private let activeProductID: String
     static let targetSize: CGFloat = 44
     static let targetSpacing: CGFloat = 4
     var requiredWidth: CGFloat {
         CGFloat(ids.count) * Self.targetSize + CGFloat(ids.count - 1) * Self.targetSpacing
     }
-    /// The KiraBridge desktop app is the first catalog entry.
-    private let selfIndex = 0
+    private var selfIndex: Int { ids.firstIndex(of: activeProductID) ?? 0 }
     var onOpen: ((String) -> Void)?
+    var onFocusProduct: ((String) -> Void)?
     var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
+    var nameRowWidth: CGFloat {
+        CGFloat(ids.count) * FamilyLayout.productNameWidth + CGFloat(ids.count - 1) * Self.targetSpacing
+    }
     var onDetail: ((String) -> Void)?
 
 
@@ -256,23 +274,30 @@ final class ProductHeaderView: NSStackView {
     }
 
     private var buttons: [ProductIconButton] = []
+    let nameRow = NSStackView()
+    private var nameButtons: [CompactActionButton] = []
+
+    private func accent(for id: String) -> NSColor {
+        if id == "kiros" { return Palette.kirosBrand }
+        return FamilyWorkArea(rawValue: id)?.accent ?? Palette.brand
+    }
     private var observer: NSObjectProtocol?
-    init() {
+    init(activeProductID: String = FamilyHostProduct.id) {
+        self.activeProductID = activeProductID
         super.init(frame: .zero)
         orientation = .horizontal; alignment = .centerY; spacing = Self.targetSpacing
         wantsLayer = true; layer?.backgroundColor = NSColor.clear.cgColor
         edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        nameRow.orientation = .horizontal
+        nameRow.distribution = .fillEqually
+        nameRow.spacing = Self.targetSpacing
         let assets = ProductHeaderAssetManifest.load()?.files ?? []
         for index in ids.indices {
             let button = ProductIconButton(title: "", target: self, action: #selector(openProduct(_:)))
             button.identifier = NSUserInterfaceItemIdentifier(ids[index])
-            button.onFocus = { [weak self] text in self?.onDetail?(text) }
             button.tag = index; button.isBordered = false; button.focusRingType = .exterior
-            button.isActive = index == selfIndex
-            if let workspace = FamilyWorkArea(rawValue: ids[index]) { button.activeAccent = workspace.accent }
+
             if ids[index] == "kiros" {
-                button.pendingAccent = Palette.kirosBrand
-                button.activeAccent = Palette.kirosBrand
                 button.crop = NSRect(x: 0, y: 0, width: 256, height: 256)
                 button.original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
                 button.original?.size = NSSize(width: 256, height: 256)
@@ -288,7 +313,17 @@ final class ProductHeaderView: NSStackView {
             NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: Self.targetSize),
                                          button.heightAnchor.constraint(equalToConstant: Self.targetSize)])
             addArrangedSubview(button); buttons.append(button)
+            let name = CompactActionButton(title: Self.names[index], target: self, action: #selector(openProduct(_:)))
+            name.tag = index
+            name.isBordered = false
+            name.font = .systemFont(ofSize: 12, weight: .medium)
+            name.focusRingType = .none
+            name.cell?.lineBreakMode = .byTruncatingTail
+            nameRow.addArrangedSubview(name)
+            name.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight).isActive = true
+            nameButtons.append(name)
         }
+        selectProduct(ids[selfIndex])
         refreshInstallations()
         observer = NotificationCenter.default.addObserver(forName: FamilyLocalization.changed, object: nil, queue: .main) { [weak self] _ in
             self?.localize()
@@ -305,7 +340,7 @@ final class ProductHeaderView: NSStackView {
             guard ids[index] != "kiros" else { continue }
             let installed = index == selfIndex || (FamilyNativePort.bundles[ids[index]].map { expectedID in
                 directories.contains {
-                    familyProductBundleInstalled($0.appendingPathComponent(names[index] + ".app"),
+                    familyProductBundleInstalled($0.appendingPathComponent(Self.names[index] + ".app"),
                                                  expectedID: expectedID)
                 }
             } ?? false)
@@ -321,27 +356,42 @@ final class ProductHeaderView: NSStackView {
             let version = index == selfIndex
                 ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
             let text = ids[index] == "kiros" ? L(onOpenKirOS == nil ? "family.kirosPending" : "family.kirosOpen") : installed
-                ? names[index] + " · " + L("family.unknown") + " · "
+                ? Self.names[index] + " · " + L("family.unknown") + " · "
                     + (version.map { L("family.version", ["version": $0]) } ?? L("family.versionUnknown"))
-                : names[index] + " · " + L("family.notInstalled")
+                : Self.names[index] + " · " + L("family.notInstalled")
             buttons[index].toolTip = text
-            buttons[index].setAccessibilityLabel(text)
-            buttons[index].needsDisplay = true
+            buttons[index].setAccessibilityLabel(Self.names[index])
+            buttons[index].setAccessibilityHelp(text)
+            nameButtons[index].toolTip = text
+            nameButtons[index].setAccessibilityHelp(text)
         }
         setAccessibilityLabel(L("family.products"))
+        nameRow.setAccessibilityLabel(L("family.products"))
     }
 
     func selectProduct(_ id: String) {
         for (index, button) in buttons.enumerated() {
-            button.isActive = ids[index] == id
+            let active = ids[index] == id
+            button.setAccessibilityValue(active ? L("family.selected") : nil)
+            nameButtons[index].selectedBorder = active ? accent(for: id) : nil
+            nameButtons[index].setAccessibilityValue(active ? L("family.selected") : nil)
         }
     }
 
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
+        if button is ProductIconButton, id != activeProductID, let onFocusProduct {
+            onFocusProduct(id)
+            return
+        }
         if id == "kiros" {
-            if onOpenKirOS?() != true { onDetail?(L("family.kirosPending")) }
+            if onOpenKirOS?() == true { return }
+            if id == activeProductID, let onOpen {
+                onOpen(id)
+                return
+            }
+            onDetail?(L("family.kirosPending"))
         } else {
             onOpen?(id)
         }
@@ -349,18 +399,14 @@ final class ProductHeaderView: NSStackView {
 }
 
 private final class ProductIconButton: NSButton {
-    var onFocus: ((String) -> Void)?
-    var pendingAccent: NSColor?
-    var activeAccent = Palette.brand
     var original: NSImage?
     var crop = NSRect.zero
     var isInstalled = true { didSet { gray = nil; needsDisplay = true } }
-    var isActive = false { didSet { needsDisplay = true } }
     private var gray: NSImage?
     override var acceptsFirstResponder: Bool { true }
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
-        if accepted { onFocus?(toolTip ?? ""); needsDisplay = true }
+        if accepted { needsDisplay = true }
         return accepted
     }
     override func resignFirstResponder() -> Bool {
@@ -371,31 +417,6 @@ private final class ProductIconButton: NSButton {
     }
     override func draw(_ dirtyRect: NSRect) {
         let frame = NSRect(x: 3, y: 3, width: 38, height: 38)
-        NSColor.clear.setStroke()
-        let border = NSBezierPath(rect: frame.insetBy(dx: 0.5, dy: 0.5))
-        if isActive {
-            // Active product: subtle brand-coloured outline, glow kept at a quarter intensity.
-            NSGraphicsContext.saveGraphicsState()
-            let shadow = NSShadow()
-            shadow.shadowColor = activeAccent.withAlphaComponent(0.25)
-            shadow.shadowBlurRadius = 6
-            shadow.set()
-            activeAccent.withAlphaComponent(0.9).setStroke()
-            border.lineWidth = 1.5
-            border.stroke()
-            NSGraphicsContext.restoreGraphicsState()
-        } else if let pendingAccent {
-            pendingAccent.setStroke()
-            border.setLineDash([1, 2], count: 2, phase: 0)
-            border.stroke()
-        } else if isInstalled {
-            Palette.border.setStroke()
-            border.stroke()
-        } else {
-            Palette.muted.setStroke()
-            border.setLineDash([1, 2], count: 2, phase: 0)
-            border.stroke()
-        }
         var icon = original
         if !isInstalled, let original {
             if gray == nil { gray = ProductHeaderView.grayscale(original) }
@@ -440,112 +461,132 @@ func productHeaderResourceURL(_ name: String, extension ext: String?) -> URL? {
 
 // MARK: FamilyHeader.swift
 
+final class FamilyWordmark: NSView {
+    private let title: NSAttributedString
+
+    override init(frame: NSRect) {
+        let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
+        let text = NSMutableAttributedString(string: FamilyHostProduct.isKirOS ? "Kir" : "Kira", attributes: [
+            .foregroundColor: Palette.wordmark, .font: font])
+        text.append(NSAttributedString(string: FamilyHostProduct.isKirOS ? "OS" : "Bridge", attributes: [
+            .foregroundColor: FamilyHostProduct.isKirOS ? Palette.kirosBrand : Palette.brand, .font: font]))
+        title = text
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(title.string)
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+        let size = title.size()
+        return NSSize(width: ceil(size.width), height: ceil(size.height))
+    }
+
+    override func draw(_ dirtyRect: NSRect) { title.draw(at: .zero) }
+}
+
 /// The shared product header stays above the live split controllers.
 final class FamilyHeaderView: LayoutView {
     let products = ProductHeaderView()
-    let wordmark = NSTextField(labelWithString: "")
+    let wordmark = FamilyWordmark(frame: .zero)
     let detail = NSTextField(labelWithString: "")
-    private let teamContext = NSTextField(labelWithString: "")
-    /// Service state sits beside the product icons.
     let statusDot = SurfaceView(frame: .zero)
-    let statusText = NSTextField(labelWithString: "")
-    let restartButton = compactButton(L("header.restart"), target: nil, action: #selector(restartService))
-    private var bridgeStatus: ConsoleRead<Bool> = .loading
+    let restartButton = NSButton()
+    private var bridgeStatus: FamilyServiceStatus = .checking
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.background
-        let name = NSMutableAttributedString(string: "Kira", attributes: [
-            .foregroundColor: Palette.wordmark, .font: NSFont.systemFont(ofSize: 21, weight: .bold)])
-        name.append(NSAttributedString(string: "Bridge", attributes: [
-            .foregroundColor: Palette.brand, .font: NSFont.systemFont(ofSize: 21, weight: .bold)]))
-        wordmark.attributedStringValue = name; wordmark.setAccessibilityLabel("KiraBridge")
-        detail.font = .systemFont(ofSize: 11); detail.textColor = Palette.muted
-        detail.lineBreakMode = .byTruncatingTail; detail.alignment = .center
-        teamContext.font = .systemFont(ofSize: 11, weight: .medium)
-        teamContext.textColor = Palette.accent
-        teamContext.lineBreakMode = .byTruncatingTail
-        teamContext.isHidden = true
+        detail.font = .systemFont(ofSize: 11)
+        detail.textColor = Palette.muted
+        detail.lineBreakMode = .byTruncatingTail
+        detail.alignment = .right
         products.onDetail = { [weak self] text in self?.showDetail(text) }
-        statusDot.rounded = 4.5
-        statusText.font = .systemFont(ofSize: 11); statusText.textColor = Palette.muted
-        statusText.cell?.usesSingleLineMode = true
-        statusText.alignment = .left
-        statusText.lineBreakMode = .byTruncatingTail
-        statusText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        restartButton.target = self; restartButton.action = #selector(restartService)
-        restartButton.toolTip = L("restart.title")
-        [wordmark, products, statusDot, statusText, restartButton, teamContext, detail].forEach { addSubview($0) }
+        statusDot.setAccessibilityElement(true)
+        statusDot.setAccessibilityRole(.staticText)
+        statusDot.wantsLayer = true
+        restartButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
+        restartButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        restartButton.imagePosition = .imageOnly
+        restartButton.contentTintColor = Palette.muted
+        restartButton.isBordered = false
+        restartButton.target = self
+        restartButton.action = #selector(restartService)
+        statusDot.isHidden = FamilyHostProduct.isKirOS
+        restartButton.isHidden = FamilyHostProduct.isKirOS
+        [wordmark, products, products.nameRow, statusDot, restartButton, detail].forEach { addSubview($0) }
         localize()
         arrange = { [weak self] rect in
             guard let self else { return }
-            let limit = rect.width - 16
-            let restartWidth: CGFloat = 74
+            let pad = FamilyLayout.pad
+            let midY = rect.midY
+            let height = self.wordmark.intrinsicContentSize.height
+            let nameWidth = self.wordmark.intrinsicContentSize.width
             let productWidth = self.products.requiredWidth
-            let centeredX = (rect.width - productWidth) / 2
-            let productX = max(16, min(centeredX, limit - restartWidth - 8 - productWidth))
-            self.wordmark.frame = NSRect(x: 16, y: 8, width: max(0, productX - 24), height: 30)
-            self.products.frame = NSRect(x: productX, y: 0, width: productWidth,
-                                         height: ProductHeaderView.targetSize)
-            self.restartButton.frame = NSRect(x: limit - restartWidth, y: 8, width: restartWidth, height: FamilyLayout.buttonHeight)
-            let textX = self.products.frame.maxX + 29
-            if limit - restartWidth - 10 - textX < 200 {
-                let font = self.statusText.font ?? .systemFont(ofSize: 11)
-                let measure = NSAttributedString(string: self.statusText.stringValue, attributes: [.font: font])
-                let slot = NSRect(x: 0, y: 0, width: 258, height: 16)
-                let titleWidth = self.statusText.cell?.titleRect(forBounds: slot).width ?? slot.width
-                let cellPadding = max(0, slot.width - titleWidth)
-                // NSTextField can truncate at its reported intrinsic width during drawing.
-                let messageWidth = min(slot.width, ceil(measure.size().width + cellPadding + font.pointSize / 2))
-                let messageX = limit - messageWidth
-                self.statusDot.frame = NSRect(x: messageX - 15, y: 48, width: 9, height: 9)
-                self.statusText.frame = NSRect(x: messageX, y: 45, width: messageWidth, height: 16)
-            } else {
-                self.statusDot.frame = NSRect(x: self.products.frame.maxX + 14, y: 17, width: 9, height: 9)
-                self.statusText.frame = NSRect(x: textX, y: 13,
-                                               width: max(0, limit - restartWidth - 10 - textX), height: 16)
-            }
-            let detailEnd = self.statusDot.frame.minY > 40 ? self.statusDot.frame.minX - 10 : rect.width - 16
-            let teamWidth = self.teamContext.isHidden ? 0 : min(200, max(0, (detailEnd - 16) / 3))
-            self.teamContext.frame = NSRect(x: 16, y: 45, width: teamWidth, height: 16)
-            let detailX = teamWidth == 0 ? 16 : self.teamContext.frame.maxX + 8
-            self.detail.frame = NSRect(x: detailX, y: 45, width: max(0, detailEnd - detailX), height: 16)
+            self.wordmark.frame = NSRect(x: pad, y: (midY - height / 2).rounded(), width: nameWidth, height: height)
+            self.statusDot.frame = NSRect(x: self.wordmark.frame.maxX + pad, y: floor(midY - 2.5), width: 5, height: 5)
+            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 3, y: midY - 14, width: 26, height: 28)
+            self.products.frame = NSRect(x: max(self.restartButton.frame.maxX + FamilyLayout.headerGap,
+                                                (rect.width - productWidth) / 2),
+                                         y: FamilyLayout.headerGap, width: productWidth, height: ProductHeaderView.targetSize)
+            let namesWidth = max(0, min(rect.width - 2 * pad,
+                                       self.products.nameRowWidth))
+            self.products.nameRow.frame = NSRect(x: (rect.width - namesWidth) / 2,
+                                                  y: self.products.frame.maxY + FamilyLayout.headerGap,
+                                                  width: namesWidth, height: FamilyLayout.fieldHeight)
+            let detailStart = self.products.frame.maxX + FamilyLayout.headerGap
+            self.detail.frame = NSRect(x: detailStart, y: midY - 8, width: max(0, rect.width - detailStart - pad), height: 16)
         }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
     func localize() {
         products.localize()
-        restartButton.title = L("header.restart")
         restartButton.toolTip = L("restart.title")
+        restartButton.setAccessibilityLabel(L("restart.title"))
         setBridgeStatus(bridgeStatus)
-        showDetail(L("app.tagline"))
     }
-    func showDetail(_ text: String) { detail.stringValue = text; detail.toolTip = text }
-    func showTeamContext(_ name: String?) {
-        let text = name.map { L("kiros.teamContext") + " · " + $0 } ?? ""
-        guard text != teamContext.stringValue else { return }
-        teamContext.stringValue = text
-        teamContext.toolTip = text
-        teamContext.isHidden = name == nil
-        needsLayout = true
+
+    func showDetail(_ text: String) {
+        detail.stringValue = text
+        detail.toolTip = text.isEmpty ? nil : text
+        if !text.isEmpty, let window {
+            NSAccessibility.post(element: window, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
     }
-    func setBridgeStatus(_ status: ConsoleRead<Bool>) {
+
+    func setBridgeStatus(_ status: FamilyServiceStatus) {
         bridgeStatus = status
         let key: String, color: NSColor
         switch status {
-        case .loading: key = "status.loading"; color = Palette.muted
-        case .unavailable: key = "status.unknown"; color = Palette.muted
-        case .available(true): key = "status.running"; color = Palette.green
-        case .available(false): key = "status.inactive"; color = Palette.amber
+        case .checking: key = "status.loading"; color = Palette.muted
+        case .unknown: key = "status.unknown"; color = Palette.muted
+        case .ready: key = "status.running"; color = Palette.green
+        case .working: key = "status.working"; color = Palette.green
+        case .paused: key = "status.inactive"; color = Palette.amber
+        case .maintenance: key = "status.maintenance"; color = Palette.amber
+        case .failed: key = "status.failed"; color = Palette.risk
         }
         statusDot.color = color
-        let message = L(key)
-        if statusText.stringValue != message {
-            statusText.stringValue = message
-            statusText.toolTip = message
-            needsLayout = true
+        statusDot.toolTip = L(key)
+        statusDot.setAccessibilityLabel(L(key))
+        let pulseKey = "serviceActivity"
+        if status != .working || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            statusDot.layer?.removeAnimation(forKey: pulseKey)
+        } else if statusDot.layer?.animation(forKey: pulseKey) == nil {
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            pulse.fromValue = 1
+            pulse.toValue = 0.45
+            pulse.duration = 0.85
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            statusDot.layer?.add(pulse, forKey: pulseKey)
         }
     }
+
     @objc private func restartService() {
         let alert = NSAlert()
         alert.messageText = L("restart.title")
@@ -832,11 +873,6 @@ final class FamilyCollectionBar: LayoutView {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let split: MainSplitController
-    /// The two workspaces share one Family header and split.
-    let moduleTabs = NSSegmentedControl(labels: ["KiraBridge", "KirOS"], trackingMode: .selectOne,
-                                        target: nil, action: nil)
-    private let tabBar = LayoutView()
-    private let tabRule = SurfaceView(frame: .zero)
     var onOpenStandalone: ((String) -> Void)?
     var onWorkspaceTeamChanged: (() -> Void)?
     var onWorkAreaChanged: (() -> Void)?
@@ -871,7 +907,7 @@ final class FamilyContentController: NSViewController {
                 let leftTerminal = self.split.main.terminalVisible
                 if leftWorkspace || leftTerminal { self.selectModule(0) }
                 if leftDashboard || leftWorkspace || leftTerminal {
-                    self.header.showDetail(L("app.tagline"))
+                    self.header.showDetail("")
                     return
                 }
             }
@@ -892,10 +928,9 @@ final class FamilyContentController: NSViewController {
             split.main.returnFromTerminal()
         }
         let visible = split.main.terminalVisible
-        moduleTabs.selectedSegment = visible ? 1 : 0
-        moduleTabs.selectedSegmentBezelColor = visible ? Palette.kirosBrand : nil
         split.useKirOSPanels(visible)
         header.products.selectProduct(visible ? "kiros" : "kirabridge")
+        header.showDetail("")
         updateKirOSContext()
         return true
     }
@@ -916,13 +951,9 @@ final class FamilyContentController: NSViewController {
     func updateKirOSTeamMenu() {
         let visible = split.main.terminalVisible && productView == nil
         kirosWorkspace?.showsTeamMenuInCenter = visible && !split.sidebarVisible
-        let usesHeader = !visible && (productView != nil || !split.sidebarVisible)
-        header.showTeamContext(usesHeader ? kirosWorkspace?.selectedTeam?.name : nil)
     }
 
     func localizeWorkArea() { productTabs?.localize() }
-
-    @objc private func moduleChanged() { selectModule(moduleTabs.selectedSegment) }
 
     func closeTerminal(completion: @escaping () -> Void) {
         split.main.discardTerminal()
@@ -933,34 +964,14 @@ final class FamilyContentController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
         let root = LayoutView(); root.color = Palette.background; view = root
-        tabBar.color = Palette.background
-        tabRule.color = Palette.border
-        moduleTabs.controlSize = .small
-        moduleTabs.segmentStyle = .rounded
-        moduleTabs.selectedSegment = 0
-        moduleTabs.target = self
-        moduleTabs.action = #selector(moduleChanged)
-        moduleTabs.setAccessibilityLabel(L("tabs.label"))
-        if kirosWorkspace == nil {
-            moduleTabs.setEnabled(false, forSegment: 1)
-            moduleTabs.setToolTip(L("family.kirosInstallUnavailable"), forSegment: 1)
-        }
-        tabBar.addSubview(moduleTabs); tabBar.addSubview(tabRule)
-        tabBar.arrange = { [weak self] r in
-            guard let self else { return }
-            let width = min(220, r.width)
-            self.moduleTabs.frame = NSRect(x: r.midX - width / 2, y: (r.height - FamilyLayout.fieldHeight) / 2,
-                                           width: width, height: FamilyLayout.fieldHeight)
-            self.tabRule.frame = NSRect(x: 0, y: r.height - 1, width: r.width, height: 1)
-        }
-        addChild(split); root.addSubview(header); root.addSubview(tabBar); root.addSubview(split.view)
+        addChild(split)
+        root.addSubview(header)
+        root.addSubview(split.view)
         updateKirOSContext()
         root.arrange = { [weak self] rect in
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
-            let tabs = self.tabBar.isHidden ? 0 : FamilyLayout.tabBarHeight
-            self.tabBar.frame = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width, height: tabs)
-            let top = FamilyLayout.headerHeight + tabs
+            let top = FamilyLayout.headerHeight
             self.split.view.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
             let collectionHeight = self.productTabs == nil ? 0 : FamilyLayout.tabBarHeight
             self.productTabs?.frame = NSRect(x: 0, y: FamilyLayout.headerHeight,
@@ -997,8 +1008,6 @@ final class FamilyContentController: NSViewController {
         productTabs?.removeFromSuperview()
         productTabs = tabs
         if let tabs { view.addSubview(tabs) }
-        // The module switcher belongs to the two built-in workspaces.
-        tabBar.isHidden = dashboard != nil
         view.needsLayout = true
         split.view.isHidden = dashboard != nil
         let target = split.main.terminalVisible ? "kiros" : "kirabridge"
@@ -1016,11 +1025,9 @@ final class MainSplitController: NSSplitViewController {
     let inspector: InspectorViewController
     private let preferences: UserDefaults?
     private var leftCollapsed = false, rightCollapsed = false
-    private var leftWidth: CGFloat, rightWidth: CGFloat
     private var lastFit: CGFloat = 0
     private var usingKirOSPanels = false
-    private var bridgePanels: (Bool, Bool, CGFloat, CGFloat)?
-    private var applyingLayout = false
+    private var bridgePanels: (Bool, Bool)?
     var onPanelsChanged: (() -> Void)?
 
     init(webView: WKWebView, preferences: UserDefaults?) {
@@ -1029,43 +1036,28 @@ final class MainSplitController: NSSplitViewController {
         self.preferences = preferences
         leftCollapsed = preferences?.bool(forKey: "family_left_collapsed") ?? false
         rightCollapsed = preferences?.bool(forKey: "family_right_collapsed") ?? false
-        leftWidth = Self.readWidth(preferences, "family_left_width",
-                                  range: FamilyLayout.sidebarMin...FamilyLayout.sidebarMax, fallback: 180)
-        rightWidth = Self.readWidth(preferences, "family_right_width",
-                                   range: FamilyLayout.inspectorMin...FamilyLayout.inspectorMax, fallback: 300)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func viewDidLoad() {
         super.viewDidLoad()
         let s = NSSplitViewItem(sidebarWithViewController: sidebar)
-        s.minimumThickness = FamilyLayout.sidebarMin; s.maximumThickness = FamilyLayout.sidebarMax; s.preferredThicknessFraction = 0.11; s.canCollapse = true
+        s.minimumThickness = FamilyLayout.sidePanelWidth; s.maximumThickness = FamilyLayout.sidePanelWidth; s.canCollapse = true
         let m = NSSplitViewItem(viewController: main); m.minimumThickness = FamilyLayout.mainMin
         let i = NSSplitViewItem(viewController: inspector)
-        i.minimumThickness = FamilyLayout.inspectorMin; i.maximumThickness = FamilyLayout.inspectorMax; i.canCollapse = true; i.preferredThicknessFraction = 0.18
+        i.minimumThickness = FamilyLayout.sidePanelWidth; i.maximumThickness = FamilyLayout.sidePanelWidth; i.canCollapse = true
         addSplitViewItem(s); addSplitViewItem(m); addSplitViewItem(i)
     }
     func localize() { sidebar.localize(); main.localize(); inspector.localize() }
 
-    private static func readWidth(_ preferences: UserDefaults?, _ key: String,
-                                  range: ClosedRange<CGFloat>, fallback: CGFloat) -> CGFloat {
-        guard let stored = preferences?.object(forKey: key) as? NSNumber else { return fallback }
-        let width = CGFloat(stored.doubleValue)
-        return width.isFinite && range.contains(width) ? width : fallback
-    }
-
     func useKirOSPanels(_ active: Bool) {
         guard active != usingKirOSPanels else { return }
         if active {
-            bridgePanels = (leftCollapsed, rightCollapsed, leftWidth, rightWidth)
+            bridgePanels = (leftCollapsed, rightCollapsed)
             leftCollapsed = preferences?.bool(forKey: "kiros_left_collapsed") ?? false
             rightCollapsed = preferences?.bool(forKey: "kiros_right_collapsed") ?? false
-            leftWidth = Self.readWidth(preferences, "kiros_left_width",
-                                      range: FamilyLayout.sidebarMin...FamilyLayout.sidebarMax, fallback: 180)
-            rightWidth = Self.readWidth(preferences, "kiros_right_width",
-                                       range: FamilyLayout.inspectorMin...FamilyLayout.inspectorMax, fallback: 300)
         } else if let bridgePanels {
-            (leftCollapsed, rightCollapsed, leftWidth, rightWidth) = bridgePanels
+            (leftCollapsed, rightCollapsed) = bridgePanels
         }
         usingKirOSPanels = active
         lastFit = 0
@@ -1074,9 +1066,9 @@ final class MainSplitController: NSSplitViewController {
 
     private func panelAvailability(at width: CGFloat) -> (left: Bool, right: Bool) {
         let room = width - FamilyLayout.mainMin, divider = splitView.dividerThickness
-        let left = room >= FamilyLayout.sidebarMin + divider
-        let occupied = left && !leftCollapsed ? FamilyLayout.sidebarMin + divider : 0
-        return (left, room - occupied >= FamilyLayout.inspectorMin + divider)
+        let left = room >= FamilyLayout.sidePanelWidth + divider
+        let occupied = left && !leftCollapsed ? FamilyLayout.sidePanelWidth + divider : 0
+        return (left, room - occupied >= FamilyLayout.sidePanelWidth + divider)
     }
     var canToggleSidebar: Bool { panelAvailability(at: view.bounds.width).left }
     var canToggleInspector: Bool { panelAvailability(at: view.bounds.width).right }
@@ -1085,49 +1077,16 @@ final class MainSplitController: NSSplitViewController {
 
     func fitColumns(to width: CGFloat) {
         guard width > 0, width != lastFit, splitViewItems.count == 3 else { return }
-        let firstFit = lastFit == 0
         lastFit = width
-        applyingLayout = true
-        defer { applyingLayout = false; onPanelsChanged?() }
-        let left = splitViewItems[0], right = splitViewItems[2]
-        let divider = splitView.dividerThickness
-        let room = width - FamilyLayout.mainMin
         let available = panelAvailability(at: width)
-        let leftHidden = leftCollapsed || !available.left
-        let rightHidden = rightCollapsed || !available.right
-        let changed = left.isCollapsed != leftHidden || right.isCollapsed != rightHidden
-        if left.isCollapsed != leftHidden { left.isCollapsed = leftHidden }
-        if right.isCollapsed != rightHidden { right.isCollapsed = rightHidden }
-        guard firstFit || changed else { return }
-        splitView.layoutSubtreeIfNeeded()
-        let rightMinimum = rightHidden ? 0 : FamilyLayout.inspectorMin + divider
-        let fittedLeft = leftHidden ? 0 : min(leftWidth, room - rightMinimum - divider)
-        let fittedRight = rightHidden ? 0 : min(rightWidth, room - fittedLeft - divider * (leftHidden ? 1 : 2))
-        if !leftHidden { splitView.setPosition(fittedLeft, ofDividerAt: 0) }
-        if !rightHidden { splitView.setPosition(width - fittedRight - divider, ofDividerAt: 1) }
+        splitViewItems[0].isCollapsed = leftCollapsed || !available.left
+        splitViewItems[2].isCollapsed = rightCollapsed || !available.right
+        onPanelsChanged?()
     }
 
-    override func splitViewDidResizeSubviews(_ notification: Notification) {
-        super.splitViewDidResizeSubviews(notification)
-        guard !applyingLayout, splitViewItems.count == 3,
-              let event = NSApp.currentEvent, let window = splitView.window, event.window === window,
-              !window.inLiveResize, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) else { return }
-        let point = splitView.convert(event.locationInWindow, from: nil)
-        let dividers = [(splitViewItems[0], sidebar.view.frame.maxX), (splitViewItems[2], inspector.view.frame.minX)]
-        if dividers.contains(where: { !$0.0.isCollapsed && abs(point.x - $0.1) <= 8 && point.y >= 0 && point.y < splitView.bounds.height }) {
-            saveWidths()
-        }
-    }
-
-    func saveWidths() {
-        if !splitViewItems[0].isCollapsed, (FamilyLayout.sidebarMin...FamilyLayout.sidebarMax).contains(sidebar.view.frame.width) {
-            leftWidth = sidebar.view.frame.width
-            preferences?.set(Double(leftWidth), forKey: usingKirOSPanels ? "kiros_left_width" : "family_left_width")
-        }
-        if !splitViewItems[2].isCollapsed, (FamilyLayout.inspectorMin...FamilyLayout.inspectorMax).contains(inspector.view.frame.width) {
-            rightWidth = inspector.view.frame.width
-            preferences?.set(Double(rightWidth), forKey: usingKirOSPanels ? "kiros_right_width" : "family_right_width")
-        }
+    override func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect,
+                            forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int) -> NSRect {
+        .zero
     }
 
     func resetPanelLayout() {
@@ -1137,8 +1096,6 @@ final class MainSplitController: NSSplitViewController {
         }
         leftCollapsed = false
         rightCollapsed = false
-        leftWidth = 180
-        rightWidth = 300
         lastFit = 0
         fitColumns(to: view.bounds.width)
     }

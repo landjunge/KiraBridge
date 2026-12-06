@@ -94,16 +94,16 @@ async function run() {
     assert.doesNotMatch(rootPolicy, /goodsrv\.de/);
     if (!live) assert.equal(feedRequests, 0, "collapsed Showbox panels do not fetch campaigns");
     const normal = [];
-    for (const rail of ["#process-panel", "#details-panel"]) normal.push(await representativeSelection(page, rail, "kirabridge"));
+    for (const rail of ["#agent-sidebar", "#details-panel"]) normal.push(await representativeSelection(page, rail, "kirabridge"));
     if (!live) assert.ok(feedRequests > 0, "opening a Showbox tab starts the configured feed read");
-    const panelWidths = await page.locator("#process-panel,#details-panel").evaluateAll(items =>
+    const panelWidths = await page.locator("#agent-sidebar,#details-panel").evaluateAll(items =>
       items.map(item => item.offsetWidth));
-    assert.ok(panelWidths[0] >= 176 && panelWidths[0] <= 220);
-    assert.ok(panelWidths[1] >= 292 && panelWidths[1] <= 370);
-    await page.locator('#process-panel [role="tab"]').first().click();
-    assert.equal(await page.locator("#process-panel iframe").count(), 0);
-    await page.locator('#process-panel [role="tab"]').nth(1).click();
-    await page.frameLocator("#process-panel iframe")
+    assert.deepEqual(panelWidths, [240, 240]);
+    assert.equal(await page.locator("[data-resize]").count(), 0);
+    await page.locator('#agent-sidebar [role="tab"]').first().click();
+    assert.equal(await page.locator("#agent-sidebar iframe").count(), 0);
+    await page.locator('#agent-sidebar [role="tab"]').nth(1).click();
+    await page.frameLocator("#agent-sidebar iframe")
       .locator(".showbox[data-showbox-state=ready]").waitFor({ state: "visible" });
     await saveCapture(page, "showbox-wide.png");
     await page.setViewportSize({ width: 960, height: 900 });
@@ -120,17 +120,10 @@ async function run() {
     await page.locator('#family-showbox-settings input').nth(1).check();
     assert.equal(await page.locator("#details-panel [role=tab]").first().getAttribute("aria-selected"), "true");
 
-    await page.locator('[data-view="kiros"]').click();
-    assert.ok(await page.locator("#kiros").isVisible());
-    assert.match(page.url(), /workspace=kiros/);
-    const kirOS = [];
-    for (const rail of ["#process-panel", "#details-panel"]) kirOS.push(await representativeSelection(page, rail, "kiros"));
-
-    const left = page.locator("#process-panel");
-    const leftFrame = page.frameLocator("#process-panel iframe");
+    const leftFrame = page.frameLocator("#agent-sidebar iframe");
     await leftFrame.locator(".family-showbox-management summary").click();
     assert.equal(await leftFrame.locator("select").last().inputValue(), "");
-    const personal = fixtureCampaign("kiros", "links", "personal");
+    const personal = fixtureCampaign("kirabridge", "links", "personal");
     await writeFile(join(directory, "projekt.json"), JSON.stringify(personal));
     execFileSync("zip", ["-q", "private.zip", "projekt.json"], { cwd: directory });
     await leftFrame.locator('input[type="file"]').setInputFiles(join(directory, "private.zip"));
@@ -138,11 +131,9 @@ async function run() {
     assert.equal(await leftFrame.locator("select").last().inputValue(), "personal");
 
     await page.reload();
-    const restoredLeftFrame = page.frameLocator("#process-panel iframe");
+    const restoredLeftFrame = page.frameLocator("#agent-sidebar iframe");
     await restoredLeftFrame.locator('.showbox[data-showbox-campaign="personal"]').waitFor({ state: "visible" });
-    assert.ok(await page.locator("#kiros").isVisible());
-    await page.locator('[data-view="overview"]').click();
-    const kiraBridgeLeftFrame = page.frameLocator("#process-panel iframe");
+    const kiraBridgeLeftFrame = page.frameLocator("#agent-sidebar iframe");
     await kiraBridgeLeftFrame.locator(".showbox[data-showbox-app=kirabridge]").waitFor({ state: "visible" });
     assert.equal(await kiraBridgeLeftFrame.locator(".showbox").getAttribute("data-showbox-app"), "kirabridge");
     assert.deepEqual(errors, []);
@@ -162,7 +153,7 @@ async function run() {
     assert.equal(await native.locator("html").getAttribute("data-showbox-theme"), "light");
     await native.locator(".showbox[data-showbox-app=kiros][data-showbox-state=ready]").waitFor();
     assert.equal(await native.locator(".showbox").getAttribute("data-showbox-seite"), "rechts");
-    console.log(JSON.stringify({ live, kirabridge: normal, kiros: kirOS,
+    console.log(JSON.stringify({ live, kirabridge: normal,
       panelWidths, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true }));
   } finally {
     await browser.close();

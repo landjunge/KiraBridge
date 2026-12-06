@@ -328,7 +328,13 @@ async def run():
                 await page.route(connections_route, hold_observation)
                 try:
                     await page.goto(url, wait_until="domcontentloaded")
-                    await expect(page.locator(".cli-card")).to_have_count(5)
+                    try:
+                        await expect(page.locator(".cli-card")).to_have_count(5)
+                    except AssertionError as error:
+                        raise AssertionError(
+                            f"{errors=} cli={await page.locator('#cli-status').text_content()} "
+                            f"sidebar={await page.locator('#agent-sidebar').inner_text()}"
+                        ) from error
                     await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
                     await expect(page.locator("#coordinator-summary")).to_contain_text(
                         "Teamstatus wird geladen"
@@ -453,12 +459,9 @@ async def run():
                 await expect(tabs.last).to_have_attribute("aria-selected", "true")
                 await properties.get_by_role("button", name="Schließen").click()
                 await expect(codex_properties).to_be_focused()
-                left = page.locator('[data-resize="left"]')
-                await left.focus()
-                await page.keyboard.press("ArrowRight")
-                assert await left.get_attribute("aria-valuenow") == "216"
-                await page.keyboard.press("ArrowLeft")
-                assert await left.get_attribute("aria-valuenow") == "208"
+                assert await page.locator("[data-resize]").count() == 0
+                assert await page.locator("#agent-sidebar .cli-card").count() > 0
+                assert await page.locator("#agent-sidebar .process-card").count() == 0
                 await page.locator('.kb-header-actions [data-panel-toggle="left"]').click()
                 assert "left-collapsed" in (
                     await page.locator("#family-workspace").get_attribute("class")
@@ -476,26 +479,21 @@ async def run():
                       const w = e.getBoundingClientRect();
                       return {
                         viewport: [innerWidth, innerHeight], workspace: [w.width, w.height],
-                        left: box('#process-panel').width, center: box('.main-panel').width,
+                        left: box('#agent-sidebar').width, center: box('.main-panel').width,
                         right: box('#details-panel').width,
                         bodyBg: getComputedStyle(document.body).backgroundColor,
                         rounding: getComputedStyle(e.querySelector('.cli-card')).borderRadius
                       };
                     }"""
                 )
-                assert (
-                    176 <= geometry["left"] <= 220
-                    and geometry["center"] >= 670
-                    and 292 <= geometry["right"] <= 370
-                ), geometry
+                assert geometry["left"] == geometry["right"] == 240 and geometry["center"] >= 670, (
+                    geometry
+                )
                 assert geometry["bodyBg"] == "rgb(18, 19, 22)" and geometry["rounding"] == "0px", (
                     geometry
                 )
                 assert await page.locator("footer #notice").count() == 1
-                process_height = await page.locator(".process-card").first.evaluate(
-                    "e=>e.getBoundingClientRect().height"
-                )
-                assert process_height <= 40, process_height
+                assert await page.locator("#doctor .process-card").count() > 0
                 assert (
                     await page.locator('.cli-card[data-agent="codex"] .play').evaluate(
                         "e=>getComputedStyle(e).backgroundColor"

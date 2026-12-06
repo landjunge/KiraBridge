@@ -1,4 +1,4 @@
-// Left column: native agent list (Agent Authority measurements: row 29, pitch 34).
+// Left column: native agent cards.
 // Rows come from /api/cli, which lists every configured agent. One scroll view, only
 // when the rows do not fit. Window-level actions belong in the title bar.
 import AppKit
@@ -35,9 +35,11 @@ final class AgentRowView: SurfaceView {
     }
     override func draw(_ dirtyRect: NSRect) {
         if drawsSurface {
-            (isSelected ? Palette.raised : Palette.surface).setFill()
-            bounds.fill()
-            if isSelected { Palette.brand.setFill(); NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill() }
+            let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+            (isSelected ? Palette.raised : Palette.background).setFill()
+            card.fill()
+            (isSelected ? Palette.brand : Palette.border).setStroke()
+            card.stroke()
         }
         if window?.firstResponder === self {
             NSColor.keyboardFocusIndicatorColor.setStroke()
@@ -370,7 +372,7 @@ final class AgentSidebarViewController: NSViewController {
             mount.addSubview(surface)
         }
         teamSidebar.isHidden = true
-        heading = label("family.processes", size: 18, weight: .semibold)
+        heading = label("family.agents", size: 12, weight: .semibold)
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay; scroll.documentView = document
         document.color = Palette.surface
@@ -404,7 +406,7 @@ final class AgentSidebarViewController: NSViewController {
         document.frame = NSRect(x: 0, y: 0, width: rect.width, height: max(content, scroll.frame.height))
         for i in rows.indices {
             let y = CGFloat(i) * FamilyLayout.rowPitch
-            rows[i].frame = NSRect(x: 0, y: y, width: rect.width, height: FamilyLayout.rowHeight)
+            rows[i].frame = NSRect(x: 14, y: y, width: max(0, rect.width - 28), height: FamilyLayout.rowHeight)
             names[i].frame = NSRect(x: 27, y: 6, width: max(0, rect.width - 41), height: 17)
         }
     }
@@ -482,7 +484,7 @@ final class AgentSidebarViewController: NSViewController {
 
     func localize() {
         guard isViewLoaded else { return }
-        heading.stringValue = L("family.processes")
+        heading.stringValue = L("family.agents")
         teamSidebar.localize()
         for (row, agent) in zip(rows, agents) { row.setAccessibilityLabel(agent.name + ", " + agent.stateText) }
         for (name, agent) in zip(names, agents) { name.toolTip = agent.name + " · " + agent.stateText }

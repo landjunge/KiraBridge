@@ -15,8 +15,8 @@ if(nativeShell){
   if(["de","en"].includes(requested)) locale = requested;
 }else try { const saved = localStorage.getItem("kirabridge.locale"); if (["de","en"].includes(saved)) locale = saved; } catch { /* Existing cosmetic preference is optional. */ }
 const labels = {
-  de:{tagline:"Deine Agenten. Ein Überblick.",protocol:"Protokoll ↗",processes:"Prozesse",overview:"Übersicht",terminals:"Terminals",keyboard:"Tastatur",doctor:"Doktor",permissions:"Rechte",identity:"Mit wem arbeitest du?",peers:"Teamnachrichten",currentPermission:"Aktuelle Freigabe",help:"Etwas funktioniert nicht?",openDoctor:"Doktor öffnen →",yourTerminals:"Deine Terminals",agents:"Agenten",agentSessions:"Agentensitzungen",coordinatorRefresh:"Aktualisieren",coordinatorTeam:"Team",repairDoctor:"Reparatur-Doktor",protocolTitle:"Was tatsächlich passiert",older:"Ältere Einträge",voiceAssistants:"Sprachassistenten",voiceStatusNote:"Status aus den letzten Prüfungen",cliAgents:"Agenten-CLIs",reload:"Neu laden",details:"Details",placeholder:"Vorschau",agentDetails:"Agentendetails",selectAgentHint:"Wähle eine Karte, um den Status zu sehen. Weitere Inhalte folgen.",workContext:"Arbeitskontext",workContextPlaceholder:"Auftrag, Sitzungs-ID und Rechner werden hier ergänzt.",settingsHeading:"Einstellungen",settingsButton:"⚙ Einstellungen",rightsButton:"◈ Rechte",backToOverview:"Zur Übersicht",displaySettings:"Darstellung",displaySettingsHelp:"Sprache und Seitenleisten werden lokal für diese Konsole gespeichert. Berechtigungen werden separat verwaltet.",language:"Sprache",appearance:"Farbschema",light:"Hell",dark:"Dunkel",sidebars:"Seitenleisten",processSidebar:"Prozesse",detailsSidebar:"Details",layout:"Layout",resetLayout:"Standardlayout wiederherstellen",coordinatorUnknown:"Koordinator ungeprüft",coordinatorUnavailable:"Koordinatorstatus nicht verfügbar",protocolWindowHint:"Nur das Protokoll öffnet ein eigenes Fenster."},
-  en:{tagline:"Your agents. One overview.",protocol:"Activity log ↗",processes:"Processes",overview:"Overview",terminals:"Terminals",keyboard:"Keyboard",doctor:"Doctor",permissions:"Permissions",identity:"Who are you working with?",peers:"Team messages",currentPermission:"Current permission",help:"Something not working?",openDoctor:"Open doctor →",yourTerminals:"Your terminals",agents:"Agents",agentSessions:"Agent sessions",coordinatorRefresh:"Refresh",coordinatorTeam:"Team",repairDoctor:"Repair doctor",protocolTitle:"What actually happened",older:"Older entries",voiceAssistants:"Voice assistants",voiceStatusNote:"Status from recent checks",cliAgents:"Agent CLIs",reload:"Reload",details:"Details",placeholder:"Preview",agentDetails:"Agent details",selectAgentHint:"Select a card to inspect its status. More details will follow.",workContext:"Work context",workContextPlaceholder:"Assignment, session ID, and host will be added here.",settingsHeading:"Settings",settingsButton:"⚙ Settings",rightsButton:"◈ Permissions",backToOverview:"Back to overview",displaySettings:"Display",displaySettingsHelp:"Language and sidebars are saved locally for this console. Permissions are managed separately.",language:"Language",appearance:"Color scheme",light:"Light",dark:"Dark",sidebars:"Sidebars",processSidebar:"Processes",detailsSidebar:"Details",layout:"Layout",resetLayout:"Restore default layout",coordinatorUnknown:"Coordinator not checked",coordinatorUnavailable:"Coordinator status unavailable",protocolWindowHint:"Only the activity log opens in a separate window."}
+  de:{protocol:"Protokoll ↗",services:"Dienste",overview:"Übersicht",terminals:"Terminals",keyboard:"Tastatur",doctor:"Doktor",permissions:"Rechte",identity:"Mit wem arbeitest du?",peers:"Teamnachrichten",currentPermission:"Aktuelle Freigabe",help:"Etwas funktioniert nicht?",openDoctor:"Doktor öffnen →",yourTerminals:"Deine Terminals",agents:"Agenten",agentSessions:"Agentensitzungen",coordinatorRefresh:"Aktualisieren",coordinatorTeam:"Team",repairDoctor:"Reparatur-Doktor",protocolTitle:"Was tatsächlich passiert",older:"Ältere Einträge",voiceAssistants:"Sprachassistenten",voiceStatusNote:"Status aus den letzten Prüfungen",cliAgents:"Agenten-CLIs",reload:"Neu laden",details:"Details",placeholder:"Vorschau",agentDetails:"Agentendetails",selectAgentHint:"Wähle eine Karte, um den Status zu sehen. Weitere Inhalte folgen.",workContext:"Arbeitskontext",workContextPlaceholder:"Auftrag, Sitzungs-ID und Rechner werden hier ergänzt.",settingsHeading:"Einstellungen",settingsButton:"⚙ Einstellungen",rightsButton:"◈ Rechte",backToOverview:"Zur Übersicht",displaySettings:"Darstellung",displaySettingsHelp:"Sprache und Seitenleisten werden lokal für diese Konsole gespeichert. Berechtigungen werden separat verwaltet.",language:"Sprache",appearance:"Farbschema",light:"Hell",dark:"Dunkel",sidebars:"Seitenleisten",processSidebar:"Agenten",detailsSidebar:"Details",layout:"Layout",resetLayout:"Standardlayout wiederherstellen",coordinatorUnknown:"Koordinator ungeprüft",coordinatorUnavailable:"Koordinatorstatus nicht verfügbar",protocolWindowHint:"Nur das Protokoll öffnet ein eigenes Fenster."},
+  en:{protocol:"Activity log ↗",services:"Services",overview:"Overview",terminals:"Terminals",keyboard:"Keyboard",doctor:"Doctor",permissions:"Permissions",identity:"Who are you working with?",peers:"Team messages",currentPermission:"Current permission",help:"Something not working?",openDoctor:"Open doctor →",yourTerminals:"Your terminals",agents:"Agents",agentSessions:"Agent sessions",coordinatorRefresh:"Refresh",coordinatorTeam:"Team",repairDoctor:"Repair doctor",protocolTitle:"What actually happened",older:"Older entries",voiceAssistants:"Voice assistants",voiceStatusNote:"Status from recent checks",cliAgents:"Agent CLIs",reload:"Reload",details:"Details",placeholder:"Preview",agentDetails:"Agent details",selectAgentHint:"Select a card to inspect its status. More details will follow.",workContext:"Work context",workContextPlaceholder:"Assignment, session ID, and host will be added here.",settingsHeading:"Settings",settingsButton:"⚙ Settings",rightsButton:"◈ Permissions",backToOverview:"Back to overview",displaySettings:"Display",displaySettingsHelp:"Language and sidebars are saved locally for this console. Permissions are managed separately.",language:"Language",appearance:"Color scheme",light:"Light",dark:"Dark",sidebars:"Sidebars",processSidebar:"Agents",detailsSidebar:"Details",layout:"Layout",resetLayout:"Restore default layout",coordinatorUnknown:"Coordinator not checked",coordinatorUnavailable:"Coordinator status unavailable",protocolWindowHint:"Only the activity log opens in a separate window."}
 };
 Object.assign(labels.de, {checkingConnections:"Verbindungen werden geprüft …",retry:"Erneut prüfen",checkingAgents:"Agentenstatus wird geladen …",closeDetails:"Schließen",checkingStatus:"Wird geprüft …",selectAgentHint:"Öffne die Details einer Agentenkarte.",terminalCheck:"Prüfen",terminalSession:"Sitzung",terminalCodex:"Codex öffnen",terminalGrok:"Grok Build öffnen",terminalSend:"Senden",terminalKeyboardHelp:"Enter sendet deinen Text. Im leeren Feld sendet Enter nur die Taste.",doctorDescription:"Prüft Dienste, Teamrechte und Terminals.",doctorInitial:"Noch keine Prüfung durchgeführt.",doctorRepair:"Dienste wiederherstellen",permissionScope:"Gilt für alle Zugänge",accessFull:"Voll erlaubt",accessFullHelp:"Aktionen im Rahmen deiner erteilten Rechte, ohne zusätzliche Nachfrage.",accessMedium:"Mittel",accessMediumHelp:"Lesen automatisch. Änderungen und Ausführung nach deiner Freigabe.",accessAsk:"Nur mit Erlaubnis",accessAskHelp:"Aufträge warten auf Freigabe. Dauerhafte Ausnahmen stehen unten.",permissionApply:"Übernehmen"});
 Object.assign(labels.en, {checkingConnections:"Checking connections …",retry:"Try again",checkingAgents:"Loading agent status …",closeDetails:"Close",checkingStatus:"Checking …",selectAgentHint:"Open details on an agent card.",terminalCheck:"Check",terminalSession:"Session",terminalCodex:"Open Codex",terminalGrok:"Open Grok Build",terminalSend:"Send",terminalKeyboardHelp:"Enter sends your text. With an empty field, Enter sends only the key.",doctorDescription:"Checks services, team permissions, and terminals.",doctorInitial:"No checks have run yet.",doctorRepair:"Restore services",permissionScope:"Applies to all accounts",accessFull:"Full access",accessFullHelp:"Actions within your granted permissions run without another prompt.",accessMedium:"Medium",accessMediumHelp:"Reads run automatically. Changes and execution need your approval.",accessAsk:"Approval required",accessAskHelp:"Requests wait for approval. Permanent exceptions are listed below.",permissionApply:"Apply"});
@@ -48,7 +48,15 @@ function metadata(data) {
 async function openTarget(appId) {
   if (!APP_CATALOG.some((app) => app.id === appId)) return "failed";
   const bridge = window.__kbFamilySwitch;
-  if (typeof bridge !== "function") return "missing";
+  if (typeof bridge !== "function") {
+    if (eventSource && appId === "kirabridge") {
+      const area = document.querySelector(".main-panel");
+      area?.setAttribute("tabindex", "-1");
+      area?.focus();
+      return "focused";
+    }
+    return "missing";
+  }
   try {
     const outcome = await bridge(appId);
     return ["focused","failed","uncertain","missing"].includes(outcome)
@@ -74,3 +82,59 @@ window.addEventListener("np-kirabridge-status", event => {
   if (eventSource) header?.refresh();
 });
 window.addEventListener("np-kirabridge-unreachable", () => {latest = null; if (eventSource) header?.refresh();});
+
+const toolSwitcher = document.querySelector(".kb-tool-switcher");
+if (toolSwitcher && !nativeShell) {
+  const nameButton = ({id, name, color}) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name.de;
+    button.style.setProperty("--tool-accent", color);
+    if (id === "kirabridge") button.setAttribute("aria-current", "page");
+    return button;
+  };
+  for (const app of APP_CATALOG) {
+    const button = nameButton(app);
+    button.addEventListener("click", () => slot.querySelector(`[data-app-id="${app.id}"]`)?.click());
+    toolSwitcher.append(button);
+  }
+
+  const kiros = {id:"kiros", name:{de:"KirOS"}, color:"#4fe08e"};
+  const iconButton = document.createElement("button");
+  iconButton.type = "button";
+  iconButton.className = "kb-kiros-icon";
+  iconButton.setAttribute("aria-label", "KirOS");
+  const icon = document.createElement("img");
+  icon.src = "/kiros-product-icon.svg";
+  icon.alt = "";
+  icon.width = 32;
+  icon.height = 32;
+  iconButton.append(icon);
+  slot.parentElement.append(iconButton);
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "np-appbar-dialog";
+  const title = document.createElement("h2");
+  title.id = "kb-kiros-dialog-title";
+  title.textContent = "KirOS";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const message = document.createElement("p");
+  const close = document.createElement("button");
+  close.type = "button";
+  close.addEventListener("click", () => dialog.close());
+  dialog.append(title, message, close);
+  document.body.append(dialog);
+
+  const openKirOS = () => {
+    message.textContent = locale === "de" ? "Öffne KirOS in der KiraBridge-Mac-App." : "Open KirOS in the KiraBridge Mac app.";
+    close.textContent = locale === "de" ? "Schließen" : "Close";
+    if (!dialog.open) dialog.showModal();
+  };
+  const button = nameButton(kiros);
+  button.addEventListener("click", openKirOS);
+  iconButton.addEventListener("click", openKirOS);
+  toolSwitcher.append(button);
+  const localize = () => toolSwitcher.setAttribute("aria-label", locale === "de" ? "Produkte der Familie" : "Family products");
+  window.addEventListener("np-kirabridge-language", localize);
+  localize();
+}

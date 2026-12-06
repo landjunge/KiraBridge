@@ -106,6 +106,7 @@ class ApprovalConsole:
                 Route("/product-header.js", self.asset),
                 Route("/product-header.css", self.asset),
                 Route("/kirabridge-wordmark.svg", self.asset),
+                Route("/kiros-product-icon.svg", self.asset),
                 Route("/protocol.js", self.asset),
                 Route("/api/tasks", self.tasks),
                 Route("/api/tasks/{task_id}", self.task),

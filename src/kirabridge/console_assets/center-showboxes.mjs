@@ -1,6 +1,7 @@
 const workspace = document.getElementById("family-workspace");
 const settings = document.getElementById("family-showbox-settings");
-const layout = [["links", "process-panel"], ["rechts", "details-panel"]];
+const leftPanel = document.getElementById("agent-sidebar") ? "agent-sidebar" : "process-panel";
+const layout = [["links", leftPanel], ["rechts", "details-panel"]];
 const labels = {
   de: { regular: ["Prozesse", "Details"], kirOSRegular: ["Sitzungen", "Arbeitsbereich"], settings: "Showbox-Registerkarten" },
   en: { regular: ["Processes", "Details"], kirOSRegular: ["Sessions", "Workspace"], settings: "Showbox tabs" },

@@ -94,7 +94,7 @@ struct SessionFixture {
         precondition(wait { owner.attachedSheet == nil })
         let second = workspace.selectedTeam!
         precondition(second.name == "Other" && second.members.count == 1)
-        precondition(workspace.saveTeam(team))
+        precondition(workspace.saveTeam(team, expectedOriginal: nil))
         workspace.createTeam()
         let duplicateSheet = owner.attachedSheet!
         field("Team name", in: duplicateSheet).stringValue = "  other "
@@ -343,27 +343,39 @@ struct SessionFixture {
         precondition(restored.layout.panes[0].horizontalWeight == horizontalWeight)
         precondition(reloaded.selectedTerminal == nil)
 
-        let prior = try store.load()
-        var concurrent = prior
-        let updatedTeamIndex = concurrent.teams.firstIndex { $0.id == team.id }!
-        concurrent.teams[updatedTeamIndex].name = "Edited elsewhere"
-        try store.save(concurrent, expected: prior)
         workspace.editSelectedTeam()
         let staleSheet = owner.attachedSheet!
         field("Team name", in: staleSheet).stringValue = "Stale edit"
+        let otherHost = KirOSWorkspaceController(store: store) { _, _, _ in
+            preconditionFailure("Refreshing another host must not launch a child")
+        }
+        otherHost.show()
+        let originalConcurrent = otherHost.selectedTeam!
+        var concurrent = originalConcurrent
+        concurrent.name = "Edited elsewhere"
+        precondition(otherHost.saveTeam(concurrent, expectedOriginal: originalConcurrent))
+        precondition(wait { workspace.selectedTeam?.name == "Edited elsewhere" })
+        precondition(a.processID == pidA && b.processID == pidB)
         button("Save", in: staleSheet).performClick(nil)
         precondition(owner.attachedSheet === staleSheet)
         precondition(controls(in: staleSheet.contentView!, as: NSTextField.self).contains {
-            !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("Another app instance changed the workspace")
+            !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("This team changed in another app")
         })
         button("Cancel", in: staleSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
         let persisted = try store.load()
-        precondition(persisted == concurrent && workspace.selectedTeam?.name == "Source renamed")
+        precondition(persisted.teams.first { $0.id == team.id } == concurrent &&
+                     workspace.selectedTeam?.name == "Edited elsewhere")
         precondition(a.processID == pidA && b.processID == pidB)
-        precondition(controls(in: workspace.view, as: NSTextField.self).contains {
-            !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("Another app instance changed the workspace")
-        })
+        workspace.editSelectedTeam()
+        let freshSheet = owner.attachedSheet!
+        field("Team name", in: freshSheet).stringValue = "Edited after refresh"
+        button("Save", in: freshSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        let preserved = try store.load()
+        precondition(preserved.teams.first { $0.id == team.id }?.name == "Edited after refresh")
+        precondition(workspace.selectedTeam?.name == "Edited after refresh")
+        precondition(a.processID == pidA && b.processID == pidB)
 
         var closed = false
         workspace.closeTerminals { closed = true }

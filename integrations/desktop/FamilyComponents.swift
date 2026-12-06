@@ -5,26 +5,24 @@ import AppKit
 
 enum FamilyLayout {
     // Columns (NSSplitViewController)
-    static let sidebarMin: CGFloat = 176, sidebarMax: CGFloat = 220
+    static let sidePanelWidth: CGFloat = 240
     static let mainMin: CGFloat = 670
-    static let inspectorMin: CGFloat = 292, inspectorMax: CGFloat = 370
     static let minWindowWidth: CGFloat = 820
     static let minWindowHeight: CGFloat = 600
-    static let headerHeight: CGFloat = 64
+    static let headerHeight: CGFloat = 100
+    static let headerGap: CGFloat = 12
+    static let productNameWidth: CGFloat = 110
+    static let wordmarkSize: CGFloat = 28
     static let tabBarHeight: CGFloat = 34
 
-    static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat) -> NSSize {
-        let bothPanelsWidth = sidebarMin + mainMin + inspectorMin + 2 * divider
-        return NSSize(width: min(available.width, max(requested.width, bothPanelsWidth)),
-                      height: min(available.height, requested.height))
-    }
     // Controls
     static let buttonHeight: CGFloat = 28, fieldHeight: CGFloat = 25
     static let rowHeight: CGFloat = 29, rowPitch: CGFloat = 34
     static let pad: CGFloat = 16
 }
 
-private final class CompactActionButton: NSButton {
+final class CompactActionButton: NSButton {
+    var selectedBorder: NSColor? { didSet { needsDisplay = true } }
     private var hovering = false
     private var hoverArea: NSTrackingArea?
     private static let normal = Palette.adaptive("25282e", "dce1e8")
@@ -37,7 +35,7 @@ private final class CompactActionButton: NSButton {
         let fill = isEnabled && (hovering || cell?.isHighlighted == true) ? Self.hover : Self.normal
         (isEnabled ? fill : fill.withAlphaComponent(0.45)).setFill()
         bezel.fill()
-        (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45)).setStroke()
+        (selectedBorder ?? (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45))).setStroke()
         bezel.stroke()
         super.draw(dirtyRect)
         if isEnabled && window?.firstResponder === self {

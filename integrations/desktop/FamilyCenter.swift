@@ -20,8 +20,22 @@ struct InboxItem: Equatable {
     ]
 }
 
+enum FamilyServiceStatus: Equatable {
+    case checking, unknown, ready, working, paused, maintenance, failed
+
+    init(snapshot: [String: Any]?) {
+        guard let snapshot, let bridge = snapshot["bridge"] as? [String: Any] else { self = .unknown; return }
+        if snapshot["maintenance"] as? Bool == true { self = .maintenance; return }
+        if bridge["error"] != nil { self = .failed; return }
+        guard let active = bridge["dispatcher_active"] as? Bool else { self = .unknown; return }
+        if !active { self = .paused; return }
+        let busy = snapshot["busy"] as? [String: Int] ?? [:]
+        self = ["tasks", "message_jobs", "team_work"].contains { busy[$0, default: 0] > 0 } ? .working : .ready
+    }
+}
+
 struct OverviewState: Equatable {
-    var bridge: ConsoleRead<Bool> = .loading
+    var bridge: FamilyServiceStatus = .checking
     var pending: ConsoleRead<Int> = .loading
     var coordinator: ConsoleRead<String> = .loading
     var agents: ConsoleRead<[AgentInfo]> = .loading
@@ -114,7 +128,7 @@ final class CenterViewController: NSViewController {
     private var timer: Timer?
     private var refreshID: UUID?
     var onAgents: ((ConsoleRead<[AgentInfo]>) -> Void)?
-    var onBridge: ((ConsoleRead<Bool>) -> Void)?
+    var onBridge: ((FamilyServiceStatus) -> Void)?
     var onDestination: ((ConsoleDestination) -> Void)?
     var onWorkspaceResume: (() -> Void)?
     var onProtocol: (() -> Void)?
@@ -289,7 +303,7 @@ final class CenterViewController: NSViewController {
         if newPage {
             refreshID = nil
             if state == .unavailable {
-                apply(OverviewState(bridge: self.state.bridge.read(nil), pending: self.state.pending.read(nil), coordinator: self.state.coordinator.read(nil),
+                apply(OverviewState(bridge: .unknown, pending: self.state.pending.read(nil), coordinator: self.state.coordinator.read(nil),
                                     agents: self.state.agents.read(nil), inbox: self.state.inbox.read(nil)))
             }
             refreshButton.isEnabled = true
@@ -364,7 +378,7 @@ final class CenterViewController: NSViewController {
             if sample != .workspace { show(.status) }
             switch sample {
             case .overview:
-                apply(OverviewState(bridge: .available(true), pending: .available(1), coordinator: .available("claude"),
+                apply(OverviewState(bridge: .working, pending: .available(1), coordinator: .available("claude"),
                                     agents: .available(AgentInfo.sample), inbox: .available(InboxItem.sample)))
             case .empty:
                 apply(OverviewState(pending: .available(0), coordinator: .available(""),
@@ -413,7 +427,7 @@ final class CenterViewController: NSViewController {
                 guard let self, self.refreshID == id else { return }
                 var next = self.state
                 let status = status as? [String: Any]
-                next.bridge = next.bridge.read((status?["bridge"] as? [String: Any])?["dispatcher_active"] as? Bool)
+                next.bridge = FamilyServiceStatus(snapshot: status)
                 next.pending = next.pending.read((status?["pending"] as? [[String: Any]])?.count)
                 self.apply(next)
             }
