@@ -1,9 +1,10 @@
 # OpenRouter API in KiraBridge
 
-Checked against OpenRouter's public model catalog on **22 November 2026**. This
-adapter sends bounded Chat Completions requests for each KiraBridge task. It
-does not run local commands or resume provider sessions. Explicitly granted
-tool calls use the existing task-scoped KiraBridge MCP proxy.
+This adapter sends bounded Chat Completions requests for each KiraBridge task.
+It does not run local commands or resume provider sessions. Explicitly granted
+tool calls use the existing task-scoped KiraBridge MCP proxy. TollGate is the
+central source for model capabilities and price records; KiraBridge still checks
+the configured route policy and actual local adapter availability.
 
 ## Provider and credential source
 
@@ -69,13 +70,18 @@ openrouter_paid_max_output_tokens = 512
 openrouter_paid_max_cost_usd = 0.01
 ```
 
-Before a paid request, KiraBridge reads the public OpenRouter model catalog,
-uses the highest listed prompt/completion rate (including pricing overrides),
-and computes a conservative bound from UTF-8 prompt bytes plus framing overhead
-and the configured maximum output tokens. Missing price data or a cost above
-the cap blocks the request. Paid model fallback is not enabled. Each task makes
-at most one Chat Completions request and the adapter never retries an uncertain
-outcome.
+Before a paid request, KiraBridge reads the exact model's current TollGate
+catalog entry through the catalog-only MCP server. TollGate supplies official
+USD rates per million input/output tokens and the source revision; the
+catalog-only process exposes no key, chat, configuration or write tools and
+does not load provider credentials. Unknown, non-USD, unsupported-unit or stale
+price data prevents a paid request. KiraBridge uses the highest listed input and
+output price variants and computes a conservative bound from UTF-8 prompt bytes
+plus framing overhead and the configured maximum output tokens. A price above
+the local ceiling prevents the provider request. Paid model fallback is not
+enabled. Each task makes at most one Chat Completions request and the adapter
+never retries an uncertain outcome. The TollGate catalog revision is included
+in result evidence.
 
 The provider itself limits free variants; the current OpenRouter documentation
 lists 20 requests/minute and 50/day, with a higher daily limit only after buying

@@ -67,6 +67,16 @@ The native app verifies the release again before each explicit CLI start.
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
+OpenRouter model choices use the KiraBridge route policy intersected with the
+read-only TollGate `tollgate.kiros.v1` capability catalogue when that pinned MCP
+peer is available. `agent_inventory` includes the source revision and freshness
+in `model_catalog`; missing or stale TollGate data is not reported as live
+availability. In that case the standalone local route-policy choices remain
+available and the catalogue status stays explicit. Paid OpenRouter execution
+uses TollGate's current official USD price rows; missing, stale, or unsupported
+price data is rejected before the provider request. CLI executable/ACP model
+availability and model-catalog metadata remain separate observations.
+
 The sidebars share the Family title-bar controls and resizable dividers. KiraBridge
 and KirOS each remember their panel widths and visibility independently. Narrow windows collapse
 panels as space requires. Grid and split panes share the available terminal canvas.
