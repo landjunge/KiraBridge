@@ -3,12 +3,12 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from mcp.types import Tool, ToolAnnotations
 
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.threaddesk_dynamic import _read_tool, catalog, read
 
@@ -40,6 +40,7 @@ def bridge_fixture(monkeypatch, config, *, enabled=True, automatic=True):
         connect=AsyncMock(),
         pool=pool,
         read_catalog=lambda: pool.list_tools("threaddesk"),
+        authentication_meta=lambda *args, **kwargs: None,
         note_success=lambda: None,
         decode=lambda response, mutation, verified_read_tool=None: (
             True,
@@ -510,3 +511,96 @@ async def test_generic_read_uses_one_fresh_catalog_and_retains_read_semantics(mo
     bridge.threaddesk.connect.assert_awaited_once()
     bridge.threaddesk.pool.sessions["threaddesk"].list_tools.assert_awaited_once()
     bridge.threaddesk.pool.call.assert_awaited_once_with("threaddesk", "new_read", {"id": "abc"})
+
+
+async def test_generic_read_forwards_authenticated_kirabridge_metadata(monkeypatch, config):
+    from kirabridge.threaddesk_dynamic import read
+
+    bridge, _ = bridge_fixture(monkeypatch, config)
+    metadata = {"kirabridge.auth.v1": {"test": "signed-envelope"}}
+    bridge.threaddesk.authentication_meta = Mock(return_value=metadata)
+
+    result = await read(bridge, "local", "new_read", {"id": "abc"})
+
+    assert result["success"]
+    bridge.threaddesk.authentication_meta.assert_called_once_with(
+        "local", "new_read", {"id": "abc"}
+    )
+    bridge.threaddesk.pool.call.assert_awaited_once_with(
+        "threaddesk", "new_read", {"id": "abc"}, meta=metadata
+    )
+
+
+async def test_dynamic_handoff_bind_requires_the_authenticated_peer_contract(monkeypatch, config):
+    from kirabridge.threaddesk_dynamic import call
+
+    bridge, listing = bridge_fixture(monkeypatch, config)
+    listing.tools = [
+        tool(
+            "bind_handoff_run",
+            readonly=False,
+            schema={"type": "object", "additionalProperties": True},
+        )
+    ]
+    bridge.config.threaddesk.dynamic_tool_proxy = True
+    bridge.threaddesk.supports_authenticated_context = lambda: False
+    bridge.submit = Mock()
+
+    with pytest.raises(BridgeError, match="cannot authenticate"):
+        await call(
+            bridge,
+            "local",
+            "bind_handoff_run",
+            {},
+            operation_id="bind-without-auth-v1",
+        )
+
+    bridge.submit.assert_not_called()
+    bridge.threaddesk.pool.call.assert_not_awaited()
+
+
+async def test_dynamic_handoff_bind_does_not_report_success_without_verified_identity(
+    monkeypatch, config
+):
+    from kirabridge.threaddesk_dynamic import _validated_tool, execute
+
+    bridge, listing = bridge_fixture(monkeypatch, config)
+    raw_tool = tool(
+        "bind_handoff_run",
+        readonly=False,
+        schema={"type": "object", "additionalProperties": True},
+    )
+    listing.tools = [raw_tool]
+    bridge.config.threaddesk.dynamic_tool_proxy = True
+    bridge.threaddesk.settings.workspace = "/tmp/thread-workspace"
+    bridge.threaddesk.supports_authenticated_context = lambda: True
+    metadata = {"kirabridge.auth.v1": {"test": "signed-envelope"}}
+    bridge.threaddesk.authentication_meta = Mock(return_value=metadata)
+    bridge.threaddesk.pool.call.return_value = SimpleNamespace(
+        structuredContent=None,
+        isError=False,
+        content=[SimpleNamespace(type="text", text=json.dumps({"binding": {"run_id": "test"}}))],
+    )
+    arguments = {}
+    args = SimpleNamespace(
+        name="bind_handoff_run",
+        arguments=arguments,
+        contract_sha256=digest(_validated_tool(raw_tool)),
+        compact_response=False,
+    )
+    task = {"id": "td-bind-test", "principal": "local"}
+
+    async def running(_evidence):
+        return None
+
+    with pytest.raises(UncertainExecution) as failure:
+        await execute(bridge, task, args, running)
+
+    assert failure.value.provider_error["code"] == "threaddesk_identity_unverified"
+    bridge.threaddesk.pool.call.assert_awaited_once_with(
+        "threaddesk",
+        "bind_handoff_run",
+        {},
+        task_id="td-bind-test",
+        meta=metadata,
+    )

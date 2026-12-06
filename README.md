@@ -84,6 +84,8 @@ While talking to ChatGPT, you can:
 
 Your agents can read shared whiteboards, retrieve development plans, work on tasks and document their results. This creates a growing knowledge network that you and your AI agents can build on together.
 
+In the development source, the optional ThreadDesk read proxy can combine local thread-field and whiteboard-entry search in one bounded request. Results report per-source coverage and may be incomplete.
+
 ## Your ideas are not tied to a location
 
 Out and about when an idea strikes? Pick up your smartphone and talk to ChatGPT.

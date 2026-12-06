@@ -48,7 +48,7 @@ class HandoffManager:
     def operator_ref(self):
         if self.peer is not None:
             return self.peer.operator_ref
-        return digest(self.bridge.config.threaddesk.workspace)
+        return digest(self.bridge.threaddesk.settings.workspace)
 
     def identity(self, principal, handoff_id, revision):
         return "hw_" + digest([principal, self.operator_ref, handoff_id, revision])
@@ -156,9 +156,21 @@ class HandoffManager:
                 raise BridgeError(
                     "handoff_peer_version", "Configured peer lacks this workflow tool"
                 )
+            if tool == "bind_handoff_run" and not manager.supports_authenticated_context():
+                raise BridgeError(
+                    "handoff_auth_contract_missing",
+                    "ThreadDesk peer cannot authenticate the KiraBridge principal.",
+                )
+            meta = manager.authentication_meta(
+                task["principal"], tool, arguments, task_id=task["id"]
+            )
             try:
                 response = await manager.pool.call(
-                    "threaddesk", tool, arguments, task_id=task["id"]
+                    "threaddesk",
+                    tool,
+                    arguments,
+                    task_id=task["id"],
+                    meta=meta,
                 )
                 ok, value = manager.decode(response, mutation=False)
             except BridgeError as exc:
@@ -169,6 +181,22 @@ class HandoffManager:
                 raise
         if not ok:
             raise BridgeError(value["error"]["code"], "ThreadDesk rejected the bounded operation")
+        if tool == "bind_handoff_run":
+            identity = value.get("binding_identity") if isinstance(value, dict) else None
+            expected = {
+                "status": "verified_transport_principal",
+                "source": "kirabridge_hmac_v1",
+                "principal_ref": digest(task["principal"]),
+                "operator_scope": self.operator_ref,
+                "bridge_task_id": task["id"],
+            }
+            if not isinstance(identity, dict) or any(
+                identity.get(key) != expected_value for key, expected_value in expected.items()
+            ):
+                raise UncertainExecution(
+                    "handoff_identity_unverified",
+                    "ThreadDesk did not confirm the authenticated KiraBridge principal.",
+                )
         return value
 
     async def issued(self, task, handoff_id, revision):

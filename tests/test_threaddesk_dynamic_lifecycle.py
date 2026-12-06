@@ -50,6 +50,10 @@ def configured(config):
 
 
 def fake_peer(bridge, tools, effect):
+    # Synthetic MCP peers need the same per-connection signing context that a
+    # successfully initialized real stdio peer receives from ThreadDeskManager.
+    bridge.threaddesk._auth_key = bytes(range(32))
+    bridge.threaddesk._auth_connection = "synthetic-test-connection"
     bridge.threaddesk.connect = AsyncMock()
     bridge.threaddesk.pool.list_tools = AsyncMock(side_effect=lambda *_: list(tools))
     bridge.threaddesk.pool.call = AsyncMock(side_effect=effect)

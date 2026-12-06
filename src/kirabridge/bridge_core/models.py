@@ -222,6 +222,7 @@ class ThreadDeskReadInput(Input):
         "list_snapshots",
         "thread_operation_status",
         "get_reentry",
+        "search_all",
         "whiteboard_list",
         "whiteboard_get",
         "whiteboard_search",
