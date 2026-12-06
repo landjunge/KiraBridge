@@ -66,20 +66,25 @@ You do not have to operate every terminal yourself or pass on every task individ
 
 **Focus on your goals. Your AI team handles the division of work.**
 
-## ThreadDesk – Turn conversations into knowledge
+## ThreadDesk – Your knowledge stays with you.
 
-A good idea should not get lost in a chat history. With [ThreadDesk](https://github.com/landjunge/ThreadDesk), KiraBridge gains a shared knowledge and project environment.
+ThreadDesk is an alternative to Notion with a particular focus on direct collaboration between people and AI agents.
 
-While talking to ChatGPT, you can:
+As with Notion, you can collect information, organize projects, create notes and connect knowledge. But ThreadDesk takes a different approach.
 
-- Create new threads and whiteboards.
-- Collect ideas and connect them.
-- Develop concepts and development plans.
-- Organize existing projects.
-- Document decisions and progress.
-- Prepare tasks for your AI agents.
+Your data can remain entirely on your computer. You need neither an external cloud service nor your own server. If you want to work away from home or across computers, you can optionally set up your own server. Synchronization runs automatically or on demand using the “Sync now” button.
 
-Your agents can read shared whiteboards, retrieve development plans, work on tasks and document their results. This creates a growing knowledge network that you and your AI agents can build on together.
+ThreadDesk organizes knowledge in connected threads, including whiteboards, tasks, decisions, development plans and a file library. Integrated search helps you find stored information and supported file contents.
+
+A particular focus is collaboration with different AI agents. Through KiraBridge, you can create projects, capture ideas and prepare assignments while talking to ChatGPT. Your agents can retrieve those assignments, work on them and document their results.
+
+Your project knowledge remains independent of the original chat history. Even if you later switch AI models, the new model can refer to the documented work.
+
+The janitor is intended to regularly review the knowledge structure according to your own rules, identify duplicate information, find connections and draw attention to unfinished work.
+
+While Notion offers an extensive cloud-based workspace with its own AI features, ThreadDesk focuses on local data storage, optional self-hosted servers and collaboration with different AI systems.
+
+**Your knowledge belongs to you – regardless of your AI provider.**
 
 ## Your ideas are not tied to a location
 
