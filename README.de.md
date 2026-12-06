@@ -99,7 +99,7 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **KiraBridge:** Rechnersteuerung, Kommunikation und Zusammenarbeit zwischen ChatGPT, Computern, Servern und KI-Agenten.
 - **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Vernetztes Wissen, Ideen, Projekte, Whiteboards, Entwicklungspläne und Entscheidungen.
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
-- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten. Der zentrale Familienkatalog ist in Entwicklung; KiraBridge nutzt, sofern verfügbar, TollGates schreibgeschützten MCP-Katalog für OpenRouter-Modellmetadaten und Preisprüfungen für bezahlte Aufrufe.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
 - **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.

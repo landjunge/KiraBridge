@@ -27,5 +27,4 @@ OPENROUTER_TOOL_MODELS = frozenset(
 # OpenRouter provider.max_price is expressed in USD per 1M input/output tokens.
 OPENROUTER_DEEPSEEK_MAX_PRICE = {"prompt": 0.0498, "completion": 0.1992}
 
-OPENROUTER_MODELS_API = "https://openrouter.ai/api/v1/models"
 OPENROUTER_CHAT_API = "https://openrouter.ai/api/v1/chat/completions"

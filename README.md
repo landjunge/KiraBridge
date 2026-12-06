@@ -99,7 +99,7 @@ With a configured and reachable server environment, you can work with ThreadDesk
 - **KiraBridge:** Computer control, communication and collaboration between ChatGPT, computers, servers and AI agents.
 - **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Connected knowledge, ideas, projects, whiteboards, development plans and decisions.
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Protected management of credentials and API keys, separate from agent work.
-- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents. Its central family catalog is in development; KiraBridge's OpenRouter model metadata and paid-price checks use the read-only TollGate MCP catalog when available.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
 - **[KirOS](https://github.com/landjunge/KirOS):** The workspace in development for organizing agent teams and starting their terminal sessions.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** The design tool within the product family.
