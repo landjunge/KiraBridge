@@ -63,10 +63,10 @@ class ControlCenter:
             inventory = await self.service.rpc("agent_inventory", {})
             cli_rows = inventory.get("cli_inventory")
             if isinstance(cli_rows, list):
-                return cli_rows, None
-            return [], "inventory_unavailable"
+                return cli_rows, inventory, None
+            return [], inventory, "inventory_unavailable"
         except BridgeError as exc:
-            return [], exc.code
+            return [], None, exc.code
         finally:
             self._inventory_read = None
 
@@ -78,7 +78,7 @@ class ControlCenter:
 
     async def agent_cards(self, request):
         self.authenticate(request)
-        snapshot, (cli_rows, inventory_error) = await asyncio.gather(
+        snapshot, (cli_rows, model_inventory, inventory_error) = await asyncio.gather(
             self.service.snapshot(fresh=request.query_params.get("fresh") == "1"),
             self._cli_inventory(),
         )
@@ -125,6 +125,7 @@ class ControlCenter:
                     service,
                     launch_block=launch_block,
                     agents=config.agents,
+                    model_inventory=model_inventory,
                 )
                 card["profiles"].append(agent_id)
 
@@ -141,7 +142,12 @@ class ControlCenter:
             agent_id = "inventory-" + cli
             while agent_id in config.agents or agent_id in agents:
                 agent_id += "-"
-            agents[agent_id] = self.cli_card_agent(cli, agent_id, first_installations[cli])
+            agents[agent_id] = self.cli_card_agent(
+                cli,
+                agent_id,
+                first_installations[cli],
+                model_inventory=model_inventory,
+            )
             card["fallback"] = agent_id
 
         return JSONResponse(
@@ -159,7 +165,15 @@ class ControlCenter:
 
     @staticmethod
     def cli_card_agent(
-        cli, agent_id, row, profile=None, service=None, *, launch_block=None, agents=None
+        cli,
+        agent_id,
+        row,
+        profile=None,
+        service=None,
+        *,
+        launch_block=None,
+        agents=None,
+        model_inventory=None,
     ):
         service = service or {}
         retired = cli == "grok"
@@ -190,7 +204,7 @@ class ControlCenter:
             "executable": row["executable"],
             "probe_status": row.get("probe_status", "not_observed"),
             "compatibility": row.get("compatibility", {"status": "unknown"}),
-            "launch_choices": visible_launch_choices(agent_id, profile, agents)
+            "launch_choices": visible_launch_choices(agent_id, profile, agents, model_inventory)
             if profile is not None and not launch_block
             else {},
             "launch_block": launch_block,

@@ -275,6 +275,78 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
     assert "credential" not in json.dumps(data).lower()
 
 
+@pytest.mark.asyncio
+async def test_kiros_card_uses_live_tollgate_model_inventory(bridge, monkeypatch):
+    from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS, OPENROUTER_TOOL_MODELS
+
+    app = ApprovalConsole(operator_application(bridge), KEY)
+    control = app.control_center.service
+    model_id = sorted(OPENROUTER_FREE_MODELS & OPENROUTER_TOOL_MODELS)[0]
+    bridge.config.agents.update(
+        {
+            "kiros": AgentConfig(kind="kiros", executable="/bin/echo"),
+            "openrouter": AgentConfig(
+                kind="openrouter_api",
+                model=model_id,
+                bridge_tools=True,
+                openrouter_mcp_operations=["file.read"],
+            ),
+        }
+    )
+    model = {
+        "id": model_id,
+        "paid": False,
+        "tools": True,
+        "catalog_revision": "tg-rev-17",
+    }
+    inventory_response = {
+        "cli_inventory": [
+            {
+                "cli": "kiros",
+                "agent_id": "kiros",
+                "executable": str(Path("/bin/echo").resolve()),
+                "executable_runnable": True,
+                "version": "0.8.0",
+                "probe_status": "observed",
+                "compatibility": {"status": "supported"},
+            }
+        ],
+        "agents": [
+            {
+                "id": "openrouter",
+                "selectable_models": [model],
+                "tool_operations": ["file.read"],
+                "model_catalog": {
+                    "source": "tollgate",
+                    "status": "available",
+                    "catalog_revision": "tg-rev-17",
+                    "selection_source": "tollgate_catalog_intersected_with_local_route_policy",
+                    "models": [{"model": model["id"], "prices": [{"input": "0.000001"}]}],
+                },
+            }
+        ],
+    }
+    monkeypatch.setattr(control, "snapshot", AsyncMock(return_value={"services": []}))
+    monkeypatch.setattr(control, "rpc", AsyncMock(return_value=inventory_response))
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        response = await client.get("/api/cli", headers=headers())
+
+    assert response.status_code == 200
+    data = response.json()
+    kiros = next(agent for agent in data["agents"] if agent["id"] == "kiros")
+    assert kiros["launch_choices"]["model"] == ["cli-default", model["id"]]
+    assert kiros["launch_choices"]["tool_models"] == [model["id"]]
+    assert kiros["launch_choices"]["permission"] == ["policy", "tools"]
+    assert kiros["launch_choices"]["model_catalog"] == {
+        "source": "tollgate",
+        "status": "available",
+        "catalog_revision": "tg-rev-17",
+        "selection_source": "tollgate_catalog_intersected_with_local_route_policy",
+    }
+    assert "prices" not in json.dumps(kiros["launch_choices"])
+
+
 async def test_cold_cli_cards_overlap_status_and_share_one_live_inventory(bridge, monkeypatch):
     app = ApprovalConsole(operator_application(bridge), KEY)
     control = app.control_center.service

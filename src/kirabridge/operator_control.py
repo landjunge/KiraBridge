@@ -91,27 +91,57 @@ def kiros_engine(agents):
     return next((item for item in agents.values() if item.kind == "openrouter_api"), None)
 
 
-def kiros_launch_choices(agents):
+def kiros_launch_choices(agents, model_inventory=None):
     """KirOS: a model from KiraBridge's reviewed list and file tools on or off."""
     from kirabridge.agent_manager import AgentManager
 
     engine = kiros_engine(agents or {})
     offered = AgentManager.openrouter_choices(engine) if engine else {}
+    catalog_status = None
+    if isinstance(model_inventory, dict):
+        central_agent = next(
+            (
+                item
+                for item in model_inventory.get("agents", [])
+                if isinstance(item, dict) and item.get("id") == "openrouter"
+            ),
+            None,
+        )
+        if isinstance(central_agent, dict):
+            offered["selectable_models"] = central_agent.get("selectable_models", [])
+            offered["tool_operations"] = central_agent.get("tool_operations", [])
+            catalog_status = central_agent.get("model_catalog")
     models = offered.get("selectable_models", [])
-    return {
+    result = {
         "model": ["cli-default", *(item["id"] for item in models)],
         "effort": ["default"],
         "permission": ["policy", "tools"] if offered.get("tool_operations") else ["policy"],
         "tool_models": [item["id"] for item in models if item["tools"]],
     }
+    if isinstance(catalog_status, dict):
+        result["model_catalog"] = {
+            key: catalog_status[key]
+            for key in (
+                "source",
+                "status",
+                "reason",
+                "catalog_revision",
+                "sync",
+                "selection_source",
+                "cached",
+                "cache_age_ms",
+            )
+            if key in catalog_status
+        }
+    return result
 
 
-def visible_launch_choices(agent_id, profile, agents=None):
+def visible_launch_choices(agent_id, profile, agents=None, model_inventory=None):
     cli = visible_cli_kind(agent_id, profile)
     if cli is None:
         return {}
     if cli == "kiros":
-        return kiros_launch_choices(agents)
+        return kiros_launch_choices(agents, model_inventory)
     return {
         "model": ["configured", "cli-default"] if profile.model else ["cli-default"],
         "effort": ["default", *VISIBLE_EFFORTS.get(cli, ())],
