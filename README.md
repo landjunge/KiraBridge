@@ -129,6 +129,10 @@ Connect ChatGPT to your workstation. Use authorized files, supported application
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
+### Showbox campaign panels — development source
+
+The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
+
 ## Your AI. Your rules.
 
 KiraBridge uses defined permissions, authenticated connections and traceable workflows. You decide which tools, files and actions are available to your AI. Messages and results can be traced in the local console. Each product retains its own responsibilities.

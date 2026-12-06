@@ -4,7 +4,7 @@ import hashlib
 
 import httpx
 
-from kirabridge.approval_console import ORIGIN, ApprovalConsole
+from kirabridge.approval_console import ORIGIN, PORT, ApprovalConsole
 from kirabridge.operator_application import operator_application
 
 
@@ -22,3 +22,40 @@ async def test_shared_design_is_exact_local_asset_with_existing_security(bridge)
         assert "unsafe-inline" not in core.headers["content-security-policy"]
         assert (await client.get("/api/tasks")).status_code == 401
         assert (await client.get("/../../bridge_core/config.py")).status_code == 404
+
+
+async def test_showbox_routes_allow_only_the_required_public_origin(bridge):
+    app = ApprovalConsole(operator_application(bridge), "isolated-showbox-route-key-" + "x" * 48)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        root = await client.get("/")
+        root_policy = root.headers["content-security-policy"]
+        assert f"frame-src 'self' http://localhost:{PORT}" in root_policy
+        assert "connect-src 'self'" in root_policy
+        assert "goodsrv.de" not in root_policy
+        panel = await client.get("/showbox-panel?app=kiros&seite=rechts")
+        assert panel.status_code == 200
+        assert "<main data-family-showbox-document>" in panel.text
+        policy = panel.headers["content-security-policy"]
+        assert "media-src 'self' blob:" in policy
+        assert "img-src 'self' blob:" in policy
+        assert "connect-src 'self' https://v2202608211799501333.goodsrv.de/showbox/v1/" in policy
+        assert f"frame-ancestors http://127.0.0.1:{PORT}" in policy
+        alias_panel = await client.get(
+            "/showbox-panel?app=kiros&seite=rechts",
+            headers={"host": f"localhost:{PORT}"},
+        )
+        assert alias_panel.status_code == 200
+        alias_denied = await client.get("/protocol.js", headers={"host": f"localhost:{PORT}"})
+        assert alias_denied.status_code == 403
+        for path in (
+            "/center-showboxes.mjs",
+            "/showbox-panel.mjs",
+            "/showbox.mjs",
+            "/showbox.css",
+            "/family-showbox.css",
+        ):
+            response = await client.get(path)
+            assert response.status_code == 200, path
+        ordinary = await client.get("/protocol.js")
+        assert ordinary.status_code == 200
+        assert "goodsrv.de" not in ordinary.headers["content-security-policy"]

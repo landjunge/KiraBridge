@@ -1,0 +1,104 @@
+.family-showbox-document {
+  --showbox-background: #24272d;
+  background: #1c1e23;
+  color: #e7e9ed;
+  color-scheme: dark;
+  margin: 0;
+  padding: 8px;
+  font: 13px -apple-system, system-ui, sans-serif;
+}
+
+[data-showbox-theme="light"] .family-showbox-document {
+  --showbox-background: #dee2e9;
+  background: #f0f2f5;
+  color: #222630;
+  color-scheme: light;
+}
+
+.family-showbox-tabs {
+  display: flex;
+  gap: 4px;
+  margin-block-end: 8px;
+}
+
+.family-showbox-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px;
+}
+
+.family-showbox-tabs [aria-selected="true"] {
+  border-color: currentColor;
+}
+
+.family-showbox-management {
+  margin-block: 8px;
+  padding-block: 6px;
+  border-top: 1px solid currentColor;
+}
+
+.family-showbox-management summary {
+  cursor: pointer;
+}
+
+.family-showbox-management label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block: 6px;
+}
+
+.family-showbox-management input,
+.family-showbox-management select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.family-showbox-management p:empty {
+  display: none;
+}
+
+.family-showbox-tabs[hidden],
+[data-family-showbox-content][hidden],
+[data-family-showbox-regular][hidden],
+[data-family-kiros-regular][hidden] {
+  display: none;
+}
+
+[data-family-showbox-app="kiros"] {
+  --showbox-background: #172f2a;
+}
+
+[data-family-showbox-app="kirabridge"] {
+  --showbox-background: #36222f;
+}
+
+.native-shell #family-showbox-settings {
+  display: none;
+}
+
+.family-showbox-layout [data-family-showbox-content] {
+  width: min(100%, 256px);
+}
+
+.family-showbox-layout [data-family-showbox-regular] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.family-showbox-layout [data-family-showbox-content] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.family-showbox-layout .family-showbox-stage {
+  max-width: 100%;
+}
