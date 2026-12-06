@@ -36,6 +36,15 @@ let buttons = header.products.arrangedSubviews.compactMap { $0 as? NSButton }
 let names = header.products.nameRow.arrangedSubviews.compactMap { $0 as? CompactActionButton }
 precondition(names.map(\.title) == ProductHeaderView.names)
 precondition(names.first?.selectedBorder != nil)
+let activeKirOSHeader = ProductHeaderView(activeProductID: "kiros")
+var routedProducts: [String] = []
+var pendingDetails: [String] = []
+activeKirOSHeader.onOpen = { routedProducts.append($0) }
+activeKirOSHeader.onOpenKirOS = nil
+activeKirOSHeader.onDetail = { pendingDetails.append($0) }
+activeKirOSHeader.arrangedSubviews.compactMap { $0 as? NSButton }.last!.performClick(nil)
+activeKirOSHeader.nameRow.arrangedSubviews.compactMap { $0 as? NSButton }.last!.performClick(nil)
+precondition(routedProducts == ["kiros", "kiros"] && pendingDetails.isEmpty)
 for width: CGFloat in [820, 980, 1440] {
     owner.setContentSize(NSSize(width: width, height: 780))
     owner.layoutIfNeeded()

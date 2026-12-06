@@ -114,6 +114,14 @@ final class FamilyWindowMagnet {
         "kiros": "de.netzwerkpunkt.kiros",
     ]
 
+    static func centeredFrame(size: NSSize, in workArea: NSRect) -> NSRect {
+        let width = min(size.width, workArea.width).rounded()
+        let height = min(size.height, workArea.height).rounded()
+        return NSRect(x: (workArea.midX - width / 2).rounded(),
+                      y: (workArea.midY - height / 2).rounded(),
+                      width: width, height: height)
+    }
+
     static let icon: NSImage = {
         let image = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { _ in
             let path = NSBezierPath()

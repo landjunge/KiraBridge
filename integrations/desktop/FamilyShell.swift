@@ -247,12 +247,13 @@ enum FamilyHostProduct {
 final class ProductHeaderView: NSStackView {
     static let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
     private let ids = ["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros"]
+    private let activeProductID: String
     static let targetSize: CGFloat = 44
     static let targetSpacing: CGFloat = 4
     var requiredWidth: CGFloat {
         CGFloat(ids.count) * Self.targetSize + CGFloat(ids.count - 1) * Self.targetSpacing
     }
-    private var selfIndex: Int { ids.firstIndex(of: FamilyHostProduct.id) ?? 0 }
+    private var selfIndex: Int { ids.firstIndex(of: activeProductID) ?? 0 }
     var onOpen: ((String) -> Void)?
     var onFocusProduct: ((String) -> Void)?
     var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
@@ -281,7 +282,8 @@ final class ProductHeaderView: NSStackView {
         return FamilyWorkArea(rawValue: id)?.accent ?? Palette.brand
     }
     private var observer: NSObjectProtocol?
-    init() {
+    init(activeProductID: String = FamilyHostProduct.id) {
+        self.activeProductID = activeProductID
         super.init(frame: .zero)
         orientation = .horizontal; alignment = .centerY; spacing = Self.targetSpacing
         wantsLayer = true; layer?.backgroundColor = NSColor.clear.cgColor
@@ -379,12 +381,17 @@ final class ProductHeaderView: NSStackView {
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
-        if button is ProductIconButton, id != FamilyHostProduct.id, let onFocusProduct {
+        if button is ProductIconButton, id != activeProductID, let onFocusProduct {
             onFocusProduct(id)
             return
         }
         if id == "kiros" {
-            if onOpenKirOS?() != true { onDetail?(L("family.kirosPending")) }
+            if onOpenKirOS?() == true { return }
+            if id == activeProductID, let onOpen {
+                onOpen(id)
+                return
+            }
+            onDetail?(L("family.kirosPending"))
         } else {
             onOpen?(id)
         }

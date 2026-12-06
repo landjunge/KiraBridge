@@ -89,10 +89,14 @@ helper's lifetime pipe.
 
 ### Native window geometry and Magnet mode
 
-The primary macOS window opens in the usable area of the main display with the
-title bar visible. When a participating Family window is already open and Magnet
-mode is on, the opening window adopts the shared outer frame. In this host the
-Family header is 100 points high and each open sidebar is 240 points wide.
+The primary macOS window opens centered in the main display's usable area, using
+its saved size when available and otherwise the default size; it does not expand
+to fill the display. The size is bounded by the usable area, and the title bar
+remains visible. On a cold start with no participating peer, Magnet seeds the
+shared frame from this preferred window frame. When a participating Family window
+is already open and Magnet mode is on, the opening window adopts the shared outer
+frame. In this host the Family header is 100 points high and each open sidebar is
+240 points wide.
 Auxiliary windows and the embedded KirOS workspace remain inside their existing
 window lifecycle.
 

@@ -640,7 +640,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         window.toolbarStyle = .unifiedCompact
         if snapshot == nil {
             let workArea = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? window.frame
-            let magnet = FamilyWindowMagnet(window: window, initialFrame: workArea,
+            let initialFrame = FamilyWindowMagnet.centeredFrame(size: window.frame.size, in: workArea)
+            let magnet = FamilyWindowMagnet(window: window, initialFrame: initialFrame,
                                             hasPeers: FamilyWindowMagnet.hasRunningPeers())
             windowMagnet = magnet
             magnet.onStateChange = { [weak self] _ in self?.syncMagnetButton() }

@@ -19,7 +19,14 @@ import AppKit
 NSApplication.shared.setActivationPolicy(.prohibited)
 let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let store = FamilyMagnetStore(directory: directory)
-let initial = NSRect(x: 0, y: 25, width: 1200, height: 800)
+let workArea = NSRect(x: -100, y: 25, width: 1728, height: 1117)
+let preferred = FamilyWindowMagnet.centeredFrame(size: NSSize(width: 1440, height: 780),
+                                                 in: workArea)
+precondition(preferred.size == NSSize(width: 1440, height: 780))
+precondition(abs(preferred.midX - workArea.midX) <= 0.5)
+precondition(abs(preferred.midY - workArea.midY) <= 0.5)
+let initial = FamilyWindowMagnet.centeredFrame(size: NSSize(width: 1200, height: 800),
+                                               in: workArea)
 let first = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
                      backing: .buffered, defer: false)
 let second = NSWindow(contentRect: initial, styleMask: [.titled, .resizable],
@@ -28,7 +35,9 @@ let firstHost = FamilyWindowMagnet(window: first, store: store, initialFrame: in
                                    hasPeers: false, workAreas: { [initial] })
 let secondHost = FamilyWindowMagnet(window: second, store: store, initialFrame: initial,
                                     hasPeers: true, workAreas: { [initial] })
-precondition(firstHost.state?.enabled == true && first.frame == initial && second.frame == initial)
+precondition(firstHost.state?.enabled == true, "cold join disabled Magnet")
+precondition(first.frame == initial, "first frame \\(first.frame) != \\(initial)")
+precondition(second.frame == initial, "peer frame \\(second.frame) != \\(initial)")
 precondition(first.minSize == FamilyWindowMagnet.minimumFrameSize)
 precondition(FamilyWindowMagnet.icon.isTemplate && FamilyWindowMagnet.icon.size.width == 17)
 
