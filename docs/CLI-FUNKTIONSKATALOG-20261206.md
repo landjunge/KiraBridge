@@ -88,3 +88,18 @@ Erfassung auf dem Intel-Mac (macOS 15.7.4, x86_64), 06.12.2026.
   nachgehalten.
 - Cursor und Aider sind nicht installiert → Eintrag „nicht installiert“ statt
   Funktionsbefund.
+
+## Praktische Ausführungsprüfung · 06.12.2026 (read-only, `--version`)
+
+| CLI | Exit-Code | Latenz (gemessen) | Ausgabe |
+|---|---|---|---|
+| Codex CLI 0.174.0 | 0 | 574 ms | codex-cli 0.174.0 |
+| Grok Build CLI 1.0.94 | 0 | 478 ms | grok 1.0.94 (49fbe53cca3a) [alpha] |
+| Claude Code 2.1.336 | 0 | 588 ms | 2.1.336 (Claude Code) |
+| OpenCode 1.4.4 | 0 | 2937 ms | 1.4.4 |
+| Gemini CLI 0.37.2 | 0 | 2345 ms | 0.37.2 |
+| GitHub Copilot CLI 1.0.67 | 0 | 1763 ms | GitHub Copilot CLI 1.0.67. |
+
+Alle installierten CLIs starten und beantworten `--version` mit Exit 0.
+Interaktive TUI-Sitzungen (Maus/Tastatur) und die Differenzprüfung bei
+CLI-Updates bleiben als Abnahme-/Wartungspunkte offen.
