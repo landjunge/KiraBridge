@@ -19,9 +19,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-# The desktop package uses its own ThreadDesk source pin. The CI legacy
-# lane keeps its historical fixture independently of this shipped library.
-THREADDESK = "2446e141281faf525da82a963cfd0731bb52fda4"
+# The desktop package ships the integrated ThreadDesk MCP implementation.
+# This release pin is separate from ci_remote_tests.LEGACY_TD.
+THREADDESK = "216df8419b0a93d9608ce22cec8774f82724ced8"
 # KirOS ships with every desktop package: a fixed KiraBridge module in the same
 # release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
 # here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
