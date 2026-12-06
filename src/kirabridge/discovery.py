@@ -241,6 +241,10 @@ async def inventory(bridge, principal):
         ),
     )
     result = bridge.agents.inventory(policy.agents)
+    for agent in result["agents"]:
+        if agent.get("kind") == "openrouter_api":
+            catalog = await bridge.agents.openrouter_model_catalog()
+            _apply_tollgate_model_catalog(agent, catalog)
     observation = discovery["terminal_observation"]
     rows = observation.get("sessions", [])
     transport_observations = observation.get("transport_observations", {})
@@ -283,6 +287,56 @@ async def inventory(bridge, principal):
             "the current operator-assigned agent window; grants alone do not confirm identity.",
         }
     return {**result, "cli_inventory": cli_rows, "discovery": discovery}
+
+
+def _apply_tollgate_model_catalog(agent, catalog):
+    """Keep local route policy separate while presenting only current TollGate models."""
+    catalog = dict(catalog) if isinstance(catalog, dict) else {
+        "schema": "kirabridge.tollgate-model-catalog.v1",
+        "source": "tollgate",
+        "status": "unavailable",
+        "reason": "invalid_catalog_response",
+        "models": [],
+    }
+    agent["model_catalog"] = catalog
+    if catalog.get("status") != "available":
+        catalog["selection_source"] = "local_route_policy_fallback"
+        return
+
+    by_id = {
+        item["model"]: item
+        for item in catalog.get("models", [])
+        if isinstance(item, dict)
+        and item.get("provider") == "openrouter"
+        and isinstance(item.get("model"), str)
+    }
+    selected = []
+    for choice in agent.get("selectable_models", []):
+        if not isinstance(choice, dict) or not isinstance(choice.get("id"), str):
+            continue
+        item = by_id.get(choice["id"])
+        if item is None or "text" not in set(item.get("capabilities") or []):
+            continue
+        selected.append(
+            {
+                **choice,
+                "provider": item["provider"],
+                "capabilities": list(item["capabilities"]),
+                "context_tokens": item.get("context_tokens"),
+                "max_output_tokens": item.get("max_output_tokens"),
+                "lifecycle": item.get("lifecycle"),
+                "retire_on": item.get("retire_on"),
+                "successor": item.get("successor"),
+                "prices": list(item.get("prices") or []),
+                "catalog_revision": catalog.get("catalog_revision"),
+                # Local tool-call permission remains an independent KiraBridge policy.
+                "tools": choice.get("tools") is True
+                and "tools" in set(item.get("capabilities") or []),
+            }
+        )
+    agent["selectable_models"] = selected
+    catalog["selection_source"] = "tollgate_catalog_intersected_with_local_route_policy"
+    catalog["selectable_count"] = len(selected)
 
 
 def _record_cli_versions(bridge, rows):

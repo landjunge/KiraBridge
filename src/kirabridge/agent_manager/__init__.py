@@ -25,6 +25,7 @@ from kirabridge.agent_manager.opencode_http import OpenCodeHTTPAdapter
 from kirabridge.agent_manager.opencode_http_v2 import OpenCodeHTTPV2Adapter
 from kirabridge.agent_manager.openrouter import OpenRouterAdapter
 from kirabridge.agent_manager.qwen_acp import QwenACPAdapter
+from kirabridge.agent_manager.tollgate_catalog import TollGateModelCatalogReader
 from kirabridge.bridge_core.config import AgentConfig, Config
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TerminalInput, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
@@ -592,6 +593,7 @@ class KirosVisibleAdapter:
 class AgentManager:
     def __init__(self, config: Config, terminal: TerminalManager):
         self.config = config
+        self.tollgate_model_catalog = TollGateModelCatalogReader(config.workflow_control)
         self.adapters: dict[str, AgentAdapter] = {
             "codex": CodexAdapter(terminal, config),
             "grok_api": GrokAPIAdapter(),
@@ -602,7 +604,10 @@ class AgentManager:
             "opencode_acp": OpenCodeACPAdapter(terminal),
             "opencode_http": OpenCodeHTTPAdapter(),
             "opencode_http_v2": OpenCodeHTTPV2Adapter(),
-            "openrouter_api": OpenRouterAdapter(config),
+            "openrouter_api": OpenRouterAdapter(
+                config,
+                model_catalog_reader=self.tollgate_model_catalog,
+            ),
             "gemini_cli": GeminiAdapter(terminal),
             "claude_code": ClaudeCodeAdapter(terminal),
             "claude_acp": ClaudeACPAdapter(terminal),
@@ -720,6 +725,27 @@ class AgentManager:
             if config.bridge_tools
             else [],
         }
+
+    async def openrouter_model_catalog(self):
+        """Intersect the local OpenRouter route policy with TollGate's current K03 source."""
+        config = self.config.agents.get("openrouter")
+        if config is None or config.kind != "openrouter_api":
+            return {
+                "schema": "kirabridge.tollgate-model-catalog.v1",
+                "source": "tollgate",
+                "status": "unavailable",
+                "reason": "openrouter_agent_unconfigured",
+                "provider": "openrouter",
+                "models": [],
+                "unknown_model_ids": [],
+                "missing_model_ids": [],
+                "catalog_revision": None,
+                "sync": None,
+            }
+        candidates = [
+            item["id"] for item in self.openrouter_choices(config)["selectable_models"]
+        ]
+        return await self.tollgate_model_catalog.read_openrouter(candidates)
 
     def tollgate_loader(self):
         from kirabridge.agent_manager.tollgate_gate import load_pinned_agent_gate
