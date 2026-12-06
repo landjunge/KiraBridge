@@ -201,7 +201,7 @@ let team = KirOSTeam(name: "Fixture", members: [member])
 names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
 precondition(names.last?.selectedBorder != nil)
-precondition(workspace.saveTeam(team))
+precondition(workspace.saveTeam(team, expectedOriginal: nil))
 try FileManager.default.removeItem(at: launcher)
 let pane = workspace.addPane(for: member.id)!
 precondition(created == 0)

@@ -1249,6 +1249,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        familyContent?.kirosWorkspace?.reloadWorkspaceFromStore()
         familyContent?.header.products.refreshInstallations()
     }
 

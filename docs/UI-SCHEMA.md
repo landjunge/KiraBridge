@@ -277,9 +277,21 @@ re-observe the attribute once within the tree's existing deadline.
 
 ## Responsive layout
 
-The minimum desktop content size is 820 × 600 points. The center reserves 670 points. The process panel spans 176–220 points and the inspector 292–370 points, independently resizable. AppKit accounts for divider thickness. When a panel cannot fit, its toolbar control is unavailable and the stored width and visibility preference are retained. Widening restores the applicable preference.
+The minimum desktop content area is 820 × 600 points, and the participating outer
+window frame has a Magnet minimum of 820 × 640 points, subject to the available
+display area. The center reserves 670 points. The normal process and inspector
+panels have fixed 240-point widths; they are not user-resizable. Their toolbar
+controls toggle visibility, while automatic fitting collapses panels that do not
+fit. The left panel gets the first fit opportunity; the right panel appears when
+the remaining width permits it. Visibility preferences are retained, but older
+saved panel-width preferences are not used.
 
-Verify the compact 820 × 680-point window, a middle width with only the process panel, and a 1728 × 1240-point wide window. Check DE/EN and both appearances. At 820 × 680, the voice-assistant heading should start within the upper 200 points. The content width must fit the viewport. Confirm the same selected agent, visible focus, menu selection, view restoration, and access to loading, error, and empty states.
+Verify the minimum supported content area, a middle width with only the process
+panel, and a 1728 × 1240-point wide window. Check DE/EN and both appearances. At
+the compact size, the voice-assistant heading should start within the upper 200
+points and the content width must fit the viewport. Confirm the same selected
+agent, visible focus, menu selection, view restoration, and access to loading,
+error, and empty states. Record the outer-frame and content dimensions separately.
 
 ## Verification and references
 

@@ -52,6 +52,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private var hosts: [UUID: KirOSPaneView] = [:]
     private var dragPreview: KirOSLayout?
     private var editor: KirOSTeamEditor?
+    private var workspaceMonitor: DispatchSourceFileSystemObject?
+    private var workspaceMonitorDirectory: URL?
+    private var workspaceMonitorTarget: URL?
     private var alert: String?
     private var selectedProfileID: UUID?
     private var propertiesTab: KirOSPropertiesTab?
@@ -103,6 +106,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    deinit {
+        workspaceMonitor?.setEventHandler {}
+        workspaceMonitor?.cancel()
+    }
+
     override func loadView() {
         let root = SurfaceView()
         let cliRow = NSStackView(views: [cliTabs, cliTools])
@@ -147,6 +155,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         ])
         view = root
         refresh()
+        startWorkspaceMonitor()
     }
 
     func show() {
@@ -181,7 +190,15 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     @discardableResult
-    func saveTeam(_ team: KirOSTeam) -> Bool {
+    func saveTeam(_ team: KirOSTeam, expectedOriginal: KirOSTeam?) -> Bool {
+        let current = workspace.teams.first { $0.id == team.id }
+        guard current == expectedOriginal else {
+            report(workspaceText(
+                "Dieses Team wurde in einer anderen App geändert. Schließe den Dialog und öffne ihn erneut, um den aktuellen Stand zu bearbeiten.",
+                "This team changed in another app. Close and reopen the editor to work from the current version."
+            ))
+            return false
+        }
         let remainingPaneIDs = Set(team.layout.panes.map(\.id))
         let removed = workspace.teams.first { $0.id == team.id }?.layout.panes.filter {
             !remainingPaneIDs.contains($0.id)
@@ -210,6 +227,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             if maximized[team.id] == pane.id { maximized.removeValue(forKey: team.id) }
         }
         refresh()
+        startWorkspaceMonitor()
         return true
     }
 
@@ -422,17 +440,36 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func commit(_ change: (inout KirOSWorkspace) -> Void) -> Bool {
+        let latest: KirOSWorkspace
+        do {
+            latest = try store.load()
+        } catch {
+            report(workspaceText("Gespeicherte Teams konnten nicht aktualisiert werden.",
+                                "Saved teams could not be refreshed."))
+            return false
+        }
+        refreshWorkspaceMonitorIfNeeded()
+        guard latest == workspace else {
+            installWorkspace(latest)
+            report(workspaceText(
+                "Eine andere App hat den Arbeitsbereich geändert. Der aktuelle Stand wurde geladen; prüfe ihn und wiederhole deine Änderung.",
+                "Another app changed the workspace. The current version was loaded; review it and retry your change."
+            ))
+            return false
+        }
         var draft = workspace
         change(&draft)
         do {
             try store.save(draft, expected: workspace)
             workspace = draft
             alert = nil
+            startWorkspaceMonitor()
             return true
         } catch KirOSWorkspaceError.workspaceChanged {
+            reloadWorkspaceFromStore()
             report(workspaceText(
-                "Eine andere App-Instanz hat den Arbeitsbereich geändert. Starte die Family-App neu, um den gespeicherten Stand zu laden.",
-                "Another app instance changed the workspace. Restart the Family app to load the saved workspace."
+                "Eine andere App hat den Arbeitsbereich während des Speicherns geändert. Der aktuelle Stand wurde geladen; prüfe ihn und wiederhole deine Änderung.",
+                "Another app changed the workspace while it was being saved. The current version was loaded; review it and retry your change."
             ))
             return false
         } catch {
@@ -440,6 +477,84 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                                  "The change could not be saved."))
             return false
         }
+    }
+
+    func reloadWorkspaceFromStore(restartMonitor: Bool = false) {
+        do {
+            let latest = try store.load()
+            if latest != workspace { installWorkspace(latest) }
+        } catch {
+            report(workspaceText("Gespeicherte Teams konnten nicht aktualisiert werden.",
+                                "Saved teams could not be refreshed."))
+        }
+        if restartMonitor {
+            restartWorkspaceMonitor()
+        } else {
+            refreshWorkspaceMonitorIfNeeded()
+        }
+    }
+
+    private func installWorkspace(_ latest: KirOSWorkspace) {
+        workspace = latest
+        alert = nil
+        if let selectedProfileID,
+           selectedTeam?.members.contains(where: { $0.id == selectedProfileID }) != true {
+            self.selectedProfileID = nil
+            propertiesTab = nil
+        }
+        if isViewLoaded {
+            refresh()
+        } else {
+            onContextChanged?(selectedTeam, selectedProfile)
+        }
+    }
+
+    private func startWorkspaceMonitor() {
+        guard workspaceMonitor == nil else { return }
+        let configuredDirectory = store.url.deletingLastPathComponent()
+        var directory = configuredDirectory
+        var descriptor = open(directory.path, O_EVTONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        while descriptor < 0 {
+            let parent = directory.deletingLastPathComponent()
+            guard parent.path != directory.path else { return }
+            directory = parent
+            descriptor = open(directory.path, O_EVTONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        let monitor = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
+            eventMask: [.write, .delete, .rename],
+            queue: .main
+        )
+        workspaceMonitorDirectory = directory
+        workspaceMonitorTarget = configuredDirectory
+        monitor.setEventHandler { [weak self, monitor] in
+            guard let self else { return }
+            let events = monitor.data
+            self.reloadWorkspaceFromStore(
+                restartMonitor: events.contains(.delete) || events.contains(.rename)
+            )
+        }
+        monitor.setCancelHandler { close(descriptor) }
+        workspaceMonitor = monitor
+        monitor.resume()
+    }
+
+    private func refreshWorkspaceMonitorIfNeeded() {
+        guard workspaceMonitor == nil || workspaceMonitorDirectory != workspaceMonitorTarget else {
+            return
+        }
+        restartWorkspaceMonitor()
+    }
+
+    private func restartWorkspaceMonitor() {
+        if let monitor = workspaceMonitor {
+            monitor.setEventHandler {}
+            monitor.cancel()
+        }
+        workspaceMonitor = nil
+        workspaceMonitorDirectory = nil
+        workspaceMonitorTarget = nil
+        startWorkspaceMonitor()
     }
 
     private func report(_ message: String) {
@@ -735,9 +850,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         guard editor == nil, let window = view.window ?? editorParentWindow?() else { return }
         let protected = Set((team?.layout.panes ?? []).filter { sessions[$0.id]?.ended == false }.map(\.memberID))
         let editor = KirOSTeamEditor(team: team, running: protected, focusedMember: focusedMember)
+        let original = team
         self.editor = editor
         editor.onSave = { [weak self] team in
-            if self?.saveTeam(team) == true { return nil }
+            if self?.saveTeam(team, expectedOriginal: original) == true {
+                return nil
+            }
             return self?.alert ?? workspaceText("Das Team konnte nicht gespeichert werden.",
                                                 "The team could not be saved.")
         }

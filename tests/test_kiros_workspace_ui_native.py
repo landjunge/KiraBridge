@@ -86,6 +86,13 @@ done
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
         env["KIROS_WORKSPACE_CAPTURE"] = capture_path
     output = checked(
-        [binary, tmp_path / "workspace.json", launcher, pty / "web/index.html", fixture], env=env
+        [
+            binary,
+            tmp_path / "isolated-config" / "workspace.json",
+            launcher,
+            pty / "web/index.html",
+            fixture,
+        ],
+        env=env,
     )
     assert "Two real PTYs retained across layouts, detach, reattach and team changes" in output
