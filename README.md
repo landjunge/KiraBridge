@@ -36,10 +36,11 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. While Windows shows **Coming soon**, no public installer is available here. The Windows setup guide is for users who already have a package. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The buttons show current package availability for each platform. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
 <sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
 
+<!-- STATIC-INTRO:START -->
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
@@ -61,10 +62,6 @@ KiraBridge connects configured terminal agents such as Codex, Claude and Qwen th
 
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
-The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
-
-In development, the opt-in Workplan Loop continues an unfinished plan in the same supported CLI session when ThreadDesk confirms the plan status and the CLI is ready. [Workplan Loop](docs/WORKPLAN-LOOP.md)
-
 You do not have to operate every terminal yourself or pass on every task individually.
 
 **Focus on your goals. Your AI team handles the division of work.**
@@ -84,8 +81,6 @@ While talking to ChatGPT, you can:
 
 Your agents can read shared whiteboards, retrieve development plans, work on tasks and document their results. This creates a growing knowledge network that you and your AI agents can build on together.
 
-In the development source, the optional ThreadDesk read proxy can combine local thread-field and whiteboard-entry search in one bounded request. Results report per-source coverage and may be incomplete.
-
 ## Your ideas are not tied to a location
 
 Out and about when an idea strikes? Pick up your smartphone and talk to ChatGPT.
@@ -102,7 +97,10 @@ With a configured and reachable server environment, you can work with ThreadDesk
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
 - **[KirOS](https://github.com/landjunge/KirOS):** The workspace in development for organizing agent teams and starting their terminal sessions.
-- **[BlockDesign](https://github.com/landjunge/BlockDesign):** The design tool within the product family.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** The family's optional design tool for creative and visual work. You do not need it to use the other six tools.
+
+
+The six core products complement each other: talk to your AI, capture ideas, organize your team, keep track of costs and access, and see what has been accomplished. You choose which tools you need. BlockDesign complements the family when design is part of your project.
 
 ## The Janitor – Keep your growing knowledge organized
 
@@ -132,6 +130,8 @@ Run KiraBridge on a Debian server independently of your desktop computer. The se
 ## Your AI. Your rules.
 
 KiraBridge uses defined permissions, authenticated connections and traceable workflows. You decide which tools, files and actions are available to your AI. Messages and results can be traced in the local console. Each product retains its own responsibilities.
+
+<!-- STATIC-INTRO:END -->
 
 ## Availability and development status
 
