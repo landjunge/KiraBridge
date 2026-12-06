@@ -73,8 +73,7 @@ def _project_catalog(payload, requested_models):
         for price in item.get("prices", []):
             if (
                 not isinstance(price, dict)
-                or price.get("component")
-                not in {"input", "output", "cache_read", "cache_write"}
+                or price.get("component") not in {"input", "output", "cache_read", "cache_write"}
                 or not isinstance(price.get("unit"), str)
                 or not isinstance(price.get("currency"), str)
                 or price.get("amount") is not None
@@ -246,9 +245,7 @@ class TollGateModelCatalogReader:
                 result["status"] = "stale"
                 result["reason"] = "catalog_refresh_failed"
                 result["cached"] = True
-                result["cache_age_ms"] = max(
-                    0, int((self.clock() - self._cache_at) * 1000)
-                )
+                result["cache_age_ms"] = max(0, int((self.clock() - self._cache_at) * 1000))
             self._failed_key = key
             self._failed_value = copy.deepcopy(result)
             self._failed_at = self.clock()
@@ -258,8 +255,7 @@ class TollGateModelCatalogReader:
         tollgate = self.loader(self.settings)
         catalog_mode = importlib.import_module("tollgate.mcp")
         if (
-            Path(catalog_mode.__file__).resolve().parent
-            != Path(tollgate.__file__).resolve().parent
+            Path(catalog_mode.__file__).resolve().parent != Path(tollgate.__file__).resolve().parent
             or getattr(catalog_mode, "CATALOG_ONLY_MODE_VERSION", 0) < 1
         ):
             raise BridgeError(
@@ -287,9 +283,7 @@ class TollGateModelCatalogReader:
             ) as pool:
                 await pool.connect(peer)
                 tools = await pool.list_tools(peer.id)
-                if TOOL_NAME not in {
-                    getattr(tool, "name", None) for tool in tools
-                }:
+                if TOOL_NAME not in {getattr(tool, "name", None) for tool in tools}:
                     raise BridgeError(
                         "catalog_tool_unavailable",
                         "Pinned TollGate does not expose the catalog MCP tool",
@@ -306,9 +300,7 @@ class TollGateModelCatalogReader:
                     },
                 )
         if getattr(response, "isError", False):
-            raise BridgeError(
-                "catalog_tool_error", "TollGate rejected the catalog read"
-            )
+            raise BridgeError("catalog_tool_error", "TollGate rejected the catalog read")
         payload = _tool_payload(response)
         result = _project_catalog(payload, candidate_models)
         result["cached"] = False

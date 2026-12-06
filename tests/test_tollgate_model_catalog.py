@@ -91,11 +91,7 @@ class FakePool:
         return SimpleNamespace(
             isError=False,
             structuredContent=None,
-            content=[
-                SimpleNamespace(
-                    text='{"ok":true,"result":' + json.dumps(self.payload) + "}"
-                )
-            ],
+            content=[SimpleNamespace(text='{"ok":true,"result":' + json.dumps(self.payload) + "}")],
         )
 
 
@@ -164,9 +160,7 @@ async def test_catalog_reader_reports_missing_and_unknown_candidates_separately(
     )
     assert result["unknown_model_ids"] == ["unknown/model"]
     assert result["missing_model_ids"] == ["missing/model"]
-    assert [item["model"] for item in result["models"]] == [
-        "particle-ai/particle-1:free"
-    ]
+    assert [item["model"] for item in result["models"]] == ["particle-ai/particle-1:free"]
 
 
 @pytest.mark.asyncio
@@ -199,9 +193,7 @@ def test_inventory_selection_intersects_tollgate_catalog_and_local_route_policy(
         ["particle-ai/particle-1:free", "not-in-catalog"],
     )
     _apply_tollgate_model_catalog(agent, catalog)
-    assert [item["id"] for item in agent["selectable_models"]] == [
-        "particle-ai/particle-1:free"
-    ]
+    assert [item["id"] for item in agent["selectable_models"]] == ["particle-ai/particle-1:free"]
     selected = agent["selectable_models"][0]
     assert selected["provider"] == "openrouter"
     assert selected["context_tokens"] == 128000
@@ -266,9 +258,7 @@ async def test_agent_inventory_projects_tollgate_candidates_for_the_kiros_team_e
 
     result = await discovery.inventory(bridge, "local")
     agent = next(item for item in result["agents"] if item["id"] == "openrouter")
-    assert [item["id"] for item in agent["selectable_models"]] == [
-        "particle-ai/particle-1:free"
-    ]
+    assert [item["id"] for item in agent["selectable_models"]] == ["particle-ai/particle-1:free"]
     assert agent["model_catalog"]["catalog_revision"] == {
         "epoch": "test-epoch",
         "revision": 7,
