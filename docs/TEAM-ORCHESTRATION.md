@@ -300,6 +300,24 @@ erhalten; keine produktive Konfiguration durch die Beispieldatei ersetzen.
 `team.workers` ist die vom Betreiber eingerichtete Liste zulässiger Identitäten
 und automatischer Empfänger. Rollen können keine zusätzliche Identität freischalten.
 
+- Für einen OpenRouter-Teamworker kann die persistente
+  `team.workers.<principal>.routing.model`-Einstellung die Agenten-Standard-ID
+  überschreiben. Die Modell-ID wird beim Dispatch als `AgentInput.model`
+  mitgegeben und vor einem Provideraufruf gegen die aktuelle TollGate-Auswahl
+  geprüft, sofern der Katalog verfügbar ist. Diese Auswahl hängt nicht an der
+  Koordinatorrolle. Beispiel:
+
+  ```toml
+  [team.workers.openrouter_worker]
+  agent = "openrouter"
+  cwd = "/ABSOLUTER/FREIGEGEBENER/ORDNER"
+
+  [team.workers.openrouter_worker.routing]
+  workload = "implementation"
+  effort = "medium"
+  model = "baidu/ernie-5.5-flash-preview:free"
+  ```
+
 - Ein automatischer Empfänger benötigt eine eigene authentifizierte Identität,
   `agent.execute`, den eigenen konfigurierten Agenten, einen festen erlaubten
   Arbeitsordner und den automatischen Freigabemodus. Die Bridge verwendet die

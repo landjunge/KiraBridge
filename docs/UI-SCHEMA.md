@@ -67,15 +67,18 @@ The native app verifies the release again before each explicit CLI start.
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-OpenRouter model choices use the KiraBridge route policy intersected with the
-read-only TollGate `tollgate.kiros.v1` capability catalogue when that pinned MCP
-peer is available. `agent_inventory` includes the source revision and freshness
-in `model_catalog`; missing or stale TollGate data is not reported as live
-availability. In that case the standalone local route-policy choices remain
-available and the catalogue status stays explicit. Paid OpenRouter execution
-uses TollGate's current official USD price rows; missing, stale, or unsupported
-price data is rejected before the provider request. CLI executable availability,
-ACP model availability and model-catalog metadata remain separate observations.
+OpenRouter model choices for each configured profile use that profile's local
+route policy intersected with the read-only TollGate `tollgate.kiros.v1`
+capability catalogue when the pinned MCP peer is available. This applies to
+KiraBridge worker routes as well as KirOS and is independent of team role.
+`agent_inventory` includes each profile's source revision and freshness in
+`model_catalog`; missing or stale TollGate data is not reported as live
+availability. In that case standalone free routes retain local policy fallback;
+an available current catalogue rejects a model it does not list. Paid OpenRouter
+execution uses TollGate's current official USD price rows; missing, stale, or
+unsupported price data is rejected before the provider request. CLI executable
+availability, ACP model availability and model-catalog metadata remain separate
+observations.
 Passive ACP inventory reports the configured model as unverified; it does not
 create a session to query session-scoped model options. A dynamic ACP model list
 therefore remains unknown until an explicitly authorized session supplies evidence.

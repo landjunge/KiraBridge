@@ -11,6 +11,7 @@ from test_mcp import http_bridge  # noqa: F401
 from kirabridge.audit_manager import verify
 from kirabridge.bridge_core.config import AgentConfig, TeamWorkerConfig
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.capability_routing.router import WorkerRouting
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.team_manager.dispatcher import (
     MessageAction,
@@ -25,6 +26,34 @@ from kirabridge.team_manager.models import (
     TeamWorkComplete,
     TeamWorkCreate,
 )
+
+
+def test_team_worker_model_is_forwarded_only_for_openrouter_and_not_role_gated(tmp_path):
+    worker_model = "baidu/ernie-5.5-flash-preview:free"
+    worker = TeamWorkerConfig(
+        agent="openrouter_worker",
+        cwd=str(tmp_path),
+        routing=WorkerRouting(
+            workload="implementation",
+            effort="medium",
+            model=worker_model,
+        ),
+    )
+    profiles = {
+        "openrouter_worker": AgentConfig(
+            kind="openrouter_api", model="particle-ai/particle-1:free"
+        ),
+        "codex_worker": AgentConfig(kind="codex", model="o3"),
+    }
+
+    arguments = TeamDispatcher._agent_arguments(worker, "Work prompt", profiles)
+    assert arguments["agent"] == "openrouter_worker"
+    assert arguments["model"] == worker_model
+    assert worker.model_dump()["routing"]["model"] == worker_model
+
+    cli_worker = worker.model_copy(update={"agent": "codex_worker"})
+    cli_arguments = TeamDispatcher._agent_arguments(cli_worker, "Work prompt", profiles)
+    assert "model" not in cli_arguments
 
 
 def test_plain_text_and_embedded_instructions_are_inert():

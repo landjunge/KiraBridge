@@ -73,6 +73,7 @@ def _tollgate_catalog_reader(model, *, input_price="0.0498", output_price="0.199
                     {
                         "provider": "openrouter",
                         "model": model,
+                        "capabilities": ["text", "tools"],
                         "prices": [
                             {
                                 "component": "input",
@@ -147,6 +148,80 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
     assert result["evidence"]["reported_cost_usd"] == "0"
     assert secret not in json.dumps(result)
     assert secret not in json.dumps(events)
+
+
+@pytest.mark.asyncio
+async def test_free_model_override_must_be_in_current_tollgate_catalog(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-key")
+    reader = SimpleNamespace(
+        read_openrouter=AsyncMock(
+            return_value={
+                "source": "tollgate",
+                "status": "available",
+                "models": [],
+                "catalog_revision": {"epoch": "synthetic", "revision": 9},
+            }
+        )
+    )
+    _mock_client(
+        monkeypatch,
+        lambda _request: pytest.fail("Unavailable model reached OpenRouter"),
+    )
+
+    with pytest.raises(BridgeError) as rejected:
+        await OpenRouterAdapter(model_catalog_reader=reader).execute(
+            {},
+            _args(model=OPENROUTER_DEFAULT_MODEL),
+            _config(),
+            [],
+            _callback,
+            _callback,
+        )
+
+    assert rejected.value.code == "provider_model_unavailable"
+    reader.read_openrouter.assert_awaited_once_with([OPENROUTER_DEFAULT_MODEL])
+
+
+@pytest.mark.asyncio
+async def test_free_model_override_uses_local_policy_fallback_if_catalog_is_unavailable(
+    monkeypatch,
+):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-key")
+    reader = SimpleNamespace(
+        read_openrouter=AsyncMock(
+            return_value={"source": "tollgate", "status": "unavailable", "models": []}
+        )
+    )
+
+    def handler(_request):
+        return httpx.Response(
+            200,
+            json={
+                "id": "req-synthetic",
+                "model": OPENROUTER_DEFAULT_MODEL,
+                "choices": [
+                    {
+                        "message": {"content": "synthetic", "role": "assistant"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 2, "cost": 0},
+            },
+        )
+
+    _mock_client(monkeypatch, handler)
+    result = await OpenRouterAdapter(model_catalog_reader=reader).execute(
+        {},
+        _args(model=OPENROUTER_DEFAULT_MODEL),
+        _config(),
+        [],
+        _callback,
+        _callback,
+    )
+
+    assert result["success"] is True
+    assert result["evidence"]["tollgate_catalog_revision"] is None
+    reader.read_openrouter.assert_awaited_once_with([OPENROUTER_DEFAULT_MODEL])
 
 
 async def _record(events, value):

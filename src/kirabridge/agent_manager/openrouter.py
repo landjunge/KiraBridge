@@ -156,6 +156,32 @@ def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
     return rates["input"], rates["output"]
 
 
+def _require_current_catalog_model(catalog: dict, model: str, *, needs_tools: bool) -> None:
+    """Reject a locally allowed route that the current TollGate catalog excludes."""
+    if (
+        not isinstance(catalog, dict)
+        or catalog.get("status") != "available"
+        or catalog.get("source") != "tollgate"
+    ):
+        return
+    row = next(
+        (
+            item
+            for item in catalog.get("models", [])
+            if isinstance(item, dict)
+            and item.get("provider") == "openrouter"
+            and item.get("model") == model
+        ),
+        None,
+    )
+    capabilities = set(row.get("capabilities") or []) if isinstance(row, dict) else set()
+    if "text" not in capabilities or (needs_tools and "tools" not in capabilities):
+        raise BridgeError(
+            "provider_model_unavailable",
+            "TollGate does not currently list the selected model and required capabilities",
+        )
+
+
 class OpenRouterAdapter:
     """Bounded text/tool turns through KiraBridge's task-scoped stdio MCP proxy."""
 
@@ -223,11 +249,20 @@ class OpenRouterAdapter:
                 raise BridgeError(
                     "agent_config", "Paid OpenRouter requests require explicit limits"
                 )
+        catalog = None
+        if self.model_catalog_reader is not None:
+            catalog = await self.model_catalog_reader.read_openrouter([model])
+            _require_current_catalog_model(catalog, model, needs_tools=has_tool_scope)
+            if (
+                isinstance(catalog, dict)
+                and catalog.get("status") == "available"
+                and catalog.get("source") == "tollgate"
+            ):
+                model_catalog_revision = catalog.get("catalog_revision")
+        if not is_free:
             if self.model_catalog_reader is None:
                 raise BridgeError("provider_metadata", "TollGate model catalogue is not configured")
-            catalog = await self.model_catalog_reader.read_openrouter([model])
             input_rate, output_rate = _paid_prices(catalog, model)
-            model_catalog_revision = catalog.get("catalog_revision")
 
         prompt_bytes = len(args.prompt.encode("utf-8"))
         if prompt_bytes > input_limit:

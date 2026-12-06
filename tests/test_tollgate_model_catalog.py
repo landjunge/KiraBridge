@@ -212,29 +212,36 @@ def test_inventory_does_not_replace_local_candidates_when_tollgate_is_unavailabl
 
 
 @pytest.mark.asyncio
-async def test_agent_inventory_projects_tollgate_candidates_for_the_kiros_team_editor(
+async def test_agent_inventory_projects_tollgate_candidates_per_openrouter_profile(
     bridge, config, monkeypatch
 ):
     from kirabridge import discovery
     from kirabridge.bridge_core.config import AgentConfig
 
-    config.principals["local"].agents = ["openrouter"]
+    config.principals["local"].agents = ["openrouter", "worker_openrouter"]
     config.agents["openrouter"] = AgentConfig(
         kind="openrouter_api",
         model="particle-ai/particle-1:free",
     )
-    catalog = _project_catalog(
-        _payload(),
-        [
-            "particle-ai/particle-1:free",
-            "baidu/ernie-5.5-flash-preview:free",
-            "nvidia/nemotron-3-ultra-550b-a55b:free",
-        ],
+    worker_model = "baidu/ernie-5.5-flash-preview:free"
+    config.agents["worker_openrouter"] = AgentConfig(
+        kind="openrouter_api",
+        model=worker_model,
+    )
+    primary_catalog = _project_catalog(_payload(), ["particle-ai/particle-1:free", worker_model])
+    worker_payload = _payload()
+    worker_payload["matches"][0]["model"] = worker_model
+    worker_payload["catalog_revision"]["revision"] = 8
+    worker_catalog = _project_catalog(worker_payload, [worker_model])
+    catalog_reader = AsyncMock(
+        side_effect=lambda profile: (
+            worker_catalog if profile.model == worker_model else primary_catalog
+        )
     )
     monkeypatch.setattr(
         bridge.agents,
         "openrouter_model_catalog",
-        AsyncMock(return_value=catalog),
+        catalog_reader,
     )
     monkeypatch.setattr(
         discovery,
@@ -258,8 +265,18 @@ async def test_agent_inventory_projects_tollgate_candidates_for_the_kiros_team_e
 
     result = await discovery.inventory(bridge, "local")
     agent = next(item for item in result["agents"] if item["id"] == "openrouter")
+    worker = next(item for item in result["agents"] if item["id"] == "worker_openrouter")
     assert [item["id"] for item in agent["selectable_models"]] == ["particle-ai/particle-1:free"]
+    assert [item["id"] for item in worker["selectable_models"]] == [worker_model]
     assert agent["model_catalog"]["catalog_revision"] == {
         "epoch": "test-epoch",
         "revision": 7,
+    }
+    assert worker["model_catalog"]["catalog_revision"] == {
+        "epoch": "test-epoch",
+        "revision": 8,
+    }
+    assert {call.args[0].model for call in catalog_reader.await_args_list} == {
+        "particle-ai/particle-1:free",
+        worker_model,
     }

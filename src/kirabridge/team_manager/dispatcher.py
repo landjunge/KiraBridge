@@ -137,6 +137,21 @@ class TeamDispatcher:
         self._ping_defer: dict[str, float] = {}
         self.codex_host = CodexHost()
 
+    @staticmethod
+    def _agent_arguments(worker, prompt, profiles):
+        arguments = {
+            "agent": worker.agent,
+            "prompt": prompt,
+            "cwd": worker.cwd,
+            "timeout": worker.timeout,
+            "local_tools": worker.local_tools,
+        }
+        selected_model = worker.routing.model if worker.routing else None
+        profile = profiles.get(worker.agent)
+        if selected_model and profile is not None and profile.kind == "openrouter_api":
+            arguments["model"] = selected_model
+        return arguments
+
     @property
     def continuation(self):
         return getattr(self.teams, "continuation", None)
@@ -689,13 +704,11 @@ class TeamDispatcher:
                 claimed = self.teams.claim(work["id"])
                 if not claimed:
                     return
-                arguments = {
-                    "agent": worker.agent,
-                    "prompt": prompt,
-                    "cwd": worker.cwd,
-                    "timeout": worker.timeout,
-                    "local_tools": worker.local_tools,
-                }
+                arguments = self._agent_arguments(
+                    worker,
+                    prompt,
+                    self.bridge.config.agents,
+                )
                 if worker.mcp_grants:
                     arguments["mcp_grants"] = [grant.model_dump() for grant in worker.mcp_grants]
                 if worker.mcp_read_roots:

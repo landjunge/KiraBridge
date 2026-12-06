@@ -742,9 +742,8 @@ class AgentManager:
             else [],
         }
 
-    async def openrouter_model_catalog(self):
-        """Intersect the local OpenRouter route policy with TollGate's current K03 source."""
-        config = self.config.agents.get("openrouter")
+    async def openrouter_model_catalog(self, config):
+        """Intersect one OpenRouter profile's local policy with TollGate's current K03 source."""
         if config is None or config.kind != "openrouter_api":
             return {
                 "schema": "kirabridge.tollgate-model-catalog.v1",
