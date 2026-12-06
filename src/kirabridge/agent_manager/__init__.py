@@ -32,6 +32,8 @@ from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters import reap_process, spawn_process
 from kirabridge.terminal_manager import EvidenceCallback, TerminalManager, minimal_environment
 
+_SESSION_SCOPED_ACP_MODEL_KINDS = frozenset({"claude_acp", "grok_acp", "opencode_acp", "qwen_acp"})
+
 
 async def bounded_lines(response, limit=1048576):
     pending = bytearray()
@@ -696,6 +698,18 @@ class AgentManager:
                         else {}
                     ),
                     **(self.openrouter_choices(config) if config.kind == "openrouter_api" else {}),
+                    **(
+                        {
+                            "model_availability": {
+                                "status": "unknown",
+                                "source": "passive_profile_observation",
+                                "configured_model_id": config.model,
+                                "reason": "session_scoped_catalog_not_queried",
+                            }
+                        }
+                        if config.kind in _SESSION_SCOPED_ACP_MODEL_KINDS
+                        else {}
+                    ),
                     "executable_runnable": self.executable_runnable(config),
                     "adapter_available": config.kind in self.adapters,
                     "configured_model": config.model,

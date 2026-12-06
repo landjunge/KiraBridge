@@ -141,10 +141,20 @@ async def test_agent_identity_permission_is_independent(bridge, config):
 
 
 def test_executable_presence_does_not_imply_work(bridge, config, tmp_path):
-    config.agents["grok"] = AgentConfig(kind="grok_acp", executable=fake_cli(tmp_path, "pass\n"))
+    config.agents["grok"] = AgentConfig(
+        kind="grok_acp",
+        executable=fake_cli(tmp_path, "pass\n"),
+        model="grok-2-latest",
+    )
     agent = bridge.agents.inventory(["grok"])["agents"][0]
     assert agent["executable_present"]
     assert agent["daemon_status"] == agent["session_status"] == agent["task_status"] == "unknown"
+    assert agent["model_availability"] == {
+        "status": "unknown",
+        "source": "passive_profile_observation",
+        "configured_model_id": "grok-2-latest",
+        "reason": "session_scoped_catalog_not_queried",
+    }
 
 
 async def test_grok_acp_session_and_completion(bridge, config, tmp_path):

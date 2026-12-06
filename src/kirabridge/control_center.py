@@ -177,6 +177,25 @@ class ControlCenter:
     ):
         service = service or {}
         retired = cli == "grok"
+        model_availability = next(
+            (
+                {
+                    key: item["model_availability"][key]
+                    for key in (
+                        "status",
+                        "source",
+                        "configured_model_id",
+                        "reason",
+                    )
+                    if key in item["model_availability"]
+                }
+                for item in (model_inventory or {}).get("agents", [])
+                if isinstance(item, dict)
+                and item.get("id") == agent_id
+                and isinstance(item.get("model_availability"), dict)
+            ),
+            None,
+        )
         return {
             "id": agent_id,
             "cli": cli,
@@ -196,6 +215,7 @@ class ControlCenter:
             "detail": service.get("detail", "Nicht konfiguriert"),
             "kind": getattr(profile, "kind", None),
             "model": getattr(profile, "model", None),
+            "model_availability": model_availability,
             "effort": getattr(profile, "qwen_reasoning_effort", None)
             if cli == "qwen"
             else (getattr(profile, "grok_reasoning_effort", None) if cli == "grok" else None),

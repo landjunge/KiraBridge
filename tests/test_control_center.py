@@ -259,7 +259,18 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
                     "probe_status": "observed",
                     "compatibility": {"status": "unsupported"},
                 }
-            ]
+            ],
+            "agents": [
+                {
+                    "id": "qwen",
+                    "model_availability": {
+                        "status": "unknown",
+                        "source": "passive_profile_observation",
+                        "configured_model_id": "qwen3.8-flash",
+                        "reason": "session_scoped_catalog_not_queried",
+                    },
+                }
+            ],
         }
 
     monkeypatch.setattr(control, "snapshot", snapshot)
@@ -272,6 +283,12 @@ async def test_agent_card_endpoint_uses_fresh_cli_inventory_without_exposing_cre
     assert [agent["cli"] for agent in data["agents"]] == ["qwen"]
     qwen = data["agents"][0]
     assert (qwen["version"], qwen["compatibility"]["status"]) == ("0.28.0", "unsupported")
+    assert qwen["model_availability"] == {
+        "status": "unknown",
+        "source": "passive_profile_observation",
+        "configured_model_id": "qwen3.8-flash",
+        "reason": "session_scoped_catalog_not_queried",
+    }
     assert "credential" not in json.dumps(data).lower()
 
 

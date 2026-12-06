@@ -74,8 +74,11 @@ in `model_catalog`; missing or stale TollGate data is not reported as live
 availability. In that case the standalone local route-policy choices remain
 available and the catalogue status stays explicit. Paid OpenRouter execution
 uses TollGate's current official USD price rows; missing, stale, or unsupported
-price data is rejected before the provider request. CLI executable/ACP model
-availability and model-catalog metadata remain separate observations.
+price data is rejected before the provider request. CLI executable availability,
+ACP model availability and model-catalog metadata remain separate observations.
+Passive ACP inventory reports the configured model as unverified; it does not
+create a session to query session-scoped model options. A dynamic ACP model list
+therefore remains unknown until an explicitly authorized session supplies evidence.
 
 The sidebars share the Family title-bar controls and resizable dividers. KiraBridge
 and KirOS each remember their panel widths and visibility independently. Narrow windows collapse
