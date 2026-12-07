@@ -21,9 +21,11 @@
   `error_code=peer_connection`, `operation=mcp.connect`,
   `phase=connection.interrupted`, `automatic_retry=false`; Diagnosen
   `c0f3ca22b42441ab90e78e2d7f16b898` und
-  `d70fc27287fe427c8aab683c276bc4a9`. Für beide blieb
-  `accepted/started/completed=unknown`. Es wurde kein Board-Schreibversuch
-  unternommen; die leere Ressourcenliste ist kein Serverfehler.
+  `d70fc27287fe427c8aab683c276bc4a9`; der erneute Read-only-Versuch am
+  07.12.2026 lieferte Diagnose `2dc2cda2d63047ca906f739692776da7` mit denselben
+  Zuständen. Für alle blieb `accepted/started/completed=unknown`. Es wurde kein
+  Board-Schreibversuch unternommen; die leere Ressourcenliste ist kein
+  Serverfehler.
 - Lokaler Arbeitsbaum/Branch und GitHub-PR-Liste wurden geprüft. Ein aktiver
   Bridge-Agent- oder Dienstzustand konnte ohne die entfernten Bridge-Tools nicht
   festgestellt werden. Produktionskonfiguration, Installation und laufende
