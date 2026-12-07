@@ -1,5 +1,34 @@
 # Aktueller Integrationsstand / Current integration status
 
+## Wiedereinstieg · 07.12.2026 · Quellstand, nicht Produktivabnahme
+
+- Wiedereinstiegsbasis war der saubere Branch
+  `feat/kiros-tollgate-model-catalog-copy-20261206` auf
+  `cce889e45125e1e868211457b3b216cade138706`; für den Branch wurde kein PR gefunden.
+  Die 116 gezielten Tests auf dieser Basis stammen aus der vorherigen Session. Der
+  aktuelle eng begrenzte Evidenz-Fix meldet nun auch bei Free-Modellturns die
+  verwendete TollGate-Katalogrevision; dafür liefen `test_openrouter_adapter.py`
+  mit 46 bestandenen Tests sowie Ruff/Format/diff-check. Diese Folgeänderungen sind
+  im KiraBridge-Quellbranch; produktive Konfiguration, Installation und Release
+  wurden nicht verändert.
+- Die angeforderten ThreadDesk-Boards „KiraBridge Arbeiten“ (`ba619be9cbf4`,
+  Eintrag #782), „TollGate Arbeiten“ (#159) und „KirOS Arbeiten“ (#80) konnten
+  nicht frisch gelesen werden. Konkreter Verfügbarkeitsbefund: Das aktuelle
+  OpenCode-Werkzeugverzeichnis enthält weder einen KiraBridge- noch einen
+  ThreadDesk-Whiteboard-Namespace; `opencode.list_mcp_resources({})` antwortete mit
+  `resources: []` und `templates: []`. Der lokale Read-only-Aufruf
+  `kirabridge team list` scheiterte zweimal beim MCP-Verbindungsaufbau:
+  `error_code=peer_connection`, `operation=mcp.connect`,
+  `phase=connection.interrupted`, `automatic_retry=false`; Diagnosen
+  `c0f3ca22b42441ab90e78e2d7f16b898` und
+  `d70fc27287fe427c8aab683c276bc4a9`. Für beide blieb
+  `accepted/started/completed=unknown`. Es wurde kein Board-Schreibversuch
+  unternommen; die leere Ressourcenliste ist kein Serverfehler.
+- Lokaler Arbeitsbaum/Branch und GitHub-PR-Liste wurden geprüft. Ein aktiver
+  Bridge-Agent- oder Dienstzustand konnte ohne die entfernten Bridge-Tools nicht
+  festgestellt werden. Produktionskonfiguration, Installation und laufende
+  Sitzungen wurden nicht geändert.
+
 24.10.2026: RC17 ist ein unveröffentlichter Zusammenführungskandidat aus main, RC15, RC16 und den nachfolgenden Reparaturen. Veröffentlicht bleibt RC14. Historische Betriebsnachweise unten sind keine aktuelle Produktivabnahme.
 
 [Zusammenführung / Consolidation](CONSOLIDATION-20261024.md) · [Reparaturstand](REPAIR-SEQUENCE-20261024.md)

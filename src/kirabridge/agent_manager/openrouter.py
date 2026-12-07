@@ -523,7 +523,7 @@ class OpenRouterAdapter:
             "prompt_tokens": self._token_count(usage.get("prompt_tokens")),
             "completion_tokens": self._token_count(usage.get("completion_tokens")),
             "paid_cost_upper_bound_usd": str(spent_bound) if not is_free else None,
-            "tollgate_catalog_revision": (model_catalog_revision if not is_free else None),
+            "tollgate_catalog_revision": model_catalog_revision,
             "reported_cost_usd": str(reported_cost_total) if reported_cost_known else None,
             "tools_enabled": bool(tool_catalog),
         }

@@ -224,6 +224,37 @@ async def test_free_model_override_uses_local_policy_fallback_if_catalog_is_unav
     reader.read_openrouter.assert_awaited_once_with([OPENROUTER_DEFAULT_MODEL])
 
 
+@pytest.mark.asyncio
+async def test_free_model_turn_reports_the_catalog_revision_used_for_selection(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-key")
+    _mock_client(
+        monkeypatch,
+        lambda _request: httpx.Response(
+            200,
+            json={
+                "id": "req-synthetic",
+                "model": OPENROUTER_DEFAULT_MODEL,
+                "choices": [
+                    {
+                        "message": {"content": "synthetic", "role": "assistant"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 2, "cost": 0},
+            },
+        ),
+    )
+
+    result = await OpenRouterAdapter(
+        model_catalog_reader=_tollgate_catalog_reader(OPENROUTER_DEFAULT_MODEL)
+    ).execute({}, _args(model=OPENROUTER_DEFAULT_MODEL), _config(), [], _callback, _callback)
+
+    assert result["evidence"]["tollgate_catalog_revision"] == {
+        "epoch": "synthetic",
+        "revision": 7,
+    }
+
+
 async def _record(events, value):
     events.append(value)
 
