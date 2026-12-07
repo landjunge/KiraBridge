@@ -23,9 +23,15 @@
   `c0f3ca22b42441ab90e78e2d7f16b898` und
   `d70fc27287fe427c8aab683c276bc4a9`; der erneute Read-only-Versuch am
   07.12.2026 lieferte Diagnose `2dc2cda2d63047ca906f739692776da7` mit denselben
-  Zuständen. Für alle blieb `accepted/started/completed=unknown`. Es wurde kein
-  Board-Schreibversuch unternommen; die leere Ressourcenliste ist kein
-  Serverfehler.
+  Zuständen. Nach `opencode reload` scheiterte `kirabridge team list` erneut mit
+  Diagnose `a96a3e01cd754801894b7308b6040730`; `kirabridge service status`
+  scheiterte mit `bbf973981cf54f7494cd2a58e226208a`. `opencode mcp list` meldete
+  weiterhin, dass der `kirabridge`-MCP-Prozess mit Exitcode 1 beendet wurde:
+  `peer_connection`, `connection.interrupted`, `automatic_retry=false`,
+  `connection_id=ccc930bfb5c446759f69e948cd1c4345` (Runtime `0.8.0rc84`).
+  Für alle Read-only-Fehler blieb `accepted/started/completed=unknown`. Es wurde
+  kein Board-Schreibversuch und kein Dienstneustart unternommen; die leere
+  Ressourcenliste ist kein Serverfehler.
 - Lokaler Arbeitsbaum/Branch und GitHub-PR-Liste wurden geprüft. Ein aktiver
   Bridge-Agent- oder Dienstzustand konnte ohne die entfernten Bridge-Tools nicht
   festgestellt werden. Produktionskonfiguration, Installation und laufende
