@@ -32,10 +32,14 @@
   Für alle Read-only-Fehler blieb `accepted/started/completed=unknown`. Es wurde
   kein Board-Schreibversuch und kein Dienstneustart unternommen; die leere
   Ressourcenliste ist kein Serverfehler.
-- Lokaler Arbeitsbaum/Branch und GitHub-PR-Liste wurden geprüft. Ein aktiver
-  Bridge-Agent- oder Dienstzustand konnte ohne die entfernten Bridge-Tools nicht
-  festgestellt werden. Produktionskonfiguration, Installation und laufende
-  Sitzungen wurden nicht geändert.
+- `kirabridge doctor --live --json` meldete lokal `0.8.0rc84` auf
+  `c6e5b338bde0cf63dc69541da6324228d18dced2`, „Dienst antwortet nicht“ /
+  `MCP connection failed` sowie eine ungültige Audit-Prüfkette bei Sequenz
+  `322713`. Das Steuerfenster wurde als laufend erkannt; Agent-, Task- und
+  Sitzungslaufzustände blieben unbekannt. ThreadDesk lokal installiert, aber
+  nicht erreichbar; ein Server wurde erkannt, jedoch keine erfolgreiche Abfrage
+  belegt. Es erfolgten weder Start/Repair noch Neustart; Produktionskonfiguration,
+  Installation und laufende Sitzungen wurden nicht geändert.
 
 24.10.2026: RC17 ist ein unveröffentlichter Zusammenführungskandidat aus main, RC15, RC16 und den nachfolgenden Reparaturen. Veröffentlicht bleibt RC14. Historische Betriebsnachweise unten sind keine aktuelle Produktivabnahme.
 
