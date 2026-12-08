@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import sys
 import time
+import traceback
 from collections.abc import Callable
 from functools import cache
 from typing import Any, Literal
@@ -40,6 +42,17 @@ from kirabridge.team_manager.models import (
 )
 from kirabridge.visible_handoff import peer_route_status
 from kirabridge.whiteboard_read import WhiteboardActorType, WhiteboardEntryType
+
+
+def _internal_error(exc):
+    """Unexpected failure: tell the caller nothing, but leave type and location in the log.
+
+    The exception text is never logged; it may carry credentials or URLs.
+    """
+    frame = traceback.extract_tb(exc.__traceback__)[-1:] or []
+    where = f"{frame[0].filename.rsplit('/', 1)[-1]}:{frame[0].lineno}" if frame else "unknown"
+    logging.getLogger(__name__).error("mcp tool failed: %s at %s", type(exc).__name__, where)
+    return {"error": {"code": "internal_error", "message": "Request could not be completed"}}
 
 
 def inline_task_timeout(operation: str) -> float:
@@ -210,10 +223,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return result
         except ValidationError:
             return {"error": {"code": "invalid_arguments", "message": "Invalid tool arguments"}}
-        except Exception:
-            return {
-                "error": {"code": "internal_error", "message": "Request could not be completed"}
-            }
+        except Exception as exc:
+            return _internal_error(exc)
 
     def dynamic_failure(exc: Exception):
         """Never surface an empty error: name the failure and keep its diagnosis."""
@@ -596,10 +607,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return result
         except ValidationError:
             return {"error": {"code": "invalid_arguments", "message": "Invalid tool arguments"}}
-        except Exception:
-            return {
-                "error": {"code": "internal_error", "message": "Request could not be completed"}
-            }
+        except Exception as exc:
+            return _internal_error(exc)
 
     @server.tool(annotations=read)
     async def threaddesk_dynamic_catalog(ctx: Context) -> dict[str, Any]:
@@ -674,10 +683,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             }
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
-        except Exception:
-            return {
-                "error": {"code": "internal_error", "message": "Request could not be completed"}
-            }
+        except Exception as exc:
+            return _internal_error(exc)
 
     def visible_workplan(agent):
         from kirabridge import workplan_claude, workplan_grok, workplan_qwen
@@ -864,10 +871,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {
                 "error": {"code": "workplan_arm_unavailable", "message": "Native turn unavailable"}
             }
-        except Exception:
-            return {
-                "error": {"code": "internal_error", "message": "Request could not be completed"}
-            }
+        except Exception as exc:
+            return _internal_error(exc)
 
     @server.tool(annotations=read)
     async def whiteboard_read(
@@ -1301,10 +1306,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 return {"error": {"code": exc.code, "message": str(exc)}}
             except ValidationError:
                 return {"error": {"code": "invalid_arguments", "message": "Invalid tool arguments"}}
-            except Exception:
-                return {
-                    "error": {"code": "internal_error", "message": "Request could not be completed"}
-                }
+            except Exception as exc:
+                return _internal_error(exc)
         else:
             result = safe(lambda: bridge.task(name, task_id))
         return safe(lambda: image_task_result(result))
