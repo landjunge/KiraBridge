@@ -22,6 +22,7 @@ def test_native_menu_observation_decoder_and_cache_without_ui(tmp_path):
         for name in (
             "SystemShortcuts.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemKeyboard.swift",
             "SystemControl.swift",
             "SystemBridge.swift",

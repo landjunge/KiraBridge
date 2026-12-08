@@ -48,6 +48,7 @@ def run(output, rounds):
             "SystemKeyboard.swift",
             "SystemShortcuts.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
         )
     ]
     before = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}

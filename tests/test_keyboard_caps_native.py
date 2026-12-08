@@ -20,6 +20,7 @@ def test_caps_lock_event_flags_without_os_input(tmp_path):
         for name in (
             "SystemKeyboard.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemShortcuts.swift",
             "SystemBridge.swift",
             "SystemControl.swift",

@@ -22,6 +22,7 @@ def test_generic_keyboard_context_without_ui(tmp_path):
         for name in (
             "SystemKeyboard.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemShortcuts.swift",
             "SystemControl.swift",
             "SystemBridge.swift",
