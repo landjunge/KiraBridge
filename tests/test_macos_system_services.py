@@ -82,6 +82,7 @@ def test_native_process_primitive_guards_without_signals(tmp_path):
         root / "integrations/desktop/SystemKeyboard.swift",
         root / "integrations/desktop/SystemShortcuts.swift",
         root / "integrations/desktop/SystemSpecialKeys.swift",
+        root / "integrations/desktop/SystemMouse.swift",
     ]
     command = [
         "xcrun",

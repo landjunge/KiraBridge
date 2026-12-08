@@ -29,6 +29,7 @@ def test_keyboard_snapshot_guards_and_utf16_without_ui(tmp_path):
         for name in (
             "SystemKeyboard.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemShortcuts.swift",
             "SystemControl.swift",
             "SystemBridge.swift",

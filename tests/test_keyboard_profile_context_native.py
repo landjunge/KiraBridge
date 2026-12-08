@@ -23,6 +23,7 @@ def test_native_private_profile_context_without_ui(tmp_path):
             "SystemKeyboard.swift",
             "SystemShortcuts.swift",
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemControl.swift",
             "SystemBridge.swift",
             "SystemServices.swift",

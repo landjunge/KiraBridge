@@ -17,6 +17,7 @@ def run_native_harness(tmp_path, harness):
         root / "integrations/desktop" / name
         for name in (
             "SystemSpecialKeys.swift",
+            "SystemMouse.swift",
             "SystemKeyboard.swift",
             "SystemShortcuts.swift",
             "SystemControl.swift",
