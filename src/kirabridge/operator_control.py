@@ -170,6 +170,11 @@ def release_identity():
     return {"version": kirabridge.__version__, "source_commit": commit or None}
 
 
+# Strong references: the event loop only keeps weak ones, so a fire-and-forget task
+# without one can be garbage-collected before it runs.
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
 class OperatorControl:
     def __init__(
         self,
@@ -538,7 +543,9 @@ class OperatorControl:
                     f"gui/{os.getuid()}/com.kirabridge.approvals",
                 )
 
-            asyncio.create_task(restart_console())
+            task = asyncio.create_task(restart_console())
+            _BACKGROUND_TASKS.add(task)
+            task.add_done_callback(_BACKGROUND_TASKS.discard)
             return {"state": "starting", "message": "Das Steuerfenster wird neu verbunden."}
         if name in config.agents:
             snapshot = await self.snapshot(fresh=True)

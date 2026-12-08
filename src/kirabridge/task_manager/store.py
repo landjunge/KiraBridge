@@ -314,29 +314,35 @@ class Store:
         )
 
     def audit(self, kind: str, principal: str, task_id: str | None, metadata: dict) -> None:
-        # Call inside the transaction that performs the audited action.
-        previous = self.db.execute("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-        record = {
-            "at": time.time(),
-            "kind": kind,
-            "principal": principal,
-            "task_id": task_id,
-            "metadata": metadata,
-            "previous": previous[0] if previous else "0" * 64,
-        }
-        self.db.execute(
-            "INSERT INTO audit(at,kind,principal,task_id,metadata,previous,hash) "
-            "VALUES(?,?,?,?,?,?,?)",
-            (
-                record["at"],
-                kind,
-                principal,
-                task_id,
-                canonical(metadata),
-                record["previous"],
-                digest(record),
-            ),
-        )
+        # Reading the chain head and appending must be one write transaction: the
+        # connection is autocommit, so a caller outside transaction() would let a
+        # concurrent writer commit in between and fork the hash chain. Nested
+        # calls reuse the caller's transaction through a savepoint.
+        with self.transaction():
+            previous = self.db.execute(
+                "SELECT hash FROM audit ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            record = {
+                "at": time.time(),
+                "kind": kind,
+                "principal": principal,
+                "task_id": task_id,
+                "metadata": metadata,
+                "previous": previous[0] if previous else "0" * 64,
+            }
+            self.db.execute(
+                "INSERT INTO audit(at,kind,principal,task_id,metadata,previous,hash) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (
+                    record["at"],
+                    kind,
+                    principal,
+                    task_id,
+                    canonical(metadata),
+                    record["previous"],
+                    digest(record),
+                ),
+            )
 
     def get(
         self, task_id: str, principal: str | None = None, *, resolve_output=True
