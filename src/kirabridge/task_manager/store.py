@@ -316,33 +316,37 @@ class Store:
     def audit(self, kind: str, principal: str, task_id: str | None, metadata: dict) -> None:
         # Reading the chain head and appending must be one write transaction: the
         # connection is autocommit, so a caller outside transaction() would let a
-        # concurrent writer commit in between and fork the hash chain. Nested
-        # calls reuse the caller's transaction through a savepoint.
+        # concurrent writer commit in between and fork the hash chain. Inside a
+        # caller's transaction the append simply joins it.
+        if self.db.in_transaction:
+            self._append_audit(kind, principal, task_id, metadata)
+            return
         with self.transaction():
-            previous = self.db.execute(
-                "SELECT hash FROM audit ORDER BY seq DESC LIMIT 1"
-            ).fetchone()
-            record = {
-                "at": time.time(),
-                "kind": kind,
-                "principal": principal,
-                "task_id": task_id,
-                "metadata": metadata,
-                "previous": previous[0] if previous else "0" * 64,
-            }
-            self.db.execute(
-                "INSERT INTO audit(at,kind,principal,task_id,metadata,previous,hash) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (
-                    record["at"],
-                    kind,
-                    principal,
-                    task_id,
-                    canonical(metadata),
-                    record["previous"],
-                    digest(record),
-                ),
-            )
+            self._append_audit(kind, principal, task_id, metadata)
+
+    def _append_audit(self, kind, principal, task_id, metadata) -> None:
+        previous = self.db.execute("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        record = {
+            "at": time.time(),
+            "kind": kind,
+            "principal": principal,
+            "task_id": task_id,
+            "metadata": metadata,
+            "previous": previous[0] if previous else "0" * 64,
+        }
+        self.db.execute(
+            "INSERT INTO audit(at,kind,principal,task_id,metadata,previous,hash) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (
+                record["at"],
+                kind,
+                principal,
+                task_id,
+                canonical(metadata),
+                record["previous"],
+                digest(record),
+            ),
+        )
 
     def get(
         self, task_id: str, principal: str | None = None, *, resolve_output=True
