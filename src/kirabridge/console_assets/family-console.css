@@ -8,7 +8,7 @@
 .np-button,.np-dropdown{border-radius:var(--np-radius)}
 .app-shell{width:100%;max-width:none;height:100dvh;min-height:760px;padding:8px 16px;grid-template-rows:auto 32px minmax(0,1fr) 24px;gap:8px;font-family:var(--np-font)}
 .workspace.family-workspace {
-  --side-panel-width: 240px;
+  --side-panel-width: 292px;
   display: grid;
   grid-template-columns: var(--side-panel-width) minmax(0, 1fr) var(--side-panel-width);
   gap: 0;

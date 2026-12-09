@@ -96,7 +96,7 @@ remains visible. On a cold start with no participating peer, Magnet seeds the
 shared frame from this preferred window frame. When a participating Family window
 is already open and Magnet mode is on, the opening window adopts the shared outer
 frame. In this host the Family header is 100 points high and each open sidebar is
-240 points wide.
+292 points wide.
 Auxiliary windows and the embedded KirOS workspace remain inside their existing
 window lifecycle.
 
@@ -152,7 +152,7 @@ KirOS bundle available with it.
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
-The two KiraBridge and KirOS sidebars have a fixed width of 240 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
+Family decision 09.12.2026 (work plan `7bb627e45ec3`, overall design ID `d08b73529010`, provisional pending visual acceptance): left and right sidebars share one fixed width across all six apps, set to the largest width an actual sidebar needs. The center keeps 670 points, so one sidebar fits from 962 points of window width and two from about 1254 points; narrower windows collapse the panels automatically. The two KiraBridge and KirOS sidebars have a fixed width of 292 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
 KirOS uses its green product accent for active module and session tabs.
 
 The native collection bar supports K1, K2, and K3 for product views that provide
@@ -329,7 +329,7 @@ re-observe the attribute once within the tree's existing deadline.
 The minimum desktop content area is 820 × 600 points, and the participating outer
 window frame has a Magnet minimum of 820 × 640 points, subject to the available
 display area. The center reserves 670 points. The normal process and inspector
-panels have fixed 240-point widths; they are not user-resizable. Their toolbar
+panels have fixed 292-point widths; they are not user-resizable. Their toolbar
 controls toggle visibility, while automatic fitting collapses panels that do not
 fit. The left panel gets the first fit opportunity; the right panel appears when
 the remaining width permits it. Visibility preferences are retained, but older

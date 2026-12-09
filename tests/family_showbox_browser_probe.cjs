@@ -98,7 +98,7 @@ async function run() {
     if (!live) assert.ok(feedRequests > 0, "opening a Showbox tab starts the configured feed read");
     const panelWidths = await page.locator("#agent-sidebar,#details-panel").evaluateAll(items =>
       items.map(item => item.offsetWidth));
-    assert.deepEqual(panelWidths, [240, 240]);
+    assert.deepEqual(panelWidths, [292, 292]);
     assert.equal(await page.locator("[data-resize]").count(), 0);
     await page.locator('#agent-sidebar [role="tab"]').first().click();
     assert.equal(await page.locator("#agent-sidebar iframe").count(), 0);
