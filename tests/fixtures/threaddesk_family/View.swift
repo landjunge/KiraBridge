@@ -66,7 +66,7 @@ struct TestThreadDeskFamilyView {
         prefs.set(184, forKey: "family_left_width")
         prefs.set(342, forKey: "kiros_right_width")
         let surface = ThreadDeskFamilyView(read: calls.get, preferences: prefs)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 640),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         let host = window.contentView!
         host.addSubview(surface.view)
@@ -142,6 +142,7 @@ struct TestThreadDeskFamilyView {
         let split = surface.splitView
         let leftKey = "family.threaddesk.sidebar.width"
         let rightKey = "family.threaddesk.inspector.width"
+        let side = FamilyLayout.sidePanelWidth
         func resize(_ width: CGFloat) {
             surface.view.frame.size.width = width
             surface.view.needsLayout = true
@@ -155,16 +156,18 @@ struct TestThreadDeskFamilyView {
                          "Unexpected pane widths: \(left), \(right)")
         }
 
-        resize(1100)
-        split.setPosition(270, ofDividerAt: 0)
-        surface.recordDividerChange(at: NSPoint(x: split.subviews[0].frame.maxX, y: 200))
-        let storedLeft = prefs.double(forKey: leftKey)
-        precondition(abs(storedLeft - 270) <= 1 && prefs.object(forKey: rightKey) == nil)
-        split.setPosition(split.bounds.width - 320 - split.dividerThickness, ofDividerAt: 1)
-        surface.recordDividerChange(at: NSPoint(x: split.subviews[2].frame.minX, y: 200))
-        widths(270, 320)
-        let storedRight = prefs.double(forKey: rightKey)
-        precondition(abs(storedRight - 320) <= 1, "Saved right width: \(storedRight)")
+        // Both side columns have the fixed Family width and the center keeps the Family minimum.
+        resize(1400)
+        precondition(surface.sidebarVisible && surface.inspectorVisible)
+        widths(side, side)
+        precondition(split.subviews[1].frame.width >= FamilyLayout.mainMin)
+        // Dividers offer no drag area, and no width is stored.
+        for index in 0...1 {
+            precondition(surface.splitView(split, effectiveRect: NSRect(x: 0, y: 0, width: 1, height: 100),
+                                           forDrawnRect: NSRect(x: 0, y: 0, width: 1, height: 100),
+                                           ofDividerAt: index) == .zero)
+        }
+        precondition(prefs.object(forKey: leftKey) == nil && prefs.object(forKey: rightKey) == nil)
 
         let windowBounds = window.frame
         surface.toggleSidebar()
@@ -173,25 +176,25 @@ struct TestThreadDeskFamilyView {
         surface.toggleInspector()
         precondition(surface.sidebarVisible && !surface.inspectorVisible)
         surface.toggleInspector()
-        widths(270, 320)
+        widths(side, side)
         precondition(window.frame == windowBounds)
         precondition(table.selectedRow == 1 && preview.string.contains("Original board entry"))
 
-        resize(820)
-        precondition(surface.sidebarVisible && surface.inspectorVisible)
-        precondition(split.subviews[1].frame.width >= 300)
-        precondition(split.subviews[2].frame.width < 320)
-        resize(660)
-        precondition(surface.sidebarVisible && !surface.inspectorVisible,
-                     "narrow bounds \(surface.view.bounds), \(split.bounds), panes \(split.subviews.map { $0.frame })")
-        precondition(prefs.double(forKey: leftKey) == storedLeft)
-        precondition(prefs.double(forKey: rightKey) == storedRight)
-        surface.toggleInspector()
-        precondition(!prefs.bool(forKey: "family.threaddesk.inspector.collapsed"))
+        // Narrow windows collapse the panels automatically: one fits from 962, two from about 1254.
         resize(1100)
-        widths(270, 320)
+        precondition(surface.sidebarVisible && !surface.inspectorVisible,
+                     "mid bounds \(surface.view.bounds), panes \(split.subviews.map { $0.frame })")
+        precondition(split.subviews[1].frame.width >= FamilyLayout.mainMin)
+        resize(820)
+        precondition(!surface.sidebarVisible && !surface.inspectorVisible,
+                     "narrow bounds \(surface.view.bounds), panes \(split.subviews.map { $0.frame })")
+        resize(1400)
+        precondition(surface.sidebarVisible && surface.inspectorVisible)
+        widths(side, side)
+        precondition(prefs.object(forKey: leftKey) == nil && prefs.object(forKey: rightKey) == nil)
 
         surface.toggleInspector()
+        precondition(prefs.bool(forKey: "family.threaddesk.inspector.collapsed"))
         let reopened = ThreadDeskFamilyView(read: calls.get, preferences: prefs)
         surface.view.removeFromSuperview()
         host.addSubview(reopened.view)
@@ -200,8 +203,8 @@ struct TestThreadDeskFamilyView {
         drain()
         precondition(reopened.sidebarVisible && !reopened.inspectorVisible)
         reopened.toggleInspector()
-        precondition(abs(reopened.splitView.subviews[0].frame.width - 270) <= 1)
-        precondition(abs(reopened.splitView.subviews[2].frame.width - 320) <= 1)
+        precondition(abs(reopened.splitView.subviews[0].frame.width - side) <= 1)
+        precondition(abs(reopened.splitView.subviews[2].frame.width - side) <= 1)
         precondition(prefs.double(forKey: "family_left_width") == 184)
         precondition(prefs.double(forKey: "kiros_right_width") == 342)
 
