@@ -486,7 +486,7 @@ async def run():
                       };
                     }"""
                 )
-                assert geometry["left"] == geometry["right"] == 240 and geometry["center"] >= 670, (
+                assert geometry["left"] == geometry["right"] == 292 and geometry["center"] >= 670, (
                     geometry
                 )
                 assert geometry["bodyBg"] == "rgb(18, 19, 22)" and geometry["rounding"] == "0px", (
