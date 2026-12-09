@@ -171,11 +171,14 @@ console is ready. Its left panel searches marked threads and boards from the
 active K1–K3 collection. The middle panel reads the selected original. The right
 panel lazily expands typed and authorized dependency records, including Library
 file relationships. The shared title-bar controls toggle the two side panels.
-ThreadDesk saves each panel's visibility and the width chosen with its divider
-as local ThreadDesk view preferences. The document keeps at least 300 points
-when space permits. A narrow view can fit a panel to the available space or
-temporarily hide it, and widening restores the chosen layout. The outer window
-and the selected record stay in place when either panel is toggled.
+Both panels have the fixed Family width (the same 292 points as the host panels)
+and are not user-resizable; the dividers offer no drag area. ThreadDesk saves each
+panel's visibility as a local ThreadDesk view preference. Widths chosen with
+earlier releases are no longer used. The document keeps the Family center minimum
+of 670 points. A narrow view hides panels automatically (one panel fits from 962
+points of width, two from about 1254 points), and widening restores the chosen
+visibility. The outer window and the selected record stay in place when either
+panel is toggled.
 **Open ThreadDesk** opens or focuses the original workspace. Opening the selected
 record in that workspace is pending. Mark changes belong to ThreadDesk's original
 interface.
