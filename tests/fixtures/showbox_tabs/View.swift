@@ -1,0 +1,90 @@
+import AppKit
+
+private func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+private func check(_ condition: @autoclosure () -> Bool, _ message: String) {
+    if !condition() { fail(message) }
+}
+
+@main
+struct TestShowboxTabs {
+    static func main() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        FamilyLocalization.choose("de")
+        ShowboxTabsController.suppressLoading = true
+        let suite = "ShowboxTabsFixture-\(UUID().uuidString)"
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        // Panel page rule: only the panel page on the panel origin.
+        let ok = FamilyShowbox.panelURL(app: "kirabridge", side: .links, language: "en", theme: "light")
+        check(FamilyShowbox.isPanelURL(ok), "panel URL not accepted")
+        check(ok?.absoluteString.contains("app=kirabridge") == true
+              && ok?.absoluteString.contains("seite=links") == true
+              && ok?.absoluteString.contains("lang=en") == true
+              && ok?.absoluteString.contains("theme=light") == true, "panel query: \(String(describing: ok))")
+        for bad in ["http://127.0.0.1:8766/showbox-panel", "http://localhost:8766/", "https://localhost:8766/showbox-panel",
+                    "http://localhost:9999/showbox-panel", "http://example.com/showbox-panel", "file:///showbox-panel"] {
+            check(!FamilyShowbox.isPanelURL(URL(string: bad)), "must refuse \(bad)")
+        }
+        check(!FamilyShowbox.isPanelURL(nil), "nil must be refused")
+
+        let regular = NSViewController()
+        regular.view = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 600))
+        let box = ShowboxTabsController(side: .links, content: regular, regularTitleKey: "family.agents", preferences: prefs)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 292, height: 600),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let host = window.contentView!
+        host.addSubview(box.view)
+        box.view.frame = host.bounds
+        box.view.layoutSubtreeIfNeeded()
+
+        // Defaults: tab row visible, regular content selected, no player.
+        check(box.tabsVisible && !box.showboxSelected && !box.playerLoaded, "default state")
+        check(!regular.view.isHidden && regular.view.frame.minY == FamilyLayout.tabBarHeight, "content below tab row: \(regular.view.frame)")
+        check(abs(regular.view.frame.height - (600 - FamilyLayout.tabBarHeight)) < 1, "content height")
+
+        // Selecting Showbox loads the player for this app and side and hides the content.
+        box.select(showbox: true)
+        check(box.showboxSelected && box.playerLoaded && regular.view.isHidden, "showbox selected")
+        check(FamilyShowbox.isPanelURL(box.playerURL), "player URL: \(String(describing: box.playerURL))")
+        check(box.playerURL?.absoluteString.contains("app=kirabridge") == true
+              && box.playerURL?.absoluteString.contains("seite=links") == true, "player app/side")
+        check(prefs.bool(forKey: FamilyShowbox.selectedKey(.links)), "selection stored")
+
+        // KirOS panels use their own campaigns: the player reloads for the other app.
+        box.setApp("kiros")
+        check(box.playerLoaded && box.playerURL?.absoluteString.contains("app=kiros") == true, "kiros app reload")
+        box.setApp("kirabridge")
+
+        // A collapsed (hidden) column unloads the player; showing it again restores it.
+        box.view.isHidden = true
+        check(!box.playerLoaded, "hidden column must unload the player")
+        box.view.isHidden = false
+        check(box.playerLoaded, "visible column must restore the player")
+
+        // Back to the regular tab unloads the player.
+        box.select(showbox: false)
+        check(!box.playerLoaded && !regular.view.isHidden && !prefs.bool(forKey: FamilyShowbox.selectedKey(.links)), "regular tab")
+
+        // Hiding the tabs removes the row, so the content fills the column; state persists.
+        box.select(showbox: true)
+        box.setTabsVisible(false)
+        box.view.layoutSubtreeIfNeeded()
+        check(!box.tabsVisible && !box.showboxSelected && !box.playerLoaded, "tabs hidden state")
+        check(regular.view.frame.minY == 0 && abs(regular.view.frame.height - 600) < 1 && !regular.view.isHidden,
+              "content must close the gap: \(regular.view.frame)")
+        check(prefs.object(forKey: FamilyShowbox.enabledKey(.links)) as? Bool == false, "visibility stored")
+        let reopened = ShowboxTabsController(side: .links, content: NSViewController(), regularTitleKey: "family.agents", preferences: prefs)
+        check(!reopened.tabsVisible && !reopened.showboxSelected, "reopened keeps hidden tabs")
+        let other = ShowboxTabsController(side: .rechts, content: NSViewController(), regularTitleKey: "family.details", preferences: prefs)
+        check(other.tabsVisible, "sides are independent")
+        box.setTabsVisible(true)
+        check(box.tabsVisible && !box.showboxSelected, "tabs shown again")
+
+        print("Family Showbox tabs: defaults, selection, app switch, hide/unload, gap-free layout, persistence and URL rule passed")
+    }
+}

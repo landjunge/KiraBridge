@@ -133,6 +133,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyData.swift",
             "ThreadDeskFamilyView.swift",
             "FamilySidebar.swift",
+            "FamilyShowbox.swift",
             "FamilyCenter.swift",
             "FamilyInspector.swift",
             "FamilySwitchLogic.swift",

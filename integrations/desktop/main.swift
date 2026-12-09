@@ -933,6 +933,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 guard let mainSplit, !mainSplit.view.isHidden else { return }
                 mainSplit.resetPanelLayout()
             }
+            controller.showboxTabs = (mainSplit.leftShowbox.tabsVisible, mainSplit.rightShowbox.tabsVisible)
+            controller.onShowboxTabs = { [weak mainSplit] side, visible in
+                (side == .links ? mainSplit?.leftShowbox : mainSplit?.rightShowbox)?.setTabsVisible(visible)
+            }
         }
         settingsPopover.behavior = .transient
         settingsPopover.contentViewController = controller

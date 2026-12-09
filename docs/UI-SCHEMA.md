@@ -54,6 +54,23 @@ feed. The player also pauses animation and video when its document or viewport i
 hidden. The local `/showbox-panel` route serves the same player to compatible
 native Family hosts with validated app/side query values.
 
+Native app (family decision 09.12.2026, work plan `7bb627e45ec3`, overall design
+ID `d08b73529010`, #811): each Family sidebar, left and right, carries a segmented
+tab row directly under the header with its regular content (Agents, Details) and
+its Showbox. The row is optional per side: **Settings → Showbox tabs** hides it,
+the regular content then fills the column without a gap, and the choice is stored
+per side. The selected tab is stored per side. The player is the `/showbox-panel`
+page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while
+the KirOS panels are active, plus `seite`, `lang` and `theme`) in a WebKit view that
+refuses any other navigation. It exists only while its tab is selected and its
+column is visible: selecting the regular tab, collapsing the column or hiding the
+tabs unloads it and stops its polling. Language and appearance reach a loaded
+player without reloading it. The native fixture
+[`tests/test_family_showbox_tabs_native.py`](../tests/test_family_showbox_tabs_native.py)
+covers defaults, selection, the KirOS app switch, unloading, gap-free layout,
+persistence and the URL rule without network or console access; the packaged app
+and the live feed are not part of that test.
+
 The KiraBridge service dot sits immediately before its status label. At narrow
 widths the pair moves to the right of the lower header row. The compact text
 bounds reserve room for the localized glyphs and AppKit's drawing margin
