@@ -131,7 +131,7 @@ Run KiraBridge on a Debian server independently of your desktop computer. The se
 
 ### Showbox campaign panels — development source
 
-The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
+The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
 
 ## Your AI. Your rules.
 
