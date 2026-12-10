@@ -9,6 +9,7 @@ const slot = document.querySelector("[data-product-header]");
 const eventSource = slot?.dataset.statusSource === "control-events";
 const query = new URLSearchParams(location.search);
 const nativeShell = query.get("shell") === "native";
+const tauriDock = window.__kbNativeFamilyDock === true;
 let locale = document.documentElement.lang;
 if(nativeShell){
   const requested = query.get("lang");
@@ -45,6 +46,16 @@ function metadata(data) {
  * which accepts exactly one catalog ID and resolves to one of
  * "focused" | "failed" | "uncertain" | "missing".
  * No URL/argv/PID leaves the renderer; a missing bridge is an honest "missing". */
+function openDockWorkspace(view) {
+  const control = document.querySelector(`[data-view="${view}"]`);
+  if (!control) return "missing";
+  control.click();
+  const panel = document.getElementById(view);
+  if (!panel || panel.hidden) return "failed";
+  control.focus();
+  return "focused";
+}
+
 async function openTarget(appId) {
   if (!APP_CATALOG.some((app) => app.id === appId)) return "failed";
   const bridge = window.__kbFamilySwitch;
@@ -88,6 +99,7 @@ if (toolSwitcher && !nativeShell) {
   const nameButton = ({id, name, color}) => {
     const button = document.createElement("button");
     button.type = "button";
+    button.dataset.familyDockApp = id;
     button.textContent = name.de;
     button.style.setProperty("--tool-accent", color);
     if (id === "kirabridge") button.setAttribute("aria-current", "page");
@@ -95,7 +107,10 @@ if (toolSwitcher && !nativeShell) {
   };
   for (const app of APP_CATALOG) {
     const button = nameButton(app);
-    button.addEventListener("click", () => slot.querySelector(`[data-app-id="${app.id}"]`)?.click());
+    button.addEventListener("click", () => {
+      if (tauriDock && app.id === "kirabridge") openDockWorkspace("overview");
+      else slot.querySelector(`[data-app-id="${app.id}"]`)?.click();
+    });
     toolSwitcher.append(button);
   }
 
@@ -126,6 +141,7 @@ if (toolSwitcher && !nativeShell) {
   document.body.append(dialog);
 
   const openKirOS = () => {
+    if (tauriDock) { openDockWorkspace("kiros"); return; }
     message.textContent = locale === "de" ? "Öffne KirOS in der KiraBridge-Mac-App." : "Open KirOS in the KiraBridge Mac app.";
     close.textContent = locale === "de" ? "Schließen" : "Close";
     if (!dialog.open) dialog.showModal();
@@ -134,6 +150,26 @@ if (toolSwitcher && !nativeShell) {
   button.addEventListener("click", openKirOS);
   iconButton.addEventListener("click", openKirOS);
   toolSwitcher.append(button);
+  if (tauriDock) {
+    // The local work area does not use AppBar's external-open cooldown.
+    const kiraIcon = slot.querySelector('button[data-app-id="kirabridge"]');
+    kiraIcon?.addEventListener("click", event => {
+      event.stopImmediatePropagation();
+      openDockWorkspace("overview");
+    }, {capture: true});
+    const selectWorkspace = workspace => {
+      for (const id of ["kirabridge", "kiros"]) {
+        const name = toolSwitcher.querySelector(`[data-family-dock-app="${id}"]`);
+        const icon = id === "kirabridge" ? kiraIcon : iconButton;
+        for (const control of [name, icon]) {
+          if (id === workspace) control?.setAttribute("aria-current", "page");
+          else control?.removeAttribute("aria-current");
+        }
+      }
+    };
+    selectWorkspace(document.getElementById("family-workspace")?.dataset.familyWorkspaceApp ?? "kirabridge");
+    window.addEventListener("np-kirabridge-workspace", event => selectWorkspace(event.detail));
+  }
   const localize = () => toolSwitcher.setAttribute("aria-label", locale === "de" ? "Produkte der Familie" : "Family products");
   window.addEventListener("np-kirabridge-language", localize);
   localize();

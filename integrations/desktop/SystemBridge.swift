@@ -442,12 +442,30 @@ enum SystemBridge {
             throw fail("unknown_operation", "Unknown native system operation")
         }
     }
+    struct WorkerIdentity {
+        let commit: String
+        let pid: Int
+        let executable: String
+        let bundleID: String
+        let generation: String
+        let protocolEnabled: Bool
+    }
+
     static func respond(_ data: Data) async -> [String: Any] {
-        let commit = Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String ?? ""
-        let revision = "system-v1:" + commit
-        let helper: [String: Any] = ["pid": Int(ProcessInfo.processInfo.processIdentifier),
-            "executable": Bundle.main.executableURL?.path ?? "", "bundle_id": Bundle.main.bundleIdentifier ?? "",
-            "source_commit": commit, "generation": SystemBridgeRuntime.generation]
+        let bundle = Bundle.main
+        let identity = WorkerIdentity(
+            commit: bundle.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String ?? "",
+            pid: Int(ProcessInfo.processInfo.processIdentifier), executable: bundle.executableURL?.path ?? "",
+            bundleID: bundle.bundleIdentifier ?? "", generation: SystemBridgeRuntime.generation,
+            protocolEnabled: bundle.object(forInfoDictionaryKey: "KiraBridgeSystemProtocol") as? Int == 1)
+        return await respond(data, identity: identity, dispatch: handle)
+    }
+
+    static func respond(_ data: Data, identity: WorkerIdentity,
+                        dispatch: (String, [String: Any]) async throws -> [String: Any]) async -> [String: Any] {
+        let revision = "system-v1:" + identity.commit
+        let helper: [String: Any] = ["pid": identity.pid, "executable": identity.executable,
+            "bundle_id": identity.bundleID, "source_commit": identity.commit, "generation": identity.generation]
         var response: [String: Any] = ["protocol": 1, "revision": revision, "request_id": "", "helper": helper]
         do {
             guard let request = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -458,14 +476,13 @@ enum SystemBridge {
                   let principal = request["principal"] as? String, !principal.isEmpty, principal.utf8.count <= 256,
                   let operation = request["operation"] as? String, operation.utf8.count <= 80,
                   let args = request["arguments"] as? [String: Any],
-                  Bundle.main.bundleIdentifier == bundleID,
-                  Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSystemProtocol") as? Int == 1 else {
+                  identity.bundleID == bundleID, identity.protocolEnabled else {
                 throw fail("system_protocol_mismatch", "Native request protocol or identity is invalid")
             }
             response["request_id"] = id
             SystemBridgeRuntime.principal = principal
             defer { SystemBridgeRuntime.principal = "" }
-            response["result"] = try await handle(operation, arguments: args)
+            response["result"] = try await dispatch(operation, args)
         } catch let error as SystemBridgeFailure {
             response["error"] = ["code": error.code, "message": error.message, "effect_unknown": error.effectUnknown]
         } catch {

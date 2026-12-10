@@ -176,7 +176,9 @@ function switchApp(app) {
   }
 }
 
-if (workspace && settings && !document.documentElement.classList.contains("native-shell")) {
+if (settings && window.__kbNativeFamilyShowboxes === true) settings.hidden = true;
+
+if (workspace && settings && !settings.hidden && !document.documentElement.classList.contains("native-shell")) {
   rails = layout.map(createRail);
   function localize() {
     settings.querySelector("h3").textContent = (labels[document.documentElement.lang] ?? labels.de).settings;

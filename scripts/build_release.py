@@ -37,21 +37,36 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def build_native_app(destination, *, kiros_destination=None):
+def build_native_app(destination, *, kiros_destination=None, linked_tauri=None):
     """Use the existing companion builder, never a second compilation/signing path."""
     source = Path(__file__).with_name("build_desktop_app.py")
     spec = importlib.util.spec_from_file_location("_kirabridge_companion_builder", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return Path(module.build(destination, kiros_destination=kiros_destination))
+    if linked_tauri is None:
+        return Path(module.build(destination, kiros_destination=kiros_destination))
+    # The standalone KirOS app is still packaged from the AppKit companion build;
+    # the linked Tauri host then takes the KiraBridge.app role in the release.
+    companion = Path(destination).parent / ".appkit-companion" / "KiraBridge.app"
+    companion.parent.mkdir(mode=0o700)
+    module.build(companion, kiros_destination=kiros_destination)
+    return Path(module.build_tauri_release_candidate(destination, *linked_tauri))
 
 
-def native_payload(output, commit, version):
+def native_payload(output, commit, version, *, linked_tauri=None):
     """Capture both exact signed native apps without retaining mutable source bundles."""
     with tempfile.TemporaryDirectory(prefix=".native-build-", dir=output) as temporary:
         requested = Path(temporary) / "KiraBridge.app"
         requested_kiros = Path(temporary) / "KirOS.app"
-        app = build_native_app(requested, kiros_destination=requested_kiros)
+        if linked_tauri is None:
+            app = build_native_app(requested, kiros_destination=requested_kiros)
+        else:
+            executable, unsigned_sha256 = linked_tauri
+            app = build_native_app(
+                requested,
+                kiros_destination=requested_kiros,
+                linked_tauri=(executable, commit, unsigned_sha256),
+            )
         if app.is_symlink() or app.resolve() != requested.resolve() or not app.is_dir():
             raise RuntimeError("Companion builder returned an unexpected destination")
         if requested_kiros.is_symlink() or not requested_kiros.is_dir():
@@ -85,6 +100,7 @@ def native_payload(output, commit, version):
                 or metadata.get("CFBundleExecutable") != executable
                 or metadata.get("KiraBridgeSourceCommit") != commit
                 or metadata.get("KiraBridgeVersion") != version
+                or "KiraBridgeTauriReviewBundle" in metadata
             ):
                 raise RuntimeError(f"{bundle_name} identity differs from release")
             if app_id == "kirabridge" and (
@@ -360,7 +376,17 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
-def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None, tollgate_repo=None):
+def build(
+    output,
+    *,
+    target=None,
+    threaddesk_repo=None,
+    kiros_repo=None,
+    tollgate_repo=None,
+    linked_tauri=None,
+):
+    if linked_tauri is not None and (target == "linux-server" or sys.platform != "darwin"):
+        raise SystemExit("A linked Tauri host can only be packaged in the macOS release")
     if output.is_symlink() or (output.exists() and any(output.iterdir())):
         raise SystemExit("Use a new empty output directory; existing artifacts are preserved")
     if git("status", "--porcelain"):
@@ -399,7 +425,10 @@ def build(output, *, target=None, threaddesk_repo=None, kiros_repo=None, tollgat
     files = {"wheel/" + wheel.name: wheel.read_bytes()}
     file_modes, native_app, native_apps = {}, None, None
     if sys.platform == "darwin":
-        native_files, file_modes, native_app, native_apps = native_payload(output, commit, version)
+        linked = {} if linked_tauri is None else {"linked_tauri": linked_tauri}
+        native_files, file_modes, native_app, native_apps = native_payload(
+            output, commit, version, **linked
+        )
         files.update(native_files)
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
@@ -566,6 +595,12 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--target", choices=("host", "linux-server"), default="host")
     parser.add_argument(
+        "--tauri-linked-executable",
+        type=Path,
+        help="Use the local Tauri executable linked from this exact release commit",
+    )
+    parser.add_argument("--tauri-linked-sha256", help="SHA-256 of that executable before signing")
+    parser.add_argument(
         "--threaddesk-repo",
         type=Path,
         default=Path.home() / "threaddesk",
@@ -584,10 +619,16 @@ if __name__ == "__main__":
         help="TollGate Git checkout containing the TOLLGATE commit (only Git objects are read)",
     )
     args = parser.parse_args()
+    linked_tauri = (args.tauri_linked_executable, args.tauri_linked_sha256)
+    if any(value is not None for value in linked_tauri) and any(
+        value is None for value in linked_tauri
+    ):
+        parser.error("Provide the linked Tauri executable and its SHA-256 together")
     build(
         args.out.resolve(),
         target=None if args.target == "host" else args.target,
         threaddesk_repo=args.threaddesk_repo.expanduser().resolve(),
         kiros_repo=args.kiros_repo.expanduser().resolve(),
         tollgate_repo=args.tollgate_repo.expanduser().resolve(),
+        linked_tauri=linked_tauri if all(value is not None for value in linked_tauri) else None,
     )

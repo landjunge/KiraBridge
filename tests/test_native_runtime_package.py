@@ -1,6 +1,7 @@
 """Synthetic native package fixtures; never compile, sign, execute or install a real app."""
 
 import hashlib
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -629,3 +630,73 @@ def test_builder_refuses_signed_companion_for_wrong_actual_cpu(tmp_path, monkeyp
     with pytest.raises(RuntimeError, match="CPU architecture"):
         module.build(output)
     assert not (output / "KiraBridge-macos.tar.gz").exists()
+
+
+@pytest.mark.parametrize("review_marker", [None, False, True])
+def test_linked_tauri_release_uses_the_same_native_descriptor(tmp_path, monkeypatch, review_marker):
+    module, builds = builder_fixture(tmp_path, monkeypatch, "darwin")
+    signed_fixture = module.build_native_app
+    linked = (tmp_path / "linked-KiraBridge", "d" * 64)
+
+    def build_linked(destination, *, kiros_destination, linked_tauri):
+        assert linked_tauri == (linked[0], COMMIT, linked[1])
+        built = signed_fixture(destination, kiros_destination=kiros_destination)
+        if review_marker is not None:
+            path = built / "Contents/Info.plist"
+            info = plistlib.loads(path.read_bytes())
+            info["KiraBridgeTauriReviewBundle"] = review_marker
+            path.write_bytes(plistlib.dumps(info))
+        return built
+
+    monkeypatch.setattr(module, "build_native_app", build_linked)
+    if review_marker is not None:
+        with pytest.raises(RuntimeError, match="identity differs"):
+            module.native_payload(tmp_path, COMMIT, VERSION, linked_tauri=linked)
+        return
+    files, modes, native, apps = module.native_payload(
+        tmp_path, COMMIT, VERSION, linked_tauri=linked
+    )
+    assert files[BINARY] == app_files()[BINARY]
+    assert modes[BINARY] == 0o755
+    assert native == descriptor()
+    assert apps["kiros"]["bundle_id"] == "de.netzwerkpunkt.kiros"
+    assert files[KIROS_BINARY] == kiros_app_files()[KIROS_BINARY]
+    assert len(builds) == 1 and all(not path.exists() for path in builds[0])
+
+
+def test_linked_tauri_release_keeps_kiros_from_the_appkit_companion(tmp_path, monkeypatch):
+    module = script("build_release")
+    calls = []
+
+    class Loader:
+        def create_module(self, spec):
+            return None
+
+        def exec_module(self, target):
+            def build(destination, *, kiros_destination=None):
+                calls.append(("appkit", destination, kiros_destination))
+                return str(destination)
+
+            def build_tauri_release_candidate(destination, *linked):
+                calls.append(("tauri", destination, linked))
+                return str(destination)
+
+            target.build = build
+            target.build_tauri_release_candidate = build_tauri_release_candidate
+
+    monkeypatch.setattr(
+        module.importlib.util,
+        "spec_from_file_location",
+        lambda name, path: importlib.machinery.ModuleSpec(name, Loader()),
+    )
+    destination, kiros = tmp_path / "KiraBridge.app", tmp_path / "KirOS.app"
+    linked = (tmp_path / "linked", COMMIT, "d" * 64)
+    assert module.build_native_app(destination, kiros_destination=kiros, linked_tauri=linked) == (
+        destination
+    )
+    companion = tmp_path / ".appkit-companion" / "KiraBridge.app"
+    assert calls == [("appkit", companion, kiros), ("tauri", destination, linked)]
+    assert companion.parent.stat().st_mode & 0o777 == 0o700
+    calls.clear()
+    assert module.build_native_app(destination, kiros_destination=kiros) == destination
+    assert calls == [("appkit", destination, kiros)]

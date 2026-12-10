@@ -10,19 +10,8 @@ enum FamilyFiles {
         return p
     }
     static func read(_ path: String, limit: Int=65536, privateMode: Bool=false) throws -> Data {
-        let fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK)
-        guard fd>=0 else { throw FamilyFailure("family_file_unavailable") }
-        defer { close(fd) }
-        var s=stat()
-        guard fstat(fd,&s)==0,(s.st_mode&S_IFMT)==S_IFREG,s.st_uid==getuid() || s.st_uid==0,
-              s.st_mode&0o022==0,(!privateMode || (s.st_uid==getuid() && s.st_mode&0o077==0)),
-              s.st_size>=0,s.st_size<=limit else { throw FamilyFailure("family_file_untrusted") }
-        let data=try FileHandle(fileDescriptor:fd,closeOnDealloc:false).read(upToCount:Int(s.st_size)+1) ?? Data()
-        var after=stat()
-        guard data.count==s.st_size,fstat(fd,&after)==0,s.st_ino==after.st_ino,
-              s.st_size==after.st_size,s.st_mtimespec.tv_sec==after.st_mtimespec.tv_sec,
-              s.st_mtimespec.tv_nsec==after.st_mtimespec.tv_nsec else { throw FamilyFailure("family_file_changed") }
-        return data
+        do { return try FamilyConfiguration.read(path, limit: limit, privateMode: privateMode) }
+        catch let error as FamilyConfiguration.FileError { throw FamilyFailure(error.rawValue) }
     }
     static func hash(_ data: Data) -> String { SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined() }
     static func fileID(_ path: String) throws -> String {
@@ -50,14 +39,7 @@ final class FamilyNativePort: FamilyWindowPort {
     var changingGeometry=Set<String>()
     var reopenedWindowIDs: [String:Int]=[:]
     static func registrationPath(home: String, familyHome: String?) -> String {
-        let legacy = home + "/.config/kirabridge/family-windows.json"
-        let family = familyHome.flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
-            ?? home + "/Library/Application Support/KiraBridge Family"
-        let tool = URL(fileURLWithPath: family, isDirectory: true).appendingPathComponent("KiraBridge")
-        guard let data = try? FamilyFiles.read(tool.appendingPathComponent("tool.json").path),
-              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              manifest["layout_state"] as? String == "active" else { return legacy }
-        return tool.appendingPathComponent("config/family-windows.json").path
+        FamilyConfiguration.registrationPath(home: home, familyHome: familyHome)
     }
     private let home: String
     private let familyHome: String?
@@ -448,15 +430,27 @@ final class FamilyNativeJournal: FamilyWindowJournal {
 
 @MainActor
 enum FamilyWindowNative {
-    static func perform(_ operation: String, _ args: [String:Any]) async throws -> [String:Any] {
+    struct Request {
+        let operation: String
+        let target: String
+        let sourcePID: Int32
+        let sourceStart: String?
+    }
+
+    static func perform(_ operation: String, _ args: [String:Any],
+                        broker: ((Request) async throws -> [String: Any])? = nil) async throws -> [String:Any] {
         do {
-            guard SystemBridgeRuntime.principal=="local",Set(args.keys).isSubset(of:["target","source_pid","source_start"]),
+            guard operation == "family.window.switch" || operation == "family.window.inspect",
+                  SystemBridgeRuntime.principal=="local",Set(args.keys).isSubset(of:["target","source_pid","source_start"]),
                   let target=args["target"] as? String,FamilyWindowBroker.catalog.contains(target) else { throw FamilyFailure("family_request_invalid") }
             let pid=try SystemBridge.integer(args,"source_pid")
             guard pid>1,pid<=Int(Int32.max),args["source_start"]==nil || args["source_start"] is String else { throw FamilyFailure("family_source_invalid") }
+            let request = Request(operation: operation, target: target, sourcePID: Int32(pid),
+                                  sourceStart: args["source_start"] as? String)
+            if let broker { return try await broker(request) }
             let port=try FamilyNativePort()
             if operation=="family.window.inspect" {
-                let source=try port.source(Int32(pid),args["source_start"] as? String)
+                let source=try port.source(request.sourcePID,request.sourceStart)
                 var apps: [[String:Any]]=[]
                 for product in port.registeredProducts {
                     if let app=try port.identity(product) {
@@ -465,16 +459,15 @@ enum FamilyWindowNative {
                         apps.append(row)
                     }
                 }
-                return ["success":true,"effect":"none","caller_bound":(try? port.caller(pid:Int32(pid),start:source.start)) != nil,
+                return ["success":true,"effect":"none","caller_bound":(try? port.caller(pid:request.sourcePID,start:source.start)) != nil,
                     "source_identity":source.json,"registered_apps":apps,"accessibility_granted":AXIsProcessTrusted(),
                     "permission_requested":false,"automatic_retry":false,
                     "last_operation":try FamilyNativeJournal.observation(NSHomeDirectory()+"/.local/state/kirabridge/family-windows/last-operation.json") as Any? ?? NSNull(),
                     "display_backing_scales":NSScreen.screens.map(\.backingScaleFactor)]
             }
-            guard operation=="family.window.switch" else { throw FamilyFailure("family_request_invalid") }
-            _=try port.caller(pid:Int32(pid),start:args["source_start"] as? String)
+            _=try port.caller(pid:request.sourcePID,start:request.sourceStart)
             let journal=try FamilyNativeJournal(directory:NSHomeDirectory()+"/.local/state/kirabridge/family-windows")
-            return try await FamilyWindowBroker(port,journal).switchTo(target,sourcePID:Int32(pid),sourceStart:args["source_start"] as? String)
+            return try await FamilyWindowBroker(port,journal).switchTo(request.target,sourcePID:request.sourcePID,sourceStart:request.sourceStart)
         } catch let error as FamilyFailure {
             throw SystemBridge.fail(error.code,"Native family operation refused; inspect before retrying",unknown:error.unknown)
         } catch let error as SystemBridgeFailure {

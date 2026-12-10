@@ -149,6 +149,76 @@ unregistered `kiros` fails with `family_target_invalid` and no window effect. Th
 choreography binds `kiros` only when it is registered. The change takes effect after the
 signed native broker is rebuilt and installed; running registrations are not rewritten.
 
+### Tauri review target
+
+The macOS Tauri target in `integrations/desktop/tauri` is a separate review and
+release-candidate host; the ordinary AppKit companion and installer keep their
+entry point. The AppKit window and Showbox behaviour above remain authoritative.
+
+Tauri preserves the same opt-in pilot. The host checks the active, authenticated
+main console and presents the dashboard in its own native view. **Return to
+console** restores the previous workspace and its panes while retaining the
+pilot session. Close and Quit await cleanup of that owned session through the
+existing native shutdown callback. The ordinary TollGate dock action still
+uses the standalone broker.
+
+The Tauri target keeps the authenticated Browser console in the center while
+native Family features are migrated. Its native strip owns two Showbox
+selectors with off, closed and open states for the current workspace. The
+console keeps its regular Browser rail content and omits the duplicate
+Browser Showbox controls in this host. The side slots sit beside the console,
+shrink with the window and preserve a 480-point center area. A retained
+WebView belongs to one app and side. Switching between KiraBridge and KirOS
+presents only the active views and preserves the other views' document state.
+The players load `/showbox-panel` from the same `localhost` panel origin as the
+AppKit tabs, separate from the authenticated `127.0.0.1` console, and use the
+persistent default WebKit store. Only the owning top-level document can open
+the side's ZIP chooser. The Showbox views carry no native command capability.
+Unlike the AppKit tabs, whose visibility and selection are stored per side,
+the Tauri selectors keep their own per-product, per-side preferences
+(`family.showbox.<app>.<side>.visible` and `.open`); the two hosts do not share
+these settings yet.
+
+An open Showbox in the Tauri window takes the place of the regular panel on
+its side. The other panel follows its own preference. The normal panel control
+is unavailable while its Showbox is open, and closing the Showbox restores the
+saved choice. Tauri uses the full window width for the panel breakpoint. The
+standalone browser uses its own viewport.
+
+The KiraBridge console's existing **Protokoll** action opens a separate native
+window with the current signed-in console session. Invoking it again reloads
+and brings the same log window forward. The console workspace stays open.
+The log window allows only the owned protocol document and has no Tauri
+command access. Losing the console session closes its log. The protocol asset
+and revocation wiring are covered by `tests/test_tauri_console_protocol.py`.
+
+The existing Family Dock switches between local KiraBridge and KirOS work
+areas in the Tauri window. Icon and name controls use the same local route
+and focus the selected tab. Reopen raises the retained main window.
+The four standalone targets use the installed Family broker. Only the
+authenticated main console can present a catalog ID. Starting a switch
+requires a fresh session check for the same document. The Dock reports focus
+after a verified broker receipt and blocks retries after an uncertain result.
+The installed system worker uses the same native broker as AppKit and is
+selected before Wry by the sole internal `--system-operation` argument.
+Review bundles refuse both startup routes before loading owner settings.
+
+The authenticated Tauri KirOS work area mounts the original native workspace
+under the Browser console and beside its Showboxes. Its team editor, pane
+layouts, session tabs and detach/reattach controls share the AppKit controller
+and the existing compare-and-save workspace file. A concurrent change refreshes
+the saved state and leaves the next choice to the user. The selected pane can
+verify the installed launcher and its sealed terminal resources. Workspace
+switching retains the owned sessions and hides their inactive surfaces.
+Terminal input follows the exact selected pane in its active window. Close and
+Quit await each owned terminal and report unconfirmed cleanup.
+
+**Results** opens the shared native KirOS result inspector alongside the console.
+It reads the selected team's work folder and offers Quick Look and Finder for
+the selected file. Changing teams refreshes the inspector. Leaving the
+authenticated KirOS work area closes it. The right Showbox retains its own
+view and settings.
+
 ### KirOS team workspace
 
 The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
@@ -208,7 +278,11 @@ visibility. The outer window and the selected record stay in place when either
 panel is toggled.
 **Open ThreadDesk** opens or focuses the original workspace. Opening the selected
 record in that workspace is pending. Mark changes belong to ThreadDesk's original
-interface.
+interface. In Tauri, the same native view occupies the existing embedded
+product slot. The native **Return to console** action restores the previous
+console view. Both side-panel controls continue to act on ThreadDesk's own
+panes while its workspace is visible. The standalone command continues to use
+the registered window broker.
 
 The authenticated console uses three read endpoints under
 `/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`

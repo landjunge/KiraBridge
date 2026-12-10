@@ -24,11 +24,7 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
     desktop = root / "integrations/desktop"
     pty = desktop / "pty"
     harness = root / "tests/fixtures/kiros_workspace/Session.swift"
-    palette = tmp_path / "FamilyPalette.swift"
-    marker = "// MARK: ProductHeader.swift"
-    source = (desktop / "FamilyShell.swift").read_text()
-    assert source.count(marker) == 1
-    palette.write_text(source.split(marker)[0])
+    palette = desktop / "FamilyViewSupport.swift"
 
     launcher = tmp_path / "FamilyPTYChild"
     transport = tmp_path / "FamilyOwnedPTY.o"
@@ -44,6 +40,7 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
         "FamilyComponents.swift",
         "FamilyData.swift",
         "FamilyInspector.swift",
+        "KirOSResultsView.swift",
     )
     sources = [desktop / name for name in names]
     for path in sources:
