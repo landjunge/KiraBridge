@@ -36,11 +36,12 @@ enum FamilyFiles {
 @MainActor
 final class FamilyNativePort: FamilyWindowPort {
     static let bundles=["kirabridge":"de.netzwerkpunkt.kirabridge","threaddesk":"de.netzwerkpunkt.threaddesk.tauri",
-        "4allpass":"de.netzwerkpunkt.fourallpass","tollgate":"de.netzwerkpunkt.tollgate","agent-authority":"de.agentauthority.observer"]
+        "4allpass":"de.netzwerkpunkt.fourallpass","tollgate":"de.netzwerkpunkt.tollgate","agent-authority":"de.agentauthority.observer","kiros":"de.netzwerkpunkt.kiros"]
     let registryPath: String
     let registryData: Data
     let registry: [String: Any]
     let paths: [String: String]
+    var registeredProducts: [String] { FamilyWindowBroker.catalog.filter { paths[$0] != nil } }
     private let bundleIDs: [String: String]
     let pathCheckExecutable: String
     let policyPath: String
@@ -78,7 +79,7 @@ final class FamilyNativePort: FamilyWindowPort {
               policy["operations"] as? [String]==["windows.focus","accessibility.set","apps.launch"],
               let pp=policy["path"] as? String,let sha=policy["sha256"] as? String,
               sha.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
-              let apps=r["apps"] as? [String: [String: String]],Set(apps.keys)==Set(self.bundleIDs.keys) else {
+              let apps=r["apps"] as? [String: [String: String]],Set(FamilyWindowBroker.products).isSubset(of:Set(apps.keys)),Set(apps.keys).isSubset(of:Set(self.bundleIDs.keys)) else {
             throw FamilyFailure("family_registry_invalid")
         }
         var registered: [String:String]=[:]
@@ -87,7 +88,7 @@ final class FamilyNativePort: FamilyWindowPort {
                   let path=item["path"],path.hasSuffix(".app") else { throw FamilyFailure("family_registry_invalid") }
             registered[product]=try FamilyFiles.canonical(path)
         }
-        guard Set(registered.values).count==5 else { throw FamilyFailure("family_registry_invalid") }
+        guard Set(registered.values).count==registered.count else { throw FamilyFailure("family_registry_invalid") }
         paths=registered;registry=r;policyPath=try FamilyFiles.canonical(pp);policySHA=sha
         try self.policy()
     }
@@ -154,7 +155,7 @@ final class FamilyNativePort: FamilyWindowPort {
     }
     func source(_ pid: Int32, _ start: String?) throws -> FamilyIdentity {
         guard pid>1,pid != getpid() else { throw FamilyFailure("family_source_invalid") }
-        for product in FamilyWindowBroker.products {
+        for product in registeredProducts {
             if let app=try identity(product),app.pid==pid {
                 guard start==nil || app.start==start else { throw FamilyFailure("family_source_changed") }
                 return app
@@ -450,14 +451,14 @@ enum FamilyWindowNative {
     static func perform(_ operation: String, _ args: [String:Any]) async throws -> [String:Any] {
         do {
             guard SystemBridgeRuntime.principal=="local",Set(args.keys).isSubset(of:["target","source_pid","source_start"]),
-                  let target=args["target"] as? String,FamilyWindowBroker.products.contains(target) else { throw FamilyFailure("family_request_invalid") }
+                  let target=args["target"] as? String,FamilyWindowBroker.catalog.contains(target) else { throw FamilyFailure("family_request_invalid") }
             let pid=try SystemBridge.integer(args,"source_pid")
             guard pid>1,pid<=Int(Int32.max),args["source_start"]==nil || args["source_start"] is String else { throw FamilyFailure("family_source_invalid") }
             let port=try FamilyNativePort()
             if operation=="family.window.inspect" {
                 let source=try port.source(Int32(pid),args["source_start"] as? String)
                 var apps: [[String:Any]]=[]
-                for product in FamilyWindowBroker.products {
+                for product in port.registeredProducts {
                     if let app=try port.identity(product) {
                         var row=app.json
                         if let w=try? port.window(app) { row["outer_bounds"]=w.bounds.json;row["visible"]=w.visible }

@@ -62,6 +62,11 @@ protocol FamilyWindowPort: AnyObject {
     func hide(_ app: FamilyIdentity, _ window: FamilyWindow, check: () throws -> Void) async throws
     func restore(_ app: FamilyIdentity, _ window: FamilyWindow, check: () throws -> Void) async throws
     func frontmost() -> Int32?
+    /// Required products plus the optional ones that this registration contains.
+    var registeredProducts: [String] { get }
+}
+extension FamilyWindowPort {
+    var registeredProducts: [String] { FamilyWindowBroker.products }
 }
 @MainActor
 protocol FamilyWindowJournal: AnyObject {
@@ -76,6 +81,11 @@ protocol FamilyWindowJournal: AnyObject {
 @MainActor
 final class FamilyWindowBroker {
     static let products=["kirabridge","threaddesk","4allpass","tollgate","agent-authority"]
+    /// Owner decision 10.12.2026: KirOS is its own family app. It is optional in a registration, so an
+    /// existing five-product registration keeps working unchanged.
+    static let optionalProducts=["kiros"]
+    static let catalog=products+optionalProducts
+    var products: [String] { port.registeredProducts }
     let port: FamilyWindowPort
     let journal: FamilyWindowJournal
     var source: FamilyIdentity!
@@ -97,7 +107,7 @@ final class FamilyWindowBroker {
             throw FamilyFailure("family_display_changed")
         }
         guard try port.caller(pid:source.pid,start:source.start)==source else { throw FamilyFailure("family_caller_changed") }
-        for product in Self.products {
+        for product in products {
             guard try port.identity(product)==bound[product] else { throw FamilyFailure("family_roster_changed") }
         }
         for (product, app) in bound {
@@ -119,12 +129,12 @@ final class FamilyWindowBroker {
     }
     var targetProduct=""
     func switchTo(_ target: String, sourcePID: Int32, sourceStart: String?) async throws -> [String: Any] {
-        guard Self.products.contains(target) else { throw FamilyFailure("family_target_invalid") }
+        guard products.contains(target) else { throw FamilyFailure("family_target_invalid") }
         targetProduct=target
         try port.policy()
         source=try port.caller(pid:sourcePID,start:sourceStart)
         guard port.frontmost()==source.pid else { throw FamilyFailure("family_source_not_frontmost") }
-        for product in Self.products { bound[product]=try port.identity(product) }
+        for product in products { bound[product]=try port.identity(product) }
         guard bound[source.product]==source, let main=try port.window(source), main.visible else {
             throw FamilyFailure("family_source_window_unavailable")
         }

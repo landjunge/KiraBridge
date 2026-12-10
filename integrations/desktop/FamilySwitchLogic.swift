@@ -4,7 +4,7 @@
 import Foundation
 
 let familySwitchCatalogIDs: Set<String> = [
-    "kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority",
+    "kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros",
 ]
 
 /// Read-only installation evidence for the header. The window broker still checks its own registry.
