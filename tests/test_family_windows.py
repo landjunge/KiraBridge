@@ -439,7 +439,7 @@ def test_registration_does_not_authorize_another_principal(policy):
 
 
 def test_kiros_is_an_optional_sixth_product_and_old_registrations_stay_valid(policy):
-    """Owner decision 10.12.2026: KirOS is its own app, but a five-product registration stays valid."""
+    """Owner decision 10.12.2026: KirOS is its own app; five-product registrations stay valid."""
     config = load_config(str(policy[0]))
     expected = family.policy_snapshot(config, "local")
     assert family.FamilyRequest(target="kiros", source_pid=123).target == "kiros"
@@ -451,10 +451,17 @@ def test_kiros_is_an_optional_sixth_product_and_old_registrations_stay_valid(pol
     }
     registry = {"schema": family.SCHEMA, "enabled": True, "policy": expected, "apps": apps}
     family.validate_registry(registry, expected)  # the five-product registration is unchanged
-    with_kiros = {**apps, "kiros": {"path": "/Applications/KirOS.app", "bundle_id": "de.netzwerkpunkt.kiros"}}
+    with_kiros = {
+        **apps,
+        "kiros": {"path": "/Applications/KirOS.app", "bundle_id": "de.netzwerkpunkt.kiros"},
+    }
     family.validate_registry({**registry, "apps": with_kiros}, expected)
     wrong_id = {**apps, "kiros": {"path": "/Applications/KirOS.app", "bundle_id": "test.other"}}
-    for bad in (wrong_id, {k: v for k, v in apps.items() if k != "tollgate"}, {**apps, "shell": with_kiros["kiros"]}):
+    for bad in (
+        wrong_id,
+        {k: v for k, v in apps.items() if k != "tollgate"},
+        {**apps, "shell": with_kiros["kiros"]},
+    ):
         with pytest.raises(BridgeError):
             family.validate_registry({**registry, "apps": bad}, expected)
 
