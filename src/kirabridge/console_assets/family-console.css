@@ -14,7 +14,7 @@
   --main-panel-column: 2;
   --details-panel-column: 3;
   display: grid;
-  grid-template-columns: var(--left-panel-width) minmax(0, 1fr) var(--right-panel-width);
+  grid-template-columns: var(--side-panel-width) minmax(0, 1fr) var(--side-panel-width);
   gap: 0;
   min-height: 0;
   overflow: auto;
@@ -23,6 +23,10 @@
 :root[data-native-showbox-left] .workspace.family-workspace { --left-panel-width: 0px; }
 .workspace.family-workspace.right-collapsed,
 :root[data-native-showbox-right] .workspace.family-workspace { --right-panel-width: 0px; }
+.workspace.family-workspace:is(.left-collapsed, .right-collapsed),
+:root:is([data-native-showbox-left], [data-native-showbox-right]) .workspace.family-workspace {
+  grid-template-columns: var(--left-panel-width) minmax(0, 1fr) var(--right-panel-width);
+}
 .family-workspace > .agent-sidebar { grid-column: 1; }
 .family-workspace > .main-panel { grid-column: var(--main-panel-column); }
 .family-workspace > .details-panel { grid-column: var(--details-panel-column); }
