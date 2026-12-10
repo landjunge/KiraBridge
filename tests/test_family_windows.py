@@ -300,7 +300,8 @@ async def test_native_entry_does_not_initialize_bridge_or_sqlite(policy, monkeyp
     await cli.execute(args(policy, "registration"))
     result = json.loads(capsys.readouterr().out)
     assert result["enabled"] is False
-    assert set(result["apps"]) == set(family.PRODUCTS)
+    # KirOS is optional: registered only when its bundle is installed on this machine.
+    assert set(family.REQUIRED_PRODUCTS) <= set(result["apps"]) <= set(family.PRODUCTS)
     assert not (policy[0].parent / "never-created").exists()
 
 
@@ -435,3 +436,37 @@ def test_registration_must_be_owner_only(policy, mode):
 def test_registration_does_not_authorize_another_principal(policy):
     with pytest.raises(BridgeError):
         family.policy_snapshot(load_config(str(policy[0])), "chatgpt")
+
+
+def test_kiros_is_an_optional_sixth_product_and_old_registrations_stay_valid(policy):
+    """Owner decision 10.12.2026: KirOS is its own app; five-product registrations stay valid."""
+    config = load_config(str(policy[0]))
+    expected = family.policy_snapshot(config, "local")
+    assert family.FamilyRequest(target="kiros", source_pid=123).target == "kiros"
+    assert family.PRODUCTS["kiros"][1] == "de.netzwerkpunkt.kiros"
+    apps = {
+        key: {"path": f"/Applications/{key}.app", "bundle_id": bundle_id}
+        for key, (_, bundle_id) in family.PRODUCTS.items()
+        if key in family.REQUIRED_PRODUCTS
+    }
+    registry = {"schema": family.SCHEMA, "enabled": True, "policy": expected, "apps": apps}
+    family.validate_registry(registry, expected)  # the five-product registration is unchanged
+    with_kiros = {
+        **apps,
+        "kiros": {"path": "/Applications/KirOS.app", "bundle_id": "de.netzwerkpunkt.kiros"},
+    }
+    family.validate_registry({**registry, "apps": with_kiros}, expected)
+    wrong_id = {**apps, "kiros": {"path": "/Applications/KirOS.app", "bundle_id": "test.other"}}
+    for bad in (
+        wrong_id,
+        {k: v for k, v in apps.items() if k != "tollgate"},
+        {**apps, "shell": with_kiros["kiros"]},
+    ):
+        with pytest.raises(BridgeError):
+            family.validate_registry({**registry, "apps": bad}, expected)
+
+
+def test_unregistered_kiros_is_not_registered_by_template(policy, monkeypatch):
+    config = load_config(str(policy[0]))
+    monkeypatch.setattr(family, "_installed_bundle", lambda path, identity: False)
+    assert "kiros" not in family.registration_template(config, "local")["apps"]

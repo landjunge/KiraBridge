@@ -32,14 +32,18 @@ PRODUCTS = {
     "4allpass": ("/Applications/4AllPass.app", "de.netzwerkpunkt.fourallpass"),
     "tollgate": ("/Applications/TollGate.app", "de.netzwerkpunkt.tollgate"),
     "agent-authority": ("/Applications/Agent Authority.app", "de.agentauthority.observer"),
+    # Optional sixth product (owner decision 10.12.2026: KirOS is its own app). Registrations
+    # without it stay valid; it is switchable only when it is registered.
+    "kiros": ("/Applications/KirOS.app", "de.netzwerkpunkt.kiros"),
 }
+REQUIRED_PRODUCTS = ("kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority")
 REQUIRED = ("windows.focus", "accessibility.set", "apps.launch")
 SCHEMA = "kirabridge.family-windows.v1"
 
 
 class FamilyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    target: Literal["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority"]
+    target: Literal["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros"]
     source_pid: StrictInt = Field(gt=1, le=2147483647)
     source_start: str | None = Field(default=None, pattern=r"^[0-9]{1,12}\.[0-9]{6}$")
 
@@ -139,6 +143,8 @@ def _registration_apps(overrides: list[str]) -> dict:
         installed = [
             path for path in dict.fromkeys(candidates) if _installed_bundle(path, bundle_id)
         ]
+        if product not in REQUIRED_PRODUCTS and not installed:
+            continue  # optional product that is not installed stays unregistered
         if len(installed) > 1:
             raise BridgeError(
                 "family_registration_ambiguous",
@@ -149,6 +155,7 @@ def _registration_apps(overrides: list[str]) -> dict:
     return {
         product: {"path": str(selected[product]), "bundle_id": bundle_id}
         for product, (_, bundle_id) in PRODUCTS.items()
+        if product in selected
     }
 
 
@@ -168,7 +175,7 @@ def validate_registry(value, expected_policy):
         or value.get("enabled") is not True
         or value.get("policy") != expected_policy
         or not isinstance(value.get("apps"), dict)
-        or set(value["apps"]) != set(PRODUCTS)
+        or not set(REQUIRED_PRODUCTS) <= set(value["apps"]) <= set(PRODUCTS)
     ):
         raise BridgeError(
             "family_registry_invalid", "Registration does not match the current policy"
@@ -244,8 +251,8 @@ async def execute_family(args, *, transport=None):
     admitted_registry = read_registry()
     validate_registry(admitted_registry, snapshot)
     if args.action == "path-check":
-        if args.target not in PRODUCTS:
-            raise BridgeError("family_target_invalid", "Unknown family product")
+        if args.target not in PRODUCTS or args.target not in admitted_registry["apps"]:
+            raise BridgeError("family_target_invalid", "Unknown or unregistered family product")
         return authorize_registered_path(config, args.principal, admitted_registry, args.target)
     try:
         source_pid = int(args.source_pid)
@@ -257,6 +264,8 @@ async def execute_family(args, *, transport=None):
         target=args.target, source_pid=source_pid, source_start=args.source_start
     )
     if args.action == "switch":
+        if request.target not in admitted_registry["apps"]:
+            raise BridgeError("family_target_invalid", "Family product is not registered")
         authorize_registered_path(config, args.principal, admitted_registry, request.target)
     if transport is None:
         contract = installed_native_contract(__file__)

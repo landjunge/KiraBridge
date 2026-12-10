@@ -139,6 +139,16 @@ own native window. A frame on a disconnected display is ignored. The normal
 minimum outer window size is 820 × 640 points, limited by unusually small
 displays.
 
+### KirOS in the family window switch
+
+Owner decision 10.12.2026 (work plan `7bb627e45ec3`, design `d08b73529010`): KirOS is its
+own family app. The window broker accepts `kiros` as an **optional** sixth product: a
+registration with the five required products stays valid unchanged, and `kiros` is
+switchable only when its bundle (`de.netzwerkpunkt.kiros`) is registered. A request for an
+unregistered `kiros` fails with `family_target_invalid` and no window effect. The window
+choreography binds `kiros` only when it is registered. The change takes effect after the
+signed native broker is rebuilt and installed; running registrations are not rewritten.
+
 ### KirOS team workspace
 
 The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
