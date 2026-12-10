@@ -180,17 +180,17 @@ async function run() {
     assert.ok(await tauriConsole.locator("#details-panel").isVisible());
     const kirosDockName = tauriConsole.locator('[data-family-dock-app="kiros"]');
     await kirosDockName.click();
-    assert.ok(await tauriConsole.locator("#kiros").isVisible());
-    await tauriConsole.waitForFunction(() => window.fixturePresentations.some(item => item.workspace === "kiros"));
-    assert.equal(await kirosDockName.getAttribute("aria-current"), "page");
-    assert.equal(await tauriConsole.locator(":focus").getAttribute("data-view"), "kiros");
+    // Main's browser console has no KirOS view (KirOS is its own Family app),
+    // so the Tauri Dock keeps the regular hint and stays in the overview.
+    const tauriKirOSHint = tauriConsole.getByRole("dialog", {name: "KirOS"});
+    assert.match(await tauriKirOSHint.textContent(), /KiraBridge-Mac-App/);
+    assert.ok(await tauriConsole.locator("#overview").isVisible());
+    await tauriKirOSHint.getByRole("button", {name: "Schließen"}).click();
     const kiraDockName = tauriConsole.locator('[data-family-dock-app="kirabridge"]');
     await kiraDockName.click();
     assert.ok(await tauriConsole.locator("#overview").isVisible());
     assert.equal(await kiraDockName.getAttribute("aria-current"), "page");
     assert.equal(await tauriConsole.locator(":focus").getAttribute("data-view"), "overview");
-    await tauriConsole.locator(".kb-kiros-icon").click();
-    assert.ok(await tauriConsole.locator("#kiros").isVisible());
     await tauriConsole.locator('[data-product-header] [data-app-id="kirabridge"]').click();
     assert.ok(await tauriConsole.locator("#overview").isVisible());
     assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), []);
@@ -203,7 +203,7 @@ async function run() {
 
     console.log(JSON.stringify({ live, kirabridge: normal,
       panelWidths, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
-      tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriWorkspaceEvent: true,
+      tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
       localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {
     await browser.close();

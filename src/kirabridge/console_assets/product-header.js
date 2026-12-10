@@ -141,7 +141,9 @@ if (toolSwitcher && !nativeShell) {
   document.body.append(dialog);
 
   const openKirOS = () => {
-    if (tauriDock) { openDockWorkspace("kiros"); return; }
+    // Tauri uses a local KirOS work area only where the console still offers one;
+    // otherwise it keeps the regular hint, as KirOS is its own Family app.
+    if (tauriDock && openDockWorkspace("kiros") !== "missing") return;
     message.textContent = locale === "de" ? "Öffne KirOS in der KiraBridge-Mac-App." : "Open KirOS in the KiraBridge Mac app.";
     close.textContent = locale === "de" ? "Schließen" : "Close";
     if (!dialog.open) dialog.showModal();
