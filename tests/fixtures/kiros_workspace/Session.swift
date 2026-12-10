@@ -23,7 +23,7 @@ struct SessionFixture {
             let route = "codex#\(created.count + 1)"
             let command = FamilyTerminal.Command(launcher: launcher, executable: executable,
                                                  arguments: [], environment: nil)
-            let result = FamilyTerminal(document: document, verifyStart: { true }) { complete in
+            let result = FamilyTerminal(document: document, verifyStart: { true }, localize: { L($0) }) { complete in
                 complete(.success(.init(command: command, bridgeSessionID: route) { done in
                     DispatchQueue.main.async {
                         released.insert(route)

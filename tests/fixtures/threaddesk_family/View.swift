@@ -1,4 +1,10 @@
 import AppKit
+import WebKit
+
+@MainActor
+func probeAuthenticatedProductConsole(_ view: WKWebView, frame: WKFrameInfo?, reply: @escaping (Bool) -> Void) {
+    preconditionFailure("The detached fixture must not use a console")
+}
 
 private final class FixtureReads {
     struct Pending {
@@ -58,6 +64,14 @@ private func document(_ body: String, entries: [String] = [], next: Int? = nil) 
 struct TestThreadDeskFamilyView {
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        for path in ["collection?slot=K2", "document?id=fixture", "links?id=fixture"] {
+            precondition(isThreadDeskFamilyRead("/api/family/threaddesk/" + path))
+        }
+        for path in ["/api/control/status", "/api/family/threaddesk/collection/", "/api/family/threaddesk/edit",
+                     "/api/family/threaddesk/document#preview", "//127.0.0.1/api/family/threaddesk/links",
+                     "http://127.0.0.1:8766/api/family/threaddesk/document"] {
+            precondition(!isThreadDeskFamilyRead(path))
+        }
         FamilyLocalization.choose("de")
         let calls = FixtureReads()
         let suite = "ThreadDeskPanelFixture-\(UUID().uuidString)"

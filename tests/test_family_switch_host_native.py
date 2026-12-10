@@ -27,6 +27,7 @@ def family_host(tmp_path_factory):
             "-parse-as-library",
             "-target",
             f"{platform.machine()}-apple-macosx12.0",
+            str(root / "integrations/desktop/DesktopConsoleBootstrap.swift"),
             str(root / "integrations/desktop/FamilySwitchLogic.swift"),
             str(root / "tests/fixtures/desktop_bootstrap/FamilySwitchHarness.swift"),
             "-o",
@@ -41,9 +42,19 @@ def family_host(tmp_path_factory):
 
 
 def invoke(binary, *args):
-    result = subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=5)
+    result = subprocess.run(
+        [str(binary), *args],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        env={"PATH": "/usr/bin:/bin"},
+    )
     assert result.returncode == 0, result.stderr
     return result.stdout.strip()
+
+
+def test_standalone_dock_binds_launch_and_verified_reply_to_the_owned_document(family_host):
+    assert invoke(family_host, "dock-broker") == "verified scoped broker lifecycle"
 
 
 def good_receipt():
@@ -185,3 +196,41 @@ def test_family_icon_installation_requires_matching_bundle_and_executable(family
     info.unlink()
     os.mkfifo(info)
     assert not installed()
+
+
+@pytest.mark.parametrize(
+    "change,outcome",
+    [
+        ({}, "threaddesk"),
+        ({"body": "4allpass"}, "4allpass"),
+        ({"body": "tollgate"}, "tollgate"),
+        ({"body": "agent-authority"}, "agent-authority"),
+        ({"review": True}, "review"),
+        ({"sameView": False}, "rejected"),
+        ({"mainFrame": False}, "rejected"),
+        ({"authenticated": False}, "rejected"),
+        ({"ownsDocument": False}, "rejected"),
+        ({"scheme": "https"}, "rejected"),
+        ({"host": "localhost"}, "rejected"),
+        ({"port": 8767}, "rejected"),
+        ({"body": "kirabridge"}, "rejected"),
+        ({"body": "kiros"}, "rejected"),
+        ({"body": "https://example.test/"}, "rejected"),
+        ({"body": 1234}, "rejected"),
+        ({"body": {"appId": "threaddesk", "pid": 1234}}, "rejected"),
+    ],
+)
+def test_tauri_dock_admits_only_a_standalone_id_in_authenticated_main(family_host, change, outcome):
+    value = {
+        "sameView": True,
+        "mainFrame": True,
+        "authenticated": True,
+        "ownsDocument": True,
+        "scheme": "http",
+        "host": "127.0.0.1",
+        "port": 8766,
+        "review": False,
+        "body": "threaddesk",
+        **change,
+    }
+    assert invoke(family_host, "dock", json.dumps(value)) == outcome

@@ -1,0 +1,232 @@
+import AppKit
+
+// MARK: Theme.swift
+
+enum Palette {
+    static func adaptive(_ dark: String, _ light: String) -> NSColor {
+        NSColor(name: nil) { appearance in
+            hex(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+        }
+    }
+
+    static func hex(_ s: String) -> NSColor {
+        let v = UInt64(s, radix: 16) ?? 0
+        return NSColor(srgbRed: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255,
+                       blue: Double(v & 255) / 255, alpha: 1)
+    }
+
+    // NetzwerkPunkt Bedienbasis 0.1 roles; native adaptive Light surfaces retained.
+    static let background = adaptive("121316", "f5f6f8"), surface = adaptive("1a1c20", "ffffff")
+    static let raised = adaptive("25282e", "eceef2")
+    static let border = adaptive("353940", "d8dce4"), accent = adaptive("edf0f4", "172539")
+    static let muted = adaptive("afb6c1", "5b6370")
+    static let decoration = border.withAlphaComponent(0.35)
+    static let wordmark = adaptive("ffffff", "17191f")
+
+    // KiraBridge brand frame, the pinned manifest colour of the own icon.
+    static let brand = adaptive("fc63ad", "a72669")
+    static let kirosBrand = adaptive("4fe08e", "246943")
+    static let green = adaptive("7bdaa7", "246943"), amber = adaptive("e4be70", "805f15")
+    static let risk = adaptive("f49b9b", "963737")
+}
+
+/// The small local DE/EN table that replaces AuthorityCore's Localization.
+enum FamilyLocalization {
+    static let changed = Notification.Name("KiraBridgeFamilyLocalizationChanged")
+    static private(set) var language = "de"
+    private static let table: [String: (String, String)] = [
+        "app.about": ("Über KiraBridge", "About KiraBridge"),
+        "app.quit": ("KiraBridge beenden", "Quit KiraBridge"),
+        "kiros.about": ("Über KirOS", "About KirOS"),
+        "kiros.quit": ("KirOS beenden", "Quit KirOS"),
+        "app.openError": ("KiraBridge konnte nicht geöffnet werden", "KiraBridge could not be opened"),
+        "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
+        "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
+        "toolbar.sidebar": ("Agenten", "Agents"),
+        "toolbar.magnet": ("Magnetmodus", "Magnet mode"),
+        "toolbar.magnetOn": ("Magnetmodus aus", "Turn magnet mode off"),
+        "toolbar.magnetOff": ("Magnetmodus an", "Turn magnet mode on"),
+        "toolbar.magnetUnavailable": ("Magnetmodus nicht verfügbar", "Magnet mode unavailable"),
+        "toolbar.magnetEnabled": ("Aktiv", "On"),
+        "toolbar.magnetDisabled": ("Aus", "Off"),
+        "toolbar.inspector": ("Details", "Details"),
+        "family.products": ("Produkte der Familie", "Family products"),
+        "family.selected": ("Ausgewählt", "Selected"),
+        "family.language": ("Sprache", "Language"),
+        "family.appearance": ("Farbschema", "Color scheme"),
+        "family.light": ("Hell", "Light"),
+        "family.dark": ("Dunkel", "Dark"),
+        "family.agents": ("Agenten", "Agents"),
+        "family.details": ("Details", "Details"),
+        "family.placeholder": ("Weitere Inhalte folgen.", "More content will follow."),
+        "family.unknown": ("Status ungeprüft", "Status not checked"),
+        "family.version": ("Version [version]", "Version [version]"),
+        "family.versionUnknown": ("Version unbekannt", "Version unknown"),
+        "family.switching": ("Wechsel wird ausgeführt …", "Switching …"),
+        "family.tollgateNotConfigured": ("TollGate ist für diese Ansicht nicht freigegeben.", "TollGate is not configured for this view."),
+        "family.tollgateInUse": ("TollGate läuft bereits. Nutze diese Instanz.", "TollGate is already running. Use that instance."),
+        "family.tollgateOwnerUnresolved": ("TollGate-Instanz ungeklärt. Erneut versuchen.", "Could not check for a running TollGate instance. Try again."),
+        "family.tollgateUnavailable": ("TollGate konnte nicht angezeigt werden. Wähle TollGate erneut.", "TollGate could not be displayed. Select TollGate again."),
+        "family.tollgateEnded": ("Die eingebettete TollGate-Sitzung ist beendet.", "The embedded TollGate session ended."),
+        "family.focused": ("Fenster fokussiert.", "Window focused."),
+        "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
+        "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
+        "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
+        "family.kirosInstallUnavailable": ("KirOS · Passende aktive Desktop-Installation mit geprüftem Launcher erforderlich", "KirOS · A matching active desktop installation with a verified launcher is required"),
+        "family.kirosExecFailed": ("CLI konnte nicht gestartet werden.", "The CLI could not start."),
+        "family.kirosChildFailed": ("CLI mit Fehler beendet. Die Ausgabe steht oben.", "The CLI exited with an error. See the output above."),
+        "family.kirosEnded": ("CLI-Sitzung beendet.", "CLI session ended."),
+        "family.kirosUnavailable": ("KirOS · Terminalansicht nicht verfügbar", "KirOS · Terminal view unavailable"),
+        "family.kirosOpen": ("KirOS · Teams und Terminals öffnen", "KirOS · Open teams and terminals"),
+        "family.kirosPending": ("KirOS · Sitzungsarbeitsfläche nicht verfügbar", "KirOS · Session workspace unavailable"),
+        "family.kirosProfileUnavailable": ("Für diese CLI fehlt ein ausführbares KiraBridge-Profil.", "This CLI has no runnable KiraBridge profile."),
+        "family.kirosModelInvalid": ("Die CLI-Modellauswahl ist ungültig.", "The CLI model selection is invalid."),
+        "family.kirosWorkUnavailable": ("Der Team-Arbeitsordner ist nicht verfügbar.", "The team work folder is unavailable."),
+        "family.kirosTeamUnavailable": ("Das verknüpfte KiraBridge-Team ist nicht verfügbar.", "The linked KiraBridge team is unavailable."),
+        "family.kirosMemberSessionExists": ("Für dieses Startprofil gibt es bereits eine KirOS-Sitzung.", "This profile already has a KirOS session."),
+        "family.kirosIdentityUnavailable": ("KiraBridge konnte die Sitzungskennung nicht bestätigen.", "KiraBridge could not confirm the session identity."),
+        "family.kirosCleanupUnknown": ("Der Abschluss der KiraBridge-Sitzungskennung ist unbestätigt.", "The KiraBridge session identity closure is unconfirmed."),
+        "kiros.teamContext": ("Team", "Team"),
+        "kiros.teamEdit": ("Team bearbeiten", "Edit team"),
+        "kiros.teamLinked": ("KiraBridge-Team", "KiraBridge team"),
+        "kiros.teamThread": ("ThreadDesk", "ThreadDesk"),
+        "family.notInstalled": ("nicht installiert", "not installed"),
+        "status.running": ("KiraBridge läuft", "KiraBridge running"),
+        "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
+        "status.loading": ("Dienststatus wird geladen …", "Checking service status …"),
+        "status.unknown": ("Dienststatus nicht verfügbar", "Service status unavailable"),
+        "status.working": ("KiraBridge verarbeitet Aufträge", "KiraBridge is processing work"),
+        "status.maintenance": ("Wartung läuft", "Maintenance in progress"),
+        "status.failed": ("KiraBridge antwortet nicht", "KiraBridge is not responding"),
+        "restart.title": ("KiraBridge-Dienst neu starten", "Restart the KiraBridge service"),
+        "restart.question": ("Der Hintergrunddienst wird sofort neu gestartet. Laufende Aufträge können unterbrochen werden.",
+                             "The background service restarts immediately. Running tasks may be interrupted."),
+        "restart.cancel": ("Abbrechen", "Cancel"),
+        "restart.confirm": ("Neustart", "Restart"),
+        "toolbar.permissions": ("Rechte", "Permissions"),
+        "toolbar.settings": ("Einstellungen", "Settings"),
+        "settings.openDataFolder": ("KiraBridge-Datenordner öffnen", "Open KiraBridge data folder"),
+        "settings.resolvingDataFolder": ("Datenordner wird ermittelt …", "Finding data folder…"),
+        "settings.dataFolderUnavailable": ("Datenordner konnte nicht geöffnet werden.", "Could not open the data folder."),
+        "settings.resetPanels": ("Seitenleisten zurücksetzen", "Reset sidebars"),
+        "showbox.links": ("Showbox links", "Left showbox"),
+        "showbox.rechts": ("Showbox rechts", "Right showbox"),
+        "settings.showbox": ("Showbox-Registerkarten", "Showbox tabs"),
+        "toolbar.kirosSidebarNarrow": ("Teamleiste braucht ein breiteres Fenster", "Team sidebar needs a wider window"),
+        "toolbar.kirosSidebarShow": ("Teamleiste einblenden", "Show team sidebar"),
+        "toolbar.kirosSidebarHide": ("Teamleiste ausblenden", "Hide team sidebar"),
+        "toolbar.kirosInspectorNarrow": ("Vorschau braucht ein breiteres Fenster", "Preview needs a wider window"),
+        "toolbar.kirosInspectorShow": ("Ergebnisvorschau einblenden", "Show result preview"),
+        "toolbar.kirosInspectorHide": ("Ergebnisvorschau ausblenden", "Hide result preview"),
+        "toolbar.sidebarNarrow": ("Agentenleiste braucht ein breiteres Fenster", "Agents need a wider window"),
+        "toolbar.inspectorNarrow": ("Detailleiste braucht ein breiteres Fenster", "Details need a wider window"),
+        "toolbar.sidebarShow": ("Agentenleiste einblenden", "Show agents"),
+        "toolbar.sidebarHide": ("Agentenleiste ausblenden", "Hide agents"),
+        "toolbar.inspectorShow": ("Detailleiste einblenden", "Show details"),
+        "toolbar.inspectorHide": ("Detailleiste ausblenden", "Hide details"),
+        "workspace.tools": ("Werkzeuge", "Tools"), "workspace.protocol": ("Protokoll", "Activity log"),
+        "workspace.overview": ("Arbeitsfläche", "Workspace"), "workspace.terminals": ("Terminals", "Terminals"),
+        "workspace.agents": ("Agentensitzungen", "Agent sessions"), "workspace.keyboard": ("Tastatur", "Keyboard"),
+        "workspace.doctor": ("Diagnose", "Diagnostics"), "workspace.permissions": ("Rechte", "Permissions"),
+        "workspace.settings": ("Einstellungen", "Settings"),
+        "center.workspace": ("Arbeitsfläche", "Workspace"), "center.inbox": ("Postfach", "Inbox"),
+        "center.status": ("Status", "Status"), "center.refresh": ("Aktualisieren", "Refresh"),
+        "center.agents": ("Laufende Agentenprozesse", "Agent processes running"),
+        "center.pending": ("Wartende Freigaben", "Pending approvals"), "center.coordinator": ("Koordinator", "Coordinator"),
+        "center.openTeam": ("Team öffnen", "Open team"), "center.openCards": ("Agentenkarten öffnen", "Open agent cards"),
+        "center.openApprovals": ("Freigaben öffnen", "Open approvals"),
+        "center.noCoordinator": ("Nicht zugewiesen", "Unassigned"),
+        "center.loading": ("Daten werden geladen …", "Loading data …"),
+        "center.stale": ("Letzter Stand. Abruf derzeit nicht möglich.", "Last known data. Refresh unavailable."),
+        "center.unavailable": ("Daten nicht verfügbar. Bitte erneut aktualisieren.", "Data unavailable. Try Refresh again."),
+        "center.metricUnavailable": ("Nicht verfügbar", "Unavailable"),
+        "center.consoleLoading": ("Konsole wird geladen …", "Loading console …"),
+        "center.consoleUnavailable": ("Die Konsole konnte nicht geladen werden.", "The console could not be loaded."),
+        "center.destinationUnavailable": ("Dieser Bereich konnte nicht geöffnet werden.", "This section could not be opened."),
+        "center.retryConsole": ("Konsole neu laden", "Reload console"),
+        "inspector.state": ("Prozessstatus", "Process status"), "inspector.model": ("Konfiguriertes Modell", "Configured model"),
+        "inspector.kind": ("Typ", "Type"), "inspector.version": ("Version", "Version"),
+        "inspector.effort": ("Denkstufe", "Reasoning effort"), "inspector.role": ("Teamrolle", "Team role"),
+        "inspector.session": ("Sitzung", "Session"), "inspector.host": ("Rechner", "Host"),
+        "inspector.role.coordinator": ("Koordinator", "Coordinator"), "inspector.role.worker": ("Bearbeitung", "Worker"),
+        "inspector.role.reviewer": ("Prüfung", "Reviewer"), "inspector.role.observer": ("Beobachtung", "Observer"),
+        "inspector.none": ("Keinen Agenten gewählt.", "No agent selected."),
+        "kiros.results": ("Arbeitsergebnisse", "Work results"),
+        "kiros.folder": ("KirOS-Arbeitsordner: [path]", "KirOS work folder: [path]"),
+        "kiros.noFolder": ("Der KirOS-Arbeitsordner ist nicht eingerichtet.", "The KirOS work folder is not set up."),
+        "kiros.noResults": ("Noch keine Dateien im KirOS-Arbeitsordner.", "No files in the KirOS work folder yet."),
+        "kiros.finder": ("Im Finder zeigen", "Show in Finder"),
+        "inspector.terminals": ("Terminals öffnen", "Open terminals"),
+        "center.noMessages": ("Keine Nachrichten.", "No messages."),
+        "center.noAgents": ("Keine Agenten konfiguriert.", "No agents configured."),
+        "state.active": ("Prozess läuft", "Process running"), "state.inactive": ("Kein Prozess erkannt", "No process detected"),
+        "state.unconfigured": ("Nicht konfiguriert", "Not configured"), "state.unavailable": ("Nicht verfügbar", "Unavailable"),
+        "state.unknown": ("Status nicht verfügbar", "Status unavailable"),
+        "state.retired": ("außer Betrieb", "retired"),
+    ]
+
+    static func choose(_ code: String) {
+        language = code == "en" ? "en" : "de"
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    static func text(_ key: String, _ arguments: [String: String] = [:]) -> String {
+        guard let pair = table[key] else { return key }
+        var value = language == "en" ? pair.1 : pair.0
+        for (name, replacement) in arguments { value = value.replacingOccurrences(of: "[" + name + "]", with: replacement) }
+        return value
+    }
+}
+
+func L(_ key: String, _ arguments: [String: String] = [:]) -> String {
+    FamilyLocalization.text(key, arguments)
+}
+
+func label(_ key: String, size: CGFloat = 12, weight: NSFont.Weight = .regular,
+           color: NSColor = .labelColor) -> NSTextField {
+    let view = NSTextField(labelWithString: L(key))
+    view.font = .systemFont(ofSize: size, weight: weight)
+    view.textColor = color
+    view.lineBreakMode = .byTruncatingTail
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return view
+}
+
+func wrapping(_ text: String, size: CGFloat = 12, color: NSColor = Palette.muted) -> NSTextField {
+    let v = NSTextField(wrappingLabelWithString: text)
+    v.font = .systemFont(ofSize: size)
+    v.textColor = color
+    v.lineBreakMode = .byWordWrapping
+    return v
+}
+
+class SurfaceView: NSView {
+    override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
+    required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+    var color: NSColor = Palette.surface { didSet { needsDisplay = true } }
+    var rounded: CGFloat = 0
+    override var isFlipped: Bool { true }
+    override var wantsDefaultClipping: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        color.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: rounded, yRadius: rounded).fill()
+        if rounded > 0 {
+            Palette.decoration.setStroke()
+            let p = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: rounded, yRadius: rounded)
+            p.lineWidth = 1
+            p.stroke()
+        }
+    }
+}
+
+// MARK: Controllers.swift (LayoutView)
+
+class LayoutView: SurfaceView {
+    var arrange: ((NSRect) -> Void)?
+    override func layout() { super.layout(); arrange?(bounds) }
+}
+
+
+func workspaceText(_ german: String, _ english: String) -> String {
+    FamilyLocalization.language == "de" ? german : english
+}

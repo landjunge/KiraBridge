@@ -16,6 +16,27 @@ struct OwnedBootstrapHarness {
     }
     static func main() {
         let args = CommandLine.arguments
+        if args.count == 2 && args[1] == "approvals" {
+            let environment = ProcessInfo.processInfo.environment
+            guard environment["KIRABRIDGE_CONSOLE_EMBED"] == "1",
+                  let path = environment["KIRABRIDGE_TEST_APPROVAL_RECEIPT"],
+                  let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { exit(64) }
+            writeAll(STDOUT_FILENO, Array(data))
+            return
+        }
+        if args.count == 3 && args[1] == "--real-launch-contract" {
+            let launch = DesktopApprovalConsoleLaunch(home: URL(fileURLWithPath: args[2], isDirectory: true),
+                                                       environment: ProcessInfo.processInfo.environment)
+            do {
+                _ = try launch.run()
+                print("owned_private_receipt")
+            } catch let failure as DesktopBootstrapFailure {
+                print(failure.kind.rawValue)
+            } catch {
+                print("unexpected_error")
+            }
+            return
+        }
         if args.count > 2 && args[1] == "--child" {
             alarm(3)  // Fixture owns its own deadline even if the test parent fails.
             let scenario = args[2]

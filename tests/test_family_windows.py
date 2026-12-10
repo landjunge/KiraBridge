@@ -335,6 +335,7 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path, monkeypat
     names = [
         "FamilyWindowBroker.swift",
         "FamilyWindowNative.swift",
+        "FamilyConfiguration.swift",
         "SystemBridge.swift",
         "SystemControl.swift",
         "SystemServices.swift",

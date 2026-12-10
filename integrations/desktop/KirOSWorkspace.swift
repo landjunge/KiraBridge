@@ -1,9 +1,5 @@
 import AppKit
 
-func workspaceText(_ german: String, _ english: String) -> String {
-    FamilyLocalization.language == "de" ? german : english
-}
-
 extension KirOSCLI {
     var displayName: String {
         switch self {
@@ -27,16 +23,91 @@ extension KirOSMember {
     }
 }
 
+@MainActor
+final class KirOSWorkspaceDrain {
+    private var waiting: Set<UUID>?
+    private var observers: [(Bool) -> Void] = []
+    private var confirmed = true
+
+    var acceptsWork: Bool { waiting == nil }
+
+    func begin(_ owners: Set<UUID>, complete: @escaping (Bool) -> Void) -> Bool {
+        if let waiting {
+            if waiting.isEmpty { reply(complete, confirmed) }
+            else { observers.append(complete) }
+            return false
+        }
+        waiting = owners
+        observers.append(complete)
+        finishIfReady()
+        return true
+    }
+
+    func completed(_ owner: UUID, confirmed: Bool) {
+        guard waiting?.remove(owner) != nil else { return }
+        self.confirmed = self.confirmed && confirmed
+        finishIfReady()
+    }
+
+    private func finishIfReady() {
+        guard waiting?.isEmpty == true else { return }
+        let callbacks = observers
+        observers.removeAll()
+        for callback in callbacks { reply(callback, confirmed) }
+    }
+
+    private func reply(_ callback: @escaping (Bool) -> Void, _ value: Bool) {
+        DispatchQueue.main.async { callback(value) }
+    }
+}
+
+@MainActor
+final class KirOSPaneLifetime {
+    struct Identity: Equatable {
+        let pid: Int32
+        let bridgeSessionID: String?
+    }
+
+    private(set) var identity: Identity?
+    private(set) var isClosing = false
+    private(set) var closed: Bool?
+    private var waiters: [(Bool) -> Void] = []
+
+    func recordStart(pid: Int32, bridgeSessionID: String?) {
+        guard identity == nil, !isClosing, closed == nil, pid > 1 else { return }
+        identity = Identity(pid: pid, bridgeSessionID: bridgeSessionID)
+    }
+
+    func requestClose(_ completion: ((Bool) -> Void)?) -> Bool {
+        if let closed { completion?(closed); return false }
+        if let completion { waiters.append(completion) }
+        guard !isClosing else { return false }
+        isClosing = true
+        return true
+    }
+
+    func finishClose(confirmed: Bool) -> [(Bool) -> Void] {
+        guard isClosing, closed == nil else { return [] }
+        isClosing = false
+        closed = confirmed
+        let callbacks = waiters
+        waiters.removeAll()
+        return callbacks
+    }
+}
+
 /// The saved pane is a layout slot. Its runtime owns one child and one renderer
 /// for the lifetime of that launch, including while its view is in another window.
 final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
+    @MainActor
     private final class Session {
         let terminal: FamilyTerminal
         let member: KirOSMember
+        let lifetime = KirOSPaneLifetime()
         var window: NSWindow?
-        var ended = false
-        var closing = false
-        var cleanupUnverified = false
+        var ended: Bool { lifetime.closed == true }
+        var closing: Bool { lifetime.isClosing }
+        var cleanupUnverified: Bool { lifetime.closed == false }
 
         init(terminal: FamilyTerminal, member: KirOSMember) {
             self.terminal = terminal
@@ -46,6 +117,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     private let store: KirOSWorkspaceStore
     private let makeTerminal: (KirOSMember, KirOSTeam, KirOSPane) -> FamilyTerminal?
+    private let admitsWorkspaceActions: () -> Bool
+    private let drain = KirOSWorkspaceDrain()
     private(set) var workspace = KirOSWorkspace()
     private var sessions: [UUID: Session] = [:]
     private var maximized: [UUID: UUID] = [:]
@@ -56,6 +129,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private var workspaceMonitorDirectory: URL?
     private var workspaceMonitorTarget: URL?
     private var alert: String?
+    private var statusConfirmed = false
     private var selectedProfileID: UUID?
     private var propertiesTab: KirOSPropertiesTab?
     private weak var terminalSurface: NSView?
@@ -84,6 +158,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     var onContextChanged: ((KirOSTeam?, KirOSMember?) -> Void)?
     var editorParentWindow: (() -> NSWindow?)?
     var launchError: (() -> String?)?
+    var checkInstalledLauncher: (() -> Void)?
     var selectedTeam: KirOSTeam? { workspace.teams.first { $0.id == workspace.selectedTeamID } }
     var selectedPane: KirOSPane? {
         selectedTeam?.layout.panes.first { $0.id == selectedTeam?.layout.selectedPaneID }
@@ -95,8 +170,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     var selectedTerminal: FamilyTerminal? { selectedPane.flatMap { sessions[$0.id]?.terminal } }
 
     init(store: KirOSWorkspaceStore,
+         admitsWorkspaceActions: @escaping () -> Bool = { true },
          makeTerminal: @escaping (KirOSMember, KirOSTeam, KirOSPane) -> FamilyTerminal?) {
         self.store = store
+        self.admitsWorkspaceActions = admitsWorkspaceActions
         self.makeTerminal = makeTerminal
         super.init(nibName: nil, bundle: nil)
         do { workspace = try store.load() }
@@ -159,6 +236,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func show() {
+        guard acceptsWork else { return }
         _ = view
         focusSelection(activateDetached: false)
     }
@@ -176,17 +254,53 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func closeTerminals(completion: (() -> Void)? = nil) {
-        let pending = DispatchGroup()
-        for (id, session) in sessions {
+        drainTerminals { _ in completion?() }
+    }
+
+    /// App close and Quit share the same close receipt for each pane, including
+    /// a pane already closing or waiting for the installed preparation call.
+    func drainTerminals(_ complete: @escaping (Bool) -> Void) {
+        let owned = sessions
+        guard drain.begin(Set(owned.values.map { $0.terminal.sessionID }), complete: complete) else { return }
+        for (id, session) in owned {
             closeWindow(for: session)
-            pending.enter()
-            session.terminal.close { _ in pending.leave() }
-            hosts[id]?.show(nil)
+            let owner = session.terminal.sessionID
+            observeClose(session, id: id) { [weak self, weak session] confirmed in
+                guard let self, let session else { return }
+                if confirmed, self.sessions[id] === session {
+                    self.sessions.removeValue(forKey: id)
+                    self.hosts[id]?.show(nil)
+                }
+                self.drain.completed(owner, confirmed: confirmed)
+            }
         }
-        sessions.removeAll()
         maximized.removeAll()
         if isViewLoaded { refresh() }
-        if let completion { pending.notify(queue: .main, execute: completion) }
+    }
+
+    private var acceptsWork: Bool { drain.acceptsWork && admitsWorkspaceActions() }
+
+    func permitsInput(in paneID: UUID) -> Bool {
+        guard acceptsWork, selectedPane?.id == paneID, let session = sessions[paneID],
+              !session.closing, !session.cleanupUnverified, let identity = session.lifetime.identity,
+              session.terminal.processID == identity.pid, session.terminal.bridgeSessionID == identity.bridgeSessionID,
+              !session.terminal.view.isHiddenOrHasHiddenAncestor,
+              let window = session.terminal.view.window, window.isKeyWindow else { return false }
+        return window === (session.window ?? view.window)
+    }
+
+    func suspendPresentation() {
+        for session in sessions.values { session.window?.orderOut(nil) }
+    }
+
+    /// Loads the shared workspace saved by another host; the selection is kept
+    /// while it still exists, as with the live file monitor.
+    @discardableResult
+    func reloadWorkspace() -> Bool {
+        guard acceptsWork, let current = try? store.load() else { return false }
+        if current != workspace { installWorkspace(current) }
+        refreshWorkspaceMonitorIfNeeded()
+        return true
     }
 
     @discardableResult
@@ -244,7 +358,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     @discardableResult
     func addPane(for memberID: UUID) -> UUID? {
-        guard let team = selectedTeam, team.members.contains(where: { $0.id == memberID }) else { return nil }
+        guard acceptsWork, let team = selectedTeam,
+              team.members.contains(where: { $0.id == memberID }) else { return nil }
         var layout = team.layout
         let pane = layout.appendPane(memberID: memberID)
         guard saveLayout(layout, for: team.id) else { return nil }
@@ -274,7 +389,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func selectProfile(_ id: UUID) {
-        guard let team = selectedTeam, team.members.contains(where: { $0.id == id }) else { return }
+        guard acceptsWork, let team = selectedTeam, team.members.contains(where: { $0.id == id }) else { return }
         _ = view
         let changedProfile = selectedProfileID != id || propertiesTab == nil
         selectedProfileID = id
@@ -291,8 +406,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func startPane(_ id: UUID) {
-        guard let team = selectedTeam, let pane = team.layout.panes.first(where: { $0.id == id }),
+        guard acceptsWork, let team = selectedTeam, let pane = team.layout.panes.first(where: { $0.id == id }),
               let member = member(for: pane), sessions[id]?.ended != false else { return }
+        if selectedPane?.id != id { selectPane(id, focus: false) }
+        guard selectedTeam?.id == team.id, selectedPane?.id == id else { return }
         guard let terminal = makeTerminal(member, team, pane) else {
             report(launchError?() ?? workspaceText("Diese CLI ist gerade nicht verfügbar.",
                                                    "This CLI is currently unavailable."))
@@ -303,6 +420,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         sessions[id] = current
         terminal.onStart = { [weak self, weak current] in
             guard let self, let current, self.sessions[id] === current else { return }
+            if let pid = current.terminal.processID {
+                current.lifetime.recordStart(pid: pid, bridgeSessionID: current.terminal.bridgeSessionID)
+            }
             self.refresh()
         }
         terminal.onExit = { [weak self, weak current] _ in
@@ -315,22 +435,19 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             self.observeClose(current, id: id)
         }
         alert = nil
-        selectPane(id, focus: false)
         refresh()
         terminal.show(focus: true)
     }
 
     private func observeClose(_ session: Session, id: UUID, completion: ((Bool) -> Void)? = nil) {
-        guard !session.closing else { return }
-        session.closing = true
+        guard sessions[id] === session else { completion?(false); return }
+        guard session.lifetime.requestClose(completion) else { return }
         refresh()
         session.terminal.close { [weak self, weak session] status in
             guard let self, let session, self.sessions[id] === session else { return }
-            session.closing = false
-            session.ended = status == 0
-            session.cleanupUnverified = status != 0
+            let waiters = session.lifetime.finishClose(confirmed: status == 0)
             self.refresh()
-            completion?(status == 0)
+            waiters.forEach { $0(status == 0) }
         }
     }
 
@@ -352,7 +469,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func detachSelected() {
-        guard let pane = selectedPane, let session = sessions[pane.id], session.window == nil else { return }
+        guard acceptsWork, let pane = selectedPane, let session = sessions[pane.id], session.window == nil else { return }
         let terminalView = session.terminal.view
         hosts[pane.id]?.show(nil)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
@@ -374,7 +491,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         guard let session = sessions[id], session.window != nil else { return }
         closeWindow(for: session)
         refresh()
-        if selectedPane?.id == id, let owner = view.window, owner.isVisible,
+        if acceptsWork, selectedPane?.id == id, let owner = view.window, owner.isVisible,
            !view.isHiddenOrHasHiddenAncestor {
             owner.makeKeyAndOrderFront(nil)
             session.terminal.show(focus: true)
@@ -416,7 +533,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func focusSelection(activateDetached: Bool) {
-        guard propertiesTab == nil, let selectedPane, let session = sessions[selectedPane.id] else { return }
+        guard acceptsWork, propertiesTab == nil, let selectedPane, let session = sessions[selectedPane.id] else { return }
         if let window = session.window {
             if activateDetached {
                 window.makeKeyAndOrderFront(nil)
@@ -440,6 +557,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func commit(_ change: (inout KirOSWorkspace) -> Void) -> Bool {
+        guard acceptsWork else { return false }
         let latest: KirOSWorkspace
         do {
             latest = try store.load()
@@ -480,6 +598,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func reloadWorkspaceFromStore(restartMonitor: Bool = false) {
+        guard drain.acceptsWork else { return }
         do {
             let latest = try store.load()
             if latest != workspace { installWorkspace(latest) }
@@ -557,14 +676,21 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         startWorkspaceMonitor()
     }
 
-    private func report(_ message: String) {
+    func reportLauncherCheck(_ message: String, confirmed: Bool = false) {
+        guard acceptsWork else { return }
+        report(message, confirmed: confirmed)
+    }
+
+    private func report(_ message: String, confirmed: Bool = false) {
         alert = message
+        statusConfirmed = confirmed
         if isViewLoaded { updateStatus() }
     }
 
     private func updateStatus() {
         status.stringValue = alert ?? ""
         status.isHidden = alert == nil
+        status.textColor = statusConfirmed ? Palette.green : Palette.risk
     }
 
     private func refresh() {
@@ -709,6 +835,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
         guard let team = selectedTeam else { return }
         if !team.members.isEmpty { launchTools.addArrangedSubview(newSessionMenu(for: team)) }
+        if selectedPane != nil, let checkInstalledLauncher {
+            launchTools.addArrangedSubview(action(workspaceText("Launcher prüfen", "Check launcher"),
+                                                  "checkmark.shield", checkInstalledLauncher, showsTitle: true))
+        }
         let layout = NSPopUpButton()
         layout.controlSize = .small
         layout.setAccessibilityLabel(workspaceText("Terminalanordnung", "Terminal layout"))
@@ -847,17 +977,18 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func presentEditor(for team: KirOSTeam?, focusedMember: UUID? = nil) {
-        guard editor == nil, let window = view.window ?? editorParentWindow?() else { return }
+        guard acceptsWork, editor == nil, let window = view.window ?? editorParentWindow?() else { return }
         let protected = Set((team?.layout.panes ?? []).filter { sessions[$0.id]?.ended == false }.map(\.memberID))
         let editor = KirOSTeamEditor(team: team, running: protected, focusedMember: focusedMember)
         let original = team
         self.editor = editor
         editor.onSave = { [weak self] team in
-            if self?.saveTeam(team, expectedOriginal: original) == true {
-                return nil
+            guard let self, self.acceptsWork else {
+                return workspaceText("Das Team konnte nicht gespeichert werden.", "The team could not be saved.")
             }
-            return self?.alert ?? workspaceText("Das Team konnte nicht gespeichert werden.",
-                                                "The team could not be saved.")
+            if self.saveTeam(team, expectedOriginal: original) { return nil }
+            return self.alert ?? workspaceText("Das Team konnte nicht gespeichert werden.",
+                                               "The team could not be saved.")
         }
         guard let sheet = editor.window else { self.editor = nil; return }
         window.beginSheet(sheet) { [weak self] _ in self?.editor = nil }

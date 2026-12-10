@@ -25,7 +25,7 @@ var created = 0
 var terminal: FamilyTerminal!
 let store = KirOSWorkspaceStore(url: home.appendingPathComponent("workspace.json"))
 let workspace = KirOSWorkspaceController(store: store) { member, team, _ in
-    guard let candidate = resolver.makeTerminal(member: member, team: team) else { return nil }
+    guard let candidate = resolver.makeTerminal(member: member, team: team, localize: { L($0) }) else { return nil }
     created += 1
     terminal = candidate
     return candidate

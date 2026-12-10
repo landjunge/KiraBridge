@@ -21,6 +21,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     struct LaunchFailure: Error {
         let message: String
+        var cleanupUnconfirmed = false
     }
 
     let view: WKWebView
@@ -35,6 +36,8 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private let document: URL
     private let prepare: (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void
     private let verifyStart: () -> Bool
+    private let allowsInput: () -> Bool
+    private let localize: (String) -> String
     private var session: OpaquePointer?
     private var release: ((@escaping (Int32) -> Void) -> Void)?
     private var timer: Timer?
@@ -61,10 +64,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     }
 
     init(document: URL, verifyStart: @escaping () -> Bool,
+         allowsInput: @escaping () -> Bool = { true }, localize: @escaping (String) -> String = { $0 },
          prepare: @escaping (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void) {
         self.document = document.resolvingSymlinksInPath()
         self.prepare = prepare
         self.verifyStart = verifyStart
+        self.allowsInput = allowsInput
+        self.localize = localize
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         view = WKWebView(frame: .zero, configuration: configuration)
@@ -149,7 +155,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             ready = true
             start()
         } else if body.count == 1, let text = body["input"] as? String,
-                  session != nil, let data = text.data(using: .utf8), data.count <= 65536 {
+                  session != nil, allowsInput(), let data = text.data(using: .utf8), data.count <= 65536 {
             guard input.count <= 65536 - data.count else { return }
             input.append(data)
         } else if body.count == 2, let cols = body["cols"] as? Int, let rows = body["rows"] as? Int,
@@ -186,7 +192,11 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 }
                 start(prepared)
             case .failure(let failure):
-                if closed { didClose(0) } else { finish(failure.message) }
+                if closed { didClose(failure.cleanupUnconfirmed ? EIO : 0) }
+                else {
+                    if failure.cleanupUnconfirmed { didClose(EIO) }
+                    finish(failure.message)
+                }
             }
         }
     }
@@ -232,6 +242,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private func pump() {
         guard let session else { return }
         let fd = family_pty_master(session)
+        if !allowsInput() { input.removeAll() }
         if !input.isEmpty {
             let count = input.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
             if count > 0 { input.removeFirst(count) }
@@ -268,7 +279,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         close()
         exitMessage = key
         view.callAsyncJavaScript("window.finishTerminal(message);",
-                                 arguments: ["message": L(key)], in: nil, in: .page,
+                                 arguments: ["message": localize(key)], in: nil, in: .page,
                                  completionHandler: nil)
         onExit?(key)
     }

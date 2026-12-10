@@ -12,8 +12,9 @@ function n(tag,text,cls){const e=document.createElement(tag);if(text!==undefined
 async function get(query){
   const token=localStorage.getItem("kirabridge.session")||"";
   let r;
-  try{r=await fetch("/api/control/protocol"+query,{headers:{Authorization:"Bearer "+token}});}
+  try{r=await fetch("/api/control/protocol"+query,{headers:{Authorization:"Bearer "+token},credentials:"omit",cache:"no-store",redirect:"error"});}
   catch{throw Object.assign(Error("network"),{code:"network"});}
+  if(r.status===401)window.dispatchEvent(new Event("kirabridge-protocol-session-ended"));
   let d;
   try{d=await r.json();}catch{throw Object.assign(Error("network"),{code:"network"});}
   if(!r.ok)throw Object.assign(Error(d.error||"server"),{code:d.error==="unauthorized"?"unauthorized":"server",raw:d.error});

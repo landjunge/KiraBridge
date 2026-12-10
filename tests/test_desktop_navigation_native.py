@@ -16,10 +16,7 @@ def navigation_harness(tmp_path_factory):
         pytest.skip("Foundation URL fixture requires Darwin Swift")
     root = Path(__file__).resolve().parents[1]
     binary = tmp_path_factory.mktemp("navigation-policy") / "navigation-fixture"
-    source = (root / "integrations/desktop/main.swift").read_text()
-    assert source.count("// MARK: Desktop UI") == 1
-    runtime = binary.parent / "DesktopRuntime.swift"
-    runtime.write_text(source.split("// MARK: Desktop UI", 1)[0])
+    runtime = root / "integrations/desktop/DesktopConsoleBootstrap.swift"
     result = subprocess.run(
         [
             "xcrun",

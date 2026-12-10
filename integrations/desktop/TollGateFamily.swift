@@ -225,7 +225,9 @@ final class TollGateFamilySession: NSObject, WKNavigationDelegate {
     let view: WKWebView
     private var monitor: Task<Void, Never>?
     private var onEnd: (@MainActor (EndReason) -> Void)?
+    private var onFirstReady: (@MainActor () -> Void)?
     private var firstLoadDeadline: TimeInterval?
+    private(set) var dashboardReady = false
     private var stopped = false
 
     init(process: Process, lifetime: FileHandle, helper: SystemServices.Record, backend: SystemServices.Record,
@@ -241,6 +243,19 @@ final class TollGateFamilySession: NSObject, WKNavigationDelegate {
         view = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         view.navigationDelegate = self
+    }
+
+    static func startRegisteredPilot(check: () throws -> Void) async throws -> TollGateFamilySession {
+        let home = TollGateFamilyAdmission.pilotHome
+        let port = try FamilyNativePort(home: home, familyHome: TollGateFamilyAdmission.registryHome(for: home))
+        let admission = try TollGateFamilyAdmission(port: port, home: home)
+        let source = try port.registeredBundle("kirabridge")
+        return try await start(admission) {
+            let current = try port.registeredBundle("kirabridge")
+            try check()
+            guard Bundle.main.bundleURL.path == source.0, Bundle.main.executableURL?.path == source.1,
+                  source == current else { throw FamilyFailure("family_source_changed") }
+        }
     }
 
     static func start(_ admission: TollGateFamilyAdmission, check: () throws -> Void) async throws -> TollGateFamilySession {
@@ -324,8 +339,9 @@ final class TollGateFamilySession: NSObject, WKNavigationDelegate {
             && (try? Self.identity(backend.pid, parent: helper.pid)) == backend
     }
 
-    func begin(onEnd: @escaping @MainActor (EndReason) -> Void) {
+    func begin(onReady: (@MainActor () -> Void)? = nil, onEnd: @escaping @MainActor (EndReason) -> Void) {
         guard !stopped, self.onEnd == nil else { return }
+        onFirstReady = onReady
         self.onEnd = onEnd
         firstLoadDeadline = ProcessInfo.processInfo.systemUptime + 15
         view.load(URLRequest(url: ready.dashboard))
@@ -355,7 +371,9 @@ final class TollGateFamilySession: NSObject, WKNavigationDelegate {
         guard !stopped else { return }
         stopped = true
         onEnd = nil
+        onFirstReady = nil
         firstLoadDeadline = nil
+        dashboardReady = false
         monitor?.cancel()
         monitor = nil
         view.stopLoading()
@@ -388,7 +406,12 @@ final class TollGateFamilySession: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView === view && ready.permits(webView.url) { firstLoadDeadline = nil }
+        guard webView === view, ready.permits(webView.url), firstLoadDeadline != nil else { return }
+        firstLoadDeadline = nil
+        dashboardReady = true
+        let notify = onFirstReady
+        onFirstReady = nil
+        notify?()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

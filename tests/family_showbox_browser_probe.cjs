@@ -137,6 +137,11 @@ async function run() {
     await kiraBridgeLeftFrame.locator(".showbox[data-showbox-app=kirabridge]").waitFor({ state: "visible" });
     assert.equal(await kiraBridgeLeftFrame.locator(".showbox").getAttribute("data-showbox-app"), "kirabridge");
     assert.deepEqual(errors, []);
+    await page.locator('[data-family-dock-app="kiros"]').click();
+    const browserDockHint = page.getByRole("dialog", {name: "KirOS"});
+    assert.match(await browserDockHint.textContent(), /KiraBridge-Mac-App/);
+    assert.ok(await page.locator("#overview").isVisible());
+    await browserDockHint.getByRole("button", {name: "Schließen"}).click();
 
     const native = await context.newPage();
     const response = await native.goto(fixture.url + "/showbox-panel?app=kiros&seite=rechts&lang=en&theme=light");
@@ -153,8 +158,53 @@ async function run() {
     assert.equal(await native.locator("html").getAttribute("data-showbox-theme"), "light");
     await native.locator(".showbox[data-showbox-app=kiros][data-showbox-state=ready]").waitFor();
     assert.equal(await native.locator(".showbox").getAttribute("data-showbox-seite"), "rechts");
+    const hostSource = await readFile(join(root, "integrations/desktop/tauri/FamilyTauriProductShell.swift"), "utf8");
+    const presentation = hostSource.split('private static let presentationScript = """')[1].split('"""')[0];
+    const tauriConsole = await context.newPage();
+    await tauriConsole.addInitScript({ content: `
+      window.fixturePresentations = [];
+      window.fixtureDockRequests = [];
+      window.webkit = { messageHandlers: {
+        kbTauriFamilyPresentation: { postMessage: value => window.fixturePresentations.push(value) },
+        kbTauriFamilyDock: { postMessage: value => {
+          window.fixtureDockRequests.push(value);
+          return Promise.resolve("missing");
+        } },
+      } };
+      ${presentation.replace("http://127.0.0.1:8766", fixture.url)}
+    ` });
+    await tauriConsole.goto(fixture.url);
+    assert.equal(await tauriConsole.locator(".family-showbox-tabs, [data-showbox-app]").count(), 0);
+    assert.equal(await tauriConsole.locator("#family-showbox-settings").evaluate(item => item.hidden), true);
+    assert.ok(await tauriConsole.locator("#agent-sidebar").isVisible());
+    assert.ok(await tauriConsole.locator("#details-panel").isVisible());
+    const kirosDockName = tauriConsole.locator('[data-family-dock-app="kiros"]');
+    await kirosDockName.click();
+    // Main's browser console has no KirOS view (KirOS is its own Family app),
+    // so the Tauri Dock keeps the regular hint and stays in the overview.
+    const tauriKirOSHint = tauriConsole.getByRole("dialog", {name: "KirOS"});
+    assert.match(await tauriKirOSHint.textContent(), /KiraBridge-Mac-App/);
+    assert.ok(await tauriConsole.locator("#overview").isVisible());
+    await tauriKirOSHint.getByRole("button", {name: "Schließen"}).click();
+    const kiraDockName = tauriConsole.locator('[data-family-dock-app="kirabridge"]');
+    await kiraDockName.click();
+    assert.ok(await tauriConsole.locator("#overview").isVisible());
+    assert.equal(await kiraDockName.getAttribute("aria-current"), "page");
+    assert.equal(await tauriConsole.locator(":focus").getAttribute("data-view"), "overview");
+    await tauriConsole.locator('[data-product-header] [data-app-id="kirabridge"]').click();
+    assert.ok(await tauriConsole.locator("#overview").isVisible());
+    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), []);
+    await tauriConsole.locator('[data-family-dock-app="threaddesk"]').click();
+    await tauriConsole.waitForFunction(() => window.fixtureDockRequests.length === 1);
+    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), ["threaddesk"]);
+    await tauriConsole.goto(fixture.url + "/showbox-panel?app=kiros&seite=rechts&lang=en&theme=light");
+    assert.equal(await tauriConsole.evaluate(() => window.__kbNativeFamilyShowboxes), undefined);
+    assert.equal(await tauriConsole.evaluate(() => window.__kbFamilySwitch), undefined);
+
     console.log(JSON.stringify({ live, kirabridge: normal,
-      panelWidths, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true }));
+      panelWidths, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
+      tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
+      localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {
     await browser.close();
     child.kill();

@@ -1294,18 +1294,29 @@ async function loadApprovals(){
 }
 function initFamilyLayout(){
  const workspace=$("family-workspace"),key="kirabridge.family-layout.v1",compact=matchMedia("(max-width:1180px)");
+ const root=document.documentElement;
  let saved={};try{saved=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(_){/* Existing preference may be unreadable. */}
  const state={leftCollapsed:typeof saved.leftCollapsed==="boolean"?saved.leftCollapsed:null,
   rightCollapsed:typeof saved.rightCollapsed==="boolean"?saved.rightCollapsed:null};
- const collapsed=side=>state[side+"Collapsed"]??compact.matches;
+ const compactDefault=()=>root.dataset.nativeFamilyLayout
+  ? root.dataset.nativeFamilyLayout==="compact" : compact.matches;
+ const collapsed=side=>state[side+"Collapsed"]??compactDefault();
  const toggles=[...document.querySelectorAll("[data-panel-toggle]")];
  if(!nativeConsole)$("agent-sidebar").append(document.querySelector(".cli-section"));
  function update(save=false){
   for(const side of ["left","right"])workspace.classList.toggle(side+"-collapsed",collapsed(side));
-  for(const button of toggles)button.setAttribute("aria-expanded",String(!collapsed(button.dataset.panelToggle)));
+  for(const button of toggles){
+   const side=button.dataset.panelToggle;
+   const replaced=root.hasAttribute("data-native-showbox-"+side);
+   button.disabled=replaced;
+   button.setAttribute("aria-expanded",String(!replaced&&!collapsed(side)));
+  }
   if(save)try{localStorage.setItem(key,JSON.stringify(state));}catch(_){/* Layout preference is optional. */}
  }
  update();compact.addEventListener("change",()=>update());
+ new MutationObserver(()=>update()).observe(root,{attributeFilter:[
+  "data-native-family-layout","data-native-showbox-left","data-native-showbox-right",
+ ]});
  for(const button of toggles)button.addEventListener("click",()=>{
   const side=button.dataset.panelToggle;
   state[side+"Collapsed"]=!collapsed(side);update(true);

@@ -9,15 +9,27 @@
 .app-shell{width:100%;max-width:none;height:100dvh;min-height:760px;padding:8px 16px;grid-template-rows:auto 32px minmax(0,1fr) 24px;gap:8px;font-family:var(--np-font)}
 .workspace.family-workspace {
   --side-panel-width: 292px;
+  --left-panel-width: var(--side-panel-width);
+  --right-panel-width: var(--side-panel-width);
+  --main-panel-column: 2;
+  --details-panel-column: 3;
   display: grid;
   grid-template-columns: var(--side-panel-width) minmax(0, 1fr) var(--side-panel-width);
   gap: 0;
   min-height: 0;
   overflow: auto;
 }
-.family-workspace.left-collapsed { grid-template-columns: minmax(0, 1fr) var(--side-panel-width); }
-.family-workspace.right-collapsed { grid-template-columns: var(--side-panel-width) minmax(0, 1fr); }
-.family-workspace.left-collapsed.right-collapsed { grid-template-columns: minmax(0, 1fr); }
+.workspace.family-workspace.left-collapsed,
+:root[data-native-showbox-left] .workspace.family-workspace { --left-panel-width: 0px; }
+.workspace.family-workspace.right-collapsed,
+:root[data-native-showbox-right] .workspace.family-workspace { --right-panel-width: 0px; }
+.workspace.family-workspace:is(.left-collapsed, .right-collapsed),
+:root:is([data-native-showbox-left], [data-native-showbox-right]) .workspace.family-workspace {
+  grid-template-columns: var(--left-panel-width) minmax(0, 1fr) var(--right-panel-width);
+}
+.family-workspace > .agent-sidebar { grid-column: 1; }
+.family-workspace > .main-panel { grid-column: var(--main-panel-column); }
+.family-workspace > .details-panel { grid-column: var(--details-panel-column); }
 .family-workspace > :is(.agent-sidebar, .main-panel, .details-panel) {
   border: 1px solid var(--np-gray-700);
   border-radius: 0;
@@ -27,7 +39,9 @@
 .agent-sidebar, .details-panel { padding: 12px; overflow: auto; }
 .family-workspace > .main-panel { overflow: hidden; }
 .family-workspace.left-collapsed > .agent-sidebar,
-.family-workspace.right-collapsed > .details-panel { display: none; }
+.family-workspace.right-collapsed > .details-panel,
+:root[data-native-showbox-left] .family-workspace > .agent-sidebar,
+:root[data-native-showbox-right] .family-workspace > .details-panel { display: none; }
 .agent-sidebar .cli-cards { grid-template-columns: minmax(0, 1fr); }
 .agent-sidebar .section-heading, .agent-sidebar .section-tools { flex-wrap: wrap; }
 .service-section > .section-heading { padding-block: 8px; }
@@ -305,7 +319,11 @@
   grid-template-rows: minmax(0, 1fr) auto;
   background: var(--np-surface);
 }
-.native-shell .workspace.family-workspace { grid-template-columns: minmax(0,1fr); overflow: hidden; }
+.native-shell .workspace.family-workspace {
+  --main-panel-column: 1;
+  grid-template-columns: minmax(0,1fr);
+  overflow: hidden;
+}
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; border: 0; }
 .native-shell .app-footer { min-block-size: 0; padding: 4px var(--np-space-4); justify-content: flex-end; }
 .native-shell .app-footer:not(:has(#notice:not(:empty), #footer-version:not([hidden]))) { display: none; }
@@ -342,9 +360,17 @@
   text-overflow: ellipsis;
 }
 
+:root[data-native-family-layout="compact"] .workspace.family-workspace {
+  --main-panel-column: 1;
+  --details-panel-column: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media(max-width: 1180px) {
   :root:not(.native-shell) .app-shell.family-console-shell { height: auto; min-height: 100dvh; }
-  .workspace.family-workspace {
+  :root:not([data-native-family-layout]) .workspace.family-workspace {
+    --main-panel-column: 1;
+    --details-panel-column: 1;
     grid-template-columns: minmax(0, 1fr);
   }
   .family-workspace > :is(.agent-sidebar, .details-panel) { width: min(var(--side-panel-width), 100%); }

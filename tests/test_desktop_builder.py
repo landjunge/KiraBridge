@@ -5,11 +5,24 @@ import importlib.util
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+
+def test_native_showbox_tabs_have_translations():
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+    showbox = (desktop / "FamilyShowbox.swift").read_text()
+    shell = (desktop / "FamilyShell.swift").read_text()
+    localization = (desktop / "FamilyViewSupport.swift").read_text()
+    tab_keys = re.findall(r'"(showbox\.\w+)"', showbox)
+    regular_keys = re.findall(r'regularTitleKey: "([\w.]+)"', shell)
+    assert len(tab_keys) == 2 and len(regular_keys) == 2
+    for key in (*tab_keys, *regular_keys):
+        assert f'"{key}": (' in localization
 
 
 def test_native_navigation_opens_existing_console_destinations():
@@ -123,9 +136,13 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
         root / "integrations/desktop" / name
         for name in (
             "main.swift",
+            "DesktopConsoleBootstrap.swift",
             "FamilyShell.swift",
+            "FamilyViewSupport.swift",
+            "FamilyCollectionBar.swift",
             "FamilyTerminal.swift",
             "FamilyInstalledKirOS.swift",
+            "FamilyKirOSLaunchAuthority.swift",
             "KirOSWorkspaceModel.swift",
             "KirOSWorkspace.swift",
             "FamilyComponents.swift",
@@ -136,6 +153,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyShowbox.swift",
             "FamilyCenter.swift",
             "FamilyInspector.swift",
+            "KirOSResultsView.swift",
             "FamilySwitchLogic.swift",
             "SystemBridge.swift",
             "SystemControl.swift",
@@ -146,6 +164,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "SystemMouse.swift",
             "FamilyWindowBroker.swift",
             "FamilyWindowNative.swift",
+            "FamilyConfiguration.swift",
             "TollGateFamily.swift",
         )
     ]
@@ -289,3 +308,136 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             assert path.stat().st_mode & 0o777 == expected_mode
     with pytest.raises(FileExistsError):
         builder.build_kiros_bundle(kiros, destination)
+
+
+def test_tauri_review_requires_exact_thin_executable_bytes(tmp_path, builder):
+    binary = tmp_path / "KiraBridge"
+    header = bytearray(32)
+    header[:4] = b"\xcf\xfa\xed\xfe"
+    header[12:16] = (2).to_bytes(4, "little")
+    binary.write_bytes(header)
+    known_hash = hashlib.sha256(header).hexdigest()
+    assert builder._read_review_executable(binary, known_hash) == header
+    with pytest.raises(RuntimeError, match="checksum differs"):
+        builder._read_review_executable(binary, "0" * 64)
+    binary.write_bytes(b"not a mach-o executable".ljust(32))
+    with pytest.raises(RuntimeError, match="thin 64-bit Mach-O"):
+        builder._read_review_executable(binary, hashlib.sha256(binary.read_bytes()).hexdigest())
+    symlink = tmp_path / "symlink"
+    symlink.symlink_to(binary)
+    with pytest.raises(OSError):
+        builder._read_review_executable(symlink, known_hash)
+
+
+def test_tauri_review_binds_every_linked_swift_source(builder):
+    root = Path(builder.__file__).resolve().parents[1]
+    tauri = root / "integrations/desktop/tauri"
+    swift_list = (tauri / "build.rs").read_text().split("const SWIFT:", 1)[1].split(";", 1)[0]
+    sources = re.findall(r'"([^"]+\.swift)"', swift_list)
+    assert "TauriSystemWorker.swift" in sources
+    assert "FamilyTauriProtocolWindow.swift" in sources
+    assert {(tauri / source).resolve().relative_to(root).as_posix() for source in sources} <= set(
+        builder.TAURI_PRODUCT_INPUTS
+    )
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        None,
+        "protocol_close",
+        "protocol_open",
+        "is_review_bundle",
+        "run_system_worker",
+        "permits_installed_app",
+    ],
+)
+def test_tauri_review_requires_protocol_and_worker_exports(tmp_path, builder, monkeypatch, missing):
+    exports = builder.TAURI_NATIVE_SYMBOLS | {
+        "_kirabridge_tauri_protocol_close",
+        "_kirabridge_tauri_protocol_open",
+        "_kirabridge_tauri_is_review_bundle",
+        "_kirabridge_tauri_permits_installed_app",
+        "_kirabridge_tauri_run_system_worker",
+    }
+    if missing:
+        exports = exports - {f"_kirabridge_tauri_{missing}"}
+
+    def product_tool(argv, **kwargs):
+        if argv[1] == "lipo":
+            return "x86_64\n"
+        if argv[1] == "vtool":
+            return "  platform MACOS\n     minos 12.0\n"
+        assert argv[1:3] == ["nm", "-gU"]
+        return "\n".join(f"0000000100012345 T {symbol}" for symbol in sorted(exports))
+
+    monkeypatch.setattr(builder.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(builder.subprocess, "check_output", product_tool)
+    binary = tmp_path / "KiraBridge"
+    if missing:
+        with pytest.raises(RuntimeError, match="lacks the native product host"):
+            builder._verify_review_executable(binary)
+    else:
+        builder._verify_review_executable(binary)
+
+
+def test_tauri_review_rejects_nonprivate_destination(tmp_path, builder):
+    tmp_path.chmod(0o755)
+    with pytest.raises(RuntimeError, match="mode 0700"):
+        builder.build_tauri_review(
+            tmp_path / "KiraBridge.app", tmp_path / "binary", "a" * 40, "b" * 64
+        )
+    assert not (tmp_path / "KiraBridge.app").exists()
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_linked_tauri_bundle_preserves_the_release_role_boundary(
+    tmp_path, builder, monkeypatch, review
+):
+    source = "a" * 40
+    version = "0.8.0rc84"
+    monkeypatch.setattr(builder.sys, "platform", "darwin")
+    monkeypatch.setattr(builder, "_release_source", lambda root: (source, version, "0.8.0"))
+    monkeypatch.setattr(builder, "_read_review_executable", lambda *args: b"linked executable")
+    monkeypatch.setattr(builder, "_verify_review_executable", lambda _: None)
+    monkeypatch.setattr(
+        builder, "_build_pty_child", lambda pty, child, clang: child.write_bytes(b"pty")
+    )
+    monkeypatch.setattr(builder, "_sign", lambda _: None)
+    monkeypatch.setattr(builder.subprocess, "run", lambda *args, **kwargs: None)
+
+    def git_tool(argv, **kwargs):
+        assert argv[0] == "git"
+        return "b" * 40 if argv[-1].endswith("^{tree}") else source
+
+    monkeypatch.setattr(builder.subprocess, "check_output", git_tool)
+    tmp_path.chmod(0o700)
+    bundle = tmp_path / "KiraBridge.app"
+    build = builder.build_tauri_review if review else builder.build_tauri_release_candidate
+    assert build(bundle, tmp_path / "linked", source, "c" * 64) == str(bundle)
+    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    assert info["KiraBridgeSourceCommit"] == source
+    assert info["KiraBridgeVersion"] == version
+    protocols = (
+        "KiraBridgeSystemProtocol",
+        "KiraBridgeFamilyWindowProtocol",
+        "KiraBridgeKeyboardProtocol",
+        "KiraBridgeMouseProtocol",
+    )
+    if review:
+        assert info["KiraBridgeTauriReviewBundle"] is True
+        assert all(field not in info for field in protocols)
+    else:
+        assert "KiraBridgeTauriReviewBundle" not in info
+        assert all(type(info[field]) is int and info[field] == 1 for field in protocols)
+
+
+def test_tauri_release_candidate_rejects_a_different_linked_commit(tmp_path, builder, monkeypatch):
+    monkeypatch.setattr(builder.sys, "platform", "darwin")
+    monkeypatch.setattr(builder, "_release_source", lambda root: ("a" * 40, "0.8.0rc84", "0.8.0"))
+    monkeypatch.setattr(builder.subprocess, "check_output", lambda *args, **kwargs: "b" * 40)
+    tmp_path.chmod(0o700)
+    bundle = tmp_path / "KiraBridge.app"
+    with pytest.raises(RuntimeError, match="exact release commit"):
+        builder.build_tauri_release_candidate(bundle, tmp_path / "linked", "b" * 40, "c" * 64)
+    assert not bundle.exists()
