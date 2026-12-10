@@ -88,6 +88,16 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         return options
     }
 
+    /// Centered window title, in the console footer's format: "v<release> · <commit7>".
+    static func releaseTitle(release: String?, sourceCommit: String?) -> String? {
+        guard let release, !release.isEmpty else { return nil }
+        guard let commit = sourceCommit, commit.utf8.count == 40,
+              commit.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+            return "v" + release
+        }
+        return "v\(release) · \(commit.prefix(7))"
+    }
+
     @objc func showAbout(_ sender: Any?) {
         let release = Bundle.main.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String
         let commit = Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String
@@ -358,7 +368,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         let content = FamilyContentController(split: split, kirosWorkspace: workspace)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
-        content.header.products.onFocusProduct = { [weak self] target in self?.openStandaloneFamilyProduct(target) }
         if FamilyHostProduct.isKirOS {
             content.header.products.onOpen = { [weak self] target in self?.openStandaloneFamilyProduct(target) }
         } else if workspace != nil {
@@ -405,11 +414,21 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         toolbar.centeredItemIdentifier = .init("toolbar.magnet")
         window.toolbar = toolbar
         window.toolbarStyle = .unifiedCompact
+        window.titleVisibility = .hidden
         if snapshot == nil {
             let workArea = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? window.frame
+            // Build 4 startup geometry: both side panels fit, bounded by the usable area.
+            let available = window.contentRect(forFrameRect: workArea).size
+            window.setContentSize(FamilyLayout.startupSize(requested: frame.size, available: available,
+                                                           divider: split.splitView.dividerThickness))
+            window.contentMinSize = NSSize(width: min(FamilyLayout.minWindowWidth, available.width),
+                                           height: min(FamilyLayout.minWindowHeight, available.height))
             let initialFrame = FamilyWindowMagnet.centeredFrame(size: window.frame.size, in: workArea)
+            // KiraBridge opens at its own startup frame and publishes it to the Magnet group
+            // instead of adopting a smaller stored peer frame; KirOS still joins its peers.
             let magnet = FamilyWindowMagnet(window: window, initialFrame: initialFrame,
-                                            hasPeers: FamilyWindowMagnet.hasRunningPeers())
+                                            hasPeers: FamilyHostProduct.isKirOS
+                                                && FamilyWindowMagnet.hasRunningPeers())
             windowMagnet = magnet
             magnet.onStateChange = { [weak self] _ in self?.syncMagnetButton() }
             syncMagnetButton()
@@ -613,7 +632,19 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             button.bezelStyle = .toolbar
             button.setButtonType(.pushOnPushOff)
             magnetButton = button
-            item.view = button
+            // The centered group carries the window title: release version · source commit.
+            let title = NSTextField(labelWithString: Self.releaseTitle(
+                release: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
+                sourceCommit: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String
+            ) ?? FamilyHostProduct.title)
+            title.font = .systemFont(ofSize: 13, weight: .semibold)
+            title.textColor = .secondaryLabelColor
+            title.lineBreakMode = .byTruncatingTail
+            let group = NSStackView(views: [button, title])
+            group.orientation = .horizontal
+            group.alignment = .centerY
+            group.spacing = 6
+            item.view = group
             syncMagnetButton()
         case "toolbar.permissions":
             item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)

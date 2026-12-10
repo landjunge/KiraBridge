@@ -15,6 +15,14 @@ enum FamilyLayout {
     static let wordmarkSize: CGFloat = 28
     static let tabBarHeight: CGFloat = 34
 
+    /// Startup content size of the primary window (Build 4 reference): the requested size,
+    /// widened so both side panels fit next to the center, bounded by the usable display area.
+    static func startupSize(requested: NSSize, available: NSSize, divider: CGFloat,
+                            panelWidth: CGFloat = sidePanelWidth) -> NSSize {
+        let bothPanelsWidth = 2 * panelWidth + mainMin + 2 * divider
+        return NSSize(width: min(available.width, max(requested.width, bothPanelsWidth)),
+                      height: min(available.height, requested.height))
+    }
     // Controls
     static let buttonHeight: CGFloat = 28, fieldHeight: CGFloat = 25
     static let rowHeight: CGFloat = 29, rowPitch: CGFloat = 34

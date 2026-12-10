@@ -32,7 +32,6 @@ final class ProductHeaderView: NSStackView {
     }
     private var selfIndex: Int { ids.firstIndex(of: activeProductID) ?? 0 }
     var onOpen: ((String) -> Void)?
-    var onFocusProduct: ((String) -> Void)?
     var onOpenKirOS: (() -> Bool)? { didSet { localize() } }
     var nameRowWidth: CGFloat {
         CGFloat(ids.count) * FamilyLayout.productNameWidth + CGFloat(ids.count - 1) * Self.targetSpacing
@@ -158,10 +157,6 @@ final class ProductHeaderView: NSStackView {
     @objc private func openProduct(_ button: NSButton) {
         guard ids.indices.contains(button.tag) else { return }
         let id = ids[button.tag]
-        if button is ProductIconButton, id != activeProductID, let onFocusProduct {
-            onFocusProduct(id)
-            return
-        }
         if id == "kiros" {
             if onOpenKirOS?() == true { return }
             if id == activeProductID, let onOpen {

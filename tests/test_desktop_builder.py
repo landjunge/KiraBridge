@@ -25,6 +25,30 @@ def test_native_showbox_tabs_have_translations():
         assert f'"{key}": (' in localization
 
 
+def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+    app = (desktop / "main.swift").read_text()
+    shell = (desktop / "FamilyShell.swift").read_text()
+    layout = (desktop / "FamilyComponents.swift").read_text()
+    # Build 4 startup size: both 292-point side panels fit next to the 670-point center.
+    assert "let bothPanelsWidth = 2 * panelWidth + mainMin + 2 * divider" in layout
+    window = app.split("func makeMainWindow(", 1)[1].split("\n    func applyFamilyLanguage", 1)[0]
+    assert "FamilyLayout.startupSize(requested: frame.size, available: available," in window
+    # KiraBridge leads the Magnet group on open instead of adopting a smaller peer frame.
+    assert "hasPeers: FamilyHostProduct.isKirOS\n" in window
+    assert window.index("startupSize(") < window.index("FamilyWindowMagnet(window:")
+    # The Magnet button stays centered; the release title sits beside it, not on the left.
+    assert 'toolbar.centeredItemIdentifier = .init("toolbar.magnet")' in window
+    assert "window.titleVisibility = .hidden" in window
+    magnet_item = app.split('case "toolbar.magnet":', 1)[1].split("case ", 1)[0]
+    assert "NSStackView(views: [button, title])" in magnet_item
+    assert "Self.releaseTitle(" in magnet_item
+    assert 'return "v\\(release) · \\(commit.prefix(7))"' in app
+    # Icon and name buttons share one action: ThreadDesk opens in the Family window.
+    assert "onFocusProduct" not in app + shell
+    assert 'if appId == "threaddesk", showThreadDeskFamily() { return }' in app
+
+
 def test_native_navigation_opens_existing_console_destinations():
     node = shutil.which("node")
     if not node:
@@ -228,6 +252,8 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     destination = tmp_path / "candidate.app"
     assert builder.build(destination) == str(destination)
     info = plistlib.loads((destination / "Contents/Info.plist").read_bytes())
+    # Installed Build 4 must not look newer than this companion.
+    assert int(info["CFBundleVersion"]) >= 5
     assert info["CFBundleShortVersionString"] == "0.8.0"
     assert info["KiraBridgeVersion"] == "0.8.0rc18"
     assert info["KiraBridgeSourceCommit"] == commit

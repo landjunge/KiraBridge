@@ -207,7 +207,8 @@ def build(destination=None, *, kiros_destination=None):
                 "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
                 "CFBundleName": "KiraBridge",
                 "CFBundleDisplayName": "KiraBridge",
-                "CFBundleVersion": "1",
+                # Build 4 is installed; a lower build number would look like a downgrade.
+                "CFBundleVersion": "5",
                 "CFBundleShortVersionString": display_version,
                 "CFBundleGetInfoString": f"KiraBridge {version} ({commit[:12]})",
                 "CFBundleIconFile": "KiraBridge",
