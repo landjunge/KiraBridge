@@ -140,13 +140,26 @@ if (toolSwitcher && !nativeShell) {
   dialog.append(title, message, close);
   document.body.append(dialog);
 
-  const openKirOS = () => {
-    // Tauri uses a local KirOS work area only where the console still offers one;
-    // otherwise it keeps the regular hint, as KirOS is its own Family app.
-    if (tauriDock && openDockWorkspace("kiros") !== "missing") return;
+  const showHint = () => {
     message.textContent = locale === "de" ? "Öffne KirOS in der KiraBridge-Mac-App." : "Open KirOS in the KiraBridge Mac app.";
     close.textContent = locale === "de" ? "Schließen" : "Close";
     if (!dialog.open) dialog.showModal();
+  };
+  const openKirOS = async () => {
+    // KirOS is its own Family app (owner decision 10.12.2026). Tauri first asks the
+    // Family broker for the registered KirOS app. Only when that is not registered or
+    // not installed ("missing"/"failed") the local native work area stays as the fallback;
+    // an "uncertain" receipt must not trigger a second, local action.
+    if (tauriDock) {
+      const bridge = window.__kbFamilySwitch;
+      let outcome = "missing";
+      if (typeof bridge === "function") {
+        try { outcome = await bridge("kiros"); } catch { outcome = "uncertain"; }
+      }
+      if (outcome === "focused" || outcome === "uncertain") return;
+      if (openDockWorkspace("kiros") !== "missing") return;
+    }
+    showHint();
   };
   const button = nameButton(kiros);
   button.addEventListener("click", openKirOS);

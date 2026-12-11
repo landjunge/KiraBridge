@@ -193,10 +193,12 @@ The log window allows only the owned protocol document and has no Tauri
 command access. Losing the console session closes its log. The protocol asset
 and revocation wiring are covered by `tests/test_tauri_console_protocol.py`.
 
-The existing Family Dock switches between local KiraBridge and KirOS work
-areas in the Tauri window. Icon and name controls use the same local route
-and focus the selected tab. Reopen raises the retained main window.
-The four standalone targets use the installed Family broker. Only the
+The existing Family Dock opens the local KiraBridge work area in the Tauri
+window; Reopen raises the retained main window. KirOS is its own Family app:
+its Dock entry (name or icon) first uses the Family broker and, when no KirOS
+app is registered or installed, falls back to the local native KirOS work area
+in the Tauri window. The five standalone targets (including KirOS) use the
+installed Family broker. Only the
 authenticated main console can present a catalog ID. Starting a switch
 requires a fresh session check for the same document. The Dock reports focus
 after a verified broker receipt and blocks retries after an uncertain result.

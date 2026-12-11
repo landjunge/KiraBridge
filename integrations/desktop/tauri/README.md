@@ -129,10 +129,17 @@ macOS 12 runtime and combined UI lifecycle still require acceptance.
 
 ## Family Dock and Reopen
 
-The existing console Dock opens KiraBridge and KirOS locally in the Tauri
-main window. Reopen raises and, when needed, deminiaturizes that same pinned
-window. The four standalone app actions send one fixed catalog ID from the
-owned authenticated main document through WebKit. The installed host checks
+The existing console Dock opens KiraBridge locally in the Tauri main window.
+KirOS is its own Family app (sixth product, optional in the broker
+registration; owner decision 10.12.2026), so the KirOS Dock entry first sends
+the catalog ID `kiros` through the same broker route. When no KirOS app is
+registered or installed (broker result "missing" or "failed"), the local native
+KirOS work area in the Tauri window stays as the fallback. An uncertain receipt
+does not trigger a second local action. Reopen raises and, when needed,
+deminiaturizes the pinned main window. The five standalone app actions
+(ThreadDesk, 4AllPass, TollGate, Agent Authority, KirOS) send one fixed
+catalog ID from the owned authenticated main document through WebKit. The
+installed host checks
 the console session again in the originating frame and checks its navigation
 generation immediately before starting the CLI. Review and staged bundles
 cannot reach the CLI, broker or its registered app paths.
