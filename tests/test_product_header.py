@@ -35,7 +35,9 @@ async def test_all_five_original_images_are_served_under_existing_console_bounda
 def test_tauri_dock_routes_kiros_through_broker_with_local_fallback():
     root = Path(__file__).resolve().parents[1]
     header = (root / "src/kirabridge/console_assets/product-header.js").read_text()
-    body = header[header.index("const openKirOS"):header.index("const button = nameButton(kiros)")]
+    body = header[
+        header.index("const openKirOS") : header.index("const button = nameButton(kiros)")
+    ]
     broker = body.index('bridge("kiros")')
     local = body.index('openDockWorkspace("kiros")')
     assert broker < local
