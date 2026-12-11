@@ -214,7 +214,7 @@ def test_family_icon_installation_requires_matching_bundle_and_executable(family
         ({"host": "localhost"}, "rejected"),
         ({"port": 8767}, "rejected"),
         ({"body": "kirabridge"}, "rejected"),
-        ({"body": "kiros"}, "rejected"),
+        ({"body": "kiros"}, "kiros"),
         ({"body": "https://example.test/"}, "rejected"),
         ({"body": 1234}, "rejected"),
         ({"body": {"appId": "threaddesk", "pid": 1234}}, "rejected"),

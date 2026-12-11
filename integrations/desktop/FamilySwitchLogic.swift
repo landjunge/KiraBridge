@@ -151,7 +151,9 @@ func familySwitchJsonString(_ value: String) -> String {
     return String(encoded.dropFirst().dropLast())
 }
 
-/// The Tauri Dock transports only a catalog ID. Its local work areas remain
+/// The Tauri Dock transports only a catalog ID. KirOS is its own Family app and goes
+/// through the broker; the console falls back to its local KirOS work area when the
+/// broker reports it missing. The local KiraBridge work area remains
 /// in the current document, and review bundles cannot admit broker requests.
 enum FamilyDockAdmission: Equatable {
     case rejected
@@ -162,7 +164,7 @@ enum FamilyDockAdmission: Equatable {
 func familyDockAdmission(sameView: Bool, mainFrame: Bool, authenticated: Bool, ownsDocument: Bool,
                          scheme: String, host: String, port: Int, review: Bool, body: Any) -> FamilyDockAdmission {
     guard sameView, mainFrame, authenticated, ownsDocument, scheme == "http", host == "127.0.0.1", port == 8766,
-          let app = body as? String, !["kirabridge", "kiros"].contains(app),
+          let app = body as? String, app != "kirabridge",
           familySwitchCatalogIDs.contains(app) else { return .rejected }
     return review ? .reviewUnavailable : .target(app)
 }
