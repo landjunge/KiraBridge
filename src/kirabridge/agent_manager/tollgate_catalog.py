@@ -45,7 +45,7 @@ def _tool_payload(result):
     return None
 
 
-def _project_catalog(payload, requested_models):
+def _project_catalog(payload, requested_models, provider_id="openrouter"):
     if not isinstance(payload, dict) or payload.get("contract") != CONTRACT:
         raise ValueError("unexpected TollGate catalogue contract")
     matches = payload.get("matches")
@@ -61,7 +61,7 @@ def _project_catalog(payload, requested_models):
         provider, model = item.get("provider"), item.get("model")
         capabilities = item.get("capabilities")
         if (
-            provider != "openrouter"
+            provider != provider_id
             or not isinstance(model, str)
             or not model
             or model not in requested
@@ -110,7 +110,7 @@ def _project_catalog(payload, requested_models):
     for item in unknown:
         if (
             isinstance(item, dict)
-            and item.get("provider") == "openrouter"
+            and item.get("provider") == provider_id
             and isinstance(item.get("model"), str)
             and item["model"] in requested
         ):
@@ -126,7 +126,7 @@ def _project_catalog(payload, requested_models):
         "source": "tollgate",
         "status": "stale" if sync.get("stale_warning") is True else "available",
         "contract": CONTRACT,
-        "provider": "openrouter",
+        "provider": provider_id,
         "requested_model_ids": sorted(requested),
         "models": sorted(projected, key=lambda item: item["model"]),
         "unknown_model_ids": sorted(set(unknown_models)),
@@ -160,8 +160,9 @@ class TollGateModelCatalogReader:
         self._failed_value = None
         self._failed_at = 0.0
 
-    def _key(self, candidate_models):
+    def _key(self, candidate_models, provider_id="openrouter"):
         return (
+            provider_id,
             self.settings.source_commit,
             self.settings.source_package_sha256,
             os.environ.get("TOLLGATE_HOME", ""),
@@ -169,13 +170,13 @@ class TollGateModelCatalogReader:
         )
 
     @staticmethod
-    def _unavailable(reason):
+    def _unavailable(reason, provider_id="openrouter"):
         return {
             "schema": "kirabridge.tollgate-model-catalog.v1",
             "source": "tollgate",
             "status": "unavailable",
             "reason": reason,
-            "provider": "openrouter",
+            "provider": provider_id,
             "models": [],
             "unknown_model_ids": [],
             "missing_model_ids": [],
@@ -184,15 +185,18 @@ class TollGateModelCatalogReader:
         }
 
     async def read_openrouter(self, candidate_models):
+        return await self.read_provider("openrouter", candidate_models)
+
+    async def read_provider(self, provider_id, candidate_models):
         if (
             not isinstance(candidate_models, (list, tuple, set, frozenset))
             or not candidate_models
             or len(candidate_models) > MAX_MODEL_CANDIDATES
             or any(not isinstance(model, str) or not model for model in candidate_models)
         ):
-            return self._unavailable("invalid_model_candidates")
+            return self._unavailable("invalid_model_candidates", provider_id)
 
-        key = self._key(candidate_models)
+        key = self._key(candidate_models, provider_id)
         now = self.clock()
         if key == self._cache_key and self._cache_value is not None:
             age = now - self._cache_at
@@ -225,13 +229,13 @@ class TollGateModelCatalogReader:
                 return copy.deepcopy(self._failed_value)
 
             try:
-                result = await self._fetch(sorted(set(candidate_models)))
+                result = await self._fetch(sorted(set(candidate_models)), provider_id)
             except TimeoutError:
-                result = self._unavailable("catalog_timeout")
+                result = self._unavailable("catalog_timeout", provider_id)
             except BridgeError as exc:
-                result = self._unavailable(exc.code)
+                result = self._unavailable(exc.code, provider_id)
             except Exception:
-                result = self._unavailable("catalog_unavailable")
+                result = self._unavailable("catalog_unavailable", provider_id)
 
             if result["status"] in {"available", "stale"}:
                 self._cache_key = key
@@ -251,7 +255,7 @@ class TollGateModelCatalogReader:
             self._failed_at = self.clock()
             return result
 
-    async def _fetch(self, candidate_models):
+    async def _fetch(self, candidate_models, provider_id="openrouter"):
         tollgate = self.loader(self.settings)
         catalog_mode = importlib.import_module("tollgate.mcp")
         if (
@@ -292,7 +296,7 @@ class TollGateModelCatalogReader:
                     peer.id,
                     TOOL_NAME,
                     {
-                        "provider": "openrouter",
+                        "provider": provider_id,
                         "need": ["text"],
                         "model_ids": candidate_models,
                         "offset": 0,
@@ -302,7 +306,7 @@ class TollGateModelCatalogReader:
         if getattr(response, "isError", False):
             raise BridgeError("catalog_tool_error", "TollGate rejected the catalog read")
         payload = _tool_payload(response)
-        result = _project_catalog(payload, candidate_models)
+        result = _project_catalog(payload, candidate_models, provider_id)
         result["cached"] = False
         result["cache_age_ms"] = 0
         return result

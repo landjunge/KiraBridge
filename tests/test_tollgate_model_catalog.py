@@ -263,3 +263,12 @@ async def test_agent_inventory_projects_tollgate_candidates_for_the_kiros_team_e
         "epoch": "test-epoch",
         "revision": 7,
     }
+
+
+def test_project_catalog_is_provider_scoped_for_groq():
+    payload = _payload()
+    payload["matches"][0]["provider"] = "groq"
+    payload["matches"][0]["model"] = "llama-x"
+    assert _project_catalog(payload, ["llama-x"], "groq")["models"][0]["model"] == "llama-x"
+    assert _project_catalog(payload, ["llama-x"], "openrouter")["models"] == []
+    assert _project_catalog(payload, ["llama-x"], "groq")["provider"] == "groq"
