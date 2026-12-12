@@ -25,6 +25,35 @@ Normale Task-Schemas bleiben unverändert. Push ist optional über das bestehend
 `completion_target=push:<echte bestätigte Subscription-ID>`; kein neues Pflichtfeld.
 [Aktueller Betrieb und Abnahmegrenze](../../docs/MCP-SCHEMA-CACHE-20261019.md).
 
+## Debian isoliert prüfen
+
+`prepare.py --service-manager systemd` erzeugt unter Linux standardmäßig eine
+private Benutzer-Unit ohne Install-Abschnitt und eine Kopie des JSON-Profils.
+Im Profil ändert sich nur das Kommando des vorhandenen Kanals `main`.
+Die Unit liest optional `secrets.env` neben der angegebenen TOML-Datei.
+Auf dem Mac bleibt `launchd` voreingestellt. Beide Varianten verwenden für
+Fassade und Sender dasselbe private Verzeichnis. Kandidaten enthalten private
+Profilangaben und gehören außerhalb des Repositories aufbewahrt.
+
+Mit beiden Projektumgebungen, systemd-analyze und dem vorhandenen tunnel-client
+im Projektverzeichnis ausführen
+
+```sh
+PYTHONPATH="$PWD/src" .venv/bin/python scripts/accept_debian_events.py \
+  --tunnel-client "$(command -v tunnel-client)"
+```
+
+Der Test erzeugt ein temporäres Profil und prüft die Unit mit
+`systemd-analyze --user verify`. Er startet die Argumente der Unit direkt
+als Kindprozess und prüft einen Senderdurchlauf. systemd lädt keine Unit.
+Der lokale Entwicklungsproxy und das Backend laufen auf Debian ohne Mac.
+Anschließend ersetzen ein simulierter Codex-Turn und ein signaturprüfender
+Testempfänger die externen Teilnehmer. Der Test prüft die Ablehnung eines
+falschen Schlüssels, drei Zwischenstände bei getrennter Fassade, einen
+Abschluss und die Quittungen nach Wiederverbindung. Für die Live-Abnahme
+fehlen weiterhin eine vom Dot-Host erzeugte Subscription, eine echte
+Codex-Sitzung und das beobachtete Aufwecken des ursprünglichen Chats.
+
 ## Optionaler privater HTTP-Transport
 
 `--external-sender --http-unix-socket /absoluter/pfad/mcp.sock` startet die
