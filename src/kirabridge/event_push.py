@@ -414,7 +414,9 @@ class EventPush:
             cached = (
                 existing
                 and existing["state"] == "active"
-                and (existing["secret"] == secret and existing["verified"] > now - 300)
+                and existing["expires"] > now
+                and existing["secret"] == secret
+                and now - 300 < existing["verified"] <= now
             )
             if not cached:
                 challenge = secrets.token_urlsafe(32)
@@ -463,11 +465,13 @@ class EventPush:
                         old,
                         old_until,
                         expires,
-                        now,
+                        existing["verified"] if cached else now,
                         "active",
                     ),
                 )
-                self.journal.observe("subscription_verified", sub_id)
+                self.journal.observe(
+                    "subscription_refreshed" if cached else "subscription_verified", sub_id
+                )
             return {
                 "id": sub_id,
                 "refreshBefore": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
