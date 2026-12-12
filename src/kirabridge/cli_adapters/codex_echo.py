@@ -11,8 +11,9 @@ def paste_source(text):
         "if(before===after) return false;"
         r"const prompts=Array.from(after.matchAll(/^[ \t]*[›»][^\n]*/gm));"
         "if(!prompts.length) return false;"
-        "const current=after.slice(prompts[prompts.length-1].index)"
-        r".replace(/^[ \t]*[›»] ?/,'');"
+        "const frame=after.slice(prompts[prompts.length-1].index);"
+        r"const prefix=frame.match(/^[ \t]*[›»] ?/)[0];"
+        "const current=frame.slice(prefix.length);"
         "const forms="
         + json.dumps(codex_payload_forms(text))
         + "; const lines="
@@ -42,6 +43,15 @@ def paste_source(text):
         "forms.push(rows.join('\\n  '));"
         "if(rows.slice(1).includes('')) forms.push(rows[0]+rows.slice(1)"
         ".map(row=>row?'\\n  '+row:'\\n ').join('')); } } }"
-        "return forms.some(form=>current.startsWith(form) && "
-        "(current.length===form.length || current[form.length]==='\\n'));}\n"
+        # Terminal can return fixed-width display rows. Compare exact forward
+        # padding only at the observed right edge; never strip payload spaces
+        # or use the echo as authorization for Return.
+        "const rendered=current.split('\\n');"
+        "return forms.some(form=>{"
+        "if(current.startsWith(form) && "
+        "(current.length===form.length || current[form.length]==='\\n')) return true;"
+        "if(!lines || !Number.isInteger(columns) || columns<20 || columns>4096) return false;"
+        "return form.split('\\n').every((row,i)=>{"
+        "const width=columns-(i===0?prefix.length:0);"
+        "return width>=row.length && rendered[i]===row.padEnd(width,' ');});});}\n"
     )
