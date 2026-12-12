@@ -101,6 +101,14 @@ async def _probe(executable: str) -> dict:
             process.kill()
             await process.wait()
             return {"status": "probe_timeout", "version": _version_text(output)}
+    except asyncio.CancelledError:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            await process.wait()
+        raise
     except OSError as exc:
         if process.returncode is None:
             process.kill()

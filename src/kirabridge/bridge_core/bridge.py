@@ -1418,7 +1418,19 @@ class Bridge:
             finally:
                 await self.message_receiver.stop()
         finally:
-            await self.tasks.stop()
-            await self.system_modules.close()
-            await self.threaddesk.close()
-            self.store.close()
+            try:
+                await self.tasks.stop()
+            finally:
+                from contextlib import AsyncExitStack
+
+                async with AsyncExitStack() as cleanup:
+                    cleanup.callback(self.store.close)
+                    cleanup.push_async_callback(self.threaddesk.close)
+                    cleanup.push_async_callback(self.system_modules.close)
+                    probe = self._cli_version_probe_task
+                    if probe is not None:
+                        probe.cancel()
+                        await asyncio.gather(probe, return_exceptions=True)
+                    readiness = getattr(self.sessions, "zle_readiness", None)
+                    if readiness is not None:
+                        cleanup.push_async_callback(readiness.close)

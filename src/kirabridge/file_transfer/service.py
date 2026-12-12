@@ -283,7 +283,9 @@ class FileTransferService:
                 self.repository.update(principal, identifier, "running", offset=offset)
         if offset != manifest.size or await asyncio.to_thread(sha256_file, path) != manifest.sha256:
             raise BridgeError("transfer_integrity", "Source changed before commit")
-        self.repository.update(principal, identifier, "transferred", offset=offset)
+        checkpoint_record = self.repository.before_commit(principal, identifier, offset)
+        if checkpoint_record["state"] == "paused":
+            return self.repository.public(checkpoint_record)
         await receiver.commit(operation_id)
         # A second authenticated call reads the durable storage receipt. A chunk
         # acknowledgement, reference or commit response alone never counts as import.

@@ -186,6 +186,10 @@ class LinuxOwnedTerminal:
         rows = []
         for pane_id, state in list(self._sessions.items()):
             if state.process.returncode is not None:
+                if state.master < 0:
+                    self._sessions.pop(pane_id)
+                continue
+            if state.master < 0:
                 continue
             rows.append(self._row(pane_id, state))
         return rows
@@ -226,7 +230,9 @@ class LinuxOwnedTerminal:
             asyncio.get_running_loop().remove_reader(state.master)
         except (RuntimeError, ValueError, OSError):
             pass
-        os.close(state.master)
+        if state.master >= 0:
+            os.close(state.master)
+            state.master = -1
         try:
             await asyncio.wait_for(state.process.wait(), 2)
         except TimeoutError:
@@ -238,7 +244,7 @@ class LinuxOwnedTerminal:
 
     def _get(self, pane_id) -> _Owned:
         state = self._sessions.get(pane_id)
-        if state is None or state.process.returncode is not None:
+        if state is None or state.master < 0 or state.process.returncode is not None:
             raise BridgeError("session_selection_changed", "Owned terminal is not open")
         return state
 
@@ -261,7 +267,12 @@ class LinuxOwnedTerminal:
 
     def _write(self, state, data: bytes):
         try:
-            os.write(state.master, data)
+            remaining = memoryview(data)
+            while remaining:
+                written = os.write(state.master, remaining)
+                if written <= 0:
+                    raise OSError("No PTY write progress")
+                remaining = remaining[written:]
         except OSError as exc:
             raise BridgeError(
                 "session_transport_unavailable", "Owned terminal write failed"
@@ -276,14 +287,23 @@ class LinuxOwnedTerminal:
         raise BridgeError("session_observation_timeout", "Owned shell prompt did not appear")
 
     def _on_master(self, state):
-        while True:
+        if state.master < 0:
+            return
+        for _ in range(16):
             try:
                 chunk = os.read(state.master, 4096)
             except BlockingIOError:
                 return
             except OSError:
-                return
+                chunk = b""
             if not chunk:
+                asyncio.get_running_loop().remove_reader(state.master)
+                os.close(state.master)
+                state.master = -1
+                if state.process.returncode is not None:
+                    for pane, current in tuple(self._sessions.items()):
+                        if current is state:
+                            self._sessions.pop(pane)
                 return
             state.buf.extend(chunk)
             if len(state.buf) > 65536:

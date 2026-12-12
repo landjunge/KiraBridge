@@ -348,7 +348,7 @@ async def test_return_does_not_expand_existing_permissions(key_visible, denial):
     ["independent", "same-pane", "same-window", "same-tty", "pid", "active", "same-task"],
 )
 async def test_return_preserves_only_independent_historical_unknown_resources(
-    key_visible, reservation
+    key_visible, reservation, original_pids_present
 ):
     from kirabridge.bridge_core.models import canonical
     from kirabridge.message_manager import MessageSend

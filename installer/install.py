@@ -2913,7 +2913,7 @@ def activate(args, release):
                         if had_plist
                         else {
                             "Label": LABEL,
-                            "ProcessType": "Background",
+                            "ProcessType": "Standard",
                             "RunAtLoad": True,
                             "KeepAlive": {"SuccessfulExit": False},
                             "ThrottleInterval": 3,
@@ -2921,6 +2921,9 @@ def activate(args, release):
                             "EnvironmentVariables": {"HOME": str(Path.home()), "PATH": os.defpath},
                         }
                     )
+                    # Interactive HTTP callers cannot wait for idle desktop I/O.
+                    if plist.get("ProcessType") == "Background":
+                        plist["ProcessType"] = "Standard"
                     plist["ProgramArguments"] = service_argv(release, args.config)
                     logs = args.prefix / "logs"
                     private_dir(logs)

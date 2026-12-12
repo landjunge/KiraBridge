@@ -352,7 +352,7 @@ class MCPClientPool:
             await self.disconnect(peer.id)
             raise
 
-    async def list_tools(self, peer_id):
+    async def list_tools(self, peer_id, *, deadline=None):
         """Fresh bounded pagination; catalogs never survive a connection generation.
 
         A peer that accepts the request but never answers is retired after existing
@@ -369,7 +369,12 @@ class MCPClientPool:
             )
         progress = {"requested": False}
         try:
-            return await self._read_catalog(peer_id, session, owner, progress)
+            async with asyncio.timeout_at(
+                deadline
+                if deadline is not None
+                else asyncio.get_running_loop().time() + self.call_timeout
+            ):
+                return await self._read_catalog(peer_id, session, owner, progress)
         except TimeoutError:
             if (
                 progress["requested"]
@@ -385,10 +390,7 @@ class MCPClientPool:
             raise connection_closed_error() from None
 
     async def _read_catalog(self, peer_id, session, owner, progress):
-        async with (
-            asyncio.timeout(self.call_timeout),
-            self.catalog_locks.setdefault(peer_id, asyncio.Lock()),
-        ):
+        async with self.catalog_locks.setdefault(peer_id, asyncio.Lock()):
             if self.sessions.get(peer_id) is not session:
                 raise self.failure(peer_id, "peer_disconnected", "MCP connection changed")
             if self.catalog_recovery_pending(peer_id):
@@ -576,8 +578,7 @@ class MCPClientPool:
             raise not_dispatched("peer_recovering", "MCP catalogue recovery awaits in-flight tools")
         if peer_id in self.catalog_dirty:
             try:
-                async with asyncio.timeout_at(deadline):
-                    await self.list_tools(peer_id)
+                await self.list_tools(peer_id, deadline=deadline)
             except TimeoutError:
                 raise not_dispatched(
                     "peer_timeout", "MCP catalog read timed out before tool dispatch"

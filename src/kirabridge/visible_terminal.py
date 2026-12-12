@@ -457,12 +457,17 @@ class VisibleTerminal:
                     )
                 # Output is informational: reuse the row observed at dispatch instead of
                 # another full window catalogue just to return the screen.
-                with bridge.sessions.observation_scope(principal, current):
-                    output = await bridge.sessions.read(
-                        principal, reference.pane_id, reference.expected_pid
-                    )
-                # The receipt is read: the script (it holds the argv) is no longer needed.
                 shutil.rmtree(folder, ignore_errors=True)
+                output_error = None
+                try:
+                    with bridge.sessions.observation_scope(principal, current):
+                        output = await bridge.sessions.read(
+                            principal, reference.pane_id, reference.expected_pid
+                        )
+                    text = output["text"]
+                except (BridgeError, OSError) as exc:
+                    text = ""
+                    output_error = getattr(exc, "code", "screen_unavailable")
                 return {
                     **reference.model_dump(),
                     "tty": row["tty"],
@@ -477,7 +482,8 @@ class VisibleTerminal:
                     },
                     "exit_code": result["exit_code"],
                     "success": result["exit_code"] == 0,
-                    "terminal_output": output["text"],
+                    "terminal_output": text,
+                    **({"output_error": output_error} if output_error else {}),
                     "output_scope": "visible screen; includes prompt/history",
                     "timed_out": False,
                     "terminated": False,

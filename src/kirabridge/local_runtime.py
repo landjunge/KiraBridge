@@ -191,7 +191,7 @@ def install_service(config_path: Path, *, command: str | None = None) -> dict:
                     "KeepAlive": {"SuccessfulExit": False},
                     "ThrottleInterval": 3,
                     "Umask": 0o077,
-                    "ProcessType": "Background",
+                    "ProcessType": "Standard",
                     "EnvironmentVariables": {
                         "HOME": str(Path.home()),
                         "PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",

@@ -173,6 +173,8 @@ class QueueManager(QueueViews):
             self.store.db.execute(
                 "DELETE FROM queue_holds WHERE queue_id=? AND item_id=?", (family, identifier)
             )
+            if family == "messages":
+                self.messages._event(identifier, "message.restored", principal, {})
         elif action == "retire":
             self._place_hold(principal, family, identifier, reason)
             message_id = entry["detail"]["message_id"]

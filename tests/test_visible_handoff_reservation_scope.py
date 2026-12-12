@@ -23,6 +23,7 @@ from kirabridge.message_manager import MessageSend
     ],
 )
 async def test_submitted_literal_input_preserves_other_unknown_resource(
+    original_pids_present,
     visible,  # noqa: F811
     config,
     monkeypatch,
