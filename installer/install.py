@@ -569,15 +569,44 @@ def _verified_terminal_task_id(db, *, environ=None, tty=None, process_ids=None, 
     return task_id
 
 
+IDLE_GUARD_TIMEOUT = 30
+LOCK_RETRY_SECONDS = 600
+
+
+def _locked(error):
+    return isinstance(error, sqlite3.OperationalError) and "database is locked" in str(error)
+
+
+def _guard_connection(path, retry_seconds):
+    """Writer reservation; a busy database is waited for again, never given up early."""
+    deadline = time.monotonic() + retry_seconds
+    while True:
+        db = sqlite3.connect(
+            f"file:{path}?mode=rw", uri=True, isolation_level=None, timeout=IDLE_GUARD_TIMEOUT
+        )
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            return db
+        except sqlite3.OperationalError as error:
+            db.close()
+            if not _locked(error) or time.monotonic() >= deadline:
+                raise
+            report(
+                "note",
+                "Datenbank gerade belegt",
+                detail=f"Erneuter Versuch mit {IDLE_GUARD_TIMEOUT} s Wartezeit",
+            )
+            time.sleep(1)
+
+
 @contextlib.contextmanager
-def idle_guard(config):
+def idle_guard(config, *, retry_seconds=0):
     path = state_file(config)
     if not path.exists():
         yield None
         return
-    db = sqlite3.connect(f"file:{path}?mode=rw", uri=True, isolation_level=None, timeout=5)
+    db = _guard_connection(path, retry_seconds)
     try:
-        db.execute("BEGIN IMMEDIATE")
         tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
         current_task_id = _verified_terminal_task_id(db)
         tasks = (
@@ -716,7 +745,7 @@ def cli(release, config, *args, timeout=30):
     )
 
 
-def wait_previous_health(release, config, *, seconds=60):
+def wait_previous_health(release, config, *, seconds=120):
     """Wait briefly for authenticated, read-only status before switching a service."""
     deadline = time.monotonic() + seconds
     while (remaining := deadline - time.monotonic()) > 0:
@@ -2211,7 +2240,7 @@ def release_source(release):
     return source_tree_identity(package)
 
 
-READINESS_SECONDS = 60
+READINESS_SECONDS = 180
 LOG_TAIL_LINES = 12
 LOG_TAIL_CHARS = 1200
 
@@ -2615,6 +2644,51 @@ def desktop_module(args):
     return module
 
 
+def launcher_script(release, config):
+    return (
+        "#!/bin/sh\nexec "
+        + shlex.quote(str(python(release)))
+        + " -m kirabridge.cli --config "
+        + shlex.quote(str(config))
+        + ' "$@"\n'
+    )
+
+
+def service_argv(release, config):
+    return [
+        str(python(release)),
+        *["-m", "kirabridge.cli", "--config", str(config)],
+        *["serve", "--transport", "http"],
+    ]
+
+
+def running_release_health(args, release, version):
+    """Health of a loaded bridge already serving exactly *release*, else None.
+
+    Launcher and service definition must already be the ones this release would
+    write, so a desktop-only update leaves the bridge running untouched.
+    """
+    if args.service != "launchd":
+        return None
+    try:
+        definition = plistlib.loads(args.plist.read_bytes())
+        if (
+            definition.get("ProgramArguments") != service_argv(release, args.config)
+            or args.launcher.read_text() != launcher_script(release, args.config)
+            or not loaded(args)
+        ):
+            return None
+        return wait_health(args, release, version, seconds=60)
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        subprocess.TimeoutExpired,
+        plistlib.InvalidFileException,
+    ):
+        return None
+
+
 def activate(args, release):
     require_visible_terminal(args)
     validate_service_owner(args)
@@ -2707,8 +2781,20 @@ def activate(args, release):
                 "installed": values,
             }
             config_after = updated.encode()
+    # Same release, desktop update only: a bridge already healthy on this release
+    # keeps running; only the desktop app and its companion services switch.
     previous_health = None
-    if args.service != "none":
+    if old and old["release"] == str(release) and getattr(args, "desktop", False):
+        if threaddesk_plan is None and (
+            not kiros_path
+            or had_kiros == "preserved"
+            or (had_kiros == "managed" and isinstance(old.get("kiros_write"), dict))
+        ):
+            previous_health = running_release_health(args, release, manifest["version"])
+    desktop_only = previous_health is not None
+    if desktop_only:
+        report("ok", "Dienst läuft bereits auf diesem Release", detail="Kein Neustart nötig")
+    elif args.service != "none":
         if was_loaded:
             previous_health = wait_previous_health(release, args.config)
         else:
@@ -2740,7 +2826,12 @@ def activate(args, release):
             {
                 "kiros_launcher": str(kiros_path),
                 "had_kiros": had_kiros,
-                "kiros_write": {"planned": None, "observed": None},
+                # Desktop-only keeps the recorded, still verified kiros launcher.
+                "kiros_write": (
+                    dict(old["kiros_write"])
+                    if desktop_only and had_kiros == "managed"
+                    else {"planned": None, "observed": None}
+                ),
             }
             if kiros_path
             else {}
@@ -2759,16 +2850,7 @@ def activate(args, release):
         detail=f"{short(backup)} · Konfiguration und Zugangsdaten bleiben erhalten",
     )
     try:
-        with idle_guard(args.config) as guarded_db:
-            require_queue_compatibility(args.config, release)
-            dbpath = state_file(args.config)
-            require_diagnostic_compatibility(guarded_db, release)
-            if dbpath.exists() and db_backup_needed(dbpath, release):
-                with (
-                    sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True) as reader,
-                    sqlite3.connect(backup / "bridge.before.sqlite3") as writer,
-                ):
-                    reader.backup(writer)
+        if desktop_only:
             if args.config.read_bytes() != config_before or (
                 credentials and sha(credentials) != credential_hash
             ):
@@ -2776,99 +2858,92 @@ def activate(args, release):
                     "Configuration/credentials changed during preparation; no switch"
                 )
             require_visible_terminal(args)
-            jwrite(current, before)  # Durable recovery record before any switch.
-            stop_service(args)
-            wrapper = (
-                "#!/bin/sh\nexec "
-                + shlex.quote(str(python(release)))
-                + " -m kirabridge.cli --config "
-                + shlex.quote(str(args.config))
-                + ' "$@"\n'
-            )
-            atomic(args.launcher, wrapper, 0o700)
-            if kiros_path and had_kiros != "preserved":
-
-                def unchanged_kiros():
-                    require_kiros_launcher(kiros_path, prior_kiros_release, prior_kiros_identity)
-
-                def persist_kiros():
-                    jwrite(current, before)
-                    jwrite(backup / "transaction.json", before)
-
-                if not publish_kiros_launcher(
-                    kiros_path,
-                    release,
-                    before["kiros_write"],
-                    persist_kiros,
-                    replace_guard=unchanged_kiros if prior_kiros_identity else None,
-                ):
-                    had_kiros = before["had_kiros"] = "preserved"
-                    persist_kiros()
-            if had_kiros == "preserved":
-                report("note", "Globaler kiros-Pfad unverändert", detail=short(kiros_path))
-            if args.service == "systemd-user":
-                atomic(
-                    args.plist,
-                    systemd_unit(
-                        release,
-                        [
-                            str(python(release)),
-                            "-m",
-                            "kirabridge.cli",
-                            "--config",
-                            str(args.config),
-                            "serve",
-                            "--transport",
-                            "http",
-                        ],
-                    ),
-                )
-            elif args.service != "none":
-                plist = (
-                    plistlib.loads((backup / "service.before.plist").read_bytes())
-                    if had_plist
-                    else {
-                        "Label": LABEL,
-                        "ProcessType": "Background",
-                        "RunAtLoad": True,
-                        "KeepAlive": {"SuccessfulExit": False},
-                        "ThrottleInterval": 3,
-                        "Umask": 0o077,
-                        "EnvironmentVariables": {"HOME": str(Path.home()), "PATH": os.defpath},
-                    }
-                )
-                plist["ProgramArguments"] = [
-                    str(python(release)),
-                    "-m",
-                    "kirabridge.cli",
-                    "--config",
-                    str(args.config),
-                    "serve",
-                    "--transport",
-                    "http",
-                ]
-                logs = args.prefix / "logs"
-                private_dir(logs)
-                plist.setdefault("StandardOutPath", str(logs / "service.stdout.log"))
-                plist.setdefault("StandardErrorPath", str(logs / "service.stderr.log"))
-                atomic(args.plist, plistlib.dumps(plist))
-            if threaddesk_plan:
-                # Bundled library and this release's Python; only these two values change.
-                write_config(args, config_after)
+            # Bridge, launcher and service definition stay as they are.
             before["installed_wrapper_sha256"] = sha(args.launcher)
-            if args.service != "none":
-                before["installed_plist_sha256"] = sha(args.plist)
+            before["installed_plist_sha256"] = sha(args.plist)
             jwrite(current, before)
-        # Shutdown may need SQLite writes. Do not wait for launchd to replace a
-        # stopping process while our idle guard still holds its writer reservation.
-        start_service(args)
-        if args.service != "none":
-            health = wait_health(args, release, manifest["version"])
-            report(
-                "ok",
-                "Dienst läuft",
-                detail=f"Version {health['version']} · PID {health['runtime']['pid']}",
-            )
+        else:
+            with idle_guard(args.config) as guarded_db:
+                require_queue_compatibility(args.config, release)
+                dbpath = state_file(args.config)
+                require_diagnostic_compatibility(guarded_db, release)
+                if dbpath.exists() and db_backup_needed(dbpath, release):
+                    with (
+                        sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True) as reader,
+                        sqlite3.connect(backup / "bridge.before.sqlite3") as writer,
+                    ):
+                        reader.backup(writer)
+                if args.config.read_bytes() != config_before or (
+                    credentials and sha(credentials) != credential_hash
+                ):
+                    raise RuntimeError(
+                        "Configuration/credentials changed during preparation; no switch"
+                    )
+                require_visible_terminal(args)
+                jwrite(current, before)  # Durable recovery record before any switch.
+                stop_service(args)
+                atomic(args.launcher, launcher_script(release, args.config), 0o700)
+                if kiros_path and had_kiros != "preserved":
+
+                    def unchanged_kiros():
+                        require_kiros_launcher(
+                            kiros_path, prior_kiros_release, prior_kiros_identity
+                        )
+
+                    def persist_kiros():
+                        jwrite(current, before)
+                        jwrite(backup / "transaction.json", before)
+
+                    if not publish_kiros_launcher(
+                        kiros_path,
+                        release,
+                        before["kiros_write"],
+                        persist_kiros,
+                        replace_guard=unchanged_kiros if prior_kiros_identity else None,
+                    ):
+                        had_kiros = before["had_kiros"] = "preserved"
+                        persist_kiros()
+                if had_kiros == "preserved":
+                    report("note", "Globaler kiros-Pfad unverändert", detail=short(kiros_path))
+                if args.service == "systemd-user":
+                    atomic(args.plist, systemd_unit(release, service_argv(release, args.config)))
+                elif args.service != "none":
+                    plist = (
+                        plistlib.loads((backup / "service.before.plist").read_bytes())
+                        if had_plist
+                        else {
+                            "Label": LABEL,
+                            "ProcessType": "Background",
+                            "RunAtLoad": True,
+                            "KeepAlive": {"SuccessfulExit": False},
+                            "ThrottleInterval": 3,
+                            "Umask": 0o077,
+                            "EnvironmentVariables": {"HOME": str(Path.home()), "PATH": os.defpath},
+                        }
+                    )
+                    plist["ProgramArguments"] = service_argv(release, args.config)
+                    logs = args.prefix / "logs"
+                    private_dir(logs)
+                    plist.setdefault("StandardOutPath", str(logs / "service.stdout.log"))
+                    plist.setdefault("StandardErrorPath", str(logs / "service.stderr.log"))
+                    atomic(args.plist, plistlib.dumps(plist))
+                if threaddesk_plan:
+                    # Bundled library and this release's Python; only these two values change.
+                    write_config(args, config_after)
+                before["installed_wrapper_sha256"] = sha(args.launcher)
+                if args.service != "none":
+                    before["installed_plist_sha256"] = sha(args.plist)
+                jwrite(current, before)
+            # Shutdown may need SQLite writes. Do not wait for launchd to replace a
+            # stopping process while our idle guard still holds its writer reservation.
+            start_service(args)
+            if args.service != "none":
+                health = wait_health(args, release, manifest["version"])
+                report(
+                    "ok",
+                    "Dienst läuft",
+                    detail=f"Version {health['version']} · PID {health['runtime']['pid']}",
+                )
         if before.get("desktop"):
             desktop_module(args).activate(
                 types.SimpleNamespace(**globals()), args, release, before, current
@@ -2882,7 +2957,15 @@ def activate(args, release):
                 detail="Der Rückweg wird unter erneuter Leerlaufprüfung versucht",
             )
             try:
-                rollback(args, _compensating=True)
+                if desktop_only:
+                    # The bridge was never touched: put back only the desktop
+                    # parts, then the unchanged previous record.
+                    desktop_module(args).restore(
+                        types.SimpleNamespace(**globals()), before, current
+                    )
+                    jwrite(current, old)
+                else:
+                    rollback(args, _compensating=True)
             except Exception as rollback_error:
                 detail = (
                     f"Aktivierung fehlgeschlagen ({_safe_failure_detail(activation_error)}); "
@@ -3084,7 +3167,8 @@ def rollback(args, *, _compensating=False):
         and restored_identity.get("previous")
     ):
         restored_identity = restored_identity["previous"]
-    with idle_guard(args.config) as guarded_db:
+    # Under load the bridge may hold its writer lock for a while; keep retrying.
+    with idle_guard(args.config, retry_seconds=LOCK_RETRY_SECONDS) as guarded_db:
         if active["was_loaded"] or active["had_wrapper"] or active["had_plist"]:
             require_diagnostic_compatibility(guarded_db, _record_release(restored_identity))
         require_queue_compatibility(args.config, _record_release(active.get("previous")))

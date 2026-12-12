@@ -415,7 +415,7 @@ def test_partial_desktop_failure_keeps_core_recovery_record_until_resumed(monkey
     monkeypatch.setattr(installer, "require_visible_terminal", lambda *a: None)
     monkeypatch.setattr(installer, "validate_service_owner", lambda *a: None)
     monkeypatch.setattr(installer, "require_queue_compatibility", lambda *a: None)
-    monkeypatch.setattr(installer, "idle_guard", lambda *a: contextlib.nullcontext())
+    monkeypatch.setattr(installer, "idle_guard", lambda *a, **_: contextlib.nullcontext())
     monkeypatch.setattr(installer, "loaded", lambda *a: True)
     core_actions = []
     monkeypatch.setattr(installer, "stop_service", lambda *a: core_actions.append("stop"))
@@ -1065,3 +1065,66 @@ def test_unexpected_or_missing_services_are_preserved(desktop, services):
     with pytest.raises(RuntimeError, match="chat-events service differs"):
         services.transaction(services.release("rc44"))
     assert not path.exists() and plistlib.loads(events.read_bytes()) == definition
+
+
+def approvals_definition(services, runtime):
+    return {
+        "Label": "com.kirabridge.approvals",
+        "ProgramArguments": [
+            str(runtime),
+            *["-m", "kirabridge.cli", "--config", str(services.args.config)],
+            "approval-server",
+        ],
+    }
+
+
+def test_console_plist_on_an_older_release_is_found_down_the_previous_chain(desktop, services):
+    """rc88 reinstalled over rc88 must still recognize a console plist left on rc87."""
+    target = services.release("rc89")
+    current_release, older, source, older_release = recorded_previous_release(services)
+    path = services.agents / "com.kirabridge.approvals.plist"
+    original = plistlib.dumps(
+        approvals_definition(services, older_release / "source/.venv/bin/python")
+    )
+    path.write_bytes(original)
+    path.chmod(0o600)
+    backup = services.args.prefix / "backups/candidate"
+    backup.mkdir(parents=True, mode=0o700)
+    # current (rc88) -> previous (rc88 again, same-release reinstall) -> rc87.
+    reinstall = {
+        "release": str(current_release),
+        "backup": str(services.args.prefix / "backups/reinstall"),
+        "previous": older,
+        "previous_source": source,
+    }
+    old = {"release": str(current_release), "previous": reinstall, "previous_source": {}}
+    state = desktop.snapshot(services.api, services.args, target, old, backup)
+    assert state["services"][0]["name"] == "approvals"
+    active = {"backup": str(backup), "desktop": state}
+    current = services.args.prefix / "current.json"
+    desktop.activate(services.api, services.args, target, active, current)
+    assert plist(services, "approvals")["ProgramArguments"][0] == str(
+        target / "source/.venv/bin/python"
+    )
+    desktop.restore(services.api, active, current)
+    assert path.read_bytes() == original
+
+
+def test_previous_chain_walk_stops_on_a_loop(desktop, services):
+    target = services.release("rc89")
+    current_release, older, source, older_release = recorded_previous_release(services)
+    path = services.agents / "com.kirabridge.approvals.plist"
+    path.write_bytes(plistlib.dumps(approvals_definition(services, "/tmp/untrusted/python")))
+    backup = services.args.prefix / "backups/candidate"
+    backup.mkdir(parents=True, mode=0o700)
+    looped = {"release": str(current_release), "backup": "x", "previous_source": source}
+    looped["previous"] = looped
+    with pytest.raises(RuntimeError, match="console service differs"):
+        desktop.snapshot(
+            services.api,
+            services.args,
+            target,
+            {"release": str(current_release), "previous": looped, "previous_source": {}},
+            backup,
+        )
+    assert services.log == []
