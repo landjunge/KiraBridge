@@ -611,12 +611,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return _internal_error(exc)
 
     @server.tool(annotations=read)
-    async def threaddesk_dynamic_catalog(ctx: Context) -> dict[str, Any]:
-        """Discover the configured ThreadDesk tools allowed by current operator policy."""
+    async def threaddesk_dynamic_catalog(ctx: Context, alias: str | None = None) -> dict[str, Any]:
+        """Discover authorized ThreadDesk tools or resolve one exact public td_ alias."""
         from kirabridge.threaddesk_dynamic import catalog
 
         try:
-            return await catalog(bridge, identity(ctx))
+            if alias is None:
+                return await catalog(bridge, identity(ctx))
+            return await catalog(bridge, identity(ctx), alias=alias)
         except Exception as exc:
             return dynamic_failure(exc)
 

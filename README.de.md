@@ -127,6 +127,8 @@ Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstüt
 
 Im aktuellen macOS-Quellstand bleibt der bestätigte Exitcode eines sichtbaren Befehls erhalten, auch wenn sich danach der Fensterinhalt nicht lesen lässt. KiraBridge meldet den Lesefehler separat.
 
+Im Entwicklungsstand hat das ThreadDesk-Dashboard zwei eindeutige Werkzeugnamen: `td_dashboard` für den bisherigen Aufruf und `td_command_dashboard` für den Befehl mit Arbeitsbereich und Argumenten. Beim Aufruf fragt die Bridge nur das benötigte Werkzeugschema ab.
+
 ### KiraBridge Server
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
