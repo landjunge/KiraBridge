@@ -1084,7 +1084,6 @@ class Bridge:
         if operation == "agent.execute":
             work_id = self.teams.authorize_execution(task)
             # Only a sealed team assignment may select its configured dedicated worker.
-            # Direct agent requests retain the existing visible route.
             work = self.store.db.execute(
                 "SELECT assignee FROM team_work WHERE core_task_id=?", (task["id"],)
             ).fetchone()
@@ -1107,6 +1106,27 @@ class Bridge:
                     raise BridgeError(
                         "invalid_codex_session", "Use a direct Mac Codex task with a push target"
                     )
+            event_turn = None
+            if (
+                not work
+                and sys.platform == "linux"
+                and policy.linux_codex_event_state
+                and args.agent == "codex"
+                and args.wait_for_reply
+                and "codex" not in self.config.visible_handoffs.bindings
+                and "codex" in self.config.agents
+                and self.config.agents["codex"].kind == "codex"
+            ):
+                from kirabridge.agent_manager.codex_events import (
+                    CodexEventTurn,
+                    require_subscription,
+                )
+                from kirabridge.completion_manager import codex_push_target
+
+                if target := codex_push_target(self.store, task["id"]):
+                    require_subscription(policy.linux_codex_event_state, task, target)
+                    event_turn = CodexEventTurn(task["id"])
+                    managed = True
             if worker and worker.execution_scope == "existing_native_codex_root":
                 if worker.agent != "codex" or self.config.agents[worker.agent].kind != "codex":
                     raise BridgeError("native_codex_unsupported", "Native route is Codex only")
@@ -1140,6 +1160,7 @@ class Bridge:
                 separate_managed=managed,
                 team_turn=worker is not None,
                 **({"work_id": work_id} if work_id else {}),
+                **({"event_turn": event_turn} if event_turn else {}),
             )
         if operation.startswith("handoff."):
             return await self.handoffs.execute(task, args, policy, running, progress)

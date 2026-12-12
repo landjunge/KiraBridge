@@ -54,6 +54,7 @@ class PrincipalConfig(BaseModel):
     token_env: str | None = None
     message_peers: list[str] = Field(default_factory=list, max_length=16)
     team_only_execution: bool = False
+    linux_codex_event_state: str | None = Field(default=None, pattern=r"^/", max_length=4096)
     permission_level: Literal["full", "medium", "ask"] | None = None
     automatic_operations: list[Literal["session.input"]] = Field(default_factory=list)
 

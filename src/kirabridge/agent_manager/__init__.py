@@ -127,6 +127,7 @@ class CodexAdapter:
         handoff_reply=False,
         team_turn=False,
         before_spawn=None,
+        event_turn=None,
     ) -> dict:
         if not config.executable:
             raise BridgeError("agent_config", "Codex executable must be configured explicitly")
@@ -149,6 +150,8 @@ class CodexAdapter:
                 value = json.loads(line)
             except ValueError:
                 return
+            if event_turn:
+                await event_turn.observe(value, progress)
             kind = value.get("type")
             if kind in {"error", "turn.failed"}:
                 error = value.get("error")
@@ -191,7 +194,7 @@ class CodexAdapter:
                 completed = True
             elif kind == "turn.failed":
                 failed = True
-            elif kind == "item.completed" and not team_turn:
+            elif kind == "item.completed" and not team_turn and not event_turn:
                 item = value.get("item", {})
                 if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                     data = item["text"].encode()[: max(0, 65536 - message_bytes)]
@@ -253,12 +256,24 @@ class CodexAdapter:
                 **({"before_spawn": before_spawn} if before_spawn is not None else {}),
             )
 
-        if team_turn:
+        proof = {}
+        if team_turn or event_turn:
             with tempfile.TemporaryDirectory(prefix="kirabridge-codex-") as directory:
                 output = Path(directory) / "final-message"
                 result = await run(output)
                 if completed and not failed and result["exit_code"] == 0:
-                    messages.append(_read_codex_team_result(output))
+                    if event_turn and (result["timed_out"] or result["terminated"]):
+                        raise UncertainExecution("agent_unconfirmed", "Interrupted Codex process")
+                    try:
+                        messages.append(_read_codex_team_result(output))
+                    except BridgeError as exc:
+                        if event_turn:
+                            raise UncertainExecution(
+                                "agent_unconfirmed", "Codex final message unavailable"
+                            ) from exc
+                        raise
+                    if event_turn:
+                        proof = event_turn.final(messages[-1])
         else:
             result = await run()
         evidence = {
@@ -270,6 +285,7 @@ class CodexAdapter:
             "mcp_servers_enabled": bridge_enabled,
             "session_id": session,
             "exit_code": result["exit_code"],
+            **proof,
             "turn_completed": completed,
             "turn_failed": failed,
             "timed_out": result["timed_out"],
@@ -286,7 +302,8 @@ class CodexAdapter:
             "text": "\n".join(messages),
             "final_message": messages[-1] if messages else "",
             "success": completed and not failed and result["exit_code"] == 0,
-            "scope": "agent_turn",
+            "scope": "local_agent_turn" if proof else "agent_turn",
+            **({"reply_source": proof["reply_source"]} if proof else {}),
             "project_completion_verified": False,
         }
 
@@ -822,6 +839,7 @@ class AgentManager:
         team_turn=False,
         visible_binding=None,
         budget_note=None,
+        event_turn=None,
     ):
         if args.agent not in principal.agents:
             raise BridgeError("agent_denied", "Agent identity not granted")
@@ -908,6 +926,8 @@ class AgentManager:
             extra.update(
                 {"owned_resume_session": owned_resume_session, "handoff_reply": handoff_reply}
             )
+        if event_turn:
+            extra["event_turn"] = event_turn
         if team_turn and config.kind == "codex":
             extra["team_turn"] = True
         if resume_session is not None and config.kind in {
