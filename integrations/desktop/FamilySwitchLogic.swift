@@ -73,7 +73,7 @@ struct FamilySwitchResult: Decodable {
     }
 }
 
-/// Map a family-switch CLI result to one of focused/failed/uncertain. A clean
+/// Map a family-switch CLI result to one of focused/failed/uncertain/missing. A clean
 /// success requires exit 0, a real JSON `true`, the exact target, no error or
 /// unknown field, finite positive width/height and exactly one visible family
 /// window; anything else is a confirmed failure or an unverifiable effect.
@@ -88,7 +88,8 @@ func familySwitchOutcome(status: Int32, data: Data, appId: String) -> String {
               result.executionOutcomeUnknown == false else {
             return "uncertain"
         }
-        return "failed"
+        // An unregistered/unknown target is "missing"; every other refusal stays "failed".
+        return error.code == "family_target_invalid" ? "missing" : "failed"
     }
     guard result.success == true else {
         return "uncertain"
@@ -152,8 +153,8 @@ func familySwitchJsonString(_ value: String) -> String {
 }
 
 /// The Tauri Dock transports only a catalog ID. KirOS is its own Family app and goes
-/// through the broker; the console falls back to its local KirOS work area when the
-/// broker reports it missing. The local KiraBridge work area remains
+/// through the broker; when the broker reports it missing the console only shows a
+/// "not installed/registered" notice. The local KiraBridge work area remains
 /// in the current document, and review bundles cannot admit broker requests.
 enum FamilyDockAdmission: Equatable {
     case rejected

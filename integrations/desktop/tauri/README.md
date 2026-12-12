@@ -132,10 +132,13 @@ macOS 12 runtime and combined UI lifecycle still require acceptance.
 The existing console Dock opens KiraBridge locally in the Tauri main window.
 KirOS is its own Family app (sixth product, optional in the broker
 registration; owner decision 10.12.2026), so the KirOS Dock entry first sends
-the catalog ID `kiros` through the same broker route. When no KirOS app is
-registered or installed (broker result "missing" or "failed"), the local native
-KirOS work area in the Tauri window stays as the fallback. An uncertain receipt
-does not trigger a second local action. Reopen raises and, when needed,
+the catalog ID `kiros` through the same broker route. The Tauri console has no
+local KirOS view, so there is no local fallback: when no KirOS app is registered
+or installed (broker result "missing", including `family_target_invalid`), the
+Dock shows "KirOS is not installed/registered". "failed" (switch running,
+ThreadDesk opening, refused admission) stays silent; an uncertain receipt shows
+"Outcome unclear - check KirOS" and starts no second action. A second click
+while a switch is pending is ignored. Reopen raises and, when needed,
 deminiaturizes the pinned main window. The five standalone app actions
 (ThreadDesk, 4AllPass, TollGate, Agent Authority, KirOS) send one fixed
 catalog ID from the owned authenticated main document through WebKit. The

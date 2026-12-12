@@ -310,7 +310,10 @@ pub fn page_load<R: Runtime>(
                         return;
                     }
                     // The native panel host can change while its dispatch is pending.
-                    let _ = family_showbox::set_console_ready(
+                    let on_done = std::sync::Arc::new(std::sync::Mutex::new(Some(complete)));
+                    let on_accept = on_done.clone();
+                    let accepting = current.clone();
+                    let result = family_showbox::set_console_ready(
                         &owner,
                         true,
                         {
@@ -318,11 +321,20 @@ pub fn page_load<R: Runtime>(
                             move || current.is_current(generation)
                         },
                         move |accepted| {
-                            if current.is_current(generation) {
-                                complete(accepted && current.authenticate(generation), generation);
+                            if accepting.is_current(generation) {
+                                let finish = on_accept.lock().ok().and_then(|mut slot| slot.take());
+                                if let Some(finish) = finish {
+                                    finish(accepted && accepting.authenticate(generation), generation);
+                                }
                             }
                         },
                     );
+                    if result.is_err() {
+                        let finish = on_done.lock().ok().and_then(|mut slot| slot.take());
+                        if let Some(finish) = finish {
+                            finish(false, generation);
+                        }
+                    }
                 },
             )
         }

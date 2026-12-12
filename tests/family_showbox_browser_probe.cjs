@@ -180,11 +180,12 @@ async function run() {
     assert.ok(await tauriConsole.locator("#details-panel").isVisible());
     const kirosDockName = tauriConsole.locator('[data-family-dock-app="kiros"]');
     await kirosDockName.click();
-    // Main's browser console has no KirOS view (KirOS is its own Family app),
-    // so the Tauri Dock keeps the regular hint and stays in the overview.
+    // No local KirOS view exists; the fixture bridge answers "missing", so the Dock
+    // records "kiros" and shows the not-installed notice.
     const tauriKirOSHint = tauriConsole.getByRole("dialog", {name: "KirOS"});
-    assert.match(await tauriKirOSHint.textContent(), /KiraBridge-Mac-App/);
+    assert.match(await tauriKirOSHint.textContent(), /nicht installiert/);
     assert.ok(await tauriConsole.locator("#overview").isVisible());
+    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), ["kiros"]);
     await tauriKirOSHint.getByRole("button", {name: "Schließen"}).click();
     const kiraDockName = tauriConsole.locator('[data-family-dock-app="kirabridge"]');
     await kiraDockName.click();
@@ -193,10 +194,10 @@ async function run() {
     assert.equal(await tauriConsole.locator(":focus").getAttribute("data-view"), "overview");
     await tauriConsole.locator('[data-product-header] [data-app-id="kirabridge"]').click();
     assert.ok(await tauriConsole.locator("#overview").isVisible());
-    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), []);
+    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), ["kiros"]);
     await tauriConsole.locator('[data-family-dock-app="threaddesk"]').click();
-    await tauriConsole.waitForFunction(() => window.fixtureDockRequests.length === 1);
-    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), ["threaddesk"]);
+    await tauriConsole.waitForFunction(() => window.fixtureDockRequests.length === 2);
+    assert.deepEqual(await tauriConsole.evaluate(() => window.fixtureDockRequests), ["kiros", "threaddesk"]);
     await tauriConsole.goto(fixture.url + "/showbox-panel?app=kiros&seite=rechts&lang=en&theme=light");
     assert.equal(await tauriConsole.evaluate(() => window.__kbNativeFamilyShowboxes), undefined);
     assert.equal(await tauriConsole.evaluate(() => window.__kbFamilySwitch), undefined);
