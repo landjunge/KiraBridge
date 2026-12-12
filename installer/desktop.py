@@ -391,6 +391,29 @@ def _verified_previous_approvals(api, args, previous, expected_source):
         return None
 
 
+def _verified_previous_chain(api, args, old, runtime):
+    """Walk every recorded earlier release until one proves the plist interpreter.
+
+    A same-release reinstall records the same release again as ``previous``, so
+    the release the console plist really points at can sit several links down.
+    """
+    record = old
+    seen = set()
+    while isinstance(record, dict):
+        previous = record.get("previous")
+        if not isinstance(previous, dict):
+            return None
+        key = (str(previous.get("release")), str(previous.get("backup")))
+        if id(previous) in seen or key in seen:
+            return None  # Loop guard: never revisit a recorded link.
+        seen.update({id(previous), key})
+        verified = _verified_previous_approvals(api, args, previous, record.get("previous_source"))
+        if verified is not None and str(verified) == runtime:
+            return verified
+        record = previous
+    return None
+
+
 def files(root):
     result = {}
     for path in sorted(root.rglob("*")):
@@ -612,9 +635,7 @@ def snapshot(api, args, release, old, backup):
                 ):
                     raise RuntimeError("Existing console service differs; preserved")
                 if argv[0] not in allowed and old:
-                    previous_runtime = _verified_previous_approvals(
-                        api, args, old.get("previous"), old.get("previous_source")
-                    )
+                    previous_runtime = _verified_previous_chain(api, args, old, argv[0])
                     if previous_runtime is not None:
                         allowed.add(str(previous_runtime))
                 if argv[0] not in allowed:
