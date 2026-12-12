@@ -109,15 +109,16 @@ class Wire:
 class TunnelWire(Wire):
     """Existing tunnel binary, LOCAL in-memory control plane; no hosted tunnel."""
 
-    def __init__(self, python, config, state, binary):
+    def __init__(self, python, config, state, binary, *, command=None):
         super().__init__(python, config, state)
         self.binary = binary
+        self.command = command
 
     async def start(self):
         url_file = self.config.parent / "local-tunnel-url.json"
         url_file.unlink(missing_ok=True)
         self.log = (self.config.parent / "local-tunnel.log").open("w")
-        command = shlex.join(
+        command = self.command or shlex.join(
             [
                 self.python,
                 str(REPO / "integrations/chat-events/check_protocol.py"),
