@@ -127,6 +127,8 @@ Connect ChatGPT to your workstation. Use authorized files, supported application
 
 In the current macOS source, KiraBridge keeps a visible command’s confirmed exit code even if it cannot read the window afterward. It reports the screen read error separately.
 
+In the development version, the ThreadDesk dashboard has two distinct tool names: `td_dashboard` for the original interface and `td_command_dashboard` for the command with workspace and arguments. At call time the bridge requests only the schema it needs.
+
 ### KiraBridge Server
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.

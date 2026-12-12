@@ -490,7 +490,11 @@ async def _discovery(manager: Any) -> AsyncIterator[None]:
         manager.catalog_lock.release()
 
 
-async def _fresh_tools(manager: Any, *, operation: bool = False) -> dict[str, dict[str, Any]]:
+async def _fresh_tools(
+    manager: Any, *, operation: bool = False, alias: str | None = None, raw_name: str | None = None
+) -> dict[str, dict[str, Any]]:
+    from kirabridge.mcp_gateway.proxy_contract import dynamic_tool_name
+
     # A hung or closed peer is replaced once inside this read; nothing else is retried.
     for attempt in (1, 2):
         try:
@@ -511,6 +515,12 @@ async def _fresh_tools(manager: Any, *, operation: bool = False) -> dict[str, di
         raise BridgeError("threaddesk_tool_limit", "Tool catalog is too large")
     approved: dict[str, dict[str, Any]] = {}
     for tool in tools:
+        if raw_name is not None and getattr(tool, "name", None) != raw_name:
+            continue
+        if alias is not None:
+            raw = getattr(tool, "name", None)
+            if not isinstance(raw, str) or dynamic_tool_name(raw) != alias:
+                continue
         # A complete catalog can contain hundreds of independently bounded
         # schemas. Validation is synchronous CPU work; yield between schemas so
         # it cannot monopolize the MCP server's event loop for the whole list.
@@ -555,13 +565,13 @@ def _validate(tool: dict[str, Any], arguments: dict[str, Any]) -> None:
         raise BridgeError("invalid_arguments", "Arguments do not match ThreadDesk schema") from None
 
 
-async def catalog(bridge: Any, principal: str) -> dict[str, Any]:
+async def catalog(bridge: Any, principal: str, *, alias: str | None = None) -> dict[str, Any]:
     if not _enabled(bridge):
         return {"tools": [], "enabled": False, "reason": "operator_opt_in_required"}
     _guard(bridge, principal)
     async with _discovery(bridge.threaddesk):
         _guard(bridge, principal)
-        tools = await _fresh_tools(bridge.threaddesk)
+        tools = await _fresh_tools(bridge.threaddesk, operation=alias is not None, alias=alias)
         _guard(bridge, principal)
         allowed = []
         for item in tools.values():
@@ -589,7 +599,7 @@ async def read(bridge: Any, principal: str, name: str, arguments: dict[str, Any]
     _arguments(arguments)
     async with _discovery(bridge.threaddesk):
         _guard(bridge, principal)
-        tools = await _fresh_tools(bridge.threaddesk, operation=True)
+        tools = await _fresh_tools(bridge.threaddesk, operation=True, raw_name=name)
         _guard(bridge, principal)
         tool = tools.get(name)
         if tool is None or not tool["readOnly"]:
@@ -722,7 +732,7 @@ async def call(
     _arguments(arguments)
     async with _discovery(bridge.threaddesk):
         _guard(bridge, principal)
-        tools = await _fresh_tools(bridge.threaddesk, operation=True)
+        tools = await _fresh_tools(bridge.threaddesk, operation=True, raw_name=name)
         _guard(bridge, principal)
         tool = tools.get(name)
         if tool is None:
@@ -830,7 +840,7 @@ async def execute(bridge: Any, task: dict, args: Any, running: Any) -> dict[str,
     async with bridge.threaddesk.lock:
         _guard(bridge, principal, mutation=True)
         async with _discovery(bridge.threaddesk):
-            tools = await _fresh_tools(bridge.threaddesk, operation=True)
+            tools = await _fresh_tools(bridge.threaddesk, operation=True, raw_name=args.name)
         _guard(bridge, principal, mutation=True)
         tool = tools.get(args.name)
         if tool is None or digest(tool) != args.contract_sha256:

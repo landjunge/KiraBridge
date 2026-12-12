@@ -29,6 +29,10 @@ PROXY_INSTRUCTIONS = (
 
 def dynamic_tool_name(name):
     """One "td_" namespace: ThreadDesk command tools already carry it (no td_td_*)."""
+    # The original dashboard and the registry command take different envelopes.
+    # Keep their routes stable even if a peer lists just one of the two.
+    if name == "td_dashboard":
+        return "td_command_dashboard"
     return name if name.startswith("td_") else "td_" + name
 
 
@@ -64,10 +68,12 @@ def dynamic_call_arguments(item, arguments):
     return {"name": item["name"], **arguments}
 
 
-async def read_dynamic_catalog(call_tool):
+async def read_dynamic_catalog(call_tool, *, alias=None):
     """Read the peer's optional aliases without holding any stale metadata."""
     try:
-        result = await call_tool("threaddesk_dynamic_catalog", {})
+        result = await call_tool(
+            "threaddesk_dynamic_catalog", {"alias": alias} if alias is not None else {}
+        )
         if isinstance(result, dict):
             data, is_error = result.get("structuredContent"), result.get("isError", False)
         else:
@@ -96,6 +102,7 @@ async def read_dynamic_catalog(call_tool):
             "message": "ThreadDesk catalog was not usable",
         }
     names = {}
+    conflicts = set()
     for item in entries:
         if not isinstance(item, dict):
             continue
@@ -107,7 +114,17 @@ async def read_dynamic_catalog(call_tool):
             and len(name) <= 64
             and isinstance(schema, dict)
         ):
-            names.setdefault(dynamic_tool_name(name), item)
+            public = dynamic_tool_name(name)
+            if public in names or public in conflicts:
+                names.pop(public, None)
+                conflicts.add(public)
+                continue
+            names[public] = item
+    if conflicts and (alias is None or alias in conflicts):
+        return names, {
+            "code": "threaddesk_tool_conflict",
+            "message": "Ambiguous ThreadDesk aliases: " + ", ".join(sorted(conflicts)),
+        }
     return names, None
 
 
@@ -124,7 +141,7 @@ def dynamic_tool_definition(name, item):
 
 
 async def require_dynamic_tool(call_tool, name):
-    discovered, problem = await read_dynamic_catalog(call_tool)
+    discovered, problem = await read_dynamic_catalog(call_tool, alias=name)
     if problem:
         failure = BridgeError("threaddesk_catalog_unavailable", problem["message"])
         failure.diagnostic = {

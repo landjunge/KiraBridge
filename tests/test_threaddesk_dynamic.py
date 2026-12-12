@@ -72,6 +72,45 @@ def bridge_fixture(monkeypatch, config, *, enabled=True, automatic=True):
     return bridge, listing
 
 
+@pytest.mark.parametrize("reverse", [True, False])
+async def test_dashboard_routes_and_exact_lookup(monkeypatch, config, reverse):
+    from kirabridge.mcp_gateway.proxy_contract import read_dynamic_catalog, require_dynamic_tool
+
+    bridge, listing = bridge_fixture(monkeypatch, config)
+    listing.tools = [tool("dashboard"), tool("td_dashboard"), tool("unrelated")]
+    if reverse:
+        listing.tools.reverse()
+    sizes = []
+
+    async def forward(name, arguments):
+        assert name == "threaddesk_dynamic_catalog"
+        result = await catalog(bridge, "local", **arguments)
+        sizes.append(len(result["tools"]))
+        return {"structuredContent": result}
+
+    aliases, error = await read_dynamic_catalog(forward)
+    assert not error and len(aliases) == 3
+    for name, raw in (("td_dashboard", "dashboard"), ("td_command_dashboard", "td_dashboard")):
+        assert aliases[name]["name"] == raw
+        assert (await require_dynamic_tool(forward, name))["name"] == raw
+    assert sizes == [3, 1, 1]
+    listing.tools = [tool("td_dashboard")]
+    with pytest.raises(BridgeError) as exc:
+        await require_dynamic_tool(forward, "td_dashboard")
+    assert exc.value.code == "threaddesk_tool_denied"
+
+
+async def test_unexpected_alias_collision_never_selects_first_tool():
+    from kirabridge.mcp_gateway.proxy_contract import read_dynamic_catalog
+
+    items = [{"name": n, "inputSchema": {}} for n in ("foo", "td_foo", "other")]
+    aliases, error = await read_dynamic_catalog(
+        AsyncMock(return_value={"structuredContent": {"tools": items}})
+    )
+    assert list(aliases) == ["td_other"]
+    assert error["code"] == "threaddesk_tool_conflict"
+
+
 def test_readonly_annotation_must_be_explicit_and_schema_well_formed():
     assert _read_tool(tool("new_read"))["name"] == "new_read"
     assert _read_tool(tool("writer", readonly=False)) is None
