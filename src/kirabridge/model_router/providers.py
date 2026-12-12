@@ -1,4 +1,4 @@
-"""Separate provider connectors. Each owns its endpoint, model candidates and credential reference."""
+"""Separate provider connectors: endpoint, model candidates, credential reference."""
 
 from __future__ import annotations
 
