@@ -196,6 +196,8 @@ class TollGateModelCatalogReader:
         ):
             return self._unavailable("invalid_model_candidates", provider_id)
 
+        if self.settings is None:
+            return self._unavailable("tollgate_unconfigured", provider_id)
         key = self._key(candidate_models, provider_id)
         now = self.clock()
         if key == self._cache_key and self._cache_value is not None:

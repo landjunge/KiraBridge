@@ -272,3 +272,10 @@ def test_project_catalog_is_provider_scoped_for_groq():
     assert _project_catalog(payload, ["llama-x"], "groq")["models"][0]["model"] == "llama-x"
     assert _project_catalog(payload, ["llama-x"], "openrouter")["models"] == []
     assert _project_catalog(payload, ["llama-x"], "groq")["provider"] == "groq"
+
+
+def test_reader_without_settings_reports_unconfigured():
+    import asyncio
+
+    result = asyncio.run(TollGateModelCatalogReader(None).read_provider("groq", ["m"]))
+    assert result["status"] == "unavailable" and result["reason"] == "tollgate_unconfigured"
