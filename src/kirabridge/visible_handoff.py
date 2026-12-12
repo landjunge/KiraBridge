@@ -2523,6 +2523,11 @@ class VisibleHandoffs:
     ):
         principal, target, identifier = task["principal"], args.agent, task["id"]
         local_reply = {"state": "unavailable", "reason": "independent_thread_binding_unavailable"}
+        from kirabridge.completion_manager import codex_push_target
+
+        watch_progress = target == "codex" and codex_push_target(self.store, identifier)
+        reported_steps = set()
+        observed_turn = None
         # All senders use this path. Eve is grok_app; only target selects the CLI window.
         for capability in ("agent.execute", "session.inspect", "session.input", "terminal.execute"):
             self.security.principal(principal, capability)
@@ -2951,7 +2956,31 @@ class VisibleHandoffs:
                             binding,
                             body=args.prompt,
                             process_identity=self.sessions.terminal_app.process_identity,
+                            **({"reported_steps": reported_steps} if watch_progress else {}),
                         )
+                        if (
+                            observed_turn
+                            and observed.get("turn_id", observed_turn) != observed_turn
+                        ):
+                            raise UncertainExecution("agent_identity", "Codex turn changed")
+                        for step, milestone in (
+                            observed.get("milestones", ()) if watch_progress else ()
+                        ):
+                            if step in reported_steps:
+                                continue
+                            await self.check_target(principal, target, binding)
+                            observed_turn = observed["turn_id"]
+                            await progress(
+                                {
+                                    "event": "codex_milestone",
+                                    "session_id": local_reply["cursor"]["thread_id"],
+                                    "turn_id": observed_turn,
+                                    "milestone": milestone,
+                                    "step": step,
+                                    "handoff_id": identifier,
+                                }
+                            )
+                            reported_steps.add(step)
                         if observed["state"] == "completed":
                             await self.check_target(principal, target, binding)
                             if reply_binding:

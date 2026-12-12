@@ -25,6 +25,35 @@ Normale Task-Schemas bleiben unverändert. Push ist optional über das bestehend
 `completion_target=push:<echte bestätigte Subscription-ID>`; kein neues Pflichtfeld.
 [Aktueller Betrieb und Abnahmegrenze](../../docs/MCP-SCHEMA-CACHE-20261019.md).
 
+## Debian isoliert prüfen
+
+`prepare.py --service-manager systemd` erzeugt unter Linux standardmäßig eine
+private Benutzer-Unit ohne Install-Abschnitt und eine Kopie des JSON-Profils.
+Im Profil ändert sich nur das Kommando des vorhandenen Kanals `main`.
+Die Unit liest optional `secrets.env` neben der angegebenen TOML-Datei.
+Auf dem Mac bleibt `launchd` voreingestellt. Beide Varianten verwenden für
+Fassade und Sender dasselbe private Verzeichnis. Kandidaten enthalten private
+Profilangaben und gehören außerhalb des Repositories aufbewahrt.
+
+Mit beiden Projektumgebungen, systemd-analyze und dem vorhandenen tunnel-client
+im Projektverzeichnis ausführen
+
+```sh
+PYTHONPATH="$PWD/src" .venv/bin/python scripts/accept_debian_events.py \
+  --tunnel-client "$(command -v tunnel-client)"
+```
+
+Der Test erzeugt ein temporäres Profil und prüft die Unit mit
+`systemd-analyze --user verify`. Er startet die Argumente der Unit direkt
+als Kindprozess und prüft einen Senderdurchlauf. systemd lädt keine Unit.
+Der lokale Entwicklungsproxy und das Backend laufen auf Debian ohne Mac.
+Anschließend ersetzen ein simulierter Codex-Turn und ein signaturprüfender
+Testempfänger die externen Teilnehmer. Der Test prüft die Ablehnung eines
+falschen Schlüssels, drei Zwischenstände bei getrennter Fassade, einen
+Abschluss und die Quittungen nach Wiederverbindung. Für die Live-Abnahme
+fehlen weiterhin eine vom Dot-Host erzeugte Subscription, eine echte
+Codex-Sitzung und das beobachtete Aufwecken des ursprünglichen Chats.
+
 ## Optionaler privater HTTP-Transport
 
 `--external-sender --http-unix-socket /absoluter/pfad/mcp.sock` startet die
@@ -79,4 +108,73 @@ einen Test-Principal und keinen echten Chat:
 PYTHONPATH=src python scripts/accept_chat_protocol.py \
   --adapter-python integrations/chat-events/.venv/bin/python \
   --tunnel-client /pfad/zum/tunnel-client
+```
+
+## Strukturierte Codex-Ereignisse im isolierten Test
+
+Der Zielchat abonniert vor dem Auftrag `kirabridge.task.completed` für genau
+eine neue `task_id`. Erst nach signierter Callback-Prüfung verwendet der Auftrag
+`agent.execute` für `codex` die zurückgegebene ID als `completion_target`
+mit Präfix `push:`. Die Option `wait_for_reply` bleibt eingeschaltet.
+Eine bestehende Prozess- und Sitzungsbindung ist erforderlich.
+
+Für wichtige Schritte kann der Auftrag Codex um eigenständige
+Kommentar-Nachrichten in diesem Format bitten.
+
+```text
+KB_EVENT plan_changed 1
+KB_EVENT blocked 2
+KB_EVENT check_passed 3
+```
+
+Jede Zeile steht für eine einzelne Nachricht. Die Nummer 1–99 kennzeichnet
+einen Schritt innerhalb desselben Turns. Eine Wiederholung behält dieselbe
+Nummer. Normale Kommentare und Terminalausgaben lösen keine Meldung aus.
+`check_passed` ist eine Meldung des Agenten und kein unabhängiger CI-Beleg.
+
+| phase | Bedeutung |
+| --- | --- |
+| `progress` | Der Auftrag läuft. `step`, `milestone` und `turn_ref` ordnen den Zwischenstand zu. |
+| `final` | Der gebundene lokale Codex-Turn hat eine bestätigte Endantwort. Der berechtigte Empfänger liest sie über `task_get` für dieselbe ID. |
+| `unconfirmed` | Die Abschlussbestätigung fehlt. Auch eine erfolgreiche Texteingabe genügt dafür nicht. |
+
+Der Empfänger dedupliziert mit `eventId`. Ein HTTP-Erfolg oder die Bestätigung
+des Empfangstokens belegt keinen geweckten Chat. Die isolierten Tests mit
+simuliertem Host und Terminal prüfen die Protokollgrenze. Für die Abnahme
+sind pro Host ein echter Dot-Rückruf und ein unabhängig beobachteter
+Chat-Turn je Ereignis bei geschlossenem Chat erforderlich.
+
+### Debian mit eigenem Codex-Prozess
+
+In einer isolierten Linux-Instanz kann der Betreiber im vorhandenen Abschnitt
+`[principals.chatgpt]` die Option `linux_codex_event_state` setzen. Der Wert
+ist der absolute Pfad zum privaten Verzeichnis aus `serve.py --state` auf
+demselben Rechner. Das Journal gehört dem Dienstbenutzer und liegt außerhalb
+der vom Agenten beschreibbaren Arbeitsverzeichnisse. Die Option ist
+standardmäßig aus. Auf dem Mac bleibt die sichtbare Bindung maßgeblich.
+
+Bei einem direkten `agent.execute` für `codex` mit `wait_for_reply=true`,
+ohne zugewiesene sichtbare Codex-Sitzung und mit `completion_target=push:<id>`
+liest die Bridge das Journal vor dem Start. Auftrag, Principal und aktives
+verifiziertes Abo müssen zusammengehören. Die bestehenden Agentenrechte,
+Arbeitsverzeichnisse und das konfigurierte Programm gelten weiter.
+Teamaufträge behalten ihre bisherige Route. Ein belegtes oder ausgefallenes
+sichtbares Ziel löst keinen Wechsel aus.
+
+Der gestartete Prozess erhält den Prompt über stdin. Die Bridge wertet nur
+JSON-Ereignisse aus seinem stdout aus. Ein neuer Thread und ein einzelner
+Turn gehören zu diesem Auftrag. Der gemeinsame `turn_ref` wird aus Thread
+und Auftrags-ID abgeleitet. Nur eigenständige Agentennachrichten mit den
+oben genannten Markern liefern Zwischenstände. Für `final` müssen
+`turn.completed`, Exitcode 0 und die Übereinstimmung der letzten Antwort
+mit der privaten Ausgabedatei von `--output-last-message` vorliegen.
+Der Empfänger liest den Antworttext mit `task_get`.
+
+Der isolierte Test auf Debian verwendet einen lokalen Testprozess anstelle
+des Modells und einen simulierten Webhook-Empfänger. Die Bridge, der
+Dispatcher, die Prozessausführung und der Tunnel im Modus `dev proxy`
+laufen tatsächlich. Der Test ändert keine installierten Profile.
+
+```sh
+PYTHONPATH=src python scripts/accept_debian_events.py --tunnel-client /pfad/zum/tunnel-client
 ```
