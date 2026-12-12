@@ -283,3 +283,30 @@ async def test_explicit_return_for_observed_wrapped_draft_keeps_busy_and_dialog_
                 callback,
             )
         assert not transport["literal_calls"]
+
+
+def test_native_codex_echo_checks_fixed_width_padding_without_relaxing_payload():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("JavaScript runtime unavailable")
+    columns = 31
+    rows = ("› " + WRAPPED).splitlines()
+    padded = "\n".join(row.ljust(columns) for row in rows) + FOOTER
+    screens = [
+        padded,
+        padded.replace("beta gamma", "beta  gamma"),
+        padded.replace("lambda mu", "lambda XX"),
+        padded.replace("epsilon zeta", "epsilon  zeta"),
+        padded.replace("kappa lambda mu", "kappa lambda mu!"),
+        "\n".join(row.ljust(columns + 1) for row in rows) + FOOTER,
+    ]
+    source = TerminalAppTransport.native_paste_observation(PAYLOAD, target="codex")
+    source += (
+        "process.stdout.write(JSON.stringify("
+        + json.dumps(screens)
+        + ".map(screen=>observedPaste("
+        + json.dumps(BEFORE)
+        + ",screen,31))));"
+    )
+    result = subprocess.run([node, "-e", source], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == [True, False, False, False, False, False]
