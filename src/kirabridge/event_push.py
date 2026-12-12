@@ -344,7 +344,8 @@ class EventPush:
             "events": [
                 {
                     "name": EVENT_NAME,
-                    "description": "Optional push for one owned task’s final state. "
+                    "description": "One task. Codex phase progress is interim. "
+                    "Only phase final proves a bound reply. Fetch its result with task_get. "
                     "Subscribe in the "
                     "requesting chat BEFORE submitting it through task_request/task_submit here.",
                     "delivery": ["webhook"],
@@ -362,6 +363,10 @@ class EventPush:
                             "task_id": {"type": "string"},
                             "subscription_id": {"type": "string"},
                             "completion_id": {"type": "string"},
+                            "phase": {"enum": ["progress", "final", "unconfirmed"]},
+                            "milestone": {"enum": ["plan_changed", "blocked", "check_passed"]},
+                            "step": {"type": "integer", "minimum": 1, "maximum": 99},
+                            "turn_ref": {"type": "string"},
                             "receipt_token": {"type": "string"},
                         },
                         "required": [

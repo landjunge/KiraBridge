@@ -190,6 +190,7 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
+- [Codex-Zwischenstände und Abschluss über MCP Events (experimentell)](integrations/chat-events/README.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)
 
 ## Lizenz

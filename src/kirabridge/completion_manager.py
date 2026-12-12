@@ -206,15 +206,107 @@ def record_notice(store, principal, target, source, source_id, event_seq, payloa
     )
 
 
+def codex_push_target(store, task_id):
+    row = store.db.execute(
+        "SELECT target FROM completion_routes WHERE task_id=?", (task_id,)
+    ).fetchone()
+    return row[0] if row and re.fullmatch(r"push:sub_[0-9a-f]{64}", row[0]) else None
+
+
+def _matches_progress(store, task_id, target, binding, step=None):
+    rows = store.db.execute(
+        "SELECT payload FROM completion_notices WHERE source='task' AND source_id=? AND target=?",
+        (task_id, target),
+    )
+    for row in rows:
+        prior = json.loads(row[0])
+        if prior.get("phase") == "progress" and (
+            prior.get("turn_ref") != binding or prior.get("step") == step
+        ):
+            return False
+    return True
+
+
+def record_codex_progress(store, task, event_seq):
+    """Same transaction, task owner, verified push target and archive as the final result."""
+    ev = task["evidence"]
+    target = codex_push_target(store, task["id"])
+    if (
+        not target
+        or task["operation"] != "agent.execute"
+        or task["agent"] != "codex"
+        or task["state"] != "running"
+        or ev.get("handoff_id") != task["id"]
+        or ev.get("milestone") not in ("plan_changed", "blocked", "check_passed")
+        or type(ev.get("step")) is not int
+        or not 1 <= ev["step"] <= 99
+    ):
+        return
+    binding = digest([ev["session_id"], ev["turn_id"]])
+    if not _matches_progress(store, task["id"], target, binding, ev["step"]):
+        return
+    record_notice(
+        store,
+        task["principal"],
+        target,
+        "task",
+        task["id"],
+        event_seq,
+        {
+            "task_id": task["id"],
+            "agent": "codex",
+            "phase": "progress",
+            "state": "running",
+            "agent_turn_completed": False,
+            "milestone": ev["milestone"],
+            "step": ev["step"],
+            "turn_ref": binding,
+            "event_seq": event_seq,
+            "observed_at": task["updated"],
+            "summary": f"Codex step {ev['step']}: {ev['milestone']}",
+        },
+    )
+
+
 def record_task_completion(store, task_id, event_seq):
     task = store.get(task_id, resolve_output=False)
     route = store.db.execute(
         "SELECT target FROM completion_routes WHERE task_id=?", (task_id,)
     ).fetchone()
     payload = completion_payload(task, event_seq)
+    if task["agent"] == "codex" and codex_push_target(store, task_id):
+        # A delivery receipt or arbitrary terminal output is never a Codex result.
+        ev = task["evidence"]
+        thread = (ev.get("protocol_binding") or {}).get("thread_id")
+        binding = digest([thread, ev.get("turn_id")])
+        verified = bool(
+            task["state"] == "completed"
+            and ev.get("handoff_id") == task_id
+            and ev.get("completion_scope") == "local_agent_turn"
+            and ev.get("user_item_id")
+            and _matches_progress(store, task_id, route[0], binding)
+            and thread
+            and ev.get("turn_id")
+            and ev.get("reply_source") == "bound_local_codex_rollout"
+            and ev.get("process_writer_verified") is True
+            and ev.get("task_complete_observed") is True
+            and ev.get("final_item_id")
+        )
+        payload.update(
+            phase="final" if verified else "unconfirmed",
+            agent_turn_completed=verified,
+            request_reply_satisfied=verified,
+            summary="Codex result available via task_get"
+            if verified
+            else "Codex turn completion unconfirmed",
+        )
+        if verified:
+            payload["turn_ref"] = binding
+        elif task["state"] == "completed":
+            payload["outcome"] = "unconfirmed"
     previous = store.db.execute(
         "SELECT id,payload FROM completion_notices WHERE source='task' AND source_id=? "
-        "ORDER BY seq DESC LIMIT 1",
+        "AND json_extract(payload,'$.phase') IS NOT 'progress' ORDER BY seq DESC LIMIT 1",
         (task_id,),
     ).fetchone()
     if previous:

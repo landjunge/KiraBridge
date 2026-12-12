@@ -65,9 +65,11 @@ def _text(item, kind):
     return "".join(result)
 
 
-def _answer(records, thread_id, body):
+def _answer(records, thread_id, body, *, watch_progress=False):
     """The first new root user turn must be ours; never search past a mismatch."""
     turn, user, final, completed = None, None, None, None
+    milestones = {}
+    marker_ids = {}
     for record in records:
         if not isinstance(record, dict):
             raise ValueError("invalid_protocol_record")
@@ -106,8 +108,38 @@ def _answer(records, thread_id, body):
                 if user is not None or final is not None or _text(item, "text") != body:
                     raise ValueError("new_user_body_mismatch")
                 user = item["id"]
+            elif (
+                watch_progress
+                and item.get("type") == "AgentMessage"
+                and item.get("phase") == "commentary"
+                and user is not None
+                and final is None
+                and item["id"] != user
+            ):
+                # Only a complete protocol item, never free text or tool output.
+                parts = item.get("content")
+                if isinstance(parts, list) and len(parts) == 1 and isinstance(parts[0], dict):
+                    part = parts[0]
+                    if part.get("type") == "Text" and isinstance(part.get("text"), str):
+                        marker = re.fullmatch(
+                            r"KB_EVENT (plan_changed|blocked|check_passed) ([1-9][0-9]?)",
+                            part["text"],
+                        )
+                        if marker and not part.get("text_elements"):
+                            step, label = int(marker[2]), marker[1]
+                            previous = marker_ids.setdefault(item["id"], (step, label))
+                            if (
+                                previous != (step, label)
+                                or milestones.setdefault(step, label) != label
+                            ):
+                                raise ValueError("ambiguous_codex_milestone")
             elif item.get("type") == "AgentMessage" and item.get("phase") == "final_answer":
-                if user is None or final is not None or item["id"] == user:
+                if (
+                    user is None
+                    or final is not None
+                    or item["id"] == user
+                    or item["id"] in marker_ids
+                ):
                     raise ValueError("unmatched_or_multiple_final_items")
                 text = _text(item, "Text")
                 if not text or len(text.encode("utf-8")) > MAX_ANSWER_BYTES:
@@ -134,11 +166,15 @@ def _answer(records, thread_id, body):
             }
         elif isinstance(kind, str) and kind.startswith(("turn_", "task_")):
             raise ValueError("unsupported_or_aborted_turn")
-    return completed or {
+    answer = completed or {
         "state": "pending",
         "reason": "matching_completed_turn_not_observed",
         "observed_turn": turn is not None,
     }
+
+    if milestones:
+        answer.update(turn_id=turn, milestones=list(milestones.items()))
+    return answer
 
 
 class CodexReplyObserver:
@@ -530,7 +566,7 @@ class CodexReplyObserver:
         except (OSError, ValueError, TypeError, KeyError, AttributeError, BridgeError) as exc:
             return _unavailable(str(exc) if isinstance(exc, ValueError) else "reply_unavailable")
 
-    async def observe(self, cursor, binding, *, body, process_identity):
+    async def observe(self, cursor, binding, *, body, process_identity, reported_steps=None):
         if (
             not isinstance(cursor, dict)
             or type(cursor.get("version")) is not int
@@ -557,8 +593,14 @@ class CodexReplyObserver:
             records, append_hash = await asyncio.to_thread(
                 self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor.get("cwd")
             )
-            answer = _answer(records, cursor["thread_id"], body)
-            if answer["state"] != "completed":
+            answer = _answer(
+                records, cursor["thread_id"], body, watch_progress=reported_steps is not None
+            )
+            if reported_steps and "milestones" in answer:
+                answer["milestones"] = [
+                    pair for pair in answer["milestones"] if pair[0] not in reported_steps
+                ]
+            if answer["state"] != "completed" and not answer.get("milestones"):
                 return answer
             if cursor.get("binding_origin") == "hosted_writer_discovery":
                 host = await self._host_writer(cursor, process_identity)
@@ -578,6 +620,8 @@ class CodexReplyObserver:
             )
             if verified_hash != append_hash:
                 return {"state": "pending", "reason": "session_changed_during_binding"}
+            if answer["state"] != "completed":
+                return answer
             return {
                 **answer,
                 "reply_source": "bound_local_codex_rollout",

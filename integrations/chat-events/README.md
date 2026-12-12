@@ -80,3 +80,37 @@ PYTHONPATH=src python scripts/accept_chat_protocol.py \
   --adapter-python integrations/chat-events/.venv/bin/python \
   --tunnel-client /pfad/zum/tunnel-client
 ```
+
+## Strukturierte Codex-Ereignisse im isolierten Test
+
+Der Zielchat abonniert vor dem Auftrag `kirabridge.task.completed` für genau
+eine neue `task_id`. Erst nach signierter Callback-Prüfung verwendet der Auftrag
+`agent.execute` für `codex` die zurückgegebene ID als `completion_target`
+mit Präfix `push:`. Die Option `wait_for_reply` bleibt eingeschaltet.
+Eine bestehende Prozess- und Sitzungsbindung ist erforderlich.
+
+Für wichtige Schritte kann der Auftrag Codex um eigenständige
+Kommentar-Nachrichten in diesem Format bitten.
+
+```text
+KB_EVENT plan_changed 1
+KB_EVENT blocked 2
+KB_EVENT check_passed 3
+```
+
+Jede Zeile steht für eine einzelne Nachricht. Die Nummer 1–99 kennzeichnet
+einen Schritt innerhalb desselben Turns. Eine Wiederholung behält dieselbe
+Nummer. Normale Kommentare und Terminalausgaben lösen keine Meldung aus.
+`check_passed` ist eine Meldung des Agenten und kein unabhängiger CI-Beleg.
+
+| phase | Bedeutung |
+| --- | --- |
+| `progress` | Der Auftrag läuft. `step`, `milestone` und `turn_ref` ordnen den Zwischenstand zu. |
+| `final` | Der gebundene lokale Codex-Turn hat eine bestätigte Endantwort. Der berechtigte Empfänger liest sie über `task_get` für dieselbe ID. |
+| `unconfirmed` | Die Abschlussbestätigung fehlt. Auch eine erfolgreiche Texteingabe genügt dafür nicht. |
+
+Der Empfänger dedupliziert mit `eventId`. Ein HTTP-Erfolg oder die Bestätigung
+des Empfangstokens belegt keinen geweckten Chat. Die isolierten Tests mit
+simuliertem Host und Terminal prüfen die Protokollgrenze. Für die Abnahme
+sind pro Host ein echter Dot-Rückruf und ein unabhängig beobachteter
+Chat-Turn je Ereignis bei geschlossenem Chat erforderlich.

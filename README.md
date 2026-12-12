@@ -190,6 +190,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
+- [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
 ## License
