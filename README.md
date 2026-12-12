@@ -125,6 +125,8 @@ It is intended to regularly review project structures, identify related topics, 
 
 Connect ChatGPT to your workstation. Use authorized files, supported applications, local tools and configured terminal agents.
 
+In the current macOS source, KiraBridge keeps a visible command’s confirmed exit code even if it cannot read the window afterward. It reports the screen read error separately.
+
 ### KiraBridge Server
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.

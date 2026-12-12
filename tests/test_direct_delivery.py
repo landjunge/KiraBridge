@@ -481,12 +481,32 @@ async def test_watchdog_grants_a_fresh_window_once_a_message_is_claimed(delivery
     even though nothing was actually stuck.
     """
     bridge, transport, direct, _, _ = delivery
-    direct.delivery_timeout = 0.05
+    direct.delivery_timeout = 2
+    claimed = asyncio.Event()
+    extended = asyncio.Event()
+    watch = direct._watch
+
+    async def expire_after_claim(message_id, task, event, deadline):
+        await claimed.wait()
+        # Expire the first window deterministically, even on a loaded CI runner.
+        waits = 0
+        wait = event.wait
+
+        async def observe_wait():
+            nonlocal waits
+            waits += 1
+            if waits == 2:
+                extended.set()
+            await wait()
+
+        monkeypatch.setattr(event, "wait", observe_wait)
+        await watch(message_id, task, event, asyncio.get_running_loop().time() - 1)
+
+    monkeypatch.setattr(direct, "_watch", expire_after_claim)
 
     async def slow_to_confirm(pool, message, run_id, *, delivery_event, delivery_binding=None):
-        # Confirmation lands after the original deadline would have expired,
-        # but well inside the one-time post-claim extension.
-        await asyncio.sleep(0.08)
+        claimed.set()
+        await extended.wait()
         delivery_event.set()
         return {"success": True, "scope": "visible_input_delivery", "evidence": {}}
 
@@ -495,6 +515,7 @@ async def test_watchdog_grants_a_fresh_window_once_a_message_is_claimed(delivery
     direct.submit("chatgpt", sent["id"])
     await settled(direct)
     current = job(bridge, sent)
+    assert extended.is_set()
     assert current["state"] != "unknown"
     assert current.get("error") != "delivery_timeout"
 
