@@ -125,8 +125,8 @@ frame of the window whose title bar received the click. The native icon row
 and the named buttons share one action: they open the available in-window work
 areas, such as the native ThreadDesk work area below the Family header, and
 otherwise open or focus the matching Family bundle through Launch Services
-without hiding or repositioning other windows. KirOS opens its embedded
-workspace when no standalone KirOS app is installed. The authenticated WebKit switch continues
+without hiding or repositioning other windows. KirOS opens its standalone
+app; without one the Tauri Dock shows a notice. The authenticated WebKit switch continues
 using its existing request contract.
 
 The shared file is `Window Magnet/state.json` in the KiraBridge Family
@@ -195,9 +195,9 @@ and revocation wiring are covered by `tests/test_tauri_console_protocol.py`.
 
 The existing Family Dock opens the local KiraBridge work area in the Tauri
 window; Reopen raises the retained main window. KirOS is its own Family app:
-its Dock entry (name or icon) first uses the Family broker and, when no KirOS
-app is registered or installed, falls back to the local native KirOS work area
-in the Tauri window. The five standalone targets (including KirOS) use the
+its Dock entry (name or icon) uses the Family broker; when no KirOS app is
+registered or installed it shows a "not installed/registered" notice (no local
+fallback in the Tauri console). The five standalone targets (including KirOS) use the
 installed Family broker. Only the
 authenticated main console can present a catalog ID. Starting a switch
 requires a fresh session check for the same document. The Dock reports focus

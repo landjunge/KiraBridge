@@ -140,27 +140,42 @@ if (toolSwitcher && !nativeShell) {
   dialog.append(title, message, close);
   document.body.append(dialog);
 
-  const showHint = () => {
-    message.textContent = locale === "de" ? "Öffne KirOS in der KiraBridge-Mac-App." : "Open KirOS in the KiraBridge Mac app.";
+  const say = (de, en) => {
+    message.textContent = locale === "de" ? de : en;
     close.textContent = locale === "de" ? "Schließen" : "Close";
     if (!dialog.open) dialog.showModal();
   };
+  const showHint = () => say("Öffne KirOS in der KiraBridge-Mac-App.", "Open KirOS in the KiraBridge Mac app.");
+  const showMissing = () => say("KirOS ist nicht installiert/registriert.", "KirOS is not installed/registered.");
+  const showUncertain = () => say("Ausgang unklar – KirOS prüfen.", "Outcome unclear – check KirOS.");
+  // kiros-open:start
+  let kirosPending = false;
   const openKirOS = async () => {
-    // KirOS is its own Family app (owner decision 10.12.2026). Tauri first asks the
-    // Family broker for the registered KirOS app. Only when that is not registered or
-    // not installed ("missing"/"failed") the local native work area stays as the fallback;
-    // an "uncertain" receipt must not trigger a second, local action.
-    if (tauriDock) {
+    // KirOS is its own Family app (owner decision 10.12.2026). The Tauri console has no
+    // local KirOS view, so there is no local fallback: only "missing" shows a notice.
+    // "failed" (switch running, ThreadDesk opening, refused admission) stays silent and
+    // "uncertain" asks the user to check KirOS instead of starting a second action.
+    if (!tauriDock) { showHint(); return; }
+    if (kirosPending) return;
+    kirosPending = true;
+    try {
       const bridge = window.__kbFamilySwitch;
       let outcome = "missing";
       if (typeof bridge === "function") {
-        try { outcome = await bridge("kiros"); } catch { outcome = "uncertain"; }
+        try {
+          const received = await bridge("kiros");
+          outcome = ["focused", "failed", "uncertain", "missing"].includes(received) ? received : "uncertain";
+        } catch (error) {
+          outcome = /family_target_invalid/.test(String(error?.code ?? error?.message ?? error)) ? "missing" : "uncertain";
+        }
       }
-      if (outcome === "focused" || outcome === "uncertain") return;
-      if (openDockWorkspace("kiros") !== "missing") return;
+      if (outcome === "missing") showMissing();
+      else if (outcome === "uncertain") showUncertain();
+    } finally {
+      kirosPending = false;
     }
-    showHint();
   };
+  // kiros-open:end
   const button = nameButton(kiros);
   button.addEventListener("click", openKirOS);
   iconButton.addEventListener("click", openKirOS);
