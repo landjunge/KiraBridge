@@ -94,11 +94,43 @@ async def run(root, binary):
     os.environ[token] = secrets.token_hex(32)
     key = base64.b64encode(secrets.token_bytes(32)).decode()
     os.environ["KB_TEST_WEBHOOK_KEY"] = key
+    # Only the provider is simulated. The production dispatcher starts the child
+    # and parses its stdout. An exclusive file proves no duplicate process ran.
+    cli = root / "codex-fixture"
+    cli.write_text(
+        f"#!{sys.executable}\n"
+        + r"""
+import json, sys, time
+from pathlib import Path
+assert sys.argv[1] == "exec" and "--json" in sys.argv
+assert sys.stdin.read() == "Synthetic check"
+def emit(kind, **kwargs):
+    print(json.dumps(dict(type=kind, **kwargs)), flush=True)
+def wait(name):
+    until = time.monotonic() + 40
+    while not Path(name).exists():
+        assert time.monotonic() < until
+        time.sleep(0.05)
+Path("started").touch(exist_ok=False)
+emit("thread.started", thread_id="134a8e7f-7e53-4d60-9753-12adabb3d4c7")
+emit("turn.started")
+wait("disconnected")
+for i, text in enumerate(["KB_EVENT plan_changed 1", "KB_EVENT blocked 2",
+                         "KB_EVENT blocked 2", "KB_EVENT check_passed 3"]):
+    emit("item.completed", item=dict(id=str(i), type="agent_message", text=text))
+wait("release")
+emit("item.completed", item=dict(id="final", type="agent_message", text="fixture answer"))
+Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text("fixture answer")
+emit("turn.completed")
+"""
+    )
+    cli.chmod(0o700)
     config = Config(
         data_dir=str(root / "db"),
         principals={
             "chatgpt": PrincipalConfig(
                 client_type="chatgpt",
+                linux_codex_event_state=str(root / "candidate" / "event-state"),
                 capabilities=["bridge.health", "task.read", "agent.execute"],
                 token_env=token,
                 approval_mode="automatic",
@@ -106,57 +138,9 @@ async def run(root, binary):
                 agents=["codex"],
             )
         },
-        agents={"codex": AgentConfig(kind="codex", executable=sys.executable)},
+        agents={"codex": AgentConfig(kind="codex", executable=str(cli))},
     )
     bridge = Bridge(config)
-    disconnected = asyncio.Event()
-    started = asyncio.Event()
-    release = asyncio.Event()
-    runs = []
-
-    async def simulated_turn(task, running, progress):
-        # Replace ONLY the executor in this test backend. No terminal or model launch.
-        assert task["id"] == TASK and task["agent"] == "codex" and not runs
-        runs.append(task["id"])
-        await running({"source": "test_fixture", "handoff_id": TASK, "state": "sent"})
-        started.set()
-        async with asyncio.timeout(40):
-            await disconnected.wait()
-            for step, label in [
-                (1, "plan_changed"),
-                (2, "blocked"),
-                (2, "blocked"),
-                (3, "check_passed"),
-            ]:
-                await progress(
-                    {
-                        "event": "codex_milestone",
-                        "handoff_id": TASK,
-                        "session_id": "fixture-thread",
-                        "turn_id": "fixture-turn",
-                        "step": step,
-                        "milestone": label,
-                    }
-                )
-            await release.wait()
-        return {
-            "success": True,
-            "scope": "local_agent_turn",
-            "text": "fixture answer",
-            "evidence": {
-                "completion_scope": "local_agent_turn",
-                "handoff_id": TASK,
-                "turn_id": "fixture-turn",
-                "protocol_binding": {"thread_id": "fixture-thread"},
-                "user_item_id": "user",
-                "final_item_id": "answer",
-                "process_writer_verified": True,
-                "task_complete_observed": True,
-                "reply_source": "bound_local_codex_rollout",
-            },
-        }
-
-    bridge.tasks.executor = simulated_turn
     try:
         async with isolated_http(bridge):
             config_file = root / "test.toml"
@@ -270,8 +254,17 @@ async def run(root, binary):
                         assert not result.get("isError"), result.get("structuredContent", {}).get(
                             "error"
                         )
-                    await asyncio.wait_for(started.wait(), 10)
-                disconnected.set()
+                    async with asyncio.timeout(10):
+                        while True:
+                            task = bridge.store.get(TASK)
+                            if task["state"] == "running" and (root / "started").exists():
+                                break
+                            assert task["state"] in {"queued", "accepted", "running"}, (
+                                task["state"],
+                                task["error"],
+                            )
+                            await asyncio.sleep(0.05)
+                (root / "disconnected").touch()
                 partial = await wait_events(state, 3)
                 assert [e["data"]["milestone"] for e in partial] == [
                     "plan_changed",
@@ -283,7 +276,7 @@ async def run(root, binary):
                 print(
                     "PASS disconnected frontend: three signed milestones before final", flush=True
                 )
-                release.set()
+                (root / "release").touch()
                 events = await wait_events(state, 4)
                 assert events[-1]["data"]["phase"] == "final"
                 assert all(
@@ -293,7 +286,7 @@ async def run(root, binary):
                     for e in events
                 )
                 assert len({e["data"]["turn_ref"] for e in events}) == 1
-                assert len({e["eventId"] for e in events}) == 4 and runs == [TASK]
+                assert len({e["eventId"] for e in events}) == 4
                 async with frontend(
                     config_file, state, binary, [*mock, "--external-sender"]
                 ) as wire:
@@ -313,7 +306,10 @@ async def run(root, binary):
                             is False
                         )
                     saved = await wire.call("task_get", {"task_id": TASK})
-                    assert saved["structuredContent"]["result"]["text"] == "fixture answer"
+                    result = saved["structuredContent"]["result"]
+                    assert result["text"] == "fixture answer"
+                    assert result["evidence"]["reply_source"] == "managed_codex_exec"
+                    assert result["evidence"]["pid"] > 0
                     assert await wait_events(state, 4) == events and process.returncode is None
                     del subscription["delivery"]["secret"]
                     await wire.rpc("events/unsubscribe", subscription)

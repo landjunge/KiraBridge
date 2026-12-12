@@ -143,3 +143,38 @@ des Empfangstokens belegt keinen geweckten Chat. Die isolierten Tests mit
 simuliertem Host und Terminal prüfen die Protokollgrenze. Für die Abnahme
 sind pro Host ein echter Dot-Rückruf und ein unabhängig beobachteter
 Chat-Turn je Ereignis bei geschlossenem Chat erforderlich.
+
+### Debian mit eigenem Codex-Prozess
+
+In einer isolierten Linux-Instanz kann der Betreiber im vorhandenen Abschnitt
+`[principals.chatgpt]` die Option `linux_codex_event_state` setzen. Der Wert
+ist der absolute Pfad zum privaten Verzeichnis aus `serve.py --state` auf
+demselben Rechner. Das Journal gehört dem Dienstbenutzer und liegt außerhalb
+der vom Agenten beschreibbaren Arbeitsverzeichnisse. Die Option ist
+standardmäßig aus. Auf dem Mac bleibt die sichtbare Bindung maßgeblich.
+
+Bei einem direkten `agent.execute` für `codex` mit `wait_for_reply=true`,
+ohne zugewiesene sichtbare Codex-Sitzung und mit `completion_target=push:<id>`
+liest die Bridge das Journal vor dem Start. Auftrag, Principal und aktives
+verifiziertes Abo müssen zusammengehören. Die bestehenden Agentenrechte,
+Arbeitsverzeichnisse und das konfigurierte Programm gelten weiter.
+Teamaufträge behalten ihre bisherige Route. Ein belegtes oder ausgefallenes
+sichtbares Ziel löst keinen Wechsel aus.
+
+Der gestartete Prozess erhält den Prompt über stdin. Die Bridge wertet nur
+JSON-Ereignisse aus seinem stdout aus. Ein neuer Thread und ein einzelner
+Turn gehören zu diesem Auftrag. Der gemeinsame `turn_ref` wird aus Thread
+und Auftrags-ID abgeleitet. Nur eigenständige Agentennachrichten mit den
+oben genannten Markern liefern Zwischenstände. Für `final` müssen
+`turn.completed`, Exitcode 0 und die Übereinstimmung der letzten Antwort
+mit der privaten Ausgabedatei von `--output-last-message` vorliegen.
+Der Empfänger liest den Antworttext mit `task_get`.
+
+Der isolierte Test auf Debian verwendet einen lokalen Testprozess anstelle
+des Modells und einen simulierten Webhook-Empfänger. Die Bridge, der
+Dispatcher, die Prozessausführung und der Tunnel im Modus `dev proxy`
+laufen tatsächlich. Der Test ändert keine installierten Profile.
+
+```sh
+PYTHONPATH=src python scripts/accept_debian_events.py --tunnel-client /pfad/zum/tunnel-client
+```
