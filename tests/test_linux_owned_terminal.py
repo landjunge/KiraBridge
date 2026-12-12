@@ -47,7 +47,10 @@ def test_session_reference_accepts_owned_pane():
     assert pane.pane_id == "linux:42"
 
 
-async def test_linux_selection_does_not_use_tmux():
+async def test_linux_selection_does_not_use_tmux(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("kirabridge.session_manager.sys", SimpleNamespace(platform="linux"))
     manager, _native, tmux, _seen = manager_without_core(rows=[])
 
     class Owned:

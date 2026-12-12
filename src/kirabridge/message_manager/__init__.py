@@ -745,7 +745,10 @@ class MessageManager:
             raise BridgeError("invalid_cursor", "Use nonnegative cursor and limit 1..50")
         with self.store.transaction():
             rows = self.store.db.execute(
-                "SELECT id,seq,delivered FROM messages WHERE recipient=? AND seq>? "
+                # A hold can become eligible after a newer message advanced the cursor.
+                "SELECT id,seq,delivered FROM messages WHERE recipient=? "
+                "AND (seq>? OR (delivered IS NULL AND id IN "
+                "(SELECT message_id FROM message_events WHERE kind='message.restored'))) "
                 "AND acknowledged IS NULL AND (? IS NULL OR conversation_id=?) "
                 "AND idem NOT LIKE 'team:%' "
                 "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
@@ -767,7 +770,7 @@ class MessageManager:
                     self._event(row["id"], "message.delivered", principal, {"receipt": receipt})
         return {
             "messages": [self.get(principal, row["id"]) for row in rows],
-            "next_cursor": rows[-1]["seq"] if rows else after,
+            "next_cursor": max(after, rows[-1]["seq"]) if rows else after,
             "redelivery": "Unacknowledged messages remain available with the same ID and receipt.",
         }
 

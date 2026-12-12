@@ -84,13 +84,26 @@ class TransferRepository:
             )
         return self.get(principal, identifier)
 
-    def pause(self, principal, identifier):
-        current = self.get(principal, identifier)
-        if current["state"] == "stored":
-            raise BridgeError(
-                "transfer_already_stored", "Stored import cannot be undone by a transfer pause"
-            )
+    def before_commit(self, principal, identifier, offset):
         with self.transaction():
+            paused = self.get(principal, identifier)["pause_requested"]
+            return self.update(
+                principal,
+                identifier,
+                "paused" if paused else "transferred",
+                offset=offset,
+                error_code="requested_pause" if paused else None,
+            )
+
+    def pause(self, principal, identifier):
+        with self.transaction():
+            current = self.get(principal, identifier)
+            if current["state"] == "stored":
+                raise BridgeError(
+                    "transfer_already_stored", "Stored import cannot be undone by a transfer pause"
+                )
+            if current["state"] in {"transferred", "aborted"}:
+                raise BridgeError("transfer_closed", "Transfer can no longer be paused")
             self.db.execute(
                 "UPDATE kb_file_transfers SET pause_requested=1 WHERE id=? AND principal=?",
                 (identifier, principal),

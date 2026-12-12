@@ -17,7 +17,7 @@ from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
 )
 @pytest.mark.parametrize("change", ["stable", "revoked", "replaced", "uncertain"])
 async def test_control_waits_for_input_and_rechecks_selection(
-    bridge, config, operation, backend, change
+    bridge, config, operation, backend, change, monkeypatch
 ):
     config.principals["local"].capabilities.append("session.inspect")
     config.principals["other"].capabilities.append("session.inspect")
@@ -65,6 +65,7 @@ async def test_control_waits_for_input_and_rechecks_selection(
     )
     target_row = rows[1]
     if backend == "linux":
+        monkeypatch.setattr("kirabridge.session_manager.sys", SimpleNamespace(platform="linux"))
         removed = rows.pop()
         target_row = {**removed, "pane_id": "linux:346", "transport": "linux"}
     linux = SimpleNamespace(

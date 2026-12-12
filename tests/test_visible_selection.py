@@ -96,6 +96,7 @@ def new_row():
     ],
 )
 async def test_explicit_literal_paste_preserves_unrelated_unknown_handoff(
+    original_pids_present,
     visible,  # noqa: F811
     config,
     monkeypatch,

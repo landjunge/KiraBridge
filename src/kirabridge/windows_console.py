@@ -133,6 +133,7 @@ class WindowsConsoleManager:
             "handoff_id": record["handoff_id"],
             "state": "completed",
             "argv": list(record["argv"]),
+            "cwd": record.get("cwd"),
             "runtime_root": record["runtime_root"],
             "import_path": record["import_path"],
             "source_sha256": record["source_sha256"],
@@ -196,7 +197,10 @@ class WindowsConsoleManager:
                     "effect_attempted": False,
                 }
             self.authorize(principal, "windows.console.status")
-            if record and list(record.get("argv") or []) != list(args.argv):
+            if record and (
+                list(record.get("argv") or []) != list(args.argv)
+                or (record.get("cwd") is not None and record["cwd"] != args.cwd)
+            ):
                 raise UncertainExecution(
                     "windows_console_unknown",
                     "This handoff id belongs to a different command; no replay",

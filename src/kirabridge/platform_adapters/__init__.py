@@ -105,6 +105,9 @@ def _pin_owned_session(process) -> None:
         pass
 
 
+_CENSUS_TIMEOUT = 2.0
+
+
 def _session_members(process, pin, stage="unspecified"):
     """Bounded public metadata only; no arguments, environment or ancestry grants."""
     import subprocess
@@ -122,7 +125,7 @@ def _session_members(process, pin, stage="unspecified"):
             ["/bin/ps", "-axo", "pid=,uid=,pgid=,stat="],
             capture_output=True,
             text=True,
-            timeout=getattr(process, "_kirabridge_census_timeout", 0.5),
+            timeout=getattr(process, "_kirabridge_census_timeout", _CENSUS_TIMEOUT),
             check=False,
         )
         if result.returncode or result.stderr or len(result.stdout) > 2 * 1024 * 1024:
@@ -294,6 +297,7 @@ async def spawn_process(
             asyncio.create_subprocess_exec(
                 sys.executable,
                 "-I",
+                "-S",  # The trampoline uses only os/sys; avoid site initialization per spawn.
                 str(Path(__file__).with_name("_exec.py")),
                 *trampoline,
                 pass_fds=tuple(inherited_fds),
@@ -455,14 +459,14 @@ async def _reap_worker_process(process) -> None:
 
 
 async def reap_process(
-    process, *, process_group=True, cleanup_timeout=5, census_timeout=0.5
+    process, *, process_group=True, cleanup_timeout=5, census_timeout=_CENSUS_TIMEOUT
 ) -> None:
     """Call only after other stream readers stop; drain pipes to avoid transport leaks."""
     import asyncio
 
     if not 0 < cleanup_timeout <= 30 or not 0 < census_timeout <= 5:
         raise ValueError("Invalid process cleanup timeout")
-    if census_timeout != 0.5:
+    if census_timeout != _CENSUS_TIMEOUT:
         process._kirabridge_census_timeout = census_timeout
 
     if not process_group:

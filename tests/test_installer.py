@@ -1433,6 +1433,7 @@ def test_guided_service_supports_the_recorded_launcher(monkeypatch, tmp_path):
     result = install_service(tmp_path / "config.toml", command=launcher)
     definition = plistlib.loads(Path(result["plist"]).read_bytes())
     assert definition["ProgramArguments"] == [launcher, "serve", "--transport", "http"]
+    assert definition["ProcessType"] == "Standard"
     assert definition["RunAtLoad"] and definition["KeepAlive"] == {"SuccessfulExit": False}
 
 

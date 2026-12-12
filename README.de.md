@@ -125,6 +125,8 @@ Er soll regelmäßig Projektstrukturen überprüfen, zusammengehörige Themen er
 
 Verbinde ChatGPT mit deinem Arbeitsplatz. Nutze freigegebene Dateien, unterstützte Anwendungen, lokale Werkzeuge und eingerichtete Terminal-Agenten.
 
+Im aktuellen macOS-Quellstand bleibt der bestätigte Exitcode eines sichtbaren Befehls erhalten, auch wenn sich danach der Fensterinhalt nicht lesen lässt. KiraBridge meldet den Lesefehler separat.
+
 ### KiraBridge Server
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.

@@ -142,13 +142,17 @@ class TeamDispatcher:
         return getattr(self.teams, "continuation", None)
 
     async def start(self):
-        if self.workers or not self.bridge.config.team.enabled:
+        if not self.bridge.config.team.enabled:
             return
         self.stopping = False
-        self.workers = [
-            asyncio.create_task(self._loop()) for _ in range(self.bridge.config.team.concurrency)
-        ]
-        if self.bridge.config.visible_handoffs.native_codex is not None:
+        self.workers = [worker for worker in self.workers if not worker.done()]
+        self.workers.extend(
+            asyncio.create_task(self._loop())
+            for _ in range(self.bridge.config.team.concurrency - len(self.workers))
+        )
+        if self.bridge.config.visible_handoffs.native_codex is not None and (
+            self.ping_worker is None or self.ping_worker.done()
+        ):
             self.ping_worker = asyncio.create_task(self._ping_loop())
 
     async def stop(self):
@@ -193,6 +197,15 @@ class TeamDispatcher:
         return None
 
     async def _loop(self):
+        while not self.stopping:
+            try:
+                await self._dispatch_loop()
+            except (BridgeError, sqlite3.Error):
+                # An unavailable store must not permanently shrink the worker pool.
+                # Re-select persisted work; never replay the failed invocation here.
+                await asyncio.sleep(1)
+
+    async def _dispatch_loop(self):
         while not self.stopping:
             self.teams.wake.clear()
             try:
