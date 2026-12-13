@@ -80,3 +80,29 @@ PYTHONPATH=src python scripts/accept_chat_protocol.py \
   --adapter-python integrations/chat-events/.venv/bin/python \
   --tunnel-client /pfad/zum/tunnel-client
 ```
+
+### Private Team-Pilotverbindung mit fester Ursprungssitzung
+
+`--pilot-session-file /absoluter/pfad/zur/sitzung.json` bindet eine eigene
+private HTTP-Fassade über `--external-sender --principal chatgpt --http-unix-socket`
+an eine bereits vom Eigentümer ausgestellte ChatGPT-Sitzung. Verwende für
+`--state` ein vorab angelegtes privates Verzeichnis namens `pilot-events`
+direkt neben dem Pilot-Socket. Die normalen Connector- und Senderpfade
+verwenden weiter ihr eigenes Verzeichnis. Das Pilotprofil erlaubt keine
+Callback-Hosts und dient der Abnahme des Teamkanals. Der normale
+Completion-Sender bleibt separat.
+
+Die Sitzungsdatei muss aus dem konfigurierten `data_dir/sessions` stammen und
+dem Dienstbenutzer mit Modus 0600 gehören. Dieselben Eigentums- und
+ACL-Voraussetzungen wie für den Socket gelten auch für die Sitzungsdatei und
+das Pilotverzeichnis. Die Fassade prüft die Sitzung mit `session_whoami`
+beim Start und sendet ihre feste Sitzungsangabe ausschließlich an den
+eingestellten Loopback-Daemon (`127.0.0.1` oder `::1`). Die Rechte des
+vorhandenen Bearer-Zugangs bleiben unverändert.
+
+Der lokale Socket allein belegt keine exklusive Zuordnung zu einem Work-Chat.
+Der Betreiber muss das externe Pilotprofil genau einem autorisierten
+Work-Chat zuordnen und diese Zuordnung getrennt prüfen. Vor einer Nachricht
+im Zielchat die Werkzeugliste neu laden und lesend `session_whoami` abrufen.
+Nur fortfahren, wenn dieser Chat die erwartete Sitzungskennung meldet und
+`team_message_send` das Feld `recipient_session` anbietet.
