@@ -1,13 +1,16 @@
 """The shared, bounded read path for direct and legacy queued terminal tools."""
 
 import asyncio
+import sys
 
 from pydantic import ValidationError
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionCatalog, SessionRead
 
-TERMINAL_QUERY_SECONDS = 8.0
+# On macOS, allow the desktop check and native 10s read to finish before
+# the outer query deadline. Both MCP routes derive their budgets from this.
+TERMINAL_QUERY_SECONDS = 15.0 if sys.platform == "darwin" else 8.0
 
 
 class TerminalQueries:

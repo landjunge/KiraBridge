@@ -232,11 +232,13 @@ def attach_visual_windows(rows: list[dict]) -> list[dict]:
         # Each scripting window reports its own tab as selected. The visible tab
         # is the frontmost scripting window, or the single selected tab when one
         # scripting window holds several tabs.
-        fronts = [item for item in members if item.get("frontmost") is True]
-        if not fronts and any(item.get("script_tab_count", 1) > 1 for item in members):
+        if any(item.get("script_tab_count", 1) > 1 for item in members):
+            # frontmost belongs to the window and is identical for every tab.
             fronts = [item for item in members if item.get("selected") is True]
-        if len(members) == 1 and not fronts:
-            fronts = members
+        else:
+            fronts = [item for item in members if item.get("frontmost") is True]
+            if len(members) == 1 and not fronts:
+                fronts = members
         for index, item in enumerate(members, start=1):
             item["visual_window_id"] = visual_id
             item["tab_index"] = index
@@ -244,9 +246,7 @@ def attach_visual_windows(rows: list[dict]) -> list[dict]:
             item["ui_window_count"] = ui_count
             item["tab_selected"] = len(fronts) == 1 and item is fronts[0]
             item["identity_ambiguous"] = tty_count.get(item.get("tty") or "", 0) > 1
-            if len(members) > 1 and len(fronts) != 1:
-                item["tab_selected"] = False
-                item["selection_ambiguous"] = True
+            item["selection_ambiguous"] = len(fronts) != 1
     return rows
 
 
@@ -640,7 +640,10 @@ class TerminalAppTransport:
       frontmost=Application("System Events").processes.byName("Terminal").frontmost();
      const windowID=current.length ? current[0].id() : null;
      const currentTTY=current.length ? current[0].selectedTab().tty() : null;
-     if(!frontmost || windowID!=={int(window)} || currentTTY!=={json.dumps("/dev/" + tty)})
+     // JXA tab references are positional. Reordering can change the referenced
+     // tab while the selected TTY stays the same.
+     if(!frontmost || windowID!=={int(window)} || currentTTY!=={json.dumps("/dev/" + tty)}
+        || tab.tty()!==currentTTY)
       throw Error("Selected terminal focus changed; do not repeat input " + JSON.stringify({{
        frontmost:frontmost, window_id:windowID, tty:currentTTY,
        expected_window:{int(window)}, expected_tty:{json.dumps("/dev/" + tty)}
@@ -1042,7 +1045,9 @@ class TerminalAppTransport:
             # worker. native() reaps that worker before the lease requests restore.
             async with self.clipboard_owner(text) as lease:
                 focus_prefix = (
-                    self.native_target(pane_id) + self.native_focus_check(pane_id)
+                    self.native_target(pane_id)
+                    + '\nconst se=Application("System Events");'
+                    + self.native_focus_check(pane_id)
                     if surface_binding is not None
                     else self.native_focus(pane_id)
                 )
@@ -1088,6 +1093,7 @@ class TerminalAppTransport:
         const beforePaste="""
                     + self.native_input_tail(65536)
                     + """;
+        checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
         let echoed=false; const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
@@ -1807,7 +1813,7 @@ JSON.stringify(detach());
             + (self.native_shell_guard(shell_snapshot) if shell_snapshot is not None else "")
             + "\ncheckFocus();"
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
-            + "\nse.keyCode("
+            + "\ncheckFocus();\nse.keyCode("
             + str(code)
             + "); JSON.stringify({key_sent:true});",
             mutation=True,

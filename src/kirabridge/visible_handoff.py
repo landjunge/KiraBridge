@@ -2851,13 +2851,14 @@ class VisibleHandoffs:
             and self.body_only_delivery(current)
             and not (original["acknowledged"] and replied)
         ):
-            # This is a delivery receipt, never a fabricated agent answer. Real
-            # later mailbox ACK/replies retain their own reconciliation path.
+            # A matching mailbox ACK can arrive before Return observation ends.
+            # It proves receipt by the addressed principal, never work completion.
+            acknowledged = original["acknowledged"] is not None
             return {
                 "success": True,
                 "submitted": True,
                 "return_sent": True,
-                "agent_confirmed": False,
+                "agent_confirmed": acknowledged,
                 "request_reply_satisfied": False,
                 "message_id": message_id,
                 "scope": "visible_input_delivery",
@@ -2868,7 +2869,7 @@ class VisibleHandoffs:
                     "message_id": message_id,
                     "route": "existing_visible_terminal",
                     "prompt_format": "body_only_v1",
-                    "agent_confirmed": False,
+                    "agent_confirmed": acknowledged,
                     "request_reply_satisfied": False,
                     "return_sent": True,
                     "input_field_cleared": True,

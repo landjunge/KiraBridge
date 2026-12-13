@@ -4,6 +4,9 @@ import asyncio
 import json
 import shutil
 import subprocess
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -113,3 +116,61 @@ def test_native_read_tail_bounds_complete_unicode_points(javascript):
         + "));"
     )
     assert observed == text[-65536:]
+
+
+@pytest.mark.parametrize("operation", ["paste", "return"])
+@pytest.mark.parametrize("change", ["stable", "switch", "reorder"])
+async def test_last_buffer_read_cannot_redirect_native_input(javascript, operation, change):
+    @asynccontextmanager
+    async def clipboard(_):
+        yield SimpleNamespace(generation=7)
+
+    transport = TerminalAppTransport(asyncio.Lock(), clipboard_owner=clipboard)
+    transport.focus_and_prove_existing_target = AsyncMock(
+        return_value={
+            "terminal_window_id": 123,
+            "tty": "/dev/ttys004",
+            "bounds": {"x": 1, "y": 2, "width": 800, "height": 600},
+        }
+    )
+    transport.native = AsyncMock()
+    pane = "terminal:123:ttys004"
+    if operation == "paste":
+        await transport.insert(pane, "literal", require_physical_visibility=True)
+    else:
+        await transport.press_return(pane, expected_screen="prompt ")
+    source = transport.native.await_args.args[0]
+    observed = javascript(
+        "const change=" + json.dumps(change) + ";"
+        """
+        const target='/dev/ttys004', other='/dev/ttys005';
+        let selected=target, referenced=target, sent=0, error=null;
+        const view={tty:()=>referenced,numberOfColumns:()=>80,history:()=>{
+          if(change==='switch')selected=other;
+          if(change==='reorder')referenced=other;
+          return sent?'prompt literal':'prompt ';
+        }};
+        const win={id:()=>123,tabs:()=>[{tty:()=>other},view],
+          bounds:()=>({x:1,y:2,width:800,height:600}),selectedTab:()=>({tty:()=>selected})};
+        const windows=()=>[win]; windows.byId=()=>win;
+        const paste={name:()=>'Paste',enabled:()=>true,actions:{
+          name:()=>['AXPress'],byName:()=>({perform:()=>sent++})}};
+        const menu={menuItems:()=>({6:paste}),actions:{byName:()=>({perform:()=>{}})}};
+        const edit={click:()=>{},menus:()=>[menu]};
+        const owner={frontmost:()=>true,menuBars:()=>[{menuBarItems:()=>({3:edit})}]};
+        const Application=name=>name==='System Events'
+          ?{processes:{byName:()=>owner},keyCode:()=>sent++}
+          :{running:()=>true,windows,activate:()=>{}};
+        const ObjC={import:()=>{}},$={NSPasteboard:{generalPasteboard:{changeCount:7}}};
+        const delay=()=>{};
+        try {eval("""
+        + json.dumps(source)
+        + """);} catch(e){error=e.message;}
+        process.stdout.write(JSON.stringify({sent,error}));
+        """
+    )
+    if change == "stable":
+        assert observed == {"sent": 1, "error": None}
+    else:
+        assert observed["sent"] == 0
+        assert "focus changed" in observed["error"]

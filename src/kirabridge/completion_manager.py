@@ -150,13 +150,19 @@ def completion_payload(task, event_seq, *, source="task"):
             )
             if key in decision
         }
-    if state == "completed" and result.get("scope") == "visible_input_delivery":
+    scope = result.get("scope")
+    if (source == "message" and scope in ("visible_input_delivery", "native_input_delivery")) or (
+        state == "completed" and scope == "visible_input_delivery"
+    ):
+        acknowledged = scope == "visible_input_delivery" and result.get("agent_confirmed") is True
         payload.update(
-            completion_scope="visible_input_delivery",
-            agent_confirmed=False,
+            completion_scope=scope,
+            agent_confirmed=acknowledged,
             agent_work_completion_verified=False,
             request_reply_satisfied=False,
-            summary="Message text submitted; agent acknowledgement and reply unconfirmed",
+            summary="Recipient acknowledged the message. Reply unconfirmed."
+            if acknowledged
+            else "Message text submitted; agent acknowledgement and reply unconfirmed",
         )
     if state == "completed" and result.get("scope") == "local_agent_turn":
         payload.update(

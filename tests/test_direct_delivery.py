@@ -858,3 +858,40 @@ async def test_queues_off_busy_recipient_discards_new_message_at_once(delivery, 
     assert current["evidence"]["terminal_input_attempted"] is False
     assert current["evidence"]["automatic_retry"] is False
     assert not transport["calls"] and not connected
+
+
+@pytest.mark.parametrize("fail", [False, True])
+async def test_public_send_waits_for_terminal_receipt_before_returning(delivery, monkeypatch, fail):
+    bridge, transport, direct, _, _ = delivery
+    receiver = bridge.message_receiver
+    transport.update(fail=fail, ack=True, reply=False)
+    submit = bridge.sessions.press_return
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed_submit(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        await submit(*args, **kwargs)
+
+    monkeypatch.setattr(bridge.sessions, "press_return", delayed_submit)
+    await receiver.start()
+    try:
+        request = public_request("delayed-return").model_copy(update={"request_reply": False})
+        caller = asyncio.create_task(receiver.send("chatgpt", request))
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+            await asyncio.sleep(0)
+            assert not caller.done(), "Receiver exposed delivery before Return"
+        finally:
+            release.set()
+            result = await asyncio.wait_for(caller, 3)
+        await settled(direct)
+        assert transport["calls"] == ["insert", "return"]
+        if fail:
+            assert result["processing"]["state"] == "unknown"
+            assert result["error"]["code"] == "visible_handoff_unknown"
+        else:
+            assert result["processing"]["state"] == "completed"
+            assert result["processing"]["agent_confirmed"] is True
+    finally:
+        await receiver.stop()

@@ -310,3 +310,14 @@ def test_native_codex_echo_checks_fixed_width_padding_without_relaxing_payload()
     )
     result = subprocess.run([node, "-e", source], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [True, False, False, False, False, False]
+
+    assert [
+        insertion_observed("codex", screen, PAYLOAD, BEFORE, columns=columns) for screen in screens
+    ] == json.loads(result.stdout)
+    assert not insertion_observed("codex", padded, PAYLOAD, BEFORE)
+    for altered in (
+        padded + "Approval required\n",
+        padded.replace("GPT-", "other-"),
+        padded.replace(FOOTER, "\n  additional text" + FOOTER),
+    ):
+        assert not insertion_observed("codex", altered, PAYLOAD, BEFORE, columns=columns)

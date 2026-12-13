@@ -327,6 +327,25 @@ def codex_payload_forms(text, columns=None):
     return forms + codex_wrapped_renderings(text, columns)
 
 
+def _matching_codex_forms(content, text, columns, prefix):
+    """Match Terminal's fixed-width cells without trimming any input or footer."""
+    forms = codex_payload_forms(text, columns)
+    yield from forms
+    if not (type(columns) is int and 20 <= columns <= 4096 and codex_wrap_words(text)):
+        return
+    rendered = content.split("\n")
+    for form in forms:
+        rows = form.split("\n")
+        if len(rows) > len(rendered):
+            continue
+        for index, row in enumerate(rows):
+            width = columns - (prefix if index == 0 else 0)
+            if len(row) > width or rendered[index] != row.ljust(width):
+                break
+        else:
+            yield "\n".join(rendered[: len(rows)])
+
+
 def insertion_observed(target, raw, text, before, *, cwd=None, home=None, columns=None):
     """Recognize the exact payload in the current widget, never a history match."""
     cleaned, controls = display_text(raw)
@@ -354,7 +373,7 @@ def insertion_observed(target, raw, text, before, *, cwd=None, home=None, column
             before_variants.append(without_hint)
         # Codex can collapse multiline pasted text. The empty pre-state,
         # clipboard transaction and exact count bind this view to this paste.
-        expected_forms = codex_payload_forms(text, columns)
+        expected_forms = _matching_codex_forms(content, text, columns, marker.end())
         for expected in expected_forms:
             if not content.startswith(expected):
                 continue
