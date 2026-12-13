@@ -73,6 +73,7 @@ from kirabridge.queue_management.models import QueueControl
 from kirabridge.security_manager import SecurityManager
 from kirabridge.session_manager import (
     SessionCatalog,
+    SessionFocus,
     SessionInput,
     SessionManager,
     SessionOpen,
@@ -116,7 +117,7 @@ INPUTS = {
     "session.input": SessionInput,
     "session.catalog": SessionCatalog,
     "session.read": SessionRead,
-    "session.focus": SessionSelect,
+    "session.focus": SessionFocus,
     "session.close": SessionSelect,
     "terminal.execute": TerminalInput,
     "terminal.visible": VisibleTerminalInput,
@@ -981,6 +982,7 @@ class Bridge:
                 args.pane_id,
                 args.expected_pid,
                 before_transport=session_control_attempted,
+                **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
             )
         if visible_execution(
             self.config,
