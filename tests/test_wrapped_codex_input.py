@@ -321,3 +321,26 @@ def test_native_codex_echo_checks_fixed_width_padding_without_relaxing_payload()
         padded.replace(FOOTER, "\n  additional text" + FOOTER),
     ):
         assert not insertion_observed("codex", altered, PAYLOAD, BEFORE, columns=columns)
+
+
+def test_codex_177_lowercase_model_footer_preserves_exact_payload_and_dialog_checks():
+    from types import SimpleNamespace
+
+    from kirabridge.cli_adapters._legacy_readiness import assess
+
+    binding = SimpleNamespace(ready_pattern=r"› Ask Codex to do anything", busy_pattern=None)
+    footer = "\n" + " " * 147 + "\n  gpt-6.3-astra medium · /private/tmp/work · Startup\n"
+    before = "› Ask Codex to do anything".ljust(147) + footer + "  ← for agents · ? for shortcuts"
+    text = "Reply only ACK123"
+    after = ("› " + text).ljust(147) + footer
+    assert assess("codex", before, binding)["ready"]
+    assert insertion_observed("codex", after, text, before, columns=147)
+    for changed in ("gpt-not-a-footer", "gpt-6.3-astra Approval required", "gpt-6.3-astra"):
+        assert not assess("codex", before.replace(footer.strip(), changed), binding)["ready"]
+    assert not assess("codex", before + "\nApproval required", binding)["ready"]
+    for altered in (
+        after.replace("ACK123", "ACK124"),
+        after.replace("medium", "high"),
+        after + "Approval required",
+    ):
+        assert not insertion_observed("codex", altered, text, before, columns=147)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
-from ._legacy_readiness import display_text, input_view
+from ._legacy_readiness import codex_model_footer, display_text, input_view
 
 
 def _without_viewport_padding(suffix):
@@ -39,7 +39,7 @@ def _without_empty_composer_hint(suffix):
     if (
         len(rows) >= 2
         and re.fullmatch(r"[ \t]*← for agents · \? for shortcuts", rows[-1])
-        and re.fullmatch(r"[ \t]*GPT-\S+[^\n]*", rows[-2])
+        and codex_model_footer(rows[-2].lstrip(" \t"))
     ):
         # Operate only on the already-separated, pre-paste footer. Never strip
         # hint-shaped payload continuations or newly added post-paste rows.

@@ -20,11 +20,22 @@ def _codex_transcript_navigation(line):
     )
 
 
+def codex_model_footer(line):
+    # Codex 0.177 can display the lowercase model slug instead of a GPT label.
+    # Require the known effort and workspace columns for this additional form.
+    return bool(
+        re.fullmatch(r"GPT-\S+[^\n]*", line)
+        or re.fullmatch(
+            r"gpt-[0-9][a-z0-9.-]* (?:minimal|low|medium|high|xhigh) · [~/][^\n]*", line
+        )
+    )
+
+
 def codex_input_footer(line):
     """Recognize only supported rows below the Codex composer."""
     line = line.strip()
     return bool(
-        re.match(r"^GPT-\S+.*", line)
+        codex_model_footer(line)
         or ("for agents" in line and "? for shortcuts" in line)
         or _codex_transcript_navigation(line)
     )
