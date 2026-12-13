@@ -270,35 +270,71 @@ class QueueViews:
                 return {"queue_id": queue_id, "count": count, "revision": checksum.hexdigest()}
             cursor = page["next_cursor"]
 
-    def _catalog_targets(self, principal, family):
-        """Queue names only. Task lanes are fixed, so completed task bodies stay unread."""
+    def _catalog_family(self, principal, family, table):
+        """Hash active entries once, in the same row order as snapshot() for every target."""
+        checksums, counts = {}, {}
+
+        def include(target):
+            if target not in checksums:
+                queue_id = family + ("/" + target if target else "")
+                checksums[target] = hashlib.sha256(canonical_header(principal, queue_id))
+                counts[target] = 0
+
+        include("")
+        where, parameters = "", ()
         if family == "tasks":
-            return {"", "read", "normal", "stop", "unknown"}
-        rows, cursor = [], 0
-        while True:
-            page = self.entries(principal, family, cursor, 100, False)
-            rows.extend(page["entries"])
-            if not page["has_more"]:
-                break
-            cursor = page["next_cursor"]
-        targets = {""}
-        if family in {"messages", "handoffs", "completions"}:
-            targets |= {row["target"] for row in rows}
-        return targets
+            for lane in ("read", "normal", "stop", "unknown"):
+                include(lane)
+            # Do not transfer potentially large completed task results into Python.
+            inactive = (*TERMINAL, "acknowledged")
+            where = " WHERE principal=? AND state NOT IN (" + ",".join("?" * len(inactive)) + ")"
+            parameters = (principal, *inactive)
+        elif family == "completions":
+            where, parameters = " WHERE principal=?", (principal,)
+
+        for record in self.store.db.execute(
+            f"SELECT rowid AS queue_cursor,* FROM {table}{where} ORDER BY rowid", parameters
+        ):
+            row = dict(record)
+            try:
+                self._access(principal, family, row, None)
+            except BridgeError:
+                continue
+            target = ""
+            if family == "tasks":
+                target = execution_lane(row["operation"])
+            elif family in {"messages", "handoffs", "completions"}:
+                target = row.get("recipient") or row["target"]
+                include(target)  # Keep historical authorized targets even when empty.
+            if family == "completions" and row["acknowledged"]:
+                continue
+            entry = self._view(principal, family, row)
+            if not entry["delivery_active"]:
+                continue
+            part = bytes.fromhex(digest([entry["id"], entry["revision"]]))
+            for key in ("", target) if target and target in checksums else ("",):
+                checksums[key].update(part)
+                counts[key] += 1
+        return [
+            {
+                "queue_id": family + ("/" + target if target else ""),
+                "count": counts[target],
+                "revision": checksums[target].hexdigest(),
+                "family": family,
+            }
+            for target in sorted(checksums)
+        ]
 
     def catalog(self, principal):
         result = []
         for family in SPECS:
             try:
-                self._spec(principal, family)
-                targets = self._catalog_targets(principal, family)
+                _, _, table, _ = self._spec(principal, family)
             except BridgeError as exc:
                 if exc.code in {"forbidden", "not_found"}:
                     continue
                 raise
-            for target in sorted(targets):
-                queue = family + ("/" + target if target else "")
-                result.append({**self.snapshot(principal, queue), "family": family})
+            result.extend(self._catalog_family(principal, family, table))
         return {
             "queues": result,
             "scope": "this KiraBridge store and authorized identities",

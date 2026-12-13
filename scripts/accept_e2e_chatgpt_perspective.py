@@ -20,8 +20,8 @@ request_reply=false (a passive inbox post — it never wakes or steers an
 active session, never opens a window). The suite attempts to acknowledge its
 own notes, which remain in the journal. The isolation check connects briefly as
 a third, normally-idle principal (qwen3) purely to confirm the test message
-is absent there too; if that connection fails for any reason the isolation
-check is skipped, never treated as a hard failure of the rest of the suite.
+is absent there too. If the probe cannot connect, isolation remains unknown
+and the suite records the other checks without claiming overall success.
 
 No production config change. No credential rotation. No window opened.
 
@@ -151,7 +151,7 @@ def message_is_hidden(result) -> bool:
     return isinstance(error, dict) and error.get("error", {}).get("code") == "not_found"
 
 
-async def mailbox_round_trip(pool, root: Path) -> dict:
+async def mailbox_round_trip(pool, root: Path, config) -> dict:
     run_tag = secrets.token_hex(6)
     conversation_id = "e2e-mailbox-" + run_tag
     body = f"[E2E-TEST] mailbox round trip {run_tag} — safe to ignore/delete"
@@ -182,7 +182,7 @@ async def mailbox_round_trip(pool, root: Path) -> dict:
 
     isolation_clean = None
     try:
-        await pool.connect(replace(peer(load_config(), ISOLATION_PROBE), id=ISOLATION_PROBE))
+        await pool.connect(replace(peer(config, ISOLATION_PROBE), id=ISOLATION_PROBE))
         result = await call_tool(
             pool, ISOLATION_PROBE, "message_get", {"message_id": message["id"]}
         )
@@ -192,7 +192,7 @@ async def mailbox_round_trip(pool, root: Path) -> dict:
         save(root, "mailbox-isolation-probe", {"skipped": True, "reason": repr(exc)})
 
     return {
-        "ok": delivered_to_recipient and acknowledged and isolation_clean is not False,
+        "ok": delivered_to_recipient and acknowledged and isolation_clean is True,
         "message_id": message["id"],
         "delivered_to_recipient": delivered_to_recipient,
         "isolation_clean": isolation_clean,
@@ -267,7 +267,7 @@ async def main():
     config = load_config()
     started = time.time()
     results = {
-        "scope": "INSTALLED PRODUCTION BRIDGE; principal=chatgpt sending, "
+        "scope": "CONFIGURED LOCAL BRIDGE; principal=chatgpt sending, "
         "local receiving; passive dispatch=false only",
         "checks": {},
     }
@@ -299,7 +299,7 @@ async def main():
             results["checks"][label] = {"ok": res["ok"]}
             print(f"{label}: {'ok' if res['ok'] else res.get('error')}", flush=True)
 
-        mailbox = await mailbox_round_trip(pool, root)
+        mailbox = await mailbox_round_trip(pool, root, config)
         results["checks"]["mailbox_round_trip"] = mailbox
         print(
             f"mailbox_round_trip: delivered={mailbox.get('delivered_to_recipient')} "

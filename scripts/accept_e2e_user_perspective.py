@@ -71,9 +71,10 @@ async def call_tool(pool, who, tool, args):
         result = await pool.call(who, tool, args)
     except Exception as exc:  # connection/transport failure is still a result worth recording
         return {"ok": False, "error": repr(exc)}
-    if result.isError:
-        return {"ok": False, "error": result.structuredContent}
-    return {"ok": True, "value": result.structuredContent}
+    value = result.structuredContent
+    if result.isError or not isinstance(value, dict) or value.get("error"):
+        return {"ok": False, "error": value}
+    return {"ok": True, "value": value}
 
 
 async def call_operation(pool, who, operation, arguments=None):
@@ -83,7 +84,18 @@ async def call_operation(pool, who, operation, arguments=None):
         "arguments": arguments or {},
         "idempotency_key": "e2e-" + secrets.token_hex(8),
     }
-    return await call_tool(pool, who, "action_request", {"request": request})
+    response = await call_tool(pool, who, "action_request", {"request": request})
+    if response["ok"]:
+        task = response["value"]
+        response["ok"] = (
+            task.get("id") == request["task_id"]
+            and task.get("operation") == operation
+            and task.get("state") == "completed"
+            and task.get("result") is not None
+        )
+        if not response["ok"]:
+            response["error"] = {"state": task.get("state"), "code": "unverified_result"}
+    return response
 
 
 async def check_discoverability(pool, config, root: Path) -> dict:
@@ -181,7 +193,7 @@ async def check_terminal_control(pool, root: Path) -> dict:
         return {"ok": False, "error": (final or {}).get("error", "no final state")}
     task = final["value"]
     result = task.get("result") or {}
-    output = json.dumps(task)
+    output = (result.get("terminal_output") or "").splitlines()
     return {
         "ok": task.get("state") == "completed"
         and result.get("exit_code") == 0
@@ -316,7 +328,8 @@ async def main():
     results["all_ok"] = all(c.get("ok") for c in results["checks"].values())
     save(root, "summary", results)
     print(json.dumps({"all_ok": results["all_ok"]}, ensure_ascii=False), flush=True)
+    return 0 if results["all_ok"] else 1
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))
