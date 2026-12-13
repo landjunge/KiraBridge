@@ -19,7 +19,7 @@ class TerminalQueries:
         self.slots = slots
         self.active = 0
 
-    async def execute(self, principal, operation, arguments, *, task_id=None):
+    async def execute(self, principal, operation, arguments, *, task_id=None, projection=None):
         if operation not in {"session.catalog", "session.read"}:
             raise BridgeError("unknown_operation", "Not a terminal read operation")
         try:
@@ -53,9 +53,12 @@ class TerminalQueries:
             )
         self.active += 1
         try:
-            async with asyncio.timeout(TERMINAL_QUERY_SECONDS):
+            async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
                 if operation == "session.catalog":
-                    return await self.sessions.catalog(principal, transport=args.transport)
+                    catalog = await self.sessions.catalog(principal, transport=args.transport)
+                    if projection is not None:
+                        return await projection(catalog, budget.when())
+                    return catalog
                 return await self.sessions.read_observed(
                     principal,
                     args.pane_id,

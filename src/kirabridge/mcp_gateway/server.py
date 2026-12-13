@@ -543,10 +543,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def session_catalog(
-        ctx: Context, transport: SessionCatalogTransport | None = None
+        ctx: Context, transport: SessionCatalogTransport | None = None, workers: bool = False
     ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
 
+        Local owner only: workers=true with terminal_app returns card metadata only.
         Omit transport for the combined catalog or pass terminal_app, tmux, or
         linux to inspect just that source. Check catalog_status (complete, incomplete,
         stale, unavailable) and the selected source in transport_observations.
@@ -557,6 +558,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         """
         try:
             arguments = {"transport": transport} if transport is not None else {}
+            if workers:
+                if transport != "terminal_app" or identity(ctx) != "local" or session_of(ctx):
+                    raise BridgeError("forbidden", "Worker cards require the local console")
+                from functools import partial
+
+                from kirabridge.worker_cards import snapshot
+
+                return await bridge.terminal_queries.execute(
+                    "local", "session.catalog", arguments, projection=partial(snapshot, bridge)
+                )
             return await bridge.terminal_queries.execute(
                 identity(ctx), "session.catalog", arguments
             )

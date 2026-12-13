@@ -27,6 +27,11 @@
     <div id="voice-cards" class="voice-cards" aria-busy="true"></div>
     <div id="voice-feedback" class="section-feedback"><p id="voice-status" class="small" role="status" data-kb-text="checkingConnections">Verbindungen werden geprüft …</p><button id="voice-retry" type="button" class="np-button" data-kb-text="retry" hidden>Erneut prüfen</button></div>
   </section>
+  <section class="family-section" aria-labelledby="worker-heading">
+    <div class="section-heading"><h2 id="worker-heading">Einzel-Worker</h2><span id="worker-status" class="small" role="status"></span></div>
+    <div id="worker-cards"></div>
+    <p id="worker-error" role="alert" hidden></p>
+  </section>
   <section class="family-section cli-section">
     <div class="section-heading"><h2 id="cli-heading" data-kb-text="cliAgents">Agenten-CLIs</h2><div class="section-tools"><span class="small coordinator-summary" id="coordinator-summary" role="status" data-kb-text="coordinatorUnknown">Koordinator ungeprüft</span><button type="button" id="agents-reload" class="quiet np-button" data-kb-text="reload">Neu laden</button></div></div>
     <div id="cli-cards" class="cli-cards" aria-busy="true"></div>

@@ -373,6 +373,37 @@ a live process. An inconclusive start, a failed observation, and legacy identiti
 a process generation remain visible. Explicitly ended identities appear in the archive.
 The archive keeps the original session IDs and leaves message and work history accessible.
 
+### Individual workers in KiraBridge
+
+The KiraBridge workspace shows **Einzel-Worker / Individual workers** above
+the CLI launch profiles. The cards stay in the center when the browser moves
+launch controls to the sidebar. The grid wraps to one column on narrow screens.
+Each card is a single keyboard-accessible button. **W** identifies a standalone
+worker and does not change team membership or the role of a launch profile.
+
+The authenticated console polls `/api/control/workers` every four seconds while
+the overview is visible. It uses the existing Terminal.app session catalog,
+including directly started CLIs without a team or a KiraBridge launch record.
+One unambiguous window, TTY, shell PID and CLI PID identify a target. Multiple
+instances of the same CLI can have separate cards. Duplicate or ambiguous views
+do not establish a unique target. No session identity is issued by viewing a card.
+
+The card identifies the CLI and tab and shows a verified assignment title,
+its task ID when there is no title, or **Unknown**. Terminal text stays in the
+local observer. A matching live process generation is required to associate
+a saved assignment. An empty recognized composer indicates **Ready**. Supported
+decision prompts show **Blocked**. **Done** requires a confirmed turn completion
+or a recent completed handoff and a ready composer. Handoff completion is shown
+for up to twelve seconds. Unclear observations show **Unknown**. Only a current
+adapter observation of **Working** pulses, subject to reduced-motion settings.
+A running process, a busy shell or delivery alone never establishes activity.
+Failed, hidden or expired observations stop the animation.
+
+Activation requests `session.focus` through the authenticated local console.
+Core rechecks the exact worker before activating the existing tab and verifies
+the front window and TTY. An unconfirmed switch is reported on the overview.
+The action sends no terminal input and starts no new session.
+
 ## Terminal session catalog
 
 Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.

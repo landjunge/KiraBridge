@@ -120,6 +120,19 @@ class SessionSelect(SessionReference):
     """Address one current tab without sending text."""
 
 
+class SessionFocus(SessionSelect):
+    """Worker cards additionally pin the CLI process inside the selected shell."""
+
+    agent_pid: int | None = Field(default=None, gt=0)
+    cli: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def worker_identity(self):
+        if (self.agent_pid is None) != (self.cli is None):
+            raise ValueError("A worker requires both agent_pid and cli")
+        return self
+
+
 class SessionInput(SessionReference):
     """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
 
@@ -960,7 +973,7 @@ class SessionManager:
         }
 
     @timed_async("session_selected")
-    async def selected(self, principal, pane_id, expected_pid):
+    async def selected(self, principal, pane_id, expected_pid, *, worker=None):
         transport = self._catalog_transport(pane_id)
         catalog = await self.catalog(principal, transport=transport)
         error = catalog.get("transport_errors", {}).get(transport, {})
@@ -1004,6 +1017,11 @@ class SessionManager:
                     "visible_target_ambiguous",
                     "Several live tabs report this tty; no input until the view is unique",
                 )
+            if worker is not None:
+                from kirabridge.worker_cards import targets
+
+                if worker not in targets(catalog):
+                    raise BridgeError("session_selection_changed", "Worker identity changed")
             return selected
         same_pane = [row for row in catalog["sessions"] if row["pane_id"] == pane_id]
         same_tty = [
@@ -1028,10 +1046,10 @@ class SessionManager:
         failure.provider_error = {"reason": reason, "sessions": len(catalog["sessions"])}
         raise failure
 
-    async def focus(self, principal, pane_id, expected_pid, *, before_transport=None):
+    async def focus(self, principal, pane_id, expected_pid, *, before_transport=None, worker=None):
         async with self.lock:
             self.authorization.principal(principal, "session.input")
-            selected = await self.selected(principal, pane_id, expected_pid)
+            selected = await self.selected(principal, pane_id, expected_pid, worker=worker)
             if not pane_id.startswith("terminal:"):
                 raise BridgeError("visible_terminal_required", "Focus requires a Terminal.app tab")
             before = await self.terminal_app.front_tab()
