@@ -102,7 +102,7 @@ async function run() {
   const engine = providers[process.env.KB_SHOWBOX_BROWSER || "chromium"];
   const profile = join(directory, "profile");
   const launch = async () => {
-    const context = await engine.launchPersistentContext(profile, { headless: true, viewport: { width: 900, height: 660 } });
+    const context = await engine.launchPersistentContext(profile, { channel: process.env.KB_SHOWBOX_CHANNEL, headless: true, viewport: { width: 900, height: 660 } });
     const page = context.pages()[0];
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));

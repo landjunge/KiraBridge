@@ -317,10 +317,20 @@ async function check(browser, name) {
   await context.addInitScript(() => localStorage.setItem("kirabridge.session", "synthetic-only"));
   await page.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
+    if (url.origin === "http://localhost:9972" && url.pathname === "/showbox-panel")
+      return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
     assert.equal(url.origin, origin, "External HTTP must not leave the isolated fixture");
-    const asset = { "/": "center.html", "/center.js": "center.js", "/keyboard.js": "keyboard.js", "/center.css": "center.css", "/networkpunkt.css": "networkpunkt.css" }[url.pathname];
-    if (asset) return route.fulfill({ body: await fs.readFile(path.join(assets, asset)), contentType: asset.endsWith(".js") ? "application/javascript" : asset.endsWith(".css") ? "text/css" : "text/html" });
+    const asset = url.pathname === "/" ? "center.html" : url.pathname.slice(1);
+    const type = {
+      ".html": "text/html", ".css": "text/css", ".js": "application/javascript",
+      ".mjs": "application/javascript", ".png": "image/png", ".svg": "image/svg+xml",
+      ".json": "application/json"
+    }[path.extname(asset)];
+    if (type && /^[a-z0-9-]+[.][a-z]+$/i.test(asset))
+      return route.fulfill({ body: await fs.readFile(path.join(assets, asset)), contentType: type });
     const json = value => route.fulfill({ json: value });
+    if (url.pathname === "/api/cli") return json({ agents: [] });
+    if (url.pathname === "/api/team") return json({ teams: [] });
     if (url.pathname === "/api/control/status") return json(status);
     if (url.pathname === "/api/tasks") return json({ tasks: [] });
     if (url.pathname === "/api/control/connections") return json({ chatgpt_url: "https://chatgpt.invalid", grok_url: "https://grok.invalid", checks: [], grok: { url: "", pending: [] } });

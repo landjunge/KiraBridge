@@ -6,6 +6,7 @@ const { createHash } = require("node:crypto");
 const { mkdir, mkdtemp, readFile, realpath, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
+const { once } = require("node:events");
 const { chromium } = require(process.env.KB_PLAYWRIGHT_MODULE || "playwright");
 
 const root = resolve(__dirname, "..");
@@ -24,20 +25,23 @@ async function saveCapture(page, name) {
   await page.screenshot({ path: join(directory, name) });
 }
 
-async function startConsole(directory) {
+function startConsole(directory) {
   const python = process.env.KB_CONSOLE_TEST_PYTHON || "python3";
   const child = spawn(python, [join(root, "tests/console_fixture_server.py"), directory], {
     env: { ...process.env, PYTHONPATH: join(root, "src") }, stdio: ["ignore", "ignore", "inherit"],
   });
+  return child;
+}
+
+async function waitForConsole(child, directory) {
   const result = () => readFile(join(directory, "fixture.json"), "utf8").then(JSON.parse);
-  for (let tries = 0; tries < 150 && child.exitCode === null; tries += 1) {
-    try { return { child, fixture: await result() }; }
+  for (let tries = 0; tries < 600 && child.exitCode === null && child.signalCode === null; tries += 1) {
+    try { return await result(); }
     catch (error) {
       if (error.code !== "ENOENT") throw error;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
-  child.kill();
   throw new Error("The isolated approval console did not start");
 }
 
@@ -59,9 +63,11 @@ async function representativeSelection(page, rail, app) {
 
 async function run() {
   const directory = await mkdtemp(join(await realpath(tmpdir()), "family-showbox-browser-"));
-  const { child, fixture } = await startConsole(directory);
-  const browser = await chromium.launch();
+  const child = startConsole(directory);
+  let browser;
   try {
+    const fixture = await waitForConsole(child, directory);
+    browser = await chromium.launch({ channel: process.env.KB_SHOWBOX_CHANNEL });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     let feedRequests = 0;
     if (!live) await context.route(showbox + "**", async route => {
@@ -207,10 +213,16 @@ async function run() {
       tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
       localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {
-    await browser.close();
-    child.kill();
-    await new Promise(resolve => child.once("exit", resolve));
-    await rm(directory, { recursive: true, force: true });
+    try {
+      await browser?.close();
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, "exit");
+        child.kill();
+        await exited;
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
