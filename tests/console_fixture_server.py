@@ -108,7 +108,7 @@ async def main(root):
                 break
             await asyncio.sleep(0.02)
         assert server.started
-        path = root / "fixture.json"
+        path = root / "fixture.tmp"
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w") as stream:
             json.dump(
@@ -119,6 +119,7 @@ async def main(root):
                 },
                 stream,
             )
+        path.replace(root / "fixture.json")
         await serving
     finally:
         server.should_exit = True

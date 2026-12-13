@@ -1267,14 +1267,20 @@ function bindTerminalInput(){
  });
  updateTerminalInputControls();
 }
+const decidingTasks=new Set();
+let approvalRead=0;
 async function loadApprovals(){
+  const read=++approvalRead;
   try{
     const data=await api("/api/tasks");
     const approvals=$("approvals"),pending=(data.tasks||[]).filter(t=>t.state==="created");
+    if(read!==approvalRead)return;
     approvals.replaceChildren();
     if(!pending.length)approvals.append(node("p",localized("Keine offenen Freigaben.","No approvals waiting."),"small"));
     for(const task of pending){
       const detail=await api("/api/tasks/"+encodeURIComponent(task.id));
+      if(read!==approvalRead)return;
+      if(detail.task.state!=="created")continue;
       const item=node("div",undefined,"approval"),buffer=detail.task.input_buffer;
       const waiting=buffer?.state==="waiting";
       item.append(node("p",(names[task.principal]||task.principal)+" · "+task.operation+" · "+JSON.stringify(detail.task.args||{})));
@@ -1282,10 +1288,30 @@ async function loadApprovals(){
        new Date(buffer.expires*1000).toLocaleTimeString(localized("de-DE","en-US"))));
       for(const decision of ["approve","deny"]){
         const b=node("button",decision==="approve"?(waiting?localized("Jetzt senden","Send now"):localized("Erlauben","Approve")):localized("Ablehnen","Deny"));
-        b.addEventListener("click",()=>perform(async()=>{
-          await api("/api/tasks/"+encodeURIComponent(task.id)+"/"+decision,{method:"POST",body:JSON.stringify({request_hash:detail.request_hash})});
-          await loadApprovals();await refresh(true);
-        }));
+        b.disabled=decidingTasks.has(task.id);
+        b.addEventListener("click",()=>{
+          if(decidingTasks.has(task.id))return;
+          decidingTasks.add(task.id);
+          item.querySelectorAll("button").forEach(button=>button.disabled=true);
+          perform(async()=>{
+            let message;
+            try{
+              await api("/api/tasks/"+encodeURIComponent(task.id)+"/"+decision,{method:"POST",body:JSON.stringify({request_hash:detail.request_hash})});
+            }catch(error){
+              message=error.code==="state_conflict"?
+                localized("Der Auftragsstatus hat sich geändert.","The task state changed."):
+                error.transport||(!error.code&&!error.unauthorized)?
+                localized("Antwort fehlt. Der Ausgang ist unklar. Prüfe den Auftragsstatus.","No response. The outcome is unknown. Check the task status."):error.message;
+            }finally{decidingTasks.delete(task.id);}
+            await loadApprovals();
+            if(message)notice(message,true);
+            else await refresh(true);
+          }).catch(async error=>{
+            decidingTasks.delete(task.id);
+            await loadApprovals();
+            notice(error.message,true);
+          });
+        });
         item.append(b);
       }
       approvals.append(item);
@@ -1370,6 +1396,7 @@ bindTerminalInput();initTheme();if(!nativeConsole){
 }
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{
+ if(activeView==="permissions")loadApprovals();
  renderTerminalSessions($("terminal-select").value);
  renderTerminalCatalog();
  $("terminal-text").placeholder=localized("Text eingeben und mit Enter senden …","Enter text and press Enter …");

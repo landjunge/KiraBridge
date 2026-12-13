@@ -17,6 +17,9 @@ from accept_chat_events import META, REPO, Wire, isolated_http
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import Config, PrincipalConfig
 
+# Cold interpreter and SDK startup on Intel Macs can exceed eight seconds.
+# Separate startup from the shutdown bound and preserve all outcome checks.
+STARTUP_TIMEOUT = 30
 LEGACY, MODERN = "2025-11-25", "2026-07-28"
 INITIALIZE = {
     "protocolVersion": LEGACY,
@@ -46,7 +49,7 @@ async def owned(*argv, quiet=False):
 
 
 async def wait_for(path, process):
-    async with asyncio.timeout(12):
+    async with asyncio.timeout(STARTUP_TIMEOUT):
         while not path.exists():
             if process.returncode is not None:
                 raise RuntimeError("Owned test process stopped before readiness")
@@ -175,7 +178,7 @@ async def run(adapter, tunnel):
             ]
             path.write_text("owned collision fixture")
             async with owned(*command, quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert path.read_text() == "owned collision fixture"
             path.unlink()
 
@@ -183,7 +186,7 @@ async def run(adapter, tunnel):
             unsafe.mkdir()
             unsafe.chmod(0o755)
             async with owned(*command[:-1], str(unsafe / "m"), quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert not (unsafe / "m").exists()
 
             trusted = root / "trusted"
@@ -191,7 +194,7 @@ async def run(adapter, tunnel):
             alias = root / "aliased"
             alias.symlink_to(trusted, target_is_directory=True)
             async with owned(*command[:-1], str(alias / "m"), quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert not (trusted / "m").exists()
 
             writable = root / "writable-ancestor"
@@ -200,13 +203,13 @@ async def run(adapter, tunnel):
             nested = writable / "private"
             nested.mkdir(mode=0o700)
             async with owned(*command[:-1], str(nested / "m"), quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert not (nested / "m").exists()
 
             foreign = [*command]
             foreign[foreign.index("--principal") + 1] = "local"
             async with owned(*foreign, quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) == 2
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) == 2
             assert not path.exists()
 
             # An interrupted O_EXCL left an empty owner record. Only restart
@@ -250,7 +253,7 @@ async def run(adapter, tunnel):
             foreign_owner.touch(mode=0o600)
             owner_identity = foreign_owner.stat()
             async with owned(*command[:-1], str(foreign_socket), quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert os.path.samestat(foreign_identity, foreign_socket.stat())
             assert os.path.samestat(owner_identity, foreign_owner.stat())
             assert foreign_owner.read_bytes() == b""
@@ -272,13 +275,13 @@ async def run(adapter, tunnel):
                 )
                 owner_record.chmod(0o600)
                 async with owned(*command[:-1], str(live_socket), quiet=True) as rejected:
-                    assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                    assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
                 assert os.path.samestat(identity, live_socket.stat())
 
             symlink_socket = root / "socket-symlink"
             symlink_socket.symlink_to(foreign_socket)
             async with owned(*command[:-1], str(symlink_socket), quiet=True) as rejected:
-                assert await asyncio.wait_for(rejected.wait(), 8) != 0
+                assert await asyncio.wait_for(rejected.wait(), STARTUP_TIMEOUT) != 0
             assert symlink_socket.is_symlink()
             assert os.path.samestat(foreign_identity, foreign_socket.stat())
 
@@ -290,7 +293,7 @@ async def run(adapter, tunnel):
                     await http_case(direct, local_url, baseline, label="Before forced crash")
                     active = path.stat()
                     async with owned(*command, quiet=True) as competing:
-                        assert await asyncio.wait_for(competing.wait(), 8) != 0
+                        assert await asyncio.wait_for(competing.wait(), STARTUP_TIMEOUT) != 0
                     assert os.path.samestat(active, path.stat())
                 server.kill()
                 assert await asyncio.wait_for(server.wait(), 8) == -9
@@ -299,7 +302,7 @@ async def run(adapter, tunnel):
                 async with httpx.AsyncClient(
                     transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
                 ) as direct:
-                    async with asyncio.timeout(12):
+                    async with asyncio.timeout(STARTUP_TIMEOUT):
                         while True:
                             try:
                                 response = await direct.get(local_url)
