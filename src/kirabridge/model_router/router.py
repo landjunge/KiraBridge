@@ -16,8 +16,21 @@ from kirabridge.model_router.providers import ProviderConnector
 _RETIRED = {"retired", "shutdown", "deprecated_removed"}
 
 
+FIXED = "fixed"
+AUTO_FREE = "auto_free"
+
+
 @dataclass(frozen=True)
 class RouteRequest:
+    """``mode=FIXED`` keeps ``pinned=(provider, model)``; it is never replaced.
+
+    ``mode=AUTO_FREE`` only considers approved connectors with provably free
+    models and ignores every paid allowance.
+    """
+
+    mode: str = AUTO_FREE
+    pinned: tuple[str, str] | None = None
+    exclude: tuple[str, ...] = ()  # provider ids that failed or hit their free limit
     need: tuple[str, ...] = ("text",)
     min_context: int | None = None
     allow_paid: bool = False
@@ -31,6 +44,8 @@ class RouteDecision:
     ranked: list = field(default_factory=list)
     rejected: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)  # provider -> catalogue status/revision
+    mode: str = AUTO_FREE
+    pause_reason: str | None = None  # set when nothing may run (never spends money)
 
 
 def _usd_per_mtok(prices, component):
@@ -58,20 +73,51 @@ def _usd_per_mtok(prices, component):
 class ModelRouter:
     """``catalog`` is any object with ``async read_provider(provider_id, models) -> dict``."""
 
-    def __init__(self, connectors: dict[str, ProviderConnector], catalog):
+    def __init__(
+        self, connectors: dict[str, ProviderConnector], catalog, credential_available=None
+    ):
+        """``credential_available(ref)`` asks 4AllPass if a credential exists, never its value."""
         self.connectors = connectors
         self.catalog = catalog
+        self.credential_available = credential_available
+
+    def _plan(self, request):
+        """Return ({provider: [models]}, early_rejections)."""
+        if request.mode == FIXED:
+            if not request.pinned:
+                raise ValueError("fixed mode needs a pinned (provider, model)")
+            provider, model = request.pinned
+            if provider not in self.connectors:
+                return {}, [{"provider": provider, "model": model, "reason": "unknown_provider"}]
+            return {provider: [model]}, []
+        if request.mode != AUTO_FREE:
+            raise ValueError(f"unknown routing mode: {request.mode}")
+        plan, early = {}, []
+        for c in self.connectors.values():
+            if not c.candidate_models or (
+                request.providers and c.provider_id not in request.providers
+            ):
+                continue
+            if c.provider_id in request.exclude:
+                reason = "excluded_after_failure"
+            elif not c.auto_route_approved:
+                reason = "auto_route_not_approved"
+            else:
+                plan[c.provider_id] = list(c.candidate_models)
+                continue
+            early += [
+                {"provider": c.provider_id, "model": m, "reason": reason}
+                for m in c.candidate_models
+            ]
+        return plan, early
 
     async def route(self, request: RouteRequest) -> RouteDecision:
-        wanted = [
-            c
-            for c in self.connectors.values()
-            if c.candidate_models and (not request.providers or c.provider_id in request.providers)
-        ]
+        plan, early = self._plan(request)
+        wanted = [self.connectors[p] for p in plan]
         results = await asyncio.gather(
-            *(self.catalog.read_provider(c.provider_id, list(c.candidate_models)) for c in wanted)
+            *(self.catalog.read_provider(c.provider_id, plan[c.provider_id]) for c in wanted)
         )
-        decision = RouteDecision(selected=None)
+        decision = RouteDecision(selected=None, mode=request.mode, rejected=early)
         for connector, cat in zip(wanted, results, strict=True):
             decision.sources[connector.provider_id] = {
                 "status": cat.get("status"),
@@ -79,11 +125,14 @@ class ModelRouter:
                 "catalog_revision": cat.get("catalog_revision"),
             }
             rows = {m["model"]: m for m in cat.get("models", [])}
-            for model in connector.candidate_models:
+            for model in plan[connector.provider_id]:
                 row = rows.get(model)
                 why = self._reject(
                     request, connector, row, model in cat.get("unknown_model_ids", [])
                 )
+                if not why and self.credential_available:
+                    if not self.credential_available(connector.credential_ref):
+                        why = "no_credential"
                 if why:
                     decision.rejected.append(
                         {"provider": connector.provider_id, "model": model, "reason": why}
@@ -113,6 +162,8 @@ class ModelRouter:
             )
         )
         decision.selected = decision.ranked[0] if decision.ranked else None
+        if decision.selected is None and request.mode == AUTO_FREE:
+            decision.pause_reason = "no_free_provider"
         return decision
 
     @staticmethod
@@ -125,7 +176,11 @@ class ModelRouter:
             return "capability_missing"
         if request.min_context and (row.get("context_tokens") or 0) < request.min_context:
             return "context_too_small"
-        out = _usd_per_mtok(row.get("prices") or [], "output")
+        prices = row.get("prices") or []
+        out = _usd_per_mtok(prices, "output")
+        if request.mode == AUTO_FREE:
+            # Provably free: input and output both priced at zero in the catalogue.
+            return None if out == 0 and _usd_per_mtok(prices, "input") == 0 else "not_provably_free"
         if out == 0:
             return None
         if not (request.allow_paid and connector.allow_paid):

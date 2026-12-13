@@ -18,14 +18,17 @@ class ProviderConnector:
     credential_ref: str
     candidate_models: tuple[str, ...] = ()
     allow_paid: bool = False
+    # Daniel's explicit release for automatic switching to this provider.
+    auto_route_approved: bool = False
 
-    def with_models(self, models, *, allow_paid=None):
+    def with_models(self, models, *, allow_paid=None, auto_route_approved=None):
         return ProviderConnector(
             self.provider_id,
             self.endpoint,
             self.credential_ref,
             tuple(models),
             self.allow_paid if allow_paid is None else allow_paid,
+            self.auto_route_approved if auto_route_approved is None else auto_route_approved,
         )
 
 

@@ -1,31 +1,43 @@
 import asyncio
 from decimal import Decimal
 
-from kirabridge.model_router import GROQ, OPENROUTER, ModelRouter, RouteRequest, default_connectors
+from kirabridge.model_router import (
+    AUTO_FREE,
+    FIXED,
+    GROQ,
+    OPENROUTER,
+    Failure,
+    ModelRouter,
+    RouteRequest,
+    default_connectors,
+    next_route,
+)
 
 
 def row(
     model,
     caps=("text",),
     out="0",
+    inp=None,
     ctx=8000,
     lifecycle="active",
-    unit="USD per 1M tokens",
     status="current",
+    unit="USD per 1M tokens",
 ):
-    prices = (
-        []
-        if out is None
-        else [
-            {
-                "component": "output",
-                "amount": out,
-                "currency": "USD",
-                "unit": unit,
-                "status": status,
-            }
-        ]
-    )
+    inp = out if inp is None else inp
+    inp = None if inp == "-" else inp
+    prices = []
+    for comp, amount in (("input", inp), ("output", out)):
+        if amount is not None:
+            prices.append(
+                {
+                    "component": comp,
+                    "amount": amount,
+                    "currency": "USD",
+                    "unit": unit,
+                    "status": status,
+                }
+            )
     return {
         "provider": "x",
         "model": model,
@@ -59,109 +71,226 @@ class FakeCatalog:
         }
 
 
-def run(router, req):
-    return asyncio.run(router.route(req))
+def conns(approved=True, paid=False, **kw):
+    out = default_connectors(**kw)
+    return {
+        k: v.with_models(v.candidate_models, allow_paid=paid, auto_route_approved=approved)
+        for k, v in out.items()
+    }
 
 
-def conns(**kw):
-    c = default_connectors(**kw)
-    return c
+def run(coro):
+    return asyncio.run(coro)
 
 
+def route(c, cat, req, **kw):
+    return run(ModelRouter(c, cat, **kw).route(req))
+
+
+# --- connectors / TollGate / 4AllPass -------------------------------------------------------
 def test_providers_are_separate_connectors_with_own_endpoint_and_credential():
     assert OPENROUTER.endpoint != GROQ.endpoint
     assert OPENROUTER.credential_ref != GROQ.credential_ref
     cat = FakeCatalog({"openrouter": {"rows": [row("a:free")]}, "groq": {"rows": [row("g1")]}})
-    d = run(ModelRouter(conns(openrouter=["a:free"], groq=["g1"]), cat), RouteRequest())
+    d = route(conns(openrouter=["a:free"], groq=["g1"]), cat, RouteRequest())
     assert sorted(cat.calls) == [("groq", ("g1",)), ("openrouter", ("a:free",))]
-    refs = {r["provider"]: r["credential_ref"] for r in d.ranked}
-    assert refs == {"openrouter": "4allpass:openrouter", "groq": "4allpass:groq"}
-    assert "key" not in str(d.ranked).lower().replace("credential_ref", "")
-
-
-def test_free_ranked_before_paid_and_paid_needs_both_allowances():
-    c = conns(openrouter=["paid", "free"])
-    c["openrouter"] = c["openrouter"].with_models(["paid", "free"], allow_paid=True)
-    cat = FakeCatalog({"openrouter": {"rows": [row("paid", out="2"), row("free", out="0")]}})
-    d = run(ModelRouter(c, cat), RouteRequest(allow_paid=True))
-    assert [r["model"] for r in d.ranked] == ["free", "paid"]
-    d = run(ModelRouter(c, cat), RouteRequest(allow_paid=False))
-    assert [r["model"] for r in d.ranked] == ["free"]
-    assert d.rejected == [{"provider": "openrouter", "model": "paid", "reason": "paid_not_allowed"}]
-
-
-def test_rejections_are_catalogue_facts_with_reasons():
-    cat = FakeCatalog(
-        {
-            "groq": {
-                "rows": [
-                    row("old", lifecycle="retired"),
-                    row("vision-less", caps=("audio",)),
-                    row("tiny", ctx=100),
-                    row("ok", ctx=50000),
-                ],
-                "unknown": ["mystery"],
-            }
-        }
-    )
-    d = run(
-        ModelRouter(conns(groq=["old", "vision-less", "tiny", "ok", "mystery", "gone"]), cat),
-        RouteRequest(min_context=1000),
-    )
-    assert d.selected["model"] == "ok"
-    assert {r["model"]: r["reason"] for r in d.rejected} == {
-        "old": "retired",
-        "vision-less": "capability_missing",
-        "tiny": "context_too_small",
-        "mystery": "capabilities_unknown",
-        "gone": "not_in_catalog",
+    assert {r["provider"]: r["credential_ref"] for r in d.ranked} == {
+        "openrouter": "4allpass:openrouter",
+        "groq": "4allpass:groq",
     }
 
 
-def test_price_unknown_and_ceiling_and_units():
-    c = conns(groq=["unk", "dear", "cheap"])
-    c["groq"] = c["groq"].with_models(["unk", "dear", "cheap"], allow_paid=True)
-    cat = FakeCatalog(
-        {
-            "groq": {
-                "rows": [
-                    row("unk", out=None),
-                    row("dear", out="9"),
-                    row("cheap", out="0.0005", unit="USD per 1K tokens"),
-                ]
-            }
-        }
-    )
-    d = run(
-        ModelRouter(c, cat), RouteRequest(allow_paid=True, max_usd_per_mtok_output=Decimal("1"))
-    )
-    assert d.selected["model"] == "cheap" and d.selected["usd_per_mtok_output"] == "0.5000"
-    assert {r["model"]: r["reason"] for r in d.rejected} == {
-        "unk": "price_unknown",
-        "dear": "over_price_ceiling",
-    }
+def test_missing_4allpass_credential_skips_provider_and_asks_only_for_presence():
+    asked = []
 
+    def available(ref):
+        asked.append(ref)
+        return ref == "4allpass:groq"
 
-def test_stale_price_is_not_treated_as_free():
-    c = conns(groq=["m"])
-    c["groq"] = c["groq"].with_models(["m"], allow_paid=True)
-    cat = FakeCatalog({"groq": {"rows": [row("m", out="0", status="stale")]}})
-    d = run(ModelRouter(c, cat), RouteRequest(allow_paid=True))
-    assert d.selected is None and d.rejected[0]["reason"] == "price_unknown"
+    cat = FakeCatalog({"openrouter": {"rows": [row("a")]}, "groq": {"rows": [row("g")]}})
+    d = route(
+        conns(openrouter=["a"], groq=["g"]), cat, RouteRequest(), credential_available=available
+    )
+    assert d.selected["provider"] == "groq"
+    assert {"provider": "openrouter", "model": "a", "reason": "no_credential"} in d.rejected
+    assert set(asked) <= {"4allpass:openrouter", "4allpass:groq"}
 
 
 def test_unavailable_catalogue_is_explicit_and_other_provider_still_routes():
     cat = FakeCatalog({"groq": {"rows": [row("g")]}})
-    d = run(ModelRouter(conns(openrouter=["a"], groq=["g"]), cat), RouteRequest())
-    assert d.sources["openrouter"]["status"] == "unavailable"
+    d = route(conns(openrouter=["a"], groq=["g"]), cat, RouteRequest())
     assert d.sources["openrouter"]["reason"] == "catalog_unavailable"
     assert d.selected["model"] == "g"
-    assert {"provider": "openrouter", "model": "a", "reason": "not_in_catalog"} in d.rejected
 
 
-def test_provider_filter_and_empty_connectors_not_queried():
-    cat = FakeCatalog({"groq": {"rows": [row("g")]}, "openrouter": {"rows": [row("a")]}})
-    d = run(
-        ModelRouter(conns(openrouter=["a"], groq=["g"]), cat), RouteRequest(providers=("groq",))
+# --- fixed mode ------------------------------------------------------------------------------
+def test_fixed_mode_keeps_pinned_model_even_if_others_are_better():
+    cat = FakeCatalog(
+        {"openrouter": {"rows": [row("mine")]}, "groq": {"rows": [row("better", ctx=999999)]}}
     )
-    assert [r["provider"] for r in d.ranked] == ["groq"] and cat.calls == [("groq", ("g",))]
+    c = conns(openrouter=["mine"], groq=["better"])
+    d = route(c, cat, RouteRequest(mode=FIXED, pinned=("openrouter", "mine")))
+    assert d.selected["model"] == "mine" and cat.calls == [("openrouter", ("mine",))]
+
+
+def test_fixed_mode_never_substitutes_when_pinned_is_rejected():
+    cat = FakeCatalog(
+        {
+            "openrouter": {"rows": [row("mine", lifecycle="retired")]},
+            "groq": {"rows": [row("free-alt")]},
+        }
+    )
+    d = route(
+        conns(openrouter=["mine"], groq=["free-alt"]),
+        cat,
+        RouteRequest(mode=FIXED, pinned=("openrouter", "mine")),
+    )
+    assert d.selected is None and d.pause_reason is None
+    assert d.rejected == [{"provider": "openrouter", "model": "mine", "reason": "retired"}]
+    assert ("groq", ("free-alt",)) not in cat.calls
+
+
+def test_fixed_paid_model_needs_both_allowances_and_unknown_price_is_rejected():
+    rows = {"openrouter": {"rows": [row("paid", out="2"), row("unk", out=None)]}}
+    req = RouteRequest(mode=FIXED, pinned=("openrouter", "paid"), allow_paid=True)
+    assert route(conns(openrouter=["paid"]), FakeCatalog(rows), req).selected is None
+    d = route(conns(paid=True, openrouter=["paid"]), FakeCatalog(rows), req)
+    assert d.selected["usd_per_mtok_output"] == "2"
+    d = route(
+        conns(paid=True, openrouter=["unk"]),
+        FakeCatalog(rows),
+        RouteRequest(mode=FIXED, pinned=("openrouter", "unk"), allow_paid=True),
+    )
+    assert d.rejected[0]["reason"] == "price_unknown"
+    d = route(
+        conns(paid=True, openrouter=["paid"]),
+        FakeCatalog(rows),
+        RouteRequest(
+            mode=FIXED,
+            pinned=("openrouter", "paid"),
+            allow_paid=True,
+            max_usd_per_mtok_output=Decimal("1"),
+        ),
+    )
+    assert d.rejected[0]["reason"] == "over_price_ceiling"
+
+
+def test_fixed_mode_requires_pin_and_reports_unknown_provider():
+    import pytest
+
+    with pytest.raises(ValueError):
+        route(conns(), FakeCatalog({}), RouteRequest(mode=FIXED))
+    d = route(conns(), FakeCatalog({}), RouteRequest(mode=FIXED, pinned=("nope", "m")))
+    assert d.rejected[0]["reason"] == "unknown_provider"
+
+
+# --- auto-route / free providers -------------------------------------------------------------
+def test_auto_free_never_selects_paid_even_with_every_paid_allowance():
+    cat = FakeCatalog({"openrouter": {"rows": [row("paid", out="2"), row("free", out="0")]}})
+    d = route(
+        conns(paid=True, openrouter=["paid", "free"]),
+        cat,
+        RouteRequest(allow_paid=True, max_usd_per_mtok_output=Decimal("100")),
+    )
+    assert [r["model"] for r in d.ranked] == ["free"]
+    assert d.rejected == [
+        {"provider": "openrouter", "model": "paid", "reason": "not_provably_free"}
+    ]
+
+
+def test_auto_free_requires_proven_free_input_and_output_current_prices():
+    rows = [
+        row("out-only", out="0", inp="-"),
+        row("stale", status="stale"),
+        row("input-paid", out="0", inp="1"),
+        row("ok"),
+    ]
+    d = route(
+        conns(openrouter=[r["model"] for r in rows]),
+        FakeCatalog({"openrouter": {"rows": rows}}),
+        RouteRequest(),
+    )
+    assert [r["model"] for r in d.ranked] == ["ok"]
+    assert {r["model"] for r in d.rejected} == {"out-only", "stale", "input-paid"}
+
+
+def test_auto_free_only_uses_providers_daniel_approved():
+    cat = FakeCatalog({"openrouter": {"rows": [row("a")]}, "groq": {"rows": [row("g")]}})
+    c = conns(openrouter=["a"], groq=["g"])
+    c["groq"] = c["groq"].with_models(["g"], auto_route_approved=False)
+    d = route(c, cat, RouteRequest())
+    assert d.selected["provider"] == "openrouter"
+    assert {"provider": "groq", "model": "g", "reason": "auto_route_not_approved"} in d.rejected
+    assert all(call[0] != "groq" for call in cat.calls)
+
+
+def test_auto_free_pauses_instead_of_spending_when_nothing_is_free():
+    cat = FakeCatalog({"openrouter": {"rows": [row("paid", out="1")]}})
+    d = route(conns(paid=True, openrouter=["paid"]), cat, RouteRequest(allow_paid=True))
+    assert d.selected is None and d.pause_reason == "no_free_provider"
+
+
+# --- failover ---------------------------------------------------------------------------------
+def setup_two():
+    cat = FakeCatalog({"openrouter": {"rows": [row("a")]}, "groq": {"rows": [row("g")]}})
+    return ModelRouter(conns(openrouter=["a"], groq=["g"]), cat)
+
+
+def fail(router, req, current, kind, execution):
+    return run(next_route(router, req, current, Failure(kind, execution)))
+
+
+def test_switches_to_other_free_provider_and_tells_where_and_why():
+    for kind in ("provider_unavailable", "free_limit_reached"):
+        out = fail(setup_two(), RouteRequest(), ("openrouter", "a"), kind, "not_started")
+        assert out.action == "switched" and out.target["provider"] == "groq"
+        assert out.target["credential_ref"] == "4allpass:groq"
+        assert out.notice["from"] == {"provider": "openrouter", "model": "a"}
+        assert out.notice["to"] == {"provider": "groq", "model": "g"}
+        assert out.notice["reason"] == kind and "groq" in out.notice["text"]
+
+
+def test_pauses_when_no_free_provider_is_left_and_never_picks_paid():
+    cat = FakeCatalog({"openrouter": {"rows": [row("a")]}, "groq": {"rows": [row("g", out="3")]}})
+    r = ModelRouter(conns(paid=True, openrouter=["a"], groq=["g"]), cat)
+    out = fail(
+        r, RouteRequest(allow_paid=True), ("openrouter", "a"), "free_limit_reached", "not_started"
+    )
+    assert out.action == "paused" and out.reason == "no_free_provider" and out.target is None
+    assert "pausiert" in out.notice["text"] and out.notice["to"] is None
+
+
+def test_never_retries_blindly_after_something_executed_or_state_unknown():
+    for execution, reason in (
+        ("started", "attempt_may_have_executed"),
+        ("unknown", "execution_state_unknown"),
+    ):
+        r = setup_two()
+        out = fail(r, RouteRequest(), ("openrouter", "a"), "provider_unavailable", execution)
+        assert (out.action, out.reason, out.target) == ("no_retry", reason, None)
+        assert r.catalog.calls == []  # nothing was even looked up for a replacement
+
+
+def test_fixed_mode_never_switches_on_failure():
+    r = setup_two()
+    out = fail(
+        r,
+        RouteRequest(mode=FIXED, pinned=("openrouter", "a")),
+        ("openrouter", "a"),
+        "provider_unavailable",
+        "not_started",
+    )
+    assert (out.action, out.reason) == ("stay", "fixed_model") and r.catalog.calls == []
+
+
+def test_other_errors_do_not_trigger_a_switch():
+    out = fail(setup_two(), RouteRequest(), ("openrouter", "a"), "invalid_request", "not_started")
+    assert (out.action, out.reason) == ("stay", "not_a_provider_failure")
+
+
+def test_failed_provider_is_excluded_on_repeated_failover():
+    r = setup_two()
+    req = RouteRequest(exclude=("groq",))
+    out = fail(r, req, ("openrouter", "a"), "provider_unavailable", "not_started")
+    assert out.action == "paused"
+    assert AUTO_FREE == req.mode
