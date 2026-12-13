@@ -1268,17 +1268,17 @@ function bindTerminalInput(){
  updateTerminalInputControls();
 }
 const decidingTasks=new Set();
-let approvalRead=0;
+let approvalRead=0,approvalLoading=false;
 async function loadApprovals(){
   const read=++approvalRead;
+  approvalLoading=true;
   try{
-    const data=await api("/api/tasks");
+    const data=await observe("/api/tasks");
     const approvals=$("approvals"),pending=(data.tasks||[]).filter(t=>t.state==="created");
     if(read!==approvalRead)return;
-    approvals.replaceChildren();
-    if(!pending.length)approvals.append(node("p",localized("Keine offenen Freigaben.","No approvals waiting."),"small"));
+    const items=document.createDocumentFragment();
     for(const task of pending){
-      const detail=await api("/api/tasks/"+encodeURIComponent(task.id));
+      const detail=await observe("/api/tasks/"+encodeURIComponent(task.id));
       if(read!==approvalRead)return;
       if(detail.task.state!=="created")continue;
       const item=node("div",undefined,"approval"),buffer=detail.task.input_buffer;
@@ -1314,9 +1314,12 @@ async function loadApprovals(){
         });
         item.append(b);
       }
-      approvals.append(item);
+      items.append(item);
     }
-  }catch(e){notice(e.message,true);}
+    if(!items.childElementCount)items.append(node("p",localized("Keine offenen Freigaben.","No approvals waiting."),"small"));
+    approvals.replaceChildren(items);
+  }catch(e){if(read===approvalRead)notice(e.message,true);}
+  finally{if(read===approvalRead)approvalLoading=false;}
 }
 function initFamilyLayout(){
  const workspace=$("family-workspace"),key="kirabridge.family-layout.v1",compact=matchMedia("(max-width:1180px)");
@@ -1415,7 +1418,7 @@ setInterval(()=>{
  if(document.hidden)return;
  if(terminalIntent)pollTerminalInput();
  refresh();
- if(activeView==="permissions"&&!busy)loadApprovals();
+ if(activeView==="permissions"&&!busy&&!approvalLoading)loadApprovals();
  if(activeView==="terminals"&&!busy&&!terminalCatalogLoad&&!terminalOutputRefresh){
   if(terminalCatalogExpired())loadTerminals(false);
   else if(selectedTerminal())terminalOutputRefresh=readTerminal().catch(error=>notice(error.message,true)).finally(()=>{terminalOutputRefresh=null;});

@@ -155,8 +155,18 @@ async def run():
                             "value => localStorage.setItem('kirabridge.session', value)", session
                         )
                         await page.reload()
+                    if theme == "dark":
+                        # Slow detail responses must survive the 4s polling interval.
+                        async def slow_detail(route):
+                            await asyncio.sleep(4.3)
+                            await route.continue_()
+
+                        await page.route("**/api/tasks/pending-approve", slow_detail)
                     await rights.click()
-                    await expect(cards).to_have_count(4 if theme == "dark" else 0)
+                    await expect(cards).to_have_count(4 if theme == "dark" else 0, timeout=11000)
+                    if theme == "dark":
+                        await page.unroute("**/api/tasks/pending-approve", slow_detail)
+                        checks.append("slow approval detail survives periodic refresh")
                     headers = {"Authorization": "Bearer " + session}
                     listing = await context.request.get(url + "/api/tasks", headers=headers)
                     data = await listing.json()
