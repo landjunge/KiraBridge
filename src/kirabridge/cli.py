@@ -645,6 +645,8 @@ async def execute(args) -> None:
                 recipient=args.recipient, body=args.text, kind=args.kind, reply_to=args.reply_to
             )
         elif action == "assign":
+            if args.assignee_session is not None:
+                arguments["assignee_session"] = args.assignee_session
             arguments.update(
                 assignee=args.assignee, title=args.title, body=args.text, parent_id=args.parent
             )
@@ -1394,6 +1396,7 @@ def main() -> None:
     assign.add_argument("text")
     assign.add_argument("--title", default="Teamauftrag")
     assign.add_argument("--parent")
+    assign.add_argument("--assignee-session", help="Exact active Bridge session for manual work")
     for action in ("claim", "progress", "complete"):
         command = actions.add_parser(action)
         command.add_argument("team_id")

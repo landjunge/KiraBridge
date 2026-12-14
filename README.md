@@ -88,6 +88,13 @@ For a short team overview, call `team_work_list` with `compact=true` and
 of the snapshot. Only recorded numeric usage and budget values appear.
 Omit `compact` for the usual cursor-based list.
 
+To address one active manual window, set `assignee_session` on
+`team_work_create` or use `team assign TEAM codex "Review" --assignee-session 'codex#2'`.
+Use the Bridge session ID belonging to the assignee. Only that authenticated
+window in the original generation can claim the work. Other windows cannot
+extend the claimed work via `parent_id`. The board remains shared. This starts
+no CLI. Omitting the field preserves the existing inbox and retry keys.
+
 Claim manual CLI work with `team_work_claim` first. Only the same authenticated
 Bridge session can then report progress, complete the work or retrieve a
 receipt by retrying. Another window of the same worker has its own session.

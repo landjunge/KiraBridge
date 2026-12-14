@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS team_work (
  evidence TEXT NOT NULL DEFAULT '{}', error TEXT, session_generation INTEGER,
  created REAL NOT NULL, claimed REAL, started REAL, finished REAL
 );
+CREATE TABLE IF NOT EXISTS team_work_targets (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), session TEXT NOT NULL,
+ generation INTEGER NOT NULL, identity_hash TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS team_work_reporters (
  work_id TEXT PRIMARY KEY REFERENCES team_work(id), session TEXT, generation INTEGER NOT NULL,
  identity_hash TEXT, route_hash TEXT
@@ -1989,12 +1993,17 @@ class TeamManager:
         return self._message(team_id, message_id)
 
     def _work(self, work_id):
-        row = self.store.db.execute("SELECT * FROM team_work WHERE id=?", (work_id,)).fetchone()
+        row = self.store.db.execute(
+            "SELECT w.*,t.session AS assignee_session FROM team_work w "
+            "LEFT JOIN team_work_targets t ON t.work_id=w.id WHERE w.id=?",
+            (work_id,),
+        ).fetchone()
         if row is None:
             raise BridgeError("not_found", "Team work not found")
         result = dict(row)
         result["evidence"] = json.loads(result["evidence"])
         result.pop("core_request_hash")
+        work_reporter.public_target(result)
         return result
 
     def delegate(self, principal, request: TeamWorkCreate, *, session=None):
@@ -2004,6 +2013,15 @@ class TeamManager:
         with self.store.transaction():
             team = self._team(principal, request.team_id, "team.write", write=True)
             member = self._member(request.team_id, request.assignee, writable=True)
+            if request.parent_id:
+                parent = self._work(request.parent_id)
+                if parent["team_id"] != request.team_id:
+                    raise BridgeError("not_found", "Parent team work not found")
+                if parent["assignee"] != principal:
+                    raise BridgeError(
+                        "team_parent_denied", "Only the actual assignee may extend a work chain"
+                    )
+                work_reporter.require_parent(self, parent, session)
             prior = self._previous(principal, request.team_id, "work", request)
             if prior:
                 return {
@@ -2014,13 +2032,6 @@ class TeamManager:
             work_id = "tw-" + uuid.uuid4().hex
             root_id, depth = work_id, 0
             if request.parent_id:
-                parent = self._work(request.parent_id)
-                if parent["team_id"] != request.team_id:
-                    raise BridgeError("not_found", "Parent team work not found")
-                if parent["assignee"] != principal:
-                    raise BridgeError(
-                        "team_parent_denied", "Only the actual assignee may extend a work chain"
-                    )
                 root_id, depth = parent["root_id"], parent["depth"] + 1
             if depth > self.config.team.max_hops:
                 raise BridgeError("team_hop_limit", "Delegation depth limit reached")
@@ -2047,6 +2058,13 @@ class TeamManager:
             state = (
                 "queued" if self.config.team.workers[request.assignee].agent else "queued_manual"
             )
+            if request.assignee_session is not None:
+                if state != "queued_manual":
+                    raise BridgeError(
+                        "invalid_request", "Only manual work accepts assignee_session"
+                    )
+                # Older binaries must never mistake an addressed item for an open inbox item.
+                state = "queued_targeted"
             self.store.db.execute(
                 "INSERT INTO team_work(id,team_id,assigned_by,assignee,title,body,parent_id,"
                 "root_id,depth,state,evidence,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -2065,6 +2083,8 @@ class TeamManager:
                     time.time(),
                 ),
             )
+            if request.assignee_session is not None:
+                work_reporter.reserve(self, work_id, request)
             work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
@@ -2116,10 +2136,14 @@ class TeamManager:
             dict(row)
             for row in self.store.db.execute(
                 "SELECT id,seq,assigned_by,assignee,title,state,parent_id,root_id,depth,"
-                "result,created,finished FROM team_work WHERE team_id=? ORDER BY seq DESC LIMIT 16",
+                "result,created,finished,(SELECT session FROM team_work_targets "
+                "WHERE work_id=team_work.id) AS assignee_session "
+                "FROM team_work WHERE team_id=? ORDER BY seq DESC LIMIT 16",
                 (team_id,),
             )
         ]
+        for item in work:
+            work_reporter.public_target(item)
         latest = self.store.db.execute(
             "SELECT * FROM team_messages WHERE team_id=? "
             "AND NOT (recipient=? AND recipient_session IS NOT NULL "
@@ -2295,7 +2319,7 @@ class TeamManager:
                     "team_assignee_denied", "Only the external assignee may report completion"
                 )
             if work["state"] == "queued_manual":
-                if session is not None:
+                if session is not None or work.get("assignee_session") is not None:
                     raise BridgeError("state_conflict", "Claim this work before completing it")
                 proof = work_reporter.bind(
                     self, work, session, self._generation(request.team_id, principal)

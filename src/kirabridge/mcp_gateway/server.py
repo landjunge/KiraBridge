@@ -2247,7 +2247,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=write)
     def team_work_create(request: TeamWorkCreate, ctx: Context) -> dict[str, Any]:
-        """Queue work for an enabled teammate and report current route evidence."""
+        """Optional assignee_session pins manual work to one active Bridge session."""
         return safe(lambda: bridge.teams.delegate(identity(ctx), request, session=session_of(ctx)))
 
     @server.tool(annotations=read)

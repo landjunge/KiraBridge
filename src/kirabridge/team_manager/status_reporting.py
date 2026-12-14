@@ -141,7 +141,8 @@ class ChatGPTTeamStatus:
             "AND e.kind='team.continuation_selected' "
             "AND CASE WHEN json_valid(e.metadata) "
             "THEN json_extract(e.metadata,'$.predecessor_work_id') END=?)) "
-            "AND w.state IN ('queued','queued_manual','accepted','accepted_manual','running') "
+            "AND w.state IN ('queued','queued_manual','queued_targeted',"
+            "'accepted','accepted_manual','running') "
             "ORDER BY w.seq LIMIT 1",
             (work["team_id"], work["id"], work["id"]),
         ).fetchone()

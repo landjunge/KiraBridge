@@ -33,8 +33,47 @@ def _identity(teams, principal, session):
     return reporter_identity(teams.store, principal, session)
 
 
+def public_target(work):
+    """Expose the intended session separately from a worker receipt."""
+    if work["state"] == "queued_targeted":
+        if not work.get("assignee_session"):
+            raise BridgeError("session_unauthorized", "Missing manual assignment target")
+        work["state"] = "queued_manual"
+    if work.get("assignee_session") is None:
+        work.pop("assignee_session", None)
+
+
+def reserve(teams, work_id, request):
+    identity = reporter_identity(teams.store, request.assignee, request.assignee_session)
+    generation = teams._generation(request.team_id, request.assignee)
+    teams.store.db.execute(
+        "INSERT INTO team_work_targets(work_id,session,generation,identity_hash) VALUES(?,?,?,?)",
+        (work_id, request.assignee_session, generation, identity),
+    )
+
+
+def require_parent(teams, parent, session):
+    """Check even on a retry. Automatic delegation keeps its own dispatcher authority."""
+    if parent.get("assignee_session") or (
+        parent["core_task_id"] is None
+        and teams.store.db.execute(
+            "SELECT 1 FROM team_work_reporters WHERE work_id=? AND session IS NOT NULL",
+            (parent["id"],),
+        ).fetchone()
+    ):
+        require(teams, parent, session)
+
+
 def bind(teams, work, session, generation, route=None):
     identity = _identity(teams, work["assignee"], session)
+    if work.get("assignee_session") is not None:
+        target = teams.store.db.execute(
+            "SELECT 1 FROM team_work_targets WHERE work_id=? AND session=? "
+            "AND generation=? AND identity_hash=?",
+            (work["id"], session, generation, identity),
+        ).fetchone()
+        if not target:
+            raise BridgeError("session_unauthorized", "Manual assignment target does not match")
     teams.store.db.execute(
         "INSERT INTO team_work_reporters(work_id,session,generation,identity_hash,route_hash) "
         "VALUES(?,?,?,?,?)",

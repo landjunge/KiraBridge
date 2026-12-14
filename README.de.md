@@ -89,6 +89,15 @@ Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
 nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
 Cursor erhalten.
 
+Für ein bestimmtes aktives Fenster setze bei manueller Arbeit
+`assignee_session` in `team_work_create` oder nutze
+`team assign TEAM codex "Prüfen" --assignee-session 'codex#2'`.
+Verwende die Bridge-Sitzungs-ID des Empfängers. Nur dieses authentifizierte
+Fenster kann den Auftrag in der ursprünglichen Generation annehmen.
+Andere Fenster können ihn nach Annahme auch über `parent_id` nicht verlängern.
+Das Board bleibt gemeinsam lesbar. Keine CLI wird gestartet. Ohne das Feld
+gelten der bisherige Posteingang und die bisherigen Idempotenzschlüssel.
+
 Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
 authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden
 und Belege erneut abrufen. Ein zweites Fenster desselben Workers hat eine

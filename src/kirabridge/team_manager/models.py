@@ -81,6 +81,12 @@ class TeamTurnClaim(Input):
 
 
 class TeamWorkCreate(Input):
+    # Preserve pre-session operation digests, including an explicit null parent_id.
+    assignee_session: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$",
+        exclude_if=lambda value: value is None,
+    )
     team_id: str = Field(min_length=1, max_length=128)
     assignee: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     title: str = Field(min_length=1, max_length=256)

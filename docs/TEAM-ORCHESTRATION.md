@@ -128,6 +128,29 @@ Den zurückgegebenen Teamauftrag mit `team_work_get` lesen. Der teamweite
 Ein vergebener Auftrag ist noch keine bestätigte Ausführung. Den gleichen
 Idempotenzschlüssel ausschließlich mit demselben Inhalt verwenden.
 
+### Manuelle Zuweisung an ein Fenster
+
+`team_work_create.request.assignee_session` ist optional. Beispiel für zwei
+Fenster desselben Principals ist `"assignee": "codex", "assignee_session": "codex#2"`.
+Die Bridge prüft die aktive, nicht archivierte Sitzung des Empfängers.
+Automatische Worker und fremde Ziele werden abgewiesen. Die Ziel-ID ist
+kein Berechtigungsnachweis. Das Team behält seine bestehenden Leserechte.
+
+Der Auftrag bleibt öffentlich `queued_manual`. Die Zielbindung pro `work_id`
+in `team_work_targets` enthält Sitzung, Identitäts-Hash und Teamgeneration.
+Erst `team_work_claim` mit der passenden authentifizierten Sitzung erstellt
+einen Annahmebeleg. Bei Sitzungsende, Archivierung, Identitätswechsel oder
+`team_session_clear` gibt es keine Umleitung. Für ein neues Ziel braucht es
+eine bewusste neue Zuweisung mit neuem Schlüssel. Bei einem sitzungsgebundenen
+manuellen Elternauftrag erfordert auch `parent_id` den gültigen Annahmebeleg
+der aufrufenden Sitzung, selbst bei Wiederholung.
+
+Ohne Ziel bleibt der bisherige Anfrage-Hash einschließlich `parent_id: null`
+erhalten. Beim Rückwechsel bleiben Tabellen und Altaufträge verwendbar.
+Intern schützt `queued_targeted` offene adressierte Aufträge vor Annahme
+durch die alte Version. Für ihre Annahme ist wieder die neue Version nötig.
+Die frühere Version prüft bei Unteraufträgen nur den Principal.
+
 Ein externes Mitglied nimmt den eigenen Auftrag mit `team_work_claim` an und
 meldet sein Ergebnis mit `team_work_complete`:
 
@@ -344,6 +367,14 @@ interactive terminal when its exact configured binding has a current session
 proof; it never chooses an arbitrary terminal. A queued coordinator inbox
 notification can wake that bound local CLI through the team dispatcher. This
 does not wake a closed ChatGPT chat.
+
+For manual work, optional `assignee_session` pins the active Bridge session
+of the assignee, its identity and team generation per work ID. The shared
+board shows the target separately from the claim. Only that authenticated
+session may claim and then extend the work via `parent_id`, including retries.
+No automatic worker, new session or fallback is selected. Omission preserves
+legacy hashes. On downgrade, pending targeted work remains unclaimable until
+upgrade. Older versions only check the parent principal for delegation.
 
 The default `strict_json` response framing does not extract actions from prose
 or code fences. The operator can explicitly select `response_framing="work_reply_header"`

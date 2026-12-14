@@ -44,6 +44,7 @@ def snapshot(teams, team_id, after, limit, terminal):
     rows = teams.store.db.execute(
         "SELECT id,seq,team_id,assigned_by,assignee,title,state,parent_id,root_id,"
         "created,claimed,started,finished,error,session_generation,"
+        "(SELECT session FROM team_work_targets WHERE work_id=team_work.id) AS assignee_session,"
         "json_extract(evidence,'$.metering') AS counters, "
         "(SELECT json_object('seq',e.seq,'status',json_extract(e.metadata,'$.status'),"
         "'summary',json_extract(e.metadata,'$.summary'),"
@@ -59,6 +60,7 @@ def snapshot(teams, team_id, after, limit, terminal):
     work = []
     for row in rows[:limit]:
         item = dict(row)
+        work_reporter.public_target(item)
         progress = item.pop("progress")
         if progress and item["state"] in {"accepted_manual", "running"}:
             report = json.loads(progress)
