@@ -63,6 +63,8 @@ Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustell
 
 Im Entwicklungsstand zeigen die Worker-Karten bei einer unterbrochenen Terminalabfrage den zuletzt bestätigten Zustand. Prüfe vor einer Übergabe, ob die Sitzung aktuell bestätigt ist. Für [Mac-App-Steuerungen](docs/MAC-APP-CONTROLS.md) sind die Voraussetzungen je App beschrieben. Bei der [Modellwahl](docs/MODEL-ROUTER.md) bleibt ein festes Modell ausgewählt. Ist es nicht verfügbar, erfolgt kein automatischer Wechsel. Die kostenlose Automatik berücksichtigt nur Modelle mit bestätigtem Nullpreis für Ein- und Ausgabe.
 
+Die CLI zeigt mit `message get <ID>` den autorisierten Eintrag. Bei einer automatischen Antwort steht deren ID im ursprünglichen Auftrag unter `processing.reply_id`. Mit dieser ID lässt sich die Antwort direkt lesen. `message receive` liefert keine alten Nachrichten nach. Ein unklarer Versand bleibt auch bei gleichem Schlüssel unklar und die CLI meldet einen Fehler.
+
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.

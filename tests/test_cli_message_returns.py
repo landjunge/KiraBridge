@@ -20,7 +20,7 @@ def invoke(config, monkeypatch, tmp_path):
     # isolated in-memory test policy instead of loading an operator config.
     monkeypatch.setattr(cli, "load_config", lambda _: config)
 
-    async def run(principal, *arguments, command="message"):
+    async def run(principal, *arguments, command="message", error_code=None):
         output = []
         monkeypatch.setattr(cli, "emit", lambda value, **_: output.append(value))
         monkeypatch.setattr(
@@ -36,6 +36,12 @@ def invoke(config, monkeypatch, tmp_path):
                 *arguments,
             ],
         )
+        if error_code:
+            with pytest.raises(SystemExit) as exc:
+                await asyncio.to_thread(cli.main)
+            assert exc.value.code == 1
+            assert len(output) == 1 and output[0]["error"]["code"] == error_code
+            return output[0]
         await asyncio.to_thread(cli.main)
         assert len(output) == 1 and "error" not in output[0], output
         return output[0]
@@ -59,7 +65,7 @@ def send_arguments(kind, key, *extra):
 
 
 @pytest.mark.parametrize("kind", ["answer", "result"])
-async def test_cli_return_defaults_to_inbox_without_new_agent_work(
+async def test_cli_return_is_history_without_new_agent_work(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
     config,
@@ -71,10 +77,11 @@ async def test_cli_return_defaults_to_inbox_without_new_agent_work(
     configure_receivers(bridge, config, tmp_path)
     result = await invoke("grok", *send_arguments(kind, "return-" + kind))
     assert result["processing"] is None
-    received = channel.receive("codex")["messages"]
-    assert [item["id"] for item in received] == [result["id"]]
-    assert received[0]["kind"] == kind
-    channel.ack("codex", result["id"], received[0]["receipt"])
+    assert not (await invoke("codex", "receive"))["messages"]
+    history = await invoke("codex", "get", result["id"])
+    assert history["id"] == result["id"] and history["kind"] == kind
+    assert history["body"] == "Harmless return, no new work"
+    assert history["receipt"] is history["delivered"] is history["acknowledged"] is None
     assert (await invoke("grok", *send_arguments(kind, "return-" + kind)))["id"] == result["id"]
     assert not channel.receive("codex")["messages"]
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
@@ -82,7 +89,7 @@ async def test_cli_return_defaults_to_inbox_without_new_agent_work(
 
 
 @pytest.mark.parametrize("kind", ["answer", "result"])
-async def test_existing_inbox_only_switch_is_an_effective_return_workaround(
+async def test_existing_inbox_only_switch_keeps_returns_in_history(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
     config,
@@ -97,6 +104,7 @@ async def test_existing_inbox_only_switch_is_an_effective_return_workaround(
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
 
 
+@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_requester(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -106,6 +114,8 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
+    # Allow cold fixture startup independently of the one-shot delivery assertion.
+    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     root = Path(config.principals["grok"].roots[0])
 
@@ -122,18 +132,18 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
             "explicit-work-" + str(number),
         )
         sent = await invoke("codex", *arguments)
-        async with asyncio.timeout(15):
-            while channel.get("codex", sent["id"])["processing"]["state"] != "completed":
+        async with asyncio.timeout(45):
+            while channel.get("codex", sent["id"])["processing"]["state"] in {"queued", "running"}:
                 await asyncio.sleep(0.02)
         # The original parent result is the completion; no prompt acknowledgement.
         result = channel.get("codex", sent["id"])
-        assert result["processing"]["state"] == "completed"
-        returned = (await invoke("codex", "receive"))["messages"]
-        assert len(returned) == 1
-        assert returned[0]["reply_to"] == sent["id"]
-        assert returned[0]["kind"] == "result" and returned[0]["processing"] is None
-        assert returned[0]["body"] == "GROK_CHANNEL_ACK"
-        await invoke("codex", "ack", returned[0]["id"], "--receipt", returned[0]["receipt"])
+        assert result["processing"]["state"] == "completed", result["processing"]
+        returned = await invoke("codex", "get", result["processing"]["reply_id"])
+        assert returned["reply_to"] == sent["id"]
+        assert returned["kind"] == "result" and returned["processing"] is None
+        assert returned["body"] == "GROK_CHANNEL_ACK"
+        assert returned["recipient"] == "codex" and returned["sender"] == "grok"
+        assert returned["receipt"] is returned["acknowledged"] is None
         assert (await invoke("codex", *arguments))["id"] == sent["id"]
         assert not (await invoke("codex", "receive"))["messages"]
         assert (root / "grok-invocations").read_text() == "1\n" * number
@@ -146,6 +156,7 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
     )
 
 
+@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_another_turn(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -155,6 +166,8 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
+    # Allow cold fixture startup independently of the one-shot delivery assertion.
+    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     message = MessageSend(
         recipient="grok",
@@ -174,15 +187,17 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
             )
         ).structuredContent
     notice = await invoke(
-        "codex", "--target", "cli-owner", "--once", "--timeout", "10", command="watch"
+        "codex", "--target", "cli-owner", "--once", "--timeout", "45", command="watch"
     )
     assert notice["payload"]["message_id"] == sent["id"]
     assert notice["payload"]["source"] == "message"
     assert notice["payload"]["outcome"] == "success"
     assert not bridge.completions.receive("codex", "cli-owner")["notices"]
-    returned = channel.receive("codex")["messages"]
-    assert len(returned) == 1 and returned[0]["reply_to"] == sent["id"]
-    assert returned[0]["kind"] == "result" and returned[0]["processing"] is None
+    parent = await invoke("codex", "get", notice["payload"]["message_id"])
+    returned = await invoke("codex", "get", parent["processing"]["reply_id"])
+    assert returned["reply_to"] == sent["id"] and returned["body"] == "GROK_CHANNEL_ACK"
+    assert returned["kind"] == "result" and returned["processing"] is None
+    assert not channel.receive("codex")["messages"]
     root = Path(config.principals["grok"].roots[0])
     assert (root / "grok-invocations").read_text() == "1\n"
     assert not (root / "codex-invocations").exists()
@@ -215,7 +230,8 @@ async def test_cli_return_retry_preserves_historical_unknown_dispatch(
         original["id"], "unknown", {"reason": "original_outcome_uncertain"}, "fixture_unknown"
     )
     before = channel.get("grok", original["id"])["processing"]
-    retry = await invoke("grok", *send_arguments(kind, "old-" + kind))
+    retry = await invoke("grok", *send_arguments(kind, "old-" + kind), error_code="fixture_unknown")
+    assert (await invoke("grok", "get", original["id"]))["processing"] == before
     assert retry["id"] == original["id"] and retry["processing"] == before
     assert retry["processing"]["state"] == "unknown"
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1

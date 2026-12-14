@@ -191,7 +191,15 @@ def normalize_kirabridge(perspective: str, source: Path | None) -> dict:
 
     if perspective == "chatgpt" and isinstance(mailbox := rows.get("mailbox_round_trip"), dict):
         received, acknowledged = mailbox.get("delivered_to_recipient"), mailbox.get("acknowledged")
-        if type(received) is bool and type(acknowledged) is bool:
+        if "history_verified" in mailbox:
+            verified = (
+                mailbox["history_verified"] is True
+                and mailbox.get("history_unchanged") is True
+                and received is False
+                and acknowledged is False
+            )
+            checks["mailbox_round_trip"]["status"] = legacy_state({"ok": verified})
+        elif type(received) is bool and type(acknowledged) is bool:
             checks["mailbox_round_trip"]["status"] = legacy_state({"ok": received and acknowledged})
         isolation = mailbox.get("isolation_clean")
         if isolation is None:

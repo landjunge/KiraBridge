@@ -568,3 +568,20 @@ def test_release_archive_must_match_independent_identity(tmp_path, field, value,
     package["context"]["release"][field] = value
     result = run(tmp_path, "rejected", package, succeed=False)
     assert reason.lower() in result.stderr.lower()
+
+
+@pytest.mark.parametrize("unchanged", [True, False])
+def test_history_readback_never_credits_a_delivery_or_ack(tmp_path, evidence, unchanged):
+    check = evidence["chatgpt-summary"]["checks"]["mailbox_round_trip"]
+    check.update(
+        history_verified=True,
+        history_unchanged=unchanged,
+        delivered_to_recipient=False,
+        acknowledged=False,
+        isolation_clean=True,
+    )
+    report = run(tmp_path, "history", evidence)
+    checks = report["perspectives"]["chatgpt"]["checks"]
+    assert checks["mailbox_round_trip"]["status"] == ("pass" if unchanged else "fail")
+    assert checks["mailbox_isolation"]["status"] == "pass"
+    assert checks["host_ack"]["status"] == "not_run"

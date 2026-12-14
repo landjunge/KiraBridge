@@ -101,11 +101,21 @@ def test_ack_stays_recipient_only(visible):
             dispatch=False,
         ),
     )
-    received = bridge.messages.receive("grok")["messages"]
-    receipt = next(m for m in received if m["id"] == sent["id"])["receipt"]
+    assert not bridge.messages.receive("grok")["messages"]
+    assert bridge.messages.claim_receipt("grok", sent["id"]) is None
+    # A legitimate delivery receipt belongs to a running receiver claim only.
+    bridge.store.db.execute(
+        "INSERT INTO message_jobs(message_id,state) VALUES(?, 'running')", (sent["id"],)
+    )
+    assert bridge.messages.claim_receipt("chatgpt", sent["id"]) is None
+    receipt = bridge.messages.claim_receipt("grok", sent["id"])["receipt"]
+    bridge.messages.mark_input_started("grok", sent["id"])
     with pytest.raises(BridgeError) as error:
         bridge.messages.ack("chatgpt", sent["id"], receipt)
     assert error.value.code == "not_found"
+    with pytest.raises(BridgeError) as wrong:
+        bridge.messages.ack("grok", sent["id"], "invalid-receipt")
+    assert wrong.value.code == "receipt_conflict"
     assert bridge.messages.ack("grok", sent["id"], receipt)["acknowledged"] is not None
 
 

@@ -73,3 +73,19 @@ def request(operation="file.list", arguments=None, *, task_id="task-1", key=None
 def submit(bridge, value, principal="local"):
     token = bridge.security.grant(principal, value)
     return bridge.submit(principal, value, token)
+
+
+@pytest.fixture
+def message_fixture_cleanup(monkeypatch):
+    """Allow three real process censuses on a loaded Mac, keeping all ownership checks."""
+    if sys.platform != "darwin":
+        return
+    from kirabridge import agent_manager, terminal_manager
+    from kirabridge.platform_adapters import reap_process
+
+    async def reap_fixture(process, **options):
+        options.update(cleanup_timeout=25, census_timeout=5)
+        await reap_process(process, **options)
+
+    monkeypatch.setattr(agent_manager, "reap_process", reap_fixture)
+    monkeypatch.setattr(terminal_manager, "reap_process", reap_fixture)

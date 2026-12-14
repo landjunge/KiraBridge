@@ -151,3 +151,30 @@ print(json.dumps({'type':'turn.started'}),flush=True)
         assert (demo.site / "error-invocations").read_text() == "1\n"
         assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
         assert not bridge.terminal.sessions
+
+
+def test_history_evidence_requires_exact_recipient_and_read_before_rework():
+    root = Path(__file__).resolve().parents[1] / "examples/review-demo/automatic-20261019-02"
+    data = json.loads((root / "evidence.json").read_text())
+    data["message_mode"] = "history_only"
+    data["events"] = []
+    for item in data["messages"]:
+        data["events"].append(
+            {
+                "phase": "history_read",
+                "message_id": item["id"],
+                "recipient": item["recipient"],
+                "at": item["acknowledged"],
+            }
+        )
+        item.update(delivered=None, receipt=None, acknowledged=None)
+    validate_evidence(root, data)
+    for change in (
+        {"recipient": "wrong"},
+        {"message_id": "wrong"},
+        {"at": data["tasks"][1]["created"] + 1},
+    ):
+        other = copy.deepcopy(data)
+        other["events"][2].update(change)
+        with pytest.raises(RuntimeError, match="correlation"):
+            validate_evidence(root, other)

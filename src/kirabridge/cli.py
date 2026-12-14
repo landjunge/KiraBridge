@@ -1427,15 +1427,20 @@ def main() -> None:
     )
     send.add_argument("--reply-to")
     send.add_argument("--task-id")
-    send.add_argument("--inbox-only", action="store_true", help="Do not invoke a managed agent")
+    send.add_argument(
+        "--inbox-only",
+        action="store_true",
+        help="Legacy dispatch=false hint. No mailbox or later delivery",
+    )
     send.add_argument("--no-reply", action="store_true")
     receive = message_actions.add_parser(
-        "receive", help="Deprecated alias path; the one inbox is: team inbox"
+        "receive",
+        help="Deprecated. No redelivery. Use message get ID or message conversation ID for history",
     )
     receive.add_argument("--after", type=int, default=0)
     receive.add_argument("--limit", type=int, default=20)
     receive.add_argument("--wait", type=float, default=0)
-    get = message_actions.add_parser("get")
+    get = message_actions.add_parser("get", help="Read one authorized record by ID without ACK")
     get.add_argument("message_id")
     release = message_actions.add_parser("release")
     release.add_argument("message_id")

@@ -2053,6 +2053,15 @@ class TeamManager:
         # context is returned with a note; it does not abort the caller.
         low, high = 0, 2048
         result = snapshot(0, work_rows, message_rows)
+        if encoded_length(result) > 32768:
+            # Remove individually impossible metadata before sacrificing older valid rows.
+            for rows, work_kind in ((message_rows, False), (work_rows, True)):
+                for row in rows.copy():
+                    candidate = snapshot(0, [row], []) if work_kind else snapshot(0, [], [row])
+                    if encoded_length(candidate) > 32768:
+                        rows.remove(row)
+                        dropped = True
+            result = snapshot(0, work_rows, message_rows)
         while encoded_length(result) > 32768 and (message_rows or work_rows):
             if message_rows:
                 message_rows.pop()
