@@ -1300,6 +1300,7 @@ def adopt_release(args):
             not isinstance(saved, dict)
             or saved.get("commit") != ref
             or saved.get("version") != version
+            or ("source_commit" in saved and saved["source_commit"] != ref)
         ):
             raise RuntimeError("Existing release identity differs; preserved")
     if getattr(args, "linux_kiros", None):

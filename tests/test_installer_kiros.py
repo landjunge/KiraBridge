@@ -562,6 +562,30 @@ def test_linux_existing_manifest_requires_both_identities(
     assert not (args.release_root / ".venv/bin/kiros").exists()
 
 
+@pytest.mark.parametrize("with_kiros", [False, True])
+def test_linux_source_commit_optional_but_must_match(installer, tmp_path, monkeypatch, with_kiros):
+    args, _, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    if not with_kiros:
+        args = SimpleNamespace(release_root=args.release_root)
+    root = installer.adopt_release(args)
+    path = root / "release.json"
+    saved = json.loads(path.read_text())
+    assert saved.pop("source_commit") == saved["commit"] == COMMIT
+    for extra in ({}, {"source_commit": COMMIT}):
+        original = json.dumps({**saved, **extra}).encode()
+        path.write_bytes(original)
+        assert installer.adopt_release(args) == root
+        assert path.read_bytes() == original
+    for invalid in ("a" * 40, None, ""):
+        calls.clear()
+        original = json.dumps({**saved, "source_commit": invalid}).encode()
+        path.write_bytes(original)
+        with pytest.raises(RuntimeError, match="Existing release identity"):
+            installer.adopt_release(args)
+        assert path.read_bytes() == original
+        assert len(calls) == 1 and "kirabridge.__version__" in calls[0][-1]
+
+
 def test_linux_legacy_manifest_and_first_adoption(installer, tmp_path, monkeypatch):
     args, _, calls = linux_fixture(installer, tmp_path, monkeypatch)
     root = args.release_root

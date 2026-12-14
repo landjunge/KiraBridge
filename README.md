@@ -197,10 +197,11 @@ KirOS CLI pinned to `9c433a2`. Its managed `kiros` launcher follows KiraBridge
 updates and rollbacks. An independently installed launcher stays in place.
 
 When reusing a Linux runtime, the installer requires an existing `release.json`
-to match both the runtime `version` and the source `commit`. It leaves an
-incomplete or conflicting manifest untouched. Older manifests with both
-values remain valid without KirOS metadata. If the file is absent, the
-installer creates it during preparation.
+to match both the runtime `version` and the source `commit`. Older manifests
+may omit `source_commit`. If present, it must match `commit` exactly, with or
+without KirOS. Preparation stops on an incomplete or conflicting identity
+and leaves the file untouched. If the file is absent, the installer creates
+it during preparation.
 [Linux installation and rollback](docs/INSTALL-LINUX-SERVER.md)
 
 On macOS and Linux, `kiros team` provides six commands for team work and

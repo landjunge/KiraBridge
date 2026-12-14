@@ -203,9 +203,10 @@ und Rollbacks von KiraBridge. Eine eigenständige Installation bleibt erhalten.
 
 Bei der Wiederverwendung einer Linux-Laufzeit prüft der Installer in einer
 vorhandenen `release.json` die Laufzeitversion (`version`) und den Quellstand
-(`commit`). Fehlt ein Wert oder weicht er ab, bricht die Vorbereitung ab und
-die Datei bleibt unverändert. Ältere Manifeste mit beiden Werten bleiben
-auch ohne KirOS-Metadaten gültig. Fehlt die Datei, legt der Installer sie
+(`commit`). In älteren Manifesten darf `source_commit` fehlen. Ist das Feld
+vorhanden, muss es mit und ohne KirOS exakt mit `commit` übereinstimmen.
+Bei fehlenden Pflichtwerten oder Widersprüchen bricht die Vorbereitung ab
+und die Datei bleibt unverändert. Fehlt die Datei, legt der Installer sie
 bei der Vorbereitung an.
 [Linux-Installation und Rückweg](docs/INSTALL-LINUX-SERVER.de.md)
 
