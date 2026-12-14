@@ -238,6 +238,10 @@ Modell gerade arbeitet. Die Anzeige liest keine Terminaleingaben oder -ausgaben.
 
 Nach dem Start eines nativen Terminals meldet KiraBridge die Prozess-ID
 und die vom Betriebssystem belegte Startgeneration einmal an KirOS.
+Bei laufenden Sitzungen enthält `started` die vom Kernel ermittelte
+Startzeit des Prozesses. Die ursprüngliche Reservierungszeit bleibt in
+`reserved_at` erhalten. So stimmt das Prozessalter auch bei langsamem
+Start oder verspäteter Meldung.
 Die Meldung gilt nur für die reservierte Kombination aus Team, Profil und
 Bridge-Sitzung. Wechselt die Zuordnung oder fehlt der Nachweis, zeigt die
 Seitenleiste **Prozess ungeklärt**. Ein Ansichtswechsel wiederholt die

@@ -232,7 +232,10 @@ input or output.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 
 After a native terminal starts, KiraBridge reports its process ID and
-kernel-verified process generation to KirOS once. The report applies only
+kernel-verified process generation to KirOS once. For a running session,
+`started` records the kernel process birth time and `reserved_at` keeps the
+original reservation time. A slow launch or delayed report therefore leaves
+the process age accurate. The report applies only
 to the reserved team, profile and Bridge session. If the binding changes or
 verification fails, the sidebar shows the process as unverified. Switching
 views never resends the report or starts another session.

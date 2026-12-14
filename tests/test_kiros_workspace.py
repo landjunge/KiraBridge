@@ -3,6 +3,7 @@
 import json
 import stat
 import sys
+import time
 import tomllib
 from contextvars import ContextVar
 from pathlib import Path
@@ -578,7 +579,9 @@ async def swift_start(launch_config, monkeypatch):
     registry.find_active.return_value = None
 
     def claim(record):
-        row = dict(record, state="starting", started=123.5, ended=None, pid=None, generation=None)
+        row = dict(
+            record, state="starting", started=123.000004, ended=None, pid=None, generation=None
+        )
         rows.append(row)
         return row.copy()
 
@@ -629,11 +632,35 @@ def test_swift_started_exact_receipt_once(swift_start, capsys):
             state="running",
             pid=42,
             generation="boot-1234:42:123.000004",
+            reserved_at=before["started"],
+            started=123.000004,
             owner_confirmed=True,
         )
     ]
     assert workspace.report_start(*args) == {"confirmed": False}
     registry.write_registry.assert_called_once()
+
+
+@pytest.mark.parametrize("spawn_delay", [0, 5, 6, 8])
+@pytest.mark.parametrize("report_delay", [0, 12])
+def test_swift_started_uses_kernel_birth_not_reservation_or_report(
+    swift_start, monkeypatch, spawn_delay, report_delay
+):
+    args, rows, observed, _ = swift_start
+    reserved = rows[0]["started"]
+    birth_us = args[4] + spawn_delay * 1_000_000
+    observed.return_value["birth"] = f"{123 + spawn_delay}.000004"
+    now = birth_us / 1_000_000 + report_delay
+    with monkeypatch.context() as clock:
+        clock.setattr(time, "time", lambda: now)
+        receipt = workspace.report_start(*args[:4], birth_us, args[5])
+    assert receipt["confirmed"] is True
+    row = rows[0]
+    assert row["started"] == birth_us / 1_000_000
+    assert row["reserved_at"] == reserved
+    # KirOS compares the record age to the independently observed process age.
+    assert now - row["started"] == pytest.approx(report_delay, abs=1e-9)
+    assert row["generation"] == f"boot-1234:42:{123 + spawn_delay}.000004"
 
 
 @pytest.mark.parametrize(
@@ -692,14 +719,18 @@ def test_swift_started_requires_native_birth(swift_start):
     assert rows[0]["state"] == "unconfirmed"
 
 
-def test_swift_exit_during_publication_withdraws_only_own_evidence(swift_start):
+@pytest.mark.parametrize("change", [None, {"pid": 43}, {"birth": "131.000005"}])
+def test_swift_exit_during_publication_withdraws_only_own_evidence(swift_start, change):
     args, rows, observed, registry = swift_start
-    first = observed.return_value
-    observed.side_effect = [first, first, None, first]
+    reserved = rows[0]["started"]
+    args = (*args[:4], 131000004, args[5])
+    first = dict(observed.return_value, birth="131.000004")
+    observed.side_effect = [first, first, dict(first, **change) if change else None, first]
     assert workspace.report_start(*args) == {"confirmed": False}
     assert rows[0]["state"] == "unconfirmed"
     assert rows[0]["pid"] is rows[0]["generation"] is None
     assert "owner_confirmed" not in rows[0]
+    assert rows[0]["started"] == reserved
     assert workspace.report_start(*args) == {"confirmed": False}
     assert registry.write_registry.call_count == 2
 

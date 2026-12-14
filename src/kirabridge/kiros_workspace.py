@@ -183,7 +183,16 @@ def report_start(team, member, session, pid, birth, reservation):
             registry.write_registry(rows)
             return unknown
         generation = f"{current['boot']}:{pid}:{current['birth']}"
-        row.update(state="running", pid=pid, generation=generation, owner_confirmed=True)
+        # KirOS compares the age of a running row with the kernel process age.
+        # The starting row predates spawn, and publication can lag behind it.
+        row.update(
+            state="running",
+            pid=pid,
+            generation=generation,
+            owner_confirmed=True,
+            reserved_at=row["started"],
+            started=float(current["birth"]),
+        )
         published = digest(rows)
         registry.write_registry(rows)
         # Recheck before acknowledging. Never roll back somebody else's record.
@@ -195,7 +204,9 @@ def report_start(team, member, session, pid, birth, reservation):
             and final["ppid"] == current["ppid"] == os.getppid()
             and final["pgid"] == pid
         ):
-            row.update(state="unconfirmed", pid=None, generation=None)
+            row.update(
+                state="unconfirmed", pid=None, generation=None, started=row.pop("reserved_at")
+            )
             row.pop("owner_confirmed", None)
             registry.write_registry(rows)
             return unknown
