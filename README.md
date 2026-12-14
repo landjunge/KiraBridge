@@ -103,7 +103,9 @@ Each step rechecks CLI authorization, the unchanged profile and the session.
 A model pin, worker routing, local tool requests or MCP grants exclude this
 path. Omit the target to keep the configured automatic dispatch.
 
-The team console shows the **Target session** on the work card. Claim and
+The team console shows the **Target session** on the work card.
+The binding triggers no inbox delivery or automatic wake. Only a claim
+for this assignment proves receipt. Claim and
 complete addressed work in that CLI window. The console offers these actions
 only for your own unaddressed manual work with write access and no CLI binding.
 

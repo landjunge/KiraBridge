@@ -552,7 +552,15 @@ class TeamManager:
         principal = member["principal"]
         worker = self.config.team.workers.get(principal)
         policy = self.config.principals.get(principal)
-        automatic = bool(worker and worker.agent and not targeted)
+        # A recorded target is not delivery. Only the work's own claim can prove receipt.
+        if targeted:
+            return {
+                "route": "manual_session",
+                "status": "unknown",
+                "reason": "session_bound_delivery_unverified",
+                "usable_for_input": False,
+            }
+        automatic = bool(worker and worker.agent)
         evidence = {
             "route": "automatic" if automatic else "manual_inbox",
             "usable_for_input": False,
@@ -2081,7 +2089,7 @@ class TeamManager:
             )
             if targeted:
                 work_reporter.reserve(self, work_id, request, principal)
-            if not (targeted and automatic):
+            if not targeted:
                 work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
@@ -2096,7 +2104,7 @@ class TeamManager:
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
-        if not (targeted and automatic):
+        if not targeted:
             self.wake.set()
         return {
             **self._work(work_id),
@@ -2367,12 +2375,10 @@ class TeamManager:
                 **proof,
                 **(self._completion_report_fields(work) if request.success else {}),
             )
-            direct_cli = bool(
-                work.get("assignee_session") and self.config.team.workers[principal].agent
-            )
-            if not direct_cli:
+            targeted = work.get("assignee_session") is not None
+            if not targeted:
                 self._record_work_notice(request.work_id, event_seq)
-        if not direct_cli:
+        if not targeted:
             self.wake.set()
         return self._work(request.work_id)
 

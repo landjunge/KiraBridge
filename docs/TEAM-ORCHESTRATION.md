@@ -153,8 +153,13 @@ zum manuellen Posteingang überträgt keinen Auftrag.
 Die vorhandene CLI kann weder eine Modellvorgabe noch `worker.routing`,
 `local_tools`, `mcp_grants`, `mcp_operations` oder `mcp_read_roots` für einen
 neuen Lauf belegen. Bei solchen Vorgaben lehnt die Bridge die gezielte
-Anlage ab. Für diese direkte CLI-Zuweisung melden die Auftragsdaten
-`manual_inbox`. Es gibt keinen Core-Task, Dispatcher-Start, automatischen
+Anlage ab.
+
+Für jede gezielte Zuweisung meldet `assignee_availability` die Route
+`manual_session` mit Status `unknown` und Grund `session_bound_delivery_unverified`.
+Die Bindung löst keine Postfachzustellung aus. Quittungen anderer Aufträge
+oder Fenster bleiben unberücksichtigt. Nur der Claim dieses Auftrags belegt
+seine Annahme. Es gibt keinen Core-Task, Dispatcher-Start, automatischen
 Koordinatoraufruf oder Ersatzempfänger. Der Abschluss steht im Team-Board
 und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
 
@@ -403,7 +408,10 @@ must match. Team rights, automatic authorization, the approved agent, identity,
 generation and profile are rechecked through completion and child delegation.
 Model pins, worker routing and local or MCP tool requests are rejected.
 Direct CLI work starts no task, fallback session or coordinator turn.
-The team board and events retain the result. Omitting the session preserves
+The team board and events retain the result. For all targeted work,
+`manual_session` records a binding with unknown delivery. There is no inbox
+delivery or automatic wake. Only the assignment's own claim proves receipt.
+Omitting the session preserves
 automatic dispatch and legacy hashes including a null `parent_id`. Only an absent or null
 `assignee_session` is omitted. Both queued and claimed targeted work stay
 protected from sessionless claim and completion on downgrade to `ac9f33c8`.

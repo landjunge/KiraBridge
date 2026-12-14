@@ -293,3 +293,24 @@ def test_entry_text_carries_every_field_the_next_agent_asked_for(tmp_path):
         assert marker in text
     assert "[LIVE-RESUME] KiraBridge" in text
     assert "codex" in text and "Weitermachen" in text
+
+
+def test_targeted_work_age_uses_the_public_manual_state():
+    store = Store()
+    for phase in ("queued", "accepted"):
+        for age in (60, 7200):
+            store.work(
+                f"{phase}-{age}", title=phase, state=phase + "_targeted", cwd=PROJECT, age=age
+            )
+    store.work("done", title="done", state="completed", cwd=PROJECT, age=7200)
+    store.flush()
+    before = store.db.total_changes
+    found = {row["id"]: (row["state"], row["stale"]) for row in orders(store)}
+    assert found == {
+        "queued-60": ("queued_manual", False),
+        "queued-7200": ("queued_manual", True),
+        "accepted-60": ("accepted_manual", False),
+        "accepted-7200": ("accepted_manual", True),
+        "done": ("completed", False),
+    }
+    assert store.db.total_changes == before

@@ -327,7 +327,7 @@ async def test_manual_cli_on_automatic_profile(domain, gateway, name):
         assert snapshot(domain) == before
     item = await gateway("create", "local", payload)
     assert item["state"] == "queued_manual" and item["assignee_session"] == first[0]
-    assert item["assignee_availability"]["route"] == "manual_inbox"
+    assert item["assignee_availability"]["route"] == "manual_session"
     assert await gateway("create", "local", payload) == item
     assert_no_dispatch(domain, item)
     for tool, data in (
@@ -453,3 +453,34 @@ async def test_cli_target_rechecks_profile_authority_and_parent(domain, gateway,
     ):
         assert "error" in await gateway(tool, name, data, window)
         assert snapshot(domain) == before
+
+
+async def test_target_availability_never_borrows_a_sibling_receipt(domain, gateway):
+    a, b = [issue(domain.store, "codex", "codex") for _ in range(2)]
+    first = await gateway("create", "local", work(assignee_session=a[0]).model_dump())
+    await gateway("claim", "codex", action(first, "accept-a"), a)
+    assert domain.get("local", TEAM)["members"]["codex"]["availability"]["reason"] == (
+        "authenticated_receipt_observed"
+    )
+    domain.wake.clear()
+    domain.config.team.coordinator_resume = True
+    payload = work(assignee_session=b[0], idempotency_key="target-b").model_dump()
+    item = await gateway("create", "local", payload)
+    assert item["assignee_session"] == b[0]
+    assert item["assignee_availability"] == {
+        "route": "manual_session",
+        "status": "unknown",
+        "reason": "session_bound_delivery_unverified",
+        "usable_for_input": False,
+    }
+    assert_no_dispatch(domain, item)
+    accepted = await gateway("claim", "codex", action(item, "accept-b"), b)
+    assert accepted["evidence"]["worker_session"] == b[0]
+    before = snapshot(domain)
+    retry = await gateway("create", "local", payload)
+    assert retry["assignee_availability"] == item["assignee_availability"]
+    assert retry["evidence"] == accepted["evidence"]
+    assert snapshot(domain) == before
+    result = await gateway("complete", "codex", action(item, "finish-b", result="ok"), b)
+    assert result["state"] == "completed"
+    assert_no_dispatch(domain, item)

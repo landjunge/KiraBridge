@@ -108,6 +108,8 @@ Worker-Routing oder angeforderte lokale Werkzeuge und MCP-Rechte schließen
 diesen Weg aus. Ohne Ziel läuft die konfigurierte Automatik wie bisher.
 
 In der Teamkonsole steht die **Zielsitzung** direkt auf der Auftragskarte.
+Die Bindung löst keine Postfachzustellung aus und weckt niemanden automatisch.
+Nur die Annahme dieses Auftrags belegt den Empfang.
 Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
 bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
 ohne CLI-Bindung und mit Schreibrecht an.
