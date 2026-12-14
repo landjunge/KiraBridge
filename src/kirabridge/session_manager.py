@@ -1614,7 +1614,8 @@ class SessionManager:
                         if (
                             not can_reobserve
                             or reobserved
-                            or (error.code, observation.get("phase")) not in {
+                            or (error.code, observation.get("phase"))
+                            not in {
                                 ("session_observation_timeout", "native_process_catalog"),
                                 ("session_transport_unavailable", "native_terminal_read"),
                             }
