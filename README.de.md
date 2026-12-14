@@ -337,6 +337,7 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
 Der Desktop-Releasekandidat verwendet Paketversion und Repository-Pins aus [der maschinenlesbaren Versionsquelle](src/kirabridge/release-versions.json). Release-Werkzeuge und Paketvertragstests lesen diese Datei unter macOS, Linux und Windows. Das Windows-Paritätsarchiv führt diese Datei mit Prüfsumme auf, damit die entpackte Laufzeit ihre Version laden kann.
+Das eingebettete ThreadDesk berücksichtigt alte Auftragskennungen in Sync-Prüfpunkten und erhält ungültige offene Vorgänge für den Abgleich.
 
 Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei der Vorbereitung prüft der Installer den Import von `PdfReader` im Release-Interpreter, ohne eine PDF-Datei zu öffnen.
 
