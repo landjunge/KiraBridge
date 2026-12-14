@@ -6,7 +6,8 @@ import pytest
 from test_team_manager import domain as domain_fixture
 from test_team_manager import work
 
-from kirabridge.bridge_core.models import canonical, digest
+from kirabridge.bridge_core.config import AgentConfig, TeamWorkerConfig
+from kirabridge.bridge_core.models import AgentToolGrant, canonical, digest
 from kirabridge.mcp_gateway.server import create_server
 from kirabridge.session_identity import HEADER, end, issue
 from kirabridge.team_manager import TeamManager
@@ -22,7 +23,8 @@ def gateway(domain, monkeypatch):
     domain.config.team.workers["codex"] = domain.config.team.workers["chatgpt"].model_copy()
     monkeypatch.setattr(domain.bridge, "teams", domain)
     tokens = {}
-    for principal in ("local", "codex", "grok"):
+    domain.config.principals["claude"] = domain.config.principals["codex"].model_copy(deep=True)
+    for principal in ("local", "codex", "grok", "claude"):
         policy = domain.config.principals[principal]
         policy.token_env = f"KB_FIXTURE_{principal.upper()}"
         tokens[principal] = principal + "-" + "x" * 40
@@ -282,3 +284,172 @@ async def test_ac9f33c8_manual_states_and_public_views(domain, gateway, targeted
         assert entry["state"] == entry["execution_state"] == entry["detail"]["state"] == public
     completed = await gateway("complete", "codex", action(item, "done", result="ok"), window)
     assert completed["state"] == "completed"
+
+
+def configure_cli(domain, name):
+    policy = domain.config.principals[name]
+    if name == "claude":
+        domain.store.db.execute(
+            "INSERT INTO team_members VALUES(?,?,?,?)", (TEAM, name, "worker", 1)
+        )
+    policy.agents = [name]
+    domain.config.agents[name] = AgentConfig(kind="codex" if name == "codex" else "claude_code")
+    domain.config.team.workers[name] = TeamWorkerConfig(
+        agent=name,
+        cwd=policy.roots[0],
+        execution_scope="existing_native_codex_root"
+        if name == "codex"
+        else "separate_managed_session",
+    )
+    domain.wake.clear()
+    return issue(domain.store, name, name), issue(domain.store, name, name)
+
+
+def assert_no_dispatch(domain, item):
+    assert not domain.pending() and not domain.inflight()
+    assert domain.claim(item["id"]) is None
+    assert not domain.wake.is_set()
+    assert not domain.store.db.execute("SELECT 1 FROM tasks").fetchone()
+    assert not domain.store.db.execute("SELECT 1 FROM completion_notices").fetchone()
+    assert not domain.store.db.execute("SELECT 1 FROM team_work_wakes").fetchone()
+    assert domain._work(item["id"])["core_task_id"] is None
+
+
+@pytest.mark.parametrize("name", ["codex", "claude"])
+async def test_manual_cli_on_automatic_profile(domain, gateway, name):
+    first, other = configure_cli(domain, name)
+    mismatched = issue(domain.store, name, "claude" if name == "codex" else "codex")
+    foreign = issue(domain.store, "local", name)
+    payload = work(assignee=name, assignee_session=first[0]).model_dump()
+    before = snapshot(domain)
+    for sid in (mismatched[0], foreign[0], name + "#999"):
+        assert "error" in await gateway("create", "local", dict(payload, assignee_session=sid))
+        assert snapshot(domain) == before
+    item = await gateway("create", "local", payload)
+    assert item["state"] == "queued_manual" and item["assignee_session"] == first[0]
+    assert item["assignee_availability"]["route"] == "manual_inbox"
+    assert await gateway("create", "local", payload) == item
+    assert_no_dispatch(domain, item)
+    for tool, data in (
+        ("claim", action(item, "accept")),
+        ("progress", action(item, "step", summary="Working")),
+        ("complete", action(item, "done", result="ok")),
+    ):
+        before = snapshot(domain)
+        for window in (None, other, (first[0], other[1])):
+            assert "error" in await gateway(tool, name, data, window)
+            assert snapshot(domain) == before
+        receipt = await gateway(tool, name, data, first)
+        assert await gateway(tool, name, data, first) == receipt
+        proof = receipt if tool == "progress" else receipt["evidence"]
+        assert proof["worker_session"] == first[0] and proof["session_generation"] == 0
+        assert first[1] not in canonical(receipt)
+        if tool == "progress":
+            assert (
+                domain.work_list("local", TEAM, compact=True)["work"][0]["progress"]["summary"]
+                == "Working"
+            )
+        assert_no_dispatch(domain, item)
+    # The same worker without a target still goes exclusively to the dispatcher.
+    plain = await gateway(
+        "create", "local", work(assignee=name, idempotency_key="auto").model_dump()
+    )
+    assert plain["state"] == "queued" and domain.pending()[0]["id"] == plain["id"]
+    assert "error" in await gateway("claim", name, action(plain, "no"), first)
+    assert "error" in await gateway("complete", name, action(plain, "no", result="no"), first)
+    assert domain.claim(plain["id"])["state"] == "dispatching"
+    assert domain.claim(plain["id"]) is None
+
+
+@pytest.mark.parametrize("name", ["codex", "claude"])
+async def test_cli_target_rechecks_profile_authority_and_parent(domain, gateway, name):
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    from kirabridge.capability_routing.router import WorkerRouting
+
+    window, sibling = configure_cli(domain, name)
+    policy = domain.config.principals[name]
+    worker = domain.config.team.workers[name]
+    profile = domain.config.agents[name]
+    payload = work(assignee=name, assignee_session=window[0]).model_dump()
+    before = snapshot(domain)
+    for extra in (
+        {"model": "override"},
+        {"routing": {}},
+        {"local_tools": True},
+        {"execution_scope": "separate_managed_session"},
+        {"agent": "other"},
+    ):
+        with pytest.raises(ToolError, match="extra_forbidden"):
+            await gateway("create", "local", {**payload, **extra})
+        assert snapshot(domain) == before
+    for obj, field, value in (
+        (policy, "agents", []),
+        (policy, "approval_mode", "manual"),
+        *(
+            (policy, "capabilities", [c for c in policy.capabilities if c != cap])
+            for cap in ("team.read", "team.write", "agent.execute")
+        ),
+        (worker, "local_tools", True),
+        (worker, "mcp_grants", [AgentToolGrant(tool="bridge_epoch")]),
+        (worker, "mcp_operations", ["file.read"]),
+        (worker, "mcp_read_roots", ["/synthetic"]),
+        (
+            worker,
+            "routing",
+            WorkerRouting(workload="implementation", effort="medium", model="pinned"),
+        ),
+        (worker, "execution_scope", "existing_visible_terminal"),
+        (profile, "kind", "openrouter_api"),
+        (profile, "model", "pinned"),
+    ):
+        old = getattr(obj, field)
+        setattr(obj, field, value)
+        before = snapshot(domain)
+        assert "error" in await gateway("create", "local", payload), field
+        assert snapshot(domain) == before
+        setattr(obj, field, old)
+
+    item = await gateway("create", "local", payload)
+    claim = action(item, "accept")
+    old_cwd = worker.cwd
+    worker.cwd = "/changed"
+    before = snapshot(domain)
+    assert "error" in await gateway("claim", name, claim, window)
+    assert snapshot(domain) == before
+    worker.cwd = old_cwd
+    assert (await gateway("claim", name, claim, window))["state"] == "accepted_manual"
+    child = work(assignee="chatgpt", parent_id=item["id"], idempotency_key="child").model_dump()
+    assert "error" in await gateway("create", name, child, sibling)
+    assert (await gateway("create", name, child, window))["parent_id"] == item["id"]
+    for obj, field, value in (
+        (worker, "agent", None),
+        (worker, "cwd", "/new"),
+        (worker, "execution_scope", "existing_visible_terminal"),
+        (profile, "executable", "/changed"),
+        (profile, "model", "new"),
+        (policy, "agents", []),
+        (policy, "capabilities", [c for c in policy.capabilities if c != "team.read"]),
+    ):
+        old = getattr(obj, field)
+        setattr(obj, field, value)
+        before = snapshot(domain)
+        for tool, data in (
+            ("claim", claim),
+            ("progress", action(item, "p", summary="step")),
+            ("complete", action(item, "f", result="done")),
+            ("create", child),
+        ):
+            assert "error" in await gateway(tool, name, data, window), (field, tool)
+            assert snapshot(domain) == before
+        setattr(obj, field, old)
+    domain.clear_session(name, TeamSessionClear(team_id=TEAM, idempotency_key="reset"))
+    before = snapshot(domain)
+    for tool, data in (
+        ("claim", claim),
+        ("progress", action(item, "p", summary="step")),
+        ("complete", action(item, "f", result="done")),
+        ("create", child),
+    ):
+        assert "error" in await gateway(tool, name, data, window)
+        assert snapshot(domain) == before

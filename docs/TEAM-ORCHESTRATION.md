@@ -133,8 +133,30 @@ Idempotenzschlüssel ausschließlich mit demselben Inhalt verwenden.
 `team_work_create.request.assignee_session` ist optional. Beispiel für zwei
 Fenster desselben Principals ist `"assignee": "codex", "assignee_session": "codex#2"`.
 Die Bridge prüft die aktive, nicht archivierte Sitzung des Empfängers.
-Automatische Worker und fremde Ziele werden abgewiesen. Die Ziel-ID ist
-kein Berechtigungsnachweis. Das Team behält seine bestehenden Leserechte.
+Die Ziel-ID ist kein Berechtigungsnachweis. Das Team behält seine bestehenden
+Leserechte. Neben dem manuellen Posteingang unterstützen zwei automatische
+Profile eine gezielte manuelle Annahme.
+
+| Principal und Agent der Sitzung | Agententyp | Konfigurierter Umfang |
+|---|---|---|
+| `codex` | `codex` | `existing_native_codex_root` |
+| `claude` | `claude_code` | `separate_managed_session` |
+
+Für diese Profile müssen Worker-Agent, CLI-Agent der Sitzung und Principal
+übereinstimmen. Teammitgliedschaft, Lese- und Schreibrechte, automatische
+Schreibfreigabe sowie die Freigabe für `agent.execute` und den konkreten
+Agenten bleiben erforderlich. Die Bridge bindet das Worker- und Agentenprofil
+einschließlich Arbeitsverzeichnis an den Auftrag. Sie prüft diese Bindung
+bei Annahme, Fortschritt, Abschluss und Unteraufträgen erneut. Ein Wechsel
+zum manuellen Posteingang überträgt keinen Auftrag.
+
+Die vorhandene CLI kann weder eine Modellvorgabe noch `worker.routing`,
+`local_tools`, `mcp_grants`, `mcp_operations` oder `mcp_read_roots` für einen
+neuen Lauf belegen. Bei solchen Vorgaben lehnt die Bridge die gezielte
+Anlage ab. Für diese direkte CLI-Zuweisung melden die Auftragsdaten
+`manual_inbox`. Es gibt keinen Core-Task, Dispatcher-Start, automatischen
+Koordinatoraufruf oder Ersatzempfänger. Der Abschluss steht im Team-Board
+und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
 
 Der Auftrag bleibt öffentlich `queued_manual`. Die Zielbindung pro `work_id`
 in `team_work_targets` enthält Sitzung, Identitäts-Hash und Teamgeneration.
@@ -375,8 +397,14 @@ For manual work, optional `assignee_session` pins the active Bridge session
 of the assignee, its identity and team generation per work ID. The shared
 board shows the target separately from the claim. Only that authenticated
 session may claim and then extend the work via `parent_id`, including retries.
-No automatic worker, new session or fallback is selected. Omission preserves
-legacy hashes including a null `parent_id`. Only an absent or null
+The two automatic profiles listed above support manual receipt by their
+existing authenticated CLI. The principal, session agent and approved worker
+must match. Team rights, automatic authorization, the approved agent, identity,
+generation and profile are rechecked through completion and child delegation.
+Model pins, worker routing and local or MCP tool requests are rejected.
+Direct CLI work starts no task, fallback session or coordinator turn.
+The team board and events retain the result. Omitting the session preserves
+automatic dispatch and legacy hashes including a null `parent_id`. Only an absent or null
 `assignee_session` is omitted. Both queued and claimed targeted work stay
 protected from sessionless claim and completion on downgrade to `ac9f33c8`.
 Public states remain `queued_manual` and `accepted_manual` on the new version. Older versions only check the parent principal for delegation.

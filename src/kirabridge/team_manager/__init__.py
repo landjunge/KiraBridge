@@ -548,11 +548,11 @@ class TeamManager:
                     return checked_at
         return None
 
-    def _member_availability(self, member):
+    def _member_availability(self, member, *, targeted=False):
         principal = member["principal"]
         worker = self.config.team.workers.get(principal)
         policy = self.config.principals.get(principal)
-        automatic = bool(worker and worker.agent)
+        automatic = bool(worker and worker.agent and not targeted)
         evidence = {
             "route": "automatic" if automatic else "manual_inbox",
             "usable_for_input": False,
@@ -2022,11 +2022,12 @@ class TeamManager:
                         "team_parent_denied", "Only the actual assignee may extend a work chain"
                     )
                 work_reporter.require_parent(self, parent, session)
+            targeted = request.assignee_session is not None
             prior = self._previous(principal, request.team_id, "work", request)
             if prior:
                 return {
                     **self._work(prior),
-                    "assignee_availability": self._member_availability(member),
+                    "assignee_availability": self._member_availability(member, targeted=targeted),
                 }
             self.store.assert_accepting()
             work_id = "tw-" + uuid.uuid4().hex
@@ -2055,15 +2056,10 @@ class TeamManager:
             ).fetchone()[0]
             if pending >= self.config.team.max_pending_per_member:
                 notes.append("team_queue_full")
-            state = (
-                "queued" if self.config.team.workers[request.assignee].agent else "queued_manual"
-            )
-            if request.assignee_session is not None:
-                if state != "queued_manual":
-                    raise BridgeError(
-                        "invalid_request", "Only manual work accepts assignee_session"
-                    )
-                # Older binaries must never mistake an addressed item for an open inbox item.
+            automatic = bool(self.config.team.workers[request.assignee].agent)
+            # This decision belongs to the assignment, never to the dispatcher.
+            state = "queued" if automatic else "queued_manual"
+            if targeted:
                 state = "queued_targeted"
             self.store.db.execute(
                 "INSERT INTO team_work(id,team_id,assigned_by,assignee,title,body,parent_id,"
@@ -2083,9 +2079,10 @@ class TeamManager:
                     time.time(),
                 ),
             )
-            if request.assignee_session is not None:
-                work_reporter.reserve(self, work_id, request)
-            work_wake.enroll(self, team, work_id, principal, request.assignee, session)
+            if targeted:
+                work_reporter.reserve(self, work_id, request, principal)
+            if not (targeted and automatic):
+                work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
                 request.team_id,
@@ -2099,8 +2096,12 @@ class TeamManager:
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
-        self.wake.set()
-        return {**self._work(work_id), "assignee_availability": self._member_availability(member)}
+        if not (targeted and automatic):
+            self.wake.set()
+        return {
+            **self._work(work_id),
+            "assignee_availability": self._member_availability(member, targeted=targeted),
+        }
 
     def work_get(self, principal, team_id, work_id):
         self._team(principal, team_id)
@@ -2238,7 +2239,9 @@ class TeamManager:
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
             work = self.work_get(principal, request.team_id, request.work_id)
-            if work["assignee"] != principal or self.config.team.workers[principal].agent:
+            if work["assignee"] != principal or (
+                self.config.team.workers[principal].agent and not work.get("assignee_session")
+            ):
                 raise BridgeError(
                     "team_assignee_denied", "Only the manual assignee may acknowledge work"
                 )
@@ -2276,7 +2279,7 @@ class TeamManager:
             if work["assignee"] != principal:
                 raise BridgeError("team_assignee_denied", "Only the assigned worker may report")
             worker = self.config.team.workers[principal]
-            if worker.agent:
+            if worker.agent and not work.get("assignee_session"):
                 active = (
                     work["state"] == "running"
                     and work["session_generation"] == self._generation(team_id, principal)
@@ -2314,7 +2317,9 @@ class TeamManager:
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
             work = self.work_get(principal, request.team_id, request.work_id)
-            if work["assignee"] != principal or self.config.team.workers[principal].agent:
+            if work["assignee"] != principal or (
+                self.config.team.workers[principal].agent and not work.get("assignee_session")
+            ):
                 raise BridgeError(
                     "team_assignee_denied", "Only the external assignee may report completion"
                 )
@@ -2362,8 +2367,13 @@ class TeamManager:
                 **proof,
                 **(self._completion_report_fields(work) if request.success else {}),
             )
-            self._record_work_notice(request.work_id, event_seq)
-        self.wake.set()
+            direct_cli = bool(
+                work.get("assignee_session") and self.config.team.workers[principal].agent
+            )
+            if not direct_cli:
+                self._record_work_notice(request.work_id, event_seq)
+        if not direct_cli:
+            self.wake.set()
         return self._work(request.work_id)
 
     def work_reprocess(self, principal, request: TeamWorkReprocess):

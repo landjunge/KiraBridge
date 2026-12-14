@@ -52,13 +52,66 @@ def public_target(work):
         work.pop("assignee_session", None)
 
 
-def reserve(teams, work_id, request):
-    identity = reporter_identity(teams.store, request.assignee, request.assignee_session)
-    generation = teams._generation(request.team_id, request.assignee)
+# Only the two local CLI profiles can opt into a manual receipt. A host
+# session proves neither a requested model nor the execution of a tool grant.
+_CLI_PROFILES = {
+    "codex": ("codex", "existing_native_codex_root"),
+    "claude": ("claude_code", "separate_managed_session"),
+}
+
+
+def _target_identity(teams, work, session, identity):
+    principal = work["assignee"]
+    worker = teams.config.team.workers[principal]
+    if not worker.agent:
+        # Keep the original digest for existing manual inbox assignments.
+        return identity
+    if principal not in _CLI_PROFILES or worker.agent != principal:
+        raise BridgeError("invalid_request", "Target requires a matching Codex or Claude worker")
+    teams._team(principal, work["team_id"], "team.read")
+    teams._automatic(principal)
+    teams._execution_allowed(work)
+    profile = teams.config.agents[worker.agent]
+    if (
+        (profile.kind, worker.execution_scope) != _CLI_PROFILES[principal]
+        or worker.routing is not None
+        or worker.local_tools
+        or worker.mcp_grants
+        or worker.mcp_read_roots
+        or worker.mcp_operations
+        or profile.model is not None
+    ):
+        raise BridgeError("team_worker_denied", "Worker requires its configured execution route")
+    if not teams.store.db.execute(
+        "SELECT 1 FROM host_sessions WHERE id=? AND principal=? AND agent=?",
+        (session, principal, worker.agent),
+    ).fetchone():
+        raise BridgeError("session_unauthorized", "Session does not belong to this CLI profile")
+    # A switch to a manual inbox, a different executable, cwd or profile must
+    # never turn this reservation into authority for a different worker.
+    return digest(["targeted-cli-v1", identity, worker.model_dump(), profile.model_dump()])
+
+
+def reserve(teams, work_id, request, principal):
+    work = {"team_id": request.team_id, "assignee": request.assignee, "assigned_by": principal}
+    session = request.assignee_session
+    identity = _identity(teams, work["assignee"], session)
+    target = _target_identity(teams, work, session, identity)
+    generation = teams._generation(work["team_id"], work["assignee"])
     teams.store.db.execute(
         "INSERT INTO team_work_targets(work_id,session,generation,identity_hash) VALUES(?,?,?,?)",
-        (work_id, request.assignee_session, generation, identity),
+        (work_id, session, generation, target),
     )
+
+
+def _check_target(teams, work, session, generation, identity):
+    target = _target_identity(teams, work, session, identity)
+    if not teams.store.db.execute(
+        "SELECT 1 FROM team_work_targets WHERE work_id=? AND session=? "
+        "AND generation=? AND identity_hash=?",
+        (work["id"], session, generation, target),
+    ).fetchone():
+        raise BridgeError("session_unauthorized", "Manual assignment target does not match")
 
 
 def require_parent(teams, parent, session):
@@ -76,13 +129,7 @@ def require_parent(teams, parent, session):
 def bind(teams, work, session, generation, route=None):
     identity = _identity(teams, work["assignee"], session)
     if work.get("assignee_session") is not None:
-        target = teams.store.db.execute(
-            "SELECT 1 FROM team_work_targets WHERE work_id=? AND session=? "
-            "AND generation=? AND identity_hash=?",
-            (work["id"], session, generation, identity),
-        ).fetchone()
-        if not target:
-            raise BridgeError("session_unauthorized", "Manual assignment target does not match")
+        _check_target(teams, work, session, generation, identity)
     teams.store.db.execute(
         "INSERT INTO team_work_reporters(work_id,session,generation,identity_hash,route_hash) "
         "VALUES(?,?,?,?,?)",
@@ -110,15 +157,19 @@ def require(teams, work, session):
         "SELECT * FROM team_work_reporters WHERE work_id=?", (work["id"],)
     ).fetchone()
     worker = teams.config.team.workers[principal]
-    route = automatic_route(teams, principal) if worker.agent else None
+    targeted = work.get("assignee_session") is not None
+    if targeted:
+        _check_target(teams, work, session, generation, identity)
+    automatic = worker.agent and not targeted
+    route = automatic_route(teams, principal) if automatic else None
     if (
         not bound
         or bound["session"] != session
         or bound["identity_hash"] != identity
         or bound["generation"] != generation
         or work["session_generation"] != generation
-        or (worker.agent and route != (session, bound["route_hash"]))
-        or (not worker.agent and bound["route_hash"] is not None)
+        or (automatic and route != (session, bound["route_hash"]))
+        or (not automatic and bound["route_hash"] is not None)
     ):
         raise BridgeError(
             "session_unauthorized", "Worker session or generation does not match the claim"

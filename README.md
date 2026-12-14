@@ -97,6 +97,12 @@ no CLI. Omitting the field preserves the existing inbox and retry keys.
 On downgrade to `ac9f33c8`, queued and claimed targeted work must wait
 for an upgrade before it can be claimed or completed.
 
+An existing Codex window (`existing_native_codex_root`) or Claude Code window
+(`separate_managed_session`) can also claim one explicitly addressed assignment.
+Each step rechecks CLI authorization, the unchanged profile and the session.
+A model pin, worker routing, local tool requests or MCP grants exclude this
+path. Omit the target to keep the configured automatic dispatch.
+
 Claim manual CLI work with `team_work_claim` first. Only the same authenticated
 Bridge session can then report progress, complete the work or retrieve a
 receipt by retrying. Another window of the same worker has its own session.

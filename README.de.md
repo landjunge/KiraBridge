@@ -100,6 +100,13 @@ gelten der bisherige Posteingang und die bisherigen Idempotenzschlüssel.
 Bei einem Rückwechsel auf `ac9f33c8` bleiben wartende und angenommene
 adressierte Aufträge bis zum erneuten Upgrade vor Übernahme und Abschluss geschützt.
 
+Auch ein bereits aktives Codex-Fenster (`existing_native_codex_root`) oder
+Claude-Code-Fenster (`separate_managed_session`) kann so einen einzelnen
+Auftrag manuell übernehmen. Die Bridge prüft die freigegebene CLI, das
+unveränderte Profil und die Sitzung bei jedem Schritt. Eine Modellvorgabe,
+Worker-Routing oder angeforderte lokale Werkzeuge und MCP-Rechte schließen
+diesen Weg aus. Ohne Ziel läuft die konfigurierte Automatik wie bisher.
+
 Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
 authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden
 und Belege erneut abrufen. Ein zweites Fenster desselben Workers hat eine
