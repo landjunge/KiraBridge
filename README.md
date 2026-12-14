@@ -273,6 +273,13 @@ If another owner claims the team member between issuance and registration,
 KiraBridge requests release of only the newly issued ID. The other session
 stays registered. An unconfirmed release stops the launch without a retry.
 
+When a CLI process that KiraBridge started has already exited with code 0,
+KiraBridge checks its process session twice. Two complete checks that find
+no members let cleanup finish without a third scan. If a child appears
+between checks, KiraBridge verifies group ownership again before acting and
+checks the session afterward. Incomplete evidence leaves cleanup unconfirmed.
+The time limits stay the same.
+
 The macOS development source also provides a read-only **ThreadDesk** work area
 for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available

@@ -284,6 +284,13 @@ fordert KiraBridge nur die Freigabe der neu ausgegebenen ID an. Die fremde
 Sitzung bleibt eingetragen. Ohne Bestätigung bricht der Start ab. Die
 Freigabe wird nicht wiederholt.
 
+Ist ein von KiraBridge gestarteter CLI-Prozess bereits mit Code 0 beendet,
+prüft KiraBridge dessen Prozesssitzung zweimal. Bestätigen beide vollständigen
+Prüfungen eine leere Sitzung, entfällt der dritte Durchlauf. Taucht dazwischen
+ein Kindprozess auf, prüft KiraBridge vor einem Eingriff erneut die Zugehörigkeit
+der Prozessgruppe und kontrolliert danach die Sitzung. Bei lückenhaften Belegen
+bleibt die Bereinigung unbestätigt. Die Fristen bleiben gleich.
+
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
 markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt

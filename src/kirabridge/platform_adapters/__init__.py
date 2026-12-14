@@ -247,16 +247,24 @@ async def _signal_owned_session(process, pin, value):
                 raise UncertainExecution(
                     "process_cleanup_unknown", "Session signal refused"
                 ) from error
+    return members
 
 
 async def _stop_owned_session(process, pin, grace):
     import asyncio
 
-    await _signal_owned_session(process, pin, signal.SIGTERM)
+    exited_cleanly = process.returncode == 0
+    initial = await _signal_owned_session(process, pin, signal.SIGTERM)
     try:
         await asyncio.wait_for(process.wait(), grace)
     except TimeoutError:
-        pass
+        exited_cleanly = False
+    # Only a leader already reaped before the first census qualifies. Require
+    # two complete, caller-anchored empty snapshots, even when pipes reached EOF.
+    if exited_cleanly and initial == ():
+        if await _owned_session_groups(process, pin, "post_kill_verify") == ():
+            return
+        # A late member needs fresh ownership checks before any escalation.
     await _signal_owned_session(process, pin, signal.SIGKILL)
     await process.wait()
     final = await _owned_session_groups(process, pin, "post_kill_verify")
