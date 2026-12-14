@@ -72,7 +72,7 @@ The buttons link to published installers from the latest eligible desktop releas
 
 Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
 
-Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt.
+Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt. The Events connector can send signed progress, blocker and completion reports for an explicitly bound TeamWork assignment to its authorized chat. See [the return path setup](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
 ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
 

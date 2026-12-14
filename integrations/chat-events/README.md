@@ -228,3 +228,25 @@ laufen tatsächlich. Der Test ändert keine installierten Profile.
 ```sh
 PYTHONPATH=src python scripts/accept_debian_events.py --tunnel-client /pfad/zum/tunnel-client
 ```
+
+## Direkter Rückruf für einen gezielten Teamauftrag
+
+Im berechtigten Zielchat einen Teamauftrag mit festem Sitzungsziel anlegen.
+Alternativ kann die gebundene Codex-Koordination beim Anlegen mit
+`notify_chatgpt: true` den Rückruf an ChatGPT freigeben. Die vorhandene
+Rückbindung zur Koordination muss dabei bereits bestätigt sein.
+Vor der Annahme durch den Worker im vorgesehenen Chat `kirabridge.team.work` mit
+`team_id` und der Auftrags-ID in `task_id` abonnieren. Der Events-Adapter prüft
+den Auftraggeber, den vorgesehenen Worker und den signierten Callback. Der aktive
+Worker meldet über die vorhandenen Team-Werkzeuge Annahme, Fortschritt, Blocker
+und Abschluss. Jede Meldung muss zur bestätigten Sitzung und Generation passen.
+Die Nachricht enthält eine kurze Statusmeldung. Das Ergebnis lässt sich mit
+`team_work_get` gezielt lesen und mit dem gelieferten Token quittieren.
+
+Pro Auftrag kann genau ein Chat-Abo gebunden werden. Alte Ereignisse und
+unvollständige Zustellungen nach einem Senderneustart werden nicht nachgeliefert.
+Ein abgelaufenes oder gestopptes Abo muss durch einen neuen regulären Auftrag
+ersetzt werden. Der Rückweg zur Koordination bleibt unabhängig davon beim
+bestehenden adressierten Team-Weckweg. Einzelne frühere Test-Abos werden nicht
+übernommen. Die Live-Aktivierung benötigt eine vom Zielchat bestätigte
+Subscription für den regulären Auftrag.

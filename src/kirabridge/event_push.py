@@ -19,7 +19,7 @@ import secrets
 import socket
 import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -28,6 +28,7 @@ import httpx
 from httpcore._backends.auto import AutoBackend
 
 from kirabridge import return_channel as channel
+from kirabridge import team_work_event_push as team_events
 
 if os.name == "posix":
     import fcntl
@@ -315,10 +316,11 @@ class EventJournal:
 
 
 class EventPush:
-    def __init__(self, journal, source_db, principal, sender, authorize_task):
+    def __init__(self, journal, source_db, principal, sender, authorize_task, authorize_work=None):
         self.journal, self.db = journal, journal.db
         self.source_db = Path(source_db)
         self.principal, self.sender, self.authorize_task = principal, sender, authorize_task
+        self.authorize_work = authorize_work
         self.lock = asyncio.Lock()
 
     def status(self):
@@ -338,7 +340,11 @@ class EventPush:
                 ).fetchall()
             ),
             "chat_ui_receipt_independently_verified": False,
-            "scope": "task_request/task_submit, including agent.run; task-source notices only",
+            "scope": (
+                "task-source notices and explicitly bound TeamWork"
+                if self.authorize_work is not None
+                else "task_request/task_submit, including agent.run; task-source notices only"
+            ),
         }
 
     def event_list(self):
@@ -420,18 +426,49 @@ class EventPush:
                     },
                 }
             )
+        if self.principal == "chatgpt" and self.authorize_work is not None:
+            listing["events"].append(
+                {
+                    "name": team_events.NAME,
+                    "description": "Progress and outcomes for an exact targeted team assignment "
+                    "authorized for this recipient. Subscribe before the worker accepts.",
+                    "delivery": ["webhook"],
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "team_id": {"type": "string"},
+                            "task_id": {"type": "string", "pattern": team_events.WORK_ID.pattern},
+                        },
+                        "required": ["team_id", "task_id"],
+                        "additionalProperties": False,
+                    },
+                    "payloadSchema": {"type": "object"},
+                }
+            )
         return listing
 
     def identity(self, name, arguments, delivery):
+        team = name == team_events.NAME and self.principal == "chatgpt" and self.authorize_work
+        fields = {"task_id", "team_id"} if team else {"task_id"}
         if (
-            (name != EVENT_NAME and not (name == channel.PROBE and self.principal == "chatgpt"))
+            not (
+                team
+                or name == EVENT_NAME
+                or (name == channel.PROBE and self.principal == "chatgpt")
+            )
             or not isinstance(arguments, dict)
-            or set(arguments) != {"task_id"}
+            or set(arguments) != fields
         ):
             raise EventError("invalid_event_arguments")
         task_id = arguments["task_id"]
         if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
             raise EventError("invalid_task_filter")
+        if team and (
+            not team_events.WORK_ID.fullmatch(task_id)
+            or not isinstance(arguments["team_id"], str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", arguments["team_id"])
+        ):
+            raise EventError("invalid_team_work_filter")
         if name == channel.PROBE and not re.fullmatch(channel.PATTERN, task_id):
             raise EventError("invalid_pairing_id")
         if not isinstance(delivery, dict) or delivery.get("mode") != "webhook":
@@ -462,6 +499,19 @@ class EventPush:
         if not ok:
             raise EventError("challenge_failed", -32015)
 
+    def _work_binding(self, sub_id):
+        return channel.setting(self.db, team_events.TARGET + sub_id)
+
+    async def _authorize_work_binding(self, binding):
+        work = await self.authorize_work(binding["team_id"], binding["work_id"])
+        return (
+            work
+            if work
+            and (work["assignee"], work["assignee_session"])
+            == (binding["assignee"], binding["session"])
+            else None
+        )
+
     async def subscribe(self, name, arguments, delivery, *, cursor=None, ttl_ms=86400000):
         sub_id, task_id, url = self.identity(name, arguments, delivery)
         if name == channel.PROBE and not channel.pairing_matches(self, task_id, sub_id):
@@ -482,6 +532,31 @@ class EventPush:
             ).fetchone()
             if count >= 128 and existing is None:
                 raise EventError("subscription_capacity_reached")
+            is_team = name == team_events.NAME
+            binding = self._work_binding(sub_id) if is_team else {}
+            if is_team:
+                if existing and (
+                    existing["state"] != "active" or existing["expires"] <= time.time()
+                ):
+                    raise EventError("team_work_subscription_closed")
+                work = await self.authorize_work(arguments["team_id"], task_id)
+                if not work:
+                    raise EventError("team_work_subscription_denied")
+                if not binding:
+                    other = self.db.execute(
+                        "SELECT 1 FROM subscriptions WHERE principal=? AND task_id=? "
+                        "AND target LIKE 'team-push:%'",
+                        (self.principal, task_id),
+                    ).fetchone()
+                    if other or work["state"] != "queued_manual":
+                        raise EventError("team_work_subscription_requires_unaccepted_assignment")
+                    binding = {
+                        "team_id": arguments["team_id"],
+                        "work_id": task_id,
+                        "assignee": work["assignee"],
+                        "session": work["assignee_session"],
+                        "cursor": team_events.latest(self.source_db, task_id),
+                    }
             now = time.time()
             cached = (
                 existing
@@ -492,6 +567,10 @@ class EventPush:
             )
             if not cached:
                 await self.verify_callback(sub_id, secret, url)
+            if is_team:
+                work = await self._authorize_work_binding(binding)
+                if not work or (existing is None and work["state"] != "queued_manual"):
+                    raise EventError("team_work_subscription_denied")
             expires = now + (ttl_ms or 86400000) / 1000
             old = (
                 existing["secret"]
@@ -506,6 +585,29 @@ class EventPush:
             with self.journal.transaction():
                 if name == channel.PROBE and not channel.pairing_matches(self, task_id, sub_id):
                     raise EventError("pairing_not_requested")
+                if is_team:
+                    competing = self.db.execute(
+                        "SELECT 1 FROM subscriptions WHERE principal=? AND task_id=? "
+                        "AND target LIKE 'team-push:%' AND id<>?",
+                        (self.principal, task_id, sub_id),
+                    ).fetchone()
+                    if competing:
+                        raise EventError("team_work_already_bound")
+                    current = self.db.execute(
+                        "SELECT state,expires FROM subscriptions WHERE id=?", (sub_id,)
+                    ).fetchone()
+                    if current and (
+                        current["state"] != "active" or current["expires"] <= time.time()
+                    ):
+                        raise EventError("team_work_subscription_closed")
+                    stored = self._work_binding(sub_id)
+                    if stored and any(
+                        stored[key] != binding[key]
+                        for key in ("team_id", "work_id", "assignee", "session")
+                    ):
+                        raise EventError("team_work_subscription_denied")
+                    if not stored:
+                        channel.save(self.db, team_events.TARGET + sub_id, binding)
                 self.db.execute(
                     "INSERT INTO subscriptions VALUES(?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,"
@@ -516,7 +618,14 @@ class EventPush:
                         sub_id,
                         self.principal,
                         task_id,
-                        ("probe:" if name == channel.PROBE else "push:") + sub_id,
+                        (
+                            team_events.TARGET
+                            if is_team
+                            else "probe:"
+                            if name == channel.PROBE
+                            else "push:"
+                        )
+                        + sub_id,
                         url,
                         secret,
                         old,
@@ -597,18 +706,92 @@ class EventPush:
         self.db.execute(
             "UPDATE deliveries SET state='unknown',reason='sender_restart' WHERE state='sending'"
         )
+        for (sub_id,) in self.db.execute(
+            "SELECT id FROM subscriptions WHERE target LIKE 'team-push:%' AND state='active'"
+        ).fetchall():
+            with self.journal.transaction():
+                binding = self._work_binding(sub_id)
+                if binding:
+                    binding["cursor"] = team_events.latest(self.source_db, binding["work_id"])
+                    channel.save(self.db, team_events.TARGET + sub_id, binding)
+                self.db.execute(
+                    "UPDATE deliveries SET state='unknown',reason='sender_restart' "
+                    "WHERE subscription_id=? AND state='pending'",
+                    (sub_id,),
+                )
+
+    def _stage(self, sub, notice_id, created, payload, event_name):
+        if self.db.execute(
+            "SELECT 1 FROM deliveries WHERE subscription_id=? AND notice_id=?",
+            (sub["id"], notice_id),
+        ).fetchone():
+            return
+        token = secrets.token_urlsafe(32)
+        event_id = "evt_" + hashlib.sha256((sub["id"] + ":" + notice_id).encode()).hexdigest()
+        body = canonical(
+            {
+                "eventId": event_id,
+                "name": event_name,
+                "timestamp": datetime.fromtimestamp(created, timezone.utc).isoformat(),
+                "data": {
+                    **payload,
+                    "subscription_id": sub["id"],
+                    "completion_id": notice_id,
+                    "receipt_token": token,
+                },
+                "cursor": None,
+            }
+        )
+        if len(body.encode()) > 262144:
+            raise EventError("event_payload_too_large")
+        self.db.execute(
+            "INSERT INTO deliveries(event_id,subscription_id,notice_id,"
+            "body,receipt_hash,state,next_at) VALUES(?,?,?,?,?,'pending',?)",
+            (
+                event_id,
+                sub["id"],
+                notice_id,
+                body,
+                hashlib.sha256(token.encode()).hexdigest(),
+                time.time(),
+            ),
+        )
+        self.journal.observe("event_queued", sub["id"], event_id)
+        return event_id
+
+    def _stage_live_work(self):
+        subscriptions = self.db.execute(
+            "SELECT * FROM subscriptions WHERE principal=? AND target='team-push:'||id "
+            "AND state='active' AND expires>?",
+            (self.principal, time.time()),
+        ).fetchall()
+        for sub in subscriptions:
+            binding = self._work_binding(sub["id"])
+            if not binding:
+                continue
+            for seq, created, payload in team_events.events(self.source_db, binding):
+                with self.journal.transaction():
+                    event_id = (
+                        self._stage(sub, f"team:{seq}", created, payload, team_events.NAME)
+                        if payload is not None
+                        else None
+                    )
+                    binding["cursor"] = seq
+                    channel.save(self.db, team_events.TARGET + sub["id"], binding)
+                if event_id:
+                    return event_id
+        return None
 
     def collect(self):
         subscriptions = self.db.execute(
-            "SELECT * FROM subscriptions WHERE principal=? AND target='push:'||id "
+            "SELECT * FROM subscriptions WHERE principal=? "
+            "AND target='push:'||id "
             "AND state='active' AND expires>?",
             (self.principal, time.time()),
         ).fetchall()
         if not subscriptions:
             return
-        source_uri = self.source_db.absolute().as_uri() + "?mode=ro"
-        with closing(sqlite3.connect(source_uri, uri=True)) as source:
-            source.row_factory = sqlite3.Row
+        with team_events.source(self.source_db) as source:
             for sub in subscriptions:
                 notices = source.execute(
                     "SELECT * FROM completion_notices WHERE principal=? "
@@ -616,46 +799,14 @@ class EventPush:
                     (self.principal, sub["task_id"], sub["target"]),
                 ).fetchall()
                 for notice in notices:
-                    if self.db.execute(
-                        "SELECT 1 FROM deliveries WHERE subscription_id=? AND notice_id=?",
-                        (sub["id"], notice["id"]),
-                    ).fetchone():
-                        continue
-                    token = secrets.token_urlsafe(32)
-                    event_id = (
-                        "evt_"
-                        + hashlib.sha256((sub["id"] + ":" + notice["id"]).encode()).hexdigest()
-                    )
-                    data = json.loads(notice["payload"])
-                    data.update(
-                        subscription_id=sub["id"], completion_id=notice["id"], receipt_token=token
-                    )
-                    event = {
-                        "eventId": event_id,
-                        "name": EVENT_NAME,
-                        "timestamp": datetime.fromtimestamp(
-                            notice["created"], timezone.utc
-                        ).isoformat(),
-                        "data": data,
-                        "cursor": None,
-                    }
-                    body = canonical(event)
-                    if len(body.encode()) > 262144:
-                        raise EventError("event_payload_too_large")
                     with self.journal.transaction():
-                        self.db.execute(
-                            "INSERT INTO deliveries(event_id,subscription_id,notice_id,"
-                            "body,receipt_hash,state,next_at) VALUES(?,?,?,?,?,'pending',?)",
-                            (
-                                event_id,
-                                sub["id"],
-                                notice["id"],
-                                body,
-                                hashlib.sha256(token.encode()).hexdigest(),
-                                time.time(),
-                            ),
+                        self._stage(
+                            sub,
+                            notice["id"],
+                            notice["created"],
+                            json.loads(notice["payload"]),
+                            EVENT_NAME,
                         )
-                        self.journal.observe("event_queued", sub["id"], event_id)
 
     async def deliver_once(self):
         restore = channel.sender_pulse(self)
@@ -664,13 +815,17 @@ class EventPush:
             "WHERE old_secret IS NOT NULL AND old_until<=?",
             (time.time(),),
         )
-        self.collect()
+        team_event = self._stage_live_work()
+        if team_event is None:
+            self.collect()
         row = self.db.execute(
             "SELECT d.* FROM deliveries d JOIN subscriptions s ON "
             "s.id=d.subscription_id WHERE s.principal=? AND d.state='pending' "
-            "AND d.attempts<3 AND d.next_at<=? "
-            "AND s.state='active' AND s.expires>? ORDER BY d.rowid LIMIT 1",
-            (self.principal, time.time(), time.time()),
+            "AND d.attempts=0 AND d.next_at<=? "
+            "AND s.state='active' AND s.expires>? "
+            "AND (d.event_id=? OR s.target NOT LIKE 'team-push:%') "
+            "ORDER BY d.event_id=? DESC,d.rowid LIMIT 1",
+            (self.principal, time.time(), time.time(), team_event, team_event),
         ).fetchone()
         if row is None:
             if restore:
@@ -683,6 +838,13 @@ class EventPush:
                 if not channel.permitted_probe(self, sub, row):
                     return False
                 authorized = True
+            elif sub["target"].startswith(team_events.TARGET):
+                binding = self._work_binding(sub["id"])
+                work = await self._authorize_work_binding(binding) if binding else None
+                data = json.loads(row["body"])["data"]
+                authorized = (
+                    work is not None and work["session_generation"] == data["session_generation"]
+                )
             else:
                 authorized = await self.authorize_task(sub["task_id"])
         except (EventError, httpx.HTTPError, TimeoutError):
@@ -702,8 +864,15 @@ class EventPush:
             self.journal.observe(state, sub["id"], row["event_id"], "authorization_unconfirmed")
             return True
         if not authorized:
-            self.db.execute("UPDATE subscriptions SET state='revoked' WHERE id=?", (sub["id"],))
-            self.journal.observe("access_revoked", sub["id"], row["event_id"])
+            with self.journal.transaction():
+                self.db.execute("UPDATE subscriptions SET state='revoked' WHERE id=?", (sub["id"],))
+                if sub["target"].startswith(team_events.TARGET):
+                    self.db.execute(
+                        "UPDATE deliveries SET state='rejected',reason='access_revoked' "
+                        "WHERE event_id=? AND state='pending'",
+                        (row["event_id"],),
+                    )
+                self.journal.observe("access_revoked", sub["id"], row["event_id"])
             return True
         sub = self.journal.subscription(self.principal, row["subscription_id"])
         if sub["state"] != "active" or sub["expires"] <= time.time():
