@@ -85,6 +85,8 @@ We're still building this. Each repository explains what you can try today and w
 
 **Contribute:** [See open tasks and report issues](https://github.com/landjunge/KiraBridge/issues).
 
+**Good first issues:** [Check the Intel Mac first run](https://github.com/landjunge/KiraBridge/issues/521) · [Clarify connecting ChatGPT](https://github.com/landjunge/KiraBridge/issues/522).
+
 ## You speak. Your AI team gets to work.
 
 **One conversation. Multiple AI agents. One shared project.**
