@@ -128,7 +128,11 @@ def test_kiros_source_is_added_at_the_packaged_pin(tmp_path):
     payload = tmp_path / "payload"
     (payload / "scripts").mkdir(parents=True)
     assert builder.add_kiros(payload, repo) is None  # older source without the pin
-    versions = {"schema": "kirabridge.release-versions.v1", "version": "0.8.0rc1", "repositories": {"THREADDESK": "a" * 40, "KIROS": pin, "TOLLGATE": "b" * 40}}
+    versions = {
+        "schema": "kirabridge.release-versions.v1",
+        "version": "0.8.0rc1",
+        "repositories": {"THREADDESK": "a" * 40, "KIROS": pin, "TOLLGATE": "b" * 40},
+    }
     source = payload / "src/kirabridge"
     source.mkdir(parents=True)
     (source / "release-versions.json").write_text(json.dumps(versions))
@@ -157,7 +161,11 @@ def test_tollgate_source_is_added_at_the_packaged_pin_with_its_fingerprint(tmp_p
     payload = tmp_path / "payload"
     (payload / "scripts").mkdir(parents=True)
     assert builder.add_tollgate(payload, repo) is None  # source without release version file
-    versions = {"schema": "kirabridge.release-versions.v1", "version": "0.8.0rc1", "repositories": {"THREADDESK": "a" * 40, "KIROS": "b" * 40, "TOLLGATE": pin}}
+    versions = {
+        "schema": "kirabridge.release-versions.v1",
+        "version": "0.8.0rc1",
+        "repositories": {"THREADDESK": "a" * 40, "KIROS": "b" * 40, "TOLLGATE": pin},
+    }
     (payload / "src/kirabridge").mkdir(parents=True)
     (payload / "src/kirabridge/release-versions.json").write_text(json.dumps(versions))
     assert builder.add_tollgate(payload, repo) == {

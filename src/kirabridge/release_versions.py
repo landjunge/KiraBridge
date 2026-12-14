@@ -40,9 +40,7 @@ def load_release_versions(path: Path = VERSION_FILE) -> dict:
     if not isinstance(repositories, dict) or set(repositories) != _REPOSITORIES:
         raise ValueError("Release repository pins are incomplete or unknown")
     if any(
-        not isinstance(pin, str)
-        or not _HEX_SHA.fullmatch(pin)
-        or pin == _ZERO_OBJECT_ID
+        not isinstance(pin, str) or not _HEX_SHA.fullmatch(pin) or pin == _ZERO_OBJECT_ID
         for pin in repositories.values()
     ):
         raise ValueError("Release repository pins must be nonzero full lowercase commit SHAs")

@@ -30,6 +30,7 @@ TOLLGATE = RELEASE_VERSIONS["TOLLGATE"]
 
 # Pins are loaded from the packaged, validated release-versions.json source.
 
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
