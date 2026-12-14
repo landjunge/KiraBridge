@@ -45,6 +45,15 @@ The buttons link to published installers from the latest eligible desktop releas
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
+### Which download do I need?
+
+- **Intel Mac, desktop app only:** Use the **macOS Intel** DMG button above. It does not install the KiraBridge service.
+- **Intel Mac, desktop app and service:** Download `KiraBridge-macos.tar.gz` and its SHA-256 checksum from the [same Intel release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Verify the archive and follow the [macOS installation guide](docs/INSTALL-EN.md) to run the included installer.
+- **Windows x64:** Extract the Windows ZIP and double-click `Einrichtung-starten.cmd` to open the setup wizard. [Windows setup](docs/WINDOWS-SETUP.md)
+- **Debian Server x64:** Use the separate server download and follow the [Debian server guide](docs/INSTALL-LINUX-SERVER.md).
+
+[Connect ChatGPT](docs/CHATGPT.md) after installation. Downloading or installing KiraBridge does not connect your account.
+
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
 
@@ -207,7 +216,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 ### Installation guides
 
-- [macOS](docs/INSTALL-DE.md)
+- [macOS](docs/INSTALL-EN.md)
 - [Debian Server](docs/INSTALL-LINUX-SERVER.md)
 - [Windows](docs/WINDOWS-SETUP.md)
 - [Connect ChatGPT](docs/CHATGPT.md)
