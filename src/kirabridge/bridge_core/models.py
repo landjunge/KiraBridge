@@ -193,7 +193,16 @@ class AgentToolGrant(Input):
     calls: int = Field(default=1, ge=1, le=4096)
 
 
+class MacCodexSession(Input):
+    """Exact visible handle from session discovery, never a caller-supplied rollout."""
+
+    pane_id: str = Field(pattern=r"^terminal:[0-9]+:ttys[0-9]+$")
+    expected_pid: int = Field(gt=0)
+    agent_pid: int = Field(gt=0)
+
+
 class AgentInput(Input):
+    mac_codex_session: MacCodexSession | None = None
     mcp_grants: list[AgentToolGrant] = Field(default_factory=list, max_length=256)
     mcp_read_roots: list[str] = Field(default_factory=list, max_length=512)
     mcp_operations: list[str] = Field(default_factory=list, max_length=32)
@@ -201,7 +210,7 @@ class AgentInput(Input):
     @model_serializer(mode="wrap")
     def omit_unused_mcp(self, handler):
         value = handler(self)
-        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots", "model"):
+        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots", "model", "mac_codex_session"):
             if not getattr(self, key):
                 value.pop(key, None)
         return value

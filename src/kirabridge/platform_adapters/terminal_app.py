@@ -232,11 +232,13 @@ def attach_visual_windows(rows: list[dict]) -> list[dict]:
         # Each scripting window reports its own tab as selected. The visible tab
         # is the frontmost scripting window, or the single selected tab when one
         # scripting window holds several tabs.
-        fronts = [item for item in members if item.get("frontmost") is True]
-        if not fronts and any(item.get("script_tab_count", 1) > 1 for item in members):
+        if any(item.get("script_tab_count", 1) > 1 for item in members):
+            # frontmost belongs to the window and is identical for every tab.
             fronts = [item for item in members if item.get("selected") is True]
-        if len(members) == 1 and not fronts:
-            fronts = members
+        else:
+            fronts = [item for item in members if item.get("frontmost") is True]
+            if len(members) == 1 and not fronts:
+                fronts = members
         for index, item in enumerate(members, start=1):
             item["visual_window_id"] = visual_id
             item["tab_index"] = index
@@ -244,9 +246,7 @@ def attach_visual_windows(rows: list[dict]) -> list[dict]:
             item["ui_window_count"] = ui_count
             item["tab_selected"] = len(fronts) == 1 and item is fronts[0]
             item["identity_ambiguous"] = tty_count.get(item.get("tty") or "", 0) > 1
-            if len(members) > 1 and len(fronts) != 1:
-                item["tab_selected"] = False
-                item["selection_ambiguous"] = True
+            item["selection_ambiguous"] = len(fronts) != 1
     return rows
 
 
@@ -257,12 +257,14 @@ class TerminalAppTransport:
     FOCUS_ATTEMPTS = 8
     FOCUS_POLL_DELAY = 0.25
     MUTATION_SCRIPT_TIMEOUT = 30
-    READ_SCRIPT_TIMEOUT = 10
+    READ_SCRIPT_TIMEOUT = 12
+    PROCESS_CATALOG_TIMEOUT = 10
 
     def __init__(self, clipboard_lock, *, desktop=None, clipboard_owner=clipboard_lease):
         self.clipboard_lock = clipboard_lock
         self.desktop = desktop or MacDesktop()
         self.clipboard_owner = clipboard_owner
+        self._catalog_lock = asyncio.Lock()
         self.last_catalog_incomplete = False
 
     @property
@@ -321,14 +323,19 @@ class TerminalAppTransport:
             if len(stdout) > 1048576:
                 raise BridgeError("output_limit", "Terminal.app response too large")
             return json.loads(stdout)
-        except (TimeoutError, json.JSONDecodeError):
+        except (TimeoutError, json.JSONDecodeError) as exc:
             if mutation:
                 raise UncertainExecution(
                     "session_input_unknown", "Outcome unknown; do not resend"
                 ) from None
-            raise BridgeError(
+            error = BridgeError(
                 "session_transport_unavailable", "Terminal.app did not return valid data"
-            ) from None
+            )
+            error.provider_error = {
+                "phase": "native_terminal_read",
+                "reason": "timeout" if isinstance(exc, TimeoutError) else "invalid_json",
+            }
+            raise error from None
         finally:
             was_cancelled = isinstance(sys.exc_info()[1], asyncio.CancelledError)
             try:
@@ -390,7 +397,8 @@ class TerminalAppTransport:
         with timed("ps_catalog"):
             child = await asyncio.create_subprocess_exec(
                 "/bin/ps",
-                "-axo",
+                # Include all owners on terminals, without unrelated detached processes.
+                "-ao",
                 "uid=,pid=,ppid=,tty=,comm=",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -400,7 +408,7 @@ class TerminalAppTransport:
             eof = False
             timeout_error = None
             try:
-                async with asyncio.timeout(3):
+                async with asyncio.timeout(self.PROCESS_CATALOG_TIMEOUT):
                     # Allow one byte beyond the limit to distinguish exact size from overflow.
                     while chunk := await child.stdout.read(
                         min(65536, MAX_PROCESS_CATALOG_BYTES + 1 - len(output))
@@ -435,6 +443,13 @@ class TerminalAppTransport:
     async def catalog(self):
         if sys.platform != "darwin":
             return []
+        # Keep native scans in request order. Otherwise a later, faster scan
+        # can supersede an in-flight selection before its rows are validated.
+        # Each caller still gets a fresh snapshot, including after a mutation.
+        async with self._catalog_lock:
+            return await self._native_catalog()
+
+    async def _native_catalog(self):
         # The process list is independent of the Terminal.app window/tab query below;
         # run both concurrently instead of paying their latency one after the other.
         ps_task = asyncio.create_task(self._ps_catalog())
@@ -640,7 +655,10 @@ class TerminalAppTransport:
       frontmost=Application("System Events").processes.byName("Terminal").frontmost();
      const windowID=current.length ? current[0].id() : null;
      const currentTTY=current.length ? current[0].selectedTab().tty() : null;
-     if(!frontmost || windowID!=={int(window)} || currentTTY!=={json.dumps("/dev/" + tty)})
+     // JXA tab references are positional. Reordering can change the referenced
+     // tab while the selected TTY stays the same.
+     if(!frontmost || windowID!=={int(window)} || currentTTY!=={json.dumps("/dev/" + tty)}
+        || tab.tty()!==currentTTY)
       throw Error("Selected terminal focus changed; do not repeat input " + JSON.stringify({{
        frontmost:frontmost, window_id:windowID, tty:currentTTY,
        expected_window:{int(window)}, expected_tty:{json.dumps("/dev/" + tty)}
@@ -1042,7 +1060,9 @@ class TerminalAppTransport:
             # worker. native() reaps that worker before the lease requests restore.
             async with self.clipboard_owner(text) as lease:
                 focus_prefix = (
-                    self.native_target(pane_id) + self.native_focus_check(pane_id)
+                    self.native_target(pane_id)
+                    + '\nconst se=Application("System Events");'
+                    + self.native_focus_check(pane_id)
                     if surface_binding is not None
                     else self.native_focus(pane_id)
                 )
@@ -1088,6 +1108,7 @@ class TerminalAppTransport:
         const beforePaste="""
                     + self.native_input_tail(65536)
                     + """;
+        checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
         let echoed=false; const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
@@ -1118,6 +1139,117 @@ class TerminalAppTransport:
             self.native_focus(pane_id) + "\ncheckFocus(); JSON.stringify({focused:true});",
             mutation=True,
         )
+
+    async def close_idle_tab(self, row, proof):
+        """Close one individually addressable scripting window in a proven tab group."""
+        pane = row["pane_id"]
+        if row.get("controlled_shell") is True:
+            await self.verify_shell_readiness(row)
+        # Terminal exposes each physical tab as a separate scripting window on
+        # macOS. Never close a script object owning multiple TTYs, nor use Cmd-W.
+        source = (
+            self.native_target(pane)
+            + self.native_identity_guard(proof["identities"])
+            + "\nconst expected = "
+            + json.dumps(
+                {
+                    "id": int(pane.split(":")[1]),
+                    "tty": row["tty"],
+                    "count": row["tab_count"],
+                    "group": row["visual_window_id"],
+                }
+            )
+            + r""";
+            function guard(ok) {
+                if (!ok) throw Error("Selected target identity changed");
+            }
+            function bounds(w) {
+                const b = w.bounds(), rect = [b.x, b.y, b.width, b.height];
+                guard(rect.every(Number.isFinite) && b.width > 0 && b.height > 0);
+                return JSON.stringify(rect);
+            }
+            function inventory() {
+                const rows = app.windows().map(w => ({
+                    id:w.id(), ttys:w.tabs().map(t => t.tty()), rect:bounds(w)
+                }));
+                guard(rows.every(r => Number.isInteger(r.id) && r.id > 0 &&
+                    r.ttys.every(t => typeof t === 'string')));
+                guard(new Set(rows.map(r => r.id)).size === rows.length);
+                return rows;
+            }
+            function members(rows, rect) {
+                const group = rows.filter(r => r.rect === rect);
+                guard(expected.count > 1 && group.length === expected.count &&
+                    Math.min(...group.map(r => r.id)) === expected.group);
+                guard(group.every(r => r.ttys.length === 1 &&
+                    /^\/dev\/ttys[0-9]+$/.test(r.ttys[0]) &&
+                    rows.filter(s => s.ttys.includes(r.ttys[0])).length === 1));
+                return group.map(r => [r.id, r.ttys[0]]).sort((a,b) => a[0]-b[0]);
+            }
+            function verifyPhysicalGroup(rect) {
+                const owner = Application("System Events").processes.byName("Terminal");
+                guard(owner.frontmost() === true);
+                const w = owner.windows()[0];
+                guard(w.subrole() === "AXStandardWindow" &&
+                    JSON.stringify(w.position().concat(w.size())) === rect);
+                const groups = w.uiElements().filter(e => e.role() === "AXTabGroup");
+                guard(groups.length === 1);
+                const radios = groups[0].uiElements().filter(e => e.role() === "AXRadioButton");
+                guard(radios.length === expected.count &&
+                    radios.filter(r => r.value() === true).length === 1);
+                guard(bounds(app.windows()[0]) === rect && app.windows()[0].frontmost());
+            }
+            function verifyTarget() {
+                const tabs = targetWindow.tabs();
+                guard(targetWindow.id() === expected.id && targetWindow.miniaturized() === false &&
+                    tabs.length === 1 && tabs[0].tty() === expected.tty &&
+                    tab.tty() === expected.tty);
+                if (tab.busy() !== false) throw Error("Selected terminal is busy");
+            }
+            const rect = bounds(targetWindow), initial = members(inventory(), rect);
+            verifyTarget();
+            guard(initial.some(([id,tty]) => id === expected.id && tty === expected.tty));
+            verifyPhysicalGroup(rect);
+            """
+            + self.native_shell_guard(proof["snapshot"])
+            + """
+            const before = inventory();
+            guard(JSON.stringify(members(before, rect)) === JSON.stringify(initial));
+            """
+            + self.native_screen_guard(proof["screen"])
+            + """
+            guard(bounds(targetWindow) === rect);
+            verifyTarget();
+            function closeOnce() {
+                try {
+                    targetWindow.close();
+                    delay(0.3);
+                    const left = inventory();
+                    if (left.some(r => r.id === expected.id || r.ttys.includes(expected.tty)))
+                        return {closed:false};
+                    const peers = before.filter(r => r.id !== expected.id);
+                    for (const peer of peers) {
+                        const now = left.find(r => r.id === peer.id);
+                        if (!now || JSON.stringify(now.ttys) !== JSON.stringify(peer.ttys))
+                            return {closed:false};
+                    }
+                    return {closed:true, remaining:left.length, closed_window_id:expected.id};
+                } catch (_) {
+                    return {closed:false};
+                }
+            }
+            JSON.stringify(closeOnce());"""
+        )
+        result = await self.native(source, mutation=True)
+        if (
+            not isinstance(result, dict)
+            or result.get("closed") is not True
+            or result.get("closed_window_id") != int(pane.split(":")[1])
+        ):
+            raise UncertainExecution(
+                "session_close_unconfirmed", "Tab or neighbor state unknown; do not retry"
+            )
+        return result
 
     async def close_tab(self, pane_id):
         """Confirm target absence; a pending close dialog is not a closed tab."""
@@ -1255,8 +1387,17 @@ class TerminalAppTransport:
         return result
 
     async def read(self, pane_id):
+        tty = json.dumps("/dev/" + pane_id.rsplit(":", 1)[-1])
         return await self.native(
-            self.native_target(pane_id) + "\nJSON.stringify(" + self.native_input_tail(65536) + ");"
+            self.native_target(pane_id)
+            + f"""
+    function checkReadTarget() {{
+     if (tab.tty() !== {tty}) throw Error("Selected target identity changed");
+    }}
+    checkReadTarget();
+    const tail = {self.native_input_tail(65536)};
+    checkReadTarget();
+    JSON.stringify(tail);"""
         )
 
     def native_existing_app_activation_source(self, app_pid, identity):
@@ -1807,7 +1948,7 @@ JSON.stringify(detach());
             + (self.native_shell_guard(shell_snapshot) if shell_snapshot is not None else "")
             + "\ncheckFocus();"
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
-            + "\nse.keyCode("
+            + "\ncheckFocus();\nse.keyCode("
             + str(code)
             + "); JSON.stringify({key_sent:true});",
             mutation=True,

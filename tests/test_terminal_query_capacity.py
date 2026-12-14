@@ -17,8 +17,16 @@ from kirabridge.read_query import ReadQuery, read_query_async
 
 TARGET = {"pane_id": "terminal:123:ttys004", "expected_pid": 345}
 # Declared before running the test: no normal-worker task may delay these reads
-# beyond 2 s in the isolated integration fixture (the production read budget is 8 s).
+# beyond 2 s in the isolated integration fixture (independent of the platform read budget).
 SATURATED_NORMAL_BUDGET = 2.0
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Terminal.app timing")
+def test_terminal_query_allows_native_read_and_desktop_check():
+    from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
+    from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
+
+    assert 2 * (TerminalAppTransport.READ_SCRIPT_TIMEOUT + 2) < TERMINAL_QUERY_SECONDS < 30
 
 
 @pytest.fixture

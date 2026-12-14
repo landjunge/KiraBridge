@@ -2481,6 +2481,23 @@ class VisibleHandoffs:
             raise BridgeError("agent_denied", "Selected agent is not granted to this identity")
         for capability in ("agent.execute", "session.inspect", "session.input", "terminal.execute"):
             self.security.principal(task["principal"], capability)
+        handle = args.mac_codex_session
+        if handle is not None:
+            selected = await self.sessions.selected(
+                task["principal"], handle.pane_id, handle.expected_pid
+            )
+            target, current = self.sessions.explicit_agent_binding(selected)
+            if (
+                selected.get("transport") != "terminal_app"
+                or target != "codex"
+                or current is None
+                or current.pane_id != handle.pane_id
+                or current.expected_pid != handle.expected_pid
+                or current.agent_pid != handle.agent_pid
+                or binding_override is not None
+            ):
+                raise BridgeError("visible_target_changed", "Selected Codex session changed")
+            binding_override = current
         binding = binding_override or self.config.visible_handoffs.bindings.get(args.agent)
         if binding is None:
             raise BridgeError(
@@ -2523,6 +2540,11 @@ class VisibleHandoffs:
     ):
         principal, target, identifier = task["principal"], args.agent, task["id"]
         local_reply = {"state": "unavailable", "reason": "independent_thread_binding_unavailable"}
+        from kirabridge.completion_manager import codex_push_target
+
+        watch_progress = target == "codex" and codex_push_target(self.store, identifier)
+        reported_steps = set()
+        observed_turn = None
         # All senders use this path. Eve is grok_app; only target selects the CLI window.
         for capability in ("agent.execute", "session.inspect", "session.input", "terminal.execute"):
             self.security.principal(principal, capability)
@@ -2696,6 +2718,10 @@ class VisibleHandoffs:
                         body=prompt,
                         cwd=args.cwd,
                     )
+                    if args.mac_codex_session and local_reply.get("state") != "ready":
+                        raise BridgeError(
+                            "codex_writer_unverified", "Cannot bind the selected Codex rollout"
+                        )
                 # SessionManager invokes this only after its final native
                 # identity/readiness checks, immediately before transport.
                 # Refusal before this boundary sent no input, while any later
@@ -2766,6 +2792,10 @@ class VisibleHandoffs:
                     local_reply = await self.codex_reply.before_submit(
                         local_reply["cursor"], binding, body=prompt
                     )
+                    if args.mac_codex_session and local_reply.get("state") != "ready":
+                        raise UncertainExecution(
+                            "codex_session_changed", "Codex baseline changed before Return"
+                        )
                 self.transition(
                     identifier,
                     "inserted",
@@ -2851,13 +2881,14 @@ class VisibleHandoffs:
             and self.body_only_delivery(current)
             and not (original["acknowledged"] and replied)
         ):
-            # This is a delivery receipt, never a fabricated agent answer. Real
-            # later mailbox ACK/replies retain their own reconciliation path.
+            # A matching mailbox ACK can arrive before Return observation ends.
+            # It proves receipt by the addressed principal, never work completion.
+            acknowledged = original["acknowledged"] is not None
             return {
                 "success": True,
                 "submitted": True,
                 "return_sent": True,
-                "agent_confirmed": False,
+                "agent_confirmed": acknowledged,
                 "request_reply_satisfied": False,
                 "message_id": message_id,
                 "scope": "visible_input_delivery",
@@ -2868,7 +2899,7 @@ class VisibleHandoffs:
                     "message_id": message_id,
                     "route": "existing_visible_terminal",
                     "prompt_format": "body_only_v1",
-                    "agent_confirmed": False,
+                    "agent_confirmed": acknowledged,
                     "request_reply_satisfied": False,
                     "return_sent": True,
                     "input_field_cleared": True,
@@ -2951,7 +2982,31 @@ class VisibleHandoffs:
                             binding,
                             body=args.prompt,
                             process_identity=self.sessions.terminal_app.process_identity,
+                            **({"reported_steps": reported_steps} if watch_progress else {}),
                         )
+                        if (
+                            observed_turn
+                            and observed.get("turn_id", observed_turn) != observed_turn
+                        ):
+                            raise UncertainExecution("agent_identity", "Codex turn changed")
+                        for step, milestone in (
+                            observed.get("milestones", ()) if watch_progress else ()
+                        ):
+                            if step in reported_steps:
+                                continue
+                            await self.check_target(principal, target, binding)
+                            observed_turn = observed["turn_id"]
+                            await progress(
+                                {
+                                    "event": "codex_milestone",
+                                    "session_id": local_reply["cursor"]["thread_id"],
+                                    "turn_id": observed_turn,
+                                    "milestone": milestone,
+                                    "step": step,
+                                    "handoff_id": identifier,
+                                }
+                            )
+                            reported_steps.add(step)
                         if observed["state"] == "completed":
                             await self.check_target(principal, target, binding)
                             if reply_binding:

@@ -7,7 +7,9 @@ from kirabridge.permissions import direct_terminal_required
 
 
 class NativeAdmission:
-    timeout = 30.0
+    # Terminal selection and verification alone can take over 40s on a busy Mac.
+    timeout = 60.0
+    managed_spawn_timeout = 30.0
 
     def __init__(self, manager):
         self.manager = manager
@@ -82,6 +84,9 @@ class NativeAdmission:
                 return ("invalid-target", task["id"])
             return ("pane", pane)
         if task["operation"] == "agent.execute":
+            handle = arguments.get("mac_codex_session")
+            if isinstance(handle, dict) and isinstance(handle.get("pane_id"), str):
+                return ("pane", handle["pane_id"])
             agent = arguments.get("agent")
             if not isinstance(agent, str):
                 return ("invalid-agent", task["id"])
@@ -211,7 +216,10 @@ class NativeAdmission:
 
     async def _watch(self, task_id, event, execution):
         try:
-            await asyncio.wait_for(event.wait(), self.timeout)
+            timeout = self.timeout
+            if task_id in self.managed_admissions:
+                timeout = min(timeout, self.managed_spawn_timeout)
+            await asyncio.wait_for(event.wait(), timeout)
         except TimeoutError:
             self.expired.add(task_id)
             self.status[task_id] = "confirmation_unknown"

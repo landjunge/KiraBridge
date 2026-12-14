@@ -228,7 +228,10 @@ class MessageManager:
             if delivery_scope in {"visible_input_delivery", "native_input_delivery"}:
                 result["processing"].update(
                     completion_scope=delivery_scope,
-                    agent_confirmed=False,
+                    # A late mailbox ACK updates the current view only. Keep
+                    # the original completion evidence and notice immutable.
+                    agent_confirmed=delivery_scope == "visible_input_delivery"
+                    and result["acknowledged"] is not None,
                     agent_work_completion_verified=False,
                     request_reply_satisfied=False,
                 )

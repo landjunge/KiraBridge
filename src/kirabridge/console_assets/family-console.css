@@ -386,3 +386,52 @@
   .family-workspace .mobile-service-control select { flex: 1 1 12ch; min-inline-size: 0; }
   .family-settings .settings-row { flex-wrap: wrap; }
 }
+
+/* Live sessions stay in the workspace when the browser moves launch profiles to the sidebar. */
+#worker-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: var(--np-space-2);
+}
+#worker-cards:empty { display: none; }
+#worker-error { margin: 0; color: var(--np-danger); }
+.worker-card.np-button {
+  display: grid;
+  height: auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  gap: 5px 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--np-surface);
+  border-color: var(--np-divider);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.worker-card.np-button:hover { background: var(--np-hover); border-color: var(--np-control-border); }
+.worker-card .worker-badge {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--np-control-border);
+  font-weight: 700;
+}
+.worker-card .worker-light {
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+  color: var(--np-muted);
+}
+.worker-card:is([data-state="working"],[data-state="ready"]) .worker-light { color: var(--np-success); }
+.worker-card[data-state="blocked"] .worker-light { color: var(--np-warning); }
+.worker-assignment { grid-column: 2; color: var(--np-muted); font-weight: 400; }
+@keyframes worker-pulse {
+  50% { opacity: .55; box-shadow: 0 0 6px 2px currentColor; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .worker-card[data-state="working"] .worker-light { animation: worker-pulse 1.5s ease-in-out infinite; }
+}

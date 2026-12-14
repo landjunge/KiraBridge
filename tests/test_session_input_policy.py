@@ -326,7 +326,25 @@ async def test_two_step_delivery_to_private_real_terminal(bridge, config, tmp_pa
         check=True,
     )
     try:
-        selected = (await manager.catalog("local"))["sessions"][0]
+        selected = (await manager.catalog("local", transport="tmux"))["sessions"][0]
+        # Make a different tab current between selection and approval.
+        other = tmp_path / "other.txt"
+        await asyncio.to_thread(
+            subprocess.run,
+            [
+                tmux,
+                "-L",
+                socket,
+                "new-window",
+                "-t",
+                "fixture",
+                sys.executable,
+                str(receiver),
+                str(other),
+            ],
+            check=True,
+        )
+        assert len((await manager.catalog("local", transport="tmux"))["sessions"]) == 2
         args = {k: selected[k] for k in ("pane_id", "expected_pid")}
         first = request("session.input", {**args, "text": "with-token"}, task_id="real-token")
         bridge.prepare("local", first)
@@ -348,6 +366,7 @@ async def test_two_step_delivery_to_private_real_terminal(bridge, config, tmp_pa
             while not output.exists() or len(output.read_text().splitlines()) < 2:
                 await asyncio.sleep(0.03)
         assert output.read_text().splitlines() == ["with-token", "with-marker"]
+        assert not other.exists()
     finally:
         await bridge.tasks.stop()
         await asyncio.to_thread(subprocess.run, [tmux, "-L", socket, "kill-server"], check=False)

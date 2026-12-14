@@ -1267,14 +1267,20 @@ function bindTerminalInput(){
  });
  updateTerminalInputControls();
 }
+const decidingTasks=new Set();
+let approvalRead=0,approvalLoading=false;
 async function loadApprovals(){
+  const read=++approvalRead;
+  approvalLoading=true;
   try{
-    const data=await api("/api/tasks");
+    const data=await observe("/api/tasks");
     const approvals=$("approvals"),pending=(data.tasks||[]).filter(t=>t.state==="created");
-    approvals.replaceChildren();
-    if(!pending.length)approvals.append(node("p",localized("Keine offenen Freigaben.","No approvals waiting."),"small"));
+    if(read!==approvalRead)return;
+    const items=document.createDocumentFragment();
     for(const task of pending){
-      const detail=await api("/api/tasks/"+encodeURIComponent(task.id));
+      const detail=await observe("/api/tasks/"+encodeURIComponent(task.id));
+      if(read!==approvalRead)return;
+      if(detail.task.state!=="created")continue;
       const item=node("div",undefined,"approval"),buffer=detail.task.input_buffer;
       const waiting=buffer?.state==="waiting";
       item.append(node("p",(names[task.principal]||task.principal)+" · "+task.operation+" · "+JSON.stringify(detail.task.args||{})));
@@ -1282,16 +1288,130 @@ async function loadApprovals(){
        new Date(buffer.expires*1000).toLocaleTimeString(localized("de-DE","en-US"))));
       for(const decision of ["approve","deny"]){
         const b=node("button",decision==="approve"?(waiting?localized("Jetzt senden","Send now"):localized("Erlauben","Approve")):localized("Ablehnen","Deny"));
-        b.addEventListener("click",()=>perform(async()=>{
-          await api("/api/tasks/"+encodeURIComponent(task.id)+"/"+decision,{method:"POST",body:JSON.stringify({request_hash:detail.request_hash})});
-          await loadApprovals();await refresh(true);
-        }));
+        b.disabled=decidingTasks.has(task.id);
+        b.addEventListener("click",()=>{
+          if(decidingTasks.has(task.id))return;
+          decidingTasks.add(task.id);
+          item.querySelectorAll("button").forEach(button=>button.disabled=true);
+          perform(async()=>{
+            let message;
+            try{
+              await api("/api/tasks/"+encodeURIComponent(task.id)+"/"+decision,{method:"POST",body:JSON.stringify({request_hash:detail.request_hash})});
+            }catch(error){
+              message=error.code==="state_conflict"?
+                localized("Der Auftragsstatus hat sich geändert.","The task state changed."):
+                error.transport||(!error.code&&!error.unauthorized)?
+                localized("Antwort fehlt. Der Ausgang ist unklar. Prüfe den Auftragsstatus.","No response. The outcome is unknown. Check the task status."):error.message;
+            }finally{decidingTasks.delete(task.id);}
+            await loadApprovals();
+            if(message)notice(message,true);
+            else await refresh(true);
+          }).catch(async error=>{
+            decidingTasks.delete(task.id);
+            await loadApprovals();
+            notice(error.message,true);
+          });
+        });
         item.append(b);
       }
-      approvals.append(item);
+      items.append(item);
     }
-  }catch(e){notice(e.message,true);}
+    if(!items.childElementCount)items.append(node("p",localized("Keine offenen Freigaben.","No approvals waiting."),"small"));
+    approvals.replaceChildren(items);
+  }catch(e){if(read===approvalRead)notice(e.message,true);}
+  finally{if(read===approvalRead)approvalLoading=false;}
 }
+const workerLabels={
+ working:["Arbeitet","Working"],ready:["Bereit","Ready"],blocked:["Blockiert","Blocked"],
+ done:["Fertig","Done"],unknown:["Unklar","Unknown"]
+};
+let workerSnapshot=null,workerRequest=null,workerExpiry=null,workerFocusPending=false;
+function workersVisible(){
+ return !document.hidden&&activeView==="overview"&&!$("overview-home").hidden;
+}
+async function focusWorker(target){
+ if(workerFocusPending||!workerSnapshot?.complete||!workersVisible())return;
+ workerFocusPending=true;
+ const error=$("worker-error");
+ error.hidden=true;
+ try{
+  const result=await observe("/api/control/workers/focus",{method:"POST",body:JSON.stringify(target)});
+  if(result.focused!==true)throw Error();
+ }catch{
+  error.textContent=localized("Tabwechsel nicht bestätigt. Bitte prüfe die Sitzung.","Tab switch unconfirmed. Check the session.");
+  error.hidden=false;
+  loadWorkers();
+ }finally{workerFocusPending=false;}
+}
+function renderWorkers(){
+ const host=$("worker-cards"),status=$("worker-status");
+ $("worker-heading").textContent=localized("Einzel-Worker","Individual workers");
+ const complete=workerSnapshot?.complete===true,workers=workerSnapshot?.workers||[];
+ const message=!complete?localized("Sitzungsstand unbestätigt","Session status unconfirmed"):
+  workers.length?"":localized("Keine lokalen CLI-Sitzungen","No local CLI sessions");
+ if(status.textContent!==message)status.textContent=message;
+ // Keep the focused button and any running animation across identical observations.
+ const previous=new Map([...host.children].map(card=>[card.dataset.target,card]));
+ const seen=new Set();
+ for(const {pane_id,expected_pid,agent_pid,cli,state,assignment} of workers){
+  const target={pane_id,expected_pid,agent_pid,cli},key=JSON.stringify(target);
+  if(seen.has(key))continue;
+  seen.add(key);
+  let card=previous.get(key);
+  if(!card){
+   card=node("button",undefined,"np-button worker-card");
+   card.type="button";
+   card.dataset.target=key;
+   card.append(node("span","W","worker-badge"),node("strong",cli+" · "+pane_id),
+    node("span",undefined,"worker-light"),node("span",undefined,"worker-state"),
+    node("span",undefined,"worker-assignment"));
+   card.addEventListener("click",()=>focusWorker(target));
+   host.append(card);
+  }
+  card.disabled=!complete;
+  card.title=complete?localized("Terminal-Tab öffnen","Open Terminal tab"):message;
+  card.dataset.state=complete&&Object.hasOwn(workerLabels,state)?state:"unknown";
+  card.querySelector(".worker-state").textContent=localized(...workerLabels[card.dataset.state]);
+  card.querySelector(".worker-assignment").textContent=localized("Auftrag: ","Assignment: ")+
+   (complete&&assignment?assignment:localized("unbekannt","unknown"));
+ }
+ for(const [key,card] of previous)if(!seen.has(key))card.remove();
+}
+function invalidateWorkers(){
+ clearTimeout(workerExpiry);
+ if(workerSnapshot)workerSnapshot.complete=false;
+ renderWorkers();
+}
+async function loadWorkers(){
+ if(!workersVisible()||workerRequest)return;
+ const request=new AbortController();
+ workerRequest=request;
+ // Allow the macOS catalog (15 s) and local RPC margin (2 s) to finish.
+ const deadline=setTimeout(()=>request.abort(),18000);
+ try{
+  const data=await api("/api/control/workers",{cache:"no-store",signal:request.signal});
+  if(request.signal.aborted||!Array.isArray(data.workers))throw Error();
+  if(!workersVisible())return;
+  // A partial inventory cannot prove that a previously observed tab has closed.
+  if(data.complete!==true){invalidateWorkers();return;}
+  workerSnapshot=data;
+  clearTimeout(workerExpiry);
+  workerExpiry=setTimeout(invalidateWorkers,12000);
+  renderWorkers();
+ }catch{invalidateWorkers();}
+ finally{
+  clearTimeout(deadline);
+  workerRequest=null;
+ }
+}
+function workerVisibilityChanged(){
+ if(workersVisible())loadWorkers();
+ else{workerRequest?.abort();invalidateWorkers();}
+}
+const workerViews=new MutationObserver(workerVisibilityChanged);
+for(const id of ["overview","overview-home"])workerViews.observe($(id),{attributeFilter:["hidden"]});
+document.addEventListener("visibilitychange",workerVisibilityChanged);
+
 function initFamilyLayout(){
  const workspace=$("family-workspace"),key="kirabridge.family-layout.v1",compact=matchMedia("(max-width:1180px)");
  const root=document.documentElement;
@@ -1370,8 +1490,10 @@ bindTerminalInput();initTheme();if(!nativeConsole){
 }
 $("agents-reload").addEventListener("click",()=>loadAgentCards(true,true));
 window.addEventListener("np-kirabridge-language",()=>{
+ if(activeView==="permissions")loadApprovals();
  renderTerminalSessions($("terminal-select").value);
  renderTerminalCatalog();
+ renderWorkers();
  $("terminal-text").placeholder=localized("Text eingeben und mit Enter senden …","Enter text and press Enter …");
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
@@ -1386,14 +1508,16 @@ window.addEventListener("np-kirabridge-language",()=>{
 });
 setInterval(()=>{
  if(document.hidden)return;
+ loadWorkers();
  if(terminalIntent)pollTerminalInput();
  refresh();
- if(activeView==="permissions"&&!busy)loadApprovals();
+ if(activeView==="permissions"&&!busy&&!approvalLoading)loadApprovals();
  if(activeView==="terminals"&&!busy&&!terminalCatalogLoad&&!terminalOutputRefresh){
   if(terminalCatalogExpired())loadTerminals(false);
   else if(selectedTerminal())terminalOutputRefresh=readTerminal().catch(error=>notice(error.message,true)).finally(()=>{terminalOutputRefresh=null;});
  }
 },4000);
+loadWorkers();
 loadAgentCards();
 refresh();
 

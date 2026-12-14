@@ -119,3 +119,16 @@ def test_an_ended_window_is_not_counted_or_merged_with_a_live_window_of_equal_si
     live = [row for row in rows if row["window_id"] == 1][0]
     assert live["ui_window_count"] == 1 and live["tab_count"] == 1
     assert live["tab_selected"] is True and not live.get("selection_ambiguous")
+
+
+def test_frontmost_multi_tab_window_selection_comes_from_tab():
+    rows = [
+        _tab(91, "/dev/ttys001", frontmost=True, script_tabs=2),
+        _tab(91, "/dev/ttys002", frontmost=True, script_tabs=2, selected=True),
+    ]
+    attach_visual_windows(rows)
+    assert [row["tab_selected"] for row in rows] == [False, True]
+    assert not any(row["selection_ambiguous"] for row in rows)
+    rows[0]["selected"] = True
+    attach_visual_windows(rows)
+    assert all(row["selection_ambiguous"] and not row["tab_selected"] for row in rows)

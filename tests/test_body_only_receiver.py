@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
-from test_direct_delivery import delivery  # noqa: F401
+from test_direct_delivery import delivery, settled  # noqa: F401
 from test_visible_handoff import visible  # noqa: F401
 
 from kirabridge.bridge_core.models import canonical
@@ -459,3 +459,57 @@ async def test_historical_unknown_job_is_never_reconciled_from_a_local_cache(del
     )
     assert not bridge.completions.receive("chatgpt")["notices"]
     assert not transport["calls"]
+
+
+@pytest.mark.parametrize("immediate", [True, False])
+async def test_visible_delivery_reports_recipient_ack_separately_from_reply(delivery, immediate):
+    bridge, transport, direct, _, _ = delivery
+    transport.update(ack=immediate, reply=False)
+    sent = bridge.messages.send(
+        "chatgpt",
+        MessageSend(
+            recipient="grok",
+            conversation_id="delivery-ack",
+            idempotency_key="delivery-ack",
+            body="Confirm receipt",
+            kind="work",
+            dispatch=True,
+            request_reply=False,
+        ),
+    )
+    direct.submit("chatgpt", sent["id"])
+    await direct.wait_delivery(sent["id"])
+    await settled(direct)
+    initial = bridge.messages.get("chatgpt", sent["id"])
+    assert initial["processing"]["state"] == "completed"
+    assert initial["processing"]["agent_confirmed"] is immediate
+    assert initial["processing"]["evidence"]["agent_confirmed"] is immediate
+    notice = bridge.completions.receive("chatgpt")["notices"][0]["payload"]
+    assert notice["agent_confirmed"] is immediate
+    assert not notice["request_reply_satisfied"] and not notice["agent_work_completion_verified"]
+    if not immediate:
+        bridge.messages.ack("grok", sent["id"], initial["receipt"])
+    current = bridge.messages.get("chatgpt", sent["id"])["processing"]
+    assert current["agent_confirmed"] is True
+    assert current["evidence"]["agent_confirmed"] is immediate  # Immutable finish snapshot.
+    assert current["reply_id"] is None and not current["request_reply_satisfied"]
+    assert not current["agent_work_completion_verified"]
+    assert transport["calls"] == ["insert", "return"]
+
+
+async def test_visible_task_reports_ack_even_without_reply(visible):
+    from test_visible_handoff import callback
+
+    from kirabridge.bridge_core.models import AgentInput
+
+    bridge, transport = visible
+    transport.update(ack=True, reply=False)
+    task = {"id": "delivery-ack", "principal": "chatgpt", "operation": "agent.execute"}
+    args = AgentInput(agent="grok", prompt="Confirm receipt", cwd="/tmp", wait_for_reply=False)
+    result = await bridge.visible_handoffs.execute(task, args, callback, callback)
+    assert result["agent_confirmed"] and result["evidence"]["agent_confirmed"]
+    assert result["scope"] == "visible_input_delivery" and not result["request_reply_satisfied"]
+    notice = completion_payload(dict(task, result=result, state="completed", updated=1.0), 1)
+    assert notice["agent_confirmed"] and not notice["agent_work_completion_verified"]
+    assert not notice["request_reply_satisfied"]
+    assert transport["calls"] == ["insert", "return"]

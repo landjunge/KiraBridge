@@ -59,6 +59,8 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
 
+In the development version, KiraBridge checks the selected Mac terminal tab again before pasting and pressing Return. An acknowledgement confirms that the recipient received the message. A reply and task completion are tracked separately. If the outcome is unclear, check the task status before sending again.
+
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
@@ -190,6 +192,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
+- [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
 ## License

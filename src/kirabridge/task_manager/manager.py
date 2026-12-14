@@ -133,6 +133,13 @@ class TaskManager:
             }[lane]
             if count >= capacity:
                 raise BridgeError("queue_full", "Queue capacity reached")
+            if (
+                request.operation == "agent.execute"
+                and request.arguments.get("mac_codex_session") is not None
+                and completion_target is None
+            ):
+                # A parent subscription belongs to a different task ID.
+                raise BridgeError("missing_codex_target", "Specify this task's chat subscription")
             effective_target = completion_target or "default"
             if request.parent_id:
                 if completion_target is None:
@@ -439,14 +446,21 @@ class TaskManager:
                 raise UncertainExecution("progress_limit", "Task progress event limit reached")
             with self.store.transaction():
                 now = time.time()
-                self.store.db.execute(
+                updated = self.store.db.execute(
                     "UPDATE tasks SET evidence=?,updated=? WHERE id=? AND lease_owner=?",
                     (canonical(evidence), now, task["id"], self.owner),
                 )
-                self.store.db.execute(
+                if updated.rowcount != 1:
+                    raise UncertainExecution("lease_lost", "Task progress no longer owned")
+                current = self.store.get(task["id"], resolve_output=False)
+                event = self.store.db.execute(
                     "INSERT INTO events(task_id,at,state,evidence) VALUES(?,?,?,?)",
-                    (task["id"], now, self.store.get(task["id"])["state"], canonical(evidence)),
+                    (task["id"], now, current["state"], canonical(evidence)),
                 )
+                if evidence.get("event") == "codex_milestone":
+                    from kirabridge.completion_manager import record_codex_progress
+
+                    record_codex_progress(self.store, current, event.lastrowid)
                 self.store.audit(
                     "task.progress",
                     task["principal"],

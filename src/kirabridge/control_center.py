@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 from pathlib import Path
 
+from pydantic import ValidationError
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
@@ -15,6 +17,9 @@ from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
 from kirabridge.operator_control import visible_launch_block, visible_launch_choices
+from kirabridge.session_manager import SessionFocus
+from kirabridge.task_observation import ACTIVE_STATES
+from kirabridge.worker_cards import worker_response
 
 ASSETS = Path(__file__).with_name("console_assets")
 
@@ -34,6 +39,8 @@ class ControlCenter:
             Route("/api/control/protocol", self.protocol),
             Route("/api/control/connections", self.connections),
             Route("/api/control/terminals", self.terminals),
+            Route("/api/control/workers", self.workers),
+            Route("/api/control/workers/focus", self.worker_focus, methods=["POST"]),
             Route("/api/control/terminal/read", self.terminal_read, methods=["POST"]),
             Route("/api/control/terminal/input", self.terminal_input, methods=["POST"]),
             Route(
@@ -57,6 +64,49 @@ class ControlCenter:
     async def terminals(self, request):
         self.authenticate(request)
         return JSONResponse(await self.service.rpc("session_catalog"))
+
+    async def workers(self, request):
+        self.authenticate(request)
+        return await worker_response(self.service)
+
+    async def worker_focus(self, request):
+        self.authenticate(request)
+        try:
+            target = SessionFocus.model_validate(await self.body(request))
+        except ValidationError:
+            raise BridgeError("invalid_request", "Ungültige Worker-Auswahl") from None
+        if target.agent_pid is None or not target.pane_id.startswith("terminal:"):
+            raise BridgeError("invalid_request", "Ein genauer Terminal-Worker fehlt")
+        # Core checks the worker against the fresh transport catalog while holding
+        # the session lock, even if dispatch was delayed after the click.
+        task_id = "worker-focus-" + secrets.token_hex(16)
+        task = await self.service.rpc(
+            "action_request",
+            {
+                "request": {
+                    "task_id": task_id,
+                    "idempotency_key": task_id,
+                    "operation": "session.focus",
+                    "arguments": target.model_dump(),
+                }
+            },
+        )
+        if task.get("state") in ACTIVE_STATES:
+            observation = await self.service.rpc(
+                "read_query",
+                {"query": {"operation": "task.observe", "task_id": task_id, "wait_seconds": 5}},
+            )
+            task = observation["task"]
+        result = task.get("result") or {}
+        focused = (
+            task.get("id") == task_id
+            and task.get("operation") == "session.focus"
+            and task.get("state") == "completed"
+            and result.get("pane_id") == target.pane_id
+            and result.get("expected_pid") == target.expected_pid
+            and result.get("focused") is True
+        )
+        return JSONResponse({"focused": focused})
 
     async def _read_cli_inventory(self):
         try:

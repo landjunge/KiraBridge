@@ -1,0 +1,67 @@
+{
+  "id": "kb1117-eWct9iQm",
+  "target": "terminal:16556:ttys009",
+  "pid": 37691,
+  "before_count": 11,
+  "after_count": 10,
+  "only_target_absent": true,
+  "unchanged": true,
+  "peers": {
+    "terminal:16543:ttys000": [
+      37282,
+      "5f8ceab3412225e2f191c827ab9fda015b06c0b156de46458de4b83058a543ee",
+      "c780f49237f4efb5c19c006a9d1012eb2f4de6956cd4f0595d442d8ee949fc46"
+    ],
+    "terminal:16558:ttys010": [
+      37748,
+      "5c7868be17bf0f73e5be07696ba7ae505d4fc62a0a78da772b4e99848faf4c62",
+      "31f01c6b0c97d7518e626b83954ea40aca3fd4f0e83cc432176b63044848793f"
+    ]
+  },
+  "original_retained": true,
+  "attempt": 1,
+  "state": "completed",
+  "approved_request_sha256": "44fdea5773474df0fc83c26be2c9986d0dbd7d8c087118c6fb3fb58e87891370",
+  "selection_preserved": true,
+  "date": "2026-12-14",
+  "base": "788a92b027e99379136505d6fdaf52c9e93f11ac",
+  "scope": "Isolated local Core and one three-tab Terminal.app window on Intel macOS. One approved session.close on the unselected middle tab. No user tab targeted.",
+  "setup": "Native window inventory returned macos_target_changed after detachment. Reconciled the one created window by tag, application identity, window ID, TTY and inventory before adding two test tabs.",
+  "request": {
+    "confirm_tab_close": true,
+    "expected_pid": 37691,
+    "pane_id": "terminal:16556:ttys009"
+  },
+  "approvals": 1,
+  "events": [
+    "created",
+    "queued",
+    "accepted",
+    "running",
+    "completed"
+  ],
+  "native_close_calls": 1,
+  "peer_fields": [
+    "shell_pid",
+    "process_identity_sha256",
+    "tty_history_contents_custom_title_busy_sha256"
+  ],
+  "peers_before": {
+    "terminal:16543:ttys000": [
+      37282,
+      "5f8ceab3412225e2f191c827ab9fda015b06c0b156de46458de4b83058a543ee",
+      "c780f49237f4efb5c19c006a9d1012eb2f4de6956cd4f0595d442d8ee949fc46"
+    ],
+    "terminal:16558:ttys010": [
+      37748,
+      "5c7868be17bf0f73e5be07696ba7ae505d4fc62a0a78da772b4e99848faf4c62",
+      "31f01c6b0c97d7518e626b83954ea40aca3fd4f0e83cc432176b63044848793f"
+    ]
+  },
+  "cleanup_after_verification": {
+    "owned_tabs_absent": true,
+    "preexisting_tabs_preserved": true,
+    "original_tab_count": 8,
+    "final_tab_count": 8
+  }
+}

@@ -1,0 +1,216 @@
+{
+  "pr": 516,
+  "tested_commit": "8f301967ea63b03977614d609c2bb0b0c2aebf95",
+  "platform": "Intel macOS, Terminal.app, interactive Codex CLI 0.177.3",
+  "scope": "One manually approved agent.execute on an isolated authenticated loopback Core. Real CLI and real model. No second delivery or manual Return.",
+  "task_id": "kb516-fae81b445d4744",
+  "prompt": "Reply exactly ACK516-fae81b445d4744",
+  "reply": "ACK516-fae81b445d4744",
+  "attempts": 1,
+  "approval_count": 1,
+  "request_hash": "caf3c790f4575c97e63f86797621d31aa56e40b6fc31f742f1f68b1850575650",
+  "events": [
+    {
+      "seq": 5,
+      "utc": "2026-12-13T21:41:52.796846+00:00",
+      "state": "created"
+    },
+    {
+      "seq": 6,
+      "utc": "2026-12-13T21:41:52.836079+00:00",
+      "state": "queued"
+    },
+    {
+      "seq": 7,
+      "utc": "2026-12-13T21:41:52.837910+00:00",
+      "state": "accepted"
+    },
+    {
+      "seq": 8,
+      "utc": "2026-12-13T21:42:04.445603+00:00",
+      "state": "running"
+    },
+    {
+      "seq": 9,
+      "utc": "2026-12-13T21:42:13.915447+00:00",
+      "state": "running"
+    },
+    {
+      "seq": 10,
+      "utc": "2026-12-13T21:42:24.953457+00:00",
+      "state": "running"
+    },
+    {
+      "seq": 11,
+      "utc": "2026-12-13T21:42:28.393786+00:00",
+      "state": "completed"
+    }
+  ],
+  "handoff": [
+    "inserting",
+    "inserted",
+    "submitting",
+    "return_sent",
+    "sent",
+    "completed"
+  ],
+  "dispatch": [
+    {
+      "sha256": "e3c5b7bc0fa72c0f585d96f43aaaba1c70386f429293abb8ae3dfafdca5d0f26",
+      "at": 1797198125.0477061,
+      "paste": true,
+      "key": false,
+      "result": {
+        "paste_event_sent": true,
+        "return_sent": false
+      }
+    },
+    {
+      "sha256": "51304624a5d7075ac41d6b2b106000090bff4a5848fe2650cf4161ab546540d8",
+      "at": 1797198138.232482,
+      "paste": false,
+      "key": true,
+      "result": {
+        "key_sent": true
+      }
+    }
+  ],
+  "reply_source": "bound_local_codex_rollout",
+  "proof": {
+    "event_family": "item_completed",
+    "user_prompt_count": 1,
+    "assistant_answer_count": 1,
+    "task_complete_observed": true,
+    "response_item_mirrors_counted": false,
+    "binding_origin": "process_writer_discovery",
+    "baseline_offset": 84175,
+    "proof_end_offset": 92215,
+    "baseline_sha256": "e6a83df60fde376674118c5022befacfa6aa9def0ce2d12a1fab7cacb5e86698",
+    "appended_sha256": "6d49ee37bc7582a9145778882e8a70f2662d15873efb16f7c0b2632d52d52ab0",
+    "expected_payload_sha256": "d095dc5ffed99135d30edd0d227177e93b37a9287115d8fe29abe4c873efc4ed",
+    "process_writer_verified": true,
+    "agent_confirmed": false,
+    "request_reply_satisfied": true,
+    "thread_id_sha256": "c9301ba864e625b6d6109e32cc7d224366de76b4a20791625c719d691887e168",
+    "turn_id_sha256": "6f6b58aa849b278838a6b0946fc92c69176220c34ccc26407f56ed765bb9dc61",
+    "user_item_id_sha256": "4fb9de03c27e617ce0684da6bcabe407da5382475484d7f57443bebc816a451e",
+    "answer_item_id_sha256": "a4a5bca633e5fc52ece7512b3c17981adcdd517fa34543143de7025e82071b60"
+  },
+  "full_rollout_user_matches": 1,
+  "full_rollout_final_answer_matches": 1,
+  "displayed_prompt_count": 1,
+  "displayed_reply_count": 1,
+  "before_approval": {
+    "visual_window_id": 16210,
+    "tab_count": 2,
+    "target_selected": false,
+    "neighbor_selected": true,
+    "target": {
+      "pane_id": "terminal:16214:ttys007",
+      "expected_pid": 83951,
+      "agent_pid": 84059
+    },
+    "neighbor": {
+      "tty": "/dev/ttys006",
+      "width": 147,
+      "height": 25,
+      "contents_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "history_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "customTitle_sha256": "0713c43b3de80ed5f237c9b749dbfb74cf8b5491301b7f8db3883c2b5c043f7c",
+      "pid": 83764,
+      "identity_sha256": "e4c0b1b69bbef7959a5ec3acffb062340ebd2a4c92a93a0513cbacd6259b13ee",
+      "processes": [
+        [
+          83764,
+          "-zsh"
+        ]
+      ]
+    }
+  },
+  "after_completion": {
+    "visual_window_id": 16210,
+    "tab_count": 2,
+    "target_selected": true,
+    "neighbor_selected": false,
+    "target": {
+      "pane_id": "terminal:16214:ttys007",
+      "expected_pid": 83951,
+      "agent_pid": 84059
+    },
+    "neighbor": {
+      "tty": "/dev/ttys006",
+      "width": 147,
+      "height": 25,
+      "contents_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "history_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "customTitle_sha256": "0713c43b3de80ed5f237c9b749dbfb74cf8b5491301b7f8db3883c2b5c043f7c",
+      "pid": 83764,
+      "identity_sha256": "e4c0b1b69bbef7959a5ec3acffb062340ebd2a4c92a93a0513cbacd6259b13ee",
+      "processes": [
+        [
+          83764,
+          "-zsh"
+        ]
+      ]
+    }
+  },
+  "delayed_readback": {
+    "visual_window_id": 16210,
+    "tab_count": 2,
+    "target_selected": true,
+    "neighbor_selected": false,
+    "target": {
+      "pane_id": "terminal:16214:ttys007",
+      "expected_pid": 83951,
+      "agent_pid": 84059
+    },
+    "neighbor": {
+      "tty": "/dev/ttys006",
+      "width": 147,
+      "height": 25,
+      "contents_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "history_sha256": "9b901ab551d8259ab6d0b3a71c8b36c28405495d954eebeac3b6be5bb87fb665",
+      "customTitle_sha256": "0713c43b3de80ed5f237c9b749dbfb74cf8b5491301b7f8db3883c2b5c043f7c",
+      "pid": 83764,
+      "identity_sha256": "e4c0b1b69bbef7959a5ec3acffb062340ebd2a4c92a93a0513cbacd6259b13ee",
+      "processes": [
+        [
+          83764,
+          "-zsh"
+        ]
+      ]
+    },
+    "seconds_after_completion": 60
+  },
+  "limitations": [
+    "Local Codex response proves receipt for this turn. No separate mailbox ACK or verification of project completion.",
+    "The neighboring idle shell kept its contents, scrollback, title, size and process identity. Selection changed to the target.",
+    "A distinct earlier request was refused before terminal input because the isolated sender lacked message.read. No replay."
+  ],
+  "verified_items": [
+    {
+      "utc": "2026-12-13T21:42:22.011Z",
+      "turn_id_sha256": "6f6b58aa849b278838a6b0946fc92c69176220c34ccc26407f56ed765bb9dc61",
+      "item_id_sha256": "4fb9de03c27e617ce0684da6bcabe407da5382475484d7f57443bebc816a451e",
+      "type": "UserMessage",
+      "text": "Reply exactly ACK516-fae81b445d4744"
+    },
+    {
+      "utc": "2026-12-13T21:42:24.083Z",
+      "turn_id_sha256": "6f6b58aa849b278838a6b0946fc92c69176220c34ccc26407f56ed765bb9dc61",
+      "item_id_sha256": "a4a5bca633e5fc52ece7512b3c17981adcdd517fa34543143de7025e82071b60",
+      "type": "AgentMessage",
+      "text": "ACK516-fae81b445d4744"
+    }
+  ],
+  "final_rollout_sha256": "6bf4f3780ff77974b397f22747a98a18ea0c25c36524456545ddf4255347babb",
+  "cleanup": {
+    "owned_tabs_absent": true,
+    "preexisting_tabs_preserved": true,
+    "original_tab_count": 6,
+    "final_tab_count": 6
+  },
+  "setup": "A separate Terminal.app window was opened for the test. Command-T created its second tab. The CLI startup greeting was complete before the test. The idle neighboring shell was selected before the MCP request. Only the PR code issued the paste and Return for this task.",
+  "verification": "The observer recorded native mutation receipts and compared Terminal.app contents and history by SHA-256. scripts/accept_macos_adapter_intel.py owned_turn_messages and local_reply_protocol_proof independently verified the full session and the byte range bound by KiraBridge. Private rollout bytes, paths, and credentials are excluded.",
+  "additional_user_turns_after_test_turn": 0
+}

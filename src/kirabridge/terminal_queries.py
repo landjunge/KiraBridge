@@ -1,13 +1,16 @@
 """The shared, bounded read path for direct and legacy queued terminal tools."""
 
 import asyncio
+import sys
 
 from pydantic import ValidationError
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionCatalog, SessionRead
 
-TERMINAL_QUERY_SECONDS = 8.0
+# A Mac read first selects from a fresh catalog, then reads the tab history.
+# Both native calls include a desktop check. Bound their combined duration.
+TERMINAL_QUERY_SECONDS = 29.0 if sys.platform == "darwin" else 8.0
 
 
 class TerminalQueries:
@@ -16,7 +19,7 @@ class TerminalQueries:
         self.slots = slots
         self.active = 0
 
-    async def execute(self, principal, operation, arguments, *, task_id=None):
+    async def execute(self, principal, operation, arguments, *, task_id=None, projection=None):
         if operation not in {"session.catalog", "session.read"}:
             raise BridgeError("unknown_operation", "Not a terminal read operation")
         try:
@@ -50,9 +53,12 @@ class TerminalQueries:
             )
         self.active += 1
         try:
-            async with asyncio.timeout(TERMINAL_QUERY_SECONDS):
+            async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
                 if operation == "session.catalog":
-                    return await self.sessions.catalog(principal, transport=args.transport)
+                    catalog = await self.sessions.catalog(principal, transport=args.transport)
+                    if projection is not None:
+                        return await projection(catalog, budget.when())
+                    return catalog
                 return await self.sessions.read_observed(
                     principal,
                     args.pane_id,

@@ -13,6 +13,7 @@ This document records the current source contract for the macOS app and the stan
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
 | Standalone console | The browser uses the same product order, title and status treatment. The name buttons wrap into two rows on narrow screens. Agent CLI cards live in the left sidebar, agent details in the right sidebar, and service controls under Diagnostics. KirOS opens within the Mac workspace. The browser shows where to open it. |
+| Permissions | Approval and denial share one pending decision per task. Both buttons are disabled during submission. A missing reply triggers a read-only refresh and an unknown-outcome notice. A stale decision reports the state change. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
 The accessible service indicator is a 5 × 5 point square on Mac and 5 × 5 CSS
@@ -372,13 +373,44 @@ a live process. An inconclusive start, a failed observation, and legacy identiti
 a process generation remain visible. Explicitly ended identities appear in the archive.
 The archive keeps the original session IDs and leaves message and work history accessible.
 
+### Individual workers in KiraBridge
+
+The KiraBridge workspace shows **Einzel-Worker / Individual workers** above
+the CLI launch profiles. The cards stay in the center when the browser moves
+launch controls to the sidebar. The grid wraps to one column on narrow screens.
+Each card is a single keyboard-accessible button. **W** identifies a standalone
+worker and does not change team membership or the role of a launch profile.
+
+The authenticated console polls `/api/control/workers` every four seconds while
+the overview is visible. It uses the existing Terminal.app session catalog,
+including directly started CLIs without a team or a KiraBridge launch record.
+One unambiguous window, TTY, shell PID and CLI PID identify a target. Multiple
+instances of the same CLI can have separate cards. Duplicate or ambiguous views
+do not establish a unique target. No session identity is issued by viewing a card.
+
+The card identifies the CLI and tab and shows a verified assignment title,
+its task ID when there is no title, or **Unknown**. Terminal text stays in the
+local observer. A matching live process generation is required to associate
+a saved assignment. An empty recognized composer indicates **Ready**. Supported
+decision prompts show **Blocked**. **Done** requires a confirmed turn completion
+or a recent completed handoff and a ready composer. Handoff completion is shown
+for up to twelve seconds. Unclear observations show **Unknown**. Only a current
+adapter observation of **Working** pulses, subject to reduced-motion settings.
+A running process, a busy shell or delivery alone never establishes activity.
+Failed, hidden or expired observations stop the animation.
+
+Activation requests `session.focus` through the authenticated local console.
+Core rechecks the exact worker before activating the existing tab and verifies
+the front window and TTY. An unconfirmed switch is reported on the overview.
+The action sends no terminal input and starts no new session.
+
 ## Terminal session catalog
 
 Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.
 
 The authenticated console reads `/api/control/terminals`. MCP clients can call the read-only `session_catalog` tool or `read_query` with `operation: "session.catalog"`. Both MCP calls accept optional `transport` (`terminal_app`, `tmux`, or `linux`) to observe only that source. The result includes catalog status, UTC observation times, and per-transport observations. `kirabridge terminals` is a separate maintenance command for orphaned agents and stale bindings.
 
-On macOS, `session.close` requires an idle, unambiguous single-tab Terminal window and another visible window to preserve. Terminal.app must report stable geometry and a unique TTY for the target. When scripting cannot distinguish windows with identical bounds, closing is refused. A verified refusal before the close is reported as failed. Success requires the target window and its TTY to be absent and the existing tabs in other windows to remain. An unconfirmed result after the close stays unknown.
+On macOS, `session.close` addresses an exact `pane_id` and `expected_pid`. The default path preserves the single-tab window restriction and requires another visible window. For an explicitly authorized individual tab in a shared foreground window, include `confirm_tab_close: true` in the approved request. This mode requires a unique Terminal scripting window ID per tab, a matching physical tab group and an idle shell with no pending input or extra processes. It cannot fall back to closing a standalone window. The selected neighbor may stay in front. KiraBridge addresses the exact ID directly and checks that the target ID and TTY disappeared and all other window IDs retained their TTYs. Ambiguity prevents dispatch. Unconfirmed effects stay unknown without replay.
 
 ## Diagnostics
 

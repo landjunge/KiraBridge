@@ -2,7 +2,13 @@
 
 import re
 
-from ._legacy_readiness import assess, codex_input_footer_group, display_text, input_view
+from ._legacy_readiness import (
+    assess,
+    codex_input_footer_group,
+    codex_model_footer,
+    display_text,
+    input_view,
+)
 from .codex_menus import resume_readiness, resume_selector, unsupported_confirmation_frame
 
 
@@ -59,7 +65,7 @@ def return_readiness(target, raw, binding, protocol=None):
                 for line in continuation
             )
             and nonempty_footer
-            and re.match(r"^\s*GPT-\S+", nonempty_footer[0])
+            and codex_model_footer(nonempty_footer[0].strip())
             and codex_input_footer_group(nonempty_footer)
         ):
             masked = "›\n" + "".join(footer)

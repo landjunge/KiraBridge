@@ -742,6 +742,9 @@ class MessageReceiver:
         ).fetchone()
         delivery_scope = evidence.get("completion_scope")
         delivery_only = delivery_scope in {"visible_input_delivery", "native_input_delivery"}
+        if delivery_scope == "visible_input_delivery":
+            # Use the exact message row in this transaction, never a transport flag.
+            evidence = {**evidence, "agent_confirmed": row["acknowledged"] is not None}
         if state == "completed" and row["request_reply"] and delivery_only:
             state, error = "unknown", "message_reply_unverified"
         self.bridge.store.db.execute(
@@ -774,7 +777,8 @@ class MessageReceiver:
             task["operation"] = "message." + delivery_scope
             task["result"] = {
                 "submitted": True,
-                "agent_confirmed": False,
+                "agent_confirmed": delivery_scope == "visible_input_delivery"
+                and evidence["agent_confirmed"],
                 "agent_work_completion_verified": False,
                 "request_reply_satisfied": False,
                 "scope": delivery_scope,
@@ -794,14 +798,6 @@ class MessageReceiver:
             # Only explicit proven reconciliation can reach this writer from
             # UNKNOWN. Existing notices stay immutable, including their receipts.
             payload["supersedes"] = evidence["supersedes_notice_id"]
-        if delivery_only:
-            payload.update(
-                completion_scope=delivery_scope,
-                agent_confirmed=False,
-                agent_work_completion_verified=False,
-                request_reply_satisfied=False,
-                summary="Message text submitted; agent acknowledgement and reply unconfirmed",
-            )
         if evidence.get("externally_acknowledged"):
             payload["outcome"] = "not_executed"
             payload["summary"] = "Message acknowledged externally; no receiver turn executed"
@@ -1353,6 +1349,17 @@ class MessageReceiver:
                     },
                 )
 
+            # The pre-paste callback records an attempt only. Keep both the
+            # caller and the delivery watchdog attached until the exact handoff
+            # has observed Return and an empty composer. DirectDelivery also
+            # signals in its finally block on failure or a finished interim send.
+            if (
+                delivery_event is not None
+                and evidence.get("handoff_id") == run_id
+                and evidence.get("state") == "sent"
+            ):
+                delivery_event.set()
+
         async def running(evidence):
             # For role-addressed visible messages this is the last
             # application-level check before SessionManager starts its input
@@ -1378,8 +1385,6 @@ class MessageReceiver:
                     )
             await progress(evidence)
             self.messages.mark_input_started(recipient, message_id)
-            if delivery_event is not None:
-                delivery_event.set()
 
         try:
             if str(message["idem"]).startswith("team:"):
@@ -1473,7 +1478,6 @@ class MessageReceiver:
                     "run_id": run_id,
                     "session_scope": "existing_visible_terminal",
                     "completion_scope": "visible_input_delivery",
-                    "agent_confirmed": False,
                     "agent_work_completion_verified": False,
                     "request_reply_satisfied": False,
                     "automatic_retry": False,

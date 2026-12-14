@@ -119,6 +119,33 @@ async def test_verified_refresh_rotation_and_stop(push):
         push.binding("task-1", first["id"])
 
 
+async def test_refresh_does_not_extend_callback_proof(push, monkeypatch):
+    start = time.time()
+    monkeypatch.setattr(time, "time", lambda: start)
+    sub = await subscribe(push)
+    monkeypatch.setattr(time, "time", lambda: start + 240)
+    await subscribe(push)
+    assert push.journal.subscription("local", sub["id"])["verified"] == start
+    assert [r[0] for r in push.db.execute("SELECT kind FROM observations ORDER BY rowid")] == [
+        "subscription_verified",
+        "subscription_refreshed",
+    ]
+    monkeypatch.setattr(time, "time", lambda: start + 300)
+    push.sender.bad_challenge = True
+    with pytest.raises(EventError, match="challenge_failed"):
+        await subscribe(push)
+    assert len(push.sender.calls) == 2
+    assert push.journal.subscription("local", sub["id"])["verified"] == start
+
+
+async def test_expired_subscription_needs_new_challenge(push):
+    await subscribe(push)
+    push.db.execute("UPDATE subscriptions SET expires=0")
+    push.sender.bad_challenge = True
+    with pytest.raises(EventError, match="challenge_failed"):
+        await subscribe(push)
+
+
 async def test_challenge_failure_leaves_no_subscription(push):
     push.sender.bad_challenge = True
     with pytest.raises(EventError, match="challenge_failed"):
@@ -237,7 +264,8 @@ async def test_stop_expiry_revocation_and_race(push, bridge, config):
 
     push.authorize_task = stop_during_authorize
     assert not await push.deliver_once()
-    assert len(push.sender.calls) == 2  # verification only
+    # Initial subscription, expiry and revocation each need fresh proof.
+    assert [json.loads(body)["type"] for _, body, _ in push.sender.calls] == ["verification"] * 3
 
 
 async def test_dns_mixed_public_private_rejected(monkeypatch):

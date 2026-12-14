@@ -404,3 +404,38 @@ async def test_message_job_transition_invalidates_clear_and_content_revision(que
     with pytest.raises(BridgeError, match="changed"):
         queues.read_entry("local", "messages", "one", 19, 19, initial["revision"])
     assert queues.get("local", "messages", "one")["state"] == "unknown"
+
+
+def test_catalog_streams_once_and_matches_scoped_revisions(queues, bridge, monkeypatch):
+    db = bridge.store.db
+    db.executemany(
+        "INSERT INTO completion_notices "
+        "(id,principal,target,source,source_id,event_seq,payload,created,acknowledged) "
+        "VALUES (?,?,?,?,?,?,'{}',1,?)",
+        [(f"n{i}", "local", f"desk{i % 3}", "task", f"task{i}", i, None) for i in range(205)]
+        + [
+            ("old", "local", "old-only", "task", "done", 205, 2),
+            ("foreign", "other", "private", "task", "hidden", 206, None),
+            ("team", "local", "restricted", "team", "hidden", 207, None),
+        ],
+    )
+    message(bridge)
+    submit(bridge, request("file.list", {"path": "/tmp"}, task_id="pending-catalog"))
+    viewed = []
+    original = queues._view
+
+    def track(principal, family, row):
+        if family == "completions":
+            viewed.append(row["id"])
+        return original(principal, family, row)
+
+    monkeypatch.setattr(queues, "_view", track)
+    before = db.total_changes
+    catalog = queues.catalog("local")["queues"]
+    assert viewed == [f"n{i}" for i in range(205)]
+    counts = {row["queue_id"]: row["count"] for row in catalog}
+    assert counts["completions"] == 205 and counts["completions/old-only"] == 0
+    assert "completions/private" not in counts and "completions/restricted" not in counts
+    for row in catalog:
+        assert row == {**queues.snapshot("local", row["queue_id"]), "family": row["family"]}
+    assert db.total_changes == before

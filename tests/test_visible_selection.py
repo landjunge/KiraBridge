@@ -455,9 +455,11 @@ async def test_process_start_identity_is_task_local_and_transport_guarded(visibl
         assert "ppid=,comm=" in calls[0]
         before_paste = calls[0].split('paste.actions.byName("AXPress").perform();', 1)[0]
         assert before_paste.rfind("checkTargetIdentity();") < before_paste.rfind("checkFocus();")
-        assert before_paste.rfind("checkFocus();") < before_paste.rfind(
-            "Selected terminal input changed"
+        screen_guard = before_paste.rfind("Selected terminal input changed")
+        assert before_paste.rfind("checkTargetIdentity();") < before_paste.rfind(
+            "checkFocus();", 0, screen_guard
         )
+        assert screen_guard < before_paste.rfind("checkFocus();")
     assert bridge.sessions._selection.get() is None
 
 

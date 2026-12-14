@@ -180,6 +180,41 @@ async def test_native_input_attempt_is_not_return_confirmation(bridge):
         await bridge.tasks.stop()
 
 
+async def test_slow_native_handoff_admits_once_after_43_seconds(bridge, monkeypatch):
+    setup_native(bridge)
+    calls = []
+    ready = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def executor(task, running, progress):
+        calls.append(task["id"])
+        await ready.wait()
+        await running({"handoff_id": task["id"], "state": "sent"})
+        await finish.wait()
+        return {"success": True}
+
+    bridge.tasks.executor = executor
+    await bridge.tasks.start()
+    try:
+        task = enqueue(bridge, "slow-start")
+        await tick_until(lambda: bool(calls))
+        # Advance the real admission watchdog past its former 30-second limit.
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        monkeypatch.setattr(loop, "time", lambda: clock() + 43)
+        await asyncio.sleep(0.01)
+        assert enqueue(bridge, "slow-start")["id"] == task["id"]
+        ready.set()
+        async with asyncio.timeout(1):
+            observed = await bridge.tasks.wait_delivery(task["id"])
+        assert observed["delivery"]["status"] == "confirmed_input"
+        assert observed["delivery"]["automatic_retry"] is False
+        assert calls == [task["id"]]
+    finally:
+        finish.set()
+        await bridge.tasks.stop()
+
+
 async def test_preinput_timeout_is_bounded_and_cannot_replay(bridge):
     setup_native(bridge)
     bridge.tasks.native.timeout = 0.02

@@ -283,3 +283,64 @@ async def test_explicit_return_for_observed_wrapped_draft_keeps_busy_and_dialog_
                 callback,
             )
         assert not transport["literal_calls"]
+
+
+def test_native_codex_echo_checks_fixed_width_padding_without_relaxing_payload():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("JavaScript runtime unavailable")
+    columns = 31
+    rows = ("› " + WRAPPED).splitlines()
+    padded = "\n".join(row.ljust(columns) for row in rows) + FOOTER
+    screens = [
+        padded,
+        padded.replace("beta gamma", "beta  gamma"),
+        padded.replace("lambda mu", "lambda XX"),
+        padded.replace("epsilon zeta", "epsilon  zeta"),
+        padded.replace("kappa lambda mu", "kappa lambda mu!"),
+        "\n".join(row.ljust(columns + 1) for row in rows) + FOOTER,
+    ]
+    source = TerminalAppTransport.native_paste_observation(PAYLOAD, target="codex")
+    source += (
+        "process.stdout.write(JSON.stringify("
+        + json.dumps(screens)
+        + ".map(screen=>observedPaste("
+        + json.dumps(BEFORE)
+        + ",screen,31))));"
+    )
+    result = subprocess.run([node, "-e", source], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == [True, False, False, False, False, False]
+
+    assert [
+        insertion_observed("codex", screen, PAYLOAD, BEFORE, columns=columns) for screen in screens
+    ] == json.loads(result.stdout)
+    assert not insertion_observed("codex", padded, PAYLOAD, BEFORE)
+    for altered in (
+        padded + "Approval required\n",
+        padded.replace("GPT-", "other-"),
+        padded.replace(FOOTER, "\n  additional text" + FOOTER),
+    ):
+        assert not insertion_observed("codex", altered, PAYLOAD, BEFORE, columns=columns)
+
+
+def test_codex_177_lowercase_model_footer_preserves_exact_payload_and_dialog_checks():
+    from types import SimpleNamespace
+
+    from kirabridge.cli_adapters._legacy_readiness import assess
+
+    binding = SimpleNamespace(ready_pattern=r"› Ask Codex to do anything", busy_pattern=None)
+    footer = "\n" + " " * 147 + "\n  gpt-6.3-astra medium · /private/tmp/work · Startup\n"
+    before = "› Ask Codex to do anything".ljust(147) + footer + "  ← for agents · ? for shortcuts"
+    text = "Reply only ACK123"
+    after = ("› " + text).ljust(147) + footer
+    assert assess("codex", before, binding)["ready"]
+    assert insertion_observed("codex", after, text, before, columns=147)
+    for changed in ("gpt-not-a-footer", "gpt-6.3-astra Approval required", "gpt-6.3-astra"):
+        assert not assess("codex", before.replace(footer.strip(), changed), binding)["ready"]
+    assert not assess("codex", before + "\nApproval required", binding)["ready"]
+    for altered in (
+        after.replace("ACK123", "ACK124"),
+        after.replace("medium", "high"),
+        after + "Approval required",
+    ):
+        assert not insertion_observed("codex", altered, text, before, columns=147)

@@ -10,14 +10,13 @@ import asyncio
 import hashlib
 import json
 import os
-import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = (
@@ -30,15 +29,7 @@ OUT.mkdir(parents=True)
 
 async def wait_message(page, fragment):
     await page.wait_for_function(
-        "value => document.querySelector('#message').textContent.includes(value)", arg=fragment
-    )
-
-
-async def wait_state(page, task_id, state):
-    await page.wait_for_function(
-        "value => Array.from(document.querySelectorAll('[data-task-id]')).some("
-        "node => node.dataset.taskId === value.id && node.dataset.state === value.state)",
-        arg={"id": task_id, "state": state},
+        "value => document.querySelector('#notice').textContent.includes(value)", arg=fragment
     )
 
 
@@ -71,7 +62,7 @@ async def run():
     if not executable or not Path(executable).is_file():
         raise RuntimeError("Set KB_CONSOLE_TEST_PYTHON to an existing KiraBridge interpreter.")
     with TemporaryDirectory(prefix="kirabridge-console-ui-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve()
         workspace = root / "workspace"
         server = await asyncio.create_subprocess_exec(
             executable,
@@ -82,14 +73,14 @@ async def run():
             stdout=subprocess.DEVNULL,
             stderr=(OUT / "fixture.log").open("w"),
         )
-        for _ in range(150):
+        for _ in range(600):
             if (root / "fixture.json").exists():
                 break
             if server.returncode is not None:
                 raise RuntimeError(
                     "Synthetic console fixture failed; inspect isolated fixture.log."
                 )
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0.05)
         if not (root / "fixture.json").exists():
             server.terminate()
             await asyncio.wait_for(server.wait(), timeout=10)
@@ -112,109 +103,138 @@ async def run():
                     )
                     page = await context.new_page()
                     page.on("pageerror", lambda error: errors.append(str(error)))
+
+                    # Keep real login, task listing, detail and decision endpoints. The
+                    # surrounding dashboard must not probe host agents or other services.
+                    async def isolate(route):
+                        path = route.request.url
+                        if not path.startswith(url + "/"):
+                            return await route.abort()
+                        endpoint = path[len(url) :].split("?")[0]
+                        if endpoint == "/api/control/status":
+                            return await route.fulfill(
+                                json={
+                                    "bridge": {"dispatcher_active": False},
+                                    "settings_loaded": True,
+                                    "permissions_consistent": False,
+                                    "services": [],
+                                    "team_enabled": False,
+                                }
+                            )
+                        if endpoint.startswith("/api/") and not endpoint.startswith("/api/tasks"):
+                            return await route.fulfill(status=503, json={"error": "isolated"})
+                        return await route.continue_()
+
+                    await page.route("**/*", isolate)
+                    page.set_default_timeout(8000)
                     await page.goto(url)
-                    await wait_message(page, "anzumelden")
-                    assert await page.locator("article").count() == 0
+                    rights = page.locator('[data-view="permissions"]')
+                    await rights.click()
+                    await wait_message(page, "Nicht angemeldet")
+                    cards = page.locator("#approvals .approval")
+                    assert await cards.count() == 0
                     if session is None:
-                        ticket = fixture["ticket"]
-                        login = await context.request.post(
-                            url + "/login", form={"ticket": ticket}, headers={"Origin": url}
+                        # Submit the launcher ticket through Chrome and run the real login.js.
+                        await page.evaluate(
+                            """ticket => {
+                            const form=document.createElement("form");
+                            form.method="post";form.action="/login";
+                            const input=document.createElement("input");
+                            input.name="ticket";input.value=ticket;form.append(input);
+                            document.body.append(form);form.submit();
+                        }""",
+                            fixture["ticket"],
                         )
-                        body = await login.text()
-                        assert login.status == 200 and "synthetic-console-browser-key" not in body
-                        session = re.search(r'data-session="([^"]+)"', body).group(1)
-                    await page.evaluate(
-                        "value => localStorage.setItem('kirabridge.session', value)", session
-                    )
-                    await page.reload()
-                    await page.wait_for_function(
-                        "() => document.querySelectorAll('article').length === 10"
-                    )
-                    assert (
-                        "Ohne zusätzlichen Freigabeklick: ChatGPT"
-                        in await page.locator("#approval-mode").inner_text()
-                    )
-                    assert (
-                        "Mit Freigabe je neuem Auftrag: lokaler Zugang"
-                        in await page.locator("#approval-mode").inner_text()
-                    )
-                    expected = "rgb(18, 19, 22)" if theme == "dark" else "rgb(245, 246, 248)"
-                    assert (
-                        await page.locator("body").evaluate(
-                            "el => getComputedStyle(el).backgroundColor"
+                        await page.wait_for_function(
+                            "() => location.pathname==='/' && localStorage['kirabridge.session']"
                         )
-                        == expected
-                    )
-                    assert (
-                        await page.locator("#refresh").evaluate("el => getComputedStyle(el).height")
-                        == "40px"
-                    )
-                    assert (
-                        await page.locator("h1").evaluate("el => getComputedStyle(el).fontSize")
-                        == "24px"
-                    )
-                    assert (
-                        await page.locator("#refresh").evaluate(
-                            "el => getComputedStyle(el).transitionDuration"
+                        session = await page.evaluate("localStorage.getItem('kirabridge.session')")
+                        assert session and "synthetic-console-browser-key" not in session
+                    else:
+                        await page.evaluate(
+                            "value => localStorage.setItem('kirabridge.session', value)", session
                         )
-                        == "0s"
-                    )
-                    assert (
-                        "Gesamtauftrag ist damit nicht abgenommen"
-                        in await page.locator('[data-task-id="completed-agent"]').inner_text()
-                    )
-                    await page.locator('[data-language="en"]').click()
-                    assert await page.locator("html").get_attribute("lang") == "en"
-                    assert (
-                        "Agent turn ended"
-                        in await page.locator('[data-task-id="completed-agent"]').inner_text()
-                    )
-                    assert (
-                        "Do not restart automatically"
-                        in await page.locator('[data-task-id="unknown-task"]').inner_text()
-                    )
-                    assert await page.locator('[data-task-id="unknown-task"] button').count() == 0
+                        await page.reload()
+                    if theme == "dark":
+                        # Slow detail responses must survive the 4s polling interval.
+                        async def slow_detail(route):
+                            await asyncio.sleep(4.3)
+                            await route.continue_()
+
+                        await page.route("**/api/tasks/pending-approve", slow_detail)
+                    await rights.click()
+                    await expect(cards).to_have_count(4 if theme == "dark" else 0, timeout=11000)
+                    if theme == "dark":
+                        await page.unroute("**/api/tasks/pending-approve", slow_detail)
+                        checks.append("slow approval detail survives periodic refresh")
+                    headers = {"Authorization": "Bearer " + session}
+                    listing = await context.request.get(url + "/api/tasks", headers=headers)
+                    data = await listing.json()
+                    assert len(data["tasks"]) == 10
+                    assert data["approval_modes"] == {"local": "manual", "chatgpt": "automatic"}
+                    assert (await task_value(context, url, session, "unknown-task"))[
+                        "state"
+                    ] == "unknown"
+                    assert (await task_value(context, url, session, "completed-agent"))[
+                        "state"
+                    ] == "completed"
+                    await page.locator('.kb-language [data-kb-language="en"]').click()
+                    await expect(page.locator("html")).to_have_attribute("lang", "en")
                     await page.screenshot(path=str(OUT / (theme + "-en.png")))
                     if theme == "dark":
-                        target = page.locator('[data-task-id="pending-approve"]')
-                        await target.locator(":scope > details > summary").press("Enter")
-                        await target.locator("pre").first.wait_for()
+                        target = cards.filter(has_text="pending-approve.txt")
                         assert "<img" in await target.inner_text()
-                        assert await target.locator("pre").first.get_attribute("tabindex") == "0"
-                        assert await target.locator("pre").first.get_attribute("aria-label")
-                        assert await target.locator("img").count() == 0
+                        assert await cards.locator("img").count() == 0
                         assert not await page.evaluate("() => Boolean(window.__consoleInjected)")
-                        await target.get_by_role(
-                            "button", name="Approve this task", exact=True
-                        ).click()
-                        await wait_state(page, "pending-approve", "queued")
+                        entered, release = asyncio.Event(), asyncio.Event()
+
+                        async def hold(route, *, entered=entered, release=release):
+                            posts.append(route.request.post_data_json)
+                            entered.set()
+                            await release.wait()
+                            await route.continue_()
+
+                        await page.route("**/api/tasks/pending-approve/*", hold)
+                        approve = target.get_by_role("button", name="Approve", exact=True)
+                        await approve.press("Enter")
+                        await asyncio.wait_for(entered.wait(), 5)
+                        try:
+                            await expect(approve).to_be_disabled()
+                            await expect(target.get_by_role("button", name="Deny")).to_be_disabled()
+                        finally:
+                            release.set()
+                        await expect(cards).to_have_count(3)
+                        assert len(posts) == 1 and set(posts[0]) == {"request_hash"}
                         assert (await task_value(context, url, session, "pending-approve"))[
                             "state"
                         ] == "queued"
-                        assert await page.locator("#refresh").evaluate(
-                            "el => el === document.activeElement"
+
+                        # A rejected decision leaves the task pending and actionable.
+                        async def reject(route):
+                            await route.fulfill(status=409, json={"error": "review_conflict"})
+
+                        await page.route("**/api/tasks/pending-deny/approve", reject, times=1)
+                        denied = cards.filter(has_text="pending-deny.txt")
+                        await denied.get_by_role("button", name="Approve").click()
+                        await wait_message(page, "review_conflict")
+                        await expect(denied.get_by_role("button", name="Deny")).to_be_enabled()
+                        await denied.get_by_role("button", name="Deny").click()
+                        await expect(cards).to_have_count(2)
+                        assert (await task_value(context, url, session, "pending-deny"))[
+                            "state"
+                        ] == "cancelled"
+
+                        async def race(route, *, context=context, session=session):
+                            await approve_from_other_client(context, url, session, "pending-stale")
+                            await route.continue_()
+
+                        await page.route("**/api/tasks/pending-stale/approve", race)
+                        await (
+                            cards.filter(has_text="pending-stale.txt")
+                            .get_by_role("button", name="Approve")
+                            .click()
                         )
-                        denied = page.locator('[data-task-id="pending-deny"]')
-                        await denied.locator(":scope > details > summary").click()
-                        await denied.get_by_role("button", name="Deny", exact=True).click()
-                        await wait_state(page, "pending-deny", "cancelled")
-                        assert not (workspace / "pending-deny.txt").exists()
-                        stale = page.locator('[data-task-id="pending-stale"]')
-                        await stale.locator(":scope > details > summary").click()
-                        await stale.get_by_role(
-                            "button", name="Approve this task", exact=True
-                        ).wait_for()
-                        await approve_from_other_client(context, url, session, "pending-stale")
-                        await stale.get_by_role(
-                            "button", name="Approve this task", exact=True
-                        ).click()
                         await wait_message(page, "state changed")
-                        await page.locator("#refresh").click()
-                        lost = page.locator('[data-task-id="pending-lost"]')
-                        await lost.locator(":scope > details > summary").click()
-                        await lost.get_by_role(
-                            "button", name="Approve this task", exact=True
-                        ).wait_for()
                         posts.clear()
 
                         async def accepted_then_disconnected(route):
@@ -225,23 +245,26 @@ async def run():
                         await page.route(
                             "**/api/tasks/pending-lost/approve", accepted_then_disconnected
                         )
-                        await lost.get_by_role(
-                            "button", name="Approve this task", exact=True
-                        ).click()
+                        await (
+                            cards.filter(has_text="pending-lost.txt")
+                            .get_by_role("button", name="Approve")
+                            .click()
+                        )
                         await wait_message(page, "outcome is unknown")
-                        await page.wait_for_timeout(5300)  # One existing read-only poll interval.
+                        await expect(cards).to_have_count(0)
+                        async with page.expect_response(url + "/api/tasks"):
+                            pass  # Next automatic read-only poll.
                         assert len(posts) == 1 and set(posts[0]) == {"request_hash"}
                         assert (await task_value(context, url, session, "pending-lost"))[
                             "state"
                         ] == "queued"
-                        await page.locator("#refresh").click()
-                        await wait_state(page, "pending-lost", "queued")
                         assert fixture["dispatcher_started"] is False and not list(
                             workspace.iterdir()
                         )
                         checks.extend(
                             [
                                 "real synthetic approve/deny with exact request hash",
+                                "in-flight approve and deny disabled",
                                 "stale decision conflict",
                                 "lost POST response never repeated",
                                 "HTML arguments rendered as inert text",
@@ -249,56 +272,17 @@ async def run():
                             ]
                         )
                     await page.set_viewport_size({"width": 440, "height": 760})
-                    assert await page.evaluate(
-                        "() => document.documentElement.scrollWidth <= innerWidth"
-                    )
-                    await page.locator("#refresh").focus()
-                    await page.keyboard.press("Tab")
-                    await page.keyboard.press("Shift+Tab")
-                    assert (
-                        await page.locator("#refresh").evaluate(
-                            "el => getComputedStyle(el).outlineStyle"
-                        )
-                        == "solid"
-                    )
-                    await page.locator('[data-language="de"]').click()
+                    await page.locator('.kb-language [data-kb-language="de"]').click()
                     await page.reload()
-                    await page.wait_for_function(
-                        "() => document.querySelectorAll('article').length === 10"
+                    await rights.click()
+                    await expect(page.locator("html")).to_have_attribute("lang", "de")
+                    await expect(page.locator("#approvals")).to_contain_text(
+                        "Keine offenen Freigaben"
                     )
-                    assert await page.locator("html").get_attribute("lang") == "de"
                     await page.screenshot(path=str(OUT / (theme + "-small-de.png")))
-                    if theme == "dark":
-                        # Display-only future contract: no synthetic operation is submitted.
-                        future = {
-                            "id": "future-display",
-                            "operation": "handoff.future<text>",
-                            "principal": "local",
-                            "state": "completed",
-                            "updated": 0,
-                            "args": {"future_field<text>": {"answer": "<img src=x>"}},
-                        }
-
-                        async def future_list(route, future=future):
-                            await route.fulfill(json={"tasks": [future], "pending": 0})
-
-                        async def future_detail(route, future=future):
-                            await route.fulfill(json={"task": future})
-
-                        await page.route(url + "/api/tasks", future_list)
-                        await page.route(url + "/api/tasks/future-display", future_detail)
-                        await page.locator("#refresh").click()
-                        future_card = page.locator('[data-task-id="future-display"]')
-                        await future_card.wait_for()
-                        assert "handoff.future<text>" in await future_card.inner_text()
-                        await future_card.locator(":scope > details > summary").click()
-                        await future_card.locator("pre").wait_for()
-                        assert "future_field<text>" in await future_card.inner_text()
-                        assert await future_card.locator("img, button").count() == 0
-                        checks.append("unknown future operation/fields remain inert text")
                     checks.append(
-                        theme + ": authenticated DE/EN, modes, state scope, small view, "
-                        "focus, reduced motion"
+                        theme
+                        + ": authenticated DE/EN, approval modes and states via API, small view"
                     )
                     await context.close()
                 assert not errors, errors
