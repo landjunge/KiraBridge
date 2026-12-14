@@ -44,6 +44,9 @@ class OperatorQueries:
     def pending(self):
         return self.tasks.operator_pending()
 
+    def pending_count(self):
+        return self.tasks.operator_pending_count()
+
     def recent_connection_checks(self):
         return self.audit.recent_connection_checks()
 

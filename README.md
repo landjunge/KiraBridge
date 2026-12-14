@@ -44,6 +44,8 @@
 2. Follow the [Mac guide for setup, updates and returning to the previous version](docs/INSTALL-EN.md). Check the requirements first. The KirOS team view is included. If your verified and extracted Mac package includes **KiraBridge.command**, double-click it and confirm in Terminal. The startup prompt tells you which file or program is missing.
 3. Open KiraBridge, [connect ChatGPT](docs/CHATGPT.md) and ask it to list the files in a folder you shared.
 
+On the Mac, the header checks the background service separately from the agent list. If the list is unavailable, the service can still be running. Check each task for confirmation that a worker accepted it.
+
 **Windows** · Extract the entire download and double-click **Einrichtung-starten.cmd**. [Setup wizard in German](docs/WINDOWS-SETUP.md)
 
 **Debian server** · Choose the server download above and follow the [server guide](docs/INSTALL-LINUX-SERVER.md). A Mac setup works without a separate server.

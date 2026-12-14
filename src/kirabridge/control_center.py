@@ -62,6 +62,8 @@ class ControlCenter:
         if surface not in self.seen_surfaces:
             self.seen_surfaces.add(surface)
             self.service.record_surface(surface)
+        if request.query_params.get("view") == "header":
+            return JSONResponse(await self.service.header_status())
         return JSONResponse(await self.service.snapshot())
 
     async def apple_apps(self, request):

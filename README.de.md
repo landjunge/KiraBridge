@@ -44,6 +44,8 @@
 2. Folge der [Mac-Anleitung für Einrichtung, Update und Rückkehr zur vorherigen Version](docs/INSTALL-DE.md). Sie zeigt dir zuerst, was auf dem Mac vorhanden sein muss. Die KirOS-Teamansicht ist dabei. Enthält dein geprüftes und entpacktes Mac-Paket **KiraBridge.command**, öffne diese Datei mit einem Doppelklick und bestätige im Terminal. Fehlt etwas, zeigt der Startdialog an, was du brauchst.
 3. Öffne KiraBridge, [verbinde ChatGPT](docs/CHATGPT.md) und lass dir zum Test die Dateien in einem freigegebenen Ordner auflisten.
 
+Auf dem Mac prüft die Kopfzeile den Hintergrunddienst getrennt von der Agentenliste. Auch wenn die Liste fehlt, kann der Dienst laufen. Ob ein Worker einen Auftrag angenommen hat, siehst du am jeweiligen Auftrag.
+
 **Windows** · Entpacke den Download vollständig und öffne **Einrichtung-starten.cmd** mit einem Doppelklick. [Zum Assistenten](docs/WINDOWS-SETUP.md)
 
 **Debian-Server** · Wähle oben den Server-Download und folge der [Server-Anleitung](docs/INSTALL-LINUX-SERVER.de.md). Für den Mac brauchst du keinen eigenen Server.

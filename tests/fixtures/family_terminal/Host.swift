@@ -84,6 +84,14 @@ for width: CGFloat in [820, 980, 1440] {
     }
     precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)
 }
+let headerJSON = #"{"bridge":{"dispatcher_active":true},"pending_count":25,"busy":{"tasks":1}}"#
+let headerPayload = try JSONSerialization.jsonObject(with: Data(headerJSON.utf8)) as? [String: Any]
+precondition(FamilyServiceStatus(snapshot: headerPayload) == .working)
+precondition(FamilyServiceStatus.pendingCount(headerPayload) == 25)
+precondition(FamilyServiceStatus.pendingCount(["pending": [["id": "legacy"]]]) == 1)
+precondition(FamilyServiceStatus.pendingCount(nil) == nil)
+precondition(FamilyServiceStatus(snapshot: ["bridge": ["error": true]]) == .failed)
+precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": false], "maintenance": true]) == .maintenance)
 FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
