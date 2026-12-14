@@ -320,6 +320,8 @@ ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. Duri
 
 KiraBridge uses the local TollGate budget gate and usage ledger. Both work without a running TollGate web server. To use the web interface, set up the server separately with its own dependencies.
 
+When KiraBridge records usage for a verified team assignment, it passes the work ID to a compatible TollGate recorder. Older recorders still receive one booking without the reference. The ID comes from the sealed assignment. Prompts and provider responses cannot supply it.
+
 The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions.
 In the development source, the macOS installer prepares the KiraBridge folder
 under the Family root reported by `kirabridge paths`. The default is

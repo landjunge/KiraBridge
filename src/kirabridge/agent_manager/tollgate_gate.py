@@ -4,13 +4,14 @@ Only a user-set daily envelope reached by measured spend can deny a run. Every
 other outcome (missing/unpinned TollGate, import error, exception, timeout)
 is recorded as evidence. Groq requires an explicit allow. After the run its reported
 cost is booked in TollGate's own ledger, so the envelope sees KiraBridge's spend.
-Only the consumer name and numbers are passed; no keys, prompts or paths.
+A sealed team task may include its work reference. No keys, prompts or paths are sent.
 """
 
 from __future__ import annotations
 
 import asyncio
 import importlib.util
+import inspect
 import json
 from pathlib import Path
 
@@ -115,7 +116,7 @@ def _spend(evidence):
     return (usd, tin, tout) if usd > 0 else (0.0, 0, 0)
 
 
-async def record_spend(loader, consumer, result):
+async def record_spend(loader, consumer, result, *, work_id=None):
     """Book one finished run once in TollGate's ledger; never raises or blocks the result.
 
     Returns "recorded", "skipped" (nothing reported or TollGate refused) or "unknown"
@@ -131,7 +132,20 @@ async def record_spend(loader, consumer, result):
     )
 
     def call():
-        loader()(
+        recorder = loader()
+        # Negotiate before the one booking. A TypeError can occur after a ledger write.
+        origin = {}
+        if work_id is not None:
+            try:
+                parameter = inspect.signature(recorder).parameters.get("work_id")
+            except (TypeError, ValueError):
+                parameter = None
+            if parameter and parameter.kind in (
+                inspect.Parameter.KEYWORD_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            ):
+                origin["work_id"] = work_id
+        recorder(
             provider,
             op="agent_run",
             usd=usd,
@@ -139,6 +153,7 @@ async def record_spend(loader, consumer, result):
             tokens_out=tout,
             consumer=consumer,
             meta={"source": "kirabridge"},
+            **origin,
         )
 
     try:

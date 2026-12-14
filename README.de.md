@@ -336,6 +336,8 @@ Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei
 
 Für TollGate nutzt KiraBridge die lokale Budgetprüfung und das Kostenbuch. Dafür muss kein TollGate-Webserver laufen. Wer die Weboberfläche benötigt, richtet den Server mit seinen eigenen Abhängigkeiten separat ein.
 
+Bei einer Verbrauchsbuchung für einen geprüften Teamauftrag übergibt KiraBridge die Auftragskennung an eine kompatible TollGate-Version. Ältere Versionen erhalten die Buchung einmal ohne Kennung. Maßgeblich ist die bestätigte Zuordnung zum Auftrag. Angaben aus Prompts und Anbieterantworten bleiben unberücksichtigt.
+
 Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
 Im Entwicklungsstand bereitet der macOS-Installer den KiraBridge-Ordner unter
 dem von `kirabridge paths` gemeldeten Family-Stamm vor. Standard ist

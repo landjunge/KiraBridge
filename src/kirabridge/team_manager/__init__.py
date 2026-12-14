@@ -2785,6 +2785,7 @@ class TeamManager:
                     "team_task_conflict", "Linked task does not match the proven worker session"
                 )
         self._check_sealed(work)
+        return work["id"]
 
     def seal_request(self, work_id, request: TaskRequest):
         """Bind a dispatcher-created request before submission; cannot be changed after a crash."""

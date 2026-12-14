@@ -790,7 +790,7 @@ class AgentManager:
 
         return load_pinned_usage_recorder(self.config.workflow_control)
 
-    async def execute(self, task, args, principal, running, progress, **options):
+    async def execute(self, task, args, principal, running, progress, *, work_id=None, **options):
         note = None
         if args.agent in principal.agents and args.agent in self.config.agents:
             note = await self.budget_note(args.agent)
@@ -801,7 +801,9 @@ class AgentManager:
             from kirabridge.agent_manager.tollgate_gate import record_spend
 
             # Exactly this execution attempt's result; a timeout leaves it unknown.
-            booking = await record_spend(self.tollgate_recorder, args.agent, result)
+            booking = await record_spend(
+                self.tollgate_recorder, args.agent, result, work_id=work_id
+            )
             if booking != "skipped":
                 result["evidence"]["tollgate_booking"] = booking
         return self.with_budget_note(result, note)

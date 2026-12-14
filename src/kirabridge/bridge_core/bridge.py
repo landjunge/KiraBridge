@@ -1082,7 +1082,7 @@ class Bridge:
                 **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
-            self.teams.authorize_execution(task)
+            work_id = self.teams.authorize_execution(task)
             # Only a sealed team assignment may select its configured dedicated worker.
             # Direct agent requests retain the existing visible route.
             work = self.store.db.execute(
@@ -1139,6 +1139,7 @@ class Bridge:
                 progress,
                 separate_managed=managed,
                 team_turn=worker is not None,
+                **({"work_id": work_id} if work_id else {}),
             )
         if operation.startswith("handoff."):
             return await self.handoffs.execute(task, args, policy, running, progress)

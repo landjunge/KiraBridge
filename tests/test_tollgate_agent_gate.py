@@ -471,3 +471,41 @@ def test_openrouter_inventory_lists_selectable_models_and_tool_operations():
         "selectable_models"
     ]
     assert paid["tool_operations"] == []
+
+
+async def test_legacy_recorder_receives_one_booking_without_work_keyword():
+    calls = []
+
+    def legacy(provider, *, op, usd, tokens_in, tokens_out, consumer, meta):
+        calls.append((provider, usd, meta))
+
+    status = await tollgate_gate.record_spend(
+        lambda: legacy, "test", {"evidence": {"reported_cost_usd": 1}}, work_id="tw-" + "b" * 32
+    )
+    assert status == "recorded"
+    assert calls == [("kirabridge", 1, {"source": "kirabridge"})]
+
+
+async def test_recorder_type_error_after_booking_is_not_replayed():
+    calls = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        calls.append(work_id)
+        raise TypeError("response lost after booking")
+
+    work = "tw-" + "b" * 32
+    await tollgate_gate.record_spend(
+        lambda: recorder, "test", {"evidence": {"reported_cost_usd": 1}}, work_id=work
+    )
+    assert calls == [work]
+
+
+async def test_provider_cannot_supply_a_work_reference():
+    calls = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        calls.append(work_id)
+
+    evidence = {"reported_cost_usd": 1, "work_id": "tw-" + "f" * 32}
+    await tollgate_gate.record_spend(lambda: recorder, "test", {"evidence": evidence})
+    assert calls == [None]

@@ -1856,3 +1856,29 @@ async def test_compact_board_is_opt_in_read_only_mcp(domain):
     tool = tools["team_work_list"]
     assert tool.annotations.readOnlyHint is True
     assert tool.inputSchema["properties"]["compact"]["default"] is False
+
+
+async def test_usage_receives_only_sealed_work_reference(domain, bridge, monkeypatch):
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    monkeypatch.setattr(bridge, "teams", domain)
+    seen = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        seen.append((provider, work_id))
+
+    monkeypatch.setattr(bridge.agents, "tollgate_recorder", lambda: recorder)
+    monkeypatch.setattr(bridge.agents, "budget_note", AsyncMock(return_value={"decision": "allow"}))
+    result = {
+        "success": True,
+        "evidence": {"reported_cost_usd": 0.25, "work_id": "tw-" + "a" * 32},
+    }
+    run = AsyncMock(return_value=result)
+    monkeypatch.setattr(bridge.agents, "run_agent", run)
+    await bridge._execute_operation(task, AsyncMock(), AsyncMock())
+    assert seen == [("kirabridge", item["id"])]
+    assert "work_id" not in run.call_args.kwargs
+    domain.store.db.execute("UPDATE tasks SET request_hash='other' WHERE id=?", (task["id"],))
+    with pytest.raises(BridgeError, match="sealed request"):
+        await bridge._execute_operation(task, AsyncMock(), AsyncMock())
+    assert len(seen) == 1
