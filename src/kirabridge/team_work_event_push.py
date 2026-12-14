@@ -51,6 +51,8 @@ def events(path, binding):
                 status = "blocked"
             payload = {
                 "task_id": binding["work_id"],
+                "event_seq": row["seq"],
+                "host": binding["host"],
                 "team_id": binding["team_id"],
                 "work_id": binding["work_id"],
                 "worker_session": binding["session"],
@@ -60,3 +62,61 @@ def events(path, binding):
             if status in {"progress", "blocked"} and isinstance(meta.get("summary"), str):
                 payload["summary"] = meta["summary"][:240]
         yield row["seq"], row["at"], payload
+
+
+def payload_schema():
+    fields = {
+        key: {"type": "string"}
+        for key in (
+            "host",
+            "team_id",
+            "task_id",
+            "work_id",
+            "worker_session",
+            "subscription_id",
+            "completion_id",
+            "receipt_token",
+        )
+    }
+    fields.update(
+        event_seq={"type": "integer", "minimum": 1},
+        session_generation={"type": "integer", "minimum": 0},
+        status={"enum": [*KINDS.values(), "blocked"]},
+    )
+    return {
+        "type": "object",
+        "properties": {**fields, "summary": {"type": "string", "maxLength": 240}},
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+
+
+def evidence(db, sub_id, binding, after):
+    rows = db.execute(
+        "SELECT event_id,body,state,attempts,http_status,assistant_receipt,reason "
+        "FROM deliveries WHERE subscription_id=? AND json_extract(body,'$.data.event_seq')>? "
+        "ORDER BY rowid LIMIT 51",
+        (sub_id, after),
+    ).fetchall()
+    events = []
+    for row in rows[:50]:
+        data = json.loads(row["body"])["data"]
+        events.append(
+            {
+                **{
+                    key: row[key]
+                    for key in ("event_id", "state", "attempts", "http_status", "reason")
+                },
+                **{key: data[key] for key in ("event_seq", "status", "session_generation")},
+                "payload_received_at": row["assistant_receipt"],
+            }
+        )
+    return {
+        "subscription_id": sub_id,
+        **{key: binding[key] for key in ("host", "team_id", "work_id", "assignee")},
+        "worker_session": binding["session"],
+        "events": events,
+        "has_more": len(rows) > 50,
+        "receipt_scope": "authenticated_payload_possession",
+        "chat_ui_receipt_independently_verified": False,
+    }

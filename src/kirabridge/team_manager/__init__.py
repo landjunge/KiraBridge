@@ -2150,6 +2150,8 @@ class TeamManager:
             and (target := result.get("assignee_session"))
         ):
             try:
+                if result.get("chatgpt_return") and not targeted_wake.origin_active(self, work_id):
+                    raise BridgeError("coordinator_session_unavailable", "Coordinator changed")
                 if result["state"] == "queued_manual":
                     identity = work_reporter._identity(self, result["assignee"], target)
                     generation = self._generation(team_id, result["assignee"])

@@ -229,6 +229,12 @@ Check `team_work_get` for current status before acting on a blocker.
 Pending attempts live only in memory and expire 30 seconds after submission.
 There is no retry or catch-up after restart.
 
+For a targeted assignment with a verified chat subscription, call
+`completion_event_status` with its `subscription_id` on the originating host.
+Each event shows the send attempt, HTTP response and authenticated payload
+receipt separately. A claim confirms acceptance only. A receipt cannot prove
+that the intended chat woke up or displayed the message.
+
 With `team.coordinator_resume` and completion notices enabled, a blocker or
 completion wakes the automated delegator once per notice. For pinned
 Continuation tasks, a blocker only informs the bound coordinator. Further

@@ -487,7 +487,7 @@ async def test_delivery_queue_pause_restore_and_revision_race(push, bridge, conf
     push.collect()
     page = event_queue.entries(push)
     entry = page["entries"][0]
-    assert "receipt_token" not in entry["body"]
+    assert "receipt_token" not in json.dumps(entry["body"])
     assert SECRET not in json.dumps(page) and URL not in json.dumps(page)
     event_queue.control(push, entry["event_id"], entry["revision"], "cancel")
     assert not await push.deliver_once()

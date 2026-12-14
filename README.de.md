@@ -242,6 +242,12 @@ den aktuellen Stand mit `team_work_get`. Ausstehende Versuche liegen nur im
 Arbeitsspeicher und verfallen 30 Sekunden nach der Anmeldung. Die Bridge
 wiederholt keine Eingabe und holt nach einem Neustart nichts nach.
 
+Bei einem gezielten Auftrag mit verifiziertem Chat-Abo zeigt
+`completion_event_status` mit der `subscription_id` auf dem ursprünglichen
+Rechner für jedes Ereignis den Versandversuch, die HTTP-Antwort und die
+Empfangsquittung getrennt an. Die Annahme belegt nur den Auftragsempfang.
+Ob der Zielchat aufgewacht ist und die Nachricht angezeigt hat, bleibt offen.
+
 Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
 weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro
 Meldung. Bei festgelegten Continuation-Aufträgen informiert ein Blocker nur

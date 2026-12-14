@@ -250,3 +250,20 @@ ersetzt werden. Der Rückweg zur Koordination bleibt unabhängig davon beim
 bestehenden adressierten Team-Weckweg. Einzelne frühere Test-Abos werden nicht
 übernommen. Die Live-Aktivierung benötigt eine vom Zielchat bestätigte
 Subscription für den regulären Auftrag.
+
+### Empfang je Ereignis prüfen
+
+Vor der Annahme im berechtigten Zielchat die vom Host bestätigte
+`subscription_id` mit `completion_event_status` auf demselben Anschluss
+prüfen. Nur bei `subscription_state: active` fortfahren. Team-ID, Auftrags-ID, Worker-Sitzung und Plattform abgleichen.
+Nur der Host kann den konkreten Chat bestätigen. Ein erfolgreicher Callback
+allein identifiziert keinen Chat. Mac und Debian getrennt prüfen.
+
+Der Empfänger quittiert jedes Ereignis mit `completion_chat_receipt`.
+Dafür übernimmt er `eventId` als `event_id` sowie `subscription_id`, `task_id`
+und `receipt_token` aus diesem Ereignis. Das Token bleibt vertraulich.
+`completion_event_status` zeigt je `event_seq` die Anzahl der Versuche,
+den Transportstatus und optional `payload_received_at`. Bei `has_more` die
+letzte angezeigte `event_seq` als `after` übergeben. Die Abfrage sendet nichts.
+HTTP 200 belegt nur die Webhook-Annahme. Eine Tokenquittung belegt den Besitz
+der Nachricht. Die Anzeige im vorgesehenen Chat braucht einen eigenen Beleg.

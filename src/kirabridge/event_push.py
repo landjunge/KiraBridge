@@ -431,7 +431,9 @@ class EventPush:
                 {
                     "name": team_events.NAME,
                     "description": "Progress and outcomes for an exact targeted team assignment "
-                    "authorized for this recipient. Subscribe before the worker accepts.",
+                    "authorized for this recipient. Subscribe before the worker accepts. "
+                    "For each event call completion_chat_receipt with eventId as event_id, "
+                    "subscription_id, task_id and receipt_token. Never display the token.",
                     "delivery": ["webhook"],
                     "inputSchema": {
                         "type": "object",
@@ -442,7 +444,7 @@ class EventPush:
                         "required": ["team_id", "task_id"],
                         "additionalProperties": False,
                     },
-                    "payloadSchema": {"type": "object"},
+                    "payloadSchema": team_events.payload_schema(),
                 }
             )
         return listing
@@ -502,7 +504,38 @@ class EventPush:
     def _work_binding(self, sub_id):
         return channel.setting(self.db, team_events.TARGET + sub_id)
 
+    def _local_work(self, binding):
+        host = channel.system()
+        return binding.get("host") == host and binding.get("source") == channel.identity(
+            self.source_db, host
+        )
+
+    async def work_status(self, subscription_id, after=0):
+        if not isinstance(subscription_id, str) or type(after) is not int or not 0 <= after < 2**63:
+            raise EventError("invalid_work_status_filter")
+        sub = self.journal.subscription(self.principal, subscription_id)
+        binding = self._work_binding(subscription_id)
+        if (
+            sub["target"] != team_events.TARGET + subscription_id
+            or not binding
+            or not await self._authorize_work_binding(binding)
+        ):
+            raise EventError("team_work_subscription_denied")
+        sub = self.journal.subscription(self.principal, subscription_id)
+        return {
+            **team_events.evidence(self.db, subscription_id, binding, after),
+            "subscription_state": (
+                "expired"
+                if sub["state"] == "active" and sub["expires"] <= time.time()
+                else sub["state"]
+            ),
+            "callback_verified_at": sub["verified"],
+            "expires_at": sub["expires"],
+        }
+
     async def _authorize_work_binding(self, binding):
+        if not self.authorize_work or not self._local_work(binding):
+            return None
         work = await self.authorize_work(binding["team_id"], binding["work_id"])
         return (
             work
@@ -550,7 +583,10 @@ class EventPush:
                     ).fetchone()
                     if other or work["state"] != "queued_manual":
                         raise EventError("team_work_subscription_requires_unaccepted_assignment")
+                    host = channel.system()
                     binding = {
+                        "host": host,
+                        "source": channel.identity(self.source_db, host),
                         "team_id": arguments["team_id"],
                         "work_id": task_id,
                         "assignee": work["assignee"],
@@ -603,7 +639,7 @@ class EventPush:
                     stored = self._work_binding(sub_id)
                     if stored and any(
                         stored[key] != binding[key]
-                        for key in ("team_id", "work_id", "assignee", "session")
+                        for key in ("team_id", "work_id", "assignee", "session", "host", "source")
                     ):
                         raise EventError("team_work_subscription_denied")
                     if not stored:
@@ -711,7 +747,7 @@ class EventPush:
         ).fetchall():
             with self.journal.transaction():
                 binding = self._work_binding(sub_id)
-                if binding:
+                if binding and self._local_work(binding):
                     binding["cursor"] = team_events.latest(self.source_db, binding["work_id"])
                     channel.save(self.db, team_events.TARGET + sub_id, binding)
                 self.db.execute(
@@ -767,7 +803,7 @@ class EventPush:
         ).fetchall()
         for sub in subscriptions:
             binding = self._work_binding(sub["id"])
-            if not binding:
+            if not binding or not self._local_work(binding):
                 continue
             for seq, created, payload in team_events.events(self.source_db, binding):
                 with self.journal.transaction():

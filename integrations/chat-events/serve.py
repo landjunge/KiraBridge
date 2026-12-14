@@ -316,10 +316,14 @@ async def make_server(
                 },
                 {
                     "name": "completion_event_status",
-                    "description": "Local event transport counts; does not attest chat delivery.",
+                    "description": "Counts or targeted work attempts and payload receipts "
+                    "for one verified subscription. Page by event_seq using after. No UI proof.",
                     "inputSchema": {
                         "type": "object",
-                        "properties": {},
+                        "properties": {
+                            "subscription_id": {"type": "string"},
+                            "after": {"type": "integer", "minimum": 0},
+                        },
                         "additionalProperties": False,
                     },
                     "annotations": {"readOnlyHint": True, "destructiveHint": False},
@@ -391,16 +395,21 @@ async def make_server(
                 "resultType": "complete",
             }
         if params.name in {"completion_event_status", "completion_chat_receipt"}:
-            value = (
-                push.status()
-                if params.name == "completion_event_status"
-                else push.receipt(
+            if params.name == "completion_event_status":
+                value = (
+                    await push.work_status(
+                        arguments.get("subscription_id"), arguments.get("after", 0)
+                    )
+                    if arguments
+                    else push.status()
+                )
+            else:
+                value = push.receipt(
                     arguments["subscription_id"],
                     arguments["event_id"],
                     arguments["task_id"],
                     arguments["receipt_token"],
                 )
-            )
             return {
                 "content": [{"type": "text", "text": json.dumps(value)}],
                 "structuredContent": value,
