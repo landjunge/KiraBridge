@@ -1072,6 +1072,8 @@ def prepare_bundle(args):
             raise RuntimeError("Existing release KirOS differs; preserved")
         if (saved.get("tollgate") or {}).get("commit") != tollgate:
             raise RuntimeError("Existing release TollGate differs; preserved")
+        if library:
+            check_threaddesk_pdf(destination)
         report("ok", "Diese Version ist bereits vorbereitet", detail=short(destination))
         return destination
     uv = shutil.which("uv")
@@ -1130,6 +1132,8 @@ def prepare_bundle(args):
         )
         if cli_version(destination) != version:
             raise RuntimeError("Installed wheel version mismatch")
+        if library:
+            check_threaddesk_pdf(destination)
         if kiros:
             # Same venv, one update: kirabridge is already installed, so --no-deps.
             run(
@@ -1172,8 +1176,8 @@ def prepare_bundle(args):
             }
             report(
                 "ok",
-                "TollGate eingerichtet",
-                detail=f"Budgetprüfung und Kostenbuch · Quelle {tollgate[:12]}",
+                "Lokale TollGate-Budgetprüfung und Kostenbuch eingerichtet",
+                detail=f"Quelle {tollgate[:12]} · Der Webserver wird separat eingerichtet.",
             )
         jwrite(
             destination / "release.json",
@@ -1410,6 +1414,14 @@ def kiros_smoke(release):
             ) from error
     if not output.strip():
         raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros --version ohne Ausgabe")
+
+
+def check_threaddesk_pdf(release):
+    """Check the same interpreter as the bundled PDF worker without opening a document."""
+    try:
+        run([python(release), "-I", "-B", "-c", "from pypdf import PdfReader"], capture=True)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError("ThreadDesk-PDF-Prüfung fehlgeschlagen: pypdf.PdfReader") from error
 
 
 TOLLGATE_FINGERPRINT = (

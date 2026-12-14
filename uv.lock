@@ -369,6 +369,7 @@ dependencies = [
     { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "httpx" },
     { name = "mcp" },
+    { name = "pypdf" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]
@@ -395,6 +396,7 @@ requires-dist = [
     { name = "cryptography", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = "<49" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "pypdf", specifier = ">=6.19,<7" },
     { name = "uvicorn", specifier = ">=0.34,<1" },
     { name = "websockets", specifier = ">=15,<19" },
 ]

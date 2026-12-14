@@ -434,3 +434,31 @@ def test_builder_builds_kiros_wheel_at_the_pin_reproducibly(tmp_path, monkeypatc
     monkeypatch.setattr(module, "KIROS", "c" * 40)
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
         module.kiros_wheel(repo)
+
+
+def test_release_runtime_includes_pdf_reader_without_tollgate_server():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())
+    lock = tomllib.loads((root / "uv.lock").read_text())
+    (host,) = (item for item in lock["package"] if item["name"] == "kirabridge")
+    runtime = {item["name"] for item in host["dependencies"]}
+    assert "pypdf>=6.19,<7" in project["project"]["dependencies"]
+    assert "pypdf" in runtime
+    assert {"name": "pypdf", "specifier": ">=6.19,<7"} in host["metadata"]["requires-dist"]
+    assert "fastapi" not in runtime
+    assert not any(
+        "standard" in dep for dep in project["project"]["dependencies"] if dep.startswith("uvicorn")
+    )
+
+
+def test_pdf_reader_can_open_an_in_memory_document():
+    from pypdf import PdfReader, PdfWriter
+
+    document = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.write(document)
+    document.seek(0)
+    assert len(PdfReader(document).pages) == 1

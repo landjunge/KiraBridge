@@ -163,7 +163,11 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `597e7b7`](https://github.com/landjunge/KirOS/commit/597e7b7bda744fde9c06ce03ecf26d15c7d554bd).
+The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `03db954`](https://github.com/landjunge/KirOS/commit/03db95469ef49fae50e3271582e6b191ec857e71).
+
+ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. During preparation, the installer checks that the release interpreter can import `PdfReader` without opening a document.
+
+KiraBridge uses the local TollGate budget gate and usage ledger. Both work without a running TollGate web server. To use the web interface, set up the server separately with its own dependencies.
 
 The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions.
 In the development source, the macOS installer prepares the KiraBridge folder

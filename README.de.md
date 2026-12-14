@@ -163,7 +163,11 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
-Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `597e7b7`](https://github.com/landjunge/KirOS/commit/597e7b7bda744fde9c06ce03ecf26d15c7d554bd).
+Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `03db954`](https://github.com/landjunge/KirOS/commit/03db95469ef49fae50e3271582e6b191ec857e71).
+
+Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei der Vorbereitung prüft der Installer den Import von `PdfReader` im Release-Interpreter, ohne eine PDF-Datei zu öffnen.
+
+Für TollGate nutzt KiraBridge die lokale Budgetprüfung und das Kostenbuch. Dafür muss kein TollGate-Webserver laufen. Wer die Weboberfläche benötigt, richtet den Server mit seinen eigenen Abhängigkeiten separat ein.
 
 Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
 Im Entwicklungsstand bereitet der macOS-Installer den KiraBridge-Ordner unter
