@@ -163,3 +163,47 @@ async def test_focus_rejects_late_conflict(bridge, native, change):
         await manager.focus("local", PANE, 101, before_transport=intervening_update)
     mac.focus.assert_not_awaited()
     mac.front_tab.assert_awaited_once()
+
+
+async def test_overlapping_local_worker_clients_share_one_read_slot(bridge, native):
+    mac, _ = native
+    queries = bridge.terminal_queries
+    queries.slots = 1
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def scan():
+        started.set()
+        await release.wait()
+        return [dict(ROW)]
+
+    mac._native_catalog = AsyncMock(side_effect=scan)
+    async with asyncio.timeout(5):
+        first = asyncio.create_task(queries.local_workers(bridge))
+        await started.wait()
+        second = asyncio.create_task(queries.local_workers(bridge))
+        await asyncio.sleep(0)
+        assert queries.active == 1
+        with pytest.raises(BridgeError) as full:
+            await queries.execute("local", "session.catalog", {})
+        assert full.value.code == "terminal_read_busy"
+        release.set()
+        a, b = await asyncio.gather(first, second)
+        assert a == b and a is not b and a["workers"]
+        assert queries.active == 0
+        mac._native_catalog.assert_awaited_once()
+        mac.read.assert_awaited_once()
+        await queries.local_workers(bridge)
+        assert mac._native_catalog.await_count == 2
+
+
+@pytest.mark.parametrize("reason,attempts", [("timeout", 2), ("invalid_json", 1)])
+async def test_catalog_only_reobserves_a_transient_native_timeout(bridge, native, reason, attempts):
+    mac, _ = native
+    failure = BridgeError("session_transport_unavailable", "No response")
+    failure.provider_error = {"phase": "native_terminal_read", "reason": reason}
+    mac._native_catalog = AsyncMock(side_effect=[failure, [dict(ROW)]])
+    result = await bridge.sessions.catalog("local", transport="terminal_app")
+    assert mac._native_catalog.await_count == attempts
+    assert bool(result["sessions"]) == (attempts == 2)
+    mac.focus.assert_not_awaited()
+    mac.read.assert_not_awaited()

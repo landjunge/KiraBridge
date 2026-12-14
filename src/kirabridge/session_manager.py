@@ -382,9 +382,24 @@ class SessionManager:
         ):
             epoch = self.lock.generation
             return await self.native_inventory.observe(
-                epoch, lambda: self._scan_catalog(transport, epoch=epoch)
+                epoch, lambda: self._native_observation(epoch)
             )
         return await self._scan_catalog(transport, opened_native=opened_native)
+
+    async def _native_observation(self, epoch):
+        # A slow Apple event can time out under load. Retry only a read-only
+        # inventory, once per shared flight, within the caller's existing deadline.
+        first = await self._scan_catalog("terminal_app", epoch=epoch)
+        error = first.error or {}
+        detail = error.get("provider_error") or {}
+        if (
+            error.get("code") == "session_transport_unavailable"
+            and detail.get("phase") == "native_terminal_read"
+            and detail.get("reason") == "timeout"
+            and self.lock.generation == epoch
+        ):
+            return await self._scan_catalog("terminal_app", epoch=epoch)
+        return first
 
     async def _scan_catalog(self, transport, *, opened_native=False, epoch=None):
         generation = next(self._catalog_generations)

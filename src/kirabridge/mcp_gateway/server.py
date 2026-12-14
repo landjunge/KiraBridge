@@ -561,13 +561,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if workers:
                 if transport != "terminal_app" or identity(ctx) != "local" or session_of(ctx):
                     raise BridgeError("forbidden", "Worker cards require the local console")
-                from functools import partial
-
-                from kirabridge.worker_cards import snapshot
-
-                return await bridge.terminal_queries.execute(
-                    "local", "session.catalog", arguments, projection=partial(snapshot, bridge)
-                )
+                return await bridge.terminal_queries.local_workers(bridge)
             return await bridge.terminal_queries.execute(
                 identity(ctx), "session.catalog", arguments
             )

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionCatalog, SessionRead
+from kirabridge.terminal_inventory import TerminalInventory
 
 # A Mac read first selects from a fresh catalog, then reads the tab history.
 # Both native calls include a desktop check. Bound their combined duration.
@@ -18,6 +19,26 @@ class TerminalQueries:
         self.security, self.sessions, self.store = security, sessions, store
         self.slots = slots
         self.active = 0
+        self._worker_reads = TerminalInventory()
+
+    async def local_workers(self, bridge):
+        """Share only overlapping local-owner projections, before reserving a slot."""
+        from functools import partial
+
+        from kirabridge.worker_cards import snapshot
+
+        if self.security.authorize("local", "session.catalog")["approval_required"]:
+            raise BridgeError("approval_required", "Terminalabfrage benötigt Erlaubnis")
+        epoch = self.sessions.lock.generation
+        return await self._worker_reads.observe(
+            epoch,
+            lambda: self.execute(
+                "local",
+                "session.catalog",
+                {"transport": "terminal_app"},
+                projection=partial(snapshot, bridge),
+            ),
+        )
 
     async def execute(self, principal, operation, arguments, *, task_id=None, projection=None):
         if operation not in {"session.catalog", "session.read"}:
