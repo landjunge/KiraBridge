@@ -41,7 +41,7 @@
 **Intel Mac** · For first-time setup you need the app and its background service together. The button above downloads the app alone.
 
 1. Open the [full setup package](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Download [KiraBridge-macos.tar.gz](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz) and the [matching verification file](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz.sha256).
-2. Follow the [Mac guide for setup, updates and returning to the previous version](docs/INSTALL-EN.md). Check the requirements first. The KirOS team view is included. If your verified and extracted Mac package includes **KiraBridge.command**, double-click it and confirm in Terminal.
+2. Follow the [Mac guide for setup, updates and returning to the previous version](docs/INSTALL-EN.md). Check the requirements first. The KirOS team view is included. If your verified and extracted Mac package includes **KiraBridge.command**, double-click it and confirm in Terminal. The startup prompt tells you which file or program is missing.
 3. Open KiraBridge, [connect ChatGPT](docs/CHATGPT.md) and ask it to list the files in a folder you shared.
 
 **Windows** · Extract the entire download and double-click **Einrichtung-starten.cmd**. [Setup wizard in German](docs/WINDOWS-SETUP.md)

@@ -41,7 +41,7 @@ def test_finder_launch(tmp_path, language, answer, accepted):
     folder = tmp_path / "Mac Test ü"
     folder.mkdir()
     for name in ("uv", "python3.11"):
-        (tmp_path / name).symlink_to("/bin/false")
+        (tmp_path / name).symlink_to("/bin/sh")
     launcher = folder / "KiraBridge.command"
     launcher.write_bytes(START.read_bytes())
     launcher.chmod(0o755)
@@ -66,3 +66,29 @@ def test_finder_launch(tmp_path, language, answer, accepted):
         assert log.read_text() == f"--desktop --require-visible-terminal --language {language}\n"
     else:
         assert not log.exists()
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+@pytest.mark.parametrize("missing", ["install.sh", "release.json", "python3.11", "uv"])
+def test_missing_item_before_prompt(tmp_path, language, missing):
+    # Isolate the fixture from tools installed on the developer's machine.
+    launcher = tmp_path / "KiraBridge.command"
+    source = START.read_text().replace("/opt/homebrew/bin:/usr/local/bin:", "")
+    launcher.write_text(source)
+    (tmp_path / "dirname").symlink_to("/usr/bin/dirname")
+    for item in ("install.sh", "release.json", "python3.11", "uv"):
+        if item != missing:
+            (tmp_path / item).symlink_to("/bin/sh")
+    result = subprocess.run(
+        ["/bin/sh", str(launcher)],
+        input="j\n",
+        env={"PATH": str(tmp_path), "HOME": str(tmp_path), "LANG": language},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert not result.stdout
+    assert {"python3.11": "Python 3.11", "uv": "uv 0.11.6"}.get(missing, missing) in result.stderr
+    assert (
+        "Bitte" if language == "de" else ("Extract", "Please")[missing in ("python3.11", "uv")]
+    ) in result.stderr

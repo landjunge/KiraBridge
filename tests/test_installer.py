@@ -1437,7 +1437,10 @@ def test_guided_service_supports_the_recorded_launcher(monkeypatch, tmp_path):
     assert definition["RunAtLoad"] and definition["KeepAlive"] == {"SuccessfulExit": False}
 
 
-def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkeypatch, tmp_path):
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_activate_and_rollback_release_sqlite_before_bootstrap(
+    installer, monkeypatch, tmp_path, capsys, language
+):
     import sqlite3
 
     prefix = tmp_path / "install"
@@ -1453,6 +1456,7 @@ def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkey
     release.mkdir()
     (release / "release.json").write_text(json.dumps({"version": "0.8.0rc15", "commit": "a" * 40}))
     args = SimpleNamespace(
+        language=language,
         prefix=prefix,
         config=config,
         launcher=tmp_path / "bin/kirabridge",
@@ -1483,9 +1487,29 @@ def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkey
     assert tunnel_restarts == [args.plist.parent]
     installer.rollback(args)
     assert tunnel_restarts == [args.plist.parent, args.plist.parent]
+    summary = capsys.readouterr().err
+    assert ("is installed" if language == "en" else "ist installiert") in summary
+    assert (
+        "Previous version restored" if language == "en" else "Vorherige Version wiederhergestellt"
+    ) in summary
     assert writes == ["bootstrap", "bootstrap"]
     with sqlite3.connect(database) as db:
         assert db.execute("select count(*) from preserved").fetchone()[0] == 2
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("cancelled", [True, False])
+def test_installer_localized_exit(installer, monkeypatch, capsys, language, cancelled):
+    def fail():
+        if cancelled:
+            raise KeyboardInterrupt
+        raise RuntimeError("test")
+
+    monkeypatch.setattr(installer, "_main", fail)
+    monkeypatch.setattr(installer, "ERROR_LANGUAGE", language)
+    assert installer.main() == (130 if cancelled else 1)
+    expected = ("Cancelled", "ERROR") if language == "en" else ("ABGEBROCHEN", "FEHLER")
+    assert capsys.readouterr().err.startswith(expected[0 if cancelled else 1])
 
 
 def test_rollback_retains_core_checkpoint_until_tunnel_restart_succeeds(
