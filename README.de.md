@@ -38,7 +38,7 @@
 
 **Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc88**; dafür ist kein Installer veröffentlicht. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
@@ -48,7 +48,7 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 
-Verbinde ChatGPT mit freigegebenen Werkzeugen auf deinem Rechner. Starte mit der veröffentlichten Vorabversion für deine Plattform und der Verbindungsanleitung unten. In den Release-Notizen steht, was auf Desktop und Debian verfügbar ist.
+Verbinde ChatGPT mit freigegebenen Werkzeugen auf deinem Rechner. Wähle eines der veröffentlichten Pakete oben und folge der Verbindungsanleitung unten. In den Release-Notizen steht, was auf Desktop und Debian verfügbar ist.
 
 KiraBridge verbindet die Werkzeuge. Jedes Repo erklärt seinen eigenen Funktionsstand und welche Teile du separat nutzen kannst.
 
@@ -77,7 +77,7 @@ KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Famil
 
 KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
 
-Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus, bevor du erneut sendest.
+Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus. Sende dieselbe Nachricht nicht erneut, solange nicht bestätigt ist, dass sie nicht angenommen wurde.
 
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
