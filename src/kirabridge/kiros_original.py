@@ -76,6 +76,26 @@ def _selection(team):
     return binding, cwd, token
 
 
+# Codex 0.177.4 also sends lifecycle timestamps and nullable metadata.
+# Recognize the envelope only. None of these fields belong in the public frame.
+_NULL_ONLY = {"delivery", "moderation", "memoryCitation", "questions", "recipient"}
+_TIMESTAMPS = {"startedAtMs", "completedAtMs"}
+_MESSAGE_KEYS = (
+    {
+        "type",
+        "id",
+        "phase",
+        "text",
+        "role",
+        "visibility",
+        "private",
+        "channel",
+    }
+    | _NULL_ONLY
+    | _TIMESTAMPS
+)
+
+
 def _public_lines(page, state):
     turns = page["data"]
     if not isinstance(turns, list) or len(turns) != 1:
@@ -92,25 +112,18 @@ def _public_lines(page, state):
     for item in turn["items"]:
         if (
             item.get("type") != "agentMessage"
-            or set(item)
-            - {
-                "type",
-                "id",
-                "phase",
-                "text",
-                "role",
-                "visibility",
-                "private",
-                "channel",
-                "recipient",
-                "memoryCitation",
-            }
+            or not _MESSAGE_KEYS.issuperset(item)
+            or any(item.get(key) is not None for key in _NULL_ONLY)
+            or any(
+                type(item[key]) is not int or item[key] < 0
+                for key in _TIMESTAMPS
+                if item.get(key) is not None
+            )
             or item.get("phase") not in ("commentary", "final_answer")
             or item.get("role", "assistant") != "assistant"
             or item.get("visibility", "public") != "public"
             or item.get("private", False) is not False
             or item.get("channel", "public") not in ("public", "commentary", "final")
-            or item.get("recipient") is not None
         ):
             continue
         text = item["text"]

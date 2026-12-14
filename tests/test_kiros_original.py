@@ -273,15 +273,38 @@ def test_native_grid_uses_a_transient_non_terminal_cell():
         assert ".readOriginal =" in (desktop / file).read_text()
 
 
-async def test_real_host_reader_over_synthetic_protocol_only(host):
+def vscode_message(index):
+    return {
+        "completedAtMs": 1700000000100 + index,
+        "delivery": None,
+        "id": f"synthetic-{index}",
+        "memoryCitation": None,
+        "moderation": None,
+        "phase": "commentary",
+        "questions": None,
+        "startedAtMs": 1700000000000 + index,
+        "text": f"Public step {index}",
+        "type": "agentMessage",
+    }
+
+
+@pytest.mark.parametrize("version", ["0.169.0", "0.177.4"])
+async def test_real_host_reader_over_synthetic_protocol_only(host, version):
     from types import SimpleNamespace
 
     from test_native_codex_delivery import ROOT, Protocol
 
     grant = json.loads(host.grant.read_text())
-    grant["binding"].update(thread_id=ROOT, session_id=ROOT, source="vscode")
+    grant["binding"].update(
+        thread_id=ROOT, session_id=ROOT, source="vscode", protocol_version=version
+    )
     save(host.grant, grant)
     protocol = Protocol(reader.NativeCodexBinding.model_validate(grant["binding"]))
+    expected = [dict(phase="commentary", text="Public\nprogress")]
+    if version == "0.177.4":
+        horizontal_workspace(host)
+        host.turn["items"] = [vscode_message(1), vscode_message(2)]
+        expected = [dict(phase="commentary", text=f"Public step {i}") for i in (1, 2)]
     protocol.reply_turns = [host.turn]
     transport = CodexHost(
         socket_factory=lambda _: (SimpleNamespace(close=lambda: None), protocol.generation),
@@ -290,7 +313,7 @@ async def test_real_host_reader_over_synthetic_protocol_only(host):
     offer = await reader.original_frame(TEAM, host=transport)
     assert offer["lines"] == []
     frame = await reader.original_frame(TEAM, offer["selection"], host=transport)
-    assert frame["lines"] == [dict(phase="commentary", text="Public\nprogress")]
+    assert frame["lines"] == expected
     verify = ["initialize", "initialized", "thread/read"]
     assert [r["method"] for r in protocol.calls] == verify[:2] + verify + [
         "thread/turns/list"
@@ -448,3 +471,31 @@ fixture.check(1800, 1060)
         ["swift", "-"], input=script, cwd=tmp_path, text=True, capture_output=True, timeout=90
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"delivery": "private"},
+        {"moderation": {}},
+        {"memoryCitation": {"text": "SECRET"}},
+        {"questions": []},
+        {"questions": False},
+        {"unknown": None},
+        {"visibility": "private"},
+        {"role": "user"},
+        {"recipient": "tool"},
+        {"type": "commandExecution"},
+        {"phase": "analysis"},
+        {"startedAtMs": True},
+        {"completedAtMs": "SECRET"},
+        {"startedAtMs": -1},
+    ],
+)
+def test_vscode_metadata_never_releases_hidden_content(change):
+    hidden = {**vscode_message(1), "text": "SECRET", **change}
+    public = {**vscode_message(2), "phase": "final_answer"}
+    page = {"data": [dict(id="turn", status="completed", items=[hidden, public])]}
+    assert reader._public_lines(page, "idle") == [
+        {"phase": "final_answer", "text": "Public step 2"}
+    ]
