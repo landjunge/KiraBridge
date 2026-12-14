@@ -25,7 +25,7 @@ THREADDESK = "30b8321b901c9d20a72ab8b3d930803ec077cc54"
 # KirOS ships on desktop and headless Linux: a fixed KiraBridge module in the same
 # release venv, updated only with KiraBridge. The automatic pin workflow advances
 # to green KirOS main descendants. Keep the literal assignment for Windows and CI.
-KIROS = "d493ff4523c5c485da4ae7478c9ac8532daed9e3"
+KIROS = "9c433a218bef4dd05d88a604d2c4764ab2089877"
 # TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
 # agent_gate before each agent run and books each run's reported cost in its ledger.
 # The fingerprint covers the local package. The separate web server needs its own environment.

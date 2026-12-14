@@ -63,7 +63,7 @@ are kept. New tasks, results and UNKNOWN states stay in the current database.
 Rollback does not copy an old database backup over that data.
 
 **Headless KirOS in the development package.** The archive includes a wheel
-from KirOS commit `d493ff4523c5c485da4ae7478c9ac8532daed9e3`. The installer
+from KirOS commit `9c433a218bef4dd05d88a604d2c4764ab2089877`. The installer
 checks the commit and SHA-256, installs this wheel offline into the release
 environment and checks `kiros --version`. Initial KiraBridge preparation
 still requires network access. No desktop app or additional service is started.
