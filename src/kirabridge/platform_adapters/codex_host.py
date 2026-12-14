@@ -416,7 +416,11 @@ class CodexHost:
                     raise refused("native_codex_target_changed")
             params = {
                 "threadId": binding.thread_id,
-                "clientUserMessageId": message_id,
+                "clientUserMessageId": (
+                    f"{message_id}:{prepared['work_event_seq']}"
+                    if "work_event_seq" in prepared
+                    else message_id
+                ),
                 "input": [{"type": "text", "text": body, "text_elements": []}],
             }
             if current["expected_turn_id"] is not None:

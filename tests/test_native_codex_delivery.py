@@ -780,3 +780,20 @@ async def test_reply_reads_only_one_full_turn_per_page(binding):
         row = await _reply_turn(pages, binding.thread_id, target)
         assert row == ({"id": target} if target != "9" else None)
         assert pages.calls == expected
+
+
+async def test_work_return_rpc_ids_are_distinct_per_event(binding):
+    protocol = Protocol(binding)
+    host = protocol.host()
+
+    async def before_send(observation):
+        assert observation["operation"] == "turn/steer"
+
+    for seq in (17, 26):
+        prepared = await host.prepare(binding)
+        prepared["work_event_seq"] = seq
+        await host.deliver(binding, prepared, "same-work", "status", before_send)
+    assert [r["params"]["clientUserMessageId"] for r in protocol.inputs()] == [
+        "same-work:17",
+        "same-work:26",
+    ]

@@ -114,7 +114,7 @@ Worker-Routing oder angeforderte lokale Werkzeuge und MCP-Rechte schließen
 diesen Weg aus. Ohne Ziel läuft die konfigurierte Automatik wie bisher.
 
 In der Teamkonsole steht die **Zielsitzung** direkt auf der Auftragskarte.
-Die Bindung löst keine Postfachzustellung aus und weckt niemanden automatisch.
+Die Zuweisung allein verschickt keine Postfachnachricht und startet keinen Worker.
 Nur die Annahme dieses Auftrags belegt den Empfang.
 Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
 bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
@@ -153,8 +153,8 @@ kirabridge --principal "$WORKER" team work "$TEAM" --compact
 
 Über MCP heißt das Werkzeug `team_work_progress(request)`. Die Kompaktansicht
 zeigt die letzte Meldung unter `progress`. Die nächste Fortschrittsmeldung hebt
-den temporären Blocker auf. Beide Meldungen lassen den Auftrag weiterlaufen
-und wecken den Koordinator nicht. [MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
+den temporären Blocker auf. Bei beiden Meldungen läuft der Auftrag weiter.
+Normaler Fortschritt bleibt auf dem Board. [MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
 
 Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
 Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
@@ -164,6 +164,14 @@ Senderrechten einen sofortigen Zustellversuch über den bestehenden
 Codex-Eingabekanal. Er übermittelt nur Auftragsreferenz und Status. Ist der
 Kanal belegt, die Bindung geändert oder der Empfang unklar, endet der Versuch
 ohne erneute Abfrage, Warteschlange oder Nachlieferung.
+
+Bei einem neuen Auftrag an eine bestimmte Codex- oder Claude-CLI belegt
+die Annahme den Empfang. Ein Modellstart lässt sich daraus nicht ableiten.
+Ein vorübergehender Blocker und der Abschluss erhalten jeweils einen
+eigenen Versuch mit `work_id` und `event_seq`. Unmittelbar vor der Eingabe
+prüft die Bridge Teamrevision, aktive Rollen, Rechte, Identitäten und
+Generationen beider Sitzungen erneut. Zwei Codex-Fenster brauchen
+verschiedene Sitzungen. Nach einem Neustart holt die Bridge nichts nach.
 
 Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
 weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro

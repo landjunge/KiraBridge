@@ -110,7 +110,7 @@ A model pin, worker routing, local tool requests or MCP grants exclude this
 path. Omit the target to keep the configured automatic dispatch.
 
 The team console shows the **Target session** on the work card.
-The binding triggers no inbox delivery or automatic wake. Only a claim
+Assignment alone sends no inbox message and starts no worker. Only a claim
 for this assignment proves receipt. Claim and
 complete addressed work in that CLI window. The console offers these actions
 only for your own unaddressed manual work with write access and no CLI binding.
@@ -145,8 +145,8 @@ kirabridge --principal "$WORKER" team work "$TEAM" --compact
 
 MCP exposes the same operation as `team_work_progress(request)`. The compact
 board shows the latest `progress` entry. A temporary blocker clears on the
-next progress report. Neither report ends the task, restarts it or wakes
-the coordinator. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
+next progress report. Both reports leave the task running. Ordinary
+progress stays on the board. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
 
 With `team.coordinator_resume=false`, a new TeamWork assignment can notify
 the Codex coordinator that created it. The authenticated session must match
@@ -155,6 +155,13 @@ the Codex coordinator that created it. The authenticated session must match
 existing Codex input channel, subject to the sender’s grants. Only the work
 reference and status are sent. A busy channel, changed binding or uncertain
 receipt ends the attempt. There is no polling, backlog or retry.
+
+For a new assignment to a specific Codex or Claude CLI, a claim records
+receipt. It does not prove a model started. A temporary `blocked` report
+and the final result each have their own attempt keyed by `work_id` and
+`event_seq`. The bridge rechecks the team revision, active roles, grants,
+identities and generations of both sessions just before input. Two Codex
+windows must have distinct sessions. No older reports are sent on restart.
 
 With `team.coordinator_resume` and completion notices enabled, a blocker or
 completion wakes the automated delegator once per notice. For pinned

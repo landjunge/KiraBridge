@@ -1,0 +1,173 @@
+"""Only the original, still authorized session pair can return a fresh event."""
+
+import pytest
+from test_team_manager import domain as domain_fixture
+from test_team_manager import work
+from test_team_work_wake import TEAM, events, setup
+
+from kirabridge.session_identity import end, issue
+from kirabridge.team_manager import TeamManager
+from kirabridge.team_manager.models import TeamWorkClaim, TeamWorkComplete, TeamWorkProgress
+
+domain = domain_fixture
+
+
+def accepted(team, origin, worker):
+    item = team.delegate("codex", work(team_id=TEAM, assignee_session=worker), session=origin)
+    ref = dict(team_id=TEAM, work_id=item["id"])
+    team.work_claim("codex", TeamWorkClaim(**ref, idempotency_key="claim"), session=worker)
+    return item, ref
+
+
+@pytest.mark.parametrize("uncertain", [False, True])
+async def test_separate_events_once_even_across_restart(domain, tmp_path, uncertain):
+    dispatcher, host, origin = setup(domain, tmp_path, uncertain=uncertain)
+    worker = issue(domain.store, "codex", "codex")[0]
+    item, ref = accepted(domain, origin, worker)
+    for status in ("progress", "blocked"):
+        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=status)
+        for _ in range(2):
+            domain.work_progress("codex", update, session=worker)
+        if status == "progress":
+            assert dispatcher.ping_worker is None
+    await dispatcher.ping_worker
+    domain.work_progress("codex", update, session=worker)
+    finish = TeamWorkComplete(**ref, result="PRIVATE", success=False, idempotency_key="finish")
+    domain.work_complete("codex", finish, session=worker)
+    await dispatcher.ping_worker
+    rows = events(domain, item)
+    requested = [m["event_seq"] for kind, m in rows if kind == "team.work_wake_requested"]
+    outcome = "unknown" if uncertain else "submitted"
+    assert [
+        m["event_seq"] for kind, m in rows if kind.endswith("_" + outcome) and "ping" in kind
+    ] == requested
+    assert len(set(requested)) == len(host.deliveries) == 2
+    for (wid, body, _), seq, status in zip(
+        host.deliveries, requested, ("blocked", "failed"), strict=True
+    ):
+        assert wid == item["id"] and f"event_seq={seq}" in body and status in body
+        assert "PRIVATE" not in body
+    fresh = TeamManager(domain.bridge)
+    dispatcher.teams = fresh
+    dispatcher.ping_worker = None
+    assert not fresh.pending_native_pings() and not fresh.resume_coordinators()
+    fresh.work_complete("codex", finish, session=worker)
+    assert dispatcher.ping_worker is None and host.prepare_calls == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["revision", "role", "inactive", "origin", "worker", "identity", "generation", "grant", "host"],
+)
+async def test_recheck_at_input_boundary(domain, tmp_path, change, monkeypatch):
+    dispatcher, host, origin = setup(domain, tmp_path)
+    worker = issue(domain.store, "codex", "codex")[0]
+    item, ref = accepted(domain, origin, worker)
+    db = domain.store.db
+
+    async def deliver(binding, prepared, wid, body, before_send):
+        assert prepared["work_event_seq"]
+        if change == "revision":
+            db.execute("UPDATE teams SET revision=revision+1 WHERE id=?", (TEAM,))
+        if change == "role":
+            db.execute(
+                "UPDATE team_members SET role='worker' WHERE team_id=? AND principal='codex'",
+                (TEAM,),
+            )
+        if change == "inactive":
+            db.execute(
+                "UPDATE team_members SET active=0 WHERE team_id=? AND principal='codex'", (TEAM,)
+            )
+        if change in {"origin", "worker"}:
+            end(domain.store, origin if change == "origin" else worker)
+        if change == "identity":
+            db.execute("UPDATE host_sessions SET created=created+1 WHERE id=?", (origin,))
+        if change == "generation":
+            db.execute(
+                "INSERT OR REPLACE INTO team_session_generations VALUES(?,'codex',42)", (TEAM,)
+            )
+        if change == "grant":
+            domain.config.principals["codex"].capabilities.remove("session.input")
+        await before_send({"host_generation": "changed"} if change == "host" else {})
+        host.deliveries.append(wid)
+
+    monkeypatch.setattr(host, "deliver", deliver)
+    finish = TeamWorkComplete(**ref, result="done", idempotency_key="finish")
+    domain.work_complete("codex", finish, session=worker)
+    await dispatcher.ping_worker
+    assert host.prepare_calls == 1 and not host.deliveries
+    assert events(domain, item)[-1][0] == "team.message_native_ping_failed"
+    assert not domain.pending_native_pings()
+    if change == "grant":
+        domain.config.principals["codex"].capabilities.append("session.input")
+        fresh = TeamManager(domain.bridge)
+        dispatcher.teams = fresh
+        dispatcher.ping_worker = None
+        fresh.work_complete("codex", finish, session=worker)
+        assert not fresh.pending_native_pings() and dispatcher.ping_worker is None
+
+
+@pytest.mark.parametrize("reason", ["self", "grant", "wrong"])
+async def test_no_late_targeted_enrollment(domain, tmp_path, reason):
+    dispatcher, host, origin = setup(domain, tmp_path)
+    worker = origin if reason == "self" else issue(domain.store, "codex", "codex")[0]
+    if reason == "wrong":
+        origin = issue(domain.store, "codex", "codex")[0]
+    caps = domain.config.principals["codex"].capabilities
+    if reason == "grant":
+        caps.remove("session.input")
+    _, ref = accepted(domain, origin, worker)
+    if reason == "grant":
+        caps.append("session.input")
+    domain.work_complete(
+        "codex", TeamWorkComplete(**ref, result="done", idempotency_key="end"), session=worker
+    )
+    assert dispatcher.ping_worker is None and not host.prepare_calls
+    assert not domain.store.db.execute("SELECT 1 FROM team_work_wakes").fetchone()
+
+
+@pytest.mark.parametrize("revoke", ["sender_peer", "recipient_peer", "agent", "none"])
+async def test_cross_principal_requires_both_peers_and_execution(domain, tmp_path, revoke):
+    from kirabridge.bridge_core.config import AgentConfig, TeamWorkerConfig
+
+    dispatcher, host, origin = setup(domain, tmp_path)
+    cfg = domain.config
+    cfg.principals["claude"] = policy = cfg.principals["local"].model_copy(deep=True)
+    policy.agents = ["claude", "codex"]
+    cfg.principals["codex"].message_peers.append("claude")
+    cfg.agents["claude"] = AgentConfig(kind="claude_code")
+    cfg.team.workers["claude"] = TeamWorkerConfig(
+        agent="claude", cwd=policy.roots[0], execution_scope="separate_managed_session"
+    )
+    domain.store.db.execute("INSERT INTO team_members VALUES(?,'claude','worker',1)", (TEAM,))
+    worker = issue(domain.store, "claude", "claude")[0]
+    item = domain.delegate(
+        "codex", work(team_id=TEAM, assignee="claude", assignee_session=worker), session=origin
+    )
+    ref = dict(team_id=TEAM, work_id=item["id"])
+    domain.work_claim("claude", TeamWorkClaim(**ref, idempotency_key="claim"), session=worker)
+    if revoke == "sender_peer":
+        policy.message_peers.remove("codex")
+    if revoke == "recipient_peer":
+        cfg.principals["codex"].message_peers.remove("claude")
+    if revoke == "agent":
+        policy.agents.remove("codex")
+    finish = TeamWorkComplete(**ref, result="PRIVATE", idempotency_key="finish")
+    assert domain.work_complete("claude", finish, session=worker)["state"] == "completed"
+    if revoke == "none":
+        await dispatcher.ping_worker
+        assert len(host.deliveries) == 1
+    else:
+        assert dispatcher.ping_worker is None and not host.prepare_calls
+
+
+async def test_superseded_blocker_never_reaches_input(domain, tmp_path):
+    dispatcher, host, origin = setup(domain, tmp_path)
+    worker = issue(domain.store, "codex", "codex")[0]
+    _, ref = accepted(domain, origin, worker)
+    for status in ("blocked", "progress"):
+        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=status)
+        domain.work_progress("codex", update, session=worker)
+    await dispatcher.ping_worker
+    assert not host.prepare_calls and not host.deliveries
+    assert not domain.pending_native_pings()

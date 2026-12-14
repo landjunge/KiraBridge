@@ -83,6 +83,7 @@ async def deliver_visible(dispatcher, item, record):
                 "team.message_native_ping_submitting",
                 identifier,
                 operation="visible_return",
+                **({"event_seq": item["work_event_seq"]} if "work_event_seq" in item else {}),
                 terminal_input_attempted=True,
                 automatic_retry=False,
             )

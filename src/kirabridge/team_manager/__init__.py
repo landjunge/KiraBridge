@@ -19,7 +19,7 @@ from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
 from kirabridge.team_manager import compact as compact_board
-from kirabridge.team_manager import turn_claim, work_reporter, work_wake
+from kirabridge.team_manager import targeted_wake, turn_claim, work_reporter, work_wake
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -90,6 +90,10 @@ CREATE TABLE IF NOT EXISTS team_work_reporters (
 CREATE TABLE IF NOT EXISTS team_work_wakes (
  work_id TEXT PRIMARY KEY REFERENCES team_work(id), origin TEXT NOT NULL,
  revision INTEGER NOT NULL, attempt TEXT, event_seq INTEGER UNIQUE REFERENCES team_events(seq)
+);
+CREATE TABLE IF NOT EXISTS team_work_wake_events (
+ work_id TEXT NOT NULL REFERENCES team_work_wakes(work_id),
+ event_seq INTEGER PRIMARY KEY REFERENCES team_events(seq), attempt TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS team_sessions (
  team_id TEXT NOT NULL REFERENCES teams(id), principal TEXT NOT NULL,
@@ -2089,7 +2093,8 @@ class TeamManager:
             )
             if targeted:
                 work_reporter.reserve(self, work_id, request, principal)
-            if not targeted:
+                targeted_wake.enroll(self, work_id, principal, session)
+            else:
                 work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
@@ -2313,6 +2318,8 @@ class TeamManager:
                     **proof,
                 )
                 self._remember(principal, team_id, "work_progress", request, str(seq))
+                if work.get("assignee_session") and request.status == "blocked":
+                    work_wake.notify_targeted(self, work_id, seq)
             return {
                 "team_id": team_id,
                 "work_id": work_id,
@@ -2376,7 +2383,9 @@ class TeamManager:
                 **(self._completion_report_fields(work) if request.success else {}),
             )
             targeted = work.get("assignee_session") is not None
-            if not targeted:
+            if targeted:
+                work_wake.notify_targeted(self, request.work_id, event_seq)
+            else:
                 self._record_work_notice(request.work_id, event_seq)
         if not targeted:
             self.wake.set()

@@ -159,9 +159,10 @@ Für jede gezielte Zuweisung meldet `assignee_availability` die Route
 `manual_session` mit Status `unknown` und Grund `session_bound_delivery_unverified`.
 Die Bindung löst keine Postfachzustellung aus. Quittungen anderer Aufträge
 oder Fenster bleiben unberücksichtigt. Nur der Claim dieses Auftrags belegt
-seine Annahme. Es gibt keinen Core-Task, Dispatcher-Start, automatischen
-Koordinatoraufruf oder Ersatzempfänger. Der Abschluss steht im Team-Board
-und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
+seine Annahme. Die Zuweisung startet keinen Core-Task und hat keinen
+Ersatzempfänger. Bei neuen CLI-Aufträgen können Blocker und Abschluss
+getrennt an die bereits gebundene Codex-Koordinatorsitzung zurückgehen.
+Der Abschluss steht im Team-Board und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
 
 Der Auftrag bleibt öffentlich `queued_manual`. Die Zielbindung pro `work_id`
 in `team_work_targets` enthält Sitzung, Identitäts-Hash und Teamgeneration.
@@ -407,10 +408,12 @@ existing authenticated CLI. The principal, session agent and approved worker
 must match. Team rights, automatic authorization, the approved agent, identity,
 generation and profile are rechecked through completion and child delegation.
 Model pins, worker routing and local or MCP tool requests are rejected.
-Direct CLI work starts no task, fallback session or coordinator turn.
+Assigning direct CLI work starts no task, fallback session or coordinator turn.
 The team board and events retain the result. For all targeted work,
 `manual_session` records a binding with unknown delivery. There is no inbox
-delivery or automatic wake. Only the assignment's own claim proves receipt.
+delivery at assignment. Only the assignment's own claim proves receipt.
+For new CLI assignments, blockers and final results can separately notify
+the previously bound Codex coordinator session.
 Omitting the session preserves
 automatic dispatch and legacy hashes including a null `parent_id`. Only an absent or null
 `assignee_session` is omitted. Both queued and claimed targeted work stay
