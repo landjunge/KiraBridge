@@ -2129,6 +2129,39 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             )
         )
 
+    @server.tool(annotations=read)
+    async def team_kiros_sessions(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Observe the KirOS-hosted sessions of an explicitly linked team on this host.
+
+        Requires active team membership and session.inspect. A running process
+        is not proof of accepted work. No input, terminal focus, or task creation.
+        """
+        from kirabridge.kiros_workspace import team_host_sessions
+
+        principal = identity(ctx)
+
+        def authorize():
+            bridge.teams._team(principal, team_id)
+            bridge.security.principal(principal, "session.inspect")
+            return {"host_id": bridge.teams.coordinator_roles.host_id}
+
+        authorization = safe(authorize)
+        if "error" in authorization:
+            return authorization
+        result = await asyncio.to_thread(safe, lambda: team_host_sessions(team_id))
+        if "error" in result:
+            return result
+        authorization = safe(authorize)
+        if "error" in authorization:
+            return authorization
+        return {
+            "team_id": team_id,
+            **authorization,
+            "platform": sys.platform,
+            "observed_at": time.time(),
+            **result,
+        }
+
     @server.tool(annotations=write)
     def team_session_clear(request: TeamSessionClear, ctx: Context) -> dict[str, Any]:
         """Forget a bound session so the next turn starts fresh; never replays a turn."""

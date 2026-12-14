@@ -72,6 +72,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
 
+Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. Work status requires a separate team receipt.
+
 ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
 
 The tools can be used separately. Together, they aim to make the whole task traceable: which session took it on, what access was approved, what it cost, and what evidence supports the result. That's where 4AllPass, TollGate and Agent Authority fit in. With KiraBridge, you can reach the tools by voice and also operate functions you have authorized on your computer.

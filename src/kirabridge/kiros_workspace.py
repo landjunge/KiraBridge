@@ -106,6 +106,47 @@ def _host_registry():
     return None
 
 
+def team_host_sessions(team_id):
+    """Project only the local KirOS workspace explicitly linked to this Bridge team."""
+    try:
+        from kiros import host, host_overview
+        from kiros.errors import KirosError
+    except ImportError:
+        return {"source_status": "unavailable", "reason": "kiros_overview_unavailable"}
+
+    try:
+        workspace = host.load()
+    except KirosError:
+        return {"source_status": "unavailable", "reason": "kiros_workspace_unreadable"}
+    teams = [team for team in workspace["teams"] if team.get("bridgeTeamID") == team_id]
+    if len(teams) != 1:
+        reason = "kiros_team_unlinked" if not teams else "kiros_team_ambiguous"
+        return {"source_status": "unavailable", "reason": reason}
+
+    overview = host_overview.collect(workspace, teams)
+    profiles = []
+    for row in overview["teams"][0]["profiles"]:
+        session = row["session"]
+        profiles.append(
+            {
+                **{
+                    key: row[key] for key in ("member_id", "name", "cli", "role", "state", "reason")
+                },
+                "session": (
+                    {key: session[key] for key in ("id", "pid", "generation", "started")}
+                    if session
+                    else None
+                ),
+                "work_state": "unknown",
+            }
+        )
+    return {
+        "source_status": ("observed" if overview["registry"] == "ok" else "unavailable"),
+        "workspace_id": teams[0]["id"],
+        "profiles": profiles,
+    }
+
+
 def _require_session_owner(current, session_id=None):
     if current is not None and current["id"] != session_id:
         raise BridgeError("session_already_running", "This team member already has a session")

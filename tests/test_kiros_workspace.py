@@ -759,3 +759,49 @@ def test_swift_zombie_cannot_confirm_generation(monkeypatch):
     lib.proc_pidinfo.side_effect = zombie
     monkeypatch.setattr(process_lifecycle, "_darwin_libs", lambda: (lib, None))
     assert process_lifecycle._darwin_generation(42) is None
+
+
+@pytest.mark.parametrize("linked", [0, 1, 2])
+def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch, linked):
+    from types import ModuleType, SimpleNamespace
+
+    module = ModuleType("kiros")
+    errors = ModuleType("kiros.errors")
+    errors.KirosError = ValueError
+    teams = [{"id": f"workspace-{i}", "bridgeTeamID": "rollout"} for i in range(linked)]
+    snapshot = {"teams": [*teams, {"id": "other", "bridgeTeamID": "foreign"}]}
+    module.host = SimpleNamespace(load=lambda: snapshot)
+    profiles = [
+        {
+            "member_id": f"member-{index}",
+            "name": "Same name",
+            "cli": "codex",
+            "role": "worker",
+            "state": "running",
+            "reason": None,
+            "session": {
+                "id": f"codex#{index}",
+                "pid": 100 + index,
+                "generation": f"generation-{index}",
+                "started": 123.0,
+                "binding": {"origin": "private"},
+            },
+        }
+        for index in (1, 2)
+    ]
+    collect = Mock(return_value={"teams": [{"profiles": profiles}], "registry": "ok"})
+    module.host_overview = SimpleNamespace(collect=collect)
+    monkeypatch.setitem(sys.modules, "kiros", module)
+    monkeypatch.setitem(sys.modules, "kiros.errors", errors)
+
+    result = workspace.team_host_sessions("rollout")
+    if linked != 1:
+        assert result["source_status"] == "unavailable"
+        assert result["reason"] == ("kiros_team_ambiguous" if linked else "kiros_team_unlinked")
+        collect.assert_not_called()
+        return
+    collect.assert_called_once_with(snapshot, teams)
+    assert result["source_status"] == "observed"
+    assert [row["session"]["id"] for row in result["profiles"]] == ["codex#1", "codex#2"]
+    assert {row["work_state"] for row in result["profiles"]} == {"unknown"}
+    assert all("binding" not in row["session"] for row in result["profiles"])
