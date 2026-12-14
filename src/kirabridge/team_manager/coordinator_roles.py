@@ -204,6 +204,33 @@ class CoordinatorRoles:
             )
         return next(iter(holders.values()), None)
 
+    def codex_return_target(self, team_id):
+        """Freeze the operator's exact local coordinator, never a name-only route."""
+        session = self.binding(team_id)
+        if not session or session["principal"] != "codex" or not self.native_ping_matches(team_id):
+            return None
+        handoff = self._handoff_view(self._latest(team_id))
+        if handoff and handoff["state"] == "pending":
+            return None
+        config = self.manager.config
+        worker = config.team.workers["codex"]
+        if worker.agent != "codex":
+            return None
+        scope = worker.execution_scope
+        if scope == "existing_native_codex_root":
+            binding = config.visible_handoffs.native_codex
+            if binding is None or binding.source != "cli":
+                return None
+        elif scope == "existing_visible_terminal":
+            binding = config.visible_handoffs.bindings.get("codex")
+            if not config.visible_handoffs.enabled or binding is None:
+                return None
+            if binding.codex_thread_id and binding.codex_thread_id != session["session_id"]:
+                return None
+        else:
+            return None
+        return {"scope": scope, "session": session, "binding": digest(binding.model_dump())}
+
     def native_ping_matches(self, team_id):
         expected = self.binding(team_id)
         row = self._eligible(team_id, "codex")

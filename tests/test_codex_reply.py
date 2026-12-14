@@ -557,3 +557,28 @@ async def test_cancellation_during_process_creation_adopts_and_reaps_late_handle
     with pytest.raises(asyncio.CancelledError):
         await task
     assert bound.reaped == [child]
+
+
+@pytest.mark.parametrize(
+    "case", ["active", "idle", "history", "sibling", "other_body", "twice", "writer"]
+)
+async def test_exact_input_receipt_is_not_a_final_reply(bound, case):
+    row = events()[1]
+    if case == "history":
+        append(bound.path, [row])
+    cursor = await prepared(bound)
+    if case == "sibling":
+        row["payload"]["thread_id"] = "other"
+    if case == "writer":
+        bound.writer_access = "r"
+    if case == "other_body":
+        row = events(body="another draft")[1]
+    if case != "history":
+        append(bound.path, {"idle": events()[:2], "twice": [row, row]}.get(case, [row]))
+    result = await bound.observer.input_receipt(
+        cursor, bound.binding, body=BODY, process_identity=bound.observe_identity
+    )
+    if case in {"active", "idle"}:
+        assert result == {"turn_id": TURN, "user_item_id": "new-user"}
+    else:
+        assert result is None

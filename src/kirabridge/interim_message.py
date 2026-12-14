@@ -57,7 +57,9 @@ def queue_frame(before, after):
     return "\n".join([*new[:-1], old[-1]])
 
 
-async def execute(bridge, task, args, target, binding, running, progress):
+async def execute(
+    bridge, task, args, target, binding, running, progress, *, coordinator_return=False
+):
     principal = task["principal"]
     policy = bridge.security.principal(principal, "agent.execute")
     bridge.security.principal(principal, "session.input")
@@ -120,7 +122,9 @@ async def execute(bridge, task, args, target, binding, running, progress):
                         "observation_attempt": attempt + 1,
                     }
                 )
-                if state.get("interim_ready"):
+                if state.get("interim_ready") or (
+                    coordinator_return and state.get("ready") and state.get("input_empty")
+                ):
                     before = output["text"]
                     break
                 if state.get("state") not in {"unknown", "working"} or attempt == 2:
@@ -140,7 +144,7 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 "payload_sha256": digest(approved.text),
                 "native_route": "existing_terminal_codex_enter_steer",
                 "app_server_steer": "not_bound",
-                "new_agent_turn": False,
+                "new_agent_turn": bool(state.get("ready")),
                 "interrupt_sent": False,
                 "automatic_retry": False,
                 "terminal_input_attempted": True,

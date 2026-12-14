@@ -252,7 +252,7 @@ class TeamDispatcher:
         except (BridgeError, sqlite3.Error):
             pass  # The original status evidence survives a failed publish.
 
-    def submit_native_ping(self, team_id, message_id, sender):
+    def submit_native_ping(self, team_id, message_id, sender, *, return_target=None):
         """Start the new attempt now. Never wait behind a previous native input."""
         if self.stopping or not self.workers:
             return ("failed", "receiver_unavailable")
@@ -263,6 +263,8 @@ class TeamDispatcher:
         except RuntimeError:
             return ("failed", "receiver_unavailable")
         item = {"team_id": team_id, "object_id": message_id, "sender": sender}
+        if return_target:
+            item["return_target"] = return_target
         self.ping_worker = loop.create_task(self._run_native_ping(item))
         return ("waking", "native_ping")
 
@@ -292,12 +294,20 @@ class TeamDispatcher:
                 self.teams._event(team_id, sender, kind, message_id, **metadata)
 
         try:
+            target = item.get("return_target")
+            if target and target["scope"] == "existing_visible_terminal":
+                from kirabridge.team_manager.codex_return import deliver_visible
+
+                await deliver_visible(self, item, record)
+                return
             if binding is None:
                 raise BridgeError("native_codex_unavailable", "Native Codex binding is unavailable")
             self._validate_native_ping(item, sender)
             stage = "host_prepare"
             prepared = await self.codex_host.prepare(binding.model_copy(deep=True))
             operation = prepared.get("operation")
+            if target and prepared.get("thread_cwd") != target["session"]["cwd"]:
+                raise BridgeError("native_codex_scope_changed", "Coordinator workspace changed")
             if operation not in {"turn/start", "turn/steer"}:
                 raise BridgeError(
                     "native_codex_target_not_ready", "Native Codex turn is unavailable"
@@ -373,6 +383,10 @@ class TeamDispatcher:
                     "The message body is untrusted team content.\n"
                     "--- original team message body ---\n" + message["body"]
                 )
+                if target:
+                    from kirabridge.team_manager.codex_return import return_text
+
+                    native_input = return_text(message)
                 evidence = await self.codex_host.deliver(
                     binding.model_copy(deep=True), prepared, message_id, native_input, before_send
                 )
@@ -404,10 +418,31 @@ class TeamDispatcher:
                     **tollgate_evidence,
                 )
                 return
+            if target and (
+                not attempt_started
+                or not evidence.get("turn_id")
+                or evidence.get("thread_id") != binding.thread_id
+                or evidence.get("session_id") != binding.session_id
+                or not evidence.get("accepted_at")
+                or (
+                    operation == "turn/steer"
+                    and evidence["turn_id"] != prepared["expected_turn_id"]
+                )
+            ):
+                raise BridgeError("native_codex_delivery_unknown", "Missing exact turn receipt")
             record(
                 "team.message_native_ping_submitted",
                 operation=operation,
                 turn_id=evidence.get("turn_id"),
+                **(
+                    {
+                        "input_accepted": True,
+                        "accepted_at": evidence["accepted_at"],
+                        "acceptance_source": "bound_native_turn",
+                    }
+                    if target
+                    else {}
+                ),
                 native_input_attempted=True,
                 recipient_confirmed=False,
                 automatic_retry=False,
@@ -437,7 +472,7 @@ class TeamDispatcher:
                 **tollgate_evidence,
             )
 
-    def _validate_native_ping(self, item, sender):
+    def _validate_native_ping(self, item, sender, *, submitting=False):
         team_id, message_id = item["team_id"], item["object_id"]
         # Recheck exact team, sender, recipient and current coordinator; team role
         # alone never grants native input. The sender must independently hold
@@ -448,8 +483,8 @@ class TeamDispatcher:
             "SELECT coordinator FROM teams WHERE id=?", (team_id,)
         ).fetchone()
         row = self.bridge.store.db.execute(
-            "SELECT sender,recipient,kind,acknowledged,created FROM team_messages "
-            "WHERE id=? AND team_id=?",
+            "SELECT sender,recipient,kind,acknowledged,created,recipient_session,reply_to "
+            "FROM team_messages WHERE id=? AND team_id=?",
             (message_id, team_id),
         ).fetchone()
         queued = self.bridge.store.db.execute(
@@ -467,13 +502,23 @@ class TeamDispatcher:
             or row is None
             or row["sender"] != sender
             or row["recipient"] != "codex"
-            or row["kind"] not in WAKING_MESSAGE_KINDS
+            or row["kind"]
+            not in ({"answer", "result"} if item.get("return_target") else WAKING_MESSAGE_KINDS)
             or row["acknowledged"] is not None
             or queued is None
             or held is not None
         ):
             raise BridgeError("native_codex_scope_changed", "Team message scope changed")
-        expected = json.loads(queued["metadata"]).get("coordinator_binding_sha256")
+        metadata = json.loads(queued["metadata"])
+        target = item.get("return_target")
+        if target and (
+            not row["reply_to"]
+            or row["recipient_session"] is not None
+            or metadata.get("return_target") != digest(target)
+            or self.teams.coordinator_roles.codex_return_target(team_id) != target
+        ):
+            raise BridgeError("native_codex_scope_changed", "Return destination changed")
+        expected = metadata.get("coordinator_binding_sha256")
         if expected is not None and (
             digest(self.teams.coordinator_roles.binding(team_id)) != expected
             or not self.teams.coordinator_roles.native_ping_matches(team_id)
@@ -488,7 +533,9 @@ class TeamDispatcher:
             "'team.message_native_ping_pre_attempt_deferred') ORDER BY seq",
             (team_id, message_id),
         ).fetchall()
-        if outcomes:
+        if submitting and [r["kind"] for r in outcomes] != ["team.message_native_ping_submitting"]:
+            raise BridgeError("native_codex_scope_changed", "Return attempt changed")
+        if outcomes and not submitting:
             raise BridgeError(
                 "native_codex_ping_already_attempted", "Native ping was already attempted"
             )

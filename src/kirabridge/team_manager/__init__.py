@@ -1450,6 +1450,41 @@ class TeamManager:
                 ),
             )
             self._remember(principal, request.team_id, operation, request, message_id)
+            # Pin the asking session when the question is recorded. An old conversation
+            # or a later coordinator must never inherit a return route.
+            origin = None
+            if (
+                not history_only
+                and principal == team["coordinator"] == "codex"
+                and not request.reply_to
+                and request.kind in WAKING_MESSAGE_KINDS
+                and sender_session is None
+            ):
+                origin = self.coordinator_roles.codex_return_target(request.team_id)
+            return_target = None
+            if (
+                not history_only
+                and recipient == team["coordinator"] == "codex"
+                and principal != recipient
+                and request.kind in {"answer", "result"}
+                and request.reply_to
+                and recipient_session is None
+                and parent["kind"] in WAKING_MESSAGE_KINDS
+                and not parent["reply_to"]
+            ):
+                original = self.store.db.execute(
+                    "SELECT metadata FROM team_events WHERE team_id=? AND object_id=? "
+                    "AND kind='team.message_recorded' LIMIT 1",
+                    (request.team_id, request.reply_to),
+                ).fetchone()
+                target = self.coordinator_roles.codex_return_target(request.team_id)
+                if (
+                    target
+                    and original
+                    and json.loads(original[0]).get("codex_origin") == digest(target)
+                ):
+                    return_target = target
+                    can_wake = True
             self._event(
                 request.team_id,
                 principal,
@@ -1457,12 +1492,13 @@ class TeamManager:
                 message_id,
                 recipient=recipient,
                 **({"recipient_role": "coordinator"} if addressed_role else {}),
+                **({"codex_origin": digest(origin)} if origin else {}),
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
-            if (
+            if return_target or (
                 name_wake
                 and recipient == "codex"
                 and team["coordinator"] == "codex"
@@ -1483,11 +1519,15 @@ class TeamManager:
                     message_id,
                     recipient="codex",
                     **({"coordinator_binding_sha256": digest(binding)} if binding else {}),
+                    **({"return_target": digest(return_target)} if return_target else {}),
                 )
                 native_ping_enrolled = True
         if native_ping_enrolled:
             wake = self.bridge.team_dispatcher.submit_native_ping(
-                request.team_id, message_id, principal
+                request.team_id,
+                message_id,
+                principal,
+                **({"return_target": return_target} if return_target else {}),
             )
         elif name_wake:
             wake = self._delivery_ticket(
