@@ -1,0 +1,295 @@
+"""Private temporary files and synthetic Codex RPC. No daemon, PTY or application."""
+
+import copy
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from kirabridge import kiros_original as reader
+from kirabridge.platform_adapters.codex_host import CodexHost
+
+TEAM, THREAD, SESSION, OTHER = (str(UUID(int=n)) for n in range(1, 5))
+UNKNOWN = {"state": "unknown"}
+
+
+class FakeHost(CodexHost):
+    def __init__(self, directory):
+        self.calls = []
+        self.generation = "first"
+        self.root = dict(
+            id=THREAD,
+            sessionId=SESSION,
+            source="cli",
+            cwd=str(directory),
+            parentThreadId=None,
+            attachedToThreadId=None,
+            status={"type": "active"},
+        )
+        self.turn = dict(
+            id="turn",
+            status="inProgress",
+            items=[
+                dict(type="userMessage", content=[dict(type="text", text="PRIVATE")]),
+                dict(type="reasoning", text="PRIVATE"),
+                dict(type="commandExecution", text="PRIVATE"),
+                dict(type="agentMessage", phase="analysis", text="PRIVATE"),
+                dict(type="agentMessage", phase="commentary", visibility="private", text="PRIVATE"),
+                dict(type="agentMessage", phase="commentary", isPrivate=True, text="PRIVATE"),
+                dict(type="agentMessage", phase="commentary", recipient="tool", text="PRIVATE"),
+                dict(type="agentMessage", phase="commentary", role="user", text="PRIVATE"),
+                dict(type="agentMessage", phase="commentary", text="Public\nprogress"),
+            ],
+        )
+        self.after_list = lambda: None
+
+    @asynccontextmanager
+    async def connection(self, binding):
+        yield self, self.generation
+
+    async def call(self, method, params):
+        self.calls.append(method)
+        if method == "thread/read":
+            assert params == {"threadId": THREAD, "includeTurns": False}
+            return {"thread": copy.deepcopy(self.root)}
+        assert method == "thread/turns/list"
+        assert params == dict(threadId=THREAD, itemsView="full", sortDirection="desc", limit=1)
+        page = {"data": [copy.deepcopy(self.turn)]}
+        self.after_list()
+        return page
+
+
+def save(path, data):
+    path.write_text(json.dumps(data))
+    path.chmod(0o600)
+
+
+@pytest.fixture
+def host(tmp_path, monkeypatch):
+    folder = tmp_path.resolve()
+    folder.chmod(0o700)
+    monkeypatch.setattr(reader.paths, "config_dir", lambda: folder)
+    host = FakeHost(folder)
+    host.grant = folder / f"kiros-original-{TEAM}.json"
+    host.workspace = folder / "kiros-workspace.json"
+    save(
+        host.workspace,
+        dict(
+            version=1,
+            workspace=dict(
+                selectedTeamID=TEAM.upper(),
+                teams=[dict(id=TEAM, members=[], layout=dict(mode="grid", panes=[]))],
+            ),
+        ),
+    )
+    save(
+        host.grant,
+        dict(
+            team_id=TEAM,
+            cwd=str(folder),
+            binding=dict(
+                thread_id=THREAD,
+                session_id=SESSION,
+                source="cli",
+                codex_home=str(folder),
+                host_executable=str(folder / "not-executed"),
+            ),
+        ),
+    )
+    return host
+
+
+async def choose(host):
+    offered = await reader.original_frame(TEAM, host=host)
+    assert offered["thread"] == THREAD and offered["session"] == SESSION
+    assert not offered["lines"] and host.calls == ["thread/read", "thread/read"]
+    host.calls.clear()
+    return offered["selection"]
+
+
+async def test_explicit_read_replaces_frame_and_never_exposes_user_or_tool_items(host):
+    files = {p: p.read_bytes() for p in host.workspace.parent.iterdir()}
+    key = await choose(host)
+    first = await reader.original_frame(TEAM, key, host=host)
+    assert first["lines"] == [dict(phase="commentary", text="Public\nprogress")]
+    host.root["status"]["type"] = "idle"
+    host.turn.update(status="completed")
+    host.turn["items"].append(dict(type="agentMessage", phase="final_answer", text="Answer"))
+    last = await reader.original_frame(TEAM, key, host=host)
+    assert last == await reader.original_frame(TEAM, key, host=host)
+    assert last["lines"] == first["lines"] + [dict(phase="final_answer", text="Answer")]
+    assert "PRIVATE" not in json.dumps(last)
+    assert host.calls == ["thread/read", "thread/turns/list", "thread/read"] * 3
+    assert files == {p: p.read_bytes() for p in host.workspace.parent.iterdir()}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "grant",
+        "workspace",
+        "generation",
+        "thread",
+        "session",
+        "source",
+        "child",
+        "attached",
+        "cwd",
+        "unloaded",
+        "state",
+        "timeout",
+    ],
+)
+@pytest.mark.parametrize("during", [False, True])
+async def test_change_never_discloses_frame(host, change, during):
+    key = await choose(host)
+
+    def mutate():
+        if change == "grant":
+            grant = json.loads(host.grant.read_text())
+            grant["binding"]["session_id"] = OTHER
+            save(host.grant, grant)
+        elif change == "workspace":
+            saved = json.loads(host.workspace.read_text())
+            saved["workspace"]["selectedTeamID"] = OTHER
+            save(host.workspace, saved)
+        elif change == "generation":
+            host.generation = "next"
+        elif change == "timeout":
+            raise TimeoutError("PRIVATE")
+        else:
+            host.root.update(
+                {
+                    "thread": {"id": OTHER},
+                    "session": {"sessionId": OTHER},
+                    "source": {"source": "vscode"},
+                    "child": {"parentThreadId": OTHER},
+                    "attached": {"attachedToThreadId": OTHER},
+                    "cwd": {"cwd": str(host.workspace.parent.parent)},
+                    "unloaded": {"status": {"type": "notLoaded"}},
+                    "state": {"status": {"type": "idle"}},
+                }[change]
+            )
+
+    if during:
+        host.after_list = mutate
+    elif change == "timeout":
+
+        @asynccontextmanager
+        async def fail(binding):
+            raise TimeoutError("PRIVATE")
+            yield
+
+        host.connection = fail
+    else:
+        mutate()
+    assert await reader.original_frame(TEAM, key, host=host) == UNKNOWN
+    if not during and change != "state":
+        assert "thread/turns/list" not in host.calls
+
+
+@pytest.mark.parametrize(
+    "case", ["missing", "symlink", "permissions", "team", "bad-key", "no-generation"]
+)
+async def test_no_inferred_binding(host, case):
+    if case == "missing":
+        host.grant.unlink()
+    if case == "symlink":
+        real = host.grant.rename(host.grant.with_suffix(".other"))
+        host.grant.symlink_to(real)
+    if case == "permissions":
+        host.grant.chmod(0o644)
+    if case == "team":
+        save(host.grant, dict(json.loads(host.grant.read_text()), team_id=OTHER))
+    if case == "no-generation":
+        host.generation = None
+    assert (
+        await reader.original_frame(TEAM, "wrong" if case == "bad-key" else None, host=host)
+        == UNKNOWN
+    )
+    assert not host.calls
+
+
+@pytest.mark.parametrize("case", ["status", "turn", "controls", "limit", "no-public"])
+async def test_projection_limits(host, case):
+    key = await choose(host)
+    if case == "status":
+        host.turn["status"] = "completed"
+    if case == "turn":
+        host.turn["id"] = ""
+    if case == "controls":
+        host.turn["items"][-1]["text"] = "unsafe\x1b"
+    if case == "limit":
+        host.turn["items"] = [dict(type="agentMessage", phase="commentary", text="x" * 3000)] * 20
+    if case == "no-public":
+        host.turn["items"].pop()
+    frame = await reader.original_frame(TEAM, key, host=host)
+    if case == "limit":
+        assert len(frame["lines"]) == 12 and len(frame["lines"][0]["text"]) == 2048
+    elif case == "no-public":
+        assert frame["state"] == "active" and frame["lines"] == []
+    else:
+        assert frame == UNKNOWN
+
+
+def test_native_grid_uses_a_transient_non_terminal_cell():
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+    source = (desktop / "KirOSWorkspace.swift").read_text()
+    view = source[
+        source.index("private final class KirOSOriginal") : source.index(
+            "private var displayedPanes"
+        )
+    ]
+    for required in (
+        "host.show(scroll)",
+        "text?.isEditable = false",
+        "text?.isSelectable = false",
+        "original === cell",
+        "frame.selection == selected.selection",
+        "frame.thread == selected.thread",
+        "frame.session == selected.session",
+        "store.load()",
+        "host.show(nil)",
+    ):
+        assert required in view
+    assert view.count("stillSelected(cell)") >= 3
+    for forbidden in (
+        "focusSelection(",
+        "makeFirstResponder(",
+        "startPane(",
+        "selectPane(",
+        "makeTerminal(",
+        "commit(",
+        "sessions[",
+        "UserDefaults",
+        "pasteboard",
+    ):
+        assert forbidden not in view
+    assert "original?.host.frame = cell(panes.count)" in source
+    assert "host.show(session.terminal.view)" in source
+    for file in ("main.swift", "tauri/KirOSTauriWorkspaceAdapter.swift"):
+        assert ".readOriginal =" in (desktop / file).read_text()
+
+
+async def test_real_host_reader_over_synthetic_protocol_only(host):
+    from types import SimpleNamespace
+
+    from test_native_codex_delivery import ROOT, Protocol
+
+    grant = json.loads(host.grant.read_text())
+    grant["binding"].update(thread_id=ROOT, session_id=ROOT, source="vscode")
+    save(host.grant, grant)
+    protocol = Protocol(reader.NativeCodexBinding.model_validate(grant["binding"]))
+    protocol.reply_turns = [host.turn]
+    transport = CodexHost(
+        socket_factory=lambda _: (SimpleNamespace(close=lambda: None), protocol.generation),
+        connector=protocol.connector,
+    )
+    offer = await reader.original_frame(TEAM, host=transport)
+    assert offer["lines"] == []
+    frame = await reader.original_frame(TEAM, offer["selection"], host=transport)
+    assert frame["lines"] == [dict(phase="commentary", text="Public\nprogress")]
+    verify = ["initialize", "initialized", "thread/read"]
+    assert [r["method"] for r in protocol.calls] == verify * 3 + ["thread/turns/list"] + verify

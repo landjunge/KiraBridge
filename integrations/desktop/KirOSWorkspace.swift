@@ -161,6 +161,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private var sessions: [UUID: Session] = [:]
     private var maximized: [UUID: UUID] = [:]
     private var hosts: [UUID: KirOSPaneView] = [:]
+    private var original: KirOSOriginal?
+    var readOriginal: (([String], @escaping (Data?) -> Void) -> Void)?
     private var dragPreview: KirOSLayout?
     private var editor: KirOSTeamEditor?
     private var workspaceMonitor: DispatchSourceFileSystemObject?
@@ -294,9 +296,16 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         startWorkspaceMonitor()
     }
 
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        discardOriginal()
+    }
+
     func show() {
         guard acceptsWork else { return }
         _ = view
+        updateControls()
+        configurePanes()
         focusSelection(activateDetached: false)
     }
 
@@ -319,6 +328,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     /// App close and Quit share the same close receipt for each pane, including
     /// a pane already closing or waiting for the installed preparation call.
     func drainTerminals(_ complete: @escaping (Bool) -> Void) {
+        discardOriginal()
         let owned = sessions
         guard drain.begin(Set(owned.values.map { $0.terminal.sessionID }), complete: complete) else { return }
         for (id, session) in owned {
@@ -349,6 +359,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     func suspendPresentation() {
+        discardOriginal()
         for session in sessions.values { session.window?.orderOut(nil) }
     }
 
@@ -356,6 +367,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     /// while it still exists, as with the live file monitor.
     @discardableResult
     func reloadWorkspace() -> Bool {
+        discardOriginal()
         guard acceptsWork, let current = try? store.load() else { return false }
         if current != workspace { installWorkspace(current) }
         refreshWorkspaceMonitorIfNeeded()
@@ -452,7 +464,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         _ = view
         let changedProfile = selectedProfileID != id || propertiesTab == nil
         selectedProfileID = id
-        if changedProfile { propertiesTab = .overview }
+        if changedProfile {
+            discardOriginal()
+            propertiesTab = .overview
+        }
         updateProperties()
         onContextChanged?(team, selectedProfile)
         if changedProfile { properties.focusTabs() }
@@ -894,6 +909,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func updateControls() {
+        if let original, originalGrid != original.teamID || propertiesTab != nil { discardOriginal() }
         clear(launchTools)
         clear(cliTools)
         launchTools.isHidden = !showsTeamMenuInCenter && selectedTeam?.members.isEmpty != false
@@ -901,6 +917,15 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
         guard let team = selectedTeam else { return }
         if !team.members.isEmpty { launchTools.addArrangedSubview(newSessionMenu(for: team)) }
+        if originalGrid != nil {
+            launchTools.isHidden = false
+            let title = original == nil ? workspaceText("Codex-Original", "Codex original")
+                                        : workspaceText("Original schließen", "Close original")
+            let toggle = action(title, original == nil ? "eye" : "eye.slash",
+                                { [weak self] in self?.toggleOriginal() }, showsTitle: true)
+            toggle.refusesFirstResponder = true
+            launchTools.addArrangedSubview(toggle)
+        }
         if selectedPane != nil, let checkInstalledLauncher {
             launchTools.addArrangedSubview(action(workspaceText("Launcher prüfen", "Check launcher"),
                                                   "checkmark.shield", checkInstalledLauncher, showsTitle: true))
@@ -1189,6 +1214,175 @@ private extension KirOSLayoutMode {
     }
 }
 
+/// A transient grid cell, never a saved pane, terminal, member or message recipient.
+@MainActor
+private final class KirOSOriginal {
+    struct Frame: Decodable {
+        struct Line: Decodable {
+            enum Phase: String, Decodable { case commentary, finalAnswer = "final_answer" }
+            let phase: Phase
+            let text: String
+        }
+        let selection: String
+        let thread: UUID
+        let session: UUID
+        let state: String
+        let lines: [Line]
+    }
+
+    let teamID: UUID
+    let host = KirOSPaneView()
+    private let scroll = NSTextView.scrollableTextView()
+    private var text: NSTextView? { scroll.documentView as? NSTextView }
+    private var heading: String { workspaceText("Codex-Original · Nur Lesen", "Codex original · Read only") }
+
+    init(teamID: UUID) {
+        self.teamID = teamID
+        text?.isEditable = false
+        text?.isSelectable = false
+        text?.isRichText = false
+        text?.allowsUndo = false
+        text?.isAutomaticLinkDetectionEnabled = false
+        text?.isAutomaticDataDetectionEnabled = false
+        text?.isAutomaticTextCompletionEnabled = false
+        text?.isContinuousSpellCheckingEnabled = false
+        text?.isGrammarCheckingEnabled = false
+        text?.font = .systemFont(ofSize: 13)
+        text?.textContainerInset = NSSize(width: 10, height: 8)
+        text?.drawsBackground = false
+        scroll.drawsBackground = false
+        host.setFreeControls(false)
+        beginReading()
+    }
+
+    private func display(_ status: String, _ body: String) {
+        host.configure(title: heading, status: status, selected: false)
+        if scroll.superview != nil && !scroll.translatesAutoresizingMaskIntoConstraints {
+            scroll.removeFromSuperview()
+            scroll.translatesAutoresizingMaskIntoConstraints = true
+        }
+        host.show(scroll)
+        if text?.string != body {
+            text?.string = body
+            text?.scrollToEndOfDocument(nil)
+        }
+    }
+
+    func unknown() {
+        display(workspaceText("Unbekannt", "Unknown"),
+                workspaceText("Keine bestätigte lokale Bindung. Ansicht schließen und erneut wählen.",
+                              "No verified local binding. Close this view and select again."))
+    }
+
+    func offer(_ frame: Frame, choose: @escaping () -> Void) {
+        host.configure(title: heading, status: workspaceText("Auswahl", "Selection"), selected: false)
+        let thread = "Thread\n" + frame.thread.uuidString.lowercased()
+        let session = workspaceText("Sitzung", "Session") + "\n" + frame.session.uuidString.lowercased()
+        let panel = NSView()
+        let button = KirOSActionButton(title: workspaceText("Original anzeigen", "Show original"),
+                                       symbol: "eye", showsTitle: true, handler: choose)
+        button.refusesFirstResponder = true
+        text?.string = thread + "\n\n" + session
+        host.show(panel)
+        for child in [scroll as NSView, button] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            panel.addSubview(child)
+        }
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: panel.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: button.topAnchor, constant: -4),
+            button.centerXAnchor.constraint(equalTo: panel.centerXAnchor),
+            button.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -6),
+        ])
+    }
+
+    func beginReading() {
+        display(workspaceText("Prüfung läuft", "Checking"), "")
+    }
+
+    func render(_ frame: Frame) {
+        let state = frame.state == "active" ? workspaceText("Aktiv", "Active") : workspaceText("Inaktiv", "Idle")
+        let blocks = frame.lines.map { line in
+            let kind = line.phase == .commentary ? workspaceText("Fortschritt", "Progress") : workspaceText("Antwort", "Answer")
+            return kind + "\n" + line.text
+        }
+        let body = blocks.isEmpty ? workspaceText("Keine öffentliche Antwort in dieser Runde.",
+                                                   "No public response in this turn.") : blocks.joined(separator: "\n\n")
+        display(state, "Thread " + frame.thread.uuidString.lowercased() + "\n\n" + body)
+    }
+
+    func clear() {
+        text?.string = ""
+        host.show(nil)
+        host.removeFromSuperview()
+    }
+}
+
+extension KirOSWorkspaceController {
+    private var originalGrid: UUID? {
+        guard let team = selectedTeam, team.layout.mode == .grid,
+              maximized[team.id] == nil, readOriginal != nil else { return nil }
+        return team.id
+    }
+
+    private func discardOriginal() {
+        original?.clear()
+        original = nil
+    }
+
+    private func toggleOriginal() {
+        guard acceptsWork, let teamID = originalGrid else { return }
+        if original != nil {
+            discardOriginal()
+            updateControls()
+            configurePanes()
+            return
+        }
+        let cell = KirOSOriginal(teamID: teamID)
+        original = cell
+        updateControls()
+        configurePanes()
+        refreshOriginal(cell, selected: nil)
+    }
+
+    private func stillSelected(_ cell: KirOSOriginal) -> Bool {
+        original === cell && acceptsWork && originalGrid == cell.teamID && propertiesTab == nil &&
+            canvas.window != nil && !canvas.isHiddenOrHasHiddenAncestor && (try? store.load()) == workspace
+    }
+
+    private func refreshOriginal(_ cell: KirOSOriginal, selected: KirOSOriginal.Frame?) {
+        guard original === cell else { return }
+        guard stillSelected(cell), let readOriginal else { cell.unknown(); return }
+        var arguments = [cell.teamID.uuidString.lowercased()]
+        if let selected { arguments.append(selected.selection) }
+        readOriginal(arguments) { [weak self, weak cell] data in
+            guard let self, let cell, self.original === cell else { return }
+            guard self.stillSelected(cell), let data,
+                  let frame = try? JSONDecoder().decode(KirOSOriginal.Frame.self, from: data),
+                  ["active", "idle"].contains(frame.state), frame.selection.count == 64,
+                  frame.lines.count <= 12 else { cell.unknown(); return }
+            guard let selected else {
+                cell.offer(frame) { [weak self, weak cell] in
+                    guard let self, let cell, self.original === cell else { return }
+                    guard self.stillSelected(cell) else { cell.unknown(); return }
+                    cell.beginReading()
+                    self.refreshOriginal(cell, selected: frame)
+                }
+                return
+            }
+            guard frame.selection == selected.selection, frame.thread == selected.thread,
+                  frame.session == selected.session else { cell.unknown(); return }
+            cell.render(frame)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak cell] in
+                guard let self, let cell else { return }
+                self.refreshOriginal(cell, selected: selected)
+            }
+        }
+    }
+}
+
 extension KirOSWorkspaceController {
     private var displayedPanes: [KirOSPane] {
         guard let team = selectedTeam else { return [] }
@@ -1208,7 +1402,7 @@ extension KirOSWorkspaceController {
             showEmpty(showsTeamMenuInCenter
                 ? workspaceText("Wähle oder erstelle ein Team.", "Choose or create a team.")
                 : workspaceText("Wähle oder erstelle links ein Team.", "Choose or create a team on the left."))
-        } else if panes.isEmpty {
+        } else if panes.isEmpty && original == nil {
             let noMembers = selectedTeam?.members.isEmpty == true
             showEmpty(noMembers
                 ? workspaceText("Füge zuerst ein Teammitglied mit CLI, Modell und Rolle hinzu.",
@@ -1216,6 +1410,7 @@ extension KirOSWorkspaceController {
                 : workspaceText("Wähle unter „Neue Sitzung“ ein Teammitglied.",
                                 "Choose a team member under New session."))
         }
+        if let original, original.host.superview !== canvas { canvas.addSubview(original.host) }
         for pane in panes {
             guard let member = member(for: pane) else { continue }
             let id = pane.id
@@ -1284,22 +1479,24 @@ extension KirOSWorkspaceController {
         guard let team = selectedTeam else { return }
         let layout = dragPreview ?? team.layout
         let panes = displayedPanes.compactMap { visible in layout.panes.first { $0.id == visible.id } }
-        guard !panes.isEmpty else { return }
+        guard !panes.isEmpty || original != nil else { return }
         if maximized[team.id] != nil || layout.mode == .single {
             hosts[panes[0].id]?.frame = bounds
         } else if layout.mode == .free {
             for pane in panes { hosts[pane.id]?.frame = pane.frame.inBounds(bounds) }
         } else if layout.mode == .grid {
-            let columns = Int(ceil(sqrt(Double(panes.count))))
-            let rows = (panes.count + columns - 1) / columns
+            let count = panes.count + (original == nil ? 0 : 1)
+            let columns = Int(ceil(sqrt(Double(count))))
+            let rows = (count + columns - 1) / columns
             let spacing: CGFloat = 6
             let width = max(0, (bounds.width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
             let height = max(0, (bounds.height - CGFloat(rows - 1) * spacing) / CGFloat(rows))
-            for (index, pane) in panes.enumerated() {
-                hosts[pane.id]?.frame = NSRect(x: CGFloat(index % columns) * (width + spacing),
-                                              y: CGFloat(index / columns) * (height + spacing),
-                                              width: width, height: height)
+            func cell(_ index: Int) -> NSRect {
+                NSRect(x: CGFloat(index % columns) * (width + spacing),
+                       y: CGFloat(index / columns) * (height + spacing), width: width, height: height)
             }
+            for (index, pane) in panes.enumerated() { hosts[pane.id]?.frame = cell(index) }
+            original?.host.frame = cell(panes.count)
         } else {
             placeSplit(panes, in: bounds, vertical: layout.mode == .vertical)
         }

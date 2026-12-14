@@ -318,6 +318,19 @@ Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
 
+Wähle im macOS-Entwicklungsstand **Raster → Codex-Original**. Prüfe die
+angezeigte Codex-Thread-ID und Sitzungs-ID und wähle **Original anzeigen**. Ein eigenes schreibgeschütztes Feld zeigt öffentliche
+Fortschrittsmeldungen und Antworten des Assistenten aus der jüngsten Runde.
+Die Terminals behalten Fokus und Rasterplätze. Beim Schließen der Ansicht
+läuft die Originalsitzung weiter.
+
+Voraussetzung ist eine bereits geladene lokale Codex-Hauptsitzung mit
+[eigener Lesefreigabe `kiros-original-<team-uuid>.json`](docs/UI-SCHEMA.md#kiros-original).
+Die App legt die Freigabe weder selbst an noch leitet sie aus einem Worker
+oder Nachrichtenempfänger ab. **Unbekannt** bedeutet, dass die lokale
+Bindung oder die aktuelle Runde nicht verifiziert werden konnte.
+Die Ansicht speichert keinen Gesprächsverlauf.
+
 In KirOS und KiraBridge zeigt jedes Teamprofil den Zustand seiner Sitzungen
 in diesem Arbeitsbereich. Mehrere Sitzungen werden nach Prozessstatus gezählt.
 Ein gespeichertes Layout allein gilt nicht als laufender Prozess.

@@ -126,6 +126,26 @@ struct FamilyInstalledKirOS {
         }
     }
 
+    /// Separate read-only helper in the verified active release. Never prepare a PTY.
+    func readOriginal(_ arguments: [String], completion: @escaping (Data?) -> Void) {
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME"].contains($0.key)
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let frame: Data?
+            if let launch = self.resolve(), let python = launch.interpreter,
+               let result = try? DesktopBootstrap.runCapture(executable: python,
+                   arguments: ["-I", "-B", "-m", "kirabridge.kiros_original"] + arguments,
+                   environment: environment, timeout: 15, maxStdoutBytes: 128 * 1024,
+                   maxStderrBytes: 4096), result.status == 0, self.resolve() == launch {
+                frame = result.data
+            } else {
+                frame = nil
+            }
+            DispatchQueue.main.async { completion(frame) }
+        }
+    }
+
     private static func environment() -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
         environment.removeValue(forKey: "KIRABRIDGE_SESSION_FILE")

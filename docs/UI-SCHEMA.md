@@ -239,6 +239,59 @@ the selected file. Changing teams refreshes the inspector. Leaving the
 authenticated KirOS work area closes it. The right Showbox retains its own
 view and settings.
 
+<a id="kiros-original"></a>
+### KirOS read-only Codex original
+
+In the macOS grid, **Codex original** (**Codex-Original**) adds one
+temporary cell after the terminal cells. The operator checks both Codex
+IDs and selects **Show original** (**Original anzeigen**).
+The first step requests metadata only. The view neither selects a terminal
+nor takes keyboard focus. **Close original** releases only the view.
+Changing teams, leaving the grid or losing presentation authorization
+invalidates the selection. Worker counts, recipient bindings, saved pane
+IDs, running PTYs and detached windows remain independent.
+
+The operator can grant one root per local KirOS team. The private file
+`kiros-original-<team-uuid>.json` sits beside `kiros-workspace.json` in
+the active KiraBridge configuration directory. Use the lowercase local
+team UUID in the filename and owner-only permissions (0600). The directory
+must be owned by the user and protected against writes by others.
+The following template uses placeholders. Replace them with verified local
+values. Use the actual root source (`cli`, `vscode` or `appServer`) and a
+protocol version supported by `NativeCodexBinding`.
+
+```json
+{
+  "team_id": "<local KirOS team UUID>",
+  "cwd": "<absolute canonical root working directory>",
+  "binding": {
+    "thread_id": "<Codex thread UUID>",
+    "session_id": "<Codex session UUID>",
+    "source": "cli",
+    "codex_home": "<absolute private Codex home>",
+    "host_executable": "<absolute verified Codex daemon executable>",
+    "protocol_version": "<reviewed protocol version>"
+  }
+}
+```
+
+The two Codex IDs are independent of the ThreadDesk thread, Bridge team
+and CLI window IDs. No worker enrollment, return route or messaging grant
+authorizes a view. Only the active installed release invokes the isolated
+reader. It verifies the local peer, root identity, working directory,
+selection and generation before and after the read. The reader never
+starts a session, resumes a thread, sends terminal input or initiates a turn.
+
+While visible, the cell refreshes five seconds after each successful
+read. It replaces its content with up to 12 public assistant messages of
+2,048 characters each from the latest turn. Only `agentMessage` items in
+`commentary` or `final_answer` are eligible. User text, private items,
+reasoning, tool traffic and raw errors stay out of the display. The helper
+returns only the filtered frame. No transcript is persisted. An empty
+public response is distinct from **Unknown** (**Unbekannt**). A missing or
+changed grant, unloaded or ambiguous root, timeout, changed host generation
+or inconsistent turn clears the frame and requires a fresh selection.
+
 ### KirOS team workspace
 
 The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.

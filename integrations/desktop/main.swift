@@ -362,6 +362,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 }
                 return terminal
             }
+            if snapshot == nil {
+                workspace?.readOriginal = { arguments, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.readOriginal(arguments, completion: done)
+                }
+            }
             workspace?.launchError = { L("family.kirosInstallUnavailable") }
         } else {
             workspace = nil
