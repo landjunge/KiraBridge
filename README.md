@@ -88,9 +88,15 @@ For a short team overview, call `team_work_list` with `compact=true` and
 of the snapshot. Only recorded numeric usage and budget values appear.
 Omit `compact` for the usual cursor-based list.
 
-When switching CLIs, keep the same worker identity and work ID. Only the
-assignee of manually accepted work or a verified running task may report a
-short update. Use a new key for each update and reuse it for an identical retry.
+Claim manual CLI work with `team_work_claim` first. Only the same authenticated
+Bridge session can then report progress, complete the work or retrieve a
+receipt by retrying. Another window of the same worker has its own session.
+Ending or archiving the session or clearing the team session invalidates the
+binding. A new idempotency key cannot transfer the assignment.
+
+For automatic work, the CLI session must already be linked to the executing
+thread at dispatch. Without that proof the task continues without CLI reports.
+Use a new key for each update and reuse it for an identical retry.
 
 ```sh
 kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Waiting for review" --blocked --key "$WORK-step-1"

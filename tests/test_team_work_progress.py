@@ -12,9 +12,16 @@ from test_team_manager import core, work
 from test_team_manager import domain as domain_fixture
 
 from kirabridge import cli
+from kirabridge.bridge_core.config import CodexReturnBinding, NativeCodexBinding
 from kirabridge.bridge_core.models import BridgeError, canonical
 from kirabridge.mcp_gateway.server import create_server
-from kirabridge.team_manager.models import TeamWorkClaim, TeamWorkComplete, TeamWorkProgress
+from kirabridge.session_identity import HEADER, end, issue
+from kirabridge.team_manager.models import (
+    TeamSessionClear,
+    TeamWorkClaim,
+    TeamWorkComplete,
+    TeamWorkProgress,
+)
 
 domain = domain_fixture
 TEAM = "test-team"
@@ -100,7 +107,20 @@ def test_progress_requires_active_assignee_and_current_membership(domain):
     assert "progress" not in compact(domain)
 
 
-def test_running_worker_must_have_exact_live_task(domain):
+def test_running_worker_must_have_exact_live_task(domain, tmp_path):
+    session, _ = issue(domain.store, "codex", "codex")
+    other, _ = issue(domain.store, "codex", "codex")
+    thread = "11111111-1111-7111-8111-111111111111"
+    routes = domain.config.visible_handoffs
+    domain.config.team.workers["codex"].execution_scope = "existing_native_codex_root"
+    routes.native_codex = NativeCodexBinding(
+        session_id=thread,
+        thread_id=thread,
+        source="cli",
+        codex_home=str(tmp_path),
+        host_executable=str(tmp_path / "codex"),
+    )
+    routes.codex_return = CodexReturnBinding(host_session=session, thread_id=thread)
     items = [domain.delegate("local", work(idempotency_key=k)) for k in ("one", "two")]
     db = domain.store.db
     for item in items:
@@ -115,13 +135,34 @@ def test_running_worker_must_have_exact_live_task(domain):
         )
         db.execute(
             "INSERT INTO events(task_id,at,state,evidence) VALUES(?,?,'running',?)",
-            (task["id"], now, canonical({"event": "turn.started", "session_id": "fixture"})),
+            (
+                task["id"],
+                now,
+                canonical(
+                    {
+                        "evidence_type": "native_codex_turn_accepted",
+                        "session_id": thread,
+                        "thread_id": thread,
+                        "turn_id": "turn",
+                    }
+                ),
+            ),
         )
         domain.bind_task(item["id"], domain.store.get(task["id"]))
     db.execute("UPDATE tasks SET lease_until=0 WHERE id=?", (task["id"],))
     with pytest.raises(BridgeError, match="active"):
-        domain.work_progress("codex", report(items[1]))
-    assert domain.work_progress("codex", report(items[0]))["progress"]["status"] == "progress"
+        domain.work_progress("codex", report(items[1]), session=session)
+    for wrong in (None, other):
+        with pytest.raises(BridgeError, match="session"):
+            domain.work_progress("codex", report(items[0]), session=wrong)
+    assert (
+        domain.work_progress("codex", report(items[0]), session=session)["progress"]["status"]
+        == "progress"
+    )
+    routes.codex_return = CodexReturnBinding(host_session=other, thread_id=thread)
+    for wrong in (session, other):
+        with pytest.raises(BridgeError, match="session"):
+            domain.work_progress("codex", report(items[0]), session=wrong)
     assert db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 2
 
 
@@ -168,3 +209,85 @@ def test_cli_and_mcp_share_the_same_contract(domain, monkeypatch, capsys):
     snapshot = call("work", TEAM, "--compact", "--limit", "1")
     assert set(snapshot) == {"work", "truncated"}
     assert snapshot["work"][0]["progress"] == result["progress"]
+
+
+def test_gateway_worker_binding_survives_retries_and_rejects_sibling(domain, monkeypatch):
+    item = domain.delegate("local", work(assignee="chatgpt"))
+    first, key = issue(domain.store, "chatgpt", "chatgpt")
+    other, other_key = issue(domain.store, "chatgpt", "chatgpt")
+    monkeypatch.setattr(domain.bridge, "teams", domain)
+    monkeypatch.setattr(domain.bridge.security, "authenticate", lambda _: "chatgpt")
+    gateway = create_server(domain.bridge, transport="http")
+
+    def invoke(tool, payload, header):
+        headers = {"authorization": "Bearer fixture", HEADER: header}
+        ctx = SimpleNamespace(
+            request_context=SimpleNamespace(request=SimpleNamespace(headers=headers))
+        )
+        return gateway._tool_manager.get_tool("team_work_" + tool).fn(payload, ctx)
+
+    owner = first + ":" + key
+    sibling = other + ":" + other_key
+    fields = dict(team_id=TEAM, work_id=item["id"])
+    claim = TeamWorkClaim(**fields, idempotency_key="claim")
+    complete = TeamWorkComplete(**fields, result="Done", idempotency_key="end")
+    assert "error" in invoke("complete", complete, sibling)
+    assert "error" in invoke("claim", claim, None)
+    for tool, request in [("claim", claim), ("progress", report(item)), ("complete", complete)]:
+        receipt = invoke(tool, request, owner)
+        assert invoke(tool, request, owner) == receipt
+        proof = receipt if tool == "progress" else receipt["evidence"]
+        assert proof["worker_session"] == first and proof["session_generation"] == 0
+        assert key not in canonical(receipt)
+        for header in (sibling, None, first + ":bad"):
+            assert invoke(tool, request, header)["error"]["code"] == "session_unauthorized"
+        fresh = request.model_copy(update={"idempotency_key": "another"})
+        assert "error" in invoke(tool, fresh, sibling)
+    events = [
+        e
+        for e in domain.events("local", TEAM)["events"]
+        if e["kind"] in {"team.work_received", "team.work_progress", "team.work_completed"}
+    ]
+    assert len(events) == 3
+    for event in events:
+        assert event["metadata"]["worker_session"] == first
+        assert event["metadata"]["session_generation"] == 0
+        assert key not in canonical(event)
+    domain.clear_session("chatgpt", TeamSessionClear(team_id=TEAM, idempotency_key="reset"))
+    assert "error" in invoke("complete", complete, owner)
+    assert "error" in invoke("claim", claim, owner)
+    end(domain.store, first)
+    assert "error" in invoke("complete", complete, owner)
+
+
+@pytest.mark.parametrize("change", ["end", "archive", "clear", "process", "legacy"])
+def test_worker_claim_cannot_be_revived(domain, change):
+    item = domain.delegate("local", work(assignee="chatgpt"))
+    session, _ = issue(domain.store, "chatgpt", "chatgpt", launch_task_id="control-test")
+    fields = dict(team_id=TEAM, work_id=item["id"])
+    claim = TeamWorkClaim(**fields, idempotency_key="claim")
+    domain.work_claim("chatgpt", claim, session=session)
+    domain.work_progress("chatgpt", report(item), session=session)
+    db = domain.store.db
+    if change == "end":
+        end(domain.store, session)
+    elif change == "archive":
+        db.execute("UPDATE host_session_launches SET archived_at=1")
+    elif change == "clear":
+        domain.clear_session("chatgpt", TeamSessionClear(team_id=TEAM, idempotency_key="clear"))
+    elif change == "process":
+        db.execute("UPDATE host_session_launches SET process_generation='changed'")
+    else:
+        db.execute("DELETE FROM team_work_reporters")
+    complete = TeamWorkComplete(**fields, result="No", idempotency_key="end", success=False)
+    assert "progress" not in compact(domain)
+    before = domain.events("local", TEAM)
+    for fn, request in [
+        (domain.work_claim, claim),
+        (domain.work_progress, report(item)),
+        (domain.work_complete, complete),
+    ]:
+        with pytest.raises(BridgeError, match="session"):
+            fn("chatgpt", request, session=session)
+    assert domain.events("local", TEAM) == before
+    assert domain._work(item["id"])["state"] == "accepted_manual"

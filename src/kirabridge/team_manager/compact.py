@@ -3,6 +3,9 @@
 import json
 import math
 
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.team_manager import work_reporter
+
 
 def metering(evidence):
     """Copy only measured counters and explicit limits, never estimates or free text."""
@@ -36,16 +39,18 @@ def metering(evidence):
     return result
 
 
-def snapshot(db, team_id, after, limit, terminal):
+def snapshot(teams, team_id, after, limit, terminal):
     marks = ",".join("?" for _ in terminal)
-    rows = db.execute(
+    rows = teams.store.db.execute(
         "SELECT id,seq,team_id,assigned_by,assignee,title,state,parent_id,root_id,"
-        "created,claimed,started,finished,error,"
+        "created,claimed,started,finished,error,session_generation,"
         "json_extract(evidence,'$.metering') AS counters, "
         "(SELECT json_object('seq',e.seq,'status',json_extract(e.metadata,'$.status'),"
-        "'summary',json_extract(e.metadata,'$.summary')) FROM team_events e "
+        "'summary',json_extract(e.metadata,'$.summary'),"
+        "'worker_session',json_extract(e.metadata,'$.worker_session')) FROM team_events e "
         "WHERE e.team_id=team_work.team_id AND e.object_id=team_work.id "
         "AND e.principal=team_work.assignee AND e.kind='team.work_progress' "
+        "AND json_extract(e.metadata,'$.session_generation')=team_work.session_generation "
         "ORDER BY e.seq DESC LIMIT 1) AS progress "
         "FROM team_work WHERE team_id=? AND seq>? "
         f"ORDER BY state IN ({marks}), seq DESC LIMIT ?",
@@ -56,7 +61,14 @@ def snapshot(db, team_id, after, limit, terminal):
         item = dict(row)
         progress = item.pop("progress")
         if progress and item["state"] in {"accepted_manual", "running"}:
-            item["progress"] = json.loads(progress)
+            report = json.loads(progress)
+            try:
+                work_reporter.require(teams, item, report.pop("worker_session"))
+            except BridgeError:
+                pass  # Historical reports remain in events only.
+            else:
+                item["progress"] = report
+        item.pop("session_generation")
         counters = item.pop("counters")
         if counters:
             item.update(metering(json.loads(counters)))

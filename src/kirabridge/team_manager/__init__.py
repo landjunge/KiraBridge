@@ -19,7 +19,7 @@ from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
 from kirabridge.team_manager import compact as compact_board
-from kirabridge.team_manager import turn_claim, work_wake
+from kirabridge.team_manager import turn_claim, work_reporter, work_wake
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS team_work (
  core_task_id TEXT UNIQUE, core_request_hash TEXT, resume_session TEXT, result TEXT,
  evidence TEXT NOT NULL DEFAULT '{}', error TEXT, session_generation INTEGER,
  created REAL NOT NULL, claimed REAL, started REAL, finished REAL
+);
+CREATE TABLE IF NOT EXISTS team_work_reporters (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), session TEXT, generation INTEGER NOT NULL,
+ identity_hash TEXT, route_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS team_work_wakes (
  work_id TEXT PRIMARY KEY REFERENCES team_work(id), origin TEXT NOT NULL,
@@ -508,6 +512,17 @@ class TeamManager:
                         and evidence["turn_id"]
                     ):
                         return checked_at
+                if work_id is not None:
+                    # For reports, a process alone cannot identify the assignee's turn.
+                    target = self.config.visible_handoffs.codex_return
+                    if (
+                        worker.execution_scope == "existing_visible_terminal"
+                        and target
+                        and evidence.get("session_id") == target.thread_id
+                        and self.chatgpt_status.confirmed_start(dict(task), evidence)
+                    ):
+                        return checked_at
+                    continue
                 if (
                     evidence.get("evidence_type") == "local_process_spawned"
                     and type(evidence.get("pid")) is int
@@ -2065,7 +2080,7 @@ class TeamManager:
         self._team(principal, team_id)
         self._page(after, limit)
         if compact:
-            return compact_board.snapshot(self.store.db, team_id, after, limit, TERMINAL)
+            return compact_board.snapshot(self, team_id, after, limit, TERMINAL)
         rows = self.store.db.execute(
             "SELECT id,seq FROM team_work WHERE team_id=? AND seq>? ORDER BY seq LIMIT ?",
             (team_id, after, limit),
@@ -2182,7 +2197,7 @@ class TeamManager:
             result["truncated"] = True
         return result
 
-    def work_claim(self, principal, request: TeamWorkClaim):
+    def work_claim(self, principal, request: TeamWorkClaim, *, session=None):
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
             work = self.work_get(principal, request.team_id, request.work_id)
@@ -2190,6 +2205,8 @@ class TeamManager:
                 raise BridgeError(
                     "team_assignee_denied", "Only the manual assignee may acknowledge work"
                 )
+            if work["state"] != "queued_manual":
+                work_reporter.require(self, work, session)
             prior = self._previous(principal, request.team_id, "work_claim", request)
             if prior:
                 return work
@@ -2197,19 +2214,23 @@ class TeamManager:
                 self.store.assert_accepting()
             if work["state"] != "queued_manual":
                 raise BridgeError("state_conflict", "Manual work is no longer awaiting receipt")
+            generation = self._generation(request.team_id, principal)
+            proof = work_reporter.bind(self, work, session, generation)
             self.store.db.execute(
-                "UPDATE team_work SET state='accepted_manual',claimed=?,evidence=? WHERE id=?",
+                "UPDATE team_work SET state='accepted_manual',claimed=?,session_generation=?, "
+                "evidence=? WHERE id=?",
                 (
                     time.time(),
-                    canonical({"kind": "assignee_receipt", "principal": principal}),
+                    generation,
+                    canonical({"kind": "assignee_receipt", "principal": principal, **proof}),
                     request.work_id,
                 ),
             )
             self._remember(principal, request.team_id, "work_claim", request, request.work_id)
-            self._event(request.team_id, principal, "team.work_received", request.work_id)
+            self._event(request.team_id, principal, "team.work_received", request.work_id, **proof)
         return self._work(request.work_id)
 
-    def work_progress(self, principal, request: TeamWorkProgress):
+    def work_progress(self, principal, request: TeamWorkProgress, *, session=None):
         """Append a worker report without changing execution, receipts or completion."""
         team_id, work_id = request.team_id, request.work_id
         with self.store.transaction():
@@ -2231,6 +2252,7 @@ class TeamManager:
                 active = work["state"] == "accepted_manual" and work["claimed"] is not None
             if not active:
                 raise BridgeError("state_conflict", "Progress requires active, accepted work")
+            proof = work_reporter.require(self, work, session)
             seq = self._previous(principal, team_id, "work_progress", request)
             if seq is None:
                 seq = self._event(
@@ -2240,15 +2262,17 @@ class TeamManager:
                     work_id,
                     status=request.status,
                     summary=request.summary,
+                    **proof,
                 )
                 self._remember(principal, team_id, "work_progress", request, str(seq))
             return {
                 "team_id": team_id,
                 "work_id": work_id,
+                **proof,
                 "progress": {"seq": int(seq), "status": request.status, "summary": request.summary},
             }
 
-    def work_complete(self, principal, request: TeamWorkComplete):
+    def work_complete(self, principal, request: TeamWorkComplete, *, session=None):
         self._size(request.result, self.config.team.max_result_bytes)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
@@ -2257,6 +2281,14 @@ class TeamManager:
                 raise BridgeError(
                     "team_assignee_denied", "Only the external assignee may report completion"
                 )
+            if work["state"] == "queued_manual":
+                if session is not None:
+                    raise BridgeError("state_conflict", "Claim this work before completing it")
+                proof = work_reporter.bind(
+                    self, work, session, self._generation(request.team_id, principal)
+                )
+            else:
+                proof = work_reporter.require(self, work, session)
             prior = self._previous(principal, request.team_id, "work_complete", request)
             if prior:
                 return work
@@ -2265,13 +2297,22 @@ class TeamManager:
             state = "completed" if request.success else "failed"
             evidence = {
                 "kind": "assignee_report",
+                **proof,
                 "principal": principal,
                 "project_completion_verified": False,
                 "result_sha256": digest(request.result),
             }
             self.store.db.execute(
-                "UPDATE team_work SET state=?,result=?,evidence=?,finished=? WHERE id=?",
-                (state, request.result, canonical(evidence), time.time(), request.work_id),
+                "UPDATE team_work SET state=?,result=?,evidence=?,finished=?, "
+                "session_generation=? WHERE id=?",
+                (
+                    state,
+                    request.result,
+                    canonical(evidence),
+                    time.time(),
+                    proof["session_generation"],
+                    request.work_id,
+                ),
             )
             self._remember(principal, request.team_id, "work_complete", request, request.work_id)
             event_seq = self._event(
@@ -2281,6 +2322,7 @@ class TeamManager:
                 request.work_id,
                 result_sha256=digest(request.result),
                 evidence="assignee_report",
+                **proof,
                 **(self._completion_report_fields(work) if request.success else {}),
             )
             self._record_work_notice(request.work_id, event_seq)
@@ -2504,11 +2546,13 @@ class TeamManager:
                 "started=COALESCE(started,?),resume_session=?,session_generation=? WHERE id=?",
                 (core_id, time.time(), time.time(), resume_session, generation, work_id),
             )
+            reporter = work_reporter.bind_automatic(self, work, generation)
             self._event(
                 work["team_id"],
                 work["assignee"],
                 "team.work_dispatching",
                 work_id,
+                **reporter,
                 core_task_id=core_id,
                 session_resumed=bool(resume_session),
                 session_scope=self.config.team.workers[work["assignee"]].execution_scope

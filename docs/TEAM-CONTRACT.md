@@ -171,8 +171,23 @@ truncated), not complete semantic reading or successful execution.
 ```
 
 The authenticated assignee needs active team membership and write access.
-Manual work requires `accepted_manual`. Automatic work requires the matching
-running Core task, current lease and verified start. Use one printable line
+The gateway reads the Bridge session from the authenticated header. The
+request cannot supply a session or generation. A manual CLI claim records
+`worker_session` and `session_generation` in the receipt. The same binding
+protects progress, success, failure and idempotent retries. An ended or
+archived identity, changed recorded process generation, team session clear or
+missing legacy binding denies further reports. Historical events remain
+available. Manual accounts without a CLI profile or any issued CLI session
+retain principal authentication and can complete directly.
+
+Manual progress requires `accepted_manual`. Automatic progress requires a
+running Core task, current lease and verified start for the exact thread.
+The supported host-to-thread mapping is `visible_handoffs.codex_return` with
+a matching native CLI or visible terminal binding at dispatch and report time.
+A provider session ID or process start alone cannot authorize a CLI report.
+Core execution and its own completion path remain independent.
+
+Use one printable line
 of up to 240 characters for `summary`. Keep credentials and logs out of the
 shared report. The optional `status` defaults to `progress`. A temporary
 `blocked` report leaves the execution state unchanged.

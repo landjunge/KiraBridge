@@ -2266,23 +2266,24 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     def team_work_claim(request: TeamWorkClaim, ctx: Context) -> dict[str, Any]:
         """External/manual assignee accepts its own work; cannot claim another agent's identity."""
-        return safe(lambda: bridge.teams.work_claim(identity(ctx), request))
+        return safe(
+            lambda: bridge.teams.work_claim(identity(ctx), request, session=session_of(ctx))
+        )
 
     @server.tool(annotations=write)
     def team_work_progress(request: TeamWorkProgress, ctx: Context) -> dict[str, Any]:
         """Report progress or a temporary blocker for your active work without ending it."""
 
-        def report():
-            principal = identity(ctx)
-            session_of(ctx)  # Reject invalid CLI credentials even across a CLI switch.
-            return bridge.teams.work_progress(principal, request)
-
-        return safe(report)
+        return safe(
+            lambda: bridge.teams.work_progress(identity(ctx), request, session=session_of(ctx))
+        )
 
     @server.tool(annotations=write)
     def team_work_complete(request: TeamWorkComplete, ctx: Context) -> dict[str, Any]:
         """External assignee reports its own result; evidence explicitly remains assignee_report."""
-        return safe(lambda: bridge.teams.work_complete(identity(ctx), request))
+        return safe(
+            lambda: bridge.teams.work_complete(identity(ctx), request, session=session_of(ctx))
+        )
 
     @server.tool(annotations=write)
     def team_work_reprocess(request: TeamWorkReprocess, ctx: Context) -> dict[str, Any]:
