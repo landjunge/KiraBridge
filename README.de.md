@@ -48,9 +48,15 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 
-Verbinde ChatGPT mit freigegebenen Werkzeugen auf deinem Rechner. Wähle eines der veröffentlichten Pakete oben und folge der Verbindungsanleitung unten. In den Release-Notizen steht, was auf Desktop und Debian verfügbar ist.
+**Sag, was erledigt werden soll. Lass mehrere KI-CLIs an einem gemeinsamen Auftrag arbeiten.**
 
-KiraBridge verbindet die Werkzeuge. Jedes Repo erklärt seinen eigenen Funktionsstand und welche Teile du separat nutzen kannst.
+Über KiraBridge gibst du den Auftrag in ChatGPT per Sprache oder Text. In KirOS stellst du ein Team aus CLIs wie Codex und Claude zusammen und bestimmst, welche davon die anderen koordiniert, auch über Anbietergrenzen hinweg. Der Koordinator teilt den Auftrag auf, gibt Teile an die anderen CLIs und führt die Ergebnisse zusammen. KirOS verwaltet die Terminal-Sitzungen selbst und zeigt sie nebeneinander. Du musst also nicht raten, welches von drei offenen Codex-Fenstern zu deinem Auftrag gehört.
+
+ThreadDesk hält den Auftrag zusammen: von der ersten Idee über Entscheidungen bis zum Arbeitsstand. Wenn ein anderer Agent übernimmt, kann er dort nachsehen, was schon versucht wurde und wo es weitergeht.
+
+Die Werkzeuge bleiben eigenständig. Zusammen sollen sie einen Auftrag durchgängig nachvollziehbar machen: Welche Sitzung hat ihn übernommen? Welcher Zugang war freigegeben? Was hat es gekostet und welches Ergebnis ist belegt? Dafür greifen 4AllPass, TollGate und Agent Authority ineinander. KiraBridge ist der Zugang per Sprache, auch für freigegebene Funktionen auf deinem Rechner.
+
+Wir bauen daran noch. Was du heute ausprobieren kannst und was noch in Entwicklung ist, steht im jeweiligen Repo. Wer testen, Fehler melden oder mitentwickeln möchte, ist willkommen.
 
 - [KirOS](https://github.com/landjunge/KirOS#readme): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
 - [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Entscheidungen, Arbeitsstände und Übergaben festhalten.

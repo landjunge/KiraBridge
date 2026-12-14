@@ -48,9 +48,15 @@ The buttons link to published installers from the latest eligible desktop releas
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
 
-Connect ChatGPT to authorized tools on your own computer. Choose one of the published previews listed above and follow the connection guide below. Check the release notes for what is available on desktop and Debian.
+**Say what needs doing. Let several AI CLIs work on one task.**
 
-KiraBridge connects the tools. Each repository explains what it supports today and which parts can be used separately.
+Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
+
+ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
+
+The tools can be used separately. Together, they aim to make the whole task traceable: which session took it on, what access was approved, what it cost, and what evidence supports the result. That's where 4AllPass, TollGate and Agent Authority fit in. With KiraBridge, you can reach the tools by voice and also operate functions you have authorized on your computer.
+
+We're still building this. Each repository explains what you can try today and what is still in development. Testers, bug reports and contributions are welcome.
 
 - [KirOS](https://github.com/landjunge/KirOS#readme): Standalone CLI and visible agent sessions.
 - [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Project decisions and handoff context.
