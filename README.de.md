@@ -161,9 +161,9 @@ Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
 Sitzung muss bei Anlage und Zustellung zu `visible_handoffs.codex_return`
 passen. Bei `blocked`, `failed` oder `completed` gibt es mit den nötigen
 Senderrechten einen sofortigen Zustellversuch über den bestehenden
-Codex-Eingabekanal. Er übermittelt nur Auftragsreferenz und Status. Ist der
-Kanal belegt, die Bindung geändert oder der Empfang unklar, endet der Versuch
-ohne erneute Abfrage, Warteschlange oder Nachlieferung.
+Codex-Eingabekanal. Er übermittelt nur Auftragsreferenz und Ereignisstatus.
+Bei geänderter Bindung oder unklarem Empfang endet der Versuch. Für
+unadressierte Aufträge gilt das auch bei belegtem Kanal.
 
 Bei einem neuen Auftrag an eine bestimmte Codex- oder Claude-CLI belegt
 die Annahme nur den Empfang. Der erste verifizierte `progress`-Bericht
@@ -175,7 +175,14 @@ einen direkten Versuch. Dieser Weg ist unabhängig von einer Bindung an
 Kira oder Dot. Unmittelbar vor der Eingabe
 prüft die Bridge Teamrevision, aktive Rollen, Rechte, Identitäten und
 Generationen beider Sitzungen erneut. Zwei Codex-Fenster brauchen
-verschiedene Sitzungen. Nach einem Neustart holt die Bridge nichts nach.
+verschiedene Sitzungen.
+
+Ein einzelner Writer verarbeitet dichte Meldungen in Ereignisreihenfolge,
+auch wenn Blocker und Abschluss gleichzeitig eintreffen. Jede Meldung
+beschreibt ihr eigenes Ereignis. Prüfe vor einer Reaktion auf einen Blocker
+den aktuellen Stand mit `team_work_get`. Ausstehende Versuche liegen nur im
+Arbeitsspeicher und verfallen 30 Sekunden nach der Anmeldung. Die Bridge
+wiederholt keine Eingabe und holt nach einem Neustart nichts nach.
 
 Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
 weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro

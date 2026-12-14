@@ -76,10 +76,14 @@ def destination(teams, work_id, seq):
         "JOIN team_events e ON e.object_id=w.id AND e.team_id=w.team_id AND e.principal=w.assignee "
         "LEFT JOIN team_work_wake_events p ON p.work_id=w.id AND p.event_seq=e.seq "
         "WHERE w.id=? AND e.seq=? AND a.attempt IS NULL AND ("
-        "(w.state='accepted_targeted' AND e.kind='team.work_progress' "
-        "AND json_extract(e.metadata,'$.status') IN ('progress','blocked') AND NOT EXISTS ("
+        # Reserve only the current report. A reserved event stays valid for its
+        # live writer even if the worker has already reported the next step.
+        "(e.kind='team.work_progress' AND json_extract(e.metadata,'$.status') "
+        "IN ('progress','blocked') AND ("
+        "(p.attempt IS NOT NULL AND w.state IN ('accepted_targeted','completed','failed')) OR "
+        "(w.state='accepted_targeted' AND NOT EXISTS ("
         "SELECT 1 FROM team_events n WHERE n.team_id=w.team_id AND n.object_id=w.id "
-        "AND n.seq>e.seq AND n.kind='team.work_progress')) OR "
+        "AND n.seq>e.seq AND n.kind='team.work_progress')))) OR "
         "(w.state IN ('completed','failed') AND e.kind='team.work_'||w.state "
         "AND json_extract(e.metadata,'$.evidence')='assignee_report'))",
         (work_id, seq),

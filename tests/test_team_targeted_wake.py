@@ -1,5 +1,7 @@
 """Only the original, still authorized session pair can return a fresh event."""
 
+import asyncio
+
 import pytest
 from test_team_manager import domain as domain_fixture
 from test_team_manager import work
@@ -167,15 +169,90 @@ async def test_cross_principal_requires_both_peers_and_execution(domain, tmp_pat
         assert dispatcher.ping_worker is None and not host.prepare_calls
 
 
-async def test_superseded_blocker_never_reaches_input(domain, tmp_path):
+@pytest.mark.parametrize("uncertain", [False, True])
+async def test_same_tick_returns_are_events_in_source_order(domain, tmp_path, uncertain):
+    dispatcher, host, origin = setup(domain, tmp_path, uncertain=uncertain)
+    worker = issue(domain.store, "codex", "codex")[0]
+    item, ref = accepted(domain, origin, worker)
+    for i, status in enumerate(("progress", "progress", "blocked")):
+        report = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=str(i))
+        domain.work_progress("codex", report, session=worker)
+        domain.work_progress("codex", report, session=worker)
+    finish = TeamWorkComplete(**ref, result="PRIVATE", idempotency_key="done")
+    domain.work_complete("codex", finish, session=worker)
+    await dispatcher.ping_worker
+    source = [
+        r[0]
+        for r in domain.store.db.execute(
+            "SELECT seq FROM team_events WHERE object_id=? AND kind IN "
+            "('team.work_progress','team.work_completed') ORDER BY seq",
+            (item["id"],),
+        )
+    ]
+    phases = ("started", "progress", "blocked", "completed")
+    for (_, body, _), seq, phase in zip(host.deliveries, source, phases, strict=True):
+        assert f"Reported event_seq={seq}: {phase}." in body
+        assert "superseded" in body and "PRIVATE" not in body
+    outcome = "unknown" if uncertain else "submitted"
+    assert [
+        m["event_seq"]
+        for kind, m in events(domain, item)
+        if kind == "team.message_native_ping_" + outcome
+    ] == source
+    fresh = TeamManager(domain.bridge)
+    dispatcher.teams = fresh
+    dispatcher.ping_worker = None
+    fresh.work_complete("codex", finish, session=worker)
+    assert dispatcher.ping_worker is None and not fresh.pending_native_pings()
+
+
+@pytest.mark.parametrize("change", ["none", "target", "generation", "expired", "cancel"])
+async def test_event_during_input_uses_same_writer_and_rechecks_route(
+    domain, tmp_path, monkeypatch, change
+):
     dispatcher, host, origin = setup(domain, tmp_path)
     worker = issue(domain.store, "codex", "codex")[0]
-    _, ref = accepted(domain, origin, worker)
-    for status in ("blocked", "progress"):
-        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=status)
-        domain.work_progress("codex", update, session=worker)
-    await dispatcher.ping_worker
-    assert not host.prepare_calls and not host.deliveries
+    item, ref = accepted(domain, origin, worker)
+    entered, release = asyncio.Event(), asyncio.Event()
+    deliver = host.deliver
+
+    async def hold_first(*args):
+        receipt = await deliver(*args)
+        if len(host.deliveries) == 1:
+            entered.set()
+            await release.wait()
+        return receipt
+
+    monkeypatch.setattr(host, "deliver", hold_first)
+    report = TeamWorkProgress(**ref, status="blocked", summary="PRIVATE", idempotency_key="block")
+    domain.work_progress("codex", report, session=worker)
+    owner = dispatcher.ping_worker
+    await asyncio.wait_for(entered.wait(), 2)
+    finish = TeamWorkComplete(**ref, result="done", idempotency_key="finish")
+    domain.work_complete("codex", finish, session=worker)
+    await asyncio.sleep(0)
+    assert dispatcher.ping_worker is owner and host.prepare_calls == 1
+    if change == "target":
+        routes = domain.config.visible_handoffs
+        routes.codex_return = routes.codex_return.model_copy(
+            update={"host_session": issue(domain.store, "codex", "codex")[0]}
+        )
+    if change == "generation":
+        domain.store.db.execute(
+            "INSERT OR REPLACE INTO team_session_generations VALUES(?,'codex',42)", (TEAM,)
+        )
+    if change == "expired":
+        dispatcher._fresh_pings[0]["fresh_until"] = 0
+    if change == "cancel":
+        owner.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await owner
+        assert not dispatcher._fresh_pings
+        assert events(domain, item)[-1][0] == "team.message_native_ping_unknown"
+    else:
+        release.set()
+        await owner
+    assert len(host.deliveries) == host.prepare_calls == (2 if change == "none" else 1)
     assert not domain.pending_native_pings()
 
 

@@ -12,6 +12,7 @@ import json
 import re
 import sqlite3
 import time
+from collections import deque
 from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -128,6 +129,7 @@ class TeamDispatcher:
         self.teams = bridge.teams
         self.workers: list[asyncio.Task] = []
         self.ping_worker: asyncio.Task | None = None
+        self._fresh_pings: deque[dict] = deque()
         self.stopping = False
         self._active: set[str] = set()
         self._defer: dict[str, float] = {}
@@ -150,6 +152,7 @@ class TeamDispatcher:
 
     async def stop(self):
         self.stopping = True
+        self._fresh_pings.clear()
         self.teams.wake.set()
         # Adapter invocations and observation windows are finite. Do not cancel
         # TaskManager processes or unrelated interactive/native sessions.
@@ -255,10 +258,11 @@ class TeamDispatcher:
     def submit_native_ping(
         self, team_id, message_id, sender, *, return_target=None, work_key=None, work_event_seq=None
     ):
-        """Start the new attempt now. Never wait behind a previous native input."""
+        """Serialize fresh addressed events. Other inputs still fail fast when busy."""
         if self.stopping or not self.workers:
             return ("failed", "receiver_unavailable")
-        if self.ping_worker is not None and not self.ping_worker.done():
+        busy = self.ping_worker is not None and not self.ping_worker.done()
+        if busy and not (work_key and work_event_seq is not None and return_target):
             return ("failed", "execution_busy")
         try:
             loop = asyncio.get_running_loop()
@@ -271,8 +275,23 @@ class TeamDispatcher:
             item["work_key"] = work_key
             if work_event_seq is not None:
                 item["work_event_seq"] = work_event_seq
-        self.ping_worker = loop.create_task(self._run_native_ping(item))
+                # Limit waiting behind slow input. Never restore this deadline or key.
+                item["fresh_until"] = time.monotonic() + 30
+        if busy:
+            self._fresh_pings.append(item)
+        else:
+            # Even a task cancelled before its first instruction loses its batch.
+            self._fresh_pings = deque([item])
+            self.ping_worker = loop.create_task(self._write_fresh_pings(self._fresh_pings))
         return ("waking", "native_ping")
+
+    async def _write_fresh_pings(self, batch):
+        """One writer owns the live batch, including events arriving during host I/O."""
+        try:
+            while batch and not self.stopping:
+                await self._run_native_ping(batch.popleft())
+        finally:
+            batch.clear()
 
     async def _run_native_ping(self, item):
         """Use the single Codex input lane for a fresh message or work outcome."""
@@ -519,6 +538,10 @@ class TeamDispatcher:
         if "work_key" in item:
             from kirabridge.team_manager import work_wake
 
+            if "work_event_seq" in item and (
+                self.stopping or not self.workers or time.monotonic() >= item["fresh_until"]
+            ):
+                raise BridgeError("native_codex_scope_changed", "Live work return expired")
             work_wake.validate(self.teams, item)
         else:
             self._validate_message_ping(item, sender)

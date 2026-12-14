@@ -152,8 +152,8 @@ the Codex coordinator that created it. The authenticated session must match
 `visible_handoffs.codex_return` at creation and delivery. A new `blocked`,
 `failed` or `completed` outcome triggers one immediate attempt through the
 existing Codex input channel, subject to the sender’s grants. Only the work
-reference and status are sent. A busy channel, changed binding or uncertain
-receipt ends the attempt. There is no polling, backlog or retry.
+reference and event status are sent. A changed binding or uncertain receipt
+ends the attempt. For unaddressed work a busy channel also ends the attempt.
 
 For a new assignment to a specific Codex or Claude CLI, a claim records
 receipt only. The first verified `progress` report signals the reported
@@ -163,7 +163,13 @@ progress report, blocker and final result gets one direct attempt per
 `work_id`, `event_seq` and bound Codex destination. This requires no
 Kira or Dot binding. The bridge rechecks team revision, active roles, grants,
 identities and generations of both sessions just before input. Two Codex
-windows must have distinct sessions. No older reports are sent on restart.
+windows must have distinct sessions.
+
+One writer handles closely spaced reports in event order, even when a
+blocker and completion arrive together. A report describes its own event.
+Check `team_work_get` for current status before acting on a blocker.
+Pending attempts live only in memory and expire 30 seconds after submission.
+There is no retry or catch-up after restart.
 
 With `team.coordinator_resume` and completion notices enabled, a blocker or
 completion wakes the automated delegator once per notice. For pinned

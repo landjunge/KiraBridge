@@ -238,6 +238,13 @@ view still use `progress` or `blocked`. Each return attempt references the
 source `work_id`, `event_seq` and a digest of the bound destination. Failed
 or uncertain input is never replayed.
 
+One writer serializes freshly reserved events in submission order, including
+reports arriving during an earlier send. The in-memory key expires for input
+after 30 seconds. Each attempt rechecks the route and both session generations.
+The reported status belongs to its source event. A later report or completion
+can already have superseded a blocker. Read `team_work_get` for current state.
+No stored row can recreate a pending attempt.
+
 While work is active, repeating a key with identical fields returns the same
 event sequence. A different payload under that key raises `idempotency_conflict`.
 Use a distinct key per update within each team and worker. The latest report
