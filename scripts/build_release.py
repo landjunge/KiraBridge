@@ -22,7 +22,7 @@ from pathlib import Path
 # The desktop package ships the integrated ThreadDesk MCP implementation.
 # This release pin is separate from ci_remote_tests.LEGACY_TD.
 THREADDESK = "30b8321b901c9d20a72ab8b3d930803ec077cc54"
-# KirOS ships with every desktop package: a fixed KiraBridge module in the same
+# KirOS ships on desktop and headless Linux: a fixed KiraBridge module in the same
 # release venv, updated only with KiraBridge. The automatic pin workflow advances
 # to green KirOS main descendants. Keep the literal assignment for Windows and CI.
 KIROS = "d493ff4523c5c485da4ae7478c9ac8532daed9e3"
@@ -261,7 +261,8 @@ Verify with `sha256sum -c SHA256SUMS` in the extracted package.
 ```
 
 Service: `systemctl --user restart kirabridge.service`.
-Rollback restores the launcher and unit. Configuration, credentials, tasks and
+The package includes the headless KirOS CLI at `{KIROS[:12]}`.
+Rollback restores the managed launchers and unit. Configuration, credentials, tasks and
 UNKNOWN states stay in place; a database backup is not written back over them.
 
 HTTP MCP, bearer authentication and `bridge_health` are the server surface.
@@ -283,7 +284,8 @@ Prüfung im entpackten Paket: `sha256sum -c SHA256SUMS`.
 ```
 
 Dienst: `systemctl --user restart kirabridge.service`.
-Rollback stellt Launcher und Unit wieder her. Konfiguration, Zugangsdaten,
+Das Paket enthält die KirOS-CLI ohne GUI auf Stand `{KIROS[:12]}`.
+Rollback stellt die verwalteten Launcher und die Unit wieder her. Konfiguration, Zugangsdaten,
 Tasks und UNKNOWN-Zustände bleiben liegen; ein Datenbankbackup wird nicht
 darüber zurückgeschrieben.
 
@@ -296,8 +298,8 @@ Ausführlich: [INSTALL-LINUX-SERVER.de.md](docs/INSTALL-LINUX-SERVER.de.md).
     return text.encode()
 
 
-def write_linux_server_bundle(output, commit, version, license_fields, presentation):
-    """Source package for an existing Linux host. No native app and no network."""
+def write_linux_server_bundle(output, commit, version, license_fields, presentation, kiros_repo):
+    """Source package plus the pinned headless CLI. No desktop payload."""
     linux_name = f"KiraBridge-{version}-Linux-x86_64"
     linux_files = {
         "payload/" + name: git_blob(commit, name)
@@ -312,10 +314,14 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
             if name.startswith(("payload/docs/", "payload/examples/"))
         }
     )
+    kiros_files = kiros_wheel(kiros_repo)
+    (wheel,) = kiros_files
+    linux_files.update(kiros_files)
     linux_files["install.sh"] = (
         Path("scripts/release-install.sh")
         .read_bytes()
         .replace(b"@PLATFORM@", b"Linux-x86_64")
+        .replace(b"@KIROS@", KIROS.encode())
         .replace(b"@SOURCE_SHORT@", commit[:12].encode())
         .replace(b"@SOURCE@", commit.encode())
         .replace(b"@VERSION@", version.encode())
@@ -337,6 +343,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
                 "source_commit": commit,
                 "platform": "Linux-x86_64",
                 "role": "linux-server",
+                "kiros": {"commit": KIROS, "wheel": wheel},
                 "service": "systemd-user",
                 "desktop_gui": "unavailable",
                 "gui_parity": False,
@@ -404,7 +411,9 @@ def build(
         # Explicit server artifact. The default macOS release still returns
         # before any Linux bytes are written.
         presentation = presentation_for(commit)
-        bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+        bundle = write_linux_server_bundle(
+            output, commit, version, license_fields, presentation, kiros_repo
+        )
         (output / "SHA256SUMS").write_text(
             hashlib.sha256(bundle.read_bytes()).hexdigest()
             + "  "
@@ -573,7 +582,9 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         print(json.dumps({"version": version, "commit": commit, "bundle": str(bundle)}, indent=2))
         return
     # Preserve the existing Linux route for builds performed on Linux.
-    linux_bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+    linux_bundle = write_linux_server_bundle(
+        output, commit, version, license_fields, presentation, kiros_repo
+    )
     (output / "SHA256SUMS").write_text(
         "".join(
             hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n"

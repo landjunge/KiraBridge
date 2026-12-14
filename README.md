@@ -171,6 +171,11 @@ In the development version, the ThreadDesk dashboard has two distinct tool names
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
+The Linux server package in the development branch includes the headless
+KirOS CLI pinned to `d493ff4`. Its managed `kiros` launcher follows KiraBridge
+updates and rollbacks. An independently installed launcher stays in place.
+[Linux installation and rollback](docs/INSTALL-LINUX-SERVER.md)
+
 ### Showbox campaign panels — development source
 
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.

@@ -113,21 +113,23 @@ else
   printf '%s\n' '@SOURCE@' > "$install_dir/.kirabridge-source"
 fi
 say '[2] Gepinnte Laufzeit und KiraBridge vorbereiten …' '[2] Preparing pinned runtime and KiraBridge …'
-"$uv_bin" sync --project "$install_dir" --locked --no-dev --no-build-package cryptography --python 3.11.15 || fail 'Vorbereitung fehlgeschlagen. Netzwerk/Platz prüfen. Bei fehlender Binärdatei passendes Paket verwenden; keine Compilerinstallation wird erzwungen. Derselbe Befehl kann wiederholt werden; bestehende Konfiguration bleibt erhalten.' 'Preparation failed. Check network/disk space. For a missing binary wheel use the matching package; no compiler installation is forced. You can rerun the same command; existing configuration is preserved.'
-if [ "$prepare_only" = true ]; then
-  say 'Vorbereitung fertig. Kein Dienst und keine Kontoeinrichtung verändert.' 'Preparation complete. No service or account configuration changed.'
-  exit 0
+# An exact sync would prune the separately pinned CLI on an active repeat install.
+# The Python installer revalidates the existing release instead.
+if [ ! -e "$install_dir/release.json" ]; then
+  "$uv_bin" sync --project "$install_dir" --locked --no-dev --no-build-package cryptography --python 3.11.15 || fail 'Vorbereitung fehlgeschlagen. Netzwerk/Platz prüfen. Bei fehlender Binärdatei passendes Paket verwenden; keine Compilerinstallation wird erzwungen. Derselbe Befehl kann wiederholt werden; bestehende Konfiguration bleibt erhalten.' 'Preparation failed. Check network/disk space. For a missing binary wheel use the matching package; no compiler installation is forced. You can rerun the same command; existing configuration is preserved.'
 fi
 installer="$bundle/installer/install.py"
 [ -f "$installer" ] || fail 'Installer fehlt im Paket.' 'Package installer is missing.'
-# exec does not run EXIT traps. Release the bootstrap lock before handing off;
-# the Python installer has its own destination lock for the activation transaction.
-rm -rf "$scratch"
-rmdir "$lock"
-trap - EXIT HUP INT TERM
-say 'Benutzerinstallation wird ohne sudo eingerichtet. Desktop-Funktionen bleiben auf diesem Server nicht verfügbar.' 'The user installation is configured without sudo. Desktop features stay unavailable on this server.'
-exec "$install_dir/.venv/bin/python3" "$installer" install \
+action=install
+if [ "$prepare_only" = true ]; then
+  action=prepare
+else
+  say 'Benutzerinstallation wird ohne sudo eingerichtet. Desktop-Funktionen bleiben auf diesem Server nicht verfügbar.' 'The user installation is configured without sudo. Desktop features stay unavailable on this server.'
+fi
+# Keep the bootstrap lock and the verified temporary uv until preparation finishes.
+"$install_dir/.venv/bin/python3" -I "$installer" "$action" \
   --release-root "$install_dir" \
+  --linux-kiros '@KIROS@' --linux-uv "$uv_bin" \
   --service "$service" \
   --language "$language" \
   --prefix "$prefix" \

@@ -1210,6 +1210,52 @@ def prepare_bundle(args):
     return destination
 
 
+def prepare_linux_kiros(root, bundle, manifest, saved, expected, uv):
+    """Verify the package pin and prepare only the CLI in the Linux release venv."""
+    package = json.loads(bundle_member(bundle, "release.json").read_text())
+    if (
+        package.get("platform") != "Linux-x86_64"
+        or not isinstance(package.get("files"), dict)
+        or any(
+            package.get(key) != manifest[key]
+            for key in ("role", "commit", "source_commit", "version")
+        )
+        or python(root).parent != root / ".venv/bin"
+        or (root / ".venv").is_symlink()
+        or (root / ".venv/bin").is_symlink()
+    ):
+        raise RuntimeError("Linux package and prepared runtime differ")
+    pin, wheel = bundled_kiros(bundle, package)
+    if not pin or pin != expected:
+        raise RuntimeError("Linux KirOS pin missing or mismatched")
+    wheel_digest = package["files"][package["kiros"]["wheel"]]
+    if sha(wheel) != wheel_digest:
+        raise RuntimeError("Linux KirOS wheel checksum mismatch")
+    receipt = {"kiros": pin, "kiros_wheel_sha256": wheel_digest}
+    if saved is None:
+        run(
+            [
+                uv,
+                "pip",
+                "install",
+                "--offline",
+                "--no-deps",
+                "--reinstall",
+                "--python",
+                python(root),
+                wheel,
+            ]
+        )
+    elif any(saved.get(key) != value for key, value in receipt.items()):
+        raise RuntimeError("Existing Linux KirOS differs; preserved")
+    launcher = bundle_member(root, ".venv/bin/kiros")
+    receipt["kiros_launcher_sha256"] = sha(launcher)
+    if saved is not None and saved.get("kiros_launcher_sha256") != receipt["kiros_launcher_sha256"]:
+        raise RuntimeError("Existing Linux KirOS launcher differs; preserved")
+    kiros_smoke(root)
+    return receipt
+
+
 def adopt_release(args):
     """Use a runtime already prepared by install.sh. Do not download or rebuild it."""
     supplied = args.release_root.expanduser()
@@ -1245,13 +1291,30 @@ def adopt_release(args):
         "gui_parity": False,
     }
     manifest_path = root / "release.json"
+    saved = None
+    if manifest_path.is_symlink():
+        raise RuntimeError("Symlink release manifest refused")
     if manifest_path.exists():
-        if manifest_path.is_symlink():
-            raise RuntimeError("Symlink release manifest refused")
         saved = json.loads(manifest_path.read_text())
         if saved.get("commit", ref) != ref or saved.get("version", version) != version:
             raise RuntimeError("Existing release identity differs; preserved")
-    else:
+    if getattr(args, "linux_kiros", None):
+        manifest.update(
+            prepare_linux_kiros(
+                root,
+                Path(__file__).resolve().parents[1],
+                manifest,
+                saved,
+                args.linux_kiros,
+                args.linux_uv,
+            )
+        )
+    elif saved and saved.get("kiros"):
+        launcher = bundle_member(root, ".venv/bin/kiros")
+        if sha(launcher) != saved.get("kiros_launcher_sha256"):
+            raise RuntimeError("Existing Linux KirOS launcher differs; preserved")
+        kiros_smoke(root)
+    if saved is None:
         jwrite(manifest_path, manifest)
     return root
 
@@ -1371,7 +1434,7 @@ def prepare(args):
 
 
 def bundled_wheel(bundle, manifest, name):
-    """Desktop bundles carry pinned KirOS and TollGate wheels; server packages have none."""
+    """Resolve a declared wheel. KirOS also ships on Linux, TollGate on desktop."""
     pin = manifest.get(name)
     if pin is None:
         return None, None
@@ -3374,6 +3437,8 @@ def _main():
     parser.add_argument("--language", choices=("de", "en"), default="de")
     parser.add_argument("--motion", choices=("auto", "full", "reduced"), default="auto")
     parser.add_argument("--bundle", type=Path, help="Verified extracted release bundle")
+    parser.add_argument("--linux-kiros", help="Exact KirOS commit from the Linux bootstrap")
+    parser.add_argument("--linux-uv", type=Path, help="Verified uv used by the Linux bootstrap")
     parser.add_argument(
         "--release-root",
         type=Path,
@@ -3420,6 +3485,15 @@ def _main():
         help="Upgrade the matched desktop app, console and linked ChatGPT service transactionally",
     )
     args = parser.parse_args()
+    if args.linux_kiros is not None or args.linux_uv is not None:
+        if (
+            not args.release_root
+            or args.bundle
+            or not args.linux_uv
+            or not re.fullmatch("[a-f0-9]{40}", args.linux_kiros or "")
+            or args.action not in {"prepare", "install"}
+        ):
+            parser.error("Linux KirOS requires a pinned bootstrap and a prepared release root")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     if args.service == "systemd-user" and args.require_visible_terminal:
@@ -3459,6 +3533,10 @@ def _main():
 
     signal.signal(signal.SIGTERM, interrupted)
     os.umask(0o077)
+    if args.action == "prepare" and args.linux_kiros:
+        # install.sh holds the release lock. Preparation must not touch the live prefix.
+        adopt_release(args)
+        return
     if args.action != "status":
         begin_presentation(
             args.bundle or Path(__file__).resolve().parents[1],

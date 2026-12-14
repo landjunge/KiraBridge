@@ -187,7 +187,9 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
                 pin["files"][next(iter(tollgate))] == hashlib.sha256(b"tollgate wheel").hexdigest()
             )
         else:
-            assert "kiros" not in pin and "tollgate" not in pin
+            assert pin["kiros"] == {"commit": module.KIROS, "wheel": next(iter(kiros))}
+            assert pin["files"][next(iter(kiros))] == hashlib.sha256(b"kiros wheel").hexdigest()
+            assert "tollgate" not in pin and "native_apps" not in pin
         descriptor = pin["presentation"]
         assert descriptor["schema"] == "kirabridge.installer.presentation.v1"
         assert descriptor["palette"] == "#F06DB0"
@@ -201,7 +203,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
             assert "installer/visible_terminal.py" in pin["files"]
 
 
-def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, monkeypatch):
+def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, monkeypatch):
     module = script("build_release")
     monkeypatch.setattr(module.sys, "platform", "darwin")
     monkeypatch.chdir(tmp_path)
@@ -213,7 +215,9 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
         "installer/presentation.py": b"# presentation\n",
         "src/kirabridge/terminal_design.py": b"# design\n",
         "src/kirabridge/install_ui.py": b"# ui\n",
-        "scripts/release-install.sh": b"# @PLATFORM@ @SOURCE@\n",
+        "scripts/release-install.sh": (
+            Path(__file__).resolve().parents[1] / "scripts/release-install.sh"
+        ).read_bytes(),
         f"docs/RELEASE-{VERSION}.md": b"Fixture\n",
         "docs/INSTALL-LINUX-SERVER.de.md": b"de\n",
         "docs/INSTALL-LINUX-SERVER.md": b"en\n",
@@ -243,7 +247,15 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
         lambda argv: inputs[argv[-1].split(":", 1)[1]],
     )
     output = tmp_path / "server-out"
-    module.build(output, target="linux-server")
+    repo = tmp_path / "pinned-kiros"
+    wheel_name = "kiros/kiros-0.1.0-py3-none-any.whl"
+
+    def fake_kiros(path):
+        assert path == repo
+        return {wheel_name: b"headless"}
+
+    monkeypatch.setattr(module, "kiros_wheel", fake_kiros)
+    module.build(output, target="linux-server", kiros_repo=repo)
     archive = output / f"KiraBridge-{VERSION}-Linux-x86_64.tar.gz"
     assert archive.is_file()
     assert not (output / "KiraBridge-macos.tar.gz").exists()
@@ -254,6 +266,15 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
             packed.extractfile(next(item for item in packed if item.name.endswith("/release.json")))
         )
         names = {item.name.split("/", 1)[1] for item in packed.getmembers()}
+        bootstrap = (
+            packed.extractfile(archive.name.removesuffix(".tar.gz") + "/install.sh").read().decode()
+        )
+    assert f"--linux-kiros '{module.KIROS}'" in bootstrap and "--linux-uv" in bootstrap
+    assert "action=prepare" in bootstrap
+    assert pin["kiros"] == {"commit": module.KIROS, "wheel": wheel_name}
+    assert pin["files"][wheel_name] == hashlib.sha256(b"headless").hexdigest()
+    assert [name for name in names if name.endswith(".whl")] == [wheel_name]
+    assert not any(name.startswith(("native/", "tollgate/")) for name in names)
     assert pin["role"] == "linux-server"
     assert pin["gui_parity"] is False
     assert pin["service"] == "systemd-user"
