@@ -18,14 +18,36 @@ from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 def demo_for_test(tmp_path, config):
     root = tmp_path / "demo"
     root.mkdir()
-    # The adapter deadline includes process startup, before the HTTP reply.
-    # Give explicit completed/failed events time to arrive on a loaded runner.
-    demo = AutomaticDemo(root, sys.executable, Path(__file__), timeout=15)
+    demo = AutomaticDemo(root, sys.executable, Path(__file__), timeout=2)
     demo.site = Path(config.principals["local"].roots[0])
     policy = config.principals["local"].model_copy(deep=True)
     policy.approval_mode = "automatic"
     config.principals["codex"] = policy
     return demo
+
+
+def event_cli(tmp_path, *, outcome):
+    """Emit fixed Codex events without starting a second Python interpreter."""
+    success = outcome == "completed"
+    marker = "invocations" if success else "error-invocations"
+    session = "explicit-test-session" if success else "explicit-error-test"
+    events = [{"type": "thread.started", "thread_id": session}, {"type": "turn.started"}]
+    if outcome != "timeout":
+        events.append({"type": f"turn.{outcome}"})
+    script = [
+        "#!/bin/sh",
+        "set -eu",
+        # Record invocation even if the deadline interrupts stdin delivery.
+        f"echo 1 >> {marker}",
+        "while IFS= read -r line; do :; done",
+        *(f"echo '{json.dumps(event)}'" for event in events),
+    ]
+    if outcome == "timeout":
+        script.append("exec /bin/sleep 30")
+    path = tmp_path / "agent"
+    path.write_text("\n".join(script) + "\n")
+    path.chmod(0o700)
+    return str(path)
 
 
 async def test_real_http_task_null_error_completion_and_idempotency(
@@ -38,16 +60,7 @@ async def test_real_http_task_null_error_completion_and_idempotency(
     demo = demo_for_test(tmp_path, config)
     monkeypatch.setenv("DEMO_TEST_TOKEN", "demo-test-" + "x" * 40)
     config.principals["codex"].token_env = "DEMO_TEST_TOKEN"
-    cli = fake_cli(
-        tmp_path,
-        """import json,sys
-sys.stdin.read()
-open('invocations','a').write('1\\n')
-for event in [{'type':'thread.started','thread_id':'explicit-test-session'},
-              {'type':'turn.started'}, {'type':'turn.completed'}]:
- print(json.dumps(event),flush=True)
-""",
-    )
+    cli = event_cli(tmp_path, outcome="completed")
     config.agents["codex"] = AgentConfig(kind="codex", executable=cli)
     async with MCPClientPool() as pool:
         await pool.connect(Peer("codex", url=endpoint, token="demo-test-" + "x" * 40))
@@ -134,23 +147,11 @@ async def test_failed_or_timed_out_turn_is_never_retried(
 ):
     bridge, endpoint = http_bridge
     demo = demo_for_test(tmp_path, config)
-    if outcome == "timeout":
-        # Let the child record its invocation before timing out during its 30s sleep.
-        demo.timeout = 5
+    demo.timeout = 0.5 if outcome == "timeout" else 2
     monkeypatch.setenv("DEMO_ERROR_TOKEN", "demo-error-" + "x" * 40)
     config.principals["codex"].token_env = "DEMO_ERROR_TOKEN"
-    body = """import json,sys,time
-sys.stdin.read()
-open('error-invocations','a').write('1\\n')
-print(json.dumps({'type':'thread.started','thread_id':'explicit-error-test'}),flush=True)
-print(json.dumps({'type':'turn.started'}),flush=True)
-"""
-    body += (
-        "time.sleep(30)"
-        if outcome == "timeout"
-        else "print(json.dumps({'type':'turn.failed'}),flush=True)"
-    )
-    config.agents["codex"] = AgentConfig(kind="codex", executable=fake_cli(tmp_path, body))
+    cli = event_cli(tmp_path, outcome=outcome)
+    config.agents["codex"] = AgentConfig(kind="codex", executable=cli)
     async with MCPClientPool() as pool:
         await pool.connect(Peer("codex", url=endpoint, token="demo-error-" + "x" * 40))
         demo.pool = pool
@@ -160,6 +161,9 @@ print(json.dumps({'type':'turn.started'}),flush=True)
         assert stored["state"] == expected
         if outcome == "timeout":
             assert stored["error"]["code"] == "agent_timeout"
+            events = demo.data["task_events"]["error-test"]["events"]
+            assert events[-1]["evidence"]["automatic_retry"] is False
+            assert events[-1]["evidence"]["safe_to_retry"] is False
         assert (demo.site / "error-invocations").read_text() == "1\n"
         assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
         assert not bridge.terminal.sessions
