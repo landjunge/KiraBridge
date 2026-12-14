@@ -373,6 +373,23 @@ def test_release_version_source_validates_exact_fields_and_full_pins(tmp_path):
         json.dumps({**expected, "version": "bad"}),
         json.dumps({**expected, "repositories": {"KIROS": "f" * 40}}),
         json.dumps({**expected, "repositories": {**expected["repositories"], "KIROS": "a" * 39}}),
+        json.dumps(
+            {**expected, "repositories": {**expected["repositories"], "THREADDESK": "0" * 40}}
+        ),
+        json.dumps(expected).replace(
+            '"schema": "kirabridge.release-versions.v1",',
+            '"schema": "kirabridge.release-versions.v1", '
+            '"schema": "kirabridge.release-versions.v1",',
+            1,
+        ),
+        json.dumps(expected).replace(
+            json.dumps(expected["repositories"]),
+            json.dumps(expected["repositories"])[:-1]
+            + ', \"KIROS\": '
+            + json.dumps(expected["repositories"]["KIROS"])
+            + '}',
+            1,
+        ),
     ]
     for index, content in enumerate(cases):
         candidate = tmp_path / f"release-{index}.json"
@@ -383,6 +400,9 @@ def test_release_version_source_validates_exact_fields_and_full_pins(tmp_path):
     candidate = tmp_path / "release-changed.json"
     candidate.write_text(json.dumps(changed))
     assert module.load_release_versions(candidate)["version"] == changed["version"]
+    for stable in ("1.2.3", "1.2.3a1", "1.2.3b2", "1.2.3rc3"):
+        candidate.write_text(json.dumps({**expected, "version": stable}))
+        assert module.load_release_versions(candidate)["version"] == stable
 
 
 def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
@@ -525,4 +545,73 @@ def test_release_version_source_matches_python_and_uv_metadata():
     init_source = (root / "src/kirabridge/__init__.py").read_text()
     assert "load_release_versions()[\"version\"]" in init_source
     package_config = tomllib.loads((root / "pyproject.toml").read_text())
-    assert "src/kirabridge/release-versions.json" in package_config["tool"]["hatch"]["build"]["targets"]["wheel"]["include"]
+    wheel_include = package_config["tool"]["hatch"]["build"]["targets"]["wheel"]["include"]
+    assert "src/kirabridge/release-versions.json" in wheel_include
+
+
+def test_release_version_validator_matches_desktop_version_contract(tmp_path):
+    import subprocess
+
+    release = script("build_release")
+    desktop = script("build_desktop_app")
+    canonical = Path(release.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    expected = json.loads(canonical.read_text())
+    version_source = tmp_path / "release-versions.json"
+    repo = tmp_path / "source"
+    repo.mkdir()
+    env = {
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "HOME": str(tmp_path),
+    }
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+    project = repo / "pyproject.toml"
+    for index, version in enumerate(("1.2.3", "1.2.3a1", "1.2.3b2", "1.2.3rc3")):
+        project.write_text(f'[project]\nversion = "{version}"\n')
+        subprocess.run(["git", "-C", str(repo), "add", "pyproject.toml"], check=True, env=env)
+        subprocess.run(
+            [
+                "git", "-C", str(repo), "-c", "user.name=test", "-c",
+                "user.email=test@example.invalid", "commit", "-qm", str(index),
+            ],
+            check=True,
+            env=env,
+        )
+        version_source.write_text(json.dumps({**expected, "version": version}))
+        assert release.load_release_versions(version_source)["version"] == version
+        assert desktop._release_source(repo)[1] == version
+
+
+def test_release_manifest_imports_from_an_isolated_installed_package_layout(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    module = script("build_release")
+    root = Path(module.__file__).resolve().parents[1]
+    installed = tmp_path / "site-packages"
+    package = installed / "kirabridge"
+    package.mkdir(parents=True)
+    for name in ("__init__.py", "release_versions.py", "release-versions.json"):
+        shutil.copy2(root / "src/kirabridge" / name, package / name)
+    env = dict(os.environ, PYTHONPATH=str(installed), PYTHONNOUSERSITE="1")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import json, kirabridge; "
+            "from kirabridge.release_versions import VERSION_FILE, load_release_versions; "
+            "print(json.dumps({'version': kirabridge.__version__, "
+            "'manifest': VERSION_FILE.is_file(), 'pins': load_release_versions()['THREADDESK']}))",
+        ],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    installed_result = json.loads(result.stdout)
+    assert installed_result["manifest"] is True
+    assert installed_result["version"] == module.RELEASE_VERSIONS["version"]
+    assert installed_result["pins"] == module.THREADDESK
