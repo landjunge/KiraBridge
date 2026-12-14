@@ -63,6 +63,10 @@ Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustell
 
 In einer separat verwalteten Codex-Sitzung reserviert KiraBridge zunächst den Beleg. Der Adapter meldet den Eingabestart üblicherweise mit `turn.started`. Der reservierte Beleg allein reicht für eine Quittierung nicht aus.
 
+Für `kiros team codex-once` kann die adressierte KirOS-Sitzung eine neue, direkt an sie gesendete Frage oder Aufgabe innerhalb von 30 Sekunden einmal annehmen. KiraBridge prüft Team und Nachrichten-ID, beide aktiven Sitzungen, den SHA-256-Wert des UTF-8-Texts, die Revision und eine einmalige Nonce. Der Versandstatus `offered` zeigt nur das Angebot. Erst `newly_claimed` erlaubt KirOS einen neuen Turn. Die Quittierung bleibt getrennt.
+
+Verlauf und erneutes Senden mit demselben Schlüssel erzeugen kein neues Angebot. KiraBridge fragt keine Nachrichten zum Start ab. Nach einem Neustart verfällt das Angebot. Geht die Bestätigung nach der Annahme verloren, bleibt das Angebot verbraucht.
+
 Für automatische Teamantworten an den lokalen Codex-Koordinator ordnest du unter `visible_handoffs.codex_return` die authentifizierte CLI-Sitzung (`host_session`, etwa `codex#2`) der UUID des gebundenen Codex-Threads (`thread_id`) zu. Nur eine neue Anfrage aus genau dieser Sitzung kann eine direkte Rückgabe auslösen. Ohne Zuordnung oder Sitzungsnachweis bleibt die Antwort im Verlauf.
 
 Bei einem sichtbaren Terminal muss der CLI-Prozess selbst das Thread-Protokoll schreiben. Ein gemeinsam genutzter Daemon genügt nicht. Erkennt KiraBridge nach dem Einfügen eine weitere Nutzereingabe oder einen Turnwechsel, bleibt Return aus. Der eingefügte Text kann als Entwurf stehen bleiben. Erst eine passende native Turn-Bestätigung oder ein neuer passender Nutzereintrag im gebundenen Codex-Protokoll belegt die Annahme der Eingabe. Quittierung und Abschluss bleiben getrennt. Frühere Nachrichten werden nie nachgeliefert.

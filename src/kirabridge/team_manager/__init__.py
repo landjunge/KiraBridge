@@ -18,6 +18,7 @@ from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, 
 from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
+from kirabridge.team_manager import turn_claim
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -37,6 +38,12 @@ from kirabridge.team_manager.models import (
 from kirabridge.team_manager.status_reporting import ChatGPTTeamStatus
 
 SCHEMA = """
+CREATE TEMP TABLE IF NOT EXISTS kiros_turn_grants (
+ message_id TEXT PRIMARY KEY, revision TEXT NOT NULL, issued REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kiros_turn_claims (
+ message_id TEXT PRIMARY KEY, nonce TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS teams (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL,
  coordinator TEXT NOT NULL, revision INTEGER NOT NULL, created REAL NOT NULL
@@ -1432,6 +1439,17 @@ class TeamManager:
                 >= self.config.team.max_messages
             ):
                 notes.append("message_store_full")
+            direct_request = (
+                message_id is None
+                and not history_only
+                and not request.reply_to
+                and request.recipient == "kiros"
+                and principal != "kiros"
+                and request.kind in {"question", "work"}
+                and bool(request.body.strip())
+                and sender_session is not None
+                and recipient_session is not None
+            )
             message_id = message_id or "tm-" + uuid.uuid4().hex
             self.store.db.execute(
                 "INSERT INTO team_messages(id,team_id,sender,recipient,kind,body,reply_to,created,"
@@ -1500,6 +1518,8 @@ class TeamManager:
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
+            if direct_request and turn_claim.offer(self, message_id, recipient_session):
+                wake = ("offered", "kiros_turn_claim")
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
             if return_target or (

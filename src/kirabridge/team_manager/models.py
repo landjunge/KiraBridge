@@ -70,6 +70,16 @@ class TeamMessageSend(Input):
     )
 
 
+class TeamTurnClaim(Input):
+    team_id: str = Field(min_length=1, max_length=128)
+    message_id: str = Field(pattern=r"^tm-[0-9a-f]{32}$")
+    sender_session: str = Field(min_length=1, max_length=80)
+    recipient_session: str = Field(pattern=r"^kiros#[1-9][0-9]{0,6}$")
+    body_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
 class TeamWorkCreate(Input):
     team_id: str = Field(min_length=1, max_length=128)
     assignee: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")

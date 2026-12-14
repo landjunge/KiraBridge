@@ -63,6 +63,10 @@ The development version attempts direct delivery once. On Mac, KiraBridge checks
 
 In a separately managed Codex session, KiraBridge reserves the receipt first. The adapter normally signals the start of input with `turn.started`. The reserved receipt alone cannot authorize an acknowledgement.
 
+For `kiros team codex-once`, the addressed KirOS session can claim a new question or work request sent directly to it once within 30 seconds. KiraBridge checks the team and message IDs, both active sessions, the SHA-256 hash of the UTF-8 body, the revision and a single-use nonce. The send status `offered` indicates availability. Only `newly_claimed` authorizes KirOS to start a new turn. Acknowledgement remains separate.
+
+History reads and resending with the same key cannot create another offer. KiraBridge never polls for messages to start work. Restarting the daemon invalidates open offers. A claim stays consumed even if the response is lost.
+
 To return team replies automatically to a local Codex coordinator, set `visible_handoffs.codex_return` to pair the authenticated CLI session (`host_session`, for example `codex#2`) with the bound Codex thread UUID (`thread_id`). Only a new request from that exact session can trigger a direct return. Without the assignment or session authentication, the reply stays in history.
 
 For a visible terminal, the CLI process itself must write the thread log. A shared daemon alone cannot establish that link. If KiraBridge detects another user input or a turn transition after pasting, it skips Return. The pasted text may remain as a draft. Only a matching native turn receipt or a fresh matching user entry in the bound Codex log confirms input acceptance. Acknowledgement and completion remain separate. Earlier messages are never replayed.

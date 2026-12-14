@@ -8,6 +8,7 @@ from kirabridge import kiros_api
 
 EXPECTED_NAMES = {
     "MCPClientPool",
+    "claim_team_turn",
     "codex_verified_answer",
     "load_bridge_config",
     "local_peer",

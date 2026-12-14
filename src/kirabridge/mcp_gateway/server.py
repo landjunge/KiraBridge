@@ -35,6 +35,7 @@ from kirabridge.team_manager.models import (
     TeamRoleSet,
     TeamSessionClear,
     TeamSessionGet,
+    TeamTurnClaim,
     TeamWorkClaim,
     TeamWorkComplete,
     TeamWorkCreate,
@@ -2158,6 +2159,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 session=session_of(ctx),
             )
         )
+
+    @server.tool(annotations=write.model_copy(update={"idempotentHint": False}))
+    def team_turn_claim(request: TeamTurnClaim, ctx: Context) -> dict[str, Any]:
+        """Consume one fresh KirOS handoff on the addressed CLI session. Never retry or ACK."""
+        from kirabridge.team_manager.turn_claim import consume
+
+        return safe(lambda: consume(bridge.teams, identity(ctx), session_of(ctx), request))
 
     @server.tool(annotations=write)
     def team_message_ack(team_id: str, message_id: str, ctx: Context) -> dict[str, Any]:
