@@ -244,6 +244,7 @@ view and settings.
 
 The macOS **Codex original** (**Codex-Original**) control opens a temporary
 read-only view in either layout without switching modes or taking focus.
+Its local WebSocket accepts up to 8 MiB per message with a one-frame queue. Oversized responses yield unknown. The input and delivery limits remain unchanged.
 
 - **Side by side** (`horizontal`) keeps all terminal columns and dividers at
   their existing widths and positions. The original occupies a full-width

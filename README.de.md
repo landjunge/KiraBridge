@@ -370,6 +370,7 @@ Bindung `visible_handoffs.native_codex`. Eine zusätzliche JSON-Datei ist
 dafür nicht erforderlich. **Unbekannt** bedeutet, dass sich die Bindung
 oder die aktuelle Runde nicht bestätigen lässt. Die Ansicht speichert
 keinen Verlauf und startet keine Sitzung.
+Die Leseansicht verarbeitet Antworten bis 8 MiB. Bei größeren Antworten bleibt der Status unbekannt.
 
 In KirOS und KiraBridge zeigt jedes Teamprofil den Zustand seiner Sitzungen
 in diesem Arbeitsbereich. Mehrere Sitzungen werden nach Prozessstatus gezählt.

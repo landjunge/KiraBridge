@@ -136,13 +136,21 @@ def _public_lines(page, state):
     return lines[-12:]
 
 
+def _view_connector(uri, **options):
+    # The latest turn includes tool output even though the view discards it.
+    # Bound this reader separately from the input and delivery connections.
+    from websockets.asyncio.client import connect
+
+    return connect(uri, **{**options, "max_size": 8 * 1024 * 1024, "max_queue": 1})
+
+
 async def original_frame(team, selection=None, cwd_hash=None, *, host=None):
     """Offer configured IDs without querying a thread. Only read an explicit choice."""
     try:
         team = UUID(team)
         before = _selection(team)
         binding, cwd, token = before
-        host = host or CodexHost()
+        host = host or CodexHost(connector=_view_connector)
 
         async def verify(rpc):
             thread = await host.read_bound_thread(rpc, binding, cwd=cwd)

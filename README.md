@@ -353,6 +353,7 @@ The [selector](docs/UI-SCHEMA.md#kiros-original) uses the existing local
 `visible_handoffs.native_codex` binding. No extra JSON file is required.
 **Unknown** means the binding or current turn could not be verified.
 The view saves no transcript and starts no session.
+The read-only view accepts a turn up to 8 MiB. Larger responses leave the view in the unknown state.
 
 In KirOS and KiraBridge, each team profile shows the state of its sessions in
 this workspace. Multiple sessions are counted by process state. A saved layout

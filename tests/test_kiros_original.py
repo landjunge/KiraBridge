@@ -499,3 +499,22 @@ def test_vscode_metadata_never_releases_hidden_content(change):
     assert reader._public_lines(page, "idle") == [
         {"phase": "final_answer", "text": "Public step 2"}
     ]
+
+
+async def test_long_turn_uses_bounded_view_transport_only(host, monkeypatch):
+    from kirabridge.platform_adapters.codex_host import MAX_RESPONSE
+
+    observed = {}
+
+    def capture(uri, **options):
+        observed.update(options)
+        return uri
+
+    monkeypatch.setattr("websockets.asyncio.client.connect", capture)
+    assert reader._view_connector("ws://localhost/", max_size=MAX_RESPONSE) == "ws://localhost/"
+    assert MAX_RESPONSE == 1024 * 1024
+    assert observed == {"max_size": 8 * MAX_RESPONSE, "max_queue": 1}
+    host.turn["items"].insert(0, {"type": "commandExecution", "text": "x" * (MAX_RESPONSE + 1)})
+    offer = await reader.original_frame(TEAM, host=host)
+    frame = await reader.original_frame(TEAM, offer["selection"], host=host)
+    assert frame["lines"] == [{"phase": "commentary", "text": "Public\nprogress"}]
