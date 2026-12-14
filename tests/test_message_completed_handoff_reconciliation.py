@@ -40,6 +40,8 @@ def completed_handoff(visible, monkeypatch):
         "INSERT INTO message_jobs(message_id,state,run_id) VALUES(?,'running',?)",
         (message_id, run_id),
     )
+    incoming = bridge.messages.claim_receipt("codex", message_id)
+    bridge.messages.mark_input_started("codex", message_id)
     prior_evidence = {"reason": "reply_unconfirmed", "original_observation": {"return_sent": True}}
     bridge.message_receiver._finish(message_id, "unknown", prior_evidence, "visible_reply_unknown")
     bridge.store.db.execute(
@@ -57,7 +59,7 @@ def completed_handoff(visible, monkeypatch):
             "{}",
         ),
     )
-    incoming = bridge.messages.receive("codex")["messages"][0]
+    assert bridge.messages.receive("codex")["messages"] == []
     bridge.messages.ack("codex", message_id, incoming["receipt"])
     reply = bridge.messages.send(
         "codex",

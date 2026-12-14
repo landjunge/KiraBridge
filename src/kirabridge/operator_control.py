@@ -83,6 +83,20 @@ def kiros_session(words):
     return not rest or (rest[0].startswith("--") and "--version" not in rest)
 
 
+def _profile_processes(rows):
+    result = []
+    for process in rows:
+        args = process["args"]
+        if "app-server" in args or " daemon " in args:
+            continue
+        try:
+            words = shlex.split(args)
+        except ValueError:
+            words = []
+        result.append((process["pid"], process["comm"], words[:3], kiros_session(words)))
+    return result
+
+
 def kiros_engine(agents):
     """The OpenRouter agent KirOS turns run on: `openrouter` first, as in KirOS itself."""
     preferred = agents.get("openrouter")
@@ -293,33 +307,20 @@ class OperatorControl:
                     else "Inaktiv",
                 }
             )
-        for name in config.agents:
-            executable = config.agents.get(name)
+        # Decode each process once, outside the console event loop. This is
+        # presentation only and never authorizes a launch or a terminal action.
+        processes = await asyncio.to_thread(_profile_processes, rows)
+        for name, executable in config.agents.items():
             paths = (
                 {executable.executable, str(Path(executable.executable).resolve())}
                 if executable and executable.executable
                 else set()
             )
-
             kiros = bool(executable and executable.kind == "kiros")
-
-            def matches_process(process, agent_name=name, agent_paths=paths, kiros=kiros):
-                if process["comm"] == agent_name:
-                    return True
-                try:
-                    words = shlex.split(process["args"])
-                except ValueError:
-                    return False
-                if kiros:
-                    return kiros_session(words)
-                return bool(agent_paths.intersection(words[:3]))
-
             pids = [
-                p["pid"]
-                for p in rows
-                if matches_process(p)
-                and "app-server" not in p["args"]
-                and " daemon " not in p["args"]
+                pid
+                for pid, command, words, is_kiros in processes
+                if command == name or (is_kiros if kiros else paths.intersection(words))
             ]
             available = bool(
                 executable and executable.executable and Path(executable.executable).is_file()

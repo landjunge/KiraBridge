@@ -80,7 +80,7 @@ def message(key, *, kind="note", conversation="ongoing-guidance"):
         ("blocked", {"phase": "direct_admission"}, "failed_visible_admission"),
         ("unknown", {"phase": "direct_admission"}, "managed_receiver"),
         ("completed", {"phase": "direct_admission"}, "managed_receiver"),
-        ("queued", {"phase": "direct_admission"}, "pending_visible_terminal"),
+        ("queued", {"phase": "direct_admission"}, "history_only"),
         (
             "failed",
             {"phase": "direct_admission", "session_scope": "existing_visible_terminal"},
@@ -105,9 +105,7 @@ def test_route_annotation_uses_persisted_failure_without_changing_history(
     assert list(bridge.store.db.iterdump()) == before
 
 
-async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
-    working_channel, http_bridge
-):
+async def test_explicit_note_is_history_without_delivery_or_replay(working_channel, http_bridge):
     bridge, transport, admissions = working_channel
     _, endpoint = http_bridge
     request = message("new-checkpoint-guidance")
@@ -121,7 +119,7 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
             {"message": message("other-channel", conversation="other-channel")},
         )
         assert sent["processing"] is None
-        assert sent["processing_route"] == "external_client_inbox"
+        assert sent["processing_route"] == "history_only"
         assert sent["delivered"] is sent["acknowledged"] is None
         assert admissions == [] and transport["calls"] == []
         assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
@@ -130,50 +128,21 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
 
         arguments = {"conversation_id": request["conversation_id"], "after": 0}
         received = await call(clients, "codex", "message_receive", arguments)
-        entry = received["messages"][0]
-        assert [item["id"] for item in received["messages"]] == [sent["id"]]
-        assert entry["receipt"] and entry["delivered"] and entry["acknowledged"] is None
-        repeated = await call(clients, "codex", "message_receive", arguments)
-        assert repeated["messages"][0]["receipt"] == entry["receipt"]
-        assert repeated["messages"][0]["id"] == entry["id"]
+        assert not received["messages"]
         retry = await call(clients, "chatgpt", "message_send", {"message": request})
-        assert retry["id"] == sent["id"] and retry["receipt"] == entry["receipt"]
-        pending_other = await call(
-            clients, "chatgpt", "message_get", {"message_id": unrelated["id"]}
-        )
-        assert pending_other["delivered"] is None
-
-        ack_args = {"message_id": sent["id"], "receipt": entry["receipt"]}
-        for wrong_identity in ("chatgpt", "foreign"):
-            denied = await call(clients, wrong_identity, "message_ack", ack_args)
+        assert retry["id"] == sent["id"] and retry["receipt"] is None
+        for item in (sent, unrelated):
+            history = await call(clients, "codex", "message_get", {"message_id": item["id"]})
+            assert history["delivered"] is history["acknowledged"] is None
+            assert history["body"] == item["body"]
+        for actor in ("chatgpt", "foreign", "codex"):
+            denied = await call(
+                clients, actor, "message_ack", {"message_id": sent["id"], "receipt": "foreign"}
+            )
             assert "error" in denied
-        wrong_receipt = await call(
-            clients, "codex", "message_ack", {**ack_args, "receipt": "foreign-receipt"}
-        )
-        assert "error" in wrong_receipt
-        still_pending = await call(clients, "codex", "message_receive", arguments)
-        assert still_pending["messages"][0]["receipt"] == entry["receipt"]
-
-        # The cooperating consumer applies/deduplicates by ID before acknowledging.
-        applied_ids = set()
-        applied_bodies = []
-        for delivery in (received, repeated, still_pending):
-            for incoming in delivery["messages"]:
-                if incoming["id"] not in applied_ids:
-                    applied_bodies.append(incoming["body"])
-                    applied_ids.add(incoming["id"])
-        assert applied_bodies == [request["body"]]
-        ack = await call(clients, "codex", "message_ack", ack_args)
-        duplicate_ack = await call(clients, "codex", "message_ack", ack_args)
-        assert ack["acknowledged"] == duplicate_ack["acknowledged"]
-        assert (await call(clients, "codex", "message_receive", arguments))["messages"] == []
-        assert admissions == [] and transport["calls"] == []
-        assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
-        assert (
-            bridge.store.db.execute(
-                "SELECT count(*) FROM message_events WHERE message_id=? "
-                "AND kind='message.acknowledged'",
-                (sent["id"],),
-            ).fetchone()[0]
-            == 1
-        )
+        assert not (await call(clients, "codex", "message_receive", arguments))["messages"]
+        assert not admissions and not transport["calls"]
+        assert not bridge.store.db.execute(
+            "SELECT 1 FROM message_events WHERE kind IN "
+            "('message.acknowledged','message.delivered')"
+        ).fetchone()

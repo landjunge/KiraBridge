@@ -402,6 +402,7 @@ async def test_native_two_step_scripts_compile_without_executing_ui(
         scripts.append(source)
         return {}
 
+    bridge.config.principals["local"].capabilities.append("session.inspect")
     monkeypatch.setattr(bridge.sessions, "selected", selected)
     monkeypatch.setattr(bridge.sessions.terminal_app, "native", capture)
     if action == "insert":

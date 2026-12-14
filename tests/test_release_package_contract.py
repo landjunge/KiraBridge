@@ -109,6 +109,7 @@ def test_smoke_reaches_correct_isolated_preparation_for_actual_bundle_layout(
 @pytest.mark.parametrize("host", ["linux", "darwin"])
 def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, monkeypatch, host):
     module = script("build_release")
+    monkeypatch.setattr(module, "RELEASE_VERSIONS", {**module.RELEASE_VERSIONS, "version": VERSION})
     # This fixture exercises source/license packaging; native Darwin packaging
     # has its own signed-app fixture and must never invoke Swift here.
     monkeypatch.setattr(module.sys, "platform", host)
@@ -187,7 +188,9 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
                 pin["files"][next(iter(tollgate))] == hashlib.sha256(b"tollgate wheel").hexdigest()
             )
         else:
-            assert "kiros" not in pin and "tollgate" not in pin
+            assert pin["kiros"] == {"commit": module.KIROS, "wheel": next(iter(kiros))}
+            assert pin["files"][next(iter(kiros))] == hashlib.sha256(b"kiros wheel").hexdigest()
+            assert "tollgate" not in pin and "native_apps" not in pin
         descriptor = pin["presentation"]
         assert descriptor["schema"] == "kirabridge.installer.presentation.v1"
         assert descriptor["palette"] == "#F06DB0"
@@ -201,8 +204,9 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
             assert "installer/visible_terminal.py" in pin["files"]
 
 
-def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, monkeypatch):
+def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, monkeypatch):
     module = script("build_release")
+    monkeypatch.setattr(module, "RELEASE_VERSIONS", {**module.RELEASE_VERSIONS, "version": VERSION})
     monkeypatch.setattr(module.sys, "platform", "darwin")
     monkeypatch.chdir(tmp_path)
     inputs = {
@@ -213,7 +217,9 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
         "installer/presentation.py": b"# presentation\n",
         "src/kirabridge/terminal_design.py": b"# design\n",
         "src/kirabridge/install_ui.py": b"# ui\n",
-        "scripts/release-install.sh": b"# @PLATFORM@ @SOURCE@\n",
+        "scripts/release-install.sh": (
+            Path(__file__).resolve().parents[1] / "scripts/release-install.sh"
+        ).read_bytes(),
         f"docs/RELEASE-{VERSION}.md": b"Fixture\n",
         "docs/INSTALL-LINUX-SERVER.de.md": b"de\n",
         "docs/INSTALL-LINUX-SERVER.md": b"en\n",
@@ -243,7 +249,15 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
         lambda argv: inputs[argv[-1].split(":", 1)[1]],
     )
     output = tmp_path / "server-out"
-    module.build(output, target="linux-server")
+    repo = tmp_path / "pinned-kiros"
+    wheel_name = "kiros/kiros-0.1.0-py3-none-any.whl"
+
+    def fake_kiros(path):
+        assert path == repo
+        return {wheel_name: b"headless"}
+
+    monkeypatch.setattr(module, "kiros_wheel", fake_kiros)
+    module.build(output, target="linux-server", kiros_repo=repo)
     archive = output / f"KiraBridge-{VERSION}-Linux-x86_64.tar.gz"
     assert archive.is_file()
     assert not (output / "KiraBridge-macos.tar.gz").exists()
@@ -254,6 +268,15 @@ def test_explicit_linux_server_target_skips_wheel_and_macos_bundle(tmp_path, mon
             packed.extractfile(next(item for item in packed if item.name.endswith("/release.json")))
         )
         names = {item.name.split("/", 1)[1] for item in packed.getmembers()}
+        bootstrap = (
+            packed.extractfile(archive.name.removesuffix(".tar.gz") + "/install.sh").read().decode()
+        )
+    assert f"--linux-kiros '{module.KIROS}'" in bootstrap and "--linux-uv" in bootstrap
+    assert "action=prepare" in bootstrap
+    assert pin["kiros"] == {"commit": module.KIROS, "wheel": wheel_name}
+    assert pin["files"][wheel_name] == hashlib.sha256(b"headless").hexdigest()
+    assert [name for name in names if name.endswith(".whl")] == [wheel_name]
+    assert not any(name.startswith(("native/", "tollgate/")) for name in names)
     assert pin["role"] == "linux-server"
     assert pin["gui_parity"] is False
     assert pin["service"] == "systemd-user"
@@ -334,11 +357,85 @@ def test_package_rejects_license_pin_and_archive_corruption_before_preparation(
     assert not (tmp_path / "must-not-exist").exists()
 
 
+def test_release_version_source_validates_exact_fields_and_full_pins(tmp_path):
+    module = script("build_release")
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    expected = json.loads(source.read_text())
+    loaded = module.load_release_versions(source)
+    from kirabridge import __version__
+
+    assert loaded["version"] == __version__
+    assert set(loaded) == {"version", "THREADDESK", "KIROS", "TOLLGATE"}
+    assert all(len(loaded[name]) == 40 for name in ("THREADDESK", "KIROS", "TOLLGATE"))
+    cases = [
+        "{broken",
+        json.dumps({**expected, "unknown": True}),
+        json.dumps({**expected, "version": "bad"}),
+        json.dumps({**expected, "repositories": {"KIROS": "f" * 40}}),
+        json.dumps({**expected, "repositories": {**expected["repositories"], "KIROS": "a" * 39}}),
+        json.dumps(
+            {**expected, "repositories": {**expected["repositories"], "THREADDESK": "0" * 40}}
+        ),
+        json.dumps(expected).replace(
+            '"schema": "kirabridge.release-versions.v1",',
+            '"schema": "kirabridge.release-versions.v1", '
+            '"schema": "kirabridge.release-versions.v1",',
+            1,
+        ),
+        json.dumps(expected).replace(
+            json.dumps(expected["repositories"]),
+            json.dumps(expected["repositories"])[:-1]
+            + ', "KIROS": '
+            + json.dumps(expected["repositories"]["KIROS"])
+            + "}",
+            1,
+        ),
+    ]
+    for index, content in enumerate(cases):
+        candidate = tmp_path / f"release-{index}.json"
+        candidate.write_text(content)
+        with pytest.raises(ValueError):
+            module.load_release_versions(candidate)
+    changed = {**expected, "version": "0.8.0rc90"}
+    candidate = tmp_path / "release-changed.json"
+    candidate.write_text(json.dumps(changed))
+    assert module.load_release_versions(candidate)["version"] == changed["version"]
+    for stable in ("1.2.3", "1.2.3a1", "1.2.3b2", "1.2.3rc3"):
+        candidate.write_text(json.dumps({**expected, "version": stable}))
+        assert module.load_release_versions(candidate)["version"] == stable
+
+
+def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
+    from unittest.mock import Mock, call
+
+    module = script("build_release")
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    values = module.load_release_versions(source)
+    assert (module.THREADDESK, module.KIROS, module.TOLLGATE) == (
+        values["THREADDESK"],
+        values["KIROS"],
+        values["TOLLGATE"],
+    )
+    wheel_source = Mock()
+    monkeypatch.setattr(module, "pinned_wheel", wheel_source)
+    module.kiros_wheel(Path("KirOS"))
+    module.tollgate_wheel(Path("TollGate"))
+    assert wheel_source.call_args_list == [
+        call(Path("KirOS"), module.KIROS, "kiros", ("src", "pyproject.toml", "LICENSE")),
+        call(
+            Path("TollGate"),
+            module.TOLLGATE,
+            "tollgate",
+            ("src", "pyproject.toml", "LICENSE", "README.md"),
+        ),
+    ]
+
+
 def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeypatch):
     import subprocess
 
     module = script("build_release")
-    assert module.THREADDESK == "216df8419b0a93d9608ce22cec8774f82724ced8"
+    assert module.THREADDESK == module.load_release_versions()["THREADDESK"]
     repo = tmp_path / "threaddesk"
     (repo / "src/threaddesk").mkdir(parents=True)
     (repo / "src/threaddesk/__init__.py").write_text("")
@@ -407,3 +504,145 @@ def test_builder_builds_kiros_wheel_at_the_pin_reproducibly(tmp_path, monkeypatc
     monkeypatch.setattr(module, "KIROS", "c" * 40)
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
         module.kiros_wheel(repo)
+
+
+def test_release_runtime_includes_pdf_reader_without_tollgate_server():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())
+    lock = tomllib.loads((root / "uv.lock").read_text())
+    (host,) = (item for item in lock["package"] if item["name"] == "kirabridge")
+    runtime = {item["name"] for item in host["dependencies"]}
+    assert "pypdf>=6.19,<7" in project["project"]["dependencies"]
+    assert "pypdf" in runtime
+    assert {"name": "pypdf", "specifier": ">=6.19,<7"} in host["metadata"]["requires-dist"]
+    assert "fastapi" not in runtime
+    assert not any(
+        "standard" in dep for dep in project["project"]["dependencies"] if dep.startswith("uvicorn")
+    )
+
+
+def test_pdf_reader_can_open_an_in_memory_document():
+    from pypdf import PdfReader, PdfWriter
+
+    document = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.write(document)
+    document.seek(0)
+    assert len(PdfReader(document).pages) == 1
+
+
+def test_release_version_source_matches_python_and_uv_metadata():
+    import tomllib
+
+    module = script("build_release")
+    root = Path(module.__file__).resolve().parents[1]
+    expected = module.RELEASE_VERSIONS["version"]
+    assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == expected
+    lock = tomllib.loads((root / "uv.lock").read_text())
+    package = next(item for item in lock["package"] if item["name"] == "kirabridge")
+    assert package["version"] == expected
+    init_source = (root / "src/kirabridge/__init__.py").read_text()
+    assert 'load_release_versions()["version"]' in init_source
+    package_config = tomllib.loads((root / "pyproject.toml").read_text())
+    wheel_config = package_config["tool"]["hatch"]["build"]["targets"]["wheel"]
+    assert "include" not in wheel_config
+    from hatchling.builders.wheel import WheelBuilder
+
+    wheel_paths = {
+        item.distribution_path for item in WheelBuilder(str(root)).recurse_included_files()
+    }
+    assert {
+        "kirabridge/cli.py",
+        "kirabridge/__init__.py",
+        "kirabridge/release-versions.json",
+        "kirabridge/release_versions.py",
+        "kirabridge/workplan_opencode_tui.mjs",
+    } <= wheel_paths
+
+
+def test_kiros_pin_workflow_updates_only_central_release_source():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/kiros-pin.yml").read_text()
+    assert 'source["repositories"]["KIROS"] = sys.argv[1]' in workflow
+    assert "git add src/kirabridge/release-versions.json" in workflow
+    assert "sed -i" not in workflow
+    assert "git add scripts/build_release.py" not in workflow
+
+
+def test_release_version_validator_matches_desktop_version_contract(tmp_path):
+    import subprocess
+
+    release = script("build_release")
+    desktop = script("build_desktop_app")
+    canonical = Path(release.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    expected = json.loads(canonical.read_text())
+    version_source = tmp_path / "release-versions.json"
+    repo = tmp_path / "source"
+    repo.mkdir()
+    env = {
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "HOME": str(tmp_path),
+    }
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+    project = repo / "pyproject.toml"
+    for index, version in enumerate(("1.2.3", "1.2.3a1", "1.2.3b2", "1.2.3rc3")):
+        project.write_text(f'[project]\nversion = "{version}"\n')
+        subprocess.run(["git", "-C", str(repo), "add", "pyproject.toml"], check=True, env=env)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                str(index),
+            ],
+            check=True,
+            env=env,
+        )
+        version_source.write_text(json.dumps({**expected, "version": version}))
+        assert release.load_release_versions(version_source)["version"] == version
+        assert desktop._release_source(repo)[1] == version
+
+
+def test_release_manifest_imports_from_an_isolated_installed_package_layout(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    module = script("build_release")
+    root = Path(module.__file__).resolve().parents[1]
+    installed = tmp_path / "site-packages"
+    package = installed / "kirabridge"
+    package.mkdir(parents=True)
+    for name in ("__init__.py", "release_versions.py", "release-versions.json"):
+        shutil.copy2(root / "src/kirabridge" / name, package / name)
+    env = dict(os.environ, PYTHONPATH=str(installed), PYTHONNOUSERSITE="1")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import json, kirabridge; "
+            "from kirabridge.release_versions import VERSION_FILE, load_release_versions; "
+            "print(json.dumps({'version': kirabridge.__version__, "
+            "'manifest': VERSION_FILE.is_file(), 'pins': load_release_versions()['THREADDESK']}))",
+        ],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    installed_result = json.loads(result.stdout)
+    assert installed_result["manifest"] is True
+    assert installed_result["version"] == module.RELEASE_VERSIONS["version"]
+    assert installed_result["pins"] == module.THREADDESK

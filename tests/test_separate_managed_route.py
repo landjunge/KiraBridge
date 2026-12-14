@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 
 import pytest
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 
 from kirabridge.agent_manager import AgentManager
 from kirabridge.bridge_core.config import Config, PrincipalConfig
-from kirabridge.bridge_core.models import AgentInput
+from kirabridge.bridge_core.models import AgentInput, BridgeError
 from kirabridge.message_manager.receiver import separate_managed_eligible
 from kirabridge.terminal_manager import TerminalManager
 
@@ -252,21 +253,21 @@ def _plant_old(bridge):
 
 def _arm(monkeypatch, bridge, adapter, *, replace_execute=True, use_process=False):
     pool = _Pool(bridge)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", lambda **kwargs: pool)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.peer", lambda *args: None)
+    monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", lambda **kwargs: pool)
+    monkeypatch.setattr("kirabridge.message_manager.direct.peer", lambda *args: None)
 
     if use_process:
         pass
     elif replace_execute:
 
         async def execute(task, args, principal, running, progress, **kwargs):
-            return await adapter(task, args, kwargs)
+            return await adapter(task, args, running, kwargs)
 
         monkeypatch.setattr(bridge.agents, "execute", execute)
     else:
 
         async def adapter_execute(task, args, config, roots, running, progress, **kwargs):
-            return await adapter(task, args, kwargs)
+            return await adapter(task, args, running, kwargs)
 
         bridge.agents.adapters["codex"].execute = adapter_execute
 
@@ -276,12 +277,12 @@ def _arm(monkeypatch, bridge, adapter, *, replace_execute=True, use_process=Fals
     monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", visible_dispatch)
 
 
-def _send_new(bridge, key):
+def _send_new(bridge, key, *, timeout=5):
     from kirabridge.bridge_core.config import ReceiverConfig
     from kirabridge.message_manager import MessageSend
 
     bridge.config.messaging.receivers["probe"] = ReceiverConfig(
-        cwd=bridge.config.principals["probe"].roots[0], timeout=5
+        cwd=bridge.config.principals["probe"].roots[0], timeout=timeout
     )
     return bridge.messages.send(
         "chatgpt",
@@ -296,6 +297,13 @@ def _send_new(bridge, key):
     )
 
 
+def _submit_new(bridge, sent):
+    direct = bridge.message_receiver.direct
+    direct.accepting = True
+    assert direct.submit("chatgpt", sent["id"])
+    return direct.active[sent["id"]]
+
+
 def _states(bridge, held_id, unknown_id):
     rows = dict(
         bridge.store.db.execute(
@@ -306,20 +314,40 @@ def _states(bridge, held_id, unknown_id):
     return rows[held_id], rows[unknown_id]
 
 
+async def test_reserved_receipt_cannot_ack_before_managed_input(bridge, config, monkeypatch):
+    _parties(config)
+
+    async def adapter(task, args, running, kwargs):
+        claim = bridge.messages.claim_receipt("probe", sent["id"])
+        assert claim["receipt"] and claim["delivered"] is None
+        with pytest.raises(BridgeError) as premature:
+            bridge.messages.ack("probe", sent["id"], claim["receipt"])
+        assert premature.value.code == "receipt_conflict"
+        raise asyncio.CancelledError
+
+    _arm(monkeypatch, bridge, adapter)
+    sent = _send_new(bridge, "reserved-before-input")
+    with pytest.raises(asyncio.CancelledError):
+        await _submit_new(bridge, sent)
+    current = bridge.messages.get("chatgpt", sent["id"])
+    assert current["delivered"] is None and current["acknowledged"] is None
+
+
 async def test_new_message_roundtrip_leaves_old_jobs_untouched(bridge, config, monkeypatch):
     _parties(config)
     held_id, unknown_id = _plant_old(bridge)
     seen = {}
 
-    async def adapter(task, args, kwargs):
+    async def adapter(task, args, running, kwargs):
         seen["separate"] = kwargs["separate_managed"]
         seen["visible_id"] = task["visible_message_id"]
         seen["prompt"] = args.prompt
+        await running({"agent": args.agent, "session_id": "test-thread", "event": "turn.started"})
         return {"success": True, "text": "Isolierte Antwort", "evidence": {}}
 
     _arm(monkeypatch, bridge, adapter)
     sent = _send_new(bridge, "fresh-roundtrip")
-    assert await bridge.message_receiver._dispatch_next("probe") is True
+    await _submit_new(bridge, sent)
     completed = bridge.messages.get("chatgpt", sent["id"])
     assert completed["acknowledged"] is not None
     assert completed["processing"]["state"] == "completed"
@@ -351,9 +379,7 @@ async def test_timeout_and_restart_do_not_replay_unknown_or_held_jobs(bridge, co
 
     calls = {"n": 0}
 
-    async def slow(task, args, kwargs):
-        import asyncio
-
+    async def slow(task, args, running, kwargs):
         calls["n"] += 1
         await asyncio.sleep(1)
         return {"success": True, "text": "zu spät", "evidence": {}}
@@ -363,7 +389,7 @@ async def test_timeout_and_restart_do_not_replay_unknown_or_held_jobs(bridge, co
     bridge.config.messaging.receivers["probe"] = ReceiverConfig(
         cwd=config.principals["probe"].roots[0], timeout=0.05
     )
-    await bridge.message_receiver._dispatch_next("probe")
+    await _submit_new(bridge, sent)
     failed = bridge.messages.get("chatgpt", sent["id"])["processing"]
     assert failed["state"] == "unknown" and failed["error"] == "agent_timeout"
     assert calls["n"] == 1
@@ -382,27 +408,26 @@ async def test_timeout_and_restart_do_not_replay_unknown_or_held_jobs(bridge, co
 async def test_cancelled_turn_stays_unknown_and_a_later_message_still_completes(
     bridge, config, monkeypatch
 ):
-    import asyncio
-
     _parties(config)
     held_id, unknown_id = _plant_old(bridge)
     calls = {"n": 0}
 
-    async def adapter(task, args, kwargs):
+    async def adapter(task, args, running, kwargs):
         calls["n"] += 1
         if calls["n"] == 1:
             raise asyncio.CancelledError
+        await running({"agent": args.agent, "session_id": "test-thread", "event": "turn.started"})
         return {"success": True, "text": "Nach dem Abbruch", "evidence": {}}
 
     _arm(monkeypatch, bridge, adapter)
     first = _send_new(bridge, "fresh-cancel")
     with pytest.raises(asyncio.CancelledError):
-        await bridge.message_receiver._dispatch_next("probe")
+        await _submit_new(bridge, first)
     cancelled = bridge.messages.get("chatgpt", first["id"])["processing"]
     assert cancelled["state"] == "unknown" and cancelled["error"] == "receiver_interrupted"
     assert await bridge.message_receiver._dispatch_next("probe") is False
     second = _send_new(bridge, "fresh-after-cancel")
-    assert await bridge.message_receiver._dispatch_next("probe") is True
+    await _submit_new(bridge, second)
     done = bridge.messages.get("chatgpt", second["id"])
     assert done["processing"]["state"] == "completed"
     assert done["acknowledged"] is not None
@@ -434,8 +459,8 @@ async def test_local_process_replies_without_touching_old_jobs(bridge, config, m
     # This owned fixture must not depend on the host's system/Xcode Python.
     monkeypatch.setitem(bridge.terminal.environment, "PATH", str(workspace / "no-host-python"))
     _arm(monkeypatch, bridge, None, use_process=True)
-    sent = _send_new(bridge, "fresh-process")
-    assert await bridge.message_receiver._dispatch_next("probe") is True
+    sent = _send_new(bridge, "fresh-process", timeout=15)
+    await _submit_new(bridge, sent)
     completed = bridge.messages.get("chatgpt", sent["id"])
     assert completed["acknowledged"] is not None, completed["processing"]
     assert completed["processing"]["state"] == "completed", completed["processing"]
@@ -465,8 +490,8 @@ def _local_program(config, name, events, *, exit_code=0):
 
 async def _dispatch_outcome(bridge, config, monkeypatch, key):
     _arm(monkeypatch, bridge, None, use_process=True)
-    sent = _send_new(bridge, key)
-    await bridge.message_receiver._dispatch_next("probe")
+    sent = _send_new(bridge, key, timeout=15)
+    await _submit_new(bridge, sent)
     processing = bridge.messages.get("chatgpt", sent["id"])["processing"]
     again = await bridge.message_receiver._dispatch_next("probe")
     return processing, again
@@ -502,7 +527,6 @@ async def test_unconfirmed_local_process_stays_unknown(bridge, config, monkeypat
 
 
 async def test_cancelling_the_turn_reaps_only_its_process(bridge, config, monkeypatch):
-    import asyncio
     import os
     from pathlib import Path
 
@@ -526,7 +550,7 @@ async def test_cancelling_the_turn_reaps_only_its_process(bridge, config, monkey
     bystander = await asyncio.create_subprocess_exec(
         sys.executable, "-c", "import time; time.sleep(30)"
     )
-    turn = asyncio.create_task(bridge.message_receiver._dispatch_next("probe"))
+    turn = _submit_new(bridge, sent)
     pid_path = workspace / "owned.pid"
     try:
         for _ in range(50):
@@ -594,7 +618,8 @@ async def test_cutoff_does_not_execute_or_hide_an_older_unheld_job(bridge, confi
     _parties(config)
     old_id = _queue_old(bridge, "probe", "old-unheld-probe")
 
-    async def adapter(task, args, kwargs):
+    async def adapter(task, args, running, kwargs):
+        await running({"agent": args.agent, "session_id": "test-thread", "event": "turn.started"})
         return {"success": True, "text": "nur neu", "evidence": {}}
 
     _arm(monkeypatch, bridge, adapter)
@@ -603,16 +628,20 @@ async def test_cutoff_does_not_execute_or_hide_an_older_unheld_job(bridge, confi
         bridge.store.db.execute(
             "SELECT state FROM message_jobs WHERE message_id=?", (old_id,)
         ).fetchone()[0]
-        == "queued"
+        == "failed"
     )
+    old = bridge.messages.get("chatgpt", old_id)
+    assert old["processing"]["error"] == "queue_disabled"
+    assert old["body"] == "alter ungehaltener Auftrag"
+    assert old["processing"]["claimed"] is None
     sent = _send_new(bridge, "fresh-beside-old")
-    assert await bridge.message_receiver._dispatch_next("probe") is True
+    await _submit_new(bridge, sent)
     assert bridge.messages.get("chatgpt", sent["id"])["processing"]["state"] == "completed"
     assert (
         bridge.store.db.execute(
             "SELECT state FROM message_jobs WHERE message_id=?", (old_id,)
         ).fetchone()[0]
-        == "queued"
+        == "failed"
     )
 
 

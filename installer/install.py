@@ -33,6 +33,7 @@ from pathlib import Path
 LABEL = "com.kirabridge.bridge"
 PRESENTER = None
 OUTPUT_TARGET = None
+ERROR_LANGUAGE = "de"
 ACTIVE_TERMINAL_TASK_ENV = "KIRABRIDGE_ACTIVE_TERMINAL_TASK_ID"
 ACTIVE_TERMINAL_PRINCIPAL_ENV = "KIRABRIDGE_ACTIVE_TERMINAL_PRINCIPAL"
 
@@ -193,6 +194,8 @@ def report_heading(args):
         "prepare": "Vorbereitung",
         "rollback": "Rückweg",
     }
+    if getattr(args, "language", "de") == "en":
+        titles.update(prepare="Preparation", rollback="Restore previous version")
     title = "KiraBridge · " + titles.get(args.action, args.action)
     meta = ""
     try:
@@ -400,7 +403,12 @@ def atomic(
 
 
 def jwrite(path, value):
-    atomic(path, json.dumps(value, indent=2) + "\n")
+    # The active receipt embeds the rollback chain. Indenting it grows
+    # quadratically and can exceed the native launcher's 4 MiB read cap.
+    if path.name in {"current.json", "transaction.json"}:
+        atomic(path, json.dumps(value, separators=(",", ":")) + "\n")
+    else:
+        atomic(path, json.dumps(value, indent=2) + "\n")
 
 
 def sha(path):
@@ -1067,6 +1075,8 @@ def prepare_bundle(args):
             raise RuntimeError("Existing release KirOS differs; preserved")
         if (saved.get("tollgate") or {}).get("commit") != tollgate:
             raise RuntimeError("Existing release TollGate differs; preserved")
+        if library:
+            check_threaddesk_pdf(destination)
         report("ok", "Diese Version ist bereits vorbereitet", detail=short(destination))
         return destination
     uv = shutil.which("uv")
@@ -1125,6 +1135,8 @@ def prepare_bundle(args):
         )
         if cli_version(destination) != version:
             raise RuntimeError("Installed wheel version mismatch")
+        if library:
+            check_threaddesk_pdf(destination)
         if kiros:
             # Same venv, one update: kirabridge is already installed, so --no-deps.
             run(
@@ -1167,8 +1179,8 @@ def prepare_bundle(args):
             }
             report(
                 "ok",
-                "TollGate eingerichtet",
-                detail=f"Budgetprüfung und Kostenbuch · Quelle {tollgate[:12]}",
+                "Lokale TollGate-Budgetprüfung und Kostenbuch eingerichtet",
+                detail=f"Quelle {tollgate[:12]} · Der Webserver wird separat eingerichtet.",
             )
         jwrite(
             destination / "release.json",
@@ -1199,6 +1211,52 @@ def prepare_bundle(args):
         detail=f"{short(destination)} · bisherige Installation unverändert",
     )
     return destination
+
+
+def prepare_linux_kiros(root, bundle, manifest, saved, expected, uv):
+    """Verify the package pin and prepare only the CLI in the Linux release venv."""
+    package = json.loads(bundle_member(bundle, "release.json").read_text())
+    if (
+        package.get("platform") != "Linux-x86_64"
+        or not isinstance(package.get("files"), dict)
+        or any(
+            package.get(key) != manifest[key]
+            for key in ("role", "commit", "source_commit", "version")
+        )
+        or python(root).parent != root / ".venv/bin"
+        or (root / ".venv").is_symlink()
+        or (root / ".venv/bin").is_symlink()
+    ):
+        raise RuntimeError("Linux package and prepared runtime differ")
+    pin, wheel = bundled_kiros(bundle, package)
+    if not pin or pin != expected:
+        raise RuntimeError("Linux KirOS pin missing or mismatched")
+    wheel_digest = package["files"][package["kiros"]["wheel"]]
+    if sha(wheel) != wheel_digest:
+        raise RuntimeError("Linux KirOS wheel checksum mismatch")
+    receipt = {"kiros": pin, "kiros_wheel_sha256": wheel_digest}
+    if saved is None:
+        run(
+            [
+                uv,
+                "pip",
+                "install",
+                "--offline",
+                "--no-deps",
+                "--reinstall",
+                "--python",
+                python(root),
+                wheel,
+            ]
+        )
+    elif any(saved.get(key) != value for key, value in receipt.items()):
+        raise RuntimeError("Existing Linux KirOS differs; preserved")
+    launcher = bundle_member(root, ".venv/bin/kiros")
+    receipt["kiros_launcher_sha256"] = sha(launcher)
+    if saved is not None and saved.get("kiros_launcher_sha256") != receipt["kiros_launcher_sha256"]:
+        raise RuntimeError("Existing Linux KirOS launcher differs; preserved")
+    kiros_smoke(root)
+    return receipt
 
 
 def adopt_release(args):
@@ -1236,13 +1294,35 @@ def adopt_release(args):
         "gui_parity": False,
     }
     manifest_path = root / "release.json"
+    saved = None
+    if manifest_path.is_symlink():
+        raise RuntimeError("Symlink release manifest refused")
     if manifest_path.exists():
-        if manifest_path.is_symlink():
-            raise RuntimeError("Symlink release manifest refused")
         saved = json.loads(manifest_path.read_text())
-        if saved.get("commit", ref) != ref or saved.get("version", version) != version:
+        if (
+            not isinstance(saved, dict)
+            or saved.get("commit") != ref
+            or saved.get("version") != version
+            or ("source_commit" in saved and saved["source_commit"] != ref)
+        ):
             raise RuntimeError("Existing release identity differs; preserved")
-    else:
+    if getattr(args, "linux_kiros", None):
+        manifest.update(
+            prepare_linux_kiros(
+                root,
+                Path(__file__).resolve().parents[1],
+                manifest,
+                saved,
+                args.linux_kiros,
+                args.linux_uv,
+            )
+        )
+    elif saved and saved.get("kiros"):
+        launcher = bundle_member(root, ".venv/bin/kiros")
+        if sha(launcher) != saved.get("kiros_launcher_sha256"):
+            raise RuntimeError("Existing Linux KirOS launcher differs; preserved")
+        kiros_smoke(root)
+    if saved is None:
         jwrite(manifest_path, manifest)
     return root
 
@@ -1362,7 +1442,7 @@ def prepare(args):
 
 
 def bundled_wheel(bundle, manifest, name):
-    """Desktop bundles carry pinned KirOS and TollGate wheels; server packages have none."""
+    """Resolve a declared wheel. KirOS also ships on Linux, TollGate on desktop."""
     pin = manifest.get(name)
     if pin is None:
         return None, None
@@ -1405,6 +1485,14 @@ def kiros_smoke(release):
             ) from error
     if not output.strip():
         raise RuntimeError("KirOS-Prüfung fehlgeschlagen: kiros --version ohne Ausgabe")
+
+
+def check_threaddesk_pdf(release):
+    """Check the same interpreter as the bundled PDF worker without opening a document."""
+    try:
+        run([python(release), "-I", "-B", "-c", "from pypdf import PdfReader"], capture=True)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError("ThreadDesk-PDF-Prüfung fehlgeschlagen: pypdf.PdfReader") from error
 
 
 TOLLGATE_FINGERPRINT = (
@@ -2690,6 +2778,7 @@ def running_release_health(args, release, version):
 
 
 def activate(args, release):
+    english = getattr(args, "language", "de") == "en"
     require_visible_terminal(args)
     validate_service_owner(args)
     validate_launcher_owner(args)
@@ -2708,8 +2797,13 @@ def activate(args, release):
                 start_service(args)
             wait_health(args, release, manifest["version"])
         report_summary(
-            f"KiraBridge {manifest['version']} ist bereits aktiv",
-            [("Quellstand", manifest["commit"][:12]), ("Status", "Aktiviert und geprüft")],
+            f"KiraBridge {manifest['version']} is already running"
+            if english
+            else f"KiraBridge {manifest['version']} ist bereits aktiv",
+            [
+                ("Source" if english else "Quellstand", manifest["commit"][:12]),
+                ("Status", "Active and verified" if english else "Aktiviert und geprüft"),
+            ],
         )
         return
     backup = args.prefix / "backups" / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
@@ -3017,10 +3111,14 @@ def activate(args, release):
                 )
     kiros_command = python(release).parent / "kiros" if had_kiros == "preserved" else kiros_path
     report_summary(
-        f"KiraBridge {manifest['version']} ist installiert",
+        f"KiraBridge {manifest['version']} is installed"
+        if english
+        else f"KiraBridge {manifest['version']} ist installiert",
         [
-            ("Quellstand", manifest["commit"][:12]),
-            ("Erhalten", "Konfiguration, Zugangsdaten und Rechte"),
+            ("Source" if english else "Quellstand", manifest["commit"][:12]),
+            ("Kept", "Settings, credentials and permissions")
+            if english
+            else ("Erhalten", "Konfiguration, Zugangsdaten und Rechte"),
             *(
                 [("ThreadDesk", Path(threaddesk_plan["installed"]["source_root"]).parent.name)]
                 if threaddesk_plan
@@ -3031,13 +3129,26 @@ def activate(args, release):
                 if kiros_path
                 else []
             ),
-            *([("Zusatzdienste", f"{len(aux_records)} umgestellt")] if aux_records else []),
             *(
-                [("Zusatzdienste offen", ", ".join(label for label, _ in aux_problems))]
+                [
+                    ("Other services", f"{len(aux_records)} updated")
+                    if english
+                    else ("Zusatzdienste", f"{len(aux_records)} umgestellt")
+                ]
+                if aux_records
+                else []
+            ),
+            *(
+                [
+                    (
+                        "Services pending" if english else "Zusatzdienste offen",
+                        ", ".join(label for label, _ in aux_problems),
+                    )
+                ]
                 if aux_problems
                 else []
             ),
-            ("Rückweg", short(backup)),
+            ("Backup" if english else "Rückweg", short(backup)),
         ],
     )
 
@@ -3324,9 +3435,15 @@ def rollback(args, *, _compensating=False):
             "Der Rückweg ist gespeichert. "
             f"Fehler bei der Wiederherstellung: {_safe_failure_detail(readiness_error)}"
         ) from readiness_error
+    english = getattr(args, "language", "de") == "en"
     report_summary(
-        "Vorherige Version wiederhergestellt",
+        "Previous version restored" if english else "Vorherige Version wiederhergestellt",
         [
+            ("Restored", "Launcher and service"),
+            ("Kept", "Settings, credentials and new results"),
+        ]
+        if english
+        else [
             ("Wiederhergestellt", "Launcher und Dienst"),
             ("Erhalten", "Konfiguration, Zugangsdaten und neue Ergebnisdaten"),
         ],
@@ -3349,7 +3466,7 @@ def status(args):
 
 
 def _main():
-    global LABEL
+    global LABEL, ERROR_LANGUAGE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["prepare", "install", "status", "rollback"])
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
@@ -3357,6 +3474,8 @@ def _main():
     parser.add_argument("--language", choices=("de", "en"), default="de")
     parser.add_argument("--motion", choices=("auto", "full", "reduced"), default="auto")
     parser.add_argument("--bundle", type=Path, help="Verified extracted release bundle")
+    parser.add_argument("--linux-kiros", help="Exact KirOS commit from the Linux bootstrap")
+    parser.add_argument("--linux-uv", type=Path, help="Verified uv used by the Linux bootstrap")
     parser.add_argument(
         "--release-root",
         type=Path,
@@ -3403,6 +3522,16 @@ def _main():
         help="Upgrade the matched desktop app, console and linked ChatGPT service transactionally",
     )
     args = parser.parse_args()
+    ERROR_LANGUAGE = args.language
+    if args.linux_kiros is not None or args.linux_uv is not None:
+        if (
+            not args.release_root
+            or args.bundle
+            or not args.linux_uv
+            or not re.fullmatch("[a-f0-9]{40}", args.linux_kiros or "")
+            or args.action not in {"prepare", "install"}
+        ):
+            parser.error("Linux KirOS requires a pinned bootstrap and a prepared release root")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     if args.service == "systemd-user" and args.require_visible_terminal:
@@ -3442,6 +3571,10 @@ def _main():
 
     signal.signal(signal.SIGTERM, interrupted)
     os.umask(0o077)
+    if args.action == "prepare" and args.linux_kiros:
+        # install.sh holds the release lock. Preparation must not touch the live prefix.
+        adopt_release(args)
+        return
     if args.action != "status":
         begin_presentation(
             args.bundle or Path(__file__).resolve().parents[1],
@@ -3496,11 +3629,13 @@ def main():
         return 0
     except KeyboardInterrupt:
         presentation_error(
-            "ABGEBROCHEN: eigene Build-Unterprozesse gestoppt; Rückweg steht im Transaktionsbackup."
+            "Cancelled. Check the current version before trying again."
+            if ERROR_LANGUAGE == "en"
+            else "ABGEBROCHEN. Prüfe vor einem neuen Versuch die aktive Version."
         )
         return 130
     except Exception as exc:
-        presentation_error(f"FEHLER: {exc}")
+        presentation_error(f"ERROR: {exc}" if ERROR_LANGUAGE == "en" else f"FEHLER: {exc}")
         return 1
     finally:
         close_presentation()

@@ -307,3 +307,48 @@ async def test_bootstrap_uses_authenticated_read_without_starting_a_coordinator_
     assert work["assigned_by"] == "codex" and work["assignee"] == "grok"
     assert domain.coordinator_status("local", TEAM)["session"]["session_id"] == binding.session_id
     assert work["core_task_id"] is None
+
+
+async def test_blocker_resume_is_hold_only_even_after_false_acceptance(domain, monkeypatch):
+    setup_team(domain, coordinator="codex")
+    record(domain, "codex")
+    owner = Owner()
+    pinned(domain, [owner.entry("product-a", "one"), owner.entry("product-b", "two")])
+    monkeypatch.setattr(continuation, "read_thread_desk", owner.read)
+    selected = await select(domain)
+    domain.fail(selected["id"], "blocked", "needs_input", {})
+    assert domain.resume_coordinators() == 1
+    assert domain.resume_coordinators() == 0
+    review_id = domain.store.db.execute(
+        "SELECT resume_work_id FROM team_coordinator_resumes"
+    ).fetchone()[0]
+    prompt = domain.continuation.review_prompt(domain._work(review_id))
+    assert "HOLD" in prompt and "needs_input" in prompt
+    assert "ACCEPT READY TASK" not in prompt and selected["body"] not in prompt
+    finish(domain, review_id, domain.continuation.marker(selected["id"]), "codex-session")
+    assert await select(domain) is None
+    assert domain.resume_coordinators() == 0
+    assert domain._work(selected["id"])["state"] == "blocked"
+
+
+async def test_changed_mandate_cannot_resume_or_execute_review(domain, monkeypatch):
+    from kirabridge.bridge_core.models import BridgeError
+
+    setup_team(domain, coordinator="codex")
+    record(domain, "codex")
+    owner = Owner()
+    pinned(domain, [owner.entry("product-a", "one")])
+    monkeypatch.setattr(continuation, "read_thread_desk", owner.read)
+    selected = await select(domain)
+    domain.fail(selected["id"], "blocked", "needs_input", {})
+    policy = domain.config.team.continuation
+    domain.config.team.continuation = None
+    assert domain.resume_coordinators() == 0
+    domain.config.team.continuation = policy
+    assert domain.resume_coordinators() == 1
+    review_id = domain.store.db.execute(
+        "SELECT resume_work_id FROM team_coordinator_resumes"
+    ).fetchone()[0]
+    domain.config.team.continuation = None
+    with pytest.raises(BridgeError, match="approval no longer matches"):
+        domain.continuation.check_execution(domain._work(review_id))

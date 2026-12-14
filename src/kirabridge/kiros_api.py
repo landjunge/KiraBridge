@@ -24,6 +24,7 @@ from kirabridge.roles import profiles
 
 __all__ = [
     "MCPClientPool",
+    "claim_team_turn",
     "codex_verified_answer",
     "load_bridge_config",
     "local_peer",
@@ -34,3 +35,16 @@ __all__ = [
 def team_role_profiles(config: Config | None = None, *, product: str | None = None) -> list[dict]:
     """Describe roles for team composition without assigning a role or granting tools."""
     return profiles(config.roles if config is not None else None, product=product)
+
+
+async def claim_team_turn(pool: MCPClientPool, **binding) -> dict:
+    """Consume one direct grant on the existing authenticated connection, without retry."""
+    from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.team_manager.models import TeamTurnClaim
+
+    request = TeamTurnClaim.model_validate(binding).model_dump()
+    response = await pool.call("daemon", "team_turn_claim", {"request": request})
+    proof = response.structuredContent
+    if response.isError or proof != {**binding, "state": "newly_claimed"}:
+        raise BridgeError("team_claim_unconfirmed", "No fresh KirOS handoff confirmed")
+    return proof

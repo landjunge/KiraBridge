@@ -1270,10 +1270,15 @@ class VisibleHandoffs:
         )
         selection_reason = None
         try:
-            selected = await self.sessions.selected(
+            selected = await self.sessions.handoff_selected(
                 principal, binding.pane_id, binding.expected_pid
             )
         except BridgeError as error:
+            if error.code == "session_observation_timeout" and unresolved_refresh is None:
+                self.record_unproven_presence(
+                    principal, target, "unknown", binding, {"reason": error.code}
+                )
+                return binding, None
             selected = None
             detail = getattr(error, "provider_error", None)
             selection_reason = (
@@ -1844,7 +1849,7 @@ class VisibleHandoffs:
         pids = (moved.expected_pid, moved.agent_pid)
         before = self.fresh_pair(moved)
         try:
-            row = await self.sessions.selected(principal, moved.pane_id, moved.expected_pid)
+            row = await self.sessions.handoff_selected(principal, moved.pane_id, moved.expected_pid)
         except BridgeError:
             return None
         after = self.fresh_pair(moved)
@@ -1970,7 +1975,7 @@ class VisibleHandoffs:
         if binding_still_present(binding, sessions):
             return refused("old_target_still_present")
         try:
-            final = await self.sessions.selected(principal, pane, shell)
+            final = await self.sessions.handoff_selected(principal, pane, shell)
         except BridgeError:
             return refused("candidate_changed")
         if not self._exact_row(final, target, pane, shell, agent):
@@ -2044,7 +2049,7 @@ class VisibleHandoffs:
         if binding is None:
             return {"state": "unbound", "target": target}
         try:
-            current = await self.sessions.selected(
+            current = await self.sessions.handoff_selected(
                 principal, started["pane_id"], started["expected_pid"]
             )
         except BridgeError:
@@ -2290,7 +2295,7 @@ class VisibleHandoffs:
             before = self.generation_observer(pids)
         except Exception:  # noqa: BLE001 - unverifiable, never "same"
             before = None
-        row = await self.sessions.selected(principal, binding.pane_id, binding.expected_pid)
+        row = await self.sessions.handoff_selected(principal, binding.pane_id, binding.expected_pid)
         catalog_generation = (
             self.sessions.observed_binding_generation(target, binding) if ready else None
         )
@@ -2483,7 +2488,7 @@ class VisibleHandoffs:
             self.security.principal(task["principal"], capability)
         handle = args.mac_codex_session
         if handle is not None:
-            selected = await self.sessions.selected(
+            selected = await self.sessions.handoff_selected(
                 task["principal"], handle.pane_id, handle.expected_pid
             )
             target, current = self.sessions.explicit_agent_binding(selected)

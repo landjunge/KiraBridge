@@ -259,7 +259,19 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
     old_unit = unit.read_bytes()
     release = prefix / "releases/new"
     release.mkdir(parents=True)
-    (release / "release.json").write_text(json.dumps({"version": "0.8.0rc40", "commit": "b" * 40}))
+    (release / ".venv/bin").mkdir(parents=True)
+    (release / ".venv/bin/python3").write_text("fixture")
+    (release / ".venv/bin/kiros").write_text("fixture")
+    (release / "release.json").write_text(
+        json.dumps(
+            {
+                "version": "0.8.0rc40",
+                "commit": "b" * 40,
+                "kiros": "c" * 40,
+                "kiros_launcher_sha256": installer.sha(release / ".venv/bin/kiros"),
+            }
+        )
+    )
     args = SimpleNamespace(
         prefix=prefix,
         config=config,
@@ -286,6 +298,8 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
 
     monkeypatch.setattr(installer, "_systemctl", systemctl)
     installer.activate(args, release)
+    shim = launcher.with_name("kiros")
+    assert str(release / ".venv/bin/kiros") in shim.read_text()
     assert "NoNewPrivileges=true" in unit.read_text()
     assert str(config) in unit.read_text()
     with sqlite3.connect(database) as db:
@@ -296,6 +310,7 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
         ("daemon-reload",),
         ("disable", "--", unit.name),
     ]
+    assert not shim.exists()
     assert unit.read_bytes() == old_unit
     assert config.read_bytes() == before_config
     assert credentials.read_bytes() == before_credentials

@@ -245,6 +245,7 @@ async def test_repeated_cancellation_finishes_owned_session_and_durable_streams(
     "fault", ["foreign_uid", "foreign_sid", "caller_group", "reused_leader", "partial"]
 )
 def test_session_census_refuses_unknown_or_protected_members_without_signals(monkeypatch, fault):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     row = f"{pid} {own_uid} {group} S\n"
     if fault == "foreign_uid":
@@ -284,6 +285,7 @@ def test_session_census_refuses_unknown_or_protected_members_without_signals(mon
 async def test_exited_leader_and_eof_never_turn_partial_census_into_empty_session(
     monkeypatch, fault
 ):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     sid, uid = 987654, os.geteuid()
     stdout = f"{os.getpid()} {uid} {os.getpgrp()} S\n"
     stderr = ""
@@ -323,6 +325,7 @@ async def test_exited_leader_and_eof_never_turn_partial_census_into_empty_sessio
 
 
 def test_positive_live_caller_anchor_allows_observed_empty_created_session(monkeypatch):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     stdout = f"{os.getpid()} {os.geteuid()} {os.getpgrp()} S\n"
     monkeypatch.setattr(
         subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout=stdout, stderr="")
@@ -467,12 +470,13 @@ async def test_group_reaper_itself_preserves_repeated_cancellation(monkeypatch):
 
 def _census_mocks(monkeypatch, pages):
     """Pure synthetic census pages; no child, no real signal, no production state."""
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     caller = f"{os.getpid()} {own_uid} {os.getpgrp()} S\n"
     clean = f"{pid} {own_uid} {group} S\n{caller}"
     foreign = f"987657 {own_uid} {group} S\n"
     conflict = f"{pid} {own_uid} {group} S\n{foreign}{caller}"
-    stdout = {"clean": clean, "conflict": conflict, "empty": ""}
+    stdout = {"clean": clean, "conflict": conflict, "empty": "", "anchored": caller}
     remaining = iter([stdout[page] for page in pages])
     monkeypatch.setattr(
         subprocess,
@@ -600,6 +604,7 @@ async def test_non_ownership_census_failure_has_stage_but_no_conflict_block(monk
 
 
 def test_direct_census_call_keeps_unspecified_stage_and_bounded_conflict_sample(monkeypatch):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     foreign = "".join(f"{987657 + i} {own_uid} {group} S\n" for i in range(6))
     stdout = f"{pid} {own_uid} {group} S\n{foreign}{os.getpid()} {own_uid} {os.getpgrp()} S\n"
@@ -627,3 +632,100 @@ def test_direct_census_call_keeps_unspecified_stage_and_bounded_conflict_sample(
     assert conflicts["count"] == 6
     assert len(conflicts["sample"]) == 4
     assert [row["pid"] for row in conflicts["sample"]] == [987657, 987658, 987659, 987660]
+
+
+@pytest.mark.parametrize(
+    ("code", "pages", "stages", "sent", "unknown"),
+    [
+        (0, ["anchored", "anchored"], ["pre_term", "post_kill_verify"], [], False),
+        (0, ["anchored", "empty"], ["pre_term", "post_kill_verify"], [], True),
+        (0, ["anchored", "conflict"], ["pre_term", "post_kill_verify"], [], True),
+        (
+            0,
+            ["clean", "clean", "anchored"],
+            ["pre_term", "pre_kill", "post_kill_verify"],
+            [signal.SIGTERM, signal.SIGKILL],
+            False,
+        ),
+        (
+            None,
+            ["anchored"] * 3,
+            ["pre_term", "pre_kill", "post_kill_verify"],
+            [],
+            False,
+        ),
+        (1, ["anchored"] * 3, ["pre_term", "pre_kill", "post_kill_verify"], [], False),
+    ],
+)
+async def test_only_prior_clean_exit_and_two_verified_empty_censuses_skip_escalation(
+    monkeypatch, code, pages, stages, sent, unknown
+):
+    sid, group, _, uid = _census_mocks(monkeypatch, pages)
+    intents = []
+    monkeypatch.setattr(os, "killpg", lambda *args: intents.append(args))
+    census = AsyncMock(wraps=platform._owned_session_groups)
+    monkeypatch.setattr(platform, "_owned_session_groups", census)
+    child = SimpleNamespace(pid=sid, returncode=code)
+
+    async def wait():
+        if child.returncode is None:
+            child.returncode = 0
+        return child.returncode
+
+    child.wait = wait
+    pin = platform._OwnedSession(sid, uid)
+    if unknown:
+        with pytest.raises(UncertainExecution) as error:
+            await platform._stop_owned_session(child, pin, 2)
+        assert error.value.code == "process_cleanup_unknown"
+    else:
+        await platform._stop_owned_session(child, pin, 2)
+    assert [call.args[2] for call in census.await_args_list] == stages
+    assert intents == [(group, sig) for sig in sent]
+
+
+@pytest.mark.parametrize(
+    ("remaining", "sent", "unknown"),
+    [
+        (["clean", "anchored"], True, False),
+        (["clean", "clean"], True, True),
+        (["clean", "empty"], True, True),
+        (["conflict"], False, True),
+        (["anchored", "anchored"], False, False),
+    ],
+)
+async def test_late_member_requires_fresh_group_ownership_and_final_verification(
+    monkeypatch, remaining, sent, unknown
+):
+    sid, group, _, uid = _census_mocks(monkeypatch, ["anchored", "clean", *remaining])
+    intents = []
+    monkeypatch.setattr(os, "killpg", lambda *args: intents.append(args))
+    child = SimpleNamespace(
+        pid=sid,
+        returncode=0,
+        wait=AsyncMock(return_value=0),
+        _kirabridge_owned_session=platform._OwnedSession(sid, uid),
+    )
+    if unknown:
+        with pytest.raises(UncertainExecution) as error:
+            await platform.stop_process(child)
+        assert error.value.code == "process_cleanup_unknown"
+    else:
+        await platform.stop_process(child)
+    assert intents == ([(group, signal.SIGKILL)] if sent else [])
+
+
+async def test_uncertain_wait_never_shortcuts_owned_cleanup(monkeypatch):
+    sid, _, _, uid = _census_mocks(monkeypatch, ["anchored", "anchored", "empty"])
+    child = SimpleNamespace(
+        pid=sid,
+        returncode=0,
+        wait=AsyncMock(side_effect=[TimeoutError(), 0]),
+        _kirabridge_owned_session=platform._OwnedSession(sid, uid),
+    )
+    monkeypatch.setattr(os, "killpg", lambda *args: pytest.fail("No live group"))
+    with pytest.raises(UncertainExecution) as error:
+        await platform.stop_process(child)
+    assert error.value.code == "process_cleanup_unknown"
+    assert error.value.cleanup_diagnostic["stage"] == "post_kill_verify"
+    assert child.wait.await_count == 2

@@ -3,22 +3,17 @@
 Directly connects to the running local daemon as the chatgpt principal.
 Covers the principal's behavior on that connection:
 
-  1. function: connection check, channel status, and the addressed-message
-     round trip (send as chatgpt -> read as the recipient -> ack), which is
-     also a direct regression check for "one mailbox per participant" (a
-     message addressed to one principal must land in THAT principal's own
-     mailbox and nowhere else); plus a second, separate regression check
-     that an explicit recipient is never silently rewritten to the
-     coordinator (the real incident fixed 2026-11-27 in commit 41648f9).
+  1. Check connection and channel status, then verify exact read-only history
+     for the intended recipient. A third party must not see the record and an
+     explicit address must never be rewritten to the coordinator.
   2. discoverability ("Auffindbarkeit"): does `tools/list` expose a tool for
      every capability the chatgpt principal holds, each with a substantive
      description.
 
 Every message this suite sends is tagged "[E2E-TEST]" with a fresh
 conversation/idempotency id per run, uses dispatch=false and
-request_reply=false (a passive inbox post — it never wakes or steers an
-active session, never opens a window). The suite attempts to acknowledge its
-own notes, which remain in the journal. The isolation check connects briefly as
+request_reply=false. Reading must not create a delivery or an ACK.
+The isolation check connects briefly as
 a third, normally-idle principal (qwen3) purely to confirm the test message
 is absent there too. If the probe cannot connect, isolation remains unknown
 and the suite records the other checks without claiming overall success.
@@ -95,53 +90,41 @@ async def check_discoverability(pool, config, root: Path) -> dict:
     return result
 
 
-async def read_test_note(pool, root: Path, label, recipient, message) -> tuple[bool, bool]:
-    message_id = message["id"]
-    after = message["seq"] - 1
-    inbox = await call_tool(
+async def read_test_note(pool, root: Path, label, recipient, message) -> dict:
+    history = await call_tool(
         pool,
         recipient,
         "team_messages",
-        {"after_direct": after, "after": 2**63 - 1, "limit": 1, "body_chars": 0},
+        {"after_direct": message["seq"] - 1, "after": 2**63 - 1, "limit": 1, "body_chars": 0},
     )
-    save(root, f"{label}-inbox", inbox)
-    if not inbox["ok"]:
-        return False, False
-    matched = any(
-        item.get("id") == message_id and item.get("to") == recipient
-        for item in inbox["value"].get("items", [])
+    save(root, f"{label}-history", history)
+    exact = await call_tool(pool, recipient, "message_get", {"message_id": message["id"]})
+    save(root, f"{label}-record", exact)
+    page = history.get("value", {})
+    record = exact.get("value", {})
+    matched = (
+        history["ok"]
+        and exact["ok"]
+        and page.get("history_only") is True
+        and any(
+            item.get("id") == message["id"]
+            and item.get("to") == recipient
+            and item.get("active") is False
+            for item in page.get("items", [])
+        )
+        and record.get("recipient") == recipient
+        and all(record.get(k) == message[k] for k in ("id", "conversation_id", "sender", "body"))
     )
-    if not matched:
-        return False, False
-
-    if message["seq"] in inbox["value"].get("acknowledged_by_read", {}).get("direct", []):
-        # The inbox read already acknowledged this note for a configured observer/coordinator.
-        acked = await call_tool(pool, recipient, "message_get", {"message_id": message_id})
-    else:
-        received = await call_tool(
-            pool,
-            recipient,
-            "message_receive",
-            {"after": after, "limit": 1, "conversation_id": message["conversation_id"]},
-        )
-        save(root, f"{label}-receive", received)
-        if not received["ok"]:
-            return True, False
-        receipt = next(
-            (
-                item.get("receipt")
-                for item in received["value"].get("messages", [])
-                if item.get("id") == message_id
-            ),
-            None,
-        )
-        if not receipt:
-            return True, False
-        acked = await call_tool(
-            pool, recipient, "message_ack", {"message_id": message_id, "receipt": receipt}
-        )
-    save(root, f"{label}-ack", acked)
-    return True, bool(acked["ok"] and acked["value"].get("acknowledged"))
+    unchanged = matched and all(
+        key in record and record[key] is None and message[key] is None
+        for key in ("processing", "receipt", "delivered", "acknowledged")
+    )
+    return {
+        "history_verified": matched,
+        "history_unchanged": unchanged,
+        "delivered_to_recipient": record["delivered"] is not None if matched else None,
+        "acknowledged": record["acknowledged"] is not None if matched else None,
+    }
 
 
 def message_is_hidden(result) -> bool:
@@ -151,10 +134,10 @@ def message_is_hidden(result) -> bool:
     return isinstance(error, dict) and error.get("error", {}).get("code") == "not_found"
 
 
-async def mailbox_round_trip(pool, root: Path, config) -> dict:
+async def message_history(pool, root: Path, config) -> dict:
     run_tag = secrets.token_hex(6)
     conversation_id = "e2e-mailbox-" + run_tag
-    body = f"[E2E-TEST] mailbox round trip {run_tag} — safe to ignore/delete"
+    body = f"[E2E-TEST] passive history check {run_tag} — safe to ignore/delete"
 
     sent = await call_tool(
         pool,
@@ -176,9 +159,7 @@ async def mailbox_round_trip(pool, root: Path, config) -> dict:
     if not sent["ok"]:
         return {"ok": False, "stage": "send", "detail": sent}
     message = sent["value"]
-    delivered_to_recipient, acknowledged = await read_test_note(
-        pool, root, "mailbox-recipient", RECIPIENT, message
-    )
+    proof = await read_test_note(pool, root, "mailbox-recipient", RECIPIENT, message)
 
     isolation_clean = None
     try:
@@ -192,11 +173,10 @@ async def mailbox_round_trip(pool, root: Path, config) -> dict:
         save(root, "mailbox-isolation-probe", {"skipped": True, "reason": repr(exc)})
 
     return {
-        "ok": delivered_to_recipient and acknowledged and isolation_clean is True,
+        "ok": proof["history_unchanged"] and isolation_clean is True,
         "message_id": message["id"],
-        "delivered_to_recipient": delivered_to_recipient,
+        **proof,
         "isolation_clean": isolation_clean,
-        "acknowledged": acknowledged,
     }
 
 
@@ -210,7 +190,7 @@ async def recipient_not_rewritten_check(pool, root: Path) -> dict:
     "coordinator" for messages sent by chatgpt. A message explicitly
     addressed to THIRD_PARTY_RECIPIENT (not RECIPIENT, which is the
     coordinator role in this suite's own config) must land only in that
-    third party's own mailbox and remain absent from the local mailbox."""
+    third party's own history and remain absent from the coordinator's history."""
     run_tag = secrets.token_hex(6)
     conversation_id = "e2e-recip-" + run_tag
     body = f"[E2E-TEST] recipient-rewrite-check {run_tag} — safe to ignore/delete"
@@ -236,7 +216,7 @@ async def recipient_not_rewritten_check(pool, root: Path) -> dict:
         return {"ok": False, "stage": "send", "detail": sent}
     message = sent["value"]
     recorded_recipient = message.get("recipient")
-    delivered_to_third_party, acknowledged = await read_test_note(
+    proof = await read_test_note(
         pool, root, "recipient-third-party", THIRD_PARTY_RECIPIENT, message
     )
     coordinator = await call_tool(pool, RECIPIENT, "message_get", {"message_id": message["id"]})
@@ -245,15 +225,13 @@ async def recipient_not_rewritten_check(pool, root: Path) -> dict:
     return {
         "ok": (
             recorded_recipient == THIRD_PARTY_RECIPIENT
-            and delivered_to_third_party
+            and proof["history_unchanged"]
             and message_is_hidden(coordinator)
-            and acknowledged
         ),
         "message_id": message["id"],
         "recorded_recipient": recorded_recipient,
-        "delivered_to_third_party": delivered_to_third_party,
+        **proof,
         "leaked_to_coordinator": coordinator["ok"],
-        "acknowledged": acknowledged,
     }
 
 
@@ -268,7 +246,7 @@ async def main():
     started = time.time()
     results = {
         "scope": "CONFIGURED LOCAL BRIDGE; principal=chatgpt sending, "
-        "local receiving; passive dispatch=false only",
+        "local history readback; passive dispatch=false only",
         "checks": {},
     }
 
@@ -299,10 +277,10 @@ async def main():
             results["checks"][label] = {"ok": res["ok"]}
             print(f"{label}: {'ok' if res['ok'] else res.get('error')}", flush=True)
 
-        mailbox = await mailbox_round_trip(pool, root, config)
-        results["checks"]["mailbox_round_trip"] = mailbox
+        mailbox = await message_history(pool, root, config)
+        results["checks"]["message_history"] = mailbox
         print(
-            f"mailbox_round_trip: delivered={mailbox.get('delivered_to_recipient')} "
+            f"history_verified={mailbox.get('history_verified')} "
             f"isolation_clean={mailbox.get('isolation_clean')} "
             f"acknowledged={mailbox.get('acknowledged')}",
             flush=True,
@@ -312,7 +290,7 @@ async def main():
         results["checks"]["recipient_not_rewritten"] = recipient_check
         print(
             f"recipient_not_rewritten: recorded={recipient_check.get('recorded_recipient')} "
-            f"delivered_to_third_party={recipient_check.get('delivered_to_third_party')} "
+            f"history_verified={recipient_check.get('history_verified')} "
             f"leaked_to_coordinator={recipient_check.get('leaked_to_coordinator')}",
             flush=True,
         )

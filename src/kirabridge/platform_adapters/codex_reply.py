@@ -65,6 +65,14 @@ def _text(item, kind):
     return "".join(result)
 
 
+def _user_items(records):
+    for row in records:
+        if row.get("type") == "event_msg":
+            event = row["payload"]
+            if event.get("type") == "item_completed" and event["item"].get("type") == "UserMessage":
+                yield event
+
+
 def _answer(records, thread_id, body, *, watch_progress=False):
     """The first new root user turn must be ours; never search past a mismatch."""
     turn, user, final, completed = None, None, None, None
@@ -566,6 +574,76 @@ class CodexReplyObserver:
         except (OSError, ValueError, TypeError, KeyError, AttributeError, BridgeError) as exc:
             return _unavailable(str(exc) if isinstance(exc, ValueError) else "reply_unavailable")
 
+    async def check_return_window(self, cursor):
+        """Allow ongoing output, but never steer past a user input or turn transition."""
+        records, _ = await asyncio.to_thread(
+            self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
+        )
+        for row in records:
+            if row.get("type") == "turn_context":
+                raise BridgeError("codex_turn_changed", "Turn context changed before Return")
+            if row.get("type") == "response_item" and row["payload"].get("role") == "user":
+                raise BridgeError("codex_turn_changed", "User input before Return")
+            if row.get("type") != "event_msg":
+                continue
+            event = row["payload"]
+            if (
+                event["type"].startswith(("task_", "turn_"))
+                or event["type"] == "user_message"
+                or event.get("item", {}).get("type") == "UserMessage"
+            ):
+                raise BridgeError("codex_turn_changed", "Input or turn changed before Return")
+
+    async def input_receipt(self, cursor, binding, *, body, process_identity):
+        """Read only a fresh, exact user item. No final answer or ACK is implied."""
+        if cursor["binding"] != binding.model_dump() or cursor["body_sha256"] != _sha(
+            body.encode()
+        ):
+            return None
+        for delay in (0, 0.1, 0.25, 0.5):
+            if delay:
+                await asyncio.sleep(delay)
+            records, _ = await asyncio.to_thread(
+                self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
+            )
+            users = list(_user_items(records))
+            if not users:
+                continue
+            event = users[0]
+            if (
+                len(users) != 1
+                or event.get("thread_id") != cursor["thread_id"]
+                or not isinstance(event.get("turn_id"), str)
+                or not event["turn_id"]
+                or not isinstance(event["item"].get("id"), str)
+                or not event["item"]["id"]
+                or _text(event["item"], "text") != body
+            ):
+                return None
+            if not await self._same_writer(cursor, binding, process_identity):
+                return None
+            verified, _ = await asyncio.to_thread(
+                self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
+            )
+            # Output may advance during writer verification, but the user item must stay unique.
+            if verified[: len(records)] != records or any(_user_items(verified[len(records) :])):
+                return None
+            return {"turn_id": event["turn_id"], "user_item_id": event["item"]["id"]}
+        return None
+
+    async def _same_writer(self, cursor, binding, process_identity):
+        if cursor.get("binding_origin") == "hosted_writer_discovery":
+            host = await self._host_writer(cursor, process_identity)
+            if host != (cursor.get("host_pid"), cursor.get("host_identity")):
+                return False
+            await self._process_files(
+                binding.agent_pid, cursor["process_identity"], process_identity
+            )
+            return True
+        return await self._writer(
+            cursor, binding.agent_pid, cursor["process_identity"], process_identity
+        )
+
     async def observe(self, cursor, binding, *, body, process_identity, reported_steps=None):
         if (
             not isinstance(cursor, dict)
@@ -602,16 +680,7 @@ class CodexReplyObserver:
                 ]
             if answer["state"] != "completed" and not answer.get("milestones"):
                 return answer
-            if cursor.get("binding_origin") == "hosted_writer_discovery":
-                host = await self._host_writer(cursor, process_identity)
-                if host != (cursor.get("host_pid"), cursor.get("host_identity")):
-                    return _unavailable("process_binding_changed")
-                await self._process_files(
-                    binding.agent_pid, cursor["process_identity"], process_identity
-                )
-            elif not await self._writer(
-                cursor, binding.agent_pid, cursor["process_identity"], process_identity
-            ):
+            if not await self._same_writer(cursor, binding, process_identity):
                 return _unavailable("process_binding_changed")
             # lsof/process observation must not turn a prior parse into a stale
             # proof if the same inode was rewritten while that helper ran.

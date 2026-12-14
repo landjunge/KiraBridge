@@ -25,8 +25,12 @@ of commands, logs and Git.
 1. Download **KiraBridge-macos.tar.gz** and its SHA-256 checksum from the
    same published Intel release. Verify the archive before fully extracting
    it. Use the included `SHA256SUMS` entry or the archive's `.sha256` file.
-2. Run the included `install.sh`, confirm and follow the visible Terminal
-   installation. Do not use a working Codex/Grok session as the install window.
+2. Start the installer **once**. Double-click **KiraBridge.command**.
+   In Terminal, type **y** (**j** for the German prompt) and press Return.
+   Pressing Return alone cancels.
+   **Only if the file is missing from the package**, run `install.sh`
+   instead as described below in a separate Terminal window. Leave active
+   sessions running.
 3. The installer updates the service and desktop app together, with a rollback
    backup. After success, open `KiraBridge.app` in `~/Applications`.
 

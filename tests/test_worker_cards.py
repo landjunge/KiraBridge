@@ -1,6 +1,7 @@
 """The local worker projection never relies on membership or process busy flags."""
 
 import asyncio
+import hashlib
 import json
 import time
 from functools import partial
@@ -86,6 +87,7 @@ async def test_direct_terminal_state_changes_one_card_no_binding_or_transcript(
                         "pane_id": "terminal:20:ttys001",
                         "expected_pid": 101,
                         "agent_pid": 201,
+                        "generation": hashlib.sha256(b'["12345678",201,"123"]').hexdigest(),
                         "cli": "codex",
                         "assignment": None,
                         "state": state,
@@ -208,3 +210,86 @@ async def test_worker_projection_is_local_only(http_bridge, direct):  # noqa: F8
         assert result.structuredContent["error"]["code"] == "forbidden"
     direct.catalog.assert_not_awaited()
     direct.read.assert_not_awaited()
+
+
+async def test_worker_exit_requires_kernel_confirmation():
+    # A real, private process stands in for the CLI. No user terminal is touched.
+    import sys
+
+    child = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import sys; sys.stdin.read()", stdin=asyncio.subprocess.PIPE
+    )
+    inventory = worker_cards.WorkerInventory()
+    service = SimpleNamespace(rpc=AsyncMock())
+
+    async def poll(workers, complete=True):
+        service.rpc.return_value = {"complete": complete, "workers": workers}
+        return json.loads((await inventory.response(service)).body)["ended"]
+
+    try:
+        assert await poll([{"agent_pid": child.pid}]) == []
+        assert await poll([], complete=False) == []
+        assert await poll([]) == []  # Filtered, still running.
+    finally:
+        child.stdin.close()
+        await child.wait()
+    assert await poll([], complete=False) == []
+    assert await poll([]) == [child.pid]
+    assert await poll([]) == [child.pid]  # A second reader missed the transition.
+
+
+async def test_overlapping_consoles_share_one_worker_poll_and_disconnect_is_scoped():
+    inventory = worker_cards.WorkerInventory()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def rpc(method, args):
+        assert method == "session_catalog" and args == {
+            "transport": "terminal_app",
+            "workers": True,
+        }
+        started.set()
+        await release.wait()
+        return {"workers": [{"agent_pid": 201}], "complete": True}
+
+    service = SimpleNamespace(rpc=AsyncMock(side_effect=rpc))
+    async with asyncio.timeout(3):
+        first = asyncio.create_task(inventory.response(service))
+        await started.wait()
+        second = asyncio.create_task(inventory.response(service))
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        release.set()
+        response = await second
+    assert response.headers["cache-control"] == "no-store"
+    assert json.loads(response.body)["workers"] == [{"agent_pid": 201}]
+    service.rpc.assert_awaited_once()
+    await inventory.response(service)
+    assert service.rpc.await_count == 2
+
+
+async def test_native_read_over_two_seconds_can_confirm_current_worker(bridge, direct):
+    async def slow_read(pane):
+        await asyncio.sleep(2.05)
+        return "›\nGPT-5"
+
+    direct.read.side_effect = slow_read
+    result = await observe(bridge)
+    assert result["workers"][0]["state"] == "ready"
+    direct.read.assert_awaited_once()
+
+
+async def test_stalled_first_batch_leaves_time_for_another_worker(bridge, direct):
+    direct.catalog.return_value = [native(index) for index in range(1, 5)]
+
+    async def read(pane):
+        if not pane.endswith("004"):
+            await asyncio.Event().wait()
+        return "›\nGPT-5"
+
+    direct.read.side_effect = read
+    catalog = await bridge.sessions.catalog("local", transport="terminal_app")
+    result = await worker_cards.snapshot(bridge, catalog, asyncio.get_running_loop().time() + 2)
+    assert [w["state"] for w in result["workers"]] == ["unknown"] * 3 + ["ready"]
+    assert direct.read.await_count == 4

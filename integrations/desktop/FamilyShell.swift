@@ -583,7 +583,8 @@ final class FamilyContentController: NSViewController {
         let profile = kirosWorkspace?.selectedProfile
         updateKirOSTeamMenu()
         split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
-                                 member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil)
+                                 member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil,
+                                 processes: kirosWorkspace?.profileProcesses ?? [:])
         split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
                                   team: team, member: profile,
                                   visible: visible)

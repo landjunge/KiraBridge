@@ -16,17 +16,21 @@ def probe(browser, native):
             pane_id=f"terminal:10:ttys00{i}",
             expected_pid=20 + i,
             agent_pid=30 + i,
+            generation=f"{i:064x}",
             state=state,
             assignment="<b>Test</b>" if i else None,
         )
         for i, state in enumerate(["ready", "working", "blocked", "done", "unknown"])
     ]
     snapshot = {"complete": True, "workers": workers + [workers[1]]}
-    reads, posts = [], []
+    reads, posts, connections = [], [], []
 
     def fixture(route):
         path = urlsplit(route.request.url).path
-        if path == "/api/control/workers":
+        if path == "/api/control/connections":
+            connections.append(path)
+            route.fulfill(json={"checks": []})
+        elif path == "/api/control/workers":
             reads.append(path)
             route.fulfill(json=snapshot, status=200 if snapshot else 503)
         elif path == "/api/control/workers/focus":
@@ -56,7 +60,11 @@ def probe(browser, native):
     page.emulate_media(reduced_motion="reduce")
     assert lights.evaluate_all(animations) == ["none"] * 5
     cards.nth(1).click()
-    target = {key: workers[1][key] for key in ["pane_id", "expected_pid", "agent_pid", "cli"]}
+    target = {
+        key: workers[1][key]
+        for key in ["pane_id", "expected_pid", "agent_pid", "cli", "generation"]
+    }
+    page.wait_for_function("!workerFocusPending")
     assert posts == [target]
     cards.first.press("Enter")
     expect(page.locator("#worker-error")).to_be_visible()
@@ -74,29 +82,76 @@ def probe(browser, native):
     page.evaluate("loadWorkers()")
     expect(cards.nth(1)).to_contain_text("Working")
     assert lights.evaluate_all(animations)[1] == "worker-pulse"
+    cards.nth(1).focus()
+    page.evaluate("""() => {
+        window.originalWorker = document.activeElement;
+        window.workerBlurs = 0;
+        originalWorker.addEventListener("blur", () => workerBlurs++);
+    }""")
     snapshot["workers"] = []
     snapshot["complete"] = False
     # The normal polling tick must refresh the visible section without a manual reload.
     expect(cards.nth(1)).to_be_disabled(timeout=7000)
-    expect(cards.nth(1)).to_contain_text("Unknown")
+    expect(cards.nth(1)).to_contain_text("Working")
+    expect(cards.nth(1)).to_contain_text("Status unconfirmed")
+    expect(cards.nth(1)).to_contain_text("<b>Test</b>")
+    expect(cards.nth(1)).to_be_focused()
+    cards.nth(1).press("Enter")
+    assert len(posts) == 2
     assert lights.evaluate_all(animations) == ["none"] * 5
     snapshot["workers"] = workers
     snapshot["complete"] = True
     page.evaluate("loadWorkers()")
     expect(cards.nth(1)).to_be_enabled()
+    snapshot["workers"] = [workers[0]]
+    page.evaluate("loadWorkers()")
+    expect(cards).to_have_count(5)
+    expect(cards.first).to_be_enabled()
+    expect(cards.nth(1)).to_be_disabled()
+    snapshot["workers"] = [workers[0], dict(workers[1], state="unknown", assignment=None)]
+    page.evaluate("loadWorkers()")
+    expect(cards.nth(1)).to_contain_text("Working")
+    expect(cards.nth(1)).to_contain_text("<b>Test</b>")
+    snapshot["workers"] = workers
+    page.evaluate("loadWorkers()")
+    expect(cards.nth(1)).to_be_enabled()
     page.evaluate("invalidateWorkers()")
     expect(cards.nth(1)).to_be_disabled()
     assert lights.evaluate_all(animations) == ["none"] * 5
+    page.evaluate("workerVisibilityChanged()")
+    expect(cards.nth(1)).to_be_enabled()
+    assert page.evaluate("originalWorker === document.activeElement && workerBlurs === 0")
+    assert len(posts) == 2
     page.evaluate("showView('settings',true)")
     count = len(reads)
+    connection_count = len(connections)
+    page.evaluate("refresh()")
+    assert len(connections) == connection_count
     page.evaluate("loadWorkers()")
     assert len(reads) == count
     snapshot["workers"] = workers[:1]
+    snapshot["ended"] = [worker["agent_pid"] for worker in workers[1:]]
     page.evaluate("showView('overview',true)")
     expect(cards).to_have_count(1)
     snapshot.clear()
     page.evaluate("loadWorkers()")
     expect(cards.first).to_be_disabled()
+    # Same numeric PID, different kernel birth: never inherit focus or assignment.
+    page.evaluate("""() => {
+        const first = {agent_pid: 999, expected_pid: 77, pane_id: "terminal:1:ttys009",
+                       cli: "codex", state: "working", generation: "A", assignment: "old"};
+        const show = item => { reconcileWorkers({workers:[item]}); renderWorkers(); };
+        show(first);
+        const card = workerCards.get(999).card;
+        card.focus();
+        show({...first, state:"unknown", generation:null, assignment:null});
+        if(document.activeElement !== card || !card.textContent.includes("old") ||
+           card.dataset.state !== "unknown") throw Error("unconfirmed generation");
+        show({...first, state:"unknown", generation:"B", assignment:null});
+        const replacement = workerCards.get(999).card;
+        if(card.isConnected || document.activeElement === replacement ||
+           replacement.textContent.includes("old")) throw Error("PID reuse");
+    }""")
     page.close()
 
 

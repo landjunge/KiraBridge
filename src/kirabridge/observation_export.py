@@ -159,7 +159,7 @@ def _runtime(row):
         return {"basis": "unknown_invalid_task_preflight"}
 
 
-def _project(row, principal, source_id):
+def _project(row, principal, source_id, work_id=None):
     if len(row["metadata"].encode()) > MAX_METADATA_BYTES:
         raise ValueError("audit_metadata_limit")
     metadata = _json(row["metadata"])
@@ -242,6 +242,8 @@ def _project(row, principal, source_id):
         status = "turn_completed"
     if status:
         record["reported_status"] = status
+    if work_id is not None:
+        record["work_id"] = work_id
     if len((canonical(record) + "\n").encode()) > MAX_RECORD_BYTES:
         raise ValueError("event_byte_limit")
     return record, metadata
@@ -262,6 +264,37 @@ def export_workflow_observations(
         limit=limit,
         through_seq=through_seq,
     )
+
+
+def _work_refs(db, config, principal, task_ids):
+    """Use only the current sealed task relation, never an audit payload or a task-name guess."""
+    if (
+        "team.read" not in config.principals[principal].capabilities
+        or not config.team.enabled
+        or principal not in config.team.workers
+    ):
+        return {}
+    # Pre-team and pre-seal snapshots still support the original audit-only projection.
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(team_work)")}
+    if "core_request_hash" not in columns:
+        return {}
+    marks = ",".join("?" for _ in task_ids)
+    rows = db.execute(
+        "SELECT t.id AS task_id,w.id AS work_id,t.request_hash FROM tasks t "
+        "JOIN team_work w ON w.core_task_id=t.id AND w.core_request_hash=t.request_hash "
+        "JOIN team_members m ON m.team_id=w.team_id AND m.principal=w.assignee "
+        "JOIN teams g ON g.id=w.team_id "
+        "WHERE m.active=1 AND w.assignee=t.principal AND t.operation='agent.execute' "
+        f"AND t.principal=? AND t.id IN ({marks})",
+        (principal, *task_ids),
+    )
+    return {
+        row["task_id"]: row["work_id"]
+        for row in rows
+        if _hash(row["request_hash"])
+        and isinstance(row["work_id"], str)
+        and re.fullmatch(r"tw-[0-9a-f]{32}", row["work_id"])
+    }
 
 
 def export_configured_observations(
@@ -341,14 +374,20 @@ def export_configured_observations(
                     limit + 1,
                 ),
             ).fetchall()
-            return _page(db, rows, principal, source_id, task_ids, cursor, through, limit)
+            refs = _work_refs(db, config, principal, task_ids)
+            if refs:
+                # Separate collections by the set of tasks with visible references.
+                # Use the visibility set across the entire selection, independent of page.
+                # Exclude work ID values so contradictory reports remain detectable.
+                source_id = "kb-work-" + digest([source_id, "v1", sorted(refs)])[:32]
+            return _page(db, rows, principal, source_id, task_ids, cursor, through, limit, refs)
         finally:
             db.close()
     except (sqlite3.Error, OSError):
         raise _error("observation_state_unavailable") from None
 
 
-def _page(db, rows, principal, source_id, task_ids, cursor, through, limit):
+def _page(db, rows, principal, source_id, task_ids, cursor, through, limit, work_refs):
     events, provenance, diagnostics, refs = [], [], [], set()
     checkpoints = []
     next_cursor, page_bytes, scanned, skipped, invalid = cursor, 0, 0, 0, 0
@@ -356,7 +395,7 @@ def _page(db, rows, principal, source_id, task_ids, cursor, through, limit):
     for row in rows[:limit]:
         checkpoint = (next_cursor, page_bytes, scanned, skipped, invalid, gaps, len(diagnostics))
         try:
-            event, metadata = _project(row, principal, source_id)
+            event, metadata = _project(row, principal, source_id, work_refs.get(row["task_id"]))
         except (ValueError, TypeError, OverflowError, OSError, RecursionError):
             event, metadata = None, {}
             invalid += 1

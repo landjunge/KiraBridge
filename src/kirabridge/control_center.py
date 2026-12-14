@@ -19,7 +19,7 @@ from kirabridge.operations_service import replace_section as replace_section
 from kirabridge.operator_control import visible_launch_block, visible_launch_choices
 from kirabridge.session_manager import SessionFocus
 from kirabridge.task_observation import ACTIVE_STATES
-from kirabridge.worker_cards import worker_response
+from kirabridge.worker_cards import WorkerInventory
 
 ASSETS = Path(__file__).with_name("console_assets")
 
@@ -27,17 +27,20 @@ ASSETS = Path(__file__).with_name("console_assets")
 class ControlCenter:
     def __init__(self, service, authenticate):
         self.service, self.authenticate = service, authenticate
+        self.worker_inventory = WorkerInventory()
         self.seen_surfaces = set()
         self._inventory_read = None
         self.routes = [
             Route("/protocol", self.protocol_page),
             Route("/api/control/status", self.status),
             Route("/api/cli", self.agent_cards),
+            Route("/api/apple-apps", self.apple_apps),
             Route("/api/control/action", self.action, methods=["POST"]),
             Route("/api/control/doctor", self.doctor, methods=["GET", "POST"]),
             Route("/api/control/permissions", self.permissions, methods=["POST"]),
             Route("/api/control/protocol", self.protocol),
             Route("/api/control/connections", self.connections),
+            Route("/api/control/return-channel", self.return_channel, methods=["GET", "POST"]),
             Route("/api/control/terminals", self.terminals),
             Route("/api/control/workers", self.workers),
             Route("/api/control/workers/focus", self.worker_focus, methods=["POST"]),
@@ -61,13 +64,20 @@ class ControlCenter:
             self.service.record_surface(surface)
         return JSONResponse(await self.service.snapshot())
 
+    async def apple_apps(self, request):
+        self.authenticate(request)
+        from kirabridge.app_controls.apple_catalog import overview
+
+        snapshot = await asyncio.to_thread(overview)
+        return JSONResponse(snapshot)
+
     async def terminals(self, request):
         self.authenticate(request)
         return JSONResponse(await self.service.rpc("session_catalog"))
 
     async def workers(self, request):
         self.authenticate(request)
-        return await worker_response(self.service)
+        return await self.worker_inventory.response(self.service)
 
     async def worker_focus(self, request):
         self.authenticate(request)
@@ -75,9 +85,13 @@ class ControlCenter:
             target = SessionFocus.model_validate(await self.body(request))
         except ValidationError:
             raise BridgeError("invalid_request", "Ungültige Worker-Auswahl") from None
-        if target.agent_pid is None or not target.pane_id.startswith("terminal:"):
+        if (
+            not target.generation
+            or target.agent_pid is None
+            or not target.pane_id.startswith("terminal:")
+        ):
             raise BridgeError("invalid_request", "Ein genauer Terminal-Worker fehlt")
-        # Core checks the worker against the fresh transport catalog while holding
+        # Core checks the exact TTY and generation before dispatch under
         # the session lock, even if dispatch was delayed after the click.
         task_id = "worker-focus-" + secrets.token_hex(16)
         task = await self.service.rpc(
@@ -87,7 +101,7 @@ class ControlCenter:
                     "task_id": task_id,
                     "idempotency_key": task_id,
                     "operation": "session.focus",
-                    "arguments": target.model_dump(),
+                    "arguments": target.model_dump(exclude_none=True),
                 }
             },
         )
@@ -304,6 +318,13 @@ class ControlCenter:
     async def doctor(self, request):
         self.authenticate(request)
         return JSONResponse(await self.service.doctor(repair=request.method == "POST"))
+
+    async def return_channel(self, request):
+        from kirabridge.return_channel import control
+
+        self.authenticate(request)
+        data = await self.body(request) if request.method == "POST" else None
+        return JSONResponse(await asyncio.to_thread(control, self.service.config(), data))
 
     async def connections(self, request):
         self.authenticate(request)

@@ -951,6 +951,7 @@ def test_zip_install_imports_the_activated_runtime_and_rejects_a_foreign_commit(
     with output.open("rb") as handle:
         archive_names = set(__import__("zipfile").ZipFile(handle).namelist())
     assert "LICENSE" in archive_names
+    assert "src/kirabridge/release-versions.json" in archive_names
     assert "provenance.json" in archive_names
     assert "scripts/accept_windows_keyboard.py" in archive_names
     assert "scripts/accept_windows_windows.py" in archive_names

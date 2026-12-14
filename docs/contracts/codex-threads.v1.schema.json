@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Historical Codex observations in team_coordinator_status.codex_threads",
+  "type": "array",
+  "maxItems": 20,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "principal", "source", "cli_session_id", "provider_session_id",
+      "thread_id", "generation", "observed_at", "work_id", "live_state"
+    ],
+    "properties": {
+      "principal": {"type": "string"},
+      "source": {"enum": ["cli", "native", "unknown"]},
+      "cli_session_id": {"type": ["string", "null"], "pattern": "^codex#[1-9][0-9]{0,6}$"},
+      "provider_session_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$"},
+      "thread_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$"},
+      "generation": {"type": ["integer", "null"], "minimum": 0},
+      "observed_at": {"type": ["number", "null"], "exclusiveMinimum": 0},
+      "work_id": {"type": "string"},
+      "live_state": {"const": "unknown"}
+    }
+  }
+}

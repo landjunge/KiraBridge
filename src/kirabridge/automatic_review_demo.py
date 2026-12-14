@@ -24,7 +24,7 @@ from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import AgentConfig, Config, PrincipalConfig
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.mcp_gateway.http import create_http_app
-from kirabridge.review_demo import PROMPT, REVIEW, sha
+from kirabridge.review_demo import PROMPT, REVIEW, read_history, sha
 
 
 @asynccontextmanager
@@ -65,6 +65,24 @@ def validate_evidence(root, data):
     work, review, reply, result = data["messages"]
     sessions = [task["result"]["evidence"]["session_id"] for task in (first, second)]
     result_body = json.loads(result["body"])
+    if data.get("message_mode") == "history_only":
+        reads = [event for event in data["events"] if event["phase"] == "history_read"]
+        verified = (
+            len(reads) == 4
+            and all(
+                event["message_id"] == item["id"]
+                and event["recipient"] == item["recipient"]
+                and item["created"] <= event["at"]
+                and item["delivered"] is item["receipt"] is item["acknowledged"] is None
+                for item, event in zip(data["messages"], reads, strict=True)
+            )
+            and reads[2]["at"] <= second["created"]
+        )
+    else:
+        # Preserve the receipt requirement for archived pre-direct-delivery demos.
+        verified = all(m["receipt"] and m["acknowledged"] for m in data["messages"]) and (
+            reply["acknowledged"] <= second["created"]
+        )
     conditions = [
         all(
             task["state"] == "completed"
@@ -79,13 +97,12 @@ def validate_evidence(root, data):
         first["finished"] <= second["created"],
         review["task_id"] == first["id"] == reply["task_id"],
         reply["reply_to"] == review["id"] and reply["body"] == REVIEW,
-        reply["acknowledged"] <= second["created"],
+        verified,
         REVIEW in second["args"]["prompt"],
         result["reply_to"] == work["id"],
         result_body["initial_task_id"] == first["id"],
         result_body["rework_task_id"] == second["id"],
         result_body["review_reply_id"] == reply["id"],
-        all(m["receipt"] and m["acknowledged"] for m in data["messages"]),
         sha(root / "initial.html") == data["initial_sha256"],
         sha(root / "site/index.html")
         == data["final_sha256"]
@@ -112,6 +129,7 @@ class AutomaticDemo:
             "chatgpt_connector_verified": False,
             "tasks": [],
             "messages": [],
+            "message_mode": "history_only",
             "events": [],
             "automatic_retries": 0,
         }
@@ -156,20 +174,13 @@ class AutomaticDemo:
         }
         value = await self.call(sender, "message_send", message=message)
         self.data["messages"].append(value)
-        self.log("message_sent", message_id=value["id"], sender=sender, recipient=recipient)
+        self.log("message_recorded", message_id=value["id"], sender=sender, recipient=recipient)
         return value
 
-    async def receive(self, identity, conversation, expected_id):
-        value = await self.call(identity, "message_receive", conversation_id=conversation)
-        messages = value["messages"]
-        if len(messages) != 1 or messages[0]["id"] != expected_id:
-            raise RuntimeError("Message correlation failed")
-        message = messages[0]
-        await self.call(
-            identity, "message_ack", message_id=message["id"], receipt=message["receipt"]
-        )
-        self.log("message_received", message_id=message["id"], recipient=identity)
-        return message
+    async def history(self, identity, sent):
+        record = await read_history(self.call, identity, sent)
+        self.log("history_read", message_id=record["id"], recipient=identity)
+        return record
 
     async def cancel_owned(self, task_id):
         """Stop only our exact queued task or our own Bridge process group."""
@@ -264,7 +275,7 @@ class AutomaticDemo:
 
     async def workflow(self):
         request = await self.send("user", "codex", "work", "user-work", PROMPT, kind="work")
-        incoming = await self.receive("codex", "work", request["id"])
+        incoming = await self.history("codex", request)
         # Intentionally a basic first version; review adds persistence/accessibility.
         first = await self.turn(
             "codex-initial",
@@ -288,7 +299,7 @@ class AutomaticDemo:
             kind="work",
             task_id=first["id"],
         )
-        received = await self.receive("grok-sim", "review", review["id"])
+        received = await self.history("grok-sim", review)
         reply = await self.send(
             "grok-sim",
             "codex",
@@ -298,7 +309,7 @@ class AutomaticDemo:
             kind="answer",
             reply_to=received["id"],
         )
-        delivered = await self.receive("codex", "review", reply["id"])
+        delivered = await self.history("codex", reply)
         second = await self.turn(
             "codex-rework",
             "Bearbeite die bestehende index.html. "
@@ -336,7 +347,7 @@ class AutomaticDemo:
             kind="result",
             reply_to=request["id"],
         )
-        await self.receive("user", "work", result["id"])
+        await self.history("user", result)
         # Read the authoritative messages, receipts and events back from MCP.
         archived = []
         for item in self.data["messages"]:
@@ -347,8 +358,8 @@ class AutomaticDemo:
             for item in archived
         ]
         self.data["audit"] = verify(self.bridge.store)
-        if not self.data["audit"]["valid"] or not all(m["acknowledged"] for m in archived):
-            raise RuntimeError("Audit/receipt verification failed")
+        if not self.data["audit"]["valid"] or any(m["acknowledged"] for m in archived):
+            raise RuntimeError("Audit/history verification failed")
         validate_evidence(self.root, self.data)
         self.data.update(
             phase="completed", codex_cli_run_verified=True, automatic_workflow_verified=True

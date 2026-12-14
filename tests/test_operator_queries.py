@@ -95,7 +95,13 @@ def test_message_snapshot_does_not_project_later_delivery_or_ack_backwards(bridg
             request_reply=False,
         ),
     )
-    delivered = bridge.messages.receive("other")["messages"][0]
+    bridge.messages.mark_input_started("other", message["id"])
+    bridge.store.db.execute(
+        "UPDATE messages SET receipt='fixture-operator' WHERE id=?", (message["id"],)
+    )
+    assert bridge.messages.receive("other")["messages"] == []
+    delivered = bridge.messages.get("other", message["id"])
+    assert delivered["delivered"] is not None
     acknowledged = bridge.messages.ack("other", message["id"], delivered["receipt"])
     early = bridge.messages.operator_protocol_snapshot(message["id"], message["created"])
     assert (

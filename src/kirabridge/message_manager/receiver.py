@@ -17,8 +17,6 @@ from kirabridge.bridge_core.models import (
     canonical,
     digest,
 )
-from kirabridge.local_runtime import peer
-from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.message_manager import MessageSend
 from kirabridge.team_manager.coordinator_prefix import with_role
 
@@ -38,48 +36,6 @@ def separate_managed_eligible(config, created: float, recipient: str | None = No
 
 
 class MessageReceiver:
-    WAIT_REASONS = {
-        "session_busy",
-        "visible_target_busy",
-        "visible_target_not_ready",
-        "desktop_locked",
-        "desktop_session_inactive",
-        "visible_target_working",
-        "visible_input_not_empty",
-        "visible_target_scrolled",
-        "visible_target_unknown",
-        "session_observation_timeout",
-        "session_observation_invalid",
-        "visible_absence_unproven",
-    }
-    # Busy or not ready, and no input was attempted: defer and retry automatically.
-    # A wrong window and permission failures stay permanent refusals. Every
-    # WAIT_REASONS code belongs here too, so the two sets cannot drift apart again.
-    DEFER_UNSENT = WAIT_REASONS | {
-        "execution_busy",
-        "delivery_timeout",
-        "session_observation_timeout",
-        "session_observation_invalid",
-        "visible_absence_unproven",
-    }
-    # The pure pre-claim OS-observation class: a read-only probe
-    # (native_process_catalog/native_shell_snapshot/native_process_identity in
-    # platform_adapters/terminal_app.py -- catalog(), process_identity(), process_ids())
-    # that times out, returns an unparseable/invalid inventory, or cannot prove a PID's
-    # absence. None of the three ever proves an input attempt. Unlike the other
-    # DEFER_UNSENT reasons above (which legitimately wait for an external state change
-    # with no deadline of their own), these get a bounded number of backed-off retries
-    # instead of an unbounded wait, so a persistently broken probe still surfaces as a
-    # final failure rather than hiding forever.
-    OBSERVATION_RETRY_CODES = {
-        "session_observation_timeout",
-        "session_observation_invalid",
-        "visible_absence_unproven",
-    }
-    OBSERVATION_RETRY_WINDOW = 120.0
-    # Queues are off: anything older than this is discarded, never delivered late.
-    LATE_SECONDS = 30.0
-
     def __init__(self, bridge):
         self.bridge = bridge
         self.messages = bridge.messages
@@ -91,6 +47,7 @@ class MessageReceiver:
         from kirabridge.message_manager.direct import DirectDelivery
 
         self.direct = DirectDelivery(self)
+        self.messages.direct = self.direct
 
     async def start(self):
         self.loop = asyncio.get_running_loop()
@@ -164,7 +121,6 @@ class MessageReceiver:
         self.direct.accepting = True
         self.messages.delivery_hook = self._submit_new
         self.worker = asyncio.create_task(self._loop())
-        self._admit_pristine_tickets()
 
     async def stop(self):
         self._stops_in_progress += 1
@@ -186,64 +142,27 @@ class MessageReceiver:
         finally:
             self._stops_in_progress -= 1
 
-    def _admit_pristine_tickets(self):
-        """Tickets queued before a restart/drain are new authorizations, not old backlog.
-
-        The loop skips non-deferred queued visible jobs (old inventory). A team ticket that
-        never reached input and is younger than queue_stale_seconds is submitted once.
-        """
-        rows = self.bridge.store.db.execute(
-            "SELECT m.id,m.sender,j.evidence FROM messages m "
-            "JOIN message_jobs j ON j.message_id=m.id WHERE j.state='queued' "
-            "AND m.idem LIKE 'team:%' AND m.acknowledged IS NULL AND m.created>=? "
-            "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-            "h.queue_id='messages' AND h.item_id=m.id)",
-            (time.time() - self.bridge.config.queue_stale_seconds,),
-        ).fetchall()
-        for row in rows:
-            if json.loads(row["evidence"] or "{}"):
-                continue  # already observed or waiting: the loop owns it
-            try:
-                self._submit_new(row["sender"], row["id"])
-            except Exception as error:  # noqa: BLE001 - visible, never silent
-                with self.bridge.store.transaction():
-                    self.bridge.store.audit(
-                        "message.ticket_admit_failed",
-                        row["sender"],
-                        None,
-                        {
-                            "message_id": row["id"],
-                            "error": f"{type(error).__name__}: {error}"[:300],
-                        },
-                    )
-
     def _submit_new(self, principal, message_id):
-        row = self.bridge.store.db.execute(
-            "SELECT created,recipient FROM messages WHERE id=?", (message_id,)
-        ).fetchone()
-        if self.bridge.config.visible_handoffs.enabled and not separate_managed_eligible(
-            self.bridge.config, row["created"], row["recipient"]
-        ):
-            self.direct.submit(principal, message_id)
-            return
-        # Queues are off: a recipient that still runs another job is not ready.
-        busy = self.bridge.store.db.execute(
-            "SELECT 1 FROM message_jobs j JOIN messages m ON m.id=j.message_id "
-            "WHERE j.state='running' AND m.recipient=? AND j.message_id<>?",
-            (row["recipient"], message_id),
-        ).fetchone()
-        if busy:
-            self._discard_unsent(message_id, "execution_busy")
-
-    def submit_threadsafe(self, principal, message_id):
-        """Admit one new internal ticket from sync or async callers; no-op while stopped."""
+        """One admission from the insert hook. No scan or deferred dispatch."""
         try:
-            asyncio.get_running_loop()
+            loop = asyncio.get_running_loop()
         except RuntimeError:
-            if self.loop is not None and not self.loop.is_closed():
-                self.loop.call_soon_threadsafe(self._submit_new, principal, message_id)
-            return
-        self._submit_new(principal, message_id)
+            loop = None
+        if (
+            not self.messages.interim_target(message_id)
+            and self.bridge.store.db.execute(
+                "SELECT 1 FROM message_jobs j JOIN messages m ON m.id=j.message_id "
+                "WHERE j.state='running' AND m.recipient="
+                "(SELECT recipient FROM messages WHERE id=?) "
+                "AND j.message_id<>?",
+                (message_id, message_id),
+            ).fetchone()
+        ):
+            self._discard_unsent(message_id, "execution_busy")
+        elif loop is None or loop is not self.loop or not self.direct.accepting:
+            self._discard_unsent(message_id, "receiver_unavailable")
+        elif not self.direct.submit(principal, message_id):
+            self._discard_unsent(message_id, "delivery_not_admitted")
 
     async def send(self, principal, message, *, completion_target=None):
         """Observe one new visible admission, never resubmit a recorded ID."""
@@ -256,15 +175,9 @@ class MessageReceiver:
             return result
         identifier = result["id"]
         job = result.get("processing")
-        message_row = self.bridge.store.db.execute(
-            "SELECT recipient FROM messages WHERE id=?", (identifier,)
-        ).fetchone()
-        visible = self.bridge.config.visible_handoffs.enabled and not separate_managed_eligible(
-            self.bridge.config, result["created"], message_row["recipient"]
-        )
-        if not job or not visible:
+        if not job:
             return result
-        if not recorded and job["state"] == "queued" and not self.direct.accepting:
+        if not recorded and job["state"] == "queued" and identifier not in self.direct.active:
             self.direct.fail(
                 identifier, BridgeError("receiver_unavailable", "Direct receiver is not running")
             )
@@ -272,8 +185,6 @@ class MessageReceiver:
             await self.direct.wait_delivery(identifier)
         result = self.messages.get(principal, identifier)
         job = result["processing"]
-        if job["state"] == "queued" and job["evidence"].get("waiting_for_visible_target") is True:
-            return result
         if job["state"] == "queued":
             # No active runtime attempt means a historical/unadmitted record.
             # Its ID remains readable, but reading it never starts delivery.
@@ -854,7 +765,7 @@ class MessageReceiver:
             if not row:
                 return None
             row = dict(row)
-            previous = json.loads(row.pop("job_evidence"))
+            row.pop("job_evidence")
             if not self.bridge.store.can_claim(row["created"]):
                 return None
             if row["acknowledged"]:
@@ -944,8 +855,6 @@ class MessageReceiver:
                 else "separate_managed_session"
             )
             claim_evidence = {"session_scope": scope, **noted}
-            if "observation_retry" in previous:
-                claim_evidence["observation_retry"] = previous["observation_retry"]
             self.bridge.store.db.execute(
                 "UPDATE message_jobs SET state='running',run_id=?,claimed=?,evidence=?,"
                 "execution_cwd=? "
@@ -1010,97 +919,6 @@ class MessageReceiver:
                 return True
         return False
 
-    def _deferred_unsent(self, row):
-        """True only for a queued message that never attempted input."""
-        try:
-            evidence = json.loads(row["evidence"] or "{}")
-        except (ValueError, TypeError):
-            return False
-        return (
-            isinstance(evidence, dict)
-            and evidence.get("waiting_for_visible_target") is True
-            and evidence.get("terminal_input_attempted") is False
-            and evidence.get("reason") in self.DEFER_UNSENT
-        )
-
-    def _recipient_turn_open(self, recipient):
-        """Do not paste into a pane that an in-flight turn still holds.
-
-        A finished dispatcher call may leave its own job running. That row does
-        not by itself block a later delivery. The shared pane does: another
-        recipient's running turn, or this admission's pane key, must end first.
-        """
-        if ("recipient", recipient) in self.direct.targets:
-            return True
-        if not self.bridge.config.visible_handoffs.enabled:
-            return False
-        binding = self.bridge.config.visible_handoffs.bindings.get(recipient)
-        if binding is None:
-            return False
-        if ("pane", binding.pane_id) in self.direct.targets:
-            return True
-        others = [
-            name
-            for name, other in self.bridge.config.visible_handoffs.bindings.items()
-            if name != recipient and other.pane_id == binding.pane_id
-        ]
-        if not others:
-            return False
-        marks = ",".join("?" for _ in others)
-        return bool(
-            self.bridge.store.db.execute(
-                "SELECT 1 FROM message_jobs j JOIN messages m ON m.id=j.message_id "
-                f"WHERE j.state='running' AND m.recipient IN ({marks}) LIMIT 1",
-                tuple(others),
-            ).fetchone()
-        )
-
-    def _observation_retry_expired(self, message_id, reason, observation, retry):
-        """Bounded-retry deadline reached: finalize instead of waiting forever.
-
-        Mirrors the direct-admission failure in DirectDelivery._settle (hold placed,
-        job finished as failed) so a persistently broken observation surfaces the
-        same way the original unbounded-wait case would have, once its budget runs out.
-        """
-        with self.bridge.store.transaction():
-            row = self.bridge.store.db.execute(
-                "SELECT state FROM message_jobs WHERE message_id=?", (message_id,)
-            ).fetchone()
-            if not row or row["state"] != "queued":
-                return
-            message_row = self.bridge.store.db.execute(
-                "SELECT sender FROM messages WHERE id=?", (message_id,)
-            ).fetchone()
-            evidence = {
-                "reason": reason,
-                "phase": "direct_admission",
-                "terminal_input_attempted": False,
-                "automatic_retry": False,
-                "observation_retry": retry,
-            }
-            if observation is not None:
-                evidence["observation"] = observation
-            if not self.bridge.store.db.execute(
-                "SELECT 1 FROM queue_holds WHERE queue_id='messages' AND item_id=?",
-                (message_id,),
-            ).fetchone():
-                self.bridge.queues._place_hold(
-                    message_row["sender"], "messages", message_id, "direct_admission_rejected"
-                )
-                self.bridge.store.audit(
-                    "queue.admission_rejected",
-                    message_row["sender"],
-                    None,
-                    {
-                        "queue": "messages",
-                        "item_id": message_id,
-                        "source": "direct_admission_rejected",
-                        "terminal_input_attempted": False,
-                        "history_preserved": True,
-                    },
-                )
-            self._finish(message_id, "failed", evidence, reason)
-
     def _discard_unsent(self, message_id, reason, observation=None):
         """Deliver immediately or discard: no queue, no later delivery, no automatic retry."""
         with self.bridge.store.transaction():
@@ -1120,10 +938,6 @@ class MessageReceiver:
                 evidence["observation"] = observation
             self._finish(message_id, "failed", evidence, reason)
 
-    def _waiting(self, message_id, reason, observation=None):
-        """Queues are off: a not-ready target discards the message instead of waiting."""
-        self._discard_unsent(message_id, reason, observation)
-
     def _preflight_failed(self, message_id, recipient, code):
         """Queues are off: a failure before claim is final, never retried."""
         with self.bridge.store.transaction():
@@ -1139,135 +953,16 @@ class MessageReceiver:
             }
             self._finish(message_id, "failed", evidence, code)
 
-    def _unexpected_dispatch_failure(self, message_id):
-        """Never replay an unexpected fault after claim or expose exception contents."""
-        with self.bridge.store.transaction():
-            row = self.bridge.store.db.execute(
-                "SELECT state,evidence FROM message_jobs WHERE message_id=?", (message_id,)
-            ).fetchone()
-            if not row or row["state"] not in {"queued", "running"}:
-                return
-            unclaimed = row["state"] == "queued"
-            code = "receiver_preflight_failed" if unclaimed else "receiver_interrupted"
-            evidence = {
-                "reason": code,
-                "phase": "receiver_preflight" if unclaimed else "receiver_claimed",
-                "last_observation_sha256": digest(row["evidence"]),
-            }
-            if unclaimed:
-                evidence["terminal_input_attempted"] = False
-            self._finish(message_id, "failed" if unclaimed else "unknown", evidence, code)
-
     async def _dispatch_next(self, recipient=None, *, include_visible=True):
-        # One oldest message per recipient: a busy Codex must not hide ready Grok.
-        # A cutoff removes older rows from that contest so they are neither
-        # dispatched nor able to hide a newer eligible message.
-        cutoff = self.bridge.config.messaging.separate_managed_after
+        """Legacy maintenance entry point can only settle abandoned records."""
         rows = self.bridge.store.db.execute(
-            "SELECT m.id,m.sender,m.recipient,m.created,m.acknowledged,m.idem,j.evidence "
-            "FROM messages m "
-            "JOIN message_jobs j ON j.message_id=m.id WHERE j.state='queued' "
-            "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-            "h.queue_id='messages' AND h.item_id=m.id) "
-            "AND (? IS NULL OR m.created>=?) "
-            "AND (? IS NULL OR m.recipient=?) "
-            "AND NOT EXISTS (SELECT 1 FROM messages older JOIN message_jobs q "
-            "ON q.message_id=older.id WHERE q.state='queued' "
-            "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-            "h.queue_id='messages' AND h.item_id=older.id) "
-            "AND (? IS NULL OR older.created>=?) "
-            "AND older.recipient=m.recipient AND older.seq<m.seq "
-            "AND (? = 1 OR (? IS NOT NULL AND older.created>=?) OR ("
-            "json_extract(q.evidence, '$.waiting_for_visible_target') = 1 "
-            "AND json_extract(q.evidence, '$.terminal_input_attempted') = 0))) "
-            "ORDER BY m.seq LIMIT 17",
-            (
-                cutoff,
-                cutoff,
-                recipient,
-                recipient,
-                cutoff,
-                cutoff,
-                1 if include_visible else 0,
-                cutoff,
-                cutoff,
-            ),
+            "SELECT m.id FROM messages m JOIN message_jobs j ON j.message_id=m.id "
+            "WHERE j.state='queued' AND (? IS NULL OR m.recipient=?)",
+            (recipient, recipient),
         ).fetchall()
         for row in rows:
-            if row["acknowledged"] is None and time.time() - row["created"] > self.LATE_SECONDS:
-                # Queues are off: a message that is not delivered promptly is discarded.
+            if row["id"] not in self.direct.active:
                 self._discard_unsent(row["id"], "queue_disabled")
-                continue
-            if row["acknowledged"] is not None:
-                # External ACK can close only this never-claimed delivery;
-                # it never restarts a historical visible turn.
-                self._claim(row["id"])
-                continue
-            if (
-                not include_visible
-                and self.bridge.config.visible_handoffs.enabled
-                and not separate_managed_eligible(
-                    self.bridge.config, row["created"], row["recipient"]
-                )
-                and not self._deferred_unsent(row)
-            ):
-                # Old visible backlog is inventory, never fresh authorization.
-                # A deferred unsent message is delivered once the bound composer is ready.
-                continue
-            if self._deferred_unsent(row) and self._recipient_turn_open(row["recipient"]):
-                continue
-            observation_retry = json.loads(row["evidence"]).get("observation_retry")
-            if observation_retry and time.time() < observation_retry.get("next_attempt_at", 0):
-                # Bounded backoff for a technical observation failure: do not
-                # re-probe faster than the capped exponential delay allows.
-                continue
-            if row["recipient"] not in self.bridge.config.messaging.receivers:
-                continue
-            try:
-                if not self.bridge.store.can_claim(row["created"]):
-                    continue
-                if row["acknowledged"] is not None:
-                    # Completes externally received work without a CLI turn.
-                    self._claim(row["id"])
-                    continue
-                retry = json.loads(row["evidence"]).get("receiver_retry", {})
-                now = time.time()
-                if retry and now >= retry["deadline"]:
-                    self._preflight_failed(row["id"], row["recipient"], "peer_connection")
-                    continue
-                if now < retry.get("next_attempt_at", 0):
-                    continue
-                if self.bridge.config.visible_handoffs.enabled and not separate_managed_eligible(
-                    self.bridge.config, row["created"], row["recipient"]
-                ):
-                    try:
-                        await self.bridge.visible_handoffs.dispatch_ready(
-                            row["sender"], row["recipient"]
-                        )
-                    except BridgeError as exc:
-                        if exc.code in self.WAIT_REASONS:
-                            self._waiting(row["id"], exc.code, self.direct._observation(exc))
-                            continue
-                        observed = self.direct._observation(exc) or {}
-                        if (
-                            exc.code == "session_selection_changed"
-                            and str(row["idem"]).startswith("team:")
-                            and observed.get("state") in {"unknown", "stale"}
-                        ):
-                            # Unproven presence is not absence: a team ticket waits unsent.
-                            self._waiting(row["id"], "visible_target_unknown", observed)
-                            continue
-                        # Missing/stale targets retain the existing explicit failure path.
-                async with MCPClientPool(call_timeout=15) as pool:
-                    await pool.connect(peer(self.bridge.config, row["recipient"]))
-                    claimed = self._claim(row["id"])
-                    if claimed:
-                        await self._process(pool, *claimed)
-                        return True
-            except BridgeError as exc:
-                self._preflight_failed(row["id"], row["recipient"], exc.code)
-            except Exception:
-                self._unexpected_dispatch_failure(row["id"])
         return False
 
     async def _loop(self):
@@ -1295,10 +990,7 @@ class MessageReceiver:
                     if self.stopping:
                         return
                     self._reconcile_recovered_handoffs(recipient)
-                    dispatched = await self._dispatch_next(recipient, include_visible=False)
                 fault_recorded = False
-                if dispatched:
-                    continue
             except Exception:
                 # A storage/observation fault outside one row must not cancel siblings.
                 # Cancellation itself remains a BaseException and still propagates.
@@ -1325,6 +1017,10 @@ class MessageReceiver:
         message_id, recipient = message["id"], message["recipient"]
         limits = self.bridge.config.messaging
         receiver = limits.receivers[recipient]
+        separate_managed = separate_managed_eligible(
+            self.bridge.config, message["created"], message["recipient"]
+        )
+        visible = self.bridge.config.visible_handoffs.enabled and not separate_managed
 
         async def call(tool, arguments):
             result = await pool.call("daemon", tool, arguments)
@@ -1385,30 +1081,15 @@ class MessageReceiver:
                     )
             await progress(evidence)
             self.messages.mark_input_started(recipient, message_id)
+            if delivery_event is not None and not visible and interim is None:
+                # The worker owns its own execution timeout after the single transfer.
+                delivery_event.set()
 
         try:
-            if str(message["idem"]).startswith("team:"):
-                # Internal ticket: readers never see it, so read it back internally.
-                claimed = self.messages.claim_receipt(recipient, message_id)
-                if claimed is None:
-                    raise BridgeError("receiver_delivery", "Message was consumed by another client")
-                receipt = claimed["receipt"]
-            else:
-                delivered = await call(
-                    "message_receive",
-                    {
-                        "after": message["seq"] - 1,
-                        "limit": 1,
-                        "conversation_id": message["conversation_id"],
-                    },
-                )
-                if not delivered["messages"] or delivered["messages"][0]["id"] != message_id:
-                    raise BridgeError("receiver_delivery", "Message was consumed by another client")
-                receipt = delivered["messages"][0]["receipt"]
-            separate_managed = separate_managed_eligible(
-                self.bridge.config, message["created"], message["recipient"]
-            )
-            visible = self.bridge.config.visible_handoffs.enabled and not separate_managed
+            claimed = self.messages.claim_receipt(recipient, message_id)
+            if claimed is None:
+                raise BridgeError("receiver_delivery", "Message is no longer claimed")
+            receipt = claimed["receipt"]
             # The body is the complete authorized input on every receiver route.
             # Routing, parent IDs and receipts stay in durable transport metadata.
             prompt = message["body"]
@@ -1555,7 +1236,7 @@ class MessageReceiver:
                 )
             raise
         except Exception as exc:
-            if delivery_event is not None:
+            if delivery_event is not None and (visible or interim is not None):
                 self.direct.fail(message_id, exc)
                 return  # One admission attempt; no pre-input requeue or replay.
             state = (

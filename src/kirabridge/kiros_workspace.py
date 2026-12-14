@@ -12,17 +12,19 @@ from pathlib import Path
 from uuid import UUID
 
 from kirabridge import paths
-from kirabridge.agent_manager.full_access import bridge_server
+from kirabridge.agent_manager.full_access import bridge_server, opencode_settings
 from kirabridge.bridge_core.config import load_config, private_directory
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.operator_control import kiros_launch_choices, visible_cli_kind
+from kirabridge.process_lifecycle import process_generation, same_generation
 from kirabridge.session_identity import ENVIRONMENT, SESSION_ID, credential_path
 
 CLI_KINDS = {
     "codex": {"codex"},
+    "opencode": {"opencode"},
     "claude": {"claude_code"},
     "qwen": {"qwen_acp"},
     "grok": {"grok_acp", "grok_structured"},
@@ -37,7 +39,7 @@ def work_directory(team: UUID) -> Path:
 
 def cli_arguments(cli, model, session_file, bridge):
     args = ["--model", model] if model else []
-    if not session_file:
+    if not session_file or cli == "opencode":
         return args
     if cli == "kiros":
         return [*args, "--session-file", session_file]
@@ -109,7 +111,7 @@ def _require_session_owner(current, session_id=None):
         raise BridgeError("session_already_running", "This team member already has a session")
 
 
-async def _register_session(registry, record, claim, config, call):
+def _register_session(registry, record, claim):
     if registry is None:
         return
     if claim is None:
@@ -119,16 +121,104 @@ async def _register_session(registry, record, claim, config, call):
             # Older KirOS versions support only best-effort registration.
             pass
         return
-    try:
-        current = claim(record)
-        if current is None:
-            raise BridgeError("identity_unavailable", "KirOS could not register the session")
-        _require_session_owner(current, record["id"])
-    except Exception:
-        # A concurrent owner won, or the registry could not establish ownership.
-        # The unreturned credential must never reach a child.
-        await call("session_end", {"session_id": record["id"]}, config)
-        raise
+    current = claim(record)
+    if current is None:
+        raise BridgeError("identity_unavailable", "KirOS could not register the session")
+    return current
+
+
+def _reservation(row):
+    # Both helper processes are direct children of the same Family host.
+    return digest([os.getppid(), row])
+
+
+def report_start(team, member, session, pid, birth, reservation):
+    unknown = {"confirmed": False}
+    registry = _host_registry()
+    if not registry or not SESSION_ID.fullmatch(session) or not reservation:
+        return unknown
+    team, member = str(team), str(member)
+    expected = {
+        "id": session,
+        "bridge_session": session,
+        "cli": session.split("#")[0],
+        "team_id": team,
+        "member_id": member,
+        "owner": "swift",
+        "state": "starting",
+        "pid": None,
+        "generation": None,
+        "ended": None,
+    }
+    first = process_generation(pid) if pid > 1 and birth > 0 else None
+    # KirOS d493ff4 register_external is an upsert. Compare and transition
+    # under its own lock so a late callback cannot recreate a closed session.
+    with registry._registry_lock():
+        rows = registry.read_registry()
+        matches = [
+            row
+            for row in rows
+            if session in (row.get("id"), row.get("bridge_session"))
+            or (
+                row.get("state") != "ended"
+                and registry.same_workspace_id(row.get("team_id"), team)
+                and registry.same_workspace_id(row.get("member_id"), member)
+            )
+        ]
+        if len(matches) != 1:
+            return unknown
+        row = matches[0]
+        if _reservation(row) != reservation or any(row.get(k) != v for k, v in expected.items()):
+            return unknown
+        current = process_generation(pid) if first else None
+        if not (
+            same_generation(first, current)
+            and current["pid"] == pid
+            and current["birth"] == f"{birth // 1000000}.{birth % 1000000:06d}"
+            and os.getppid() > 1
+            and all(g["ppid"] == os.getppid() and g["pgid"] == pid for g in (first, current))
+            and not any(other.get("pid") == pid and other.get("state") != "ended" for other in rows)
+        ):
+            row.update(state="unconfirmed")
+            registry.write_registry(rows)
+            return unknown
+        generation = f"{current['boot']}:{pid}:{current['birth']}"
+        # KirOS compares the age of a running row with the kernel process age.
+        # The starting row predates spawn, and publication can lag behind it.
+        row.update(
+            state="running",
+            pid=pid,
+            generation=generation,
+            owner_confirmed=True,
+            reserved_at=row["started"],
+            started=float(current["birth"]),
+        )
+        published = digest(rows)
+        registry.write_registry(rows)
+        # Recheck before acknowledging. Never roll back somebody else's record.
+        if digest(registry.read_registry()) != published:
+            return unknown
+        final = process_generation(pid)
+        if not (
+            same_generation(current, final)
+            and final["ppid"] == current["ppid"] == os.getppid()
+            and final["pgid"] == pid
+        ):
+            row.update(
+                state="unconfirmed", pid=None, generation=None, started=row.pop("reserved_at")
+            )
+            row.pop("owner_confirmed", None)
+            registry.write_registry(rows)
+            return unknown
+        return {
+            "confirmed": True,
+            "session": session,
+            "team": team,
+            "member": member,
+            "pid": pid,
+            "birth": birth,
+            "reservation": reservation,
+        }
 
 
 def _unregister_session(session_id):
@@ -159,7 +249,7 @@ async def prepare(
     if model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
         raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
     bridge = None
-    if cli in {"claude", "codex"} and cli in config.principals and profile.bridge_tools:
+    if cli in {"claude", "codex", "opencode"} and cli in config.principals and profile.bridge_tools:
         bridge = bridge_server(config._source_path, cli)
 
     directory = work_directory(team)
@@ -192,39 +282,86 @@ async def prepare(
             or session_file != str(credential_path(config.data_dir, session_id))
         ):
             raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
-        await _register_session(
-            registry,
-            {
-                "id": session_id,
-                "cli": cli,
-                "team_id": str(team),
-                "member_id": member_id,
-                "owner": owner,
-                "bridge_session": session_id,
-                "state": "running",
-            },
-            claim,
-            config,
-            call,
-        )
+    claimed = None
+    try:
+        if session_id:
+            claimed = _register_session(
+                registry,
+                {
+                    "id": session_id,
+                    "cli": cli,
+                    "team_id": str(team),
+                    "member_id": member_id,
+                    "owner": owner,
+                    "bridge_session": session_id,
+                    "state": "running",
+                },
+                claim,
+            )
+            _require_session_owner(claimed, session_id)
 
-    # Inherit the app's normal user environment, removing any other session's identity.
-    overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
-    if session_file:
-        overrides[ENVIRONMENT] = session_file
-    return {
-        "executable": str(executable),
-        "arguments": cli_arguments(cli, model, session_file, bridge),
-        "directory": str(directory),
-        "environment": overrides,
-        "session": session_id,
-    }
+        # Inherit the app's normal user environment, removing any other session's identity.
+        overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
+        if session_file:
+            overrides[ENVIRONMENT] = session_file
+            if cli == "opencode" and bridge:
+                spec = {**bridge, "env": {ENVIRONMENT: session_file}}
+                native = opencode_settings(profile, spec, full=False)
+                if model:
+                    native["model"] = model
+                else:
+                    native.pop("model", None)
+                overrides["OPENCODE_CONFIG_CONTENT"] = json.dumps(native)
+        return {
+            "executable": str(executable),
+            "arguments": cli_arguments(cli, model, session_file, bridge),
+            "directory": str(directory),
+            "environment": overrides,
+            "session": session_id,
+            **(
+                {"reservation": _reservation(claimed)}
+                if owner == "swift" and claimed and claimed.get("state") == "starting"
+                else {}
+            ),
+        }
+    except Exception:
+        if session_id:
+            # A reserved KirOS Python launch owns cancellation, including uncertain
+            # outcomes. Sending session_end here too could replay a timed-out call.
+            context = getattr(registry, "launch_attempt", None) if owner == "python" else None
+            attempt = context.get() if context is not None else None
+            managed = isinstance(attempt, dict) and attempt.get("issued") == session_id
+            if claimed is not None and claimed.get("id") != session_id:
+                # KirOS 03db954 adopts the incumbent without cancelling this launch.
+                # Consume the cleanup before awaiting so _cancel_start cannot retry
+                # if the incumbent disappears during an uncertain release.
+                if managed:
+                    attempt["issuing"] = False
+                await _release_identity(session_id, config, call=call)
+            elif not managed:
+                await end(session_id, config, call=call)
+        raise
+
+
+async def _release_identity(session, config, *, call):
+    if not isinstance(session, str) or not SESSION_ID.fullmatch(session):
+        raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
+    try:
+        result = await call("session_end", {"session_id": session}, config)
+    except TimeoutError as error:
+        raise BridgeError("session_end_unconfirmed", "Session end timed out") from error
+    if (
+        not isinstance(result, dict)
+        or result.get("error")
+        or result.get("session") != session
+        or result.get("ended") is not True
+    ):
+        raise BridgeError("session_end_unconfirmed", "Session end was not confirmed")
+    return result
 
 
 async def end(session, config, *, call=daemon):
-    if not SESSION_ID.fullmatch(session):
-        raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
-    result = await call("session_end", {"session_id": session}, config)
+    result = await _release_identity(session, config, call=call)
     _unregister_session(session)
     return result
 
@@ -240,10 +377,23 @@ def main(argv=None):
     start.add_argument("--team-id")
     start.add_argument("--member-id")
     start.add_argument("--owner", default="swift", choices=("swift", "python"))
+    report = sub.add_parser("started")
+    report.add_argument("team", type=UUID)
+    report.add_argument("member", type=UUID)
+    report.add_argument("session")
+    report.add_argument("pid", type=int)
+    report.add_argument("birth", type=int)
+    report.add_argument("reservation")
     close = sub.add_parser("end")
     close.add_argument("session")
     args = parser.parse_args(argv)
     try:
+        if args.action == "started":
+            result = report_start(
+                args.team, args.member, args.session, args.pid, args.birth, args.reservation
+            )
+            print(json.dumps(result))
+            return 0
         config = load_config()
         if args.action == "prepare":
             result = asyncio.run(
@@ -262,6 +412,10 @@ def main(argv=None):
             result = asyncio.run(end(args.session, config))
     except BridgeError as error:
         print(json.dumps({"error": error.code}))
+        return 2
+    except TimeoutError:
+        # A timed-out issue may have created an identity despite the missing receipt.
+        print(json.dumps({"error": "identity_unavailable"}))
         return 2
     except (OSError, ValueError):
         print(json.dumps({"error": "profile_unavailable"}))

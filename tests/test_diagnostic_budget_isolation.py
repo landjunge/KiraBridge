@@ -47,15 +47,11 @@ async def test_full_diagnostic_budget_keeps_task_message_and_audit_evidence(brid
             ),
         )
         incoming = bridge.messages.receive("other")["messages"]
-        assert len(incoming) == 1 and incoming[0]["id"] == sent["id"]
-        acknowledged = bridge.messages.ack("other", sent["id"], incoming[0]["receipt"])
-        assert acknowledged["acknowledged"] is not None
-        assert (
-            bridge.store.db.execute(
-                "SELECT count(*) FROM message_events WHERE message_id=?", (sent["id"],)
-            ).fetchone()[0]
-            >= 3
-        )
+        assert not incoming
+        assert bridge.messages.get("other", sent["id"])["body"] == sent["body"]
+        assert bridge.store.db.execute(
+            "SELECT 1 FROM message_events WHERE message_id=?", (sent["id"],)
+        ).fetchone()
 
         with bridge.store.transaction():
             bridge.store.audit("review.boundary", "local", value.task_id, {"ordinary": True})

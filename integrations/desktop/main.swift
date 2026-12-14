@@ -362,6 +362,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 }
                 return terminal
             }
+            if snapshot == nil {
+                workspace?.readOriginal = { arguments, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.readOriginal(arguments, completion: done)
+                }
+            }
             workspace?.launchError = { L("family.kirosInstallUnavailable") }
         } else {
             workspace = nil
@@ -991,6 +997,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === mainView else { return }
         mainNavigationGeneration &+= 1
+        // Restore the destination and selection, never an old request for keyboard focus.
+        workspaceFocusPending = false
+        workspaceAgentFocusPending = false
         mainSplit?.main.setConsoleState(.loading, newPage: true)
     }
 

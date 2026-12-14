@@ -43,6 +43,19 @@ GROK_EMPTY_FULL = GROK_BOX_TOP + "\n│ ❯      │\n" + GROK_BOX_BOTTOM
 GROK_IDLE_FULL = "Alte Zeile Thinking… [stop]\nDie Antwort ist fertig.\n" + GROK_EMPTY_FULL
 
 
+def acknowledge_submitting_grok(bridge):
+    """Simulate the exact visible recipient, without polling historical messages."""
+    [(identifier,)] = bridge.store.db.execute(
+        "SELECT message_id FROM visible_handoffs WHERE target='grok' AND state='submitting'"
+    )
+    receipt = "fixture-" + identifier
+    bridge.store.db.execute(
+        "UPDATE messages SET receipt=? WHERE id=? AND receipt IS NULL", (receipt, identifier)
+    )
+    bridge.messages.mark_input_started("grok", identifier)
+    return bridge.messages.ack("grok", identifier, receipt)
+
+
 def fullbox_grok_transport(bridge, transport):
     transport["text"] = GROK_IDLE_FULL
 
@@ -303,8 +316,7 @@ async def test_dead_reservation_does_not_busy_lock_the_replacement_or_replay(vis
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
-        bridge.messages.ack("grok", message["id"], message["receipt"])
+        message = acknowledge_submitting_grok(bridge)
         bridge.messages.send(
             "grok",
             MessageSend(
@@ -455,12 +467,17 @@ async def test_historical_activity_delivers_once_and_current_activity_or_text_di
     sent = enqueue(bridge, key="historical-idle")
     processed = []
     fake_receiver(monkeypatch, bridge, processed)
-    assert await bridge.message_receiver._dispatch_next()
+    direct = bridge.message_receiver.direct
+    direct.accepting = True
+    assert direct.submit("chatgpt", sent["id"])
+    await direct.wait_delivery(sent["id"])
     assert processed == [sent["id"]]
+    bridge.message_receiver._finish(sent["id"], "completed", {})
     assert not transport["calls"]
     waiting = enqueue(bridge, key="current-busy")
     transport["text"] = BUSY
-    assert not await bridge.message_receiver._dispatch_next()
+    assert direct.submit("chatgpt", waiting["id"])
+    await direct.wait_delivery(waiting["id"])
     waiting_job = bridge.messages.get("chatgpt", waiting["id"])["processing"]
     assert waiting_job["state"] == "failed" and waiting_job["claimed"] is None
     assert waiting_job["evidence"]["reason"] == "visible_target_working"
@@ -471,7 +488,8 @@ async def test_historical_activity_delivers_once_and_current_activity_or_text_di
     assert processed == [sent["id"]]
     typed = enqueue(bridge, key="typed")
     transport["text"] = NONEMPTY
-    assert not await bridge.message_receiver._dispatch_next()
+    assert direct.submit("chatgpt", typed["id"])
+    await direct.wait_delivery(typed["id"])
     typed_job = bridge.messages.get("chatgpt", typed["id"])["processing"]
     assert typed_job["state"] == "failed" and typed_job["claimed"] is None
     assert typed_job["evidence"]["reason"] == "visible_input_not_empty"
@@ -489,8 +507,7 @@ async def test_two_consecutive_replies_each_return_once_then_reopen_keeps_result
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
-        bridge.messages.ack("grok", message["id"], message["receipt"])
+        message = acknowledge_submitting_grok(bridge)
         sent = bridge.messages.send(
             "grok",
             MessageSend(
@@ -538,8 +555,7 @@ async def test_sent_dead_reservation_leaves_the_index_without_a_second_delivery(
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
-        bridge.messages.ack("grok", message["id"], message["receipt"])
+        message = acknowledge_submitting_grok(bridge)
         bridge.messages.send(
             "grok",
             MessageSend(

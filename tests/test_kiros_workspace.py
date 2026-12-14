@@ -3,9 +3,11 @@
 import json
 import stat
 import sys
+import time
 import tomllib
+from contextvars import ContextVar
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
@@ -33,20 +35,23 @@ def launch_config(tmp_path, monkeypatch):
         ("codex", "codex"),
         ("kiros", "kiros"),
         ("qwen", "qwen_acp"),
+        ("opencode", "opencode"),
     ):
         configured_path = root / name
         configured_path.symlink_to(executable)
         agents[name] = AgentConfig(kind=kind, executable=str(configured_path), bridge_tools=True)
     config = Config(
         data_dir=str(root / "bridge"),
-        principals={name: PrincipalConfig() for name in ("local", "claude", "codex", "kiros")},
+        principals={
+            name: PrincipalConfig() for name in ("local", "claude", "codex", "kiros", "opencode")
+        },
         agents=agents,
     )
     config._source_path = str(root / "bridge config.toml")
     return config, executable, work
 
 
-@pytest.mark.parametrize("cli", ["claude", "codex"])
+@pytest.mark.parametrize("cli", ["claude", "codex", "opencode"])
 async def test_linked_team_launch_and_release_use_the_exact_session(launch_config, cli):
     config, executable, work = launch_config
     team = uuid4()
@@ -83,7 +88,14 @@ async def test_linked_team_launch_and_release_use_the_exact_session(launch_confi
 
     model_flag, model, *arguments = prepared["arguments"]
     assert (model_flag, model) == ("--model", "chosen-model-v1")
-    if cli == "claude":
+    if cli == "opencode":
+        assert not arguments
+        native = json.loads(prepared["environment"]["OPENCODE_CONFIG_CONTENT"])
+        assert "permission" not in native and native["model"] == model
+        server = native["mcp"]["kirabridge"]
+        command, *args = server["command"]
+        bridge = {"command": command, "args": args, "env": server["environment"]}
+    elif cli == "claude":
         flag, encoded = arguments
         assert flag == "--mcp-config"
         bridge = json.loads(encoded)["mcpServers"]["kirabridge"]
@@ -240,7 +252,9 @@ async def test_real_gateway_issues_two_active_sessions_and_revokes_only_one(
     async with MCPClientPool() as clients:
         await clients.connect(peer(config, "codex"))
         identity = (await clients.call("daemon", "session_whoami", {})).structuredContent
-        assert identity == {"session": first["session"], "principal": "codex"}
+        assert identity["session"] == first["session"]
+        assert identity["principal"] == "codex"
+        assert identity["team_expected_sender_v1"] is True
 
     second = await workspace.prepare("codex", None, team, "/unused/kiros", config)
     assert first["session"] != second["session"]
@@ -274,6 +288,162 @@ def fake_registry(monkeypatch):
     fake = FakeRegistry()
     monkeypatch.setattr(workspace, "_host_registry", lambda: fake)
     return fake
+
+
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        {"session": "codex#40", "ended": True},
+        {"session": "codex#4", "ended": False},
+        {"session": "codex#4", "ended": 1},
+        {"session": "codex#4"},
+        {"ended": True},
+        None,
+        TimeoutError(),
+    ],
+)
+async def test_unconfirmed_end_keeps_registration_without_retry(
+    launch_config, fake_registry, receipt
+):
+    config, _, _ = launch_config
+    daemon = AsyncMock(side_effect=[receipt])
+    with pytest.raises(BridgeError) as error:
+        await workspace.end("codex#4", config, call=daemon)
+    assert error.value.code == "session_end_unconfirmed"
+    daemon.assert_awaited_once_with("session_end", {"session_id": "codex#4"}, config)
+    assert fake_registry.unregistered == []
+
+
+@pytest.mark.parametrize(
+    "receipt, confirmed",
+    [
+        ({"session": "codex#4", "ended": True}, True),
+        ({"session": "codex#3", "ended": True}, False),
+        ({"session": "codex#4", "ended": False}, False),
+        (TimeoutError(), False),
+    ],
+)
+async def test_failed_prepare_cleans_verified_session_once(
+    launch_config, fake_registry, monkeypatch, receipt, confirmed
+):
+    config, _, _ = launch_config
+    identity = {
+        "principal": "codex",
+        "session": "codex#4",
+        "file": str(credential_path(config.data_dir, "codex#4")),
+    }
+    daemon = AsyncMock(side_effect=[identity, receipt])
+    monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
+    with pytest.raises(ValueError if confirmed else BridgeError) as error:
+        await workspace.prepare("codex", None, uuid4(), "/unused", config, call=daemon)
+    if not confirmed:
+        assert error.value.code == "session_end_unconfirmed"
+    assert daemon.await_args_list == [
+        call("session_issue", {"principal_name": "codex", "agent": "codex"}, config),
+        call("session_end", {"session_id": "codex#4"}, config),
+    ]
+    assert fake_registry.registered[0]["id"] == "codex#4"
+    assert fake_registry.unregistered == (["codex#4"] if confirmed else [])
+
+
+@pytest.mark.parametrize(
+    "receipt, expected",
+    [
+        ({"session": "codex#4", "ended": True}, "session_already_running"),
+        ({"session": "codex#3", "ended": True}, "session_end_unconfirmed"),
+        ({"session": "codex#4", "ended": False}, "session_end_unconfirmed"),
+        (TimeoutError(), "session_end_unconfirmed"),
+    ],
+)
+async def test_managed_claim_lost_releases_only_new_identity_once(
+    launch_config, fake_registry, receipt, expected
+):
+    config, _, _ = launch_config
+    attempt = {}
+    fake_registry.launch_attempt = ContextVar("launch_attempt", default=None)
+    fake_registry.launch_attempt.set(attempt)
+    incumbent = {"id": "codex#3", "owner": "swift", "state": "running"}
+    fake_registry.find_active = Mock(return_value=None)
+    fake_registry.read_registry = Mock(return_value=[])
+    fake_registry.claim_external = Mock(return_value=incumbent)
+    active = {"codex#3"}
+    calls = []
+
+    async def gateway(tool, arguments, _):
+        calls.append((tool, arguments))
+        if tool == "session_issue":
+            attempt.update(issuing=True, issued="codex#4")
+            active.add("codex#4")
+            return {
+                "principal": "codex",
+                "session": "codex#4",
+                "file": str(credential_path(config.data_dir, "codex#4")),
+            }
+        assert tool == "session_end"
+        if isinstance(receipt, TimeoutError):
+            raise receipt
+        if receipt == {"session": "codex#4", "ended": True}:
+            active.remove(arguments["session_id"])
+        return receipt
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=gateway
+        )
+    assert error.value.code == expected
+    assert calls == [
+        ("session_issue", {"principal_name": "codex", "agent": "codex"}),
+        ("session_end", {"session_id": "codex#4"}),
+    ]
+    # KirOS 03db954 would re-reserve and revoke again if the incumbent left
+    # before _cancel_start and the attempt were still marked as issuing.
+    assert attempt["issuing"] is False
+    assert "record" not in attempt
+    assert "codex#3" in active
+    if expected == "session_already_running":
+        assert active == {"codex#3"}
+    assert fake_registry.unregistered == []
+
+
+async def test_managed_own_reservation_leaves_cleanup_to_host(
+    launch_config, fake_registry, monkeypatch
+):
+    config, _, _ = launch_config
+    attempt = {"issuing": True, "issued": "codex#4"}
+    fake_registry.launch_attempt = ContextVar("launch_attempt", default=None)
+    fake_registry.launch_attempt.set(attempt)
+    fake_registry.find_active = Mock(return_value=None)
+    fake_registry.read_registry = Mock(return_value=[])
+    fake_registry.claim_external = lambda record: attempt.setdefault("record", record)
+    daemon = AsyncMock(
+        return_value={
+            "principal": "codex",
+            "session": "codex#4",
+            "file": str(credential_path(config.data_dir, "codex#4")),
+        }
+    )
+    monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
+    with pytest.raises(ValueError, match="launch failed"):
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=daemon
+        )
+    assert attempt["record"]["id"] == "codex#4"
+    assert attempt["issuing"] is True
+    daemon.assert_awaited_once_with(
+        "session_issue", {"principal_name": "codex", "agent": "codex"}, config
+    )
+    assert fake_registry.unregistered == []
+
+
+async def test_issue_timeout_never_replays_or_guesses_identity(launch_config, fake_registry):
+    config, _, _ = launch_config
+    daemon = AsyncMock(side_effect=TimeoutError())
+    with pytest.raises(TimeoutError):
+        await workspace.prepare("codex", None, uuid4(), "/unused", config, call=daemon)
+    daemon.assert_awaited_once_with(
+        "session_issue", {"principal_name": "codex", "agent": "codex"}, config
+    )
+    assert fake_registry.registered == fake_registry.unregistered == []
 
 
 async def test_prepare_shares_identity_and_end_releases_it(launch_config, fake_registry):
@@ -393,3 +563,199 @@ async def test_cli_without_principal_shares_no_identity(launch_config, fake_regi
         "qwen", None, uuid4(), "/unused/kiros", config, member_id="m1", call=unexpected
     )
     assert prepared["session"] is None and fake_registry.registered == []
+
+
+@pytest.fixture
+async def swift_start(launch_config, monkeypatch):
+    from threading import Lock
+
+    config, _, _ = launch_config
+    team, member = uuid4(), uuid4()
+    session = "codex#42"
+    rows = []
+    lock = Lock()
+    registry = Mock()
+    registry._registry_lock = lambda: lock
+    registry.read_registry = lambda: [row.copy() for row in rows]
+    registry.same_workspace_id = lambda a, b: a == b
+    registry.find_active.return_value = None
+
+    def claim(record):
+        row = dict(
+            record, state="starting", started=123.000004, ended=None, pid=None, generation=None
+        )
+        rows.append(row)
+        return row.copy()
+
+    def write(records):
+        assert lock.locked()
+        rows[:] = records
+
+    registry.claim_external.side_effect = claim
+    registry.write_registry.side_effect = write
+    monkeypatch.setattr(workspace, "_host_registry", lambda: registry)
+    monkeypatch.setattr(workspace.os, "getppid", lambda: 25)
+    observed = Mock(
+        return_value=dict(pid=42, ppid=25, pgid=42, boot="boot-1234", birth="123.000004")
+    )
+    monkeypatch.setattr(workspace, "process_generation", observed)
+    issue = AsyncMock(
+        return_value=dict(
+            principal="codex", session=session, file=str(credential_path(config.data_dir, session))
+        )
+    )
+    prepared = await workspace.prepare(
+        "codex", None, team, "/unused", config, member_id=str(member), call=issue
+    )
+    args = (team, member, session, 42, 123000004, prepared["reservation"])
+    yield args, rows, observed, registry
+    issue.assert_awaited_once()
+    registry.claim_external.assert_called_once()
+    registry.register_external.assert_not_called()
+    registry.unregister.assert_not_called()
+
+
+def test_swift_started_exact_receipt_once(swift_start, capsys):
+    args, rows, _, registry = swift_start
+    before = rows[0].copy()
+    assert workspace.main(["started", *map(str, args)]) == 0
+    assert json.loads(capsys.readouterr().out) == dict(
+        confirmed=True,
+        team=str(args[0]),
+        member=str(args[1]),
+        session=args[2],
+        pid=42,
+        birth=args[4],
+        reservation=args[5],
+    )
+    assert rows == [
+        dict(
+            before,
+            state="running",
+            pid=42,
+            generation="boot-1234:42:123.000004",
+            reserved_at=before["started"],
+            started=123.000004,
+            owner_confirmed=True,
+        )
+    ]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_called_once()
+
+
+@pytest.mark.parametrize("spawn_delay", [0, 5, 6, 8])
+@pytest.mark.parametrize("report_delay", [0, 12])
+def test_swift_started_uses_kernel_birth_not_reservation_or_report(
+    swift_start, monkeypatch, spawn_delay, report_delay
+):
+    args, rows, observed, _ = swift_start
+    reserved = rows[0]["started"]
+    birth_us = args[4] + spawn_delay * 1_000_000
+    observed.return_value["birth"] = f"{123 + spawn_delay}.000004"
+    now = birth_us / 1_000_000 + report_delay
+    with monkeypatch.context() as clock:
+        clock.setattr(time, "time", lambda: now)
+        receipt = workspace.report_start(*args[:4], birth_us, args[5])
+    assert receipt["confirmed"] is True
+    row = rows[0]
+    assert row["started"] == birth_us / 1_000_000
+    assert row["reserved_at"] == reserved
+    # KirOS compares the record age to the independently observed process age.
+    assert now - row["started"] == pytest.approx(report_delay, abs=1e-9)
+    assert row["generation"] == f"boot-1234:42:{123 + spawn_delay}.000004"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"owner": "python"},
+        {"team_id": str(uuid4())},
+        {"member_id": str(uuid4())},
+        {"id": "codex#41"},
+        {"bridge_session": "codex#43"},
+        {"cli": "claude"},
+        {"started": 123.6},
+        {"state": "ended"},
+        {"pid": 42},
+        {"generation": "other"},
+        "deleted",
+        "competitor",
+    ],
+)
+def test_swift_started_never_overwrites_replacement(swift_start, change):
+    args, rows, observed, registry = swift_start
+
+    def race(pid):
+        if change == "deleted":
+            rows.clear()
+        elif change == "competitor":
+            rows.append(dict(rows[0], id="codex#41", bridge_session="codex#41"))
+        else:
+            rows[0].update(change)
+        return observed.return_value
+
+    observed.side_effect = race
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [None, {"birth": "123.000005"}, {"boot": "boot-9876"}, {"pid": 43}, {"ppid": 99}, {"pgid": 41}],
+)
+def test_swift_started_changed_process_consumes_attempt(swift_start, change):
+    args, rows, observed, registry = swift_start
+    first = observed.return_value
+    observed.side_effect = [first, dict(first, **change) if change else None, first]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+    assert rows[0]["pid"] is rows[0]["generation"] is None
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_called_once()
+
+
+def test_swift_started_requires_native_birth(swift_start):
+    args, rows, observed, _ = swift_start
+    observed.return_value["birth"] = "123.000005"
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+
+
+@pytest.mark.parametrize("change", [None, {"pid": 43}, {"birth": "131.000005"}])
+def test_swift_exit_during_publication_withdraws_only_own_evidence(swift_start, change):
+    args, rows, observed, registry = swift_start
+    reserved = rows[0]["started"]
+    args = (*args[:4], 131000004, args[5])
+    first = dict(observed.return_value, birth="131.000004")
+    observed.side_effect = [first, first, dict(first, **change) if change else None, first]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+    assert rows[0]["pid"] is rows[0]["generation"] is None
+    assert "owner_confirmed" not in rows[0]
+    assert rows[0]["started"] == reserved
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert registry.write_registry.call_count == 2
+
+
+def test_swift_changed_readback_never_rewrites(swift_start):
+    args, rows, _, registry = swift_start
+    registry.write_registry.side_effect = lambda records: rows[0].update(owner="python")
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["owner"] == "python"
+    registry.write_registry.assert_called_once()
+
+
+def test_swift_zombie_cannot_confirm_generation(monkeypatch):
+    from kirabridge import process_lifecycle
+
+    def zombie(pid, flavor, arg, pointer, size):
+        info = pointer._obj
+        info.pbi_status = 5
+        info.pbi_pid = pid
+        info.pbi_start_tvsec = 123
+        return size
+
+    lib = Mock()
+    lib.proc_pidinfo.side_effect = zombie
+    monkeypatch.setattr(process_lifecycle, "_darwin_libs", lambda: (lib, None))
+    assert process_lifecycle._darwin_generation(42) is None

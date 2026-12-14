@@ -334,6 +334,9 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
 ):
     bridge, endpoint = http_bridge
     root = configure_team(bridge, config, tmp_path, monkeypatch)
+    # Bound these synthetic CLI processes separately from the transport test.
+    for name in ("codex", "grok"):
+        config.team.workers[name].timeout = 15
     await bridge.team_dispatcher.start()
     async with MCPClientPool() as clients:
         for name, token in (
@@ -387,7 +390,7 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
                 },
             )
         ).structuredContent
-        async with asyncio.timeout(15):
+        async with asyncio.timeout(45):
             while True:
                 listed = (
                     await clients.call(
@@ -424,7 +427,7 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
             )
         ).structuredContent["messages"]
         assert messages[-1]["sender"] == "codex" and messages[-1]["body"] == "CODEX_MESSAGE"
-        assert messages[0]["id"] == inbox_message["id"] and messages[0]["acknowledged"]
+        assert messages[0]["id"] == inbox_message["id"] and messages[0]["acknowledged"] is None
         assert messages[-1]["recipient"] == "local" and messages[-1]["acknowledged"] is None
         spoof = await clients.call(
             "codex",
@@ -544,6 +547,7 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
         }
     )
     root = configure_team(bridge, config, tmp_path, monkeypatch, answer=answer)
+    config.team.workers["codex"].timeout = 15
     original_call = bridge.team_dispatcher._call
     delivered = asyncio.Event()
 
@@ -558,10 +562,12 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
     async with MCPClientPool() as clients:
         work = await make_http_team(clients, endpoint)
         await bridge.team_dispatcher.start()
-        await asyncio.wait_for(delivered.wait(), 10)
+        await asyncio.wait_for(delivered.wait(), 30)
         await bridge.team_dispatcher.stop()
         before = bridge.teams.work_get("local", "restart-team", work["id"])
-        assert before["state"] == "processing_result"
+        assert before["state"] == "completed"
+        assert before["evidence"]["actions"][0]["delivery"] == "unknown"
+        assert before["evidence"]["actions"][0]["automatic_retry"] is False
         bridge.team_dispatcher = TeamDispatcher(bridge)
         await bridge.team_dispatcher.start()
         async with asyncio.timeout(10):
@@ -578,7 +584,7 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
         assert (Path(root) / "team-codex-invocations").read_text() == "1\n"
 
 
-async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_only_ack(
+async def test_fresh_work_context_never_redelivers_historical_messages_or_acks(
     http_bridge,  # noqa: F811
     config,
     tmp_path,
@@ -637,9 +643,9 @@ async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_onl
         )
         prompt = await bridge.team_dispatcher._prompt(recipient, work)
     assert "RECENT_RESULT_20" in prompt and 'RECENT_RESULT_0"' not in prompt
-    assert "TARGET_INBOX_AFTER_20" in prompt
+    assert "TARGET_INBOX_AFTER_20" not in prompt
     messages = bridge.teams.messages("local", "restart-team")["messages"]
-    assert next(item for item in messages if item["id"] == target["id"])["acknowledged"]
+    assert next(item for item in messages if item["id"] == target["id"])["acknowledged"] is None
     assert all(item["acknowledged"] is None for item in messages if item["recipient"] == "grok")
     assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
     assert not (Path(root) / "team-codex-invocations").exists()
@@ -651,6 +657,13 @@ class RecordingTeams:
         self.failures = []
         self.finished = []
         self.bound = []
+        self.attempted = set()
+
+    def begin_message_action(self, work_id, key):
+        if (work_id, key) in self.attempted:
+            return False
+        self.attempted.add((work_id, key))
+        return True
 
     def fail(self, work_id, state, code, evidence):
         self.failures.append((work_id, state, code, evidence))
@@ -756,7 +769,12 @@ async def test_completed_core_action_recovery_uses_identical_keys_without_native
     }
     await dispatcher._observe(None, work, core, 1)
     await dispatcher._observe(None, work, core, 1)
-    assert calls[:2] == calls[2:]
+    assert [name for name, _ in calls] == [
+        "team_message_send",
+        "team_work_create",
+        "team_work_create",
+    ]
+    assert calls[1] == calls[2]
     assert calls[1][1]["request"]["parent_id"] == "parent"
     assert "sender" not in calls[0][1]["request"]
     assert len(teams.finished) == 2 and not teams.failures

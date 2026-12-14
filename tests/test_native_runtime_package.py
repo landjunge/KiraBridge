@@ -13,8 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from kirabridge import __version__
+
 COMMIT = "a" * 40
-VERSION = "0.8.0rc21"
+VERSION = __version__
 APP = "native/KiraBridge.app"
 BINARY = APP + "/Contents/MacOS/KiraBridge"
 INFO = APP + "/Contents/Info.plist"
@@ -590,6 +592,12 @@ def test_darwin_runtime_contains_exact_signed_app_members_and_modes(tmp_path, mo
             "signing": "ad-hoc",
             "architecture": "x86_64",
         }
+        starter = archive.getmember("KiraBridge/KiraBridge.command")
+        payload = archive.extractfile(starter).read()
+        assert starter.mode == 0o755
+        assert payload == (module.ROOT / "scripts/start-macos.command").read_bytes()
+        assert pin["files"]["KiraBridge.command"] == hashlib.sha256(payload).hexdigest()
+        assert "KiraBridge.command" not in pin["file_modes"]
         desktop = archive.extractfile("KiraBridge/installer/desktop.py").read()
         assert desktop == b"fixture desktop"
         assert pin["files"]["installer/desktop.py"] == hashlib.sha256(desktop).hexdigest()

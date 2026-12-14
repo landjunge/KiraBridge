@@ -360,3 +360,107 @@ async def test_user_block_is_exposed_by_session_observation(literal_visible, mon
     )
     assert not state["interim_ready"]
     assert "interim_message" not in state["allowed_actions"]
+
+
+@pytest.mark.parametrize("badge", ["", "Goal stalled (/goal resume)"])
+def test_tab_queue_is_a_pinned_footer_change_not_a_draft_substring(badge):
+    from kirabridge.interim_message import queue_frame
+
+    divider = "\n" + " " * 132 + "\n  GPT-6.3-Astra medium · ~\n"
+    old = "  ← for agents · ? for shortcuts"
+    new = "  tab to queue message"
+    if badge:
+        old, new = old.ljust(104) + badge, new.ljust(104) + badge
+    before = "› " + divider + old
+    after = "› Test" + divider + new
+    assert queue_frame(before, after) == "› Test" + divider + old
+    assert not queue_frame(before, after + "!")
+    assert not queue_frame(before, after + "\nApproval required")
+    assert not queue_frame(before, after.replace("Astra", "Another"))
+    assert not queue_frame(before, "› tab to queue message" + divider + old)
+
+
+def test_title_wrap_only_when_bound_to_exact_workspace_title_and_width():
+    from kirabridge.cli_adapters.rendering import canonical_codex_title
+
+    title = "Bestätige sichtbaren KiraBridge-Test"
+    model = "  GPT-6.3-Astra medium · /tmp/test · "
+    width = len(model) + 25
+    base = "› Entwurf\n" + " " * width + "\n" + model
+    clipped = base + title[:24] + "…"
+    wrapped = base + "Bestätige sichtbaren\n  KiraBridge-Test"
+    for footer in ("", "\n  tab to queue message", "\n  ← for agents · ? for shortcuts"):
+        for frame in (clipped, wrapped):
+            assert (
+                canonical_codex_title(frame + footer, "/tmp/test", title) == base + title + footer
+            )
+            for cwd, name in (("/tmp/other", title), ("/tmp/test", "anderer Titel")):
+                assert canonical_codex_title(frame + footer, cwd, name) == frame + footer
+    dialog = wrapped + "\n  Approval required"
+    assert canonical_codex_title(dialog, "/tmp/test", title) == dialog
+
+
+async def test_tab_queue_never_submits_or_repeats_a_draft(literal_visible, monkeypatch):
+    bridge, transport, row = literal_visible
+    await setup_input(bridge, transport, monkeypatch, row)
+    terminal = bridge.sessions.terminal_app
+    paste = terminal.insert
+
+    async def insert(*args, **kwargs):
+        await paste(*args, **kwargs)
+        transport["text"] = transport["text"].replace(
+            "← for agents · ? for shortcuts", "tab to queue message"
+        )
+
+    async def key(pane, key, **guards):
+        assert guards["composer_only"] and guards["expected_screen"] == transport["text"]
+        assert guards["identity_guard"][901].endswith("/bin/codex")
+        transport["literal_calls"].append((key, None))
+
+    monkeypatch.setattr(terminal, "insert", insert)
+    monkeypatch.setattr(terminal, "press_key", key)
+    value = request("session.input", arguments(row), task_id="interim-tab-once")
+    async with bridge:
+        bridge.prepare("chatgpt", value)
+        result = await bridge.tasks.wait("chatgpt", value.task_id, timeout=5)
+        assert result["state"] == "unknown", result
+        assert result["error"]["code"] == "visible_insert_unknown"
+    assert transport["literal_calls"] == [("paste", "Kurzer Zwischenstand?")]
+
+
+def test_streaming_footer_only_allows_interim(literal_visible):
+    from kirabridge.cli_adapters import adapter_for
+    from kirabridge.interim_message import queue_frame
+
+    bridge, _, _ = literal_visible
+    binding = bridge.config.visible_handoffs.bindings["codex"]
+    adapter = adapter_for("codex")
+    footer = "\n" + " " * 132 + "\n  GPT-6.3-Astra medium · ~\n  ← for agents · esc to interrupt"
+    raw = "› " + footer
+    observed = adapter.observe(raw, binding)
+    assert observed["interim_ready"] and not observed["ready"]
+    assert not adapter.observe(raw, binding, {"state": "idle"})["interim_ready"]
+    assert not adapter.observe(raw + "!", binding)["interim_ready"]
+    assert not adapter.return_readiness("› Text" + footer, binding)["ready"]
+    assert (
+        queue_frame(
+            raw,
+            "› Text" + footer.replace("← for agents · esc to interrupt", "tab to queue message"),
+        )
+        == "› Text" + footer
+    )
+
+
+@pytest.mark.parametrize("hint", ["← for agents · esc to interrupt", "tab to queue message"])
+def test_stream_guard_pins_live_footer_after_progress_row_disappears(hint):
+    footer = "\n" + " " * 132 + "\n  GPT-6.3-Astra medium · ~\n  " + hint
+    composer = "› " + ("Text" if hint.startswith("tab") else "") + footer
+    guard = TerminalAppTransport.native_screen_guard("1. Ausgabe\n" + composer, composer_only=True)
+
+    def run(screen):
+        script = "const tab={history:()=>" + json.dumps(screen) + "};" + guard
+        return subprocess.run(["node", "-e", script], capture_output=True).returncode
+
+    assert run("2. Ausgabe\n" + composer) == 0
+    assert run("Approval required\n" + composer) != 0
+    assert run("Done\n" + composer.replace(hint, "← for agents · ? for shortcuts")) != 0

@@ -498,10 +498,12 @@ async def _fresh_tools(
     # A hung or closed peer is replaced once inside this read; nothing else is retried.
     for attempt in (1, 2):
         try:
-            await manager.connect()
+            opened = await manager.connect()
+            # A new connection already read the catalog for this request. Reuse
+            # that observation only while valid. Later explicit lists stay fresh.
             reader = (
                 getattr(manager, "read_operation_catalog", manager.read_catalog)
-                if operation
+                if operation or opened is True
                 else manager.read_catalog
             )
             tools = await reader()

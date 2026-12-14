@@ -29,6 +29,22 @@ struct FamilyInstalledKirOS {
         let directory: String
         let environment: [String: String]
         let session: String?
+        let reservation: String?
+    }
+
+    private struct StartReceipt: Decodable {
+        let confirmed: Bool
+        let team: UUID
+        let member: UUID
+        let session: String
+        let pid: pid_t
+        let birth: UInt64
+        let reservation: String
+    }
+
+    private struct EndReceipt: Decodable {
+        let session: String
+        let ended: Bool
     }
 
     private struct LaunchError: Decodable {
@@ -84,17 +100,49 @@ struct FamilyInstalledKirOS {
                 )
                 var terminal = FamilyTerminal.Prepared(command: command, bridgeSessionID: prepared.session)
                 if let session = prepared.session {
+                    if let reservation = prepared.reservation {
+                        terminal.reportStart = { pid, birth, completed in
+                            let report = ["started", team.id.uuidString.lowercased(),
+                                          member.id.uuidString.lowercased(), session,
+                                          String(pid), String(birth), reservation]
+                            Self.run(interpreter, arguments: report, environment: environment) { data in
+                                guard let data, let receipt = try? JSONDecoder().decode(StartReceipt.self, from: data)
+                                else { completed(false); return }
+                                completed(receipt.confirmed && receipt.team == team.id && receipt.member == member.id
+                                    && receipt.session == session && receipt.pid == pid && receipt.birth == birth
+                                    && receipt.reservation == reservation)
+                            }
+                        }
+                    }
                     terminal.release = { completed in
                         Self.run(interpreter, arguments: ["end", session], environment: environment) { data in
-                            let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-                            let response = result as? [String: Any]
-                            completed(response?["session"] as? String == session &&
-                                      response?["ended"] is Bool ? 0 : EIO)
+                            let response = data.flatMap { try? JSONDecoder().decode(EndReceipt.self, from: $0) }
+                            completed(response?.session == session && response?.ended == true ? 0 : EIO)
                         }
                     }
                 }
                 done(.success(terminal))
             }
+        }
+    }
+
+    /// Separate read-only helper in the verified active release. Never prepare a PTY.
+    func readOriginal(_ arguments: [String], completion: @escaping (Data?) -> Void) {
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME"].contains($0.key)
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let frame: Data?
+            if let launch = self.resolve(), let python = launch.interpreter,
+               let result = try? DesktopBootstrap.runCapture(executable: python,
+                   arguments: ["-I", "-B", "-m", "kirabridge.kiros_original"] + arguments,
+                   environment: environment, timeout: 15, maxStdoutBytes: 128 * 1024,
+                   maxStderrBytes: 4096), result.status == 0, self.resolve() == launch {
+                frame = result.data
+            } else {
+                frame = nil
+            }
+            DispatchQueue.main.async { completion(frame) }
         }
     }
 

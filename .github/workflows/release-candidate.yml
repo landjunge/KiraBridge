@@ -51,8 +51,11 @@ jobs:
       - name: Build macOS candidate
         if: ${{ matrix.runner == 'macos-15' }}
         run: uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
-      - run: uv run python scripts/build_release.py --out dist/candidate
+      - name: Fetch KirOS and package the headless Linux CLI
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
+        run: |
+          git clone --quiet https://github.com/landjunge/KirOS.git "$TMPDIR/kiros"
+          uv run python scripts/build_release.py --out dist/candidate --kiros-repo "$TMPDIR/kiros"
       - name: Smoke Linux package in non-root Ubuntu 24.04 userland
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
         run: sh scripts/ci_linux_release_smoke.sh dist/candidate

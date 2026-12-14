@@ -7,11 +7,19 @@ import httpx
 import pytest
 from test_mcp import http_bridge  # noqa: F401
 
+from kirabridge import worker_cards
 from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.operator_application import operator_application
 
-TARGET = {"pane_id": "terminal:202:ttys002", "expected_pid": 346, "agent_pid": 500, "cli": "codex"}
+AGENT = {"pid": 500, "boot": "boot-test", "birth": "123"}
+TARGET = {
+    "generation": worker_cards.worker_generation(AGENT),
+    "pane_id": "terminal:202:ttys002",
+    "expected_pid": 346,
+    "agent_pid": 500,
+    "cli": "codex",
+}
 ROUTE = "/api/control/workers/focus"
 
 
@@ -23,6 +31,7 @@ async def test_worker_focus_rechecks_agent_at_dispatch_and_verifies_front_tab(
     outcome,
 ):
     bridge, endpoint = http_bridge
+    monkeypatch.setattr(worker_cards, "fresh_generations", lambda pids: {500: AGENT})
     config.principals["local"].approval_mode = "automatic"
     config.principals["local"].capabilities.append("session.inspect")
     bridge.tasks.preflight = None
@@ -79,7 +88,12 @@ async def test_worker_focus_rechecks_agent_at_dispatch_and_verifies_front_tab(
         assert (await client.get(ROUTE, headers=headers)).status_code == 405
         foreign = dict(headers, Origin="https://example.invalid")
         assert (await client.post(ROUTE, json=TARGET, headers=foreign)).status_code == 403
-        for invalid in [dict(TARGET, agent_pid=None), dict(TARGET, text="ignored"), {}]:
+        for invalid in [
+            dict(TARGET, generation=None),
+            dict(TARGET, agent_pid=None),
+            dict(TARGET, text="ignored"),
+            {},
+        ]:
             assert (await client.post(ROUTE, json=invalid, headers=headers)).is_error
         assert calls == []
         response = await client.post(ROUTE, json=TARGET, headers=headers)

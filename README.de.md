@@ -7,15 +7,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/landjunge/ThreadDesk#readme" title="ThreadDesk"><img src="assets/readme/normalized/ThreadDesk-small.svg" alt="ThreadDesk" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/blob/main/README.de.md" title="ThreadDesk"><img src="assets/readme/normalized/ThreadDesk-small.svg" alt="ThreadDesk" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/4AllPass#readme" title="4AllPass"><img src="assets/readme/normalized/4AllPass-small.svg" alt="4AllPass" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/4AllPass/blob/main/README.de.md" title="4AllPass"><img src="assets/readme/normalized/4AllPass-small.svg" alt="4AllPass" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/TollGate/blob/main/README.de.md" title="TollGate"><img src="assets/readme/normalized/TollGate-small.svg" alt="TollGate" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/AgentAuthority#readme" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/AgentAuthority/blob/master/README.de.md" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/BlockDesign#readme" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/BlockDesign/blob/main/README.de.md" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/KirOS/blob/main/README.de.md" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
@@ -36,9 +36,27 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc88**; dafür ist kein Installer veröffentlicht. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+### So startest du
+
+**Intel-Mac** · Für die erste Einrichtung brauchst du die App und den Hintergrunddienst zusammen. Die Schaltfläche oben lädt nur die App.
+
+1. Öffne das [Paket für die vollständige Einrichtung](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Lade [KiraBridge-macos.tar.gz](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz) und die [passende Prüfdatei](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz.sha256) herunter.
+2. Folge der [Mac-Anleitung für Einrichtung, Update und Rückkehr zur vorherigen Version](docs/INSTALL-DE.md). Sie zeigt dir zuerst, was auf dem Mac vorhanden sein muss. Die KirOS-Teamansicht ist dabei. Enthält dein geprüftes und entpacktes Mac-Paket **KiraBridge.command**, öffne diese Datei mit einem Doppelklick und bestätige im Terminal. Fehlt etwas, zeigt der Startdialog an, was du brauchst.
+3. Öffne KiraBridge, [verbinde ChatGPT](docs/CHATGPT.md) und lass dir zum Test die Dateien in einem freigegebenen Ordner auflisten.
+
+**Windows** · Entpacke den Download vollständig und öffne **Einrichtung-starten.cmd** mit einem Doppelklick. [Zum Assistenten](docs/WINDOWS-SETUP.md)
+
+**Debian-Server** · Wähle oben den Server-Download und folge der [Server-Anleitung](docs/INSTALL-LINUX-SERVER.de.md). Für den Mac brauchst du keinen eigenen Server.
+
+<details>
+<summary>Versionen und weitere Downloads</summary>
+
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc88**; dafür ist kein Installer veröffentlicht. Der **0.8.0rc89**-Kandidat dieses Branches ist ebenfalls unveröffentlicht. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+
+
+</details>
 
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
@@ -46,7 +64,7 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 
 <!-- family-discovery-v1 -->
-## Die KiraBridge Family
+### Die KiraBridge Family
 
 **Sag, was erledigt werden soll. Lass mehrere KI-CLIs an einem gemeinsamen Auftrag arbeiten.**
 
@@ -85,13 +103,151 @@ KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Famil
 
 KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
 
-Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus. Sende dieselbe Nachricht nicht erneut, solange nicht bestätigt ist, dass sie nicht angenommen wurde.
+<details>
+<summary>Wie das Team Aufträge übergibt</summary>
+
+Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustellen. Auf dem Mac prüft die Bridge den gewählten Terminaltab vor dem Einfügen und vor Return. Bei einem belegten oder falschen Ziel gibt es keine spätere Zustellung. Erfolg, Fehler und unklare Ausgänge bleiben im Verlauf. Das Lesen des Verlaufs löst weder Versand noch Quittierung aus. Erst wenn KiraBridge den Eingabestart erfasst hat, kann der adressierte Empfänger mit dem passenden Beleg quittieren. Antwort und Auftragsabschluss werden getrennt erfasst. Der E2E-Bericht prüft den Verlauf separat. Ein Verlaufseintrag belegt weder Zustellung noch Quittierung oder das Aufwecken eines Chats. Prüfe bei unklarem Ausgang den Auftragsstatus und sende erst erneut, wenn die Nichtannahme bestätigt ist.
+
+In einer separat verwalteten Codex-Sitzung reserviert KiraBridge zunächst den Beleg. Der Adapter meldet den Eingabestart üblicherweise mit `turn.started`. Der reservierte Beleg allein reicht für eine Quittierung nicht aus.
+
+Für `kiros team codex-once` kann die adressierte KirOS-Sitzung eine neue, direkt an sie gesendete Frage oder Aufgabe innerhalb von 30 Sekunden einmal annehmen. KiraBridge prüft Team und Nachrichten-ID, beide aktiven Sitzungen, den SHA-256-Wert des UTF-8-Texts, die Revision und eine einmalige Nonce. Der Versandstatus `offered` zeigt nur das Angebot. Erst `newly_claimed` erlaubt KirOS einen neuen Turn. Die Quittierung bleibt getrennt.
+
+Verlauf und erneutes Senden mit demselben Schlüssel erzeugen kein neues Angebot. KiraBridge fragt keine Nachrichten zum Start ab. Nach einem Neustart verfällt das Angebot. Geht die Bestätigung nach der Annahme verloren, bleibt das Angebot verbraucht.
+
+Für automatische Teamantworten an den lokalen Codex-Koordinator ordnest du unter `visible_handoffs.codex_return` die authentifizierte CLI-Sitzung (`host_session`, etwa `codex#2`) der UUID des gebundenen Codex-Threads (`thread_id`) zu. Nur eine neue Anfrage aus genau dieser Sitzung kann eine direkte Rückgabe auslösen. Ohne Zuordnung oder Sitzungsnachweis bleibt die Antwort im Verlauf.
+
+Für dieselbe Anfrage (`reply_to`) versucht KiraBridge nur einmal, denselben Antworttext automatisch an Codex zu senden. Ein neuer Idempotenzschlüssel erzeugt einen eigenen Verlaufseintrag, auch wenn der erste Versand noch läuft oder sein Ausgang unklar ist. Er löst keinen zweiten Versand aus. Erscheint während der Prüfung des Protokollschreibers ein zweiter Nutzereintrag, bleibt die Annahme unbestätigt.
+
+Bei einem sichtbaren Terminal muss der CLI-Prozess selbst das Thread-Protokoll schreiben. Ein gemeinsam genutzter Daemon genügt nicht. Erkennt KiraBridge nach dem Einfügen eine weitere Nutzereingabe oder einen Turnwechsel, bleibt Return aus. Der eingefügte Text kann als Entwurf stehen bleiben. Erst eine passende native Turn-Bestätigung oder ein neuer passender Nutzereintrag im gebundenen Codex-Protokoll belegt die Annahme der Eingabe. Quittierung und Abschluss bleiben getrennt. Frühere Nachrichten werden nie nachgeliefert.
+
+Im Entwicklungsstand zeigen die Worker-Karten bei einer unterbrochenen Terminalabfrage den zuletzt bestätigten Zustand. Prüfe vor einer Übergabe, ob die Sitzung aktuell bestätigt ist. Für [Mac-App-Steuerungen](docs/MAC-APP-CONTROLS.md) sind die Voraussetzungen je App beschrieben. Bei der [Modellwahl](docs/MODEL-ROUTER.md) bleibt ein festes Modell ausgewählt. Ist es nicht verfügbar, erfolgt kein automatischer Wechsel. Die kostenlose Automatik berücksichtigt nur Modelle mit bestätigtem Nullpreis für Ein- und Ausgabe.
+
+Die CLI zeigt mit `message get <ID>` den autorisierten Eintrag. Bei einer automatischen Antwort steht deren ID im ursprünglichen Auftrag unter `processing.reply_id`. Mit dieser ID lässt sich die Antwort direkt lesen. `message receive` liefert keine alten Nachrichten nach. Ein unklarer Versand bleibt auch bei gleichem Schlüssel unklar und die CLI meldet einen Fehler.
 
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
 
+Für eine kurze Teamübersicht unterstützt `team_work_list` die Option
+`compact=true` und ein `limit` von 1 bis 100 (Standard 50). Die Antwort
+enthält `work` und `truncated`. Offene Aufträge stehen zuerst, innerhalb
+jeder Gruppe die neuesten. `after` filtert nach Sequenznummer. Auftragstexte,
+Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
+nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
+Cursor erhalten.
+
+Mit `team-work/codex` filterst du die für dich sichtbaren Aufträge nach
+Empfänger. Bei adressierter Arbeit zeigt `queue_entry` im Detail die für
+diesen Auftrag gespeicherte `assignee_session`. In der Übersicht bleibt das
+Konto das Ziel. Bei zugeordneten Projektaufträgen ändert die manuelle Annahme
+die Wiederaufnahmephase. Der reine Zeitablauf lässt sie unverändert.
+
+Für ein bestimmtes aktives Fenster setze bei manueller Arbeit
+`assignee_session` in `team_work_create` oder nutze
+`team assign TEAM codex "Prüfen" --assignee-session 'codex#2'`.
+Verwende die Bridge-Sitzungs-ID des Empfängers. Nur dieses authentifizierte
+Fenster kann den Auftrag in der ursprünglichen Generation annehmen.
+Andere Fenster können ihn nach Annahme auch über `parent_id` nicht verlängern.
+Das Board bleibt gemeinsam lesbar. Keine CLI wird gestartet. Ohne das Feld
+gelten der bisherige Posteingang und die bisherigen Idempotenzschlüssel.
+Bei einem Rückwechsel auf `ac9f33c8` bleiben wartende und angenommene
+adressierte Aufträge bis zum erneuten Upgrade vor Übernahme und Abschluss geschützt.
+
+Auch ein bereits aktives Codex-Fenster (`existing_native_codex_root`) oder
+Claude-Code-Fenster (`separate_managed_session`) kann so einen einzelnen
+Auftrag manuell übernehmen. Die Bridge prüft die freigegebene CLI, das
+unveränderte Profil und die Sitzung bei jedem Schritt. Eine Modellvorgabe,
+Worker-Routing oder angeforderte lokale Werkzeuge und MCP-Rechte schließen
+diesen Weg aus. Ohne Ziel läuft die konfigurierte Automatik wie bisher.
+
+In der Teamkonsole steht die **Zielsitzung** direkt auf der Auftragskarte.
+Die Zuweisung allein verschickt keine Postfachnachricht und startet keinen Worker.
+Nur die Annahme dieses Auftrags belegt den Empfang.
+Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
+bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
+ohne CLI-Bindung und mit Schreibrecht an.
+
+Vor `team_work_create`, `team_work_claim`, `team_work_progress`,
+`team_work_complete` oder `team_coordinator_handoff` prüft die mitgelieferte
+KirOS-CLI die vorhandene Antwort von `session_whoami`.
+Nur wenn `team_expected_sender_v1` den JSON-Wahrheitswert `true` hat, darf
+sie fortfahren. Ältere Server können unbekannte Argumente still übergehen.
+Eine weitere Abfrage entfällt. Übergebe ausschließlich `principal` und
+`session` aus der Antwort als `expected_sender` neben `request`. Ohne Sitzung
+ist `session` ausdrücklich `null`.
+Das Gateway vergleicht beide Felder bei jedem Aufruf einschließlich
+Wiederholungen mit der authentifizierten Identität. Bei Abweichungen bricht
+es vor jeder Teamaktion ab. Rechte und Idempotenz bleiben unverändert.
+Ältere Clients können `expected_sender` weglassen.
+
+Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
+authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden
+und Belege erneut abrufen. Ein zweites Fenster desselben Workers hat eine
+eigene Sitzung. Nach Sitzungsende, Archivierung oder Zurücksetzen der
+Teamsitzung verliert die alte Bindung ihre Gültigkeit. Ein neuer
+Idempotenzschlüssel überträgt den Auftrag nicht.
+
+Bei automatischer Arbeit muss die CLI-Sitzung bereits beim Start eindeutig
+dem ausführenden Thread zugeordnet sein. Fehlt der Nachweis, läuft der
+Auftrag ohne CLI-Statusmeldungen weiter. Verwende für jede Meldung einen
+neuen Schlüssel und bei identischer Wiederholung denselben Schlüssel.
+
+```sh
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Warte auf Prüfung" --blocked --key "$WORK-schritt-1"
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Prüfung abgeschlossen" --key "$WORK-schritt-2"
+kirabridge --principal "$WORKER" team work "$TEAM" --compact
+```
+
+Über MCP heißt das Werkzeug `team_work_progress(request)`. Die Kompaktansicht
+zeigt die letzte Meldung unter `progress`. Die nächste Fortschrittsmeldung hebt
+den temporären Blocker auf. Bei beiden Meldungen läuft der Auftrag weiter.
+[MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
+
+Bei gezielt adressierten Aufträgen im Zustand `accepted_manual` kann
+`team_work_get` das Feld `progress_evidence` liefern. Es enthält nur
+`seq`, `status` (`progress` oder `blocked`), `worker_session`,
+`session_generation` und `principal` der letzten geprüften Meldung.
+Zusammenfassung und Verlauf bleiben außen vor. Nach einem Rollenwechsel
+ist eine neue Meldung nötig. Ob der Worker gerade arbeitet, bleibt offen.
+
+Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
+Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
+Sitzung muss bei Anlage und Zustellung zu `visible_handoffs.codex_return`
+passen. Bei `blocked`, `failed` oder `completed` gibt es mit den nötigen
+Senderrechten einen sofortigen Zustellversuch über den bestehenden
+Codex-Eingabekanal. Er übermittelt nur Auftragsreferenz und Ereignisstatus.
+Bei geänderter Bindung oder unklarem Empfang endet der Versuch. Für
+unadressierte Aufträge gilt das auch bei belegtem Kanal.
+
+Bei einem neuen Auftrag an eine bestimmte Codex- oder Claude-CLI belegt
+die Annahme nur den Empfang. Der erste verifizierte `progress`-Bericht
+meldet den Arbeitsbeginn (`started`), jeder weitere den Fortschritt
+(`progress`). Ein `blocked`-Bericht bleibt auch vor dem ersten Arbeitsschritt
+ein Blocker. Für Start, jede Fortschrittsmeldung, jeden Blocker und den
+Abschluss gibt es je `work_id`, `event_seq` und gebundenem Codex-Ziel genau
+einen direkten Versuch. Dieser Weg ist unabhängig von einer Bindung an
+Kira oder Dot. Unmittelbar vor der Eingabe
+prüft die Bridge Teamrevision, aktive Rollen, Rechte, Identitäten und
+Generationen beider Sitzungen erneut. Zwei Codex-Fenster brauchen
+verschiedene Sitzungen.
+
+Ein einzelner Writer verarbeitet dichte Meldungen in Ereignisreihenfolge,
+auch wenn Blocker und Abschluss gleichzeitig eintreffen. Jede Meldung
+beschreibt ihr eigenes Ereignis. Prüfe vor einer Reaktion auf einen Blocker
+den aktuellen Stand mit `team_work_get`. Ausstehende Versuche liegen nur im
+Arbeitsspeicher und verfallen 30 Sekunden nach der Anmeldung. Die Bridge
+wiederholt keine Eingabe und holt nach einem Neustart nichts nach.
+
+Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
+weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro
+Meldung. Bei festgelegten Continuation-Aufträgen informiert ein Blocker nur
+den gebundenen Koordinator. Erst ein abgeschlossener Auftrag mit passender
+positiver Prüfung gibt die nächste Aufgabe frei.
+
 Der zuschaltbare Workplan Loop ist in Entwicklung. Er setzt einen offenen Plan in derselben unterstützten CLI-Sitzung fort, sobald ThreadDesk den Planstatus bestätigt und die CLI eingabebereit ist. [Workplan Loop](docs/WORKPLAN-LOOP.md)
+
+
+</details>
 
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
 
@@ -127,7 +283,7 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 - **KiraBridge:** Rechnersteuerung, Kommunikation und Zusammenarbeit zwischen ChatGPT, Computern, Servern und KI-Agenten.
 - **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Vernetztes Wissen, Ideen, Projekte, Whiteboards, Entwicklungspläne und Entscheidungen.
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
-- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten. Der zentrale Familienkatalog ist in Entwicklung; KiraBridge nutzt, sofern verfügbar, TollGates schreibgeschützten MCP-Katalog für OpenRouter-Modellmetadaten und Preisprüfungen für bezahlte Aufrufe.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
 - **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** Das Gestaltungswerkzeug innerhalb der Produktfamilie.
@@ -147,6 +303,8 @@ Er soll regelmäßig Projektstrukturen überprüfen, zusammengehörige Themen er
 - **Privatanwender:** Digitale Aufgaben mit natürlicher Sprache vereinfachen.
 - **Menschen mit eingeschränkten Bedienmöglichkeiten:** Alternative Zugänge zur klassischen Computerbedienung nutzen.
 
+**Teamauftrag in diesem Quellstand verfolgen.** Behalte beim Fensterwechsel die vollständige `work_id`. Prüfe Empfänger, Annahme und Abschluss getrennt. Ein Fenster kann einen Auftrag bereits anzeigen, bevor jemand ihn angenommen hat. Vergleiche bei Updates und beim Zurückwechseln neben der Versionsnummer auch den Quellcommit und die enthaltenen Komponentenstände.
+
 ## Desktop und Server
 
 ### KiraBridge Desktop
@@ -161,9 +319,46 @@ Im Entwicklungsstand hat das ThreadDesk-Dashboard zwei eindeutige Werkzeugnamen:
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
 
+<details>
+<summary>Weitere Funktionen für Server und Teams</summary>
+
+Das Linux-Serverpaket im Entwicklungszweig enthält die KirOS-CLI ohne GUI
+in der [für dieses Paket gewählten Version](src/kirabridge/release-versions.json). Der verwaltete Befehl `kiros` folgt Updates
+und Rollbacks von KiraBridge. Eine eigenständige Installation bleibt erhalten.
+
+Bei der Wiederverwendung einer Linux-Laufzeit prüft der Installer in einer
+vorhandenen `release.json` die Laufzeitversion (`version`) und den Quellstand
+(`commit`). In älteren Manifesten darf `source_commit` fehlen. Ist das Feld
+vorhanden, muss es mit und ohne KirOS exakt mit `commit` übereinstimmen.
+Bei fehlenden Pflichtwerten oder Widersprüchen bricht die Vorbereitung ab
+und die Datei bleibt unverändert. Fehlt die Datei, legt der Installer sie
+bei der Vorbereitung an.
+[Linux-Installation und Rückweg](docs/INSTALL-LINUX-SERVER.de.md)
+
+Auf macOS und Linux bietet `kiros team` sechs Befehle für Teamaufträge und
+Koordination. Mit `assign`, `claim`, `progress` und `complete` vergibst du
+Aufträge, nimmst sie an, meldest Fortschritt und schließt sie ab.
+`coordinator status` zeigt die möglichen Zielsitzungen. Verwende für
+`coordinator handoff` die dort aufgeführte Anbieter-Sitzungs-ID.
+Eine lokale Bridge-ID wie `claude#2` ist dafür ungültig.
+
+Teaminhaber und Koordinatoren sehen in `team_coordinator_status` unter
+`codex_threads` die letzten 20 unterschiedlichen Codex-Threadbelege.
+Die Antwort trennt lokale CLI-Identität, Anbietersitzung und Thread.
+Sie nennt die gespeicherte Teamgeneration und Beobachtungszeit, soweit
+belegt. Der Live-Status bleibt unbekannt.
+[Felder der Threadbelege](docs/TEAM-CONTRACT.md#codex-thread-evidence)
+
+KiraBridge speichert die Thread-ID separat pro Auftrag. Beim Öffnen übernimmt
+es vorhandene IDs aus der neunspaltigen Vorschau. Danach können auch
+`ac9f33c8` und `13b6c58a` wieder Sitzungsbeobachtungen mit acht Werten schreiben.
+
 ### Showbox-Kampagnen — Entwicklungsstand
 
 Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
+
+
+</details>
 
 ## Deine KI. Deine Regeln.
 
@@ -173,6 +368,22 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
+<details>
+<summary>Was gerade entwickelt wird</summary>
+
+Der Desktop-Releasekandidat verwendet Paketversion und Repository-Pins aus [der maschinenlesbaren Versionsquelle](src/kirabridge/release-versions.json). Release-Werkzeuge und Paketvertragstests lesen diese Datei unter macOS, Linux und Windows. Das Windows-Paritätsarchiv führt diese Datei mit Prüfsumme auf, damit die entpackte Laufzeit ihre Version laden kann.
+Das eingebettete ThreadDesk berücksichtigt alte Auftragskennungen in Sync-Prüfpunkten und erhält ungültige offene Vorgänge für den Abgleich.
+
+Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei der Vorbereitung prüft der Installer den Import von `PdfReader` im Release-Interpreter, ohne eine PDF-Datei zu öffnen.
+
+Für TollGate nutzt KiraBridge die lokale Budgetprüfung und das Kostenbuch. Dafür muss kein TollGate-Webserver laufen. Wer die Weboberfläche benötigt, richtet den Server mit seinen eigenen Abhängigkeiten separat ein.
+
+Bei einer Verbrauchsbuchung für einen geprüften Teamauftrag übergibt KiraBridge die Auftragskennung an eine kompatible TollGate-Version. Ältere Versionen erhalten die Buchung einmal ohne Kennung. Maßgeblich ist die bestätigte Zuordnung zum Auftrag. Angaben aus Prompts und Anbieterantworten bleiben unberücksichtigt.
+
+Der Beobachtungsexport für Agent Authority enthält die Auftragskennung bei eigenen Aufgaben nur mit passender bestätigter Anfrage, Leserecht im Team und aktiver Mitgliedschaft. Die Kennung ordnet den Auftrag zu. Sie bestätigt weder die Echtheit des exportierten Ereignisses noch den Abschluss.
+
+Speichere die Segmente für jede zurückgegebene `source_id` in einem eigenen Ordner. Exporte mit sichtbaren Teamreferenzen verwenden `kb-work-`, bisherige Exporte `kb-audit-`. Beginne bei geänderter Sichtbarkeit eine getrennte Sammlung. Bei verlorener Buchungsantwort bleibt das Ergebnis unbekannt. KiraBridge wiederholt die Buchung nicht automatisch.
+
 Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
 Im Entwicklungsstand bereitet der macOS-Installer den KiraBridge-Ordner unter
 dem von `kirabridge paths` gemeldeten Family-Stamm vor. Standard ist
@@ -181,12 +392,75 @@ und Daten bleiben erhalten.
 Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
+
+Im macOS-Entwicklungsstand ist **Codex-Original** in **Nebeneinander**
+und **Raster** verfügbar. Prüfe die angebotene Thread-ID und Sitzungs-ID
+und wähle **Original anzeigen** nur für deine eigene Sitzung. Erst danach
+liest die Ansicht die jüngste Runde und zeigt öffentliche Fortschrittsmeldungen
+und Antworten des Assistenten. Unter sechs nebeneinander angeordneten
+Terminals öffnet sich eine eigene Zeile. Fokus, Reihenfolge, Breiten und
+Trennlinien bleiben erhalten. Schließen stellt die volle Terminalhöhe wieder her.
+
+Die [Auswahl](docs/UI-SCHEMA.md#kiros-original) verwendet die vorhandene lokale
+Bindung `visible_handoffs.native_codex`. Eine zusätzliche JSON-Datei ist
+dafür nicht erforderlich. **Unbekannt** bedeutet, dass sich die Bindung
+oder die aktuelle Runde nicht bestätigen lässt. Die Ansicht speichert
+keinen Verlauf und startet keine Sitzung.
+Die Leseansicht verarbeitet Antworten bis 8 MiB. Bei größeren Antworten bleibt der Status unbekannt.
+
+In KirOS und KiraBridge zeigt jedes Teamprofil den Zustand seiner Sitzungen
+in diesem Arbeitsbereich. Mehrere Sitzungen werden nach Prozessstatus gezählt.
+Ein gespeichertes Layout allein gilt nicht als laufender Prozess.
+**Arbeit unbestätigt** bedeutet, dass der Prozessstatus offenlässt, ob das
+Modell gerade arbeitet. Die Anzeige liest keine Terminaleingaben oder -ausgaben.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
+
+Nach dem Start eines nativen Terminals meldet KiraBridge die Prozess-ID
+und die vom Betriebssystem belegte Startgeneration einmal an KirOS.
+Bei laufenden Sitzungen enthält `started` die vom Kernel ermittelte
+Startzeit des Prozesses. Die ursprüngliche Reservierungszeit bleibt in
+`reserved_at` erhalten. So stimmt das Prozessalter auch bei langsamem
+Start oder verspäteter Meldung.
+Die Meldung gilt nur für die reservierte Kombination aus Team, Profil und
+Bridge-Sitzung. Wechselt die Zuordnung oder fehlt der Nachweis, zeigt die
+Seitenleiste **Prozess ungeklärt**. Ein Ansichtswechsel wiederholt die
+Meldung nicht und startet keine weitere Sitzung.
+
+KiraBridge trägt eine Sitzung erst aus dem KirOS-Register aus, wenn der Daemon
+die exakte Sitzungs-ID und `ended: true` zurückgibt. Bei Zeitüberschreitung,
+abweichender ID oder `ended: false` bleibt der Eintrag erhalten. Scheitert die
+Startvorbereitung nach der Identitätsprüfung, fordert nur der zuständige Host
+die Bereinigung einmalig an.
+
+Belegt ein anderer Host das Teammitglied zwischen Ausgabe und Registrierung,
+fordert KiraBridge nur die Freigabe der neu ausgegebenen ID an. Die fremde
+Sitzung bleibt eingetragen. Ohne Bestätigung bricht der Start ab. Die
+Freigabe wird nicht wiederholt.
+
+Ist ein von KiraBridge gestarteter CLI-Prozess bereits mit Code 0 beendet,
+prüft KiraBridge dessen Prozesssitzung zweimal. Bestätigen beide vollständigen
+Prüfungen eine leere Sitzung, entfällt der dritte Durchlauf. Taucht dazwischen
+ein Kindprozess auf, prüft KiraBridge vor einem Eingriff erneut die Zugehörigkeit
+der Prozessgruppe und kontrolliert danach die Sitzung. Bei lückenhaften Belegen
+bleibt die Bereinigung unbestätigt. Die Fristen bleiben gleich.
+
+Unter macOS listet KiraBridge die PIDs mit libproc auf und prüft für jeden
+Prozess die Sitzungs- und Gruppen-ID. Detaillierte Identitätsdaten liest es
+nur für den Aufrufer, die Zielsitzung und alle Mitglieder ihrer Gruppen.
+Dafür sind keine zusätzlichen Rechte nötig. Fehlen erforderliche Daten oder
+wechselt die Identität, bleibt die Bereinigung unbestätigt
+(`process_cleanup_unknown`). Andere Systeme verwenden weiterhin `/bin/ps`.
 
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
 markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
 sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
+
+<details>
+<summary>Hinweise zu Downloads und Einrichtung</summary>
+
+
+</details>
 
 ## Downloads
 
@@ -208,9 +482,11 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 ### Installationsanleitungen
 
 - [macOS](docs/INSTALL-DE.md)
-- [Debian Server](docs/INSTALL-LINUX-SERVER.md)
+- [Debian Server](docs/INSTALL-LINUX-SERVER.de.md)
 - [Windows](docs/WINDOWS-SETUP.md)
 - [ChatGPT verbinden](docs/CHATGPT.md)
+
+</details>
 
 ## Technische Dokumentation
 

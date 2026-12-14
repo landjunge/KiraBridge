@@ -19,18 +19,16 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-# The desktop package ships the integrated ThreadDesk MCP implementation.
-# This release pin is separate from ci_remote_tests.LEGACY_TD.
-THREADDESK = "216df8419b0a93d9608ce22cec8774f82724ced8"
-# KirOS ships with every desktop package: a fixed KiraBridge module in the same
-# release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
-# here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
-# scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "48ecb80078df09ff5a56f46cf72e4b53902d84f7"
-# TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
-# agent_gate before each agent run and books each run's reported cost in its ledger.
-# The installer records the installed package fingerprint in release.json.
-TOLLGATE = "a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kirabridge.release_versions import load_release_versions  # noqa: E402
+
+RELEASE_VERSIONS = load_release_versions(ROOT / "src/kirabridge/release-versions.json")
+THREADDESK = RELEASE_VERSIONS["THREADDESK"]
+KIROS = RELEASE_VERSIONS["KIROS"]
+TOLLGATE = RELEASE_VERSIONS["TOLLGATE"]
+
+# Pins are loaded from the packaged, validated release-versions.json source.
 
 
 def git(*args):
@@ -262,7 +260,8 @@ Verify with `sha256sum -c SHA256SUMS` in the extracted package.
 ```
 
 Service: `systemctl --user restart kirabridge.service`.
-Rollback restores the launcher and unit. Configuration, credentials, tasks and
+The package includes the headless KirOS CLI at `{KIROS[:12]}`.
+Rollback restores the managed launchers and unit. Configuration, credentials, tasks and
 UNKNOWN states stay in place; a database backup is not written back over them.
 
 HTTP MCP, bearer authentication and `bridge_health` are the server surface.
@@ -284,7 +283,8 @@ Prüfung im entpackten Paket: `sha256sum -c SHA256SUMS`.
 ```
 
 Dienst: `systemctl --user restart kirabridge.service`.
-Rollback stellt Launcher und Unit wieder her. Konfiguration, Zugangsdaten,
+Das Paket enthält die KirOS-CLI ohne GUI auf Stand `{KIROS[:12]}`.
+Rollback stellt die verwalteten Launcher und die Unit wieder her. Konfiguration, Zugangsdaten,
 Tasks und UNKNOWN-Zustände bleiben liegen; ein Datenbankbackup wird nicht
 darüber zurückgeschrieben.
 
@@ -297,8 +297,8 @@ Ausführlich: [INSTALL-LINUX-SERVER.de.md](docs/INSTALL-LINUX-SERVER.de.md).
     return text.encode()
 
 
-def write_linux_server_bundle(output, commit, version, license_fields, presentation):
-    """Source package for an existing Linux host. No native app and no network."""
+def write_linux_server_bundle(output, commit, version, license_fields, presentation, kiros_repo):
+    """Source package plus the pinned headless CLI. No desktop payload."""
     linux_name = f"KiraBridge-{version}-Linux-x86_64"
     linux_files = {
         "payload/" + name: git_blob(commit, name)
@@ -313,10 +313,14 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
             if name.startswith(("payload/docs/", "payload/examples/"))
         }
     )
+    kiros_files = kiros_wheel(kiros_repo)
+    (wheel,) = kiros_files
+    linux_files.update(kiros_files)
     linux_files["install.sh"] = (
         Path("scripts/release-install.sh")
         .read_bytes()
         .replace(b"@PLATFORM@", b"Linux-x86_64")
+        .replace(b"@KIROS@", KIROS.encode())
         .replace(b"@SOURCE_SHORT@", commit[:12].encode())
         .replace(b"@SOURCE@", commit.encode())
         .replace(b"@VERSION@", version.encode())
@@ -338,6 +342,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
                 "source_commit": commit,
                 "platform": "Linux-x86_64",
                 "role": "linux-server",
+                "kiros": {"commit": KIROS, "wheel": wheel},
                 "service": "systemd-user",
                 "desktop_gui": "unavailable",
                 "gui_parity": False,
@@ -376,6 +381,18 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
+MACOS_START = "KiraBridge.command"
+
+
+def write_macos_files(archive, files, native_modes):
+    # The native mode inventory must describe only files inside the two apps.
+    for name, data in sorted(files.items()):
+        item = tarfile.TarInfo("KiraBridge/" + name)
+        item.size = len(data)
+        item.mode = 0o755 if name == MACOS_START else native_modes.get(name, 0o644)
+        archive.addfile(item, io.BytesIO(data))
+
+
 def build(
     output,
     *,
@@ -393,7 +410,9 @@ def build(
         raise SystemExit("Commit all source changes before building")
     commit = git("rev-parse", "HEAD")
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
-    version = project["version"]
+    version = RELEASE_VERSIONS["version"]
+    if project["version"] != version:
+        raise SystemExit("pyproject.toml version differs from release-versions.json")
     license_bytes = Path("LICENSE").read_bytes()
     license_fields = {
         "license": project["license"],
@@ -405,7 +424,9 @@ def build(
         # Explicit server artifact. The default macOS release still returns
         # before any Linux bytes are written.
         presentation = presentation_for(commit)
-        bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+        bundle = write_linux_server_bundle(
+            output, commit, version, license_fields, presentation, kiros_repo
+        )
         (output / "SHA256SUMS").write_text(
             hashlib.sha256(bundle.read_bytes()).hexdigest()
             + "  "
@@ -430,6 +451,7 @@ def build(
             output, commit, version, **linked
         )
         files.update(native_files)
+        files[MACOS_START] = (ROOT / "scripts/start-macos.command").read_bytes()
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
             "pyproject.toml",
@@ -533,10 +555,7 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
             gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz,
         ):
             with tarfile.open(fileobj=gz, mode="w") as archive:
-                for name, data in sorted(files.items()):
-                    item = tarfile.TarInfo("KiraBridge/" + name)
-                    item.size, item.mode, item.mtime = len(data), file_modes.get(name, 0o644), 0
-                    archive.addfile(item, io.BytesIO(data))
+                write_macos_files(archive, files, file_modes)
         for artifact in [bundle, wheel]:
             (output / (artifact.name + ".sha256")).write_text(
                 hashlib.sha256(artifact.read_bytes()).hexdigest() + "  " + artifact.name + "\n"
@@ -574,7 +593,9 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         print(json.dumps({"version": version, "commit": commit, "bundle": str(bundle)}, indent=2))
         return
     # Preserve the existing Linux route for builds performed on Linux.
-    linux_bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+    linux_bundle = write_linux_server_bundle(
+        output, commit, version, license_fields, presentation, kiros_repo
+    )
     (output / "SHA256SUMS").write_text(
         "".join(
             hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n"

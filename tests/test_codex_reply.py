@@ -557,3 +557,75 @@ async def test_cancellation_during_process_creation_adopts_and_reaps_late_handle
     with pytest.raises(asyncio.CancelledError):
         await task
     assert bound.reaped == [child]
+
+
+@pytest.mark.parametrize(
+    "case", ["active", "idle", "history", "sibling", "other_body", "twice", "writer"]
+)
+async def test_exact_input_receipt_is_not_a_final_reply(bound, case):
+    row = events()[1]
+    if case == "history":
+        append(bound.path, [row])
+    cursor = await prepared(bound)
+    if case == "sibling":
+        row["payload"]["thread_id"] = "other"
+    if case == "writer":
+        bound.writer_access = "r"
+    if case == "other_body":
+        row = events(body="another draft")[1]
+    if case != "history":
+        append(bound.path, {"idle": events()[:2], "twice": [row, row]}.get(case, [row]))
+    result = await bound.observer.input_receipt(
+        cursor, bound.binding, body=BODY, process_identity=bound.observe_identity
+    )
+    if case in {"active", "idle"}:
+        assert result == {"turn_id": TURN, "user_item_id": "new-user"}
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        events()[0],
+        events()[1],
+        {"type": "event_msg", "payload": {"type": "task_complete"}},
+        {"type": "event_msg", "payload": {"type": "turn_failed"}},
+        {"type": "event_msg", "payload": {"type": "user_message"}},
+        {"type": "turn_context", "payload": {}},
+        {"type": "response_item", "payload": {"role": "user"}},
+    ],
+)
+async def test_return_window_rejects_input_or_turn_transition(bound, event):
+    from kirabridge.bridge_core.models import BridgeError
+
+    cursor = await prepared(bound)
+    append(bound.path, [events()[2]])
+    await bound.observer.check_return_window(cursor)
+    append(bound.path, [event])
+    with pytest.raises(BridgeError) as error:
+        await bound.observer.check_return_window(cursor)
+    assert error.value.code == "codex_turn_changed"
+
+
+@pytest.mark.parametrize("extra", ["same", "different", "output"])
+async def test_input_receipt_rechecks_user_items_after_writer_probe(bound, monkeypatch, extra):
+    cursor = await prepared(bound)
+    append(bound.path, [events()[1]])
+    original = bound.observer._same_writer
+
+    async def writer(*args):
+        verified = await original(*args)
+        row = events(body="second" if extra == "different" else BODY)[1]
+        row["payload"]["item"]["id"] = "second-user"
+        append(bound.path, [events()[2] if extra == "output" else row])
+        return verified
+
+    monkeypatch.setattr(bound.observer, "_same_writer", writer)
+    proof = await bound.observer.input_receipt(
+        cursor, bound.binding, body=BODY, process_identity=bound.observe_identity
+    )
+    if extra == "output":
+        assert proof == {"turn_id": TURN, "user_item_id": "new-user"}
+    else:
+        assert proof is None

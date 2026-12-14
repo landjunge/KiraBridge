@@ -41,3 +41,18 @@
 .agent-session dt { color: var(--muted); }
 .agent-session dd { margin: 0; overflow-wrap: anywhere; }
 .agent-session button { justify-self: start; font-size: 12px; padding: 5px 8px; }
+
+.return-channel {
+ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
+ border:1px solid var(--np-gray-700); padding:10px 12px; min-width:0;
+ background:var(--np-gray-900); overflow-wrap:anywhere; font-size:13px;
+}
+.return-channel #return-status { flex:1 1 12rem; }
+.return-channel fieldset { border:0; margin:0; padding:0; min-width:0; }
+.return-channel fieldset:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.return-channel fieldset:has(p), .return-channel p { flex-basis:100%; margin:0; line-height:1.5; }
+.return-channel button { white-space:normal; height:auto; }
+.return-channel code { user-select:all; color:var(--np-text); }
+.return-channel label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; }
+.return-channel input[type=text] { width:10em; font-variant-numeric:tabular-nums; }
+.return-channel select { min-width:9em; }

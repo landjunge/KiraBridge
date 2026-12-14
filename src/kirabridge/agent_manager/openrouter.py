@@ -19,14 +19,12 @@ from kirabridge.openrouter_models import (
     OPENROUTER_CHAT_API,
     OPENROUTER_DEEPSEEK_MAX_PRICE,
     OPENROUTER_FREE_MODELS,
-    OPENROUTER_MODELS_API,
     OPENROUTER_PAID_MODELS,
     OPENROUTER_TOOL_MODELS,
 )
 from kirabridge.terminal_manager import minimal_environment
 
 _MAX_RESPONSE_BYTES = 1048576
-_MAX_CATALOG_BYTES = 4194304
 _MAX_TOOL_CATALOG_BYTES = 65536
 _FREE_RATE = Decimal("0")
 _SCOPED_READ_QUERY_DESCRIPTION = (
@@ -113,24 +111,49 @@ def tool_guide(task, args, tool_names) -> str:
 
 
 def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
-    rows = catalog.get("data") if isinstance(catalog, dict) else None
-    if not isinstance(rows, list):
-        raise BridgeError("provider_metadata", "OpenRouter model metadata is unavailable")
-    match = next((row for row in rows if isinstance(row, dict) and row.get("id") == model), None)
-    pricing = match.get("pricing") if isinstance(match, dict) else None
-    if not isinstance(pricing, dict):
-        raise BridgeError("provider_metadata", "OpenRouter model pricing is unavailable")
-    inputs = [_decimal_price(pricing.get("prompt"))]
-    outputs = [_decimal_price(pricing.get("completion"))]
-    overrides = pricing.get("overrides", [])
-    if isinstance(overrides, list):
-        for item in overrides:
-            if isinstance(item, dict):
-                if "prompt" in item:
-                    inputs.append(_decimal_price(item["prompt"]))
-                if "completion" in item:
-                    outputs.append(_decimal_price(item["completion"]))
-    return max(inputs), max(outputs)
+    if (
+        not isinstance(catalog, dict)
+        or catalog.get("status") != "available"
+        or catalog.get("source") != "tollgate"
+        or not isinstance(catalog.get("sync"), dict)
+        or catalog["sync"].get("stale_warning") is not False
+    ):
+        raise BridgeError("provider_metadata", "TollGate model pricing is unavailable or stale")
+    row = next(
+        (
+            item
+            for item in catalog.get("models", [])
+            if isinstance(item, dict)
+            and item.get("provider") == "openrouter"
+            and item.get("model") == model
+        ),
+        None,
+    )
+    if not isinstance(row, dict):
+        raise BridgeError("provider_metadata", "TollGate has no current record for this model")
+    prices = row.get("prices")
+    if not isinstance(prices, list):
+        raise BridgeError("provider_metadata", "TollGate model pricing is unavailable")
+
+    rates = {}
+    for component in ("input", "output"):
+        entries = [
+            item for item in prices if isinstance(item, dict) and item.get("component") == component
+        ]
+        if not entries:
+            raise BridgeError("provider_metadata", "TollGate model pricing is incomplete")
+        amounts = []
+        for item in entries:
+            if (
+                item.get("currency") != "USD"
+                or item.get("unit") != "1M_tokens"
+                or item.get("status") != "official"
+                or item.get("amount") is None
+            ):
+                raise BridgeError("provider_metadata", "TollGate model pricing is not certain")
+            amounts.append(_decimal_price(item["amount"]))
+        rates[component] = max(amounts) / Decimal(1000000)
+    return rates["input"], rates["output"]
 
 
 class OpenRouterAdapter:
@@ -138,10 +161,18 @@ class OpenRouterAdapter:
 
     interface_version = "1"
 
-    def __init__(self, bridge_config=None, *, client_factory=None, pool_factory=None):
+    def __init__(
+        self,
+        bridge_config=None,
+        *,
+        client_factory=None,
+        pool_factory=None,
+        model_catalog_reader=None,
+    ):
         self.bridge_config = bridge_config
         self.client_factory = client_factory or httpx.AsyncClient
         self.pool_factory = pool_factory or MCPClientPool
+        self.model_catalog_reader = model_catalog_reader
 
     async def execute(self, task, args, config, roots, running, progress) -> dict:
         try:
@@ -154,23 +185,28 @@ class OpenRouterAdapter:
 
     async def _execute_bounded(self, task, args, config, roots, running, progress) -> dict:
         model = args.model or config.model
-        fallbacks = list(config.openrouter_fallback_models)
-        if args.model is not None:
-            # A chosen model never falls back to itself; a chosen paid model never falls back.
-            fallbacks = [item for item in fallbacks if item != model]
-            if model not in OPENROUTER_FREE_MODELS:
-                fallbacks = []
-        if len(set([model, *fallbacks])) != 1 + len(fallbacks):
-            raise BridgeError("agent_config", "OpenRouter model routes must be unique")
-        if any(item not in OPENROUTER_FREE_MODELS for item in fallbacks):
-            raise BridgeError("agent_config", "OpenRouter fallbacks must be verified free models")
+        has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
+        model_catalog_revision = None
+        if args.model is None and config.openrouter_auto_free:
+            from kirabridge.model_router import ModelRouter, RouteRequest
+            from kirabridge.model_router.preview import auto_connector
+
+            connector = auto_connector(config, has_tool_scope)
+            if self.model_catalog_reader is None:
+                raise BridgeError("no_free_provider", "No verified free catalogue available")
+            router = ModelRouter({"openrouter": connector}, self.model_catalog_reader)
+            request = RouteRequest(need=("text", "tools") if has_tool_scope else ("text",))
+            decision = await router.route(request)
+            if not decision.selected:
+                raise BridgeError("no_free_provider", "No verified free model available")
+            model = decision.selected["model"]
+            model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
 
         is_free = model in OPENROUTER_FREE_MODELS
         if not is_free and model not in OPENROUTER_PAID_MODELS:
             raise BridgeError(
                 "provider_paid_disabled", "OpenRouter model is not explicitly enabled"
             )
-        has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         if has_tool_scope and model not in OPENROUTER_TOOL_MODELS:
             raise BridgeError("agent_tools_denied", "Selected model is not approved for tool calls")
         output_limit = config.openrouter_max_output_tokens
@@ -179,8 +215,6 @@ class OpenRouterAdapter:
         if not is_free:
             if not config.openrouter_allow_paid:
                 raise BridgeError("provider_paid_disabled", "Paid OpenRouter models are disabled")
-            if fallbacks:
-                raise BridgeError("agent_config", "Paid model fallbacks are disabled")
             input_limit = config.openrouter_paid_max_prompt_bytes
             output_limit = config.openrouter_paid_max_output_tokens
             if (
@@ -191,6 +225,11 @@ class OpenRouterAdapter:
                 raise BridgeError(
                     "agent_config", "Paid OpenRouter requests require explicit limits"
                 )
+            if self.model_catalog_reader is None:
+                raise BridgeError("provider_metadata", "TollGate model catalogue is not configured")
+            catalog = await self.model_catalog_reader.read_openrouter([model])
+            input_rate, output_rate = _paid_prices(catalog, model)
+            model_catalog_revision = catalog.get("catalog_revision")
 
         prompt_bytes = len(args.prompt.encode("utf-8"))
         if prompt_bytes > input_limit:
@@ -202,18 +241,6 @@ class OpenRouterAdapter:
         try:
             async with self.client_factory(timeout=timeout, trust_env=False) as client:
                 if not is_free:
-                    async with client.stream("GET", OPENROUTER_MODELS_API) as meta_response:
-                        if meta_response.status_code != 200:
-                            raise BridgeError(
-                                "provider_metadata", "OpenRouter pricing metadata is unavailable"
-                            )
-                        raw_catalog = await _bounded_body(meta_response, _MAX_CATALOG_BYTES)
-                    try:
-                        input_rate, output_rate = _paid_prices(json.loads(raw_catalog), model)
-                    except (json.JSONDecodeError, UnicodeDecodeError):
-                        raise BridgeError(
-                            "provider_metadata", "OpenRouter pricing metadata is invalid"
-                        ) from None
                     # A UTF-8 byte is a conservative upper bound for a text token;
                     # reserve framing overhead, and budget the full completion cap.
                     # The catalog prices one token; the approved ceiling is per 1M tokens.
@@ -249,7 +276,6 @@ class OpenRouterAdapter:
                         args,
                         config,
                         model,
-                        fallbacks,
                         is_free,
                         input_limit,
                         output_limit,
@@ -258,6 +284,7 @@ class OpenRouterAdapter:
                         None,
                         running,
                         progress,
+                        model_catalog_revision=model_catalog_revision,
                     )
                 with tool_context as spec:
                     return await self._conversation(
@@ -266,7 +293,6 @@ class OpenRouterAdapter:
                         args,
                         config,
                         model,
-                        fallbacks,
                         is_free,
                         input_limit,
                         output_limit,
@@ -275,6 +301,7 @@ class OpenRouterAdapter:
                         spec,
                         running,
                         progress,
+                        model_catalog_revision=model_catalog_revision,
                     )
         except (httpx.HTTPError, OSError):
             raise UncertainExecution(
@@ -288,7 +315,6 @@ class OpenRouterAdapter:
         args,
         config,
         model,
-        fallbacks,
         is_free,
         input_limit,
         output_limit,
@@ -297,6 +323,8 @@ class OpenRouterAdapter:
         server_spec,
         running,
         progress,
+        *,
+        model_catalog_revision=None,
     ):
         pool = peer_id = None
         tool_catalog = []
@@ -306,7 +334,7 @@ class OpenRouterAdapter:
         if tool_catalog:
             names = {getattr(tool, "name", None) for tool in tool_catalog}
             messages.insert(0, {"role": "system", "content": tool_guide(task, args, names)})
-        models = [model] if not is_free else [model, *fallbacks]
+        models = [model]
         request_count = tool_call_count = 0
         spent_bound = Decimal(0)
         reported_cost_total = Decimal(0)
@@ -362,6 +390,12 @@ class OpenRouterAdapter:
                 await (running if request_count == 1 else progress)(request_evidence)
                 raw = await self._post_chat(client, body, config)
                 final_result, choice, message = self._parse_completion(raw)
+                if final_result.get("model") != model:
+                    # An upstream call may have happened. Never dispatch tools or retry.
+                    raise UncertainExecution(
+                        "provider_model_unconfirmed",
+                        "OpenRouter did not confirm the exact requested model",
+                    )
                 usage = final_result.get("usage")
                 if isinstance(usage, dict):
                     call_cost = self._reported_cost(usage)
@@ -459,6 +493,7 @@ class OpenRouterAdapter:
             "prompt_tokens": self._token_count(usage.get("prompt_tokens")),
             "completion_tokens": self._token_count(usage.get("completion_tokens")),
             "paid_cost_upper_bound_usd": str(spent_bound) if not is_free else None,
+            "tollgate_catalog_revision": model_catalog_revision,
             "reported_cost_usd": str(reported_cost_total) if reported_cost_known else None,
             "tools_enabled": bool(tool_catalog),
         }

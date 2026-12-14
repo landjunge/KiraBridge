@@ -983,7 +983,11 @@ class Bridge:
                 args.expected_pid,
                 before_transport=session_control_attempted,
                 **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
-                **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
+                **(
+                    {"worker": args.model_dump(exclude_none=True)}
+                    if focus and args.agent_pid is not None
+                    else {}
+                ),
             )
         if visible_execution(
             self.config,
@@ -1022,7 +1026,9 @@ class Bridge:
                 from kirabridge.session_return import execute
 
                 return await execute(self, task, args, running, progress)
-            selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
+            selected = await self.sessions.handoff_selected(
+                principal, args.pane_id, args.expected_pid
+            )
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
             if target:
                 from kirabridge.session_input_router import execute
@@ -1076,7 +1082,7 @@ class Bridge:
                 **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
-            self.teams.authorize_execution(task)
+            work_id = self.teams.authorize_execution(task)
             # Only a sealed team assignment may select its configured dedicated worker.
             # Direct agent requests retain the existing visible route.
             work = self.store.db.execute(
@@ -1133,6 +1139,7 @@ class Bridge:
                 progress,
                 separate_managed=managed,
                 team_turn=worker is not None,
+                **({"work_id": work_id} if work_id else {}),
             )
         if operation.startswith("handoff."):
             return await self.handoffs.execute(task, args, policy, running, progress)
@@ -1318,7 +1325,7 @@ class Bridge:
                 if self.config.visible_handoffs.bindings.get(target) != binding:
                     continue
                 try:
-                    self.visible_handoffs.record_presence(
+                    self.visible_handoffs.record_unproven_presence(
                         principal, target, "unknown", binding, {"reason": reason}
                     )
                 except Exception:  # noqa: BLE001 - reporting never stops the sweep
@@ -1398,16 +1405,6 @@ class Bridge:
             self.record_runtime_load()
             await self.message_receiver.start()
             await self.team_dispatcher.start()
-            try:
-                self.teams.restore_tickets()
-            except Exception as error:  # noqa: BLE001 - a restore fault never blocks start
-                with self.store.transaction():
-                    self.store.audit(
-                        "team.ticket_restore_failed",
-                        "local",
-                        None,
-                        {"error": f"{type(error).__name__}: {error}"[:300]},
-                    )
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
             if self.live_overview is not None:

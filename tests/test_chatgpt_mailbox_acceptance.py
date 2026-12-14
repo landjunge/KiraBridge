@@ -52,10 +52,14 @@ async def test_mailbox_acceptance_requires_isolation(
         status = await suite.main()
 
     summary = json.loads((tmp_path / "summary.json").read_text())
-    mailbox = summary["checks"]["mailbox_round_trip"]
-    assert mailbox["delivered_to_recipient"] and mailbox["acknowledged"]
+    assert "mailbox_round_trip" not in summary["checks"]
+    mailbox = summary["checks"]["message_history"]
+    for check in (mailbox, summary["checks"]["recipient_not_rewritten"]):
+        assert check["history_verified"] and check["history_unchanged"]
+        assert check["delivered_to_recipient"] is check["acknowledged"] is False
+    assert summary["checks"]["recipient_not_rewritten"]["leaked_to_coordinator"] is False
     assert mailbox["isolation_clean"] is (True if probe_available else None)
     assert mailbox["ok"] is probe_available
-    assert all(c["ok"] for k, c in summary["checks"].items() if k != "mailbox_round_trip")
+    assert all(c["ok"] for k, c in summary["checks"].items() if k != "message_history")
     assert summary["all_ok"] is probe_available
     assert status == (0 if probe_available else 1)

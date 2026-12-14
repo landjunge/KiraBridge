@@ -30,6 +30,11 @@ def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
     app = (desktop / "main.swift").read_text()
     shell = (desktop / "FamilyShell.swift").read_text()
     layout = (desktop / "FamilyComponents.swift").read_text()
+    css = (desktop.parents[1] / "src/kirabridge/console_assets/family-console.css").read_text()
+    width = re.search(r"static let sidePanelWidth: CGFloat = (\d+)", layout)
+    assert width and f"--side-panel-width: {width[1]}px;" in css
+    for side in ("left", "right"):
+        assert f"--{side}-panel-width: var(--side-panel-width);" in css
     # Build 4 startup size: both 292-point side panels fit next to the 670-point center.
     assert "let bothPanelsWidth = 2 * panelWidth + mainMin + 2 * divider" in layout
     window = app.split("func makeMainWindow(", 1)[1].split("\n    func applyFamilyLanguage", 1)[0]

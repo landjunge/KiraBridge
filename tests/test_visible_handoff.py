@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+import uuid
 
 import pytest
 from conftest import request
@@ -9,6 +10,19 @@ from test_mcp import http_bridge  # noqa: F401
 from kirabridge.bridge_core.config import AgentConfig, VisibleTerminalBinding
 from kirabridge.bridge_core.models import AgentInput, BridgeError, UncertainExecution
 from kirabridge.message_manager import MessageSend
+
+
+def addressed_message(bridge, target, message_id):
+    """Simulate a cooperating recipient with a receipt for this exact handoff."""
+    message = bridge.messages.get(target, message_id)
+    assert message["recipient"] == target
+    if not message.get("receipt"):
+        # Standalone agent.execute owns a visible handoff without a message job.
+        receipt = str(uuid.uuid4())
+        bridge.store.db.execute("UPDATE messages SET receipt=? WHERE id=?", (receipt, message_id))
+        bridge.messages.mark_input_started(target, message_id)
+        return bridge.messages.get(target, message_id)
+    return message
 
 
 @pytest.fixture
@@ -78,7 +92,7 @@ def visible(bridge, config, monkeypatch):
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         target = transport.get("target", "grok")
-        # The cooperating test receiver reads its authenticated mailbox. Routing
+        # The cooperating test receiver reads the exact submitting ID. Routing
         # metadata is no longer extracted from injected instructions in the UI.
         addressed = bridge.store.db.execute(
             "SELECT message_id FROM visible_handoffs WHERE target=? AND state='submitting'",
@@ -91,10 +105,9 @@ def visible(bridge, config, monkeypatch):
         )
         if transport["fail"]:
             raise UncertainExecution("uncertain_return", "Unknown return delivery")
-        messages = bridge.messages.receive(target)["messages"]
         if not addressed:
             return  # Literal session.input sends no work message and requires no ACK.
-        message = next(m for m in messages if m["id"] == addressed[0])
+        message = addressed_message(bridge, target, addressed[0])
         if transport["ack"]:
             bridge.messages.ack(target, message["id"], message["receipt"])
         if transport["reply"]:
@@ -368,7 +381,7 @@ async def test_default_observer_timeout_does_not_reactivate_released_input_slot(
         },
     )
     if late_ack:
-        original = bridge.messages.receive("grok")["messages"][0]
+        original = addressed_message(bridge, "grok", before["message_id"])
         bridge.messages.ack("grok", original["id"], original["receipt"])
     with pytest.raises(UncertainExecution) as error:
         await waiter
@@ -489,7 +502,7 @@ async def test_released_body_only_slot_does_not_override_current_return_guards(
     before = bridge.visible_handoffs.status("chatgpt", "released-before-menu")
     assert bridge.visible_handoffs.body_only_input_released(before)
     if late_ack:
-        original = bridge.messages.receive("codex")["messages"][0]
+        original = addressed_message(bridge, "codex", result["message_id"])
         assert original["id"] == result["message_id"]
         bridge.messages.ack("codex", original["id"], original["receipt"])
     transport["text"] = frame
@@ -607,7 +620,7 @@ async def test_legacy_hash_without_wait_field_accepts_genuine_late_reply_without
     bridge, transport = visible
     args = AgentInput(agent="grok", prompt="Historical body", cwd="/tmp", timeout=0.01)
     original = retain_legacy_handoff(bridge, args)
-    delivered = bridge.messages.receive("grok")["messages"][0]
+    delivered = addressed_message(bridge, "grok", original["id"])
     bridge.messages.ack("grok", delivered["id"], delivered["receipt"])
     bridge.messages.send(
         "grok",
@@ -1375,11 +1388,7 @@ async def test_wait_for_reply_handoff_catalog_call_count(bridge, config, monkeyp
         addressed = bridge.store.db.execute(
             "SELECT message_id FROM visible_handoffs WHERE target='grok' AND state='submitting'"
         ).fetchone()
-        message = next(
-            item
-            for item in bridge.messages.receive("grok")["messages"]
-            if item["id"] == addressed[0]
-        )
+        message = addressed_message(bridge, "grok", addressed[0])
         bridge.messages.ack("grok", message["id"], message["receipt"])
         bridge.messages.send(
             "grok",

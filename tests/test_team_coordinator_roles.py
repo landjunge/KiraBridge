@@ -197,7 +197,7 @@ def test_visible_terminal_coordinator_requires_exact_recorded_process_binding(do
     assert domain.coordinator_roles._eligible(TEAM, "codex") is None
 
 
-def test_visible_terminal_coordinator_inbox_message_is_queued_for_bound_session(domain):
+def test_visible_terminal_coordinator_message_never_delegates_work(domain):
     setup_team(domain, coordinator="codex")
     _bind_visible_codex(domain)
     record(domain, "codex", session="codex-visible-inbox")
@@ -209,11 +209,8 @@ def test_visible_terminal_coordinator_inbox_message_is_queued_for_bound_session(
         "JOIN team_work w ON w.id=n.work_id WHERE n.message_id=?",
         (sent["id"],),
     ).fetchone()
-    assert notification is not None
-    assert notification["assignee"] == "codex"
-    assert notification["state"] == "queued"
-    assert json.loads(notification["session"])["session_id"] == "codex-visible-inbox"
-    assert domain.wake.is_set()
+    assert notification is None
+    assert domain.pending() == []
 
 
 def test_stale_visible_terminal_binding_keeps_inbox_message_but_does_not_wake_old_target(domain):
@@ -590,7 +587,7 @@ def test_parallel_claude_sessions_are_distinct_without_provider_model_claim(doma
     assert status(domain)["candidates"] == []
 
 
-def test_managed_notification_uses_exact_session_and_records_real_ack(domain):
+def test_managed_coordinator_send_and_replay_never_delegate_notification(domain):
     setup_team(domain)
     record(domain, "grok")
     stored = role_message(domain, "once")
@@ -600,27 +597,28 @@ def test_managed_notification_uses_exact_session_and_records_real_ack(domain):
         "SELECT work_id FROM team_coordinator_notifications WHERE message_id=?",
         (stored["id"],),
     ).fetchone()
-    claim = domain.claim(notification["work_id"])
-    assert claim["resume_session"] == "grok-session"
+    assert notification is None
     assert domain._message(TEAM, stored["id"])["acknowledged"] is None
-    result = "ACK COORDINATOR MESSAGE " + stored["id"] + "\nA completed reply."
-    observed = core(
-        domain,
-        claim,
-        evidence={"adapter": "codex", "session_id": "grok-session"},
-        result={"success": True, "text": result},
+    assert domain.pending() == []
+
+
+def test_old_coordinator_notifications_never_claimed_but_unrelated_work_remains(domain):
+    setup_team(domain)
+    record(domain, "grok")
+    stored = role_message(domain, "historic")
+    old = domain.delegate(
+        "local", work(team_id=TEAM, assignee="grok", idempotency_key="legacy-notice")
     )
-    domain.bind_task(claim["id"], observed)
-    domain.finish(claim["id"], result, {"model_turn_completed": True})
-    original = domain._message(TEAM, stored["id"])
-    assert original["acknowledged"] is not None
-    replies = [
-        item
-        for item in domain.messages("local", TEAM)["messages"]
-        if item["reply_to"] == original["id"]
-    ]
-    assert len(replies) == 1
-    assert replies[0]["recipient"] == "local" and replies[0]["body"] == "A completed reply."
+    ordinary = domain.delegate(
+        "local", work(team_id=TEAM, assignee="grok", idempotency_key="ordinary-work")
+    )
+    domain.store.db.execute(
+        "INSERT INTO team_coordinator_notifications VALUES(?,?,?,?)",
+        (stored["id"], old["id"], TEAM, "{}"),
+    )
+    assert domain.claim(old["id"]) is None
+    assert [item["id"] for item in domain.pending()] == [ordinary["id"]]
+    assert domain._work(old["id"])["state"] == "queued"
 
 
 def test_authorized_status_does_not_offer_write_controls_to_read_only_owner(domain):

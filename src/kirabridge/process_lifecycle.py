@@ -99,12 +99,42 @@ def boot_identity() -> str | None:
     return value if 8 <= len(value) <= 64 else None
 
 
-def _darwin_generation(pid):
+def darwin_pids() -> list[int]:
+    """One bounded libproc snapshot. An extra slot distinguishes a full buffer."""
+    libproc, _ = _darwin_libs()
+    listing = libproc.proc_listallpids
+    listing.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    listing.restype = ctypes.c_int
+    buffer = (ctypes.c_int * 100001)()
+    count = listing(buffer, ctypes.sizeof(buffer))
+    if not 0 < count < len(buffer):
+        raise ValueError("Incomplete process census")
+    return buffer[:count]
+
+
+def _darwin_bsd_info(pid):
     libproc, _ = _darwin_libs()
     info = _ProcBsdInfo()
     size = ctypes.sizeof(info)
     written = libproc.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), size)
     if written != size or info.pbi_pid != pid or not info.pbi_start_tvsec:
+        return None
+    return info
+
+
+def darwin_census_identity(pid: int) -> tuple[int, int, str, int]:
+    """Return effective UID, PGID, state and kernel birth, including foreign UIDs and zombies."""
+    info = _darwin_bsd_info(pid)
+    if info is None or not 1 <= info.pbi_status <= 5 or info.pbi_start_tvusec >= 1000000:
+        raise ValueError("Unverified process identity")
+    birth = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec
+    return info.pbi_uid, info.pbi_pgid, "Z" if info.pbi_status == 5 else "live", birth
+
+
+def _darwin_generation(pid):
+    info = _darwin_bsd_info(pid)
+    # Darwin SZOMB retains a PID and birth until waitpid.
+    if info is None or info.pbi_status == 5:
         return None
     return {
         "birth": f"{info.pbi_start_tvsec}.{info.pbi_start_tvusec:06d}",

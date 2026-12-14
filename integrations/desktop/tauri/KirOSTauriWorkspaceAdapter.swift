@@ -116,6 +116,13 @@ final class KirOSTauriWorkspaceAdapter: NSObject, NSPopoverDelegate {
                     return workspace?.permitsInput(in: pane.id) == true
                 }, trackUnknownPreparation: true)
         }
+        controller.readOriginal = { [weak self] arguments, done in
+            guard let self, let generation = self.generation, self.permitsWork(generation),
+                  let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }
+            FamilyInstalledKirOS(authority: authority).readOriginal(arguments) { [weak self] frame in
+                done(self?.permitsWork(generation) == true ? frame : nil)
+            }
+        }
         controller.showsTeamMenuInCenter = true
         controller.onContextChanged = { [weak self] team, member in self?.updateResults(team: team, member: member) }
         controller.launchError = { L("family.kirosInstallUnavailable") }

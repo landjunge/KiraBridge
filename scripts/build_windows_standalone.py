@@ -7,7 +7,6 @@ import argparse
 import hashlib
 import io
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -24,16 +23,15 @@ from kirabridge.windows_runtime import validate_bundled_runtime  # noqa: E402
 
 
 def add_pinned(payload: Path, repo: Path, name: str, variable: str, marker: str) -> str | None:
-    """Desktop module source at the source's pin (``<variable>`` in scripts/build_release.py)."""
-    recipe = payload / "scripts" / "build_release.py"
-    pin = (
-        re.search(rf'^{variable} = "([0-9a-f]{{40}})"$', recipe.read_text(), re.M)
-        if recipe.is_file()
-        else None
-    )
+    """Desktop module source at the named pin in packaged release-versions.json."""
+    version_source = payload / "src" / "kirabridge" / "release-versions.json"
+    if not version_source.is_file():
+        return None
+    from kirabridge.release_versions import load_release_versions
+
+    pin = load_release_versions(version_source).get(variable)
     if pin is None:
         return None
-    pin = pin[1]
     # Committed bytes on every build host: no autocrlf rewrite, same fingerprint everywhere.
     archive = subprocess.check_output(
         ["git", "-C", str(repo), "-c", "core.autocrlf=false", "archive", "--format=tar", pin]

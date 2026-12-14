@@ -21,7 +21,7 @@ async def execute(bridge, task, args, running, progress):
     expected = bridge.outputs.captured_input_view(
         principal, args.pane_id, args.expected_pid, args.expected_cursor
     )
-    selected = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+    selected = await bridge.sessions.handoff_selected(principal, args.pane_id, args.expected_pid)
     if selected.get("transport") != "terminal_app":
         raise BridgeError("visible_terminal_required", "Return requires a visible native tab")
     target, binding = bridge.sessions.explicit_agent_binding(selected)
@@ -49,6 +49,12 @@ async def execute(bridge, task, args, running, progress):
             if observed.get("state") == "target_changed":
                 raise VisibleReadinessError(observed)
             readiness = return_readiness(target, expected, binding, observed.get("protocol"))
+            if target == "codex" and readiness.get("reason") == "unrecognized_footer_or_dialog":
+                from kirabridge.cli_adapters.rendering import verified_title_frames
+
+                (frame,) = await verified_title_frames(bridge, binding, expected)
+                if frame != expected:
+                    readiness = return_readiness(target, frame, binding, observed.get("protocol"))
             if args.key == "escape":
                 from kirabridge.cli_navigation import return_to_input
 

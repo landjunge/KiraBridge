@@ -1,4 +1,4 @@
-"""Project established TeamWork milestones into the existing ChatGPT team inbox."""
+"""Project established TeamWork milestones into read-only team history."""
 
 from __future__ import annotations
 
@@ -141,7 +141,8 @@ class ChatGPTTeamStatus:
             "AND e.kind='team.continuation_selected' "
             "AND CASE WHEN json_valid(e.metadata) "
             "THEN json_extract(e.metadata,'$.predecessor_work_id') END=?)) "
-            "AND w.state IN ('queued','queued_manual','accepted','accepted_manual','running') "
+            "AND w.state IN ('queued','queued_manual','queued_targeted',"
+            "'accepted','accepted_manual','accepted_targeted','running') "
             "ORDER BY w.seq LIMIT 1",
             (work["team_id"], work["id"], work["id"]),
         ).fetchone()
@@ -173,6 +174,7 @@ class ChatGPTTeamStatus:
                     "running": "in Bearbeitung" if next_work["start_proven"] else "zugeordnet",
                     "accepted": "angenommen",
                     "accepted_manual": "angenommen",
+                    "accepted_targeted": "angenommen",
                 }.get(next_work["state"], "zugeordnet")
                 return f"{body} Folgeauftrag {next_id} ist {detail}.", {"followup_work_id": next_id}
             return (
@@ -229,6 +231,7 @@ class ChatGPTTeamStatus:
                     # agent's public message key cannot occupy that receipt.
                     idempotency_key="kb-status-send-" + uuid.uuid4().hex,
                 ),
+                history_only=True,
             )
             self._remember_status({**dict(team), "id": event["team_id"]}, key, event, message)
             self.teams._event(

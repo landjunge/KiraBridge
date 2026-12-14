@@ -693,7 +693,7 @@ def test_messages_and_work_utf8_bounds_apply_before_insertion(domain):
     domain.config.team.max_pending_per_member = 1
     domain.send("codex", message())
     inbox = domain.send("codex", message(idempotency_key="second"))
-    assert inbox["limit_notes"] == ["message_queue_full"]
+    assert "limit_notes" not in inbox
     assert len(domain.messages("local", "test-team")["messages"]) == 2
     domain.delegate("codex", work(assignee="grok"))
     queued = domain.delegate("codex", work(assignee="grok", idempotency_key="second"))
@@ -1142,7 +1142,7 @@ def test_roster_and_manual_authorization_revocation_are_rechecked_before_dispatc
         domain.get("grok", "test-team")
 
 
-def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byte_bound(domain):
+def test_context_selects_recent_results_and_history_only_with_byte_bound(domain):
     recent_work = []
     for index in range(21):
         item = domain.delegate(
@@ -1165,7 +1165,6 @@ def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byt
         )
         for index in range(18)
     ]
-    own_pending = [{k: v for k, v in m.items() if not k.startswith("wake_")} for m in own_pending]
     latest = [
         domain.send("codex", message(body="ä" * 3000, idempotency_key=f"latest-{index}"))
         for index in range(16)
@@ -1178,14 +1177,8 @@ def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byt
         item["id"] for item in reversed(recent_work[-16:])
     ]
     assert context["work"][0]["result"].startswith("RESULT-20:")
-    assert context["messages"][:16] == [
-        {**item, "body": context["messages"][index]["body"], "body_truncated": True}
-        for index, item in enumerate(own_pending[:16])
-    ]
-    assert [item["id"] for item in context["messages"][16:]] == [
-        item["id"] for item in reversed(latest)
-    ]
-    assert len({item["id"] for item in context["messages"]}) == 32
+    assert [item["id"] for item in context["messages"]] == [item["id"] for item in reversed(latest)]
+    assert not {m["id"] for m in own_pending}.intersection(m["id"] for m in context["messages"])
     assert all(item["acknowledged"] is None for item in context["messages"])
     assert all(len(item["body"].encode("utf-8")) <= 2048 for item in context["messages"])
     assert all(len(item["result"].encode("utf-8")) <= 2048 for item in context["work"])
@@ -1804,3 +1797,151 @@ def test_qwen_owned_idle_resume_revalidates_seal_and_generation(domain, fault):
         domain.config.agents["codex"].model = "other"
     with pytest.raises(BridgeError):
         proof.validate_effect(task, args, profile)
+
+
+def test_compact_board_prioritizes_active_without_exposing_content(domain):
+    def assign(key):
+        return domain.delegate("codex", work(assignee="grok", body="PRIVATE", idempotency_key=key))
+
+    active = assign("old-active")
+    done = assign("done")
+    claimed = domain.claim(done["id"])
+    observed = core(
+        domain,
+        claimed,
+        evidence={
+            "session_id": "PRIVATE",
+            "raw": "PRIVATE",
+            "prompt_tokens": 0,
+            "completion_tokens": 12,
+            "total_tokens": True,
+            "budget": {"limit_usd": 3.5, "remaining_tokens": -1, "raw": "PRIVATE"},
+        },
+    )
+    domain.bind_task(done["id"], observed)
+    domain.finish(done["id"], "PRIVATE RESULT", {"metering": {"usage": {"total_tokens": 99}}})
+    recent = assign("new-active")
+    blocked = assign("blocked")
+    domain.fail(blocked["id"], "blocked", "needs_input", {"raw": "PRIVATE"})
+    page = domain.work_list("local", "test-team", limit=3, compact=True)
+    assert set(page) == {"work", "truncated"} and page["truncated"] is True
+    assert [row["id"] for row in page["work"]] == [recent["id"], active["id"], blocked["id"]]
+    assert all("usage" not in row and "budget" not in row for row in page["work"])
+    full = domain.work_list("local", "test-team", limit=4, compact=True)
+    assert full["truncated"] is False
+    last = full["work"][-1]
+    assert last["id"] == done["id"]
+    assert last["usage"] == {"prompt_tokens": 0, "completion_tokens": 12}
+    assert last["budget"] == {"limit_usd": 3.5}
+    assert "PRIVATE" not in canonical(full)
+    assert all(
+        not {"body", "result", "evidence", "resume_session"} & row.keys() for row in full["work"]
+    )
+    assert domain.work_list("local", "test-team", after=blocked["seq"], compact=True) == {
+        "work": [],
+        "truncated": False,
+    }
+    legacy = domain.work_list("local", "test-team", limit=1)
+    assert legacy["next_cursor"] == active["seq"] and legacy["work"][0]["body"] == "PRIVATE"
+    with pytest.raises(BridgeError):
+        domain.work_list("local", "test-team", limit=101, compact=True)
+    with pytest.raises(BridgeError):
+        domain.work_list("outsider", "test-team", compact=True)
+
+
+async def test_compact_board_is_opt_in_read_only_mcp(domain):
+    from kirabridge.mcp_gateway.server import create_server
+
+    tools = {tool.name: tool for tool in await create_server(domain.bridge).list_tools()}
+    tool = tools["team_work_list"]
+    assert tool.annotations.readOnlyHint is True
+    assert tool.inputSchema["properties"]["compact"]["default"] is False
+
+
+async def test_usage_receives_only_sealed_work_reference(domain, bridge, monkeypatch):
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    monkeypatch.setattr(bridge, "teams", domain)
+    seen = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        seen.append((provider, work_id))
+
+    monkeypatch.setattr(bridge.agents, "tollgate_recorder", lambda: recorder)
+    monkeypatch.setattr(bridge.agents, "budget_note", AsyncMock(return_value={"decision": "allow"}))
+    result = {
+        "success": True,
+        "evidence": {"reported_cost_usd": 0.25, "work_id": "tw-" + "a" * 32},
+    }
+    run = AsyncMock(return_value=result)
+    monkeypatch.setattr(bridge.agents, "run_agent", run)
+    await bridge._execute_operation(task, AsyncMock(), AsyncMock())
+    assert seen == [("kirabridge", item["id"])]
+    assert "work_id" not in run.call_args.kwargs
+    domain.store.db.execute("UPDATE tasks SET request_hash='other' WHERE id=?", (task["id"],))
+    with pytest.raises(BridgeError, match="sealed request"):
+        await bridge._execute_operation(task, AsyncMock(), AsyncMock())
+    assert len(seen) == 1
+
+
+def test_observation_work_id_requires_current_membership_and_seal(domain, bridge):
+    from kirabridge.observation_export import export_workflow_observations
+
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    with domain.store.transaction():
+        domain.store.audit("task.accepted", "codex", task["id"], {"work_id": "tw-" + "f" * 32})
+
+    def event():
+        result = export_workflow_observations(bridge, "codex", task_ids=[task["id"]])
+        return result["events"][0]
+
+    enriched = event()
+    assert enriched["work_id"] == item["id"]
+    assert enriched["source_id"].startswith("kb-work-")
+    policy = domain.config.principals["codex"]
+    policy.capabilities = [cap for cap in policy.capabilities if cap != "team.read"]
+    legacy = event()
+    assert "work_id" not in legacy
+    assert legacy["source_id"].startswith("kb-audit-")
+    assert legacy["event_id"] == enriched["event_id"]
+    policy.capabilities.append("team.read")
+    assert event() == enriched
+    db = domain.store.db
+    db.execute("UPDATE team_members SET active=0 WHERE principal='codex'")
+    assert "work_id" not in event()
+    db.execute("UPDATE team_members SET active=1 WHERE principal='codex'")
+    db.execute("UPDATE tasks SET request_hash=? WHERE id=?", ("c" * 64, task["id"]))
+    assert "work_id" not in event()
+
+
+def test_observation_mixed_pages_keep_one_source_without_inheriting_references(domain, bridge):
+    from kirabridge.observation_export import export_workflow_observations
+
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    with domain.store.transaction():
+        domain.store.db.execute(
+            "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,state,"
+            "created,updated) "
+            "SELECT 'standalone',principal,'independent',request_hash,operation,args,state,"
+            "created,updated FROM tasks WHERE id=?",
+            (task["id"],),
+        )
+        for key in ("standalone", task["id"]):
+            domain.store.audit("task.accepted", "codex", key, {"work_id": item["id"]})
+
+    def page(cursor=0):
+        return export_workflow_observations(
+            bridge, "codex", task_ids=["standalone", task["id"]], cursor=cursor, limit=1
+        )
+
+    first = page()
+    second = page(first["next_cursor"])
+    assert first["source_id"] == second["source_id"]
+    assert "work_id" not in first["events"][0]
+    assert second["events"][0].get("work_id") == item["id"], (first, second)
+    domain.store.db.execute("ALTER TABLE team_work RENAME COLUMN core_request_hash TO old_hash")
+    historical = page(first["next_cursor"])
+    assert historical["source_id"].startswith("kb-audit-")
+    assert "work_id" not in historical["events"][0]

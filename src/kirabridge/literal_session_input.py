@@ -131,6 +131,14 @@ async def execute(
                         verified = verifier(
                             target, view["text"], approved.text, before["text"], **verifier_options
                         )
+            if not verified and target == "codex" and verifier is insertion_observed:
+                from kirabridge.cli_adapters.rendering import verified_title_frames
+
+                old, new = await verified_title_frames(
+                    bridge, binding, before["text"], view["text"]
+                )
+                if new != view["text"]:
+                    verified = verifier(target, new, approved.text, old, **verifier_options)
             if not verified and before_cwd is not None:
                 after_cwd = await _task_cwd(bridge.sessions, binding)
                 if after_cwd == before_cwd:

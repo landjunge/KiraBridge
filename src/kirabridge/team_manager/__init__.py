@@ -18,6 +18,8 @@ from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, 
 from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
+from kirabridge.team_manager import compact as compact_board
+from kirabridge.team_manager import targeted_wake, turn_claim, work_reporter, work_wake
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -32,11 +34,18 @@ from kirabridge.team_manager.models import (
     TeamWorkClaim,
     TeamWorkComplete,
     TeamWorkCreate,
+    TeamWorkProgress,
     TeamWorkReprocess,
 )
 from kirabridge.team_manager.status_reporting import ChatGPTTeamStatus
 
 SCHEMA = """
+CREATE TEMP TABLE IF NOT EXISTS kiros_turn_grants (
+ message_id TEXT PRIMARY KEY, revision TEXT NOT NULL, issued REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kiros_turn_claims (
+ message_id TEXT PRIMARY KEY, nonce TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS teams (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL,
  coordinator TEXT NOT NULL, revision INTEGER NOT NULL, created REAL NOT NULL
@@ -59,6 +68,8 @@ CREATE TABLE IF NOT EXISTS team_messages (
 );
 CREATE INDEX IF NOT EXISTS team_message_order ON team_messages(team_id,seq);
 CREATE INDEX IF NOT EXISTS team_message_inbox ON team_messages(recipient,acknowledged);
+CREATE INDEX IF NOT EXISTS team_codex_replies ON team_messages(team_id,reply_to)
+ WHERE recipient='codex' AND kind IN ('answer','result');
 CREATE TABLE IF NOT EXISTS team_work (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
  team_id TEXT NOT NULL REFERENCES teams(id), assigned_by TEXT NOT NULL, assignee TEXT NOT NULL,
@@ -67,6 +78,22 @@ CREATE TABLE IF NOT EXISTS team_work (
  core_task_id TEXT UNIQUE, core_request_hash TEXT, resume_session TEXT, result TEXT,
  evidence TEXT NOT NULL DEFAULT '{}', error TEXT, session_generation INTEGER,
  created REAL NOT NULL, claimed REAL, started REAL, finished REAL
+);
+CREATE TABLE IF NOT EXISTS team_work_targets (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), session TEXT NOT NULL,
+ generation INTEGER NOT NULL, identity_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_work_reporters (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), session TEXT, generation INTEGER NOT NULL,
+ identity_hash TEXT, route_hash TEXT
+);
+CREATE TABLE IF NOT EXISTS team_work_wakes (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), origin TEXT NOT NULL,
+ revision INTEGER NOT NULL, attempt TEXT, event_seq INTEGER UNIQUE REFERENCES team_events(seq)
+);
+CREATE TABLE IF NOT EXISTS team_work_wake_events (
+ work_id TEXT NOT NULL REFERENCES team_work_wakes(work_id),
+ event_seq INTEGER PRIMARY KEY REFERENCES team_events(seq), attempt TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS team_sessions (
  team_id TEXT NOT NULL REFERENCES teams(id), principal TEXT NOT NULL,
@@ -89,9 +116,13 @@ CREATE TABLE IF NOT EXISTS team_events (
  at REAL NOT NULL, kind TEXT NOT NULL, principal TEXT NOT NULL,
  object_id TEXT, metadata TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS team_work_progress_latest ON team_events(team_id,object_id,seq)
+ WHERE kind='team.work_progress';
 CREATE INDEX IF NOT EXISTS team_chatgpt_status_events ON team_events(team_id,seq)
  WHERE (CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.chatgpt_status_key') END)
  IS NOT NULL;
+CREATE INDEX IF NOT EXISTS team_codex_requests ON team_events(team_id,object_id)
+ WHERE kind='team.message_native_ping_requested';
 CREATE INDEX IF NOT EXISTS team_native_ping_queue ON team_events(seq,team_id,object_id)
  WHERE kind='team.message_native_ping_queued';
 CREATE INDEX IF NOT EXISTS team_native_ping_outcomes ON team_events(team_id,object_id,kind)
@@ -124,7 +155,6 @@ SESSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
 # persisted session store, so they are excluded.
 RESUME_ADAPTERS = {"codex", "grok_acp", "opencode_http", "opencode_http_v2", "qwen_acp"}
 TRACKED_SESSION_ADAPTERS = RESUME_ADAPTERS | {"qwen_acp"}
-NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES = 4
 
 
 def _bounded_text(text, limit):
@@ -257,6 +287,19 @@ class TeamManager:
             }
             if "session_generation" not in work_columns:
                 self.store.db.execute("ALTER TABLE team_work ADD COLUMN session_generation INTEGER")
+            observation_columns = {
+                row["name"]
+                for row in self.store.db.execute("PRAGMA table_info(team_session_observations)")
+            }
+            # Repair the first VIEW3 schema atomically. Older releases insert
+            # eight positional values, so their table must keep exactly eight columns.
+            if "thread_id" in observation_columns:
+                self.store.db.execute(
+                    "INSERT INTO team_codex_threads(work_id,thread_id) "
+                    "SELECT work_id,thread_id FROM team_session_observations "
+                    "WHERE thread_id IS NOT NULL"
+                )
+                self.store.db.execute("ALTER TABLE team_session_observations DROP COLUMN thread_id")
             message_columns = {
                 row["name"] for row in self.store.db.execute("PRAGMA table_info(team_messages)")
             }
@@ -425,13 +468,36 @@ class TeamManager:
     def publish_chatgpt_status(self):
         return self.chatgpt_status.publish()
 
-    def _active_work_observed_at(self, member, worker):
+    def begin_message_action(self, work_id, key):
+        """Fence the single outbound call before crossing the worker RPC boundary."""
+        with self.store.transaction():
+            work = self._work(work_id)
+            if work["state"] != "processing_result":
+                raise BridgeError("state_conflict", "Message action requires a completed turn")
+            if self.store.db.execute(
+                "SELECT 1 FROM team_events WHERE team_id=? AND object_id=? "
+                "AND kind='team.message_action_attempt' AND json_extract(metadata,'$.key')=?",
+                (work["team_id"], work_id, key),
+            ).fetchone():
+                return False
+            self._event(
+                work["team_id"],
+                work["assignee"],
+                "team.message_action_attempt",
+                work_id,
+                key=key,
+                automatic_retry=False,
+            )
+            return True
+
+    def _active_work_observed_at(self, member, worker, *, work_id=None):
         """Read positive start evidence under the exact current Core lease."""
         checked_at = time.time()
         rows = self.store.db.execute(
             "SELECT t.id,t.receipt,t.started,t.state FROM team_work w "
             "JOIN tasks t ON t.id=w.core_task_id "
             "WHERE w.team_id=? AND w.assignee=? AND w.state='running' "
+            "AND (? IS NULL OR w.id=?) "
             "AND t.principal=w.assignee AND t.operation='agent.execute' "
             "AND json_extract(t.args,'$.agent')=? AND t.request_hash=w.core_request_hash "
             "AND t.state='running' AND t.started IS NOT NULL AND t.receipt<>'' "
@@ -440,6 +506,8 @@ class TeamManager:
             (
                 member["team_id"],
                 member["principal"],
+                work_id,
+                work_id,
                 worker.agent,
                 self.bridge.tasks.owner,
                 checked_at,
@@ -465,6 +533,17 @@ class TeamManager:
                         and evidence["turn_id"]
                     ):
                         return checked_at
+                if work_id is not None:
+                    # For reports, a process alone cannot identify the assignee's turn.
+                    target = self.config.visible_handoffs.codex_return
+                    if (
+                        worker.execution_scope == "existing_visible_terminal"
+                        and target
+                        and evidence.get("session_id") == target.thread_id
+                        and self.chatgpt_status.confirmed_start(dict(task), evidence)
+                    ):
+                        return checked_at
+                    continue
                 if (
                     evidence.get("evidence_type") == "local_process_spawned"
                     and type(evidence.get("pid")) is int
@@ -473,10 +552,18 @@ class TeamManager:
                     return checked_at
         return None
 
-    def _member_availability(self, member):
+    def _member_availability(self, member, *, targeted=False):
         principal = member["principal"]
         worker = self.config.team.workers.get(principal)
         policy = self.config.principals.get(principal)
+        # A recorded target is not delivery. Only the work's own claim can prove receipt.
+        if targeted:
+            return {
+                "route": "manual_session",
+                "status": "unknown",
+                "reason": "session_bound_delivery_unverified",
+                "usable_for_input": False,
+            }
         automatic = bool(worker and worker.agent)
         evidence = {
             "route": "automatic" if automatic else "manual_inbox",
@@ -1332,6 +1419,21 @@ class TeamManager:
         finally:
             SENDER_SESSION.reset(token)
 
+    def _codex_return_requested(self, request):
+        # The same write transaction records the first request before dispatch.
+        # An unknown outcome or a still-running attempt must not permit a retry.
+        return (
+            self.store.db.execute(
+                "SELECT 1 FROM team_messages m JOIN team_events e "
+                "ON e.team_id=m.team_id AND e.object_id=m.id "
+                "WHERE m.team_id=? AND m.reply_to=? AND m.body=? "
+                "AND m.recipient='codex' AND m.kind IN ('answer','result') "
+                "AND e.kind='team.message_native_ping_requested' LIMIT 1",
+                (request.team_id, request.reply_to, request.body),
+            ).fetchone()
+            is not None
+        )
+
     def _send_entry(self, principal, request: TeamMessageSend):
         from kirabridge.message_manager import MessageSend
         from kirabridge.voice_channel import VOICE_PRINCIPALS
@@ -1359,11 +1461,13 @@ class TeamManager:
             )
         return self.bridge.messages.voice_policy.send(principal, request, None, transport="team")
 
-    def _send(self, principal, request, *, message_id=None, validate_only=False):
+    def _send(
+        self, principal, request, *, message_id=None, validate_only=False, history_only=False
+    ):
         self._automatic(principal)
         self._size(request.body, self.config.team.max_body_bytes)
-        can_wake = request.kind in WAKING_MESSAGE_KINDS
-        native_ping_enrolled = notified = False
+        can_wake = not history_only and request.kind in WAKING_MESSAGE_KINDS
+        native_ping_enrolled = False
         wake = None
         sender_session = SENDER_SESSION.get()
         # Select the storage namespace from the authenticated session, never the request.
@@ -1374,7 +1478,6 @@ class TeamManager:
             if addressed_role:
                 prior = self._previous_message(principal, request, sender_session, operation)
                 if prior and not validate_only:
-                    self._ensure_ticket(principal, request, prior)
                     return self._message(request.team_id, prior)
             recipient = team["coordinator"] if addressed_role else request.recipient
             if not recipient:
@@ -1386,7 +1489,6 @@ class TeamManager:
                 return None
             prior = self._previous_message(principal, request, sender_session, operation)
             if prior:
-                self._ensure_ticket(principal, request, prior)
                 return self._message(request.team_id, prior)
             recipient_session = request.recipient_session
             if request.reply_to:
@@ -1403,8 +1505,7 @@ class TeamManager:
                 recipient_session = recipient_session or asked
             if recipient_session:
                 self._active_session(recipient_session, recipient)
-            # A message for one session never takes a name-based route (ticket, native ping,
-            # coordinator notification): those reach whichever window holds the name.
+            # A session address must never reach another window via a name-based route.
             name_wake = can_wake and not recipient_session
             notes = []
             if (
@@ -1412,14 +1513,17 @@ class TeamManager:
                 >= self.config.team.max_messages
             ):
                 notes.append("message_store_full")
-            count = self.store.db.execute(
-                "SELECT count(*) FROM team_messages WHERE recipient=? AND acknowledged IS NULL "
-                "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-                "h.queue_id='team-messages' AND h.item_id=team_messages.id)",
-                (recipient,),
-            ).fetchone()[0]
-            if count >= self.config.team.max_pending_per_member:
-                notes.append("message_queue_full")
+            direct_request = (
+                message_id is None
+                and not history_only
+                and not request.reply_to
+                and request.recipient == "kiros"
+                and principal != "kiros"
+                and request.kind in {"question", "work"}
+                and bool(request.body.strip())
+                and sender_session is not None
+                and recipient_session is not None
+            )
             message_id = message_id or "tm-" + uuid.uuid4().hex
             self.store.db.execute(
                 "INSERT INTO team_messages(id,team_id,sender,recipient,kind,body,reply_to,created,"
@@ -1438,19 +1542,62 @@ class TeamManager:
                 ),
             )
             self._remember(principal, request.team_id, operation, request, message_id)
+            # Pin the asking session when the question is recorded. An old conversation
+            # or a later coordinator must never inherit a return route.
+            origin = None
+            if (
+                not history_only
+                and principal == team["coordinator"] == "codex"
+                and not request.reply_to
+                and request.kind in WAKING_MESSAGE_KINDS
+                and sender_session is not None
+            ):
+                target = self.coordinator_roles.codex_return_target(request.team_id)
+                if target and sender_session == target["host_session"]:
+                    origin = target
+            return_target = None
+            if (
+                not history_only
+                and recipient == team["coordinator"] == "codex"
+                and principal != recipient
+                and request.kind in {"answer", "result"}
+                and request.reply_to
+                and recipient_session is not None
+                and recipient_session == parent["sender_session"]
+                and parent["kind"] in WAKING_MESSAGE_KINDS
+                and not parent["reply_to"]
+            ):
+                original = self.store.db.execute(
+                    "SELECT metadata FROM team_events WHERE team_id=? AND object_id=? "
+                    "AND kind='team.message_recorded' LIMIT 1",
+                    (request.team_id, request.reply_to),
+                ).fetchone()
+                target = self.coordinator_roles.codex_return_target(request.team_id)
+                if (
+                    target
+                    and recipient_session == target["host_session"]
+                    and original
+                    and json.loads(original[0]).get("codex_origin") == digest(target)
+                    and not self._codex_return_requested(request)
+                ):
+                    return_target = target
+                    can_wake = True
             self._event(
                 request.team_id,
                 principal,
-                "team.message_queued",
+                "team.message_recorded",
                 message_id,
                 recipient=recipient,
                 **({"recipient_role": "coordinator"} if addressed_role else {}),
+                **({"codex_origin": digest(origin)} if origin else {}),
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
+            if direct_request and turn_claim.offer(self, message_id, recipient_session):
+                wake = ("offered", "kiros_turn_claim")
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
-            if (
+            if return_target or (
                 name_wake
                 and recipient == "codex"
                 and team["coordinator"] == "codex"
@@ -1463,41 +1610,51 @@ class TeamManager:
                     )
                 )
             ):
-                # This durable marker enrolls only this newly-created, explicitly
-                # addressed message. Replays return above and cannot enqueue a
-                # second native notification.
+                # Audit only. A durable record never authorizes dispatch on restart.
                 self._event(
                     request.team_id,
                     principal,
-                    "team.message_native_ping_queued",
+                    "team.message_native_ping_requested",
                     message_id,
                     recipient="codex",
                     **({"coordinator_binding_sha256": digest(binding)} if binding else {}),
+                    **({"return_target": digest(return_target)} if return_target else {}),
                 )
                 native_ping_enrolled = True
-            elif (
-                addressed_role
-                and name_wake
-                and not self._ticket_target(principal, recipient, request.team_id)
-            ):
-                notified = self.coordinator_roles.queue_notification(
-                    principal, message_id, request.team_id, recipient
-                )
-                wake = ("waking", "coordinator_notification") if notified else None
         if native_ping_enrolled:
-            self.bridge.team_dispatcher.wake_native_ping()
-            wake = ("waking", "native_ping")
-        elif name_wake and wake is None:
+            wake = self.bridge.team_dispatcher.submit_native_ping(
+                request.team_id,
+                message_id,
+                principal,
+                **({"return_target": return_target} if return_target else {}),
+            )
+        elif name_wake:
             wake = self._delivery_ticket(
                 principal, request, recipient, message_id, addressed_role=addressed_role
             )
         stored = self._message(request.team_id, message_id)
         if can_wake:
-            if wake is None and not name_wake:
-                wake = ("inbox_only", "session_addressed")
             if wake is None:
-                wake = ("inbox_only", self._inbox_only_reason(recipient, request.kind))
-            self.wake.set()
+                reason = (
+                    "session_addressed" if recipient_session else self._no_route_reason(recipient)
+                )
+                wake = ("failed", reason)
+            if (
+                wake[0] == "failed"
+                and not self.store.db.execute(
+                    "SELECT 1 FROM team_events WHERE team_id=? AND object_id=? "
+                    "AND kind='team.message_delivery_failed'",
+                    (request.team_id, message_id),
+                ).fetchone()
+            ):
+                self._event(
+                    request.team_id,
+                    principal,
+                    "team.message_delivery_failed",
+                    message_id,
+                    error_code=wake[1],
+                    automatic_retry=False,
+                )
             stored["wake_state"], stored["wake_reason"] = wake
         if notes:
             stored["limit_notes"] = notes
@@ -1533,6 +1690,36 @@ class TeamManager:
             or message.dispatch is False
         ):
             return None
+        # Resolve an existing alias receipt before consulting mutable live bindings.
+        # A route change must never give the same sender/key a second attempt.
+        key = (principal, message.idempotency_key)
+        if self.store.db.execute(
+            "SELECT 1 FROM messages WHERE sender=? AND idem=?", key
+        ).fetchone():
+            return None
+        prior = self.store.db.execute(
+            "SELECT team_id FROM team_operations WHERE principal=? AND idem=? "
+            "AND operation='message' LIMIT 2",
+            key,
+        ).fetchall()
+        if prior:
+            if len(prior) != 1:
+                raise BridgeError("idempotency_conflict", "Ambiguous team message key")
+            team_id = prior[0]["team_id"]
+            self._team(principal, team_id, "team.write", write=True)
+            original = self._previous_message(
+                principal,
+                TeamMessageSend(
+                    team_id=team_id,
+                    recipient=message.recipient,
+                    body=message.body,
+                    kind=message.kind,
+                    idempotency_key=message.idempotency_key,
+                ),
+                None,
+                "message",
+            )
+            return self.alias_get(principal, original)
         team_id = self.alias_team(principal, message.recipient)
         if team_id is None:
             return None
@@ -1584,65 +1771,6 @@ class TeamManager:
         ).fetchone()
         return None if row is None else self.ack(principal, row["team_id"], message_id)
 
-    def _ensure_ticket(self, principal, request, message_id):
-        """A replay (or restart) restores a missing delivery ticket; never a second one.
-
-        The ticket idem `team:<id>` makes this idempotent. Only unacknowledged waking kinds
-        whose recipient is a ticket target qualify, and only while the message is younger
-        than queue_stale_seconds (older backlog is inventory, not fresh authorization).
-        """
-        row = self.store.db.execute(
-            "SELECT recipient,kind,created,acknowledged,recipient_session FROM team_messages "
-            "WHERE id=? AND NOT EXISTS (SELECT 1 FROM queue_holds h "
-            "WHERE h.queue_id='team-messages' AND h.item_id=team_messages.id)",
-            (message_id,),
-        ).fetchone()
-        if (
-            row is None
-            or row["recipient_session"]
-            or row["acknowledged"] is not None
-            or row["kind"] not in WAKING_MESSAGE_KINDS
-            or row["created"] < time.time() - self.bridge.config.queue_stale_seconds
-            or self.store.db.execute(
-                "SELECT 1 FROM messages WHERE idem=? AND sender=?",
-                (TICKET_PREFIX + message_id, principal),
-            ).fetchone()
-            or not self._ticket_target(principal, row["recipient"], request.team_id)
-        ):
-            return
-        self._delivery_ticket(principal, request, row["recipient"], message_id)
-
-    def restore_tickets(self):
-        """At start: give recent unacknowledged team messages without a ticket their ticket."""
-        from types import SimpleNamespace
-
-        rows = self.store.db.execute(
-            "SELECT id,team_id,sender,body,kind FROM team_messages WHERE acknowledged IS NULL "
-            "AND kind IN ('question','work','note') AND created>=? AND recipient_session IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.idem='team:'||team_messages.id) "
-            "AND NOT EXISTS (SELECT 1 FROM queue_holds h "
-            "WHERE h.queue_id='team-messages' AND h.item_id=team_messages.id) "
-            "ORDER BY seq",
-            (time.time() - self.bridge.config.queue_stale_seconds,),
-        ).fetchall()
-        for row in rows:
-            try:
-                self._ensure_ticket(
-                    row["sender"],
-                    SimpleNamespace(team_id=row["team_id"], body=row["body"], kind=row["kind"]),
-                    row["id"],
-                )
-            except Exception as error:  # noqa: BLE001 - one bad row must not stop the rest
-                with self.store.transaction():
-                    self._event(
-                        row["team_id"],
-                        row["sender"],
-                        "team.message_delivery_failed",
-                        row["id"],
-                        error_code="ticket_restore_failed",
-                        error=f"{type(error).__name__}: {error}"[:300],
-                    )
-
     def _automatic_execution_receiver(self, recipient):
         """True when this recipient is the operator's automatic-execution worker.
 
@@ -1661,22 +1789,13 @@ class TeamManager:
     def _ticket_target(self, principal, recipient, team_id=None):
         """True when an existing delivery machine (visible or automatic) wakes this recipient.
 
-        Two existing machines qualify: the visible handoff terminal binding (manual/
-        visible-terminal recipients) and the headless receiver channel that message_jobs
-        already runs for an operator-configured automatic worker. Either one makes a
-        ticket meaningful; without either, there is still no wake route and the message
-        stays inbox-only, exactly as before.
-
-        Exception: the Codex coordinator keeps its native ping / inbox notification.
+        A configured native coordinator uses its own exact session instead.
         """
         from kirabridge.voice_channel import VOICE_PRINCIPALS
 
         handoffs = self.config.visible_handoffs
-        # The Codex COORDINATOR keeps its existing wake (native ping / coordinator inbox
-        # notification). Codex as a worker is woken like every bound or automatic worker:
-        # by a ticket.
         native = False
-        if recipient == "codex" and team_id is not None:
+        if recipient == "codex" and team_id is not None and handoffs.native_codex is not None:
             row = self.store.db.execute(
                 "SELECT coordinator FROM teams WHERE id=?", (team_id,)
             ).fetchone()
@@ -1694,7 +1813,7 @@ class TeamManager:
 
         The ticket is an internal row in messages (idem team:<id>) that no reader shows;
         the machine reports back as team.message_delivered. Delivery is not an acknowledgement.
-        A recipient with an existing wake (native ping, coordinator notification) never gets one.
+        A recipient with a native ping never gets a second attempt.
         When the original message addressed the coordinator role (not a fixed principal),
         the ticket keeps that role address so message_manager resolves and tags it itself;
         this is role resolution of an address the sender chose, never a rewrite of one it didn't.
@@ -1723,23 +1842,17 @@ class TeamManager:
                 )
             ticket = self.bridge.messages.send(principal, ticket_message)
         except BridgeError as exc:
-            if exc.code == "team_ticket_inactive":
-                return None
-            self._event(
-                request.team_id,
-                principal,
-                "team.message_delivery_unavailable",
-                message_id,
-                error_code=exc.code,
-            )
             return ("failed", exc.code)
-        if "id" in ticket and not ticket.get("message_buffer"):
-            self.bridge.message_receiver.submit_threadsafe(principal, ticket["id"])
+        # MessageManager's delivery hook is the sole admission point.
+        job = ticket.get("processing")
+        if not job or job["state"] in {"failed", "blocked", "cancelled", "unknown"}:
+            return ("failed", (job or {}).get("error") or "delivery_unavailable")
+        if job["state"] == "queued" and self.bridge.messages.delivery_hook is None:
+            self.bridge.message_receiver._discard_unsent(ticket["id"], "receiver_unavailable")
+            return ("failed", "receiver_unavailable")
         return ("waking", "delivery_ticket")
 
-    def _inbox_only_reason(self, recipient, kind):
-        if kind not in {"question", "work", "note"}:
-            return "kind_not_waking"
+    def _no_route_reason(self, recipient):
         if recipient not in self.config.visible_handoffs.bindings and not (
             self._automatic_execution_receiver(recipient)
         ):
@@ -1766,85 +1879,8 @@ class TeamManager:
         }
 
     def pending_native_pings(self, limit=16):
-        """Return queued pings and only due, explicitly scheduled pre-attempt retries."""
-        rows = self.store.db.execute(
-            "SELECT e.team_id,e.object_id,m.sender,m.recipient FROM team_events e "
-            "JOIN team_messages m ON m.team_id=e.team_id AND m.id=e.object_id "
-            "WHERE e.kind='team.message_native_ping_queued' AND m.acknowledged IS NULL "
-            "AND m.kind IN (?, ?, ?) "
-            "AND NOT EXISTS (SELECT 1 FROM team_events done WHERE done.team_id=e.team_id "
-            "AND done.object_id=e.object_id AND done.kind IN ("
-            "'team.message_native_ping_idle_pending','team.message_native_ping_denied',"
-            "'team.message_native_ping_failed','team.message_native_ping_submitting',"
-            "'team.message_native_ping_submitted','team.message_native_ping_unknown')) "
-            "AND NOT EXISTS (SELECT 1 FROM team_events exhausted "
-            "WHERE exhausted.team_id=e.team_id AND exhausted.object_id=e.object_id "
-            "AND exhausted.kind='team.message_native_ping_pre_attempt_exhausted') "
-            "AND (NOT EXISTS (SELECT 1 FROM team_events prior WHERE prior.team_id=e.team_id "
-            "AND prior.object_id=e.object_id "
-            "AND prior.kind='team.message_native_ping_pre_attempt_deferred') "
-            "OR EXISTS (SELECT 1 FROM team_events deferred WHERE deferred.team_id=e.team_id "
-            "AND deferred.object_id=e.object_id "
-            "AND deferred.kind='team.message_native_ping_pre_attempt_deferred' "
-            "AND deferred.seq=(SELECT MAX(latest.seq) FROM team_events latest "
-            "WHERE latest.team_id=e.team_id AND latest.object_id=e.object_id "
-            "AND latest.kind='team.message_native_ping_pre_attempt_deferred') "
-            "AND CASE WHEN json_valid(deferred.metadata) THEN ("
-            "json_extract(deferred.metadata,'$.error_code')='native_codex_host_unavailable' "
-            "AND json_extract(deferred.metadata,'$.stage') IN ('host_prepare','host_deliver') "
-            "AND json_type(deferred.metadata,'$.native_input_attempted')='false' "
-            "AND json_type(deferred.metadata,'$.retry_scheduled')='true' "
-            "AND json_type(deferred.metadata,'$.retry_count')='integer' "
-            "AND json_extract(deferred.metadata,'$.retry_count') BETWEEN 1 AND ? "
-            "AND json_type(deferred.metadata,'$.delay_seconds')='integer' "
-            "AND json_extract(deferred.metadata,'$.delay_seconds')="
-            "min(1 << json_extract(deferred.metadata,'$.retry_count'),8) "
-            "AND json_type(deferred.metadata,'$.binding_sha256')='text' "
-            "AND length(json_extract(deferred.metadata,'$.binding_sha256'))=64 "
-            "AND json_extract(deferred.metadata,'$.binding_sha256') NOT GLOB '*[^0-9a-f]*' "
-            "AND json_type(deferred.metadata,'$.retry_after') IN ('integer','real') "
-            "AND json_extract(deferred.metadata,'$.retry_after')<=?) ELSE 0 END)) "
-            "ORDER BY e.seq LIMIT ?",
-            (*WAKING_MESSAGE_KINDS, NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES - 1, time.time(), limit),
-        ).fetchall()
-        return [dict(row) for row in rows]
-
-    @staticmethod
-    def _native_ping_pre_attempt_defer_state(metadata):
-        """Parse an explicit scheduled defer; malformed or terminal metadata fails closed."""
-        try:
-            value = json.loads(metadata) if isinstance(metadata, str) else metadata
-        except (TypeError, ValueError):
-            return None
-        if not isinstance(value, dict):
-            return None
-        retry_count, retry_after = value.get("retry_count"), value.get("retry_after")
-        delay_seconds = value.get("delay_seconds")
-        binding_sha256 = value.get("binding_sha256")
-        if (
-            value.get("error_code") != "native_codex_host_unavailable"
-            or value.get("stage") not in {"host_prepare", "host_deliver"}
-            or value.get("native_input_attempted") is not False
-            or value.get("retry_scheduled") is not True
-            or type(retry_count) is not int
-            or not 1 <= retry_count < NATIVE_PING_MAX_PRE_ATTEMPT_FAILURES
-            or type(retry_after) not in (int, float)
-            or not math.isfinite(retry_after)
-            or type(delay_seconds) is not int
-            or delay_seconds != min(2**retry_count, 8)
-            or not isinstance(binding_sha256, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", binding_sha256)
-        ):
-            return None
-        return {
-            "retry_count": retry_count,
-            "retry_after": retry_after,
-            "binding_sha256": binding_sha256,
-        }
-
-    def defer_native_ping_before_attempt(self, team_id, principal, message_id, stage):
-        """Queues are off: a native ping that cannot start now is never rescheduled."""
-        return False
+        """Compatibility for readers. Historical events have no dispatch authority."""
+        return []
 
     RETURN_PATH_PUSH = {
         "team_reply_push": "not_supported",
@@ -1865,7 +1901,7 @@ class TeamManager:
         acknowledges; only the addressed recipient's explicit ``team_message_ack`` does.
         """
         base = {
-            "delivery_mode": "passive_pull",
+            "delivery_mode": "history_only",
             "pull_tools": ["team_messages", "team_message_ack"],
             "push": dict(self.RETURN_PATH_PUSH),
             "ack_semantics": (
@@ -1934,7 +1970,8 @@ class TeamManager:
             "outgoing": {
                 "sent": outgoing["total"],
                 "recipient_acknowledged": outgoing["acked"],
-                "awaiting_recipient_ack": outgoing["total"] - outgoing["acked"],
+                "awaiting_recipient_ack": 0,
+                "historical_unacknowledged": outgoing["total"] - outgoing["acked"],
             },
         }
 
@@ -1968,30 +2005,26 @@ class TeamManager:
         return self._message(team_id, message_id)
 
     def _work(self, work_id):
-        row = self.store.db.execute("SELECT * FROM team_work WHERE id=?", (work_id,)).fetchone()
+        row = self.store.db.execute(
+            "SELECT w.*,t.session AS assignee_session FROM team_work w "
+            "LEFT JOIN team_work_targets t ON t.work_id=w.id WHERE w.id=?",
+            (work_id,),
+        ).fetchone()
         if row is None:
             raise BridgeError("not_found", "Team work not found")
         result = dict(row)
         result["evidence"] = json.loads(result["evidence"])
         result.pop("core_request_hash")
+        work_reporter.public_target(result)
         return result
 
-    def delegate(self, principal, request: TeamWorkCreate):
+    def delegate(self, principal, request: TeamWorkCreate, *, session=None):
         self._automatic(principal)
         self._size(request.body, self.config.team.max_body_bytes)
         self._size(request.title, 256)
         with self.store.transaction():
-            self._team(principal, request.team_id, "team.write", write=True)
+            team = self._team(principal, request.team_id, "team.write", write=True)
             member = self._member(request.team_id, request.assignee, writable=True)
-            prior = self._previous(principal, request.team_id, "work", request)
-            if prior:
-                return {
-                    **self._work(prior),
-                    "assignee_availability": self._member_availability(member),
-                }
-            self.store.assert_accepting()
-            work_id = "tw-" + uuid.uuid4().hex
-            root_id, depth = work_id, 0
             if request.parent_id:
                 parent = self._work(request.parent_id)
                 if parent["team_id"] != request.team_id:
@@ -2000,6 +2033,18 @@ class TeamManager:
                     raise BridgeError(
                         "team_parent_denied", "Only the actual assignee may extend a work chain"
                     )
+                work_reporter.require_parent(self, parent, session)
+            targeted = request.assignee_session is not None
+            prior = self._previous(principal, request.team_id, "work", request)
+            if prior:
+                return {
+                    **self._work(prior),
+                    "assignee_availability": self._member_availability(member, targeted=targeted),
+                }
+            self.store.assert_accepting()
+            work_id = "tw-" + uuid.uuid4().hex
+            root_id, depth = work_id, 0
+            if request.parent_id:
                 root_id, depth = parent["root_id"], parent["depth"] + 1
             if depth > self.config.team.max_hops:
                 raise BridgeError("team_hop_limit", "Delegation depth limit reached")
@@ -2023,9 +2068,11 @@ class TeamManager:
             ).fetchone()[0]
             if pending >= self.config.team.max_pending_per_member:
                 notes.append("team_queue_full")
-            state = (
-                "queued" if self.config.team.workers[request.assignee].agent else "queued_manual"
-            )
+            automatic = bool(self.config.team.workers[request.assignee].agent)
+            # This decision belongs to the assignment, never to the dispatcher.
+            state = "queued" if automatic else "queued_manual"
+            if targeted:
+                state = "queued_targeted"
             self.store.db.execute(
                 "INSERT INTO team_work(id,team_id,assigned_by,assignee,title,body,parent_id,"
                 "root_id,depth,state,evidence,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -2044,6 +2091,11 @@ class TeamManager:
                     time.time(),
                 ),
             )
+            if targeted:
+                work_reporter.reserve(self, work_id, request, principal)
+                targeted_wake.enroll(self, work_id, principal, session)
+            else:
+                work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
                 request.team_id,
@@ -2057,19 +2109,32 @@ class TeamManager:
                 content_sha256=digest(request.body),
                 **({"limit_notes": notes} if notes else {}),
             )
-        self.wake.set()
-        return {**self._work(work_id), "assignee_availability": self._member_availability(member)}
+        if not targeted:
+            self.wake.set()
+        return {
+            **self._work(work_id),
+            "assignee_availability": self._member_availability(member, targeted=targeted),
+        }
 
     def work_get(self, principal, team_id, work_id):
+        result = self._checked_work(principal, team_id, work_id)
+        report = compact_board.progress_evidence(self, result)
+        if report is not None:
+            result["progress_evidence"] = report
+        return result
+
+    def _checked_work(self, principal, team_id, work_id):
         self._team(principal, team_id)
         result = self._work(work_id)
         if result["team_id"] != team_id:
             raise BridgeError("not_found", "Team work not found")
         return result
 
-    def work_list(self, principal, team_id, after=0, limit=50):
+    def work_list(self, principal, team_id, after=0, limit=50, *, compact=False):
         self._team(principal, team_id)
         self._page(after, limit)
+        if compact:
+            return compact_board.snapshot(self, team_id, after, limit, TERMINAL)
         rows = self.store.db.execute(
             "SELECT id,seq FROM team_work WHERE team_id=? AND seq>? ORDER BY seq LIMIT ?",
             (team_id, after, limit),
@@ -2080,7 +2145,7 @@ class TeamManager:
         }
 
     def context(self, principal, team_id, *, session=None):
-        """Recent shared work and the recipient's oldest pending messages, within 32 KiB.
+        """Recent shared work and message history within 32 KiB.
 
         Reading context does not acknowledge receipt. An authenticated receiver
         may acknowledge its own included messages after reading the response.
@@ -2092,29 +2157,21 @@ class TeamManager:
             dict(row)
             for row in self.store.db.execute(
                 "SELECT id,seq,assigned_by,assignee,title,state,parent_id,root_id,depth,"
-                "result,created,finished FROM team_work WHERE team_id=? ORDER BY seq DESC LIMIT 16",
+                "result,created,finished,(SELECT session FROM team_work_targets "
+                "WHERE work_id=team_work.id) AS assignee_session "
+                "FROM team_work WHERE team_id=? ORDER BY seq DESC LIMIT 16",
                 (team_id,),
             )
         ]
-        pending = self.store.db.execute(
-            "SELECT * FROM team_messages WHERE team_id=? AND recipient=? "
-            "AND (recipient_session IS NULL OR recipient_session IS ?) "
-            "AND acknowledged IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-            "h.queue_id='team-messages' AND h.item_id=team_messages.id) ORDER BY seq LIMIT 16",
-            (team_id, principal, session),
-        ).fetchall()
+        for item in work:
+            work_reporter.public_target(item)
         latest = self.store.db.execute(
             "SELECT * FROM team_messages WHERE team_id=? "
             "AND NOT (recipient=? AND recipient_session IS NOT NULL "
             "AND recipient_session IS NOT ?) ORDER BY seq DESC LIMIT 16",
             (team_id, principal, session),
         ).fetchall()
-        messages, seen = [], set()
-        for row in [*pending, *latest]:
-            if row["id"] not in seen:
-                seen.add(row["id"])
-                messages.append(dict(row))
+        messages = [dict(row) for row in latest]
 
         def snapshot(text_bytes, work_rows, message_rows):
             def excerpt(value):
@@ -2150,7 +2207,7 @@ class TeamManager:
                 "max_bytes": 32768,
                 "selection": {
                     "work": "newest_16_first",
-                    "messages": "oldest_16_own_unacknowledged_then_newest_16_shared_deduplicated",
+                    "messages": "newest_16_shared_history",
                 },
             }
 
@@ -2167,6 +2224,15 @@ class TeamManager:
         # context is returned with a note; it does not abort the caller.
         low, high = 0, 2048
         result = snapshot(0, work_rows, message_rows)
+        if encoded_length(result) > 32768:
+            # Remove individually impossible metadata before sacrificing older valid rows.
+            for rows, work_kind in ((message_rows, False), (work_rows, True)):
+                for row in rows.copy():
+                    candidate = snapshot(0, [row], []) if work_kind else snapshot(0, [], [row])
+                    if encoded_length(candidate) > 32768:
+                        rows.remove(row)
+                        dropped = True
+            result = snapshot(0, work_rows, message_rows)
         while encoded_length(result) > 32768 and (message_rows or work_rows):
             if message_rows:
                 message_rows.pop()
@@ -2189,14 +2255,18 @@ class TeamManager:
             result["truncated"] = True
         return result
 
-    def work_claim(self, principal, request: TeamWorkClaim):
+    def work_claim(self, principal, request: TeamWorkClaim, *, session=None):
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
-            if work["assignee"] != principal or self.config.team.workers[principal].agent:
+            work = self._checked_work(principal, request.team_id, request.work_id)
+            if work["assignee"] != principal or (
+                self.config.team.workers[principal].agent and not work.get("assignee_session")
+            ):
                 raise BridgeError(
                     "team_assignee_denied", "Only the manual assignee may acknowledge work"
                 )
+            if work["state"] != "queued_manual":
+                work_reporter.require(self, work, session)
             prior = self._previous(principal, request.team_id, "work_claim", request)
             if prior:
                 return work
@@ -2204,27 +2274,85 @@ class TeamManager:
                 self.store.assert_accepting()
             if work["state"] != "queued_manual":
                 raise BridgeError("state_conflict", "Manual work is no longer awaiting receipt")
+            generation = self._generation(request.team_id, principal)
+            proof = work_reporter.bind(self, work, session, generation)
             self.store.db.execute(
-                "UPDATE team_work SET state='accepted_manual',claimed=?,evidence=? WHERE id=?",
+                "UPDATE team_work SET state=?,claimed=?,session_generation=?,evidence=? WHERE id=?",
                 (
+                    "accepted_targeted" if work.get("assignee_session") else "accepted_manual",
                     time.time(),
-                    canonical({"kind": "assignee_receipt", "principal": principal}),
+                    generation,
+                    canonical({"kind": "assignee_receipt", "principal": principal, **proof}),
                     request.work_id,
                 ),
             )
             self._remember(principal, request.team_id, "work_claim", request, request.work_id)
-            self._event(request.team_id, principal, "team.work_received", request.work_id)
+            self._event(request.team_id, principal, "team.work_received", request.work_id, **proof)
         return self._work(request.work_id)
 
-    def work_complete(self, principal, request: TeamWorkComplete):
+    def work_progress(self, principal, request: TeamWorkProgress, *, session=None):
+        """Append a worker report without changing execution, receipts or completion."""
+        team_id, work_id = request.team_id, request.work_id
+        with self.store.transaction():
+            self._team(principal, team_id, "team.write", write=True)
+            work = self._checked_work(principal, team_id, work_id)
+            if work["assignee"] != principal:
+                raise BridgeError("team_assignee_denied", "Only the assigned worker may report")
+            worker = self.config.team.workers[principal]
+            if worker.agent and not work.get("assignee_session"):
+                active = (
+                    work["state"] == "running"
+                    and work["session_generation"] == self._generation(team_id, principal)
+                    and self._active_work_observed_at(
+                        {"team_id": team_id, "principal": principal}, worker, work_id=work_id
+                    )
+                    is not None
+                )
+            else:
+                active = work["state"] == "accepted_manual" and work["claimed"] is not None
+            if not active:
+                raise BridgeError("state_conflict", "Progress requires active, accepted work")
+            proof = work_reporter.require(self, work, session)
+            seq = self._previous(principal, team_id, "work_progress", request)
+            if seq is None:
+                seq = self._event(
+                    team_id,
+                    principal,
+                    "team.work_progress",
+                    work_id,
+                    status=request.status,
+                    summary=request.summary,
+                    **proof,
+                )
+                self._remember(principal, team_id, "work_progress", request, str(seq))
+                if work.get("assignee_session"):
+                    work_wake.notify_targeted(self, work_id, seq)
+            return {
+                "team_id": team_id,
+                "work_id": work_id,
+                **proof,
+                "progress": {"seq": int(seq), "status": request.status, "summary": request.summary},
+            }
+
+    def work_complete(self, principal, request: TeamWorkComplete, *, session=None):
         self._size(request.result, self.config.team.max_result_bytes)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
-            if work["assignee"] != principal or self.config.team.workers[principal].agent:
+            work = self._checked_work(principal, request.team_id, request.work_id)
+            if work["assignee"] != principal or (
+                self.config.team.workers[principal].agent and not work.get("assignee_session")
+            ):
                 raise BridgeError(
                     "team_assignee_denied", "Only the external assignee may report completion"
                 )
+            if work["state"] == "queued_manual":
+                if session is not None or work.get("assignee_session") is not None:
+                    raise BridgeError("state_conflict", "Claim this work before completing it")
+                proof = work_reporter.bind(
+                    self, work, session, self._generation(request.team_id, principal)
+                )
+            else:
+                proof = work_reporter.require(self, work, session)
             prior = self._previous(principal, request.team_id, "work_complete", request)
             if prior:
                 return work
@@ -2233,13 +2361,22 @@ class TeamManager:
             state = "completed" if request.success else "failed"
             evidence = {
                 "kind": "assignee_report",
+                **proof,
                 "principal": principal,
                 "project_completion_verified": False,
                 "result_sha256": digest(request.result),
             }
             self.store.db.execute(
-                "UPDATE team_work SET state=?,result=?,evidence=?,finished=? WHERE id=?",
-                (state, request.result, canonical(evidence), time.time(), request.work_id),
+                "UPDATE team_work SET state=?,result=?,evidence=?,finished=?, "
+                "session_generation=? WHERE id=?",
+                (
+                    state,
+                    request.result,
+                    canonical(evidence),
+                    time.time(),
+                    proof["session_generation"],
+                    request.work_id,
+                ),
             )
             self._remember(principal, request.team_id, "work_complete", request, request.work_id)
             event_seq = self._event(
@@ -2249,10 +2386,16 @@ class TeamManager:
                 request.work_id,
                 result_sha256=digest(request.result),
                 evidence="assignee_report",
+                **proof,
                 **(self._completion_report_fields(work) if request.success else {}),
             )
-            self._record_work_notice(request.work_id, event_seq)
-        self.wake.set()
+            targeted = work.get("assignee_session") is not None
+            if targeted:
+                work_wake.notify_targeted(self, request.work_id, event_seq)
+            else:
+                self._record_work_notice(request.work_id, event_seq)
+        if not targeted:
+            self.wake.set()
         return self._work(request.work_id)
 
     def work_reprocess(self, principal, request: TeamWorkReprocess):
@@ -2266,7 +2409,7 @@ class TeamManager:
         self._automatic(principal)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", manage=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
+            work = self._checked_work(principal, request.team_id, request.work_id)
             prior = self._previous(principal, request.team_id, "work_reprocess", request)
             if prior:
                 return work
@@ -2402,6 +2545,8 @@ class TeamManager:
         self._page(0, limit)
         rows = self.store.db.execute(
             "SELECT id FROM team_work WHERE state='queued' AND core_task_id IS NULL "
+            "AND NOT EXISTS (SELECT 1 FROM team_coordinator_notifications n "
+            "WHERE n.work_id=team_work.id) "
             "AND id NOT IN (SELECT value FROM json_each(?)) "
             "ORDER BY seq <= ?, seq LIMIT ?",
             (json.dumps(excluded), after, limit),
@@ -2429,6 +2574,10 @@ class TeamManager:
                 return None
             if work["state"] != "queued" or work["core_task_id"] is not None:
                 return None
+            if self.store.db.execute(
+                "SELECT 1 FROM team_coordinator_notifications WHERE work_id=?", (work_id,)
+            ).fetchone():
+                return None  # Older versions delegated inbox notifications as worker jobs.
             if work["created"] <= time.time() - self.config.queue_stale_seconds:
                 self._fail(
                     work, "blocked", "stale_queue_expired", {"reason": "stale_queue_expired"}
@@ -2466,11 +2615,13 @@ class TeamManager:
                 "started=COALESCE(started,?),resume_session=?,session_generation=? WHERE id=?",
                 (core_id, time.time(), time.time(), resume_session, generation, work_id),
             )
+            reporter = work_reporter.bind_automatic(self, work, generation)
             self._event(
                 work["team_id"],
                 work["assignee"],
                 "team.work_dispatching",
                 work_id,
+                **reporter,
                 core_task_id=core_id,
                 session_resumed=bool(resume_session),
                 session_scope=self.config.team.workers[work["assignee"]].execution_scope
@@ -2634,6 +2785,7 @@ class TeamManager:
                     "team_task_conflict", "Linked task does not match the proven worker session"
                 )
         self._check_sealed(work)
+        return work["id"]
 
     def seal_request(self, work_id, request: TaskRequest):
         """Bind a dispatcher-created request before submission; cannot be changed after a crash."""
@@ -2703,6 +2855,9 @@ class TeamManager:
                 "native_evidence": _native_evidence(core_task.get("evidence", {})),
                 "project_completion_verified": False,
             }
+            counters = compact_board.metering(core_task.get("evidence"))
+            if counters:
+                evidence["metering"] = counters
             result = None
             if state == "completed":
                 native = core_task.get("result") or {}
@@ -2754,7 +2909,7 @@ class TeamManager:
                     "started=COALESCE(?,started),finished=? WHERE id=?",
                     (*values[:4], values[4], values[5], work_id),
                 )
-                self._event(
+                event_seq = self._event(
                     work["team_id"],
                     work["assignee"],
                     "team.work_observed",
@@ -2770,6 +2925,8 @@ class TeamManager:
                         else {}
                     ),
                 )
+                if shared_state in TERMINAL:
+                    self._record_work_notice(work_id, event_seq)
             self.coordinator_roles.record_observation(work, worker, evidence["native_evidence"])
             self.record_session({**work, "state": shared_state}, evidence["native_evidence"])
         return self._work(work_id)
@@ -2785,6 +2942,9 @@ class TeamManager:
                     "state_conflict", "Only a proven completed core turn may be finalized"
                 )
             sanitized = _safe_evidence(evidence)
+            sanitized.pop("metering", None)
+            if "metering" in work["evidence"]:
+                sanitized["metering"] = work["evidence"]["metering"]
             sanitized["completion_scope"] = "agent_turn"
             sanitized["project_completion_verified"] = False
             core_result_hash = work["evidence"].get("core_result_sha256")
@@ -2882,6 +3042,9 @@ class TeamManager:
             else "team_failed"
         )
         sanitized = _safe_evidence(evidence)
+        sanitized.pop("metering", None)
+        if "metering" in work["evidence"]:
+            sanitized["metering"] = work["evidence"]["metering"]
         if work["state"] in TERMINAL:
             return
         self.store.db.execute(
@@ -2911,6 +3074,7 @@ class TeamManager:
         reported back to itself, so a resumed turn cannot start another turn by itself.
         """
         if not self.config.team.coordinator_resume:
+            work_wake.notify(self, work_id, event_seq)
             return
         work = self._work(work_id)
         if self.coordinator_roles.linked_work(work_id):
@@ -2972,7 +3136,8 @@ class TeamManager:
         # never starves the others; at most `limit` resumes start per pass.
         rows = self.store.db.execute(
             "SELECT * FROM completion_notices n WHERE source='team' AND acknowledged IS NULL "
-            f"AND (principal IN ({marks}) OR json_extract(payload,'$.continuation')=1) "
+            f"AND (principal IN ({marks}) OR CASE WHEN json_valid(payload) "
+            "THEN json_extract(payload,'$.continuation')=1 END) "
             "AND NOT EXISTS (SELECT 1 FROM team_coordinator_resumes r WHERE r.notice_id=n.id) "
             "ORDER BY seq LIMIT 256",
             agents,
@@ -2984,29 +3149,40 @@ class TeamManager:
             principal = notice["principal"]
             try:
                 payload = json.loads(notice["payload"])
-                done = self._work(payload["work_id"])
+                if not isinstance(payload, dict) or payload.get("work_id") != notice["source_id"]:
+                    continue
+                done = self._work(notice["source_id"])
             except (json.JSONDecodeError, KeyError, TypeError, BridgeError):
                 continue
+            selection = self.continuation.operation(done["id"])
+            if (
+                notice["principal"] != done["assigned_by"]
+                or notice["target"] != "team:" + done["team_id"]
+                or payload.get("team_id") != done["team_id"]
+                or payload.get("assignee") != done["assignee"]
+                or payload.get("root_id") != done["root_id"]
+                or payload.get("state") != done["state"]
+                or done["state"] not in TERMINAL
+                or payload.get("core_task_id") != done["core_task_id"]
+                or "result_sha256" not in payload
+                or payload.get("result_sha256")
+                != (digest(done["result"]) if done["result"] is not None else None)
+                or payload.get("continuation", False) is not (selection is not None)
+            ):
+                continue
             review = None
-            if payload.get("continuation") is True:
+            if selection is not None:
                 policy = self.continuation.policy
                 if (
                     policy is None
                     or policy.team_id != done["team_id"]
-                    or done["state"] != "completed"
-                    or payload.get("state") != "completed"
-                    or not done["core_task_id"]
-                    or payload.get("core_task_id") != done["core_task_id"]
-                    or payload.get("result_sha256") != digest(done["result"])
-                    or notice["target"] != "team:" + done["team_id"]
-                    or self.continuation.operation(done["id"]) is None
+                    or done["state"] not in {"completed", "blocked", "failed"}
+                    or (done["state"] == "completed" and not done["core_task_id"])
                 ):
                     continue
                 try:
-                    review = self.continuation.role(done["team_id"])
+                    _, review, _ = self.continuation.verify_claim(done, selection)
                 except BridgeError:
-                    continue
-                if review is None:
                     continue
                 principal = review[0]
             # Only immutable notice fields: a retry after a crash must hash identically.
