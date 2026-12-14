@@ -207,3 +207,38 @@ async def test_catalog_only_reobserves_a_transient_native_timeout(bridge, native
     assert bool(result["sessions"]) == (attempts == 2)
     mac.focus.assert_not_awaited()
     mac.read.assert_not_awaited()
+
+
+async def test_identical_direct_native_catalogs_share_capacity_only_while_active(bridge, native):
+    mac, _ = native
+    queries = bridge.terminal_queries
+    queries.slots = 1
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def scan():
+        started.set()
+        await release.wait()
+        return [dict(ROW)]
+
+    def request():
+        return queries.execute("local", "session.catalog", {"transport": "terminal_app"})
+
+    mac._native_catalog = AsyncMock(side_effect=scan)
+    async with asyncio.timeout(5):
+        callers = [asyncio.create_task(request()) for _ in range(6)]
+        await started.wait()
+        assert queries.active == 1
+        callers[0].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await callers[0]
+        with pytest.raises(BridgeError) as full:
+            await queries.execute("local", "session.catalog", {"transport": "tmux"})
+        assert full.value.code == "terminal_read_busy"
+        release.set()
+        answers = await asyncio.gather(*callers[1:])
+        assert all(r == answers[0] and r["sessions"] for r in answers)
+        assert len({id(r["sessions"]) for r in answers}) == 5
+        assert queries.active == 0
+        mac._native_catalog.assert_awaited_once()
+        await request()
+        assert mac._native_catalog.await_count == 2

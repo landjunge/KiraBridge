@@ -20,6 +20,7 @@ class TerminalQueries:
         self.slots = slots
         self.active = 0
         self._worker_reads = TerminalInventory()
+        self._native_reads = {}
 
     async def local_workers(self, bridge):
         """Share only overlapping local-owner projections, before reserving a slot."""
@@ -66,6 +67,25 @@ class TerminalQueries:
                 or task["state"] not in {"accepted", "running"}
             ):
                 raise BridgeError("query_context_conflict", "No matching dispatched terminal read")
+        if (
+            operation == "session.catalog"
+            and args.transport == "terminal_app"
+            and task_id is None
+            and projection is None
+            and not self.sessions.terminal_app.handoff_target
+        ):
+            # Identical direct requests may overlap on one slot. Check inspection
+            # rights for every caller and isolate each configured principal.
+            self.sessions.authorization.principal(principal, "session.inspect")
+            if principal not in self._native_reads:
+                self._native_reads[principal] = TerminalInventory()
+            return await self._native_reads[principal].observe(
+                self.sessions.lock.generation,
+                lambda: self._run(principal, operation, args, None),
+            )
+        return await self._run(principal, operation, args, projection)
+
+    async def _run(self, principal, operation, args, projection):
         # A saturated read lane returns a bounded, explicit failure; it never
         # queues unbounded HTTP coroutines or takes capacity from stop commands.
         if self.active >= self.slots:
