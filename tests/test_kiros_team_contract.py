@@ -43,6 +43,7 @@ def test_team_tool_catalog(catalog):
     for _, name in WRITES:
         tool = catalog[name]
         assert tool.annotations.readOnlyHint is False
+        assert "expected_sender" in tool.inputSchema["properties"]
         assert tool.inputSchema["required"] == ["request"]
     for name in {WHOAMI, *(name for _, names in READS for name in names)}:
         assert catalog[name].annotations.readOnlyHint is True
@@ -70,28 +71,37 @@ def pinned_cli(catalog, tmp_path, monkeypatch):
     calls = []
     connections = []
     replies = {
-        WHOAMI: {"principal": "local", "session": "codex#1"},
+        WHOAMI: {"principal": "local", "session": None, "team_expected_sender_v1": True},
         "team_get": {"id": "core", "members": {}},
         "team_session_get": {"sessions": []},
         "team_work_list": {"work": [], "truncated": False},
         "team_messages": {"messages": []},
     }
 
-    @asynccontextmanager
-    async def offline(**options):
-        connections.append(options["principal"])
+    peer = SimpleNamespace(session=None)
+    replies[STATUS] = dict(
+        can_manage=True,
+        revision=7,
+        candidates=[dict(principal="claude", session_id="provider-2", generation=3)],
+    )
 
-        async def invoke(name, arguments):
+    class OfflinePool:
+        async def connect(self, target):
+            assert target is peer
+            connections.append(target.principal)
+
+        async def call(self, server, name, arguments):
+            assert server == "daemon"
             calls.append((name, arguments))
-            if name == STATUS:
-                return dict(
-                    can_manage=True,
-                    revision=7,
-                    candidates=[dict(principal="claude", session_id="provider-2", generation=3)],
-                )
-            return replies.get(name, {"ok": True})
+            return SimpleNamespace(structuredContent=replies.get(name, {"ok": True}))
 
-        yield invoke
+    @asynccontextmanager
+    async def offline(*, call_timeout):
+        yield OfflinePool()
+
+    def local_peer(config, principal):
+        peer.principal = principal
+        return peer
 
     with patch.dict(sys.modules):
         for name in list(sys.modules):
@@ -102,9 +112,13 @@ def pinned_cli(catalog, tmp_path, monkeypatch):
 
         assert launcher.__file__.startswith(str(source))
         monkeypatch.setattr(cli, "load_config", lambda: SimpleNamespace(language="en"))
-        monkeypatch.setattr(coordinator, "connection", offline)
+        monkeypatch.delenv("KIRABRIDGE_SESSION_FILE", raising=False)
+        monkeypatch.setattr(coordinator, "load_bridge_config", lambda path: SimpleNamespace())
+        monkeypatch.setattr(coordinator, "local_peer", local_peer)
+        monkeypatch.setattr(coordinator, "MCPClientPool", offline)
 
-        def run(args, expected, code=0):
+        def run(args, expected, code=0, *, session=None):
+            peer.session = f"{session}:synthetic-secret" if session else None
             calls.clear()
             connections.clear()
             assert launcher.main(["team", *args, "--principal", "local"]) == code
@@ -114,20 +128,25 @@ def pinned_cli(catalog, tmp_path, monkeypatch):
                 validate(payload, catalog[name].inputSchema)
                 if name == WHOAMI:
                     assert payload == {}
+                elif name in {tool for _, tool in WRITES}:
+                    assert set(payload) == {"request", "expected_sender"}
+                    assert payload["expected_sender"] == {"principal": "local", "session": session}
+                    assert "expected_sender" not in payload["request"]
+                else:
+                    assert "expected_sender" not in payload
+            assert "synthetic-secret" not in repr(calls)
             return dict(calls)
 
         yield run, replies
 
 
-@pytest.mark.parametrize("capabilities", [{}, {"team_expected_sender_v1": True}])
-def test_pinned_kiros_team_cli_matches_mcp(pinned_cli, capabilities):
+def test_pinned_kiros_team_cli_matches_mcp(pinned_cli):
     run, replies = pinned_cli
     for session in ("codex#1", None):
-        # The pinned legacy client accepts both server generations.
-        replies[WHOAMI] = {"principal": "local", "session": session, **capabilities}
+        replies[WHOAMI]["session"] = session
         for args, tool in WRITES:
             expected = [WHOAMI, STATUS, HANDOFF] if tool == HANDOFF else [WHOAMI, tool]
-            calls = run(args, expected)
+            calls = run(args, expected, session=session)
             request = calls[tool]["request"]
             if tool == HANDOFF:
                 assert calls[STATUS] == {"team_id": "core"}
@@ -146,14 +165,28 @@ def test_pinned_kiros_team_cli_matches_mcp(pinned_cli, capabilities):
 
 def test_pinned_kiros_refuses_unverified_writes(pinned_cli):
     run, replies = pinned_cli
+    valid = dict(replies[WHOAMI], session="codex#1")
     for identity in (
-        {"principal": "local"},
-        {"principal": "other", "session": "claude#2"},
-        {"principal": "local", "session": "provider-2"},
+        {"principal": "local", "team_expected_sender_v1": True},
+        dict(valid, principal="other"),
+        dict(valid, session="provider-2"),
+        dict(valid, session="codex#2"),
+        dict(valid, session=None),
+        {"principal": "local", "session": "codex#1"},
+        *(dict(valid, team_expected_sender_v1=value) for value in (False, None, 1, "true")),
     ):
         replies[WHOAMI] = identity
         for args, _ in WRITES:
-            run(args, [WHOAMI], code=2)
+            run(args, [WHOAMI], code=2, session="codex#1")
+
+
+def test_pinned_kiros_does_not_retry_rejected_sender(pinned_cli):
+    run, replies = pinned_cli
+    replies[WHOAMI]["session"] = "codex#1"
+    for args, tool in WRITES:
+        replies[tool] = {"error": {"code": "session_unauthorized"}}
+        expected = [WHOAMI, STATUS, HANDOFF] if tool == HANDOFF else [WHOAMI, tool]
+        run(args, expected, code=2, session="codex#1")
 
 
 def test_pinned_kiros_reads_without_account_probe(pinned_cli):
@@ -163,3 +196,16 @@ def test_pinned_kiros_reads_without_account_probe(pinned_cli):
         calls = run(args, expected)
         if "team_work_list" in calls:
             assert calls["team_work_list"]["compact"] is True
+
+
+def test_pinned_kiros_legacy_server_without_sender_capability(pinned_cli):
+    run, replies = pinned_cli
+    replies[WHOAMI] = {"principal": "local", "session": None}
+    for args, _ in WRITES:
+        run(args, [WHOAMI], code=2)
+
+    # A bound inbox still verifies the window, without requiring the write capability.
+    replies[WHOAMI]["session"] = "codex#1"
+    run(["inbox", "core", "--json"], [WHOAMI, "team_messages"], session="codex#1")
+    replies[WHOAMI]["session"] = "codex#2"
+    run(["inbox", "core", "--json"], [WHOAMI], code=2, session="codex#1")

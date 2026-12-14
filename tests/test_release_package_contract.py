@@ -366,7 +366,7 @@ def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
         assert re.findall(rf'^{name} = "([0-9a-f]{{40}})"$', recipe, re.M) == [
             getattr(module, name)
         ]
-    assert module.KIROS == "802363e187a52215a7654fd7ae6ff839ffad17ed"
+    assert module.KIROS == "36936c24141a79af151bf551f7b2bfeae41af841"
     assert module.TOLLGATE == "c4d98ccbb3a72d093762b884a01467d815493293"
     wheel_source = Mock()
     monkeypatch.setattr(module, "pinned_wheel", wheel_source)

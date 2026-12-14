@@ -121,9 +121,9 @@ bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
 ohne CLI-Bindung und mit Schreibrecht an.
 
 Vor `team_work_create`, `team_work_claim`, `team_work_progress`,
-`team_work_complete` oder `team_coordinator_handoff` prüfen Clients, die eine
-Absenderprüfung benötigen, die vorhandene Antwort von `session_whoami`.
-Nur wenn `team_expected_sender_v1` den JSON-Wahrheitswert `true` hat, dürfen
+`team_work_complete` oder `team_coordinator_handoff` prüft die mitgelieferte
+KirOS-CLI die vorhandene Antwort von `session_whoami`.
+Nur wenn `team_expected_sender_v1` den JSON-Wahrheitswert `true` hat, darf
 sie fortfahren. Ältere Server können unbekannte Argumente still übergehen.
 Eine weitere Abfrage entfällt. Übergebe ausschließlich `principal` und
 `session` aus der Antwort als `expected_sender` neben `request`. Ohne Sitzung
@@ -242,7 +242,7 @@ Im Entwicklungsstand hat das ThreadDesk-Dashboard zwei eindeutige Werkzeugnamen:
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
 
 Das Linux-Serverpaket im Entwicklungszweig enthält die KirOS-CLI ohne GUI
-auf dem festen Stand `802363e`. Der verwaltete Befehl `kiros` folgt Updates
+auf dem festen Stand `36936c2`. Der verwaltete Befehl `kiros` folgt Updates
 und Rollbacks von KiraBridge. Eine eigenständige Installation bleibt erhalten.
 
 Bei der Wiederverwendung einer Linux-Laufzeit prüft der Installer in einer
@@ -284,7 +284,7 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
-Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `802363e`](https://github.com/landjunge/KirOS/commit/802363e187a52215a7654fd7ae6ff839ffad17ed).
+Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `36936c2`](https://github.com/landjunge/KirOS/commit/36936c24141a79af151bf551f7b2bfeae41af841).
 
 Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei der Vorbereitung prüft der Installer den Import von `PdfReader` im Release-Interpreter, ohne eine PDF-Datei zu öffnen.
 
