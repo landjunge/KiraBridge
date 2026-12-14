@@ -86,6 +86,7 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
         " FROM team_work w"
         " LEFT JOIN tasks t ON t.id = w.core_task_id"
         " LEFT JOIN team_sessions s ON s.work_id = w.id"
+        " AND s.team_id = w.team_id AND s.principal = w.assignee"
         " ORDER BY w.seq DESC LIMIT 4000"
     ).fetchall()
     grouped: dict[str, list[dict]] = {}
@@ -156,6 +157,11 @@ def resume_for(
             str((row.get("git") or {}).get("uncommitted", {}).get("total")),
         )
     )
+    # A claim changes responsibility even when title and open count stay fixed.
+    # Keep phases without manual receipts stable and exclude identity and timing data.
+    accepted = sorted(item["id"] for item in open_orders if item["state"] == "accepted_manual")
+    if accepted:
+        phase += "|accepted_manual=" + json.dumps(accepted, separators=(",", ":"))
     return {
         "project": project,
         "last_step": last_step,

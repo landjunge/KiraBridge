@@ -19,6 +19,17 @@ def canonical_header(principal, queue_id):
     return bytes.fromhex(digest([principal, queue_id]))
 
 
+def _queue_columns(family):
+    # The target belongs to one assignment, never to the principal's current window.
+    columns = "rowid AS queue_cursor,*"
+    if family == "team-work":
+        columns += (
+            ", (SELECT session FROM team_work_targets WHERE work_id=team_work.id)"
+            " AS assignee_session"
+        )
+    return columns
+
+
 class QueueViews:
     def __init__(self, store, security, tasks, messages, handoffs, teams):
         self.store, self.security, self.tasks = store, security, tasks
@@ -112,9 +123,12 @@ class QueueViews:
                 value["task"] = self.store.get(identifier, principal)
             state = row.get("state") or ("acknowledged" if row.get("acknowledged") else "queued")
             if family == "team-work":
-                from kirabridge.team_manager.work_reporter import public_state
+                from kirabridge.team_manager.work_reporter import public_target
 
-                state = value["state"] = public_state(state)
+                public_target(value)
+                state = value["state"]
+                # Preserve the stored revision input for unaddressed work.
+                row.pop("assignee_session", None)
             target = row.get("recipient") or row.get("assignee") or row.get("target") or principal
         hold = self._hold(family, identifier)
         withdrawal = self._withdrawal(family, identifier)
@@ -173,7 +187,7 @@ class QueueViews:
         result, cursor, exhausted, position = [], after, False, 0
         # Stream rows with bounded page memory; positions are ranked within this authorized view.
         for row in self.store.db.execute(
-            f"SELECT rowid AS queue_cursor,* FROM {table} ORDER BY rowid",
+            f"SELECT {_queue_columns(family)} FROM {table} ORDER BY rowid",
         ):
             if row["queue_cursor"] > after:
                 cursor = row["queue_cursor"]
@@ -193,6 +207,9 @@ class QueueViews:
             if family == "tasks" and target:
                 lane = execution_lane(row["operation"])
                 if lane != target:
+                    continue
+            elif family == "team-work":
+                if target and target != row["assignee"]:
                     continue
             elif target and target != (row.get("recipient") or row.get("target")):
                 continue
@@ -306,7 +323,7 @@ class QueueViews:
             where, parameters = " WHERE principal=?", (principal,)
 
         for record in self.store.db.execute(
-            f"SELECT rowid AS queue_cursor,* FROM {table}{where} ORDER BY rowid", parameters
+            f"SELECT {_queue_columns(family)} FROM {table}{where} ORDER BY rowid", parameters
         ):
             row = dict(record)
             try:
@@ -316,6 +333,9 @@ class QueueViews:
             target = ""
             if family == "tasks":
                 target = execution_lane(row["operation"])
+            elif family == "team-work":
+                target = row["assignee"]
+                include(target)
             elif family in {"messages", "handoffs", "completions"}:
                 target = row.get("recipient") or row["target"]
                 include(target)  # Keep historical authorized targets even when empty.
@@ -360,7 +380,7 @@ class QueueViews:
     def get(self, principal, queue_id, identifier, *, session=None):
         family, _, table, key = self._spec(principal, queue_id)
         row = self.store.db.execute(
-            f"SELECT rowid AS queue_cursor,* FROM {table} WHERE {key}=?", (identifier,)
+            f"SELECT {_queue_columns(family)} FROM {table} WHERE {key}=?", (identifier,)
         ).fetchone()
         if row is None:
             raise BridgeError("not_found", "Queue entry not found")

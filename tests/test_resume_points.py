@@ -25,8 +25,10 @@ class Store:
             CREATE TABLE tasks (id TEXT PRIMARY KEY, args TEXT, error TEXT);
             CREATE TABLE team_work (id TEXT PRIMARY KEY, title TEXT, state TEXT,
                 assignee TEXT, core_task_id TEXT, evidence TEXT, error TEXT,
-                created REAL, started REAL, finished REAL, seq INTEGER);
-            CREATE TABLE team_sessions (work_id TEXT, cwd TEXT);
+                created REAL, started REAL, finished REAL, seq INTEGER,
+                team_id TEXT DEFAULT 'team');
+            CREATE TABLE team_sessions (work_id TEXT, cwd TEXT,
+                team_id TEXT DEFAULT 'team', principal TEXT DEFAULT 'qwen');
             """
         )
 
@@ -314,3 +316,41 @@ def test_targeted_work_age_uses_the_public_manual_state():
         "done": ("completed", False),
     }
     assert store.db.total_changes == before
+
+
+def test_manual_claim_changes_phase_without_using_session_or_elapsed_time():
+    store = Store()
+    for work_id in ("a", "b"):
+        store.work(work_id, title="Same", state="queued_targeted", cwd=PROJECT)
+    store.flush()
+
+    def phase():
+        return rp.resume_for("KiraBridge", base_row(), orders(store))["phase_sha256"]
+
+    queued = phase()
+    store.db.execute("UPDATE team_work SET state='accepted_targeted' WHERE id='a'")
+    accepted = phase()
+    assert accepted != queued
+    store.db.execute(
+        "UPDATE team_work SET started=1, evidence=? WHERE id='a'",
+        (json.dumps({"worker_session": "codex#2"}),),
+    )
+    assert phase() == accepted
+    store.db.execute("UPDATE team_work SET state='accepted_targeted' WHERE id='b'")
+    assert phase() not in {queued, accepted}
+
+
+def test_project_session_requires_exact_work_team_and_assignee():
+    store = Store()
+    store.work("target", title="Same", state="queued_targeted")
+    store.db.executemany(
+        "INSERT INTO team_sessions(work_id,cwd,team_id,principal) VALUES(?,?,?,?)",
+        [
+            ("other", PROJECT, "team", "qwen"),
+            ("target", PROJECT, "foreign", "qwen"),
+            ("target", PROJECT, "team", "other"),
+        ],
+    )
+    assert orders(store) == []
+    store.db.execute("INSERT INTO team_sessions(work_id,cwd) VALUES(?,?)", ("target", PROJECT))
+    assert [item["id"] for item in orders(store)] == ["target"]

@@ -88,6 +88,12 @@ For a short team overview, call `team_work_list` with `compact=true` and
 of the snapshot. Only recorded numeric usage and budget values appear.
 Omit `compact` for the usual cursor-based list.
 
+Use `team-work/codex` to filter authorized queue entries by assignee.
+For addressed work, `queue_entry` includes the assignment's `assignee_session`
+in the detail. Queue summaries keep the principal as the target. A manual
+claim changes the project's resume phase once the work is linked to a project.
+Elapsed time alone leaves the phase unchanged.
+
 To address one active manual window, set `assignee_session` on
 `team_work_create` or use `team assign TEAM codex "Review" --assignee-session 'codex#2'`.
 Use the Bridge session ID belonging to the assignee. Only that authenticated

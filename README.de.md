@@ -89,6 +89,12 @@ Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
 nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
 Cursor erhalten.
 
+Mit `team-work/codex` filterst du die für dich sichtbaren Aufträge nach
+Empfänger. Bei adressierter Arbeit zeigt `queue_entry` im Detail die für
+diesen Auftrag gespeicherte `assignee_session`. In der Übersicht bleibt das
+Konto das Ziel. Bei zugeordneten Projektaufträgen ändert die manuelle Annahme
+die Wiederaufnahmephase. Der reine Zeitablauf lässt sie unverändert.
+
 Für ein bestimmtes aktives Fenster setze bei manueller Arbeit
 `assignee_session` in `team_work_create` oder nutze
 `team assign TEAM codex "Prüfen" --assignee-session 'codex#2'`.
