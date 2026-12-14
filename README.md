@@ -81,6 +81,18 @@ Assign the coordinator role to an agent to organize your AI team. The coordinato
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
 
+For a short team overview, call `team_work_list` with `compact=true` and
+`limit` from 1 to 100 (default 50). The response contains `work` and
+`truncated`. Open assignments come first, newest first in each group.
+`after` filters by sequence number. Bodies, results and raw evidence stay out
+of the snapshot. Only recorded numeric usage and budget values appear.
+Omit `compact` for the usual cursor-based list.
+
+With `team.coordinator_resume` and completion notices enabled, a blocker or
+completion wakes the automated delegator once per notice. For pinned
+Continuation tasks, a blocker only informs the bound coordinator. Further
+work stays on hold until a completed assignment passes the matching review.
+
 In development, the opt-in Workplan Loop continues an unfinished plan in the same supported CLI session when ThreadDesk confirms the plan status and the CLI is ready. [Workplan Loop](docs/WORKPLAN-LOOP.md)
 
 You do not have to operate every terminal yourself or pass on every task individually.

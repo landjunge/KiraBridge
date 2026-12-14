@@ -2252,10 +2252,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     def team_work_list(
-        team_id: str, ctx: Context, after: int = 0, limit: int = 50
+        team_id: str, ctx: Context, after: int = 0, limit: int = 50, compact: bool = False
     ) -> dict[str, Any]:
-        """Read a team's bounded assignment board, including finished work."""
-        return safe(lambda: bridge.teams.work_list(identity(ctx), team_id, after, limit))
+        """Read the board. compact=true returns work and truncated without bodies or results.
+
+        Active work comes first, newest first within each group. Limit is 1–100.
+        """
+        return safe(
+            lambda: bridge.teams.work_list(identity(ctx), team_id, after, limit, compact=compact)
+        )
 
     @server.tool(annotations=write)
     def team_work_claim(request: TeamWorkClaim, ctx: Context) -> dict[str, Any]:

@@ -1797,3 +1797,62 @@ def test_qwen_owned_idle_resume_revalidates_seal_and_generation(domain, fault):
         domain.config.agents["codex"].model = "other"
     with pytest.raises(BridgeError):
         proof.validate_effect(task, args, profile)
+
+
+def test_compact_board_prioritizes_active_without_exposing_content(domain):
+    def assign(key):
+        return domain.delegate("codex", work(assignee="grok", body="PRIVATE", idempotency_key=key))
+
+    active = assign("old-active")
+    done = assign("done")
+    claimed = domain.claim(done["id"])
+    observed = core(
+        domain,
+        claimed,
+        evidence={
+            "session_id": "PRIVATE",
+            "raw": "PRIVATE",
+            "prompt_tokens": 0,
+            "completion_tokens": 12,
+            "total_tokens": True,
+            "budget": {"limit_usd": 3.5, "remaining_tokens": -1, "raw": "PRIVATE"},
+        },
+    )
+    domain.bind_task(done["id"], observed)
+    domain.finish(done["id"], "PRIVATE RESULT", {"metering": {"usage": {"total_tokens": 99}}})
+    recent = assign("new-active")
+    blocked = assign("blocked")
+    domain.fail(blocked["id"], "blocked", "needs_input", {"raw": "PRIVATE"})
+    page = domain.work_list("local", "test-team", limit=3, compact=True)
+    assert set(page) == {"work", "truncated"} and page["truncated"] is True
+    assert [row["id"] for row in page["work"]] == [recent["id"], active["id"], blocked["id"]]
+    assert all("usage" not in row and "budget" not in row for row in page["work"])
+    full = domain.work_list("local", "test-team", limit=4, compact=True)
+    assert full["truncated"] is False
+    last = full["work"][-1]
+    assert last["id"] == done["id"]
+    assert last["usage"] == {"prompt_tokens": 0, "completion_tokens": 12}
+    assert last["budget"] == {"limit_usd": 3.5}
+    assert "PRIVATE" not in canonical(full)
+    assert all(
+        not {"body", "result", "evidence", "resume_session"} & row.keys() for row in full["work"]
+    )
+    assert domain.work_list("local", "test-team", after=blocked["seq"], compact=True) == {
+        "work": [],
+        "truncated": False,
+    }
+    legacy = domain.work_list("local", "test-team", limit=1)
+    assert legacy["next_cursor"] == active["seq"] and legacy["work"][0]["body"] == "PRIVATE"
+    with pytest.raises(BridgeError):
+        domain.work_list("local", "test-team", limit=101, compact=True)
+    with pytest.raises(BridgeError):
+        domain.work_list("outsider", "test-team", compact=True)
+
+
+async def test_compact_board_is_opt_in_read_only_mcp(domain):
+    from kirabridge.mcp_gateway.server import create_server
+
+    tools = {tool.name: tool for tool in await create_server(domain.bridge).list_tools()}
+    tool = tools["team_work_list"]
+    assert tool.annotations.readOnlyHint is True
+    assert tool.inputSchema["properties"]["compact"]["default"] is False

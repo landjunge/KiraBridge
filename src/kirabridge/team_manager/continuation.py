@@ -499,7 +499,7 @@ class TeamContinuation:
             "operation_id": "team-archive-" + digest([work["team_id"], work["id"]]),
         }
 
-    def _verify_claim(self, work, operation):
+    def verify_claim(self, work, operation):
         policy = self.policy
         if policy is not None and policy.team_id == work["team_id"]:
             role = self.role(policy.team_id)
@@ -517,7 +517,10 @@ class TeamContinuation:
                 and digest(self._proof(policy, source, role)) == operation["request_hash"]
                 and work["assigned_by"] == role[0]
                 and work["assignee"] == source.assignee
+                and work["assignee"] in self.bridge.config.team.workers
                 and self.bridge.config.team.workers[work["assignee"]].cwd == source.cwd
+                and self.bridge.config.team.workers[work["assignee"]].execution_scope
+                == "separate_managed_session"
             ):
                 return policy, role, source
         raise BridgeError("continuation_scope_changed", "Continuation approval no longer matches")
@@ -526,21 +529,23 @@ class TeamContinuation:
         operation = self.operation(work["id"])
         if operation is None:
             return
-        policy, role, source = self._verify_claim(work, operation)
+        policy, role, source = self.verify_claim(work, operation)
         card, _ = await self._source(role[0], policy, source)
         if (card.title, card.body) != (work["title"], work["body"]):
             raise BridgeError("continuation_scope_changed", "Stored work does not match the source")
-        self._verify_claim(work, operation)
+        self.verify_claim(work, operation)
 
     def check_execution(self, work, *, claimed=False):
         operation = self.operation(work["id"])
         if operation is not None:
-            self._verify_claim(work, operation)
+            self.verify_claim(work, operation)
         review = self.operation(work["id"], REVIEW)
         if review is not None:
+            original = self._review_source(work, review)
             role = self.role(work["team_id"])
             if (
                 role is None
+                or original["team_id"] != work["team_id"]
                 or work["assignee"] != role[0]
                 or digest(role) != review["request_hash"]
             ):
@@ -563,17 +568,51 @@ class TeamContinuation:
         slot = self.teams._session_row(work["team_id"], work["assignee"])
         return slot["state"] == "idle"
 
-    def review_prompt(self, work):
-        review = self.operation(work["id"], REVIEW)
-        if review is None:
-            return None
+    def _review_source(self, work, review):
         receipt = self.store.db.execute(
-            "SELECT work_id FROM team_coordinator_resumes WHERE notice_id=? AND resume_work_id=?",
+            "SELECT r.work_id,n.payload FROM team_coordinator_resumes r "
+            "JOIN completion_notices n ON n.id=r.notice_id AND n.source_id=r.work_id "
+            "WHERE r.notice_id=? AND r.resume_work_id=? AND n.source='team' "
+            "AND n.acknowledged IS NOT NULL AND json_valid(n.payload)",
             (review["idem"], work["id"]),
         ).fetchone()
         if receipt is None:
             raise BridgeError("continuation_scope_changed", "Missing review source receipt")
         original = self.teams._work(receipt["work_id"])
+        selection = self.operation(original["id"])
+        payload = json.loads(receipt["payload"])
+        if (
+            selection is None
+            or not isinstance(payload, dict)
+            or payload.get("continuation") is not True
+            or payload.get("state") != original["state"]
+            or payload.get("core_task_id") != original["core_task_id"]
+            or payload.get("result_sha256")
+            != (digest(original["result"]) if original["result"] is not None else None)
+        ):
+            raise BridgeError("continuation_scope_changed", "Review source changed")
+        self.verify_claim(original, selection)
+        return original
+
+    def review_prompt(self, work):
+        review = self.operation(work["id"], REVIEW)
+        if review is None:
+            return None
+        original = self._review_source(work, review)
+        if original["state"] in {"blocked", "failed"}:
+            return (
+                "KiraBridge continuation is on hold. Report this blocker only. "
+                "Do not retry, delegate, execute actions or accept another task. Return HOLD.\n"
+                + canonical(
+                    {
+                        "work_id": original["id"],
+                        "state": original["state"],
+                        "error_code": original["error"],
+                    }
+                )
+            )
+        if original["state"] != "completed":
+            raise BridgeError("continuation_scope_changed", "Source outcome changed")
         body = original["body"].encode("utf-8")
         result = (original["result"] or "").encode("utf-8")
         data = canonical(

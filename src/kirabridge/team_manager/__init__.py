@@ -18,6 +18,7 @@ from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, 
 from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
+from kirabridge.team_manager import compact as compact_board
 from kirabridge.team_manager import turn_claim
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
@@ -2049,9 +2050,11 @@ class TeamManager:
             raise BridgeError("not_found", "Team work not found")
         return result
 
-    def work_list(self, principal, team_id, after=0, limit=50):
+    def work_list(self, principal, team_id, after=0, limit=50, *, compact=False):
         self._team(principal, team_id)
         self._page(after, limit)
+        if compact:
+            return compact_board.snapshot(self.store.db, team_id, after, limit, TERMINAL)
         rows = self.store.db.execute(
             "SELECT id,seq FROM team_work WHERE team_id=? AND seq>? ORDER BY seq LIMIT ?",
             (team_id, after, limit),
@@ -2688,6 +2691,9 @@ class TeamManager:
                 "native_evidence": _native_evidence(core_task.get("evidence", {})),
                 "project_completion_verified": False,
             }
+            counters = compact_board.metering(core_task.get("evidence"))
+            if counters:
+                evidence["metering"] = counters
             result = None
             if state == "completed":
                 native = core_task.get("result") or {}
@@ -2739,7 +2745,7 @@ class TeamManager:
                     "started=COALESCE(?,started),finished=? WHERE id=?",
                     (*values[:4], values[4], values[5], work_id),
                 )
-                self._event(
+                event_seq = self._event(
                     work["team_id"],
                     work["assignee"],
                     "team.work_observed",
@@ -2755,6 +2761,8 @@ class TeamManager:
                         else {}
                     ),
                 )
+                if shared_state in TERMINAL:
+                    self._record_work_notice(work_id, event_seq)
             self.coordinator_roles.record_observation(work, worker, evidence["native_evidence"])
             self.record_session({**work, "state": shared_state}, evidence["native_evidence"])
         return self._work(work_id)
@@ -2770,6 +2778,9 @@ class TeamManager:
                     "state_conflict", "Only a proven completed core turn may be finalized"
                 )
             sanitized = _safe_evidence(evidence)
+            sanitized.pop("metering", None)
+            if "metering" in work["evidence"]:
+                sanitized["metering"] = work["evidence"]["metering"]
             sanitized["completion_scope"] = "agent_turn"
             sanitized["project_completion_verified"] = False
             core_result_hash = work["evidence"].get("core_result_sha256")
@@ -2867,6 +2878,9 @@ class TeamManager:
             else "team_failed"
         )
         sanitized = _safe_evidence(evidence)
+        sanitized.pop("metering", None)
+        if "metering" in work["evidence"]:
+            sanitized["metering"] = work["evidence"]["metering"]
         if work["state"] in TERMINAL:
             return
         self.store.db.execute(
@@ -2957,7 +2971,8 @@ class TeamManager:
         # never starves the others; at most `limit` resumes start per pass.
         rows = self.store.db.execute(
             "SELECT * FROM completion_notices n WHERE source='team' AND acknowledged IS NULL "
-            f"AND (principal IN ({marks}) OR json_extract(payload,'$.continuation')=1) "
+            f"AND (principal IN ({marks}) OR CASE WHEN json_valid(payload) "
+            "THEN json_extract(payload,'$.continuation')=1 END) "
             "AND NOT EXISTS (SELECT 1 FROM team_coordinator_resumes r WHERE r.notice_id=n.id) "
             "ORDER BY seq LIMIT 256",
             agents,
@@ -2969,29 +2984,40 @@ class TeamManager:
             principal = notice["principal"]
             try:
                 payload = json.loads(notice["payload"])
-                done = self._work(payload["work_id"])
+                if not isinstance(payload, dict) or payload.get("work_id") != notice["source_id"]:
+                    continue
+                done = self._work(notice["source_id"])
             except (json.JSONDecodeError, KeyError, TypeError, BridgeError):
                 continue
+            selection = self.continuation.operation(done["id"])
+            if (
+                notice["principal"] != done["assigned_by"]
+                or notice["target"] != "team:" + done["team_id"]
+                or payload.get("team_id") != done["team_id"]
+                or payload.get("assignee") != done["assignee"]
+                or payload.get("root_id") != done["root_id"]
+                or payload.get("state") != done["state"]
+                or done["state"] not in TERMINAL
+                or payload.get("core_task_id") != done["core_task_id"]
+                or "result_sha256" not in payload
+                or payload.get("result_sha256")
+                != (digest(done["result"]) if done["result"] is not None else None)
+                or payload.get("continuation", False) is not (selection is not None)
+            ):
+                continue
             review = None
-            if payload.get("continuation") is True:
+            if selection is not None:
                 policy = self.continuation.policy
                 if (
                     policy is None
                     or policy.team_id != done["team_id"]
-                    or done["state"] != "completed"
-                    or payload.get("state") != "completed"
-                    or not done["core_task_id"]
-                    or payload.get("core_task_id") != done["core_task_id"]
-                    or payload.get("result_sha256") != digest(done["result"])
-                    or notice["target"] != "team:" + done["team_id"]
-                    or self.continuation.operation(done["id"]) is None
+                    or done["state"] not in {"completed", "blocked", "failed"}
+                    or (done["state"] == "completed" and not done["core_task_id"])
                 ):
                     continue
                 try:
-                    review = self.continuation.role(done["team_id"])
+                    _, review, _ = self.continuation.verify_claim(done, selection)
                 except BridgeError:
-                    continue
-                if review is None:
                     continue
                 principal = review[0]
             # Only immutable notice fields: a retry after a crash must hash identically.

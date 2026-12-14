@@ -81,6 +81,20 @@ Die CLI zeigt mit `message get <ID>` den autorisierten Eintrag. Bei einer automa
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
 
+Für eine kurze Teamübersicht unterstützt `team_work_list` die Option
+`compact=true` und ein `limit` von 1 bis 100 (Standard 50). Die Antwort
+enthält `work` und `truncated`. Offene Aufträge stehen zuerst, innerhalb
+jeder Gruppe die neuesten. `after` filtert nach Sequenznummer. Auftragstexte,
+Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
+nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
+Cursor erhalten.
+
+Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
+weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro
+Meldung. Bei festgelegten Continuation-Aufträgen informiert ein Blocker nur
+den gebundenen Koordinator. Erst ein abgeschlossener Auftrag mit passender
+positiver Prüfung gibt die nächste Aufgabe frei.
+
 Der zuschaltbare Workplan Loop ist in Entwicklung. Er setzt einen offenen Plan in derselben unterstützten CLI-Sitzung fort, sobald ThreadDesk den Planstatus bestätigt und die CLI eingabebereit ist. [Workplan Loop](docs/WORKPLAN-LOOP.md)
 
 Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln weitergeben.
