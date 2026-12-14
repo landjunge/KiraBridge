@@ -58,6 +58,35 @@ Offen ist die separate Live-Abnahme im eingebetteten Mac-Fenster und im
 Debian-Browser mit echter Host-Unterstützung für das neue Probe-Ereignis.
 Ein erfolgreicher Aufgaben-Weckruf allein deckt diese Einrichtung nicht ab.
 
+## Debian isoliert prüfen
+
+`prepare.py --service-manager systemd` erzeugt unter Linux standardmäßig eine
+private Benutzer-Unit ohne Install-Abschnitt und eine Kopie des JSON-Profils.
+Im Profil ändert sich nur das Kommando des vorhandenen Kanals `main`.
+Die Unit liest optional `secrets.env` neben der angegebenen TOML-Datei.
+Auf dem Mac bleibt `launchd` voreingestellt. Beide Varianten verwenden für
+Fassade und Sender dasselbe private Verzeichnis. Kandidaten enthalten private
+Profilangaben und gehören außerhalb des Repositories aufbewahrt.
+
+Mit beiden Projektumgebungen, systemd-analyze und dem vorhandenen tunnel-client
+im Projektverzeichnis ausführen
+
+```sh
+PYTHONPATH="$PWD/src" .venv/bin/python scripts/accept_debian_events.py \
+  --tunnel-client "$(command -v tunnel-client)"
+```
+
+Der Test erzeugt ein temporäres Profil und prüft die Unit mit
+`systemd-analyze --user verify`. Er startet die Argumente der Unit direkt
+als Kindprozess und prüft einen Senderdurchlauf. systemd lädt keine Unit.
+Der lokale Entwicklungsproxy und das Backend laufen auf Debian ohne Mac.
+Anschließend ersetzen ein simulierter Codex-Turn und ein signaturprüfender
+Testempfänger die externen Teilnehmer. Der Test prüft die Ablehnung eines
+falschen Schlüssels, drei Zwischenstände bei getrennter Fassade, einen
+Abschluss und die Quittungen nach Wiederverbindung. Für die Live-Abnahme
+fehlen weiterhin eine vom Dot-Host erzeugte Subscription, eine echte
+Codex-Sitzung und das beobachtete Aufwecken des ursprünglichen Chats.
+
 ## Optionaler privater HTTP-Transport
 
 `--external-sender --http-unix-socket /absoluter/pfad/mcp.sock` startet die
@@ -164,3 +193,77 @@ des Empfangstokens belegt keinen geweckten Chat. Die isolierten Tests mit
 simuliertem Host und Terminal prüfen die Protokollgrenze. Für die Abnahme
 sind pro Host ein echter Dot-Rückruf und ein unabhängig beobachteter
 Chat-Turn je Ereignis bei geschlossenem Chat erforderlich.
+
+### Debian mit eigenem Codex-Prozess
+
+In einer isolierten Linux-Instanz kann der Betreiber im vorhandenen Abschnitt
+`[principals.chatgpt]` die Option `linux_codex_event_state` setzen. Der Wert
+ist der absolute Pfad zum privaten Verzeichnis aus `serve.py --state` auf
+demselben Rechner. Das Journal gehört dem Dienstbenutzer und liegt außerhalb
+der vom Agenten beschreibbaren Arbeitsverzeichnisse. Die Option ist
+standardmäßig aus. Auf dem Mac bleibt die sichtbare Bindung maßgeblich.
+
+Bei einem direkten `agent.execute` für `codex` mit `wait_for_reply=true`,
+ohne zugewiesene sichtbare Codex-Sitzung und mit `completion_target=push:<id>`
+liest die Bridge das Journal vor dem Start. Auftrag, Principal und aktives
+verifiziertes Abo müssen zusammengehören. Die bestehenden Agentenrechte,
+Arbeitsverzeichnisse und das konfigurierte Programm gelten weiter.
+Teamaufträge behalten ihre bisherige Route. Ein belegtes oder ausgefallenes
+sichtbares Ziel löst keinen Wechsel aus.
+
+Der gestartete Prozess erhält den Prompt über stdin. Die Bridge wertet nur
+JSON-Ereignisse aus seinem stdout aus. Ein neuer Thread und ein einzelner
+Turn gehören zu diesem Auftrag. Der gemeinsame `turn_ref` wird aus Thread
+und Auftrags-ID abgeleitet. Nur eigenständige Agentennachrichten mit den
+oben genannten Markern liefern Zwischenstände. Für `final` müssen
+`turn.completed`, Exitcode 0 und die Übereinstimmung der letzten Antwort
+mit der privaten Ausgabedatei von `--output-last-message` vorliegen.
+Der Empfänger liest den Antworttext mit `task_get`.
+
+Der isolierte Test auf Debian verwendet einen lokalen Testprozess anstelle
+des Modells und einen simulierten Webhook-Empfänger. Die Bridge, der
+Dispatcher, die Prozessausführung und der Tunnel im Modus `dev proxy`
+laufen tatsächlich. Der Test ändert keine installierten Profile.
+
+```sh
+PYTHONPATH=src python scripts/accept_debian_events.py --tunnel-client /pfad/zum/tunnel-client
+```
+
+## Direkter Rückruf für einen gezielten Teamauftrag
+
+Im berechtigten Zielchat einen Teamauftrag mit festem Sitzungsziel anlegen.
+Alternativ kann die gebundene Codex-Koordination beim Anlegen mit
+`notify_chatgpt: true` den Rückruf an ChatGPT freigeben. Die vorhandene
+Rückbindung zur Koordination muss dabei bereits bestätigt sein.
+Vor der Annahme durch den Worker im vorgesehenen Chat `kirabridge.team.work` mit
+`team_id` und der Auftrags-ID in `task_id` abonnieren. Der Events-Adapter prüft
+den Auftraggeber, den vorgesehenen Worker und den signierten Callback. Der aktive
+Worker meldet über die vorhandenen Team-Werkzeuge Annahme, Fortschritt, Blocker
+und Abschluss. Jede Meldung muss zur bestätigten Sitzung und Generation passen.
+Die Nachricht enthält eine kurze Statusmeldung. Das Ergebnis lässt sich mit
+`team_work_get` gezielt lesen und mit dem gelieferten Token quittieren.
+
+Pro Auftrag kann genau ein Chat-Abo gebunden werden. Alte Ereignisse und
+unvollständige Zustellungen nach einem Senderneustart werden nicht nachgeliefert.
+Ein abgelaufenes oder gestopptes Abo muss durch einen neuen regulären Auftrag
+ersetzt werden. Der Rückweg zur Koordination bleibt unabhängig davon beim
+bestehenden adressierten Team-Weckweg. Einzelne frühere Test-Abos werden nicht
+übernommen. Die Live-Aktivierung benötigt eine vom Zielchat bestätigte
+Subscription für den regulären Auftrag.
+
+### Empfang je Ereignis prüfen
+
+Vor der Annahme im berechtigten Zielchat die vom Host bestätigte
+`subscription_id` mit `completion_event_status` auf demselben Anschluss
+prüfen. Nur bei `subscription_state: active` fortfahren. Team-ID, Auftrags-ID, Worker-Sitzung und Plattform abgleichen.
+Nur der Host kann den konkreten Chat bestätigen. Ein erfolgreicher Callback
+allein identifiziert keinen Chat. Mac und Debian getrennt prüfen.
+
+Der Empfänger quittiert jedes Ereignis mit `completion_chat_receipt`.
+Dafür übernimmt er `eventId` als `event_id` sowie `subscription_id`, `task_id`
+und `receipt_token` aus diesem Ereignis. Das Token bleibt vertraulich.
+`completion_event_status` zeigt je `event_seq` die Anzahl der Versuche,
+den Transportstatus und optional `payload_received_at`. Bei `has_more` die
+letzte angezeigte `event_seq` als `after` übergeben. Die Abfrage sendet nichts.
+HTTP 200 belegt nur die Webhook-Annahme. Eine Tokenquittung belegt den Besitz
+der Nachricht. Die Anzeige im vorgesehenen Chat braucht einen eigenen Beleg.

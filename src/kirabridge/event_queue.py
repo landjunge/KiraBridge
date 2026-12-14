@@ -34,6 +34,8 @@ def entries(push, after=0, limit=50):
             continue
         body = json.loads(row["body"])
         body.pop("receipt_token", None)
+        if isinstance(body.get("data"), dict):
+            body["data"].pop("receipt_token", None)
         result.append(
             {
                 **{

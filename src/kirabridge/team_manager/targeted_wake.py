@@ -60,6 +60,14 @@ def enroll(teams, work_id, principal, session):
         )
 
 
+def origin_active(teams, work_id):
+    bound = teams.store.db.execute(
+        "SELECT origin,revision FROM team_work_wakes WHERE work_id=?", (work_id,)
+    ).fetchone()
+    route = _route(teams, work_id) if bound else None
+    return bool(route and route[1:] == (bound["origin"], bound["revision"]))
+
+
 def destination(teams, work_id, seq):
     row = teams.store.db.execute(
         "SELECT a.origin,a.revision,e.kind,e.metadata,w.team_id,w.assignee,x.session,"

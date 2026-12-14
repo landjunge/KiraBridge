@@ -428,3 +428,22 @@ def test_role_round_trip_requires_a_new_progress_event(domain):
         domain.work_get("chatgpt", TEAM, item["id"])["progress_evidence"]["seq"]
         == latest["progress"]["seq"]
     )
+
+
+def test_chatgpt_event_route_checks_exact_active_worker_before_and_after_claim(domain):
+    session, _ = issue(domain.store, "local", "local")
+    item = domain.delegate(
+        "chatgpt",
+        work(assignee="local", assignee_session=session, idempotency_key="scoped-chat-event"),
+    )
+    identifier = item["id"]
+    assert domain.work_get("chatgpt", TEAM, identifier)["chatgpt_event_route_active"] is True
+    assert "chatgpt_event_route_active" not in domain.work_get("observer", TEAM, identifier)
+    domain.work_claim(
+        "local",
+        TeamWorkClaim(team_id=TEAM, work_id=identifier, idempotency_key="claim-event"),
+        session=session,
+    )
+    assert domain.work_get("chatgpt", TEAM, identifier)["chatgpt_event_route_active"] is True
+    end(domain.store, session)
+    assert domain.work_get("chatgpt", TEAM, identifier)["chatgpt_event_route_active"] is False

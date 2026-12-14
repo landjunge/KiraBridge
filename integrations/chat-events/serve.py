@@ -113,6 +113,30 @@ class Backend:
             return False
         raise EventError("backend_authorization_unknown")
 
+    async def authorize_work(self, team_id, work_id):
+        result = await self.call("team_work_get", {"team_id": team_id, "work_id": work_id})
+        data = result.get("structuredContent") or {}
+        if (
+            data.get("id") == work_id
+            and data.get("team_id") == team_id
+            and (
+                data.get("assigned_by") == self.principal
+                or (self.principal == "chatgpt" and data.get("chatgpt_return") is True)
+            )
+            and isinstance(data.get("assignee"), str)
+            and isinstance(data.get("assignee_session"), str)
+            and data.get("chatgpt_event_route_active") is True
+        ):
+            return data
+        if data.get("id") or (data.get("error") or {}).get("code") in {
+            "forbidden",
+            "not_found",
+            "capability_denied",
+            "team_disabled",
+        }:
+            return None
+        raise EventError("backend_work_authorization_unknown")
+
 
 RECEIPT_TOOL = {
     "name": "completion_chat_receipt",
@@ -164,6 +188,11 @@ def make_sender(
         principal,
         sender or WebhookSender(allowed_hosts),
         backend.authorize,
+        authorize_work=(
+            backend.authorize_work
+            if "team.read" in config.principals[principal].capabilities
+            else None
+        ),
     )
     if not external_sender:
         push.recover()
@@ -287,10 +316,14 @@ async def make_server(
                 },
                 {
                     "name": "completion_event_status",
-                    "description": "Local event transport counts; does not attest chat delivery.",
+                    "description": "Counts or targeted work attempts and payload receipts "
+                    "for one verified subscription. Page by event_seq using after. No UI proof.",
                     "inputSchema": {
                         "type": "object",
-                        "properties": {},
+                        "properties": {
+                            "subscription_id": {"type": "string"},
+                            "after": {"type": "integer", "minimum": 0},
+                        },
                         "additionalProperties": False,
                     },
                     "annotations": {"readOnlyHint": True, "destructiveHint": False},
@@ -362,16 +395,21 @@ async def make_server(
                 "resultType": "complete",
             }
         if params.name in {"completion_event_status", "completion_chat_receipt"}:
-            value = (
-                push.status()
-                if params.name == "completion_event_status"
-                else push.receipt(
+            if params.name == "completion_event_status":
+                value = (
+                    await push.work_status(
+                        arguments.get("subscription_id"), arguments.get("after", 0)
+                    )
+                    if arguments
+                    else push.status()
+                )
+            else:
+                value = push.receipt(
                     arguments["subscription_id"],
                     arguments["event_id"],
                     arguments["task_id"],
                     arguments["receipt_token"],
                 )
-            )
             return {
                 "content": [{"type": "text", "text": json.dumps(value)}],
                 "structuredContent": value,
@@ -394,6 +432,9 @@ async def make_server(
         "For optional chat push, first subscribe in THIS chat to kirabridge.task.completed "
         "with the exact chosen task_id, then use the existing completion_target field "
         "with push:<verified-subscription-id>. Do not invent a subscription. "
+        "For targeted work addressed to this ChatGPT recipient, subscribe in the intended chat to "
+        "kirabridge.team.work with team_id and task_id set to the assigned work_id. "
+        "Subscribe before worker acceptance. Use team_work_get to read the result. "
         "For bound Codex progress request standalone commentary KB_EVENT <kind> <step> "
         "where kind is plan_changed, blocked or check_passed and step is a distinct 1-99. "
         "For Codex, phase progress is interim, unconfirmed is not success, and only final "

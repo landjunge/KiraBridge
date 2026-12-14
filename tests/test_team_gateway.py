@@ -565,3 +565,55 @@ def test_team_work_cli_rejects_invalid_limit_and_latest(flag, value):
     assert process.returncode != 0
     assert "unrecognized arguments" not in process.stderr
     assert flag in process.stderr
+
+
+async def test_kiros_host_sessions_checks_team_and_inspect_before_observing(
+    http_bridge, monkeypatch
+):
+    from kirabridge import kiros_workspace
+    from kirabridge.session_identity import end, issue
+
+    bridge, _, pool = await setup_team(http_bridge)
+    reads = []
+    session_id, _ = issue(bridge.store, "codex", "codex")
+
+    def observe(team_id, legacy_observer):
+        reads.append(team_id)
+        return {
+            "source_status": "observed",
+            "profiles": [
+                {
+                    "session": {"id": session_id, "pid": None},
+                    "cli": "codex",
+                    "state": "unknown",
+                    "work_state": "unknown",
+                    "legacy_process_observation": {"pid": 42, "generation": "sample"},
+                }
+            ],
+        }
+
+    monkeypatch.setattr(kiros_workspace, "team_host_sessions", observe)
+    policy = bridge.config.principals["other"]
+    policy.capabilities = [value for value in policy.capabilities if value != "session.inspect"]
+    try:
+        denied = await pool.call("peer", "team_kiros_sessions", {"team_id": "gateway"})
+        assert "error" in denied.structuredContent
+        policy.capabilities.append("session.inspect")
+        foreign = await pool.call("peer", "team_kiros_sessions", {"team_id": "unlinked-fake"})
+        assert foreign.structuredContent["error"]["code"] == "not_found"
+        assert not reads
+        result = await pool.call("peer", "team_kiros_sessions", {"team_id": "gateway"})
+        assert result.structuredContent["source_status"] == "observed"
+        assert result.structuredContent["team_id"] == "gateway"
+        assert reads == ["gateway"]
+        profile = result.structuredContent["profiles"][0]
+        assert (profile["state"], profile["work_state"]) == ("running", "unknown")
+        assert profile["session"]["pid"] == 42
+        assert end(bridge.store, session_id)
+        ended = await pool.call("peer", "team_kiros_sessions", {"team_id": "gateway"})
+        profile = ended.structuredContent["profiles"][0]
+        assert profile["state"] == "unknown"
+        assert profile["session"]["pid"] is None
+        assert "legacy_process_observation" not in profile
+    finally:
+        await pool.__aexit__(None, None, None)

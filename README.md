@@ -72,6 +72,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
 
+Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt. The Events connector can send signed progress, blocker and completion reports for an explicitly bound TeamWork assignment to its authorized chat. See [the return path setup](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
+
 ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
 
 The tools can be used separately. Together, they aim to make the whole task traceable: which session took it on, what access was approved, what it cost, and what evidence supports the result. That's where 4AllPass, TollGate and Agent Authority fit in. With KiraBridge, you can reach the tools by voice and also operate functions you have authorized on your computer.
@@ -226,6 +228,12 @@ blocker and completion arrive together. A report describes its own event.
 Check `team_work_get` for current status before acting on a blocker.
 Pending attempts live only in memory and expire 30 seconds after submission.
 There is no retry or catch-up after restart.
+
+For a targeted assignment with a verified chat subscription, call
+`completion_event_status` with its `subscription_id` on the originating host.
+Each event shows the send attempt, HTTP response and authenticated payload
+receipt separately. A claim confirms acceptance only. A receipt cannot prove
+that the intended chat woke up or displayed the message.
 
 With `team.coordinator_resume` and completion notices enabled, a blocker or
 completion wakes the automated delegator once per notice. For pinned
@@ -474,7 +482,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
-- [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
+- [Codex progress and final replies over MCP Events (experimental, isolated Debian test)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
 ## License

@@ -72,6 +72,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 Über KiraBridge gibst du den Auftrag in ChatGPT per Sprache oder Text. In KirOS stellst du ein Team aus CLIs wie Codex und Claude zusammen und bestimmst, welche davon die anderen koordiniert, auch über Anbietergrenzen hinweg. Der Koordinator teilt den Auftrag auf, gibt Teile an die anderen CLIs und führt die Ergebnisse zusammen. KirOS verwaltet die Terminal-Sitzungen selbst und zeigt sie nebeneinander. Du musst also nicht raten, welches von drei offenen Codex-Fenstern zu deinem Auftrag gehört.
 
+Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen auf dem gewählten Rechner sehen. Auch mehrere Sitzungen derselben CLI bleiben unterscheidbar. Die Ansicht liest den Prozessstatus. Auf dem Mac kann sie ältere KirOS-Fenster über die ursprüngliche Startkennung zuordnen, solange die Bridge-Sitzung aktiv ist. Der Auftragsstatus braucht eine eigene Teamquittung. Der Events-Anschluss kann Fortschritt, Blocker und Abschluss eines eindeutig gebundenen Teamauftrags an den freigegebenen Chat melden. Siehe [Rückkanal für Teamaufträge](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
+
 ThreadDesk hält den Auftrag zusammen: von der ersten Idee über Entscheidungen bis zum Arbeitsstand. Wenn ein anderer Agent übernimmt, kann er dort nachsehen, was schon versucht wurde und wo es weitergeht.
 
 Die Werkzeuge bleiben eigenständig. Zusammen sollen sie einen Auftrag durchgängig nachvollziehbar machen: Welche Sitzung hat ihn übernommen? Welcher Zugang war freigegeben? Was hat es gekostet und welches Ergebnis ist belegt? Dafür greifen 4AllPass, TollGate und Agent Authority ineinander. KiraBridge ist der Zugang per Sprache, auch für freigegebene Funktionen auf deinem Rechner.
@@ -239,6 +241,12 @@ beschreibt ihr eigenes Ereignis. Prüfe vor einer Reaktion auf einen Blocker
 den aktuellen Stand mit `team_work_get`. Ausstehende Versuche liegen nur im
 Arbeitsspeicher und verfallen 30 Sekunden nach der Anmeldung. Die Bridge
 wiederholt keine Eingabe und holt nach einem Neustart nichts nach.
+
+Bei einem gezielten Auftrag mit verifiziertem Chat-Abo zeigt
+`completion_event_status` mit der `subscription_id` auf dem ursprünglichen
+Rechner für jedes Ereignis den Versandversuch, die HTTP-Antwort und die
+Empfangsquittung getrennt an. Die Annahme belegt nur den Auftragsempfang.
+Ob der Zielchat aufgewacht ist und die Nachricht angezeigt hat, bleibt offen.
 
 Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
 weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro
@@ -496,7 +504,7 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
-- [Codex-Zwischenstände und Abschluss über MCP Events (experimentell)](integrations/chat-events/README.md)
+- [Codex-Zwischenstände und Abschluss über MCP Events (experimentell, isolierter Debian-Test)](integrations/chat-events/README.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)
 
 ## Lizenz

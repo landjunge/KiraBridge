@@ -2041,6 +2041,12 @@ class TeamManager:
                     **self._work(prior),
                     "assignee_availability": self._member_availability(member, targeted=targeted),
                 }
+            if request.notify_chatgpt:
+                if not targeted or principal != "codex" or team["coordinator"] != principal:
+                    raise BridgeError(
+                        "team_role_denied", "Only the bound Codex coordinator may opt in"
+                    )
+                self._team("chatgpt", request.team_id, "team.read")
             self.store.assert_accepting()
             work_id = "tw-" + uuid.uuid4().hex
             root_id, depth = work_id, 0
@@ -2094,6 +2100,15 @@ class TeamManager:
             if targeted:
                 work_reporter.reserve(self, work_id, request, principal)
                 targeted_wake.enroll(self, work_id, principal, session)
+                if (
+                    request.notify_chatgpt
+                    and not self.store.db.execute(
+                        "SELECT 1 FROM team_work_wakes WHERE work_id=?", (work_id,)
+                    ).fetchone()
+                ):
+                    raise BridgeError(
+                        "coordinator_session_unavailable", "Verified coordinator return required"
+                    )
             else:
                 work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
@@ -2107,6 +2122,7 @@ class TeamManager:
                 root_id=root_id,
                 depth=depth,
                 content_sha256=digest(request.body),
+                **({"chatgpt_return": True} if request.notify_chatgpt else {}),
                 **({"limit_notes": notes} if notes else {}),
             )
         if not targeted:
@@ -2118,6 +2134,34 @@ class TeamManager:
 
     def work_get(self, principal, team_id, work_id):
         result = self._checked_work(principal, team_id, work_id)
+        if (
+            principal == "chatgpt"
+            and self.store.db.execute(
+                "SELECT 1 FROM team_events WHERE team_id=? AND object_id=? "
+                "AND kind='team.work_created' AND principal=? "
+                "AND json_extract(metadata,'$.chatgpt_return')=1",
+                (team_id, work_id, result["assigned_by"]),
+            ).fetchone()
+        ):
+            result["chatgpt_return"] = True
+        if (
+            principal == "chatgpt"
+            and (result["assigned_by"] == principal or result.get("chatgpt_return") is True)
+            and (target := result.get("assignee_session"))
+        ):
+            try:
+                if result.get("chatgpt_return") and not targeted_wake.origin_active(self, work_id):
+                    raise BridgeError("coordinator_session_unavailable", "Coordinator changed")
+                if result["state"] == "queued_manual":
+                    identity = work_reporter._identity(self, result["assignee"], target)
+                    generation = self._generation(team_id, result["assignee"])
+                    work_reporter._check_target(self, result, target, generation, identity)
+                else:
+                    work_reporter.require(self, result, target)
+            except BridgeError:
+                result["chatgpt_event_route_active"] = False
+            else:
+                result["chatgpt_event_route_active"] = True
         report = compact_board.progress_evidence(self, result)
         if report is not None:
             result["progress_evidence"] = report

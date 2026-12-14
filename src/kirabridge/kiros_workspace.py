@@ -106,6 +106,69 @@ def _host_registry():
     return None
 
 
+def team_host_sessions(team_id, legacy_observer=None):
+    """Project only the local KirOS workspace explicitly linked to this Bridge team."""
+    try:
+        from kiros import host, host_overview
+        from kiros.errors import KirosError
+    except ImportError:
+        return {"source_status": "unavailable", "reason": "kiros_overview_unavailable"}
+
+    try:
+        workspace = host.load()
+    except KirosError:
+        return {"source_status": "unavailable", "reason": "kiros_workspace_unreadable"}
+    teams = [team for team in workspace["teams"] if team.get("bridgeTeamID") == team_id]
+    if len(teams) != 1:
+        reason = "kiros_team_unlinked" if not teams else "kiros_team_ambiguous"
+        return {"source_status": "unavailable", "reason": reason}
+
+    overview = host_overview.collect(workspace, teams)
+    rows = overview["teams"][0]["profiles"]
+    legacy_sessions = {
+        row["session"]["id"]
+        for row in rows
+        if row["reason"] == "pid_missing"
+        and row["session"]
+        and row["session"]["owner"] == "swift"
+        and row["session"]["bridge_session"] == row["session"]["id"]
+    }
+    legacy = legacy_observer(legacy_sessions) if legacy_sessions and legacy_observer else {}
+    profiles = []
+    for row in rows:
+        session = row["session"]
+        profiles.append(
+            {
+                **{
+                    key: row[key] for key in ("member_id", "name", "cli", "role", "state", "reason")
+                },
+                "session": (
+                    {key: session[key] for key in ("id", "pid", "generation", "started")}
+                    if session
+                    else None
+                ),
+                "work_state": "unknown",
+            }
+        )
+        if (
+            session
+            and session["id"] in legacy
+            and row["reason"] == "pid_missing"
+            and session["owner"] == "swift"
+            and session["bridge_session"] == session["id"]
+        ):
+            process = legacy[session["id"]]
+            profiles[-1]["legacy_process_observation"] = {
+                "pid": process["pid"],
+                "generation": f"{process['boot']}:{process['pid']}:{process['birth']}",
+            }
+    return {
+        "source_status": ("observed" if overview["registry"] == "ok" else "unavailable"),
+        "workspace_id": teams[0]["id"],
+        "profiles": profiles,
+    }
+
+
 def _require_session_owner(current, session_id=None):
     if current is not None and current["id"] != session_id:
         raise BridgeError("session_already_running", "This team member already has a session")

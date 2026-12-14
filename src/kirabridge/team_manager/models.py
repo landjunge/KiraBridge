@@ -87,6 +87,9 @@ class TeamWorkCreate(Input):
         pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$",
         exclude_if=lambda value: value is None,
     )
+    notify_chatgpt: Literal[True] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     team_id: str = Field(min_length=1, max_length=128)
     assignee: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     title: str = Field(min_length=1, max_length=256)

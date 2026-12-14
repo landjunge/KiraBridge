@@ -269,3 +269,92 @@ async def test_blocker_before_first_step_is_not_start(domain, tmp_path):
         "started",
     ]
     assert len(host.deliveries) == 2
+
+
+@pytest.mark.parametrize("platform", ["macos", "debian"])
+async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform):
+    import json
+
+    from test_event_push import SECRET, URL, SimulatedHost
+
+    from kirabridge import return_channel
+    from kirabridge.event_push import EventError, EventJournal, EventPush
+    from kirabridge.team_work_event_push import NAME
+
+    monkeypatch.setattr(return_channel, "system", lambda: platform)
+    dispatcher, coordinator, origin = setup(domain, tmp_path)
+    domain.store.db.execute("INSERT INTO team_members VALUES(?, 'chatgpt', 'observer', 1)", (TEAM,))
+    worker = issue(domain.store, "codex", "codex")[0]
+    request = work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
+    item = domain.delegate("codex", request, session=origin)
+    ref = dict(team_id=TEAM, work_id=item["id"])
+
+    async def authorize(team, identifier):
+        value = domain.work_get("chatgpt", team, identifier)
+        return value if value.get("chatgpt_event_route_active") else None
+
+    sender = SimulatedHost()
+    sender.key = SECRET
+    journal = EventJournal(tmp_path / "events")
+    push = EventPush(
+        journal, domain.config.state_path / "bridge.sqlite3", "chatgpt", sender, None, authorize
+    )
+    try:
+        sub = await push.subscribe(
+            NAME,
+            dict(team_id=TEAM, task_id=item["id"]),
+            dict(mode="webhook", url=URL, secret=SECRET),
+        )
+        sid = sub["id"]
+        before = await push.work_status(sid)
+        assert before["subscription_state"] == "active" and not before["events"]
+        assert before["worker_session"] == worker and before["work_id"] == item["id"]
+        assert before["callback_verified_at"] < before["expires_at"]
+        domain.work_claim("codex", TeamWorkClaim(**ref, idempotency_key="claim"), session=worker)
+        assert not coordinator.deliveries
+        for status in ("progress", "blocked"):
+            report = TeamWorkProgress(**ref, status=status, summary="short", idempotency_key=status)
+            domain.work_progress("codex", report, session=worker)
+            domain.work_progress("codex", report, session=worker)
+            await dispatcher.ping_worker
+        domain.work_complete(
+            "codex",
+            TeamWorkComplete(**ref, result="PRIVATE", idempotency_key="done"),
+            session=worker,
+        )
+        await dispatcher.ping_worker
+        assert len(coordinator.deliveries) == 3
+        for index in range(4):
+            sender.timeout = index == 1
+            assert await push.deliver_once()
+        assert not await push.deliver_once()
+        assert len(sender.calls) == 5
+        assert len({json.loads(call[1])["eventId"] for call in sender.calls[1:]}) == 4
+        evidence = await push.work_status(sid)
+        rows = evidence["events"]
+        assert [row["status"] for row in rows] == ["accepted", "progress", "blocked", "completed"]
+        assert all(row["attempts"] == 1 and row["payload_received_at"] is None for row in rows)
+        assert rows[1]["state"] == "unknown"
+        assert len({row["event_seq"] for row in rows}) == 4
+        final = json.loads(sender.calls[-1][1])
+        assert final["data"]["host"] == platform
+        assert "PRIVATE" not in str(final)
+        token = final["data"]["receipt_token"]
+        with pytest.raises(EventError, match="receipt_not_bound"):
+            push.receipt(sid, rows[0]["event_id"], item["id"], token)
+        push.receipt(sid, final["eventId"], item["id"], token)
+        page = await push.work_status(sid, rows[2]["event_seq"])
+        assert len(page["events"]) == 1 and page["events"][0]["payload_received_at"]
+        assert not page["chat_ui_receipt_independently_verified"]
+        assert token not in str(page) and URL not in str(page)
+        monkeypatch.setattr(return_channel, "system", lambda: "other")
+        with pytest.raises(EventError, match="subscription_denied"):
+            await push.work_status(sid)
+        monkeypatch.setattr(return_channel, "system", lambda: platform)
+        push.db.execute("UPDATE subscriptions SET expires=0 WHERE id=?", (sid,))
+        assert (await push.work_status(sid))["subscription_state"] == "expired"
+        end(domain.store, origin)
+        with pytest.raises(EventError, match="subscription_denied"):
+            await push.work_status(sid)
+    finally:
+        journal.db.close()
