@@ -921,6 +921,103 @@ function updateAgentCardStatuses(){
  }
  renderAgentDetails();
 }
+// The host owns chat identity and login. Only server-observed pairings appear here.
+const channelPath="/api/control/return-channel";
+let channelSnapshot=null,channelFingerprint="",channelRead=null,channelWriting=false;
+function renderChannel(data){
+ const lang=document.documentElement.lang;
+ const fingerprint=JSON.stringify([lang,data]);
+ if(fingerprint===channelFingerprint)return;
+ channelSnapshot=data;
+ channelFingerprint=fingerprint;
+ const {platform,state,pairing_id,target,targets=[]}=data;
+ const host=platform==="macos"?"macOS":platform==="debian"?"Debian":"";
+ const status={
+  unsupported:localized("Nur auf macOS und Debian verfügbar.","Available on macOS and Debian only."),
+  unavailable:localized("Kein zugänglicher Events-Anschluss.","No accessible events connector."),
+  offline:localized("Verbindung unterbrochen. KiraBridge prüft die Verbindung automatisch.","Connection interrupted. KiraBridge checks the connection automatically."),
+  idle:localized("Noch nicht eingerichtet.","Not set up."),
+  pairing:localized("Zielchat in ChatGPT freigeben.","Authorize the target chat in ChatGPT."),
+  pending:localized("Empfangsprobe angefordert. Zustellung offen.","Probe requested. Delivery pending."),
+  awaiting_receipt:localized("Warte auf die Empfangsquittung im Chat.","Waiting for the chat receipt."),
+  awaiting_code:localized("Quittung eingegangen. Code aus dem Zielchat eingeben.","Receipt received. Enter the code from the target chat."),
+  connected:localized("Empfang für diesen Zielchat bestätigt.","Receipt confirmed for this target chat."),
+  expired:localized("Abo abgelaufen. Warte auf Erneuerung durch ChatGPT.","Subscription expired. Waiting for ChatGPT to renew it."),
+  failed:localized("Empfang unbestätigt. Kein automatischer Neuversand.","Receipt unconfirmed. No automatic resend."),
+  revoked:localized("Zielchat nicht mehr freigegeben.","Target chat access withdrawn.")
+ };
+ $("return-title").textContent=localized("ChatGPT-Rückkanal","ChatGPT return channel");
+ $("return-status").textContent=[host,status[state]||localized("Status unbekannt.","Status unknown."),target?"…"+target.slice(-10):""].filter(Boolean).join(" · ");
+ const controls=$("return-controls");
+ controls.replaceChildren();
+ $("return-error").hidden=true;
+ function button(label,click){
+  const b=node("button",label,"np-button");
+  b.type="button";b.addEventListener("click",click);controls.append(b);return b;
+ }
+ if(state==="idle"){
+  button(localized("ChatGPT verbinden","Connect ChatGPT"),()=>changeChannel({action:"connect"}));
+ }
+ if(state==="pairing"&&pairing_id){
+  const link=node("a",localized("ChatGPT öffnen","Open ChatGPT"));
+  link.href="https://chatgpt.com";link.target="_blank";link.rel="noopener noreferrer";
+  const tip=node("p");
+  tip.append(link,localized(", dort anmelden und im gewünschten Chat über den KiraBridge-Anschluss dieses Ereignis abonnieren lassen: ",", sign in and ask the intended chat to subscribe via the KiraBridge connector to "),node("code","kirabridge.channel.probe · task_id="+pairing_id));
+  controls.append(tip,node("p",localized(
+   "Lass dir die letzten zehn Zeichen der Abo-ID zeigen. ChatGPT muss das Abo erneuern, die Probe mit completion_chat_receipt quittieren und dir den Code anzeigen. Hier erscheinen nur geprüfte Abos. Chatnamen sind nicht verfügbar.",
+   "Ask for the last ten characters of the subscription ID. ChatGPT must renew the subscription, acknowledge the probe with completion_chat_receipt and display the code. Only verified subscriptions appear here. Chat names are unavailable."),"small"));
+  if(targets.length){
+   const label=node("label",localized("Zielchat","Target chat"));
+   const select=node("select",undefined,"np-dropdown");
+   select.append(new Option(localized("Bitte wählen","Choose a chat"),""));
+   for(const id of targets)select.append(new Option("…"+id.slice(-10),id));
+   label.append(select);
+   const agree=node("input");agree.type="checkbox";agree.disabled=true;
+   const consent=node("label");
+   consent.append(agree,localized("Diesem Chat einmal einen Prüfcode senden und diese Kopplung nach Unterbrechungen automatisch überprüfen.","Send one verification code to this chat and automatically recheck this pairing after interruptions."));
+   controls.append(label,consent);
+   const send=button(localized("Empfangsprobe senden","Send probe"),()=>changeChannel({action:"probe",pairing_id,target:select.value,consent:agree.checked}));
+   send.disabled=true;
+   select.onchange=()=>{agree.checked=false;agree.disabled=!select.value;send.disabled=true;};
+   agree.onchange=()=>{send.disabled=!select.value||!agree.checked;};
+  }
+ }
+ if(state==="awaiting_code"){
+  const label=node("label",localized("Achtstelliger Prüfcode","Eight-digit code"));
+  const code=node("input");code.type="text";code.inputMode="numeric";code.maxLength=8;code.autocomplete="off";
+  label.append(code);controls.append(label);
+  const confirm=button(localized("Empfang bestätigen","Confirm receipt"),()=>changeChannel({action:"confirm",pairing_id,target,code:code.value}));
+  confirm.disabled=true;
+  code.oninput=()=>{confirm.disabled=!/^[0-9]{8}$/.test(code.value);};
+  code.onkeydown=event=>{if(event.key==="Enter"&&!confirm.disabled)confirm.click();};
+ }
+ if(state==="connected")controls.append(node("p",localized(
+  "KiraBridge erkennt dieses Abo nach der Wiederverbindung automatisch. Aufträge benötigen weiterhin eigene Freigaben und Abos.",
+  "KiraBridge recognizes this subscription automatically on reconnect. Tasks still need their own authorizations and subscriptions."),"small"));
+ if(pairing_id)button(localized("Lokale Kopplung lösen","Forget local pairing"),()=>changeChannel({action:"disconnect",pairing_id}));
+ controls.hidden=!controls.childElementCount;
+}
+function readChannel(){
+ if(channelWriting||channelRead)return channelRead;
+ channelRead=observe(channelPath).then(renderChannel,()=>renderChannel({state:"unknown"})).finally(()=>{channelRead=null;});
+ return channelRead;
+}
+async function changeChannel(body){
+ if(channelWriting)return;
+ channelWriting=true;
+ const controls=$("return-controls"), error=$("return-error"),before=channelFingerprint;
+ controls.disabled=true;error.hidden=true;
+ try{
+  if(channelRead)await channelRead;
+  if(before!==channelFingerprint)return;
+  renderChannel(await observe(channelPath,{method:"POST",body:JSON.stringify(body)}));
+ }catch(_){
+  error.textContent=localized("Änderung unbestätigt. Prüfe den aktuellen Zustand und gegebenenfalls den Code im Zielchat.","Change unconfirmed. Check the current state and, if applicable, the code in the target chat.");
+  error.hidden=false;
+ }finally{
+  controls.disabled=false;channelWriting=false;
+ }
+}
 function refreshConnections(){
  if(!connectionsLoad)connectionsLoad=observe("/api/control/connections").then(data=>{
   connectionsError=false;connections=data;
@@ -930,6 +1027,7 @@ function refreshConnections(){
 function refresh(announce=false){
  if(busy&&!announce)return;
  if(refreshPromise)return refreshPromise;
+ if(activeView==="overview")readChannel();
  if(workersVisible())refreshConnections();
  refreshPromise=observe("/api/control/status").then(data=>{
   renderStatus(data);updateAgentCardStatuses();
@@ -1053,6 +1151,9 @@ function renderTerminalCatalog(){
  const selected=selectedTerminal();
  const source=terminalSource(selected);
  const observation=status!=="loading"?terminalTransportObservations[source]:null;
+ if(status==="incomplete"&&selected&&terminalSourceStatus(selected)==="complete"){
+  state.append(localized(" (alle Quellen) · Gewählte Quelle"," (all sources) · Selected source"));
+ }
  if(selected&&status!=="loading"){
   const label=terminalSourceLabels[terminalSourceStatus(selected)];
   if(source)state.append(" · ",terminalSourceNames[source]," – ",localized(...label));
@@ -1592,6 +1693,7 @@ window.addEventListener("np-kirabridge-language",()=>{
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
  renderConnections();
+ if(channelSnapshot)renderChannel(channelSnapshot);
  if(statusData&&!statusError)renderStatus(statusData);else{
   renderHeaderStatus("unknown",statusError?localized("Dienststatus nicht verfügbar","Service status unavailable"):localized("Dienststatus wird geprüft","Checking service status"));
   renderServices();renderStatusTime();

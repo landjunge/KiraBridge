@@ -2,7 +2,7 @@
 
 Status, private Vorbereitung, Grenzen und Abnahme:
 [CHATGPT-EVENTS-20261019.md](../../docs/CHATGPT-EVENTS-20261019.md).
-**Echter Chatempfang ist noch nicht nachgewiesen.**
+**Die Live-Abnahme der neuen In-App-Kopplung steht auf beiden Plattformen aus.**
 
 Separates Abhängigkeitsprojekt; verändert die laufende SDK-1-Bridge nicht:
 
@@ -24,6 +24,39 @@ Niemals diesen Testadapter mit der echten App verbinden.
 Normale Task-Schemas bleiben unverändert. Push ist optional über das bestehende
 `completion_target=push:<echte bestätigte Subscription-ID>`; kein neues Pflichtfeld.
 [Aktueller Betrieb und Abnahmegrenze](../../docs/MCP-SCHEMA-CACHE-20261019.md).
+
+## Einmalige Kopplung in der KiraBridge-Übersicht
+
+Die lokale Konsole auf macOS oder Debian liest `KIRABRIDGE_CHAT_EVENTS_STATE`
+als absoluten Pfad zum **vorhandenen** privaten Verzeichnis des Senders
+(`--state`). Bei fehlender Zuordnung, fehlendem `task.read` für `chatgpt` oder
+abweichender Plattform bzw. Bridge-Datenbank ist die Einrichtung nicht verfügbar.
+Die Konsole legt weder einen Tunnel noch das Journal oder Schlüssel an.
+Die Kopplung benötigt die Events-Fassade und den Sender mit Probe-Unterstützung.
+
+1. „ChatGPT verbinden“ erzeugt lokal eine zufällige Kopplungs-ID. Anmeldung
+   und Chatwahl erfolgen bei ChatGPT. Der Host muss im gewünschten Chat
+   `kirabridge.channel.probe` mit der angezeigten ID als `task_id` abonnieren.
+   Dieser Filter enthält keine ausführbare Aufgabe. Die API hat kein Chatverzeichnis.
+2. Nach der signierten Callback-Prüfung die letzten zehn Zeichen der vom Host
+   angezeigten Abo-ID vergleichen, Ziel auswählen und der Probe zustimmen.
+3. Der Sender übermittelt einmalig einen Prüfcode. Der Empfänger zeigt ihn
+   im Chat an und quittiert das Ereignis mit `completion_chat_receipt`.
+   Der Token bleibt beim Empfänger. Erst nach dieser Quittung und Eingabe
+   des richtigen Codes bestätigt KiraBridge die Kopplung. Der Code ist ein
+   Nutzerbeleg für den Empfang. Die Chatoberfläche wird nicht ausgelesen.
+4. Bei einem Neustart oder einer unterbrochenen Sendermeldung prüft der
+   Sender den bestehenden Callback erneut per signierter Challenge. Ein
+   Fehler lässt die Verbindung unbestätigt. Nur diese technische Prüfung
+   darf sich wiederholen. Die Empfangsprobe wird nicht erneut versandt.
+   Der Host erneuert das Abo. Widerruf erfordert eine neue Kopplung.
+   Aufträge behalten ihre eigenen Freigaben und exakten `push:`-Abos.
+
+Die isolierten Prüfungen in `tests/test_return_channel.py` und
+`tests/return_channel_browser_probe.py` verwenden ausschließlich Testdaten.
+Offen ist die separate Live-Abnahme im eingebetteten Mac-Fenster und im
+Debian-Browser mit echter Host-Unterstützung für das neue Probe-Ereignis.
+Ein erfolgreicher Aufgaben-Weckruf allein deckt diese Einrichtung nicht ab.
 
 ## Optionaler privater HTTP-Transport
 

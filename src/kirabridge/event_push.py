@@ -27,6 +27,8 @@ from urllib.parse import urlsplit
 import httpx
 from httpcore._backends.auto import AutoBackend
 
+from kirabridge import return_channel as channel
+
 if os.name == "posix":
     import fcntl
 else:
@@ -340,7 +342,7 @@ class EventPush:
         }
 
     def event_list(self):
-        return {
+        listing = {
             "events": [
                 {
                     "name": EVENT_NAME,
@@ -381,12 +383,57 @@ class EventPush:
             ]
         }
 
+        if self.principal == "chatgpt":
+            listing["events"].append(
+                {
+                    "name": channel.PROBE,
+                    "description": "Pair this chat with the local console using its pairing ID. "
+                    "Show the last ten subscription ID characters. On receipt, display the code "
+                    "and call completion_chat_receipt with eventId as event_id and the received "
+                    "subscription_id, task_id and receipt_token. Never display the token.",
+                    "delivery": ["webhook"],
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"task_id": {"type": "string", "pattern": channel.PATTERN}},
+                        "required": ["task_id"],
+                        "additionalProperties": False,
+                    },
+                    "payloadSchema": {
+                        "type": "object",
+                        "properties": {
+                            key: {"type": "string"}
+                            for key in (
+                                "task_id",
+                                "subscription_id",
+                                "receipt_token",
+                                "code",
+                                "message",
+                            )
+                        },
+                        "required": [
+                            "task_id",
+                            "subscription_id",
+                            "receipt_token",
+                            "code",
+                            "message",
+                        ],
+                    },
+                }
+            )
+        return listing
+
     def identity(self, name, arguments, delivery):
-        if name != EVENT_NAME or not isinstance(arguments, dict) or set(arguments) != {"task_id"}:
+        if (
+            (name != EVENT_NAME and not (name == channel.PROBE and self.principal == "chatgpt"))
+            or not isinstance(arguments, dict)
+            or set(arguments) != {"task_id"}
+        ):
             raise EventError("invalid_event_arguments")
         task_id = arguments["task_id"]
         if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
             raise EventError("invalid_task_filter")
+        if name == channel.PROBE and not re.fullmatch(channel.PATTERN, task_id):
+            raise EventError("invalid_pairing_id")
         if not isinstance(delivery, dict) or delivery.get("mode") != "webhook":
             raise EventError("webhook_delivery_required")
         url = delivery.get("url", "")
@@ -395,8 +442,30 @@ class EventPush:
         sub_id = "sub_" + hmac.digest(self.journal.key, identity.encode(), "sha256").hex()
         return sub_id, task_id, url
 
+    async def verify_callback(self, sub_id, secret, url):
+        challenge = secrets.token_urlsafe(32)
+        body = canonical({"type": "verification", "challenge": challenge}).encode()
+        verification_id = "verify_" + secrets.token_hex(16)
+        headers = signed_headers({"id": sub_id, "secret": secret}, verification_id, body)
+        try:
+            status, reply = await self.sender.post(url, body, headers)
+            echoed = json.loads(reply).get("challenge")
+            ok = (
+                200 <= status < 300
+                and isinstance(echoed, str)
+                and hmac.compare_digest(echoed, challenge)
+            )
+        except (httpx.HTTPError, TimeoutError):
+            raise EventError("callback_timeout", -32015) from None
+        except (ValueError, AttributeError):
+            ok = False
+        if not ok:
+            raise EventError("challenge_failed", -32015)
+
     async def subscribe(self, name, arguments, delivery, *, cursor=None, ttl_ms=86400000):
         sub_id, task_id, url = self.identity(name, arguments, delivery)
+        if name == channel.PROBE and not channel.pairing_matches(self, task_id, sub_id):
+            raise EventError("pairing_not_requested")
         if cursor is not None:
             raise EventError("cursor_replay_not_supported")
         if ttl_ms is not None and (type(ttl_ms) is not int or not 60000 <= ttl_ms <= 86400000):
@@ -404,7 +473,10 @@ class EventPush:
         secret = delivery.get("secret")
         signing_key(secret)
         async with self.lock:
-            count = self.db.execute("SELECT count(*) FROM subscriptions").fetchone()[0]
+            count = self.db.execute(
+                "SELECT count(*) FROM subscriptions "
+                "WHERE NOT (target='probe:'||id AND state='stopped')"
+            ).fetchone()[0]
             existing = self.db.execute(
                 "SELECT * FROM subscriptions WHERE id=?", (sub_id,)
             ).fetchone()
@@ -419,24 +491,7 @@ class EventPush:
                 and now - 300 < existing["verified"] <= now
             )
             if not cached:
-                challenge = secrets.token_urlsafe(32)
-                body = canonical({"type": "verification", "challenge": challenge}).encode()
-                verification_id = "verify_" + secrets.token_hex(16)
-                headers = signed_headers({"id": sub_id, "secret": secret}, verification_id, body)
-                try:
-                    status, reply = await self.sender.post(url, body, headers)
-                    echoed = json.loads(reply).get("challenge")
-                    ok = (
-                        200 <= status < 300
-                        and isinstance(echoed, str)
-                        and hmac.compare_digest(echoed, challenge)
-                    )
-                except (httpx.HTTPError, TimeoutError):
-                    raise EventError("callback_timeout", -32015) from None
-                except (ValueError, AttributeError):
-                    ok = False
-                if not ok:
-                    raise EventError("challenge_failed", -32015)
+                await self.verify_callback(sub_id, secret, url)
             expires = now + (ttl_ms or 86400000) / 1000
             old = (
                 existing["secret"]
@@ -449,6 +504,8 @@ class EventPush:
                 else (existing["old_until"] if existing else 0)
             )
             with self.journal.transaction():
+                if name == channel.PROBE and not channel.pairing_matches(self, task_id, sub_id):
+                    raise EventError("pairing_not_requested")
                 self.db.execute(
                     "INSERT INTO subscriptions VALUES(?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,"
@@ -459,7 +516,7 @@ class EventPush:
                         sub_id,
                         self.principal,
                         task_id,
-                        "push:" + sub_id,
+                        ("probe:" if name == channel.PROBE else "push:") + sub_id,
                         url,
                         secret,
                         old,
@@ -486,6 +543,8 @@ class EventPush:
                 "UPDATE subscriptions SET state='stopped' WHERE id=? AND principal=?",
                 (sub_id, self.principal),
             )
+            if name == channel.PROBE:
+                channel.revoke(self.db, sub_id)
             self.journal.observe("subscription_stopped", sub_id)
         return {}
 
@@ -493,7 +552,12 @@ class EventPush:
         if not isinstance(sub_id, str) or not sub_id:
             raise EventError("explicit_verified_chat_subscription_required")
         sub = self.journal.subscription(self.principal, sub_id)
-        if sub["task_id"] != task_id or sub["state"] != "active" or sub["expires"] <= time.time():
+        if (
+            sub["target"] != "push:" + sub_id
+            or sub["task_id"] != task_id
+            or sub["state"] != "active"
+            or sub["expires"] <= time.time()
+        ):
             raise EventError("exact_verified_chat_subscription_required")
         return sub["target"]
 
@@ -536,7 +600,8 @@ class EventPush:
 
     def collect(self):
         subscriptions = self.db.execute(
-            "SELECT * FROM subscriptions WHERE principal=? AND state='active' AND expires>?",
+            "SELECT * FROM subscriptions WHERE principal=? AND target='push:'||id "
+            "AND state='active' AND expires>?",
             (self.principal, time.time()),
         ).fetchall()
         if not subscriptions:
@@ -593,6 +658,7 @@ class EventPush:
                         self.journal.observe("event_queued", sub["id"], event_id)
 
     async def deliver_once(self):
+        restore = channel.sender_pulse(self)
         self.db.execute(
             "UPDATE subscriptions SET old_secret=NULL,old_until=0 "
             "WHERE old_secret IS NOT NULL AND old_until<=?",
@@ -601,15 +667,24 @@ class EventPush:
         self.collect()
         row = self.db.execute(
             "SELECT d.* FROM deliveries d JOIN subscriptions s ON "
-            "s.id=d.subscription_id WHERE d.state='pending' AND d.attempts<3 AND d.next_at<=? "
+            "s.id=d.subscription_id WHERE s.principal=? AND d.state='pending' "
+            "AND d.attempts<3 AND d.next_at<=? "
             "AND s.state='active' AND s.expires>? ORDER BY d.rowid LIMIT 1",
-            (time.time(), time.time()),
+            (self.principal, time.time(), time.time()),
         ).fetchone()
         if row is None:
+            if restore:
+                await channel.reconnect(self, restore)
             return False
         sub = self.journal.subscription(self.principal, row["subscription_id"])
         try:
-            authorized = await self.authorize_task(sub["task_id"])
+            if sub["target"].startswith("probe:"):
+                # Separate consent for a fixed, content-free setup challenge. Never a task.
+                if not channel.permitted_probe(self, sub, row):
+                    return False
+                authorized = True
+            else:
+                authorized = await self.authorize_task(sub["task_id"])
         except (EventError, httpx.HTTPError, TimeoutError):
             failures = row["auth_failures"] + 1
             state = "authorization_unknown"  # Queues are off: no automatic retry.

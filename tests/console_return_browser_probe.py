@@ -314,7 +314,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         },
     }
     await refresh()
-    assert "Sitzungskatalog unvollständig" in await state.inner_text()
+    assert "Sitzungskatalog unvollständig (alle Quellen) · Gewählte Quelle" in await state.inner_text()
     assert "Terminal.app – Erfassung vollständig" in await state.inner_text()
     assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
     assert not await page.locator("#terminal-send").is_disabled()
@@ -322,7 +322,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         await page.evaluate("window.kbSetLanguage('en')")
     else:
         await page.locator('.kb-language [data-kb-language="en"]').click()
-    assert "Session catalog incomplete" in await state.inner_text()
+    assert "Session catalog incomplete (all sources) · Selected source" in await state.inner_text()
     assert "tmux – Check unavailable" in await state.inner_text()
     assert "Program is running" in await select.locator("option:checked").inner_text()
     assert await state.evaluate("element => element.scrollWidth <= element.clientWidth")

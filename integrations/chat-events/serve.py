@@ -116,7 +116,7 @@ class Backend:
 
 RECEIPT_TOOL = {
     "name": "completion_chat_receipt",
-    "description": "Confirm possession of one delivered completion event. "
+    "description": "Confirm possession of one delivered completion or pairing probe event. "
     "Use only the receipt_token from that webhook event; never invent one. "
     "This proves a payload receipt, not chat UI identity.",
     "inputSchema": {

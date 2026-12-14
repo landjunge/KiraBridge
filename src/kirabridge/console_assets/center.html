@@ -26,6 +26,12 @@
     <div class="section-heading"><h2 data-kb-text="voiceAssistants">Sprachassistenten</h2></div>
     <div id="voice-cards" class="voice-cards" aria-busy="true"></div>
     <div id="voice-feedback" class="section-feedback"><p id="voice-status" class="small" role="status" data-kb-text="checkingConnections">Verbindungen werden geprüft …</p><button id="voice-retry" type="button" class="np-button" data-kb-text="retry" hidden>Erneut prüfen</button></div>
+    <div class="return-channel np-card" aria-labelledby="return-title" role="group">
+      <strong id="return-title">ChatGPT-Rückkanal</strong>
+      <span class="small" role="status" id="return-status">Status wird geprüft …</span>
+      <fieldset id="return-controls" aria-labelledby="return-title" hidden></fieldset>
+      <p class="small error" role="alert" id="return-error" hidden></p>
+    </div>
   </section>
   <section class="family-section" aria-labelledby="worker-heading">
     <div class="section-heading"><h2 id="worker-heading">Einzel-Worker</h2><span id="worker-status" class="small" role="status"></span></div>

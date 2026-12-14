@@ -39,6 +39,7 @@ class ControlCenter:
             Route("/api/control/permissions", self.permissions, methods=["POST"]),
             Route("/api/control/protocol", self.protocol),
             Route("/api/control/connections", self.connections),
+            Route("/api/control/return-channel", self.return_channel, methods=["GET", "POST"]),
             Route("/api/control/terminals", self.terminals),
             Route("/api/control/workers", self.workers),
             Route("/api/control/workers/focus", self.worker_focus, methods=["POST"]),
@@ -309,6 +310,13 @@ class ControlCenter:
     async def doctor(self, request):
         self.authenticate(request)
         return JSONResponse(await self.service.doctor(repair=request.method == "POST"))
+
+    async def return_channel(self, request):
+        from kirabridge.return_channel import control
+
+        self.authenticate(request)
+        data = await self.body(request) if request.method == "POST" else None
+        return JSONResponse(await asyncio.to_thread(control, self.service.config(), data))
 
     async def connections(self, request):
         self.authenticate(request)

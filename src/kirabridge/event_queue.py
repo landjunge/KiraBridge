@@ -8,7 +8,7 @@ def rows(push):
     return push.db.execute(
         "SELECT d.rowid AS position,d.*,s.task_id,s.principal,s.verified AS created "
         "FROM deliveries d JOIN subscriptions s ON s.id=d.subscription_id "
-        "WHERE s.principal=? ORDER BY d.rowid",
+        "WHERE s.principal=? AND s.target='push:'||s.id ORDER BY d.rowid",
         (push.principal,),
     ).fetchall()
 

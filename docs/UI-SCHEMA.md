@@ -24,6 +24,19 @@ existing task, message and team-work counts. Reduced-motion mode uses a solid
 indicator. The status has a tooltip and accessible text. Restart keeps its existing
 confirmation and uses the existing restart path in each host.
 
+## ChatGPT return channel
+
+The authenticated overview in the embedded Mac console and standalone browser
+places the return channel below the voice cards. Its controls wrap at narrow widths.
+The platform label identifies the sender. Sign-in and subscription renewal belong
+to ChatGPT. The console lists verified subscription ID suffixes for the current
+pairing because the host does not supply a chat directory. Choosing a different
+target clears consent. Sending a single probe requires explicit consent. After a
+bound payload receipt, the user confirms the eight-digit code shown in the chat.
+Only the server's confirmed state marks the pairing as received. The overview
+automatically rechecks the same binding without resending the probe. Forgetting
+the local pairing does not manage ChatGPT credentials or task subscriptions.
+
 ## Showbox campaign panels
 
 The standalone console can expose a Showbox tab in each side panel. Each tab
@@ -513,3 +526,5 @@ error, and empty states. Record the outer-frame and content dimensions separatel
 OpenCode is an explicit CLI choice. Its editable model field offers provider-qualified
 GPT-6 Luna suggestions. Choosing a suggestion sets only the model ID. The UI does
 not attest account entitlement or start a provider request when editing a team.
+
+Bei unvollständigem Gesamtkatalog und vollständig erfasster Auswahl benennt die Terminalansicht beide Geltungsbereiche und weist fehlende Quellen einzeln aus. Der Eingabestatus bleibt an die gewählte Quelle gebunden.
