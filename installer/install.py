@@ -33,6 +33,7 @@ from pathlib import Path
 LABEL = "com.kirabridge.bridge"
 PRESENTER = None
 OUTPUT_TARGET = None
+ERROR_LANGUAGE = "de"
 ACTIVE_TERMINAL_TASK_ENV = "KIRABRIDGE_ACTIVE_TERMINAL_TASK_ID"
 ACTIVE_TERMINAL_PRINCIPAL_ENV = "KIRABRIDGE_ACTIVE_TERMINAL_PRINCIPAL"
 
@@ -193,6 +194,8 @@ def report_heading(args):
         "prepare": "Vorbereitung",
         "rollback": "Rückweg",
     }
+    if getattr(args, "language", "de") == "en":
+        titles.update(prepare="Preparation", rollback="Restore previous version")
     title = "KiraBridge · " + titles.get(args.action, args.action)
     meta = ""
     try:
@@ -2775,6 +2778,7 @@ def running_release_health(args, release, version):
 
 
 def activate(args, release):
+    english = getattr(args, "language", "de") == "en"
     require_visible_terminal(args)
     validate_service_owner(args)
     validate_launcher_owner(args)
@@ -2793,8 +2797,13 @@ def activate(args, release):
                 start_service(args)
             wait_health(args, release, manifest["version"])
         report_summary(
-            f"KiraBridge {manifest['version']} ist bereits aktiv",
-            [("Quellstand", manifest["commit"][:12]), ("Status", "Aktiviert und geprüft")],
+            f"KiraBridge {manifest['version']} is already running"
+            if english
+            else f"KiraBridge {manifest['version']} ist bereits aktiv",
+            [
+                ("Source" if english else "Quellstand", manifest["commit"][:12]),
+                ("Status", "Active and verified" if english else "Aktiviert und geprüft"),
+            ],
         )
         return
     backup = args.prefix / "backups" / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
@@ -3102,10 +3111,14 @@ def activate(args, release):
                 )
     kiros_command = python(release).parent / "kiros" if had_kiros == "preserved" else kiros_path
     report_summary(
-        f"KiraBridge {manifest['version']} ist installiert",
+        f"KiraBridge {manifest['version']} is installed"
+        if english
+        else f"KiraBridge {manifest['version']} ist installiert",
         [
-            ("Quellstand", manifest["commit"][:12]),
-            ("Erhalten", "Konfiguration, Zugangsdaten und Rechte"),
+            ("Source" if english else "Quellstand", manifest["commit"][:12]),
+            ("Kept", "Settings, credentials and permissions")
+            if english
+            else ("Erhalten", "Konfiguration, Zugangsdaten und Rechte"),
             *(
                 [("ThreadDesk", Path(threaddesk_plan["installed"]["source_root"]).parent.name)]
                 if threaddesk_plan
@@ -3116,13 +3129,26 @@ def activate(args, release):
                 if kiros_path
                 else []
             ),
-            *([("Zusatzdienste", f"{len(aux_records)} umgestellt")] if aux_records else []),
             *(
-                [("Zusatzdienste offen", ", ".join(label for label, _ in aux_problems))]
+                [
+                    ("Other services", f"{len(aux_records)} updated")
+                    if english
+                    else ("Zusatzdienste", f"{len(aux_records)} umgestellt")
+                ]
+                if aux_records
+                else []
+            ),
+            *(
+                [
+                    (
+                        "Services pending" if english else "Zusatzdienste offen",
+                        ", ".join(label for label, _ in aux_problems),
+                    )
+                ]
                 if aux_problems
                 else []
             ),
-            ("Rückweg", short(backup)),
+            ("Backup" if english else "Rückweg", short(backup)),
         ],
     )
 
@@ -3409,9 +3435,15 @@ def rollback(args, *, _compensating=False):
             "Der Rückweg ist gespeichert. "
             f"Fehler bei der Wiederherstellung: {_safe_failure_detail(readiness_error)}"
         ) from readiness_error
+    english = getattr(args, "language", "de") == "en"
     report_summary(
-        "Vorherige Version wiederhergestellt",
+        "Previous version restored" if english else "Vorherige Version wiederhergestellt",
         [
+            ("Restored", "Launcher and service"),
+            ("Kept", "Settings, credentials and new results"),
+        ]
+        if english
+        else [
             ("Wiederhergestellt", "Launcher und Dienst"),
             ("Erhalten", "Konfiguration, Zugangsdaten und neue Ergebnisdaten"),
         ],
@@ -3434,7 +3466,7 @@ def status(args):
 
 
 def _main():
-    global LABEL
+    global LABEL, ERROR_LANGUAGE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["prepare", "install", "status", "rollback"])
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
@@ -3490,6 +3522,7 @@ def _main():
         help="Upgrade the matched desktop app, console and linked ChatGPT service transactionally",
     )
     args = parser.parse_args()
+    ERROR_LANGUAGE = args.language
     if args.linux_kiros is not None or args.linux_uv is not None:
         if (
             not args.release_root
@@ -3596,11 +3629,13 @@ def main():
         return 0
     except KeyboardInterrupt:
         presentation_error(
-            "ABGEBROCHEN: eigene Build-Unterprozesse gestoppt; Rückweg steht im Transaktionsbackup."
+            "Cancelled. Check the current version before trying again."
+            if ERROR_LANGUAGE == "en"
+            else "ABGEBROCHEN. Prüfe vor einem neuen Versuch die aktive Version."
         )
         return 130
     except Exception as exc:
-        presentation_error(f"FEHLER: {exc}")
+        presentation_error(f"ERROR: {exc}" if ERROR_LANGUAGE == "en" else f"FEHLER: {exc}")
         return 1
     finally:
         close_presentation()
