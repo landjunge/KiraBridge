@@ -41,7 +41,7 @@
 **Intel-Mac** · Für die erste Einrichtung brauchst du die App und den Hintergrunddienst zusammen. Die Schaltfläche oben lädt nur die App.
 
 1. Öffne das [Paket für die vollständige Einrichtung](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Lade [KiraBridge-macos.tar.gz](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz) und die [passende Prüfdatei](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz.sha256) herunter.
-2. Folge der [Mac-Anleitung für Einrichtung, Update und Rückkehr zur vorherigen Version](docs/INSTALL-DE.md). Sie zeigt dir zuerst, was auf dem Mac vorhanden sein muss. Die KirOS-Teamansicht ist dabei.
+2. Folge der [Mac-Anleitung für Einrichtung, Update und Rückkehr zur vorherigen Version](docs/INSTALL-DE.md). Sie zeigt dir zuerst, was auf dem Mac vorhanden sein muss. Die KirOS-Teamansicht ist dabei. Enthält dein geprüftes und entpacktes Mac-Paket **KiraBridge.command**, öffne diese Datei mit einem Doppelklick und bestätige im Terminal.
 3. Öffne KiraBridge, [verbinde ChatGPT](docs/CHATGPT.md) und lass dir zum Test die Dateien in einem freigegebenen Ordner auflisten.
 
 **Windows** · Entpacke den Download vollständig und öffne **Einrichtung-starten.cmd** mit einem Doppelklick. [Zum Assistenten](docs/WINDOWS-SETUP.md)

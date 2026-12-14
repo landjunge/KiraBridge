@@ -28,8 +28,12 @@ Befehle noch in Protokolle oder Git.
    demselben veröffentlichten Intel-Release herunter. Prüfe das Archiv vor
    dem vollständigen Entpacken mit seinem Eintrag in `SHA256SUMS` oder
    seiner `.sha256`-Datei.
-2. Führe das enthaltene `install.sh` aus, bestätige und folge der sichtbaren
-   Terminalinstallation. Keine arbeitende Codex-/Grok-Sitzung als Installationsfenster verwenden.
+2. Starte die Installation **einmal**. Öffne **KiraBridge.command** mit einem
+   Doppelklick. Bestätige im Terminal mit **j** (englische Anzeige **y**) und
+   der Eingabetaste. Die Eingabetaste allein bricht ab.
+   **Nur wenn die Datei im Paket fehlt**, starte stattdessen `install.sh`
+   nach der Anleitung unten in einem eigenen Terminalfenster. Lass laufende
+   Sitzungen unberührt.
 3. Der Installer aktualisiert Dienst und Desktop-App gemeinsam und erstellt eine
    Rückfallsicherung. Öffne nach erfolgreichem Abschluss `KiraBridge.app` in `~/Applications`.
 

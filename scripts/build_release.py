@@ -381,6 +381,18 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
+MACOS_START = "KiraBridge.command"
+
+
+def write_macos_files(archive, files, native_modes):
+    # The native mode inventory must describe only files inside the two apps.
+    for name, data in sorted(files.items()):
+        item = tarfile.TarInfo("KiraBridge/" + name)
+        item.size = len(data)
+        item.mode = 0o755 if name == MACOS_START else native_modes.get(name, 0o644)
+        archive.addfile(item, io.BytesIO(data))
+
+
 def build(
     output,
     *,
@@ -439,6 +451,7 @@ def build(
             output, commit, version, **linked
         )
         files.update(native_files)
+        files[MACOS_START] = (ROOT / "scripts/start-macos.command").read_bytes()
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
             "pyproject.toml",
@@ -542,10 +555,7 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
             gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz,
         ):
             with tarfile.open(fileobj=gz, mode="w") as archive:
-                for name, data in sorted(files.items()):
-                    item = tarfile.TarInfo("KiraBridge/" + name)
-                    item.size, item.mode, item.mtime = len(data), file_modes.get(name, 0o644), 0
-                    archive.addfile(item, io.BytesIO(data))
+                write_macos_files(archive, files, file_modes)
         for artifact in [bundle, wheel]:
             (output / (artifact.name + ".sha256")).write_text(
                 hashlib.sha256(artifact.read_bytes()).hexdigest() + "  " + artifact.name + "\n"
