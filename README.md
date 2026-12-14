@@ -190,6 +190,10 @@ returns the exact session ID and `ended: true`. A timeout, a different ID or
 `ended: false` leaves the entry in place. If launch preparation fails after
 identity verification, only the responsible host requests cleanup, once.
 
+If another owner claims the team member between issuance and registration,
+KiraBridge requests release of only the newly issued ID. The other session
+stays registered. An unconfirmed release stops the launch without a retry.
+
 The macOS development source also provides a read-only **ThreadDesk** work area
 for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available

@@ -343,13 +343,75 @@ async def test_failed_prepare_cleans_verified_session_once(
     assert fake_registry.unregistered == (["codex#4"] if confirmed else [])
 
 
-async def test_reserved_python_prepare_leaves_cleanup_to_host(launch_config, fake_registry):
+@pytest.mark.parametrize(
+    "receipt, expected",
+    [
+        ({"session": "codex#4", "ended": True}, "session_already_running"),
+        ({"session": "codex#3", "ended": True}, "session_end_unconfirmed"),
+        ({"session": "codex#4", "ended": False}, "session_end_unconfirmed"),
+        (TimeoutError(), "session_end_unconfirmed"),
+    ],
+)
+async def test_managed_claim_lost_releases_only_new_identity_once(
+    launch_config, fake_registry, receipt, expected
+):
     config, _, _ = launch_config
+    attempt = {}
     fake_registry.launch_attempt = ContextVar("launch_attempt", default=None)
-    fake_registry.launch_attempt.set({"issued": "codex#4"})
+    fake_registry.launch_attempt.set(attempt)
+    incumbent = {"id": "codex#3", "owner": "swift", "state": "running"}
     fake_registry.find_active = Mock(return_value=None)
     fake_registry.read_registry = Mock(return_value=[])
-    fake_registry.claim_external = Mock(return_value={"id": "codex#3"})
+    fake_registry.claim_external = Mock(return_value=incumbent)
+    active = {"codex#3"}
+    calls = []
+
+    async def gateway(tool, arguments, _):
+        calls.append((tool, arguments))
+        if tool == "session_issue":
+            attempt.update(issuing=True, issued="codex#4")
+            active.add("codex#4")
+            return {
+                "principal": "codex",
+                "session": "codex#4",
+                "file": str(credential_path(config.data_dir, "codex#4")),
+            }
+        assert tool == "session_end"
+        if isinstance(receipt, TimeoutError):
+            raise receipt
+        if receipt == {"session": "codex#4", "ended": True}:
+            active.remove(arguments["session_id"])
+        return receipt
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=gateway
+        )
+    assert error.value.code == expected
+    assert calls == [
+        ("session_issue", {"principal_name": "codex", "agent": "codex"}),
+        ("session_end", {"session_id": "codex#4"}),
+    ]
+    # KirOS 03db954 would re-reserve and revoke again if the incumbent left
+    # before _cancel_start and the attempt were still marked as issuing.
+    assert attempt["issuing"] is False
+    assert "record" not in attempt
+    assert "codex#3" in active
+    if expected == "session_already_running":
+        assert active == {"codex#3"}
+    assert fake_registry.unregistered == []
+
+
+async def test_managed_own_reservation_leaves_cleanup_to_host(
+    launch_config, fake_registry, monkeypatch
+):
+    config, _, _ = launch_config
+    attempt = {"issuing": True, "issued": "codex#4"}
+    fake_registry.launch_attempt = ContextVar("launch_attempt", default=None)
+    fake_registry.launch_attempt.set(attempt)
+    fake_registry.find_active = Mock(return_value=None)
+    fake_registry.read_registry = Mock(return_value=[])
+    fake_registry.claim_external = lambda record: attempt.setdefault("record", record)
     daemon = AsyncMock(
         return_value={
             "principal": "codex",
@@ -357,11 +419,13 @@ async def test_reserved_python_prepare_leaves_cleanup_to_host(launch_config, fak
             "file": str(credential_path(config.data_dir, "codex#4")),
         }
     )
-    with pytest.raises(BridgeError) as error:
+    monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
+    with pytest.raises(ValueError, match="launch failed"):
         await workspace.prepare(
             "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=daemon
         )
-    assert error.value.code == "session_already_running"
+    assert attempt["record"]["id"] == "codex#4"
+    assert attempt["issuing"] is True
     daemon.assert_awaited_once_with(
         "session_issue", {"principal_name": "codex", "agent": "codex"}, config
     )

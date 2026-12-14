@@ -191,6 +191,11 @@ abweichender ID oder `ended: false` bleibt der Eintrag erhalten. Scheitert die
 Startvorbereitung nach der Identitätsprüfung, fordert nur der zuständige Host
 die Bereinigung einmalig an.
 
+Belegt ein anderer Host das Teammitglied zwischen Ausgabe und Registrierung,
+fordert KiraBridge nur die Freigabe der neu ausgegebenen ID an. Die fremde
+Sitzung bleibt eingetragen. Ohne Bestätigung bricht der Start ab. Die
+Freigabe wird nicht wiederholt.
+
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
 markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt

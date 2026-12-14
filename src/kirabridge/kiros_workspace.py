@@ -123,7 +123,7 @@ def _register_session(registry, record, claim):
     current = claim(record)
     if current is None:
         raise BridgeError("identity_unavailable", "KirOS could not register the session")
-    _require_session_owner(current, record["id"])
+    return current
 
 
 def _unregister_session(session_id):
@@ -187,9 +187,10 @@ async def prepare(
             or session_file != str(credential_path(config.data_dir, session_id))
         ):
             raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
+    claimed = None
     try:
         if session_id:
-            _register_session(
+            claimed = _register_session(
                 registry,
                 {
                     "id": session_id,
@@ -202,6 +203,7 @@ async def prepare(
                 },
                 claim,
             )
+            _require_session_owner(claimed, session_id)
 
         # Inherit the app's normal user environment, removing any other session's identity.
         overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
@@ -228,12 +230,20 @@ async def prepare(
             # outcomes. Sending session_end here too could replay a timed-out call.
             context = getattr(registry, "launch_attempt", None) if owner == "python" else None
             attempt = context.get() if context is not None else None
-            if not isinstance(attempt, dict) or attempt.get("issued") != session_id:
+            managed = isinstance(attempt, dict) and attempt.get("issued") == session_id
+            if claimed is not None and claimed.get("id") != session_id:
+                # KirOS 03db954 adopts the incumbent without cancelling this launch.
+                # Consume the cleanup before awaiting so _cancel_start cannot retry
+                # if the incumbent disappears during an uncertain release.
+                if managed:
+                    attempt["issuing"] = False
+                await _release_identity(session_id, config, call=call)
+            elif not managed:
                 await end(session_id, config, call=call)
         raise
 
 
-async def end(session, config, *, call=daemon):
+async def _release_identity(session, config, *, call):
     if not isinstance(session, str) or not SESSION_ID.fullmatch(session):
         raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
     try:
@@ -247,6 +257,11 @@ async def end(session, config, *, call=daemon):
         or result.get("ended") is not True
     ):
         raise BridgeError("session_end_unconfirmed", "Session end was not confirmed")
+    return result
+
+
+async def end(session, config, *, call=daemon):
+    result = await _release_identity(session, config, call=call)
     _unregister_session(session)
     return result
 
