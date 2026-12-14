@@ -309,6 +309,7 @@ class TerminalAppTransport:
                     if "Selected terminal clipboard changed" in detail
                     else "visible_input_changed"
                     if "Selected terminal input changed" in detail
+                    or "Codex turn no longer observed working" in detail
                     else "visible_input_not_empty"
                     if "Selected terminal has existing input" in detail
                     else "visible_paste_unconfirmed"
@@ -904,11 +905,28 @@ class TerminalAppTransport:
             return ""
         if composer_only:
             # The turn output may grow; freeze the exact final composer and footer.
-            from kirabridge.cli_adapters._legacy_readiness import input_view
+            from kirabridge.cli_adapters._legacy_readiness import (
+                codex_model_footer,
+                input_view,
+                streaming_footer,
+            )
 
             expected = input_view("codex", expected_screen)
             if not expected:
                 raise BridgeError("visible_target_unknown", "No current Codex composer")
+            rows = expected.rstrip("\n").splitlines()
+            # Exact composer equality below pins the live status even when
+            # streamed output has replaced the progress line above the input.
+            pinned = streaming_footer(rows[1:]) or (
+                len(rows) >= 4
+                and not rows[-3].strip()
+                and codex_model_footer(rows[-2].strip())
+                and bool(
+                    re.fullmatch(
+                        r"  tab to queue message(?: +Goal stalled \(/goal resume\))?", rows[-1]
+                    )
+                )
+            )
             return (
                 "\n{ const frame="
                 + TerminalAppTransport.native_input_tail(65536)
@@ -923,7 +941,10 @@ class TerminalAppTransport:
                 + r"Do you want to allow this action\?)"
                 + r"[ \t]*$/m.test(pre.trim()))"
                 + " throw Error('Codex permission dialog is not a message composer');"
-                + r"if(!/^[ \t]*»/.test(frame.slice(start)) && "
+                + "if(!"
+                + json.dumps(pinned)
+                + " && "
+                + r"!/^[ \t]*»/.test(frame.slice(start)) && "
                 + r"!/^[ \t]*[•◦]\s+[^\n]*\([^\n]*esc to interrupt/m.test(pre))"
                 + " throw Error('Codex turn no longer observed working'); }"
             )
@@ -1995,9 +2016,10 @@ JSON.stringify(detach());
         shell_snapshot=None,
         composer_only=False,
     ):
-        if key not in {"enter", "escape"}:
+        queue_key = key == "tab" and composer_only and identity_guard and expected_screen
+        if key not in {"enter", "escape"} and not queue_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
-        code = {"enter": 36, "escape": 53}[key]
+        code = {"enter": 36, "escape": 53, "tab": 48}[key]
         await self.native(
             self.native_focus(pane_id)
             + self.native_identity_guard(identity_guard)

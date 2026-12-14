@@ -73,9 +73,26 @@ def stalled_goal_footer(lines, *, hint=False):
     )
 
 
+def streaming_footer(lines):
+    rows = [line.rstrip("\r\n") for line in lines]
+    while rows and not rows[-1].strip():
+        rows.pop()
+    if len(rows) != 3 or not re.fullmatch(" {20,4096}", rows[0]):
+        return False
+    hint = "  ← for agents · esc to interrupt"
+    badge = "Goal stalled (/goal resume)"
+    return bool(re.fullmatch(r"  GPT-\S+ [^·\n]+ · [^\n]+", rows[1])) and (
+        rows[2] == hint
+        or (
+            len(rows[0]) > len(hint) + len(badge) + 1
+            and rows[2] == hint.ljust(len(rows[0]) - 1 - len(badge)) + badge
+        )
+    )
+
+
 def codex_input_footer_group(lines):
     """Validate the complete composer footer; warning rows never stand alone."""
-    if stalled_goal_footer(lines):
+    if stalled_goal_footer(lines) or streaming_footer(lines):
         return True
     footer = [line.strip() for line in lines if line.strip()]
     return all(codex_input_footer(line) for line in footer) or _codex_standalone_warning_footer(
@@ -219,7 +236,7 @@ def assess(target, raw, binding, protocol=None):
             r"(?m)^[ \t]*[•◦]\s+[^\n]*\([^\n]*esc to interrupt[^\n]*",
             current_block,
         )
-        if progress:
+        if progress or streaming_footer(footer):
             return result(
                 "unknown" if protocol and protocol.get("state") == "idle" else "working",
                 "protocol_display_disagree"

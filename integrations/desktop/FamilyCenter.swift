@@ -323,6 +323,7 @@ final class CenterViewController: NSViewController {
             refreshButton.isEnabled = true
         }
         renderConsole()
+        render()
     }
 
     private func renderConsole() {
@@ -378,8 +379,15 @@ final class CenterViewController: NSViewController {
         list(state.agents, empty: "center.noAgents", row: {
             ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
         }, dot: { $0.dotColor }, in: agentList)
-        if unlinked && previewTeam == nil && inboxPicker.numberOfItems > 1 {
-            inboxList.setLines([(L("center.unlinkedHint"), Palette.muted)])
+        if unlinked && previewTeam == nil {
+            let notice: String
+            if consoleState == .unavailable { notice = "center.consoleUnavailable" }
+            else if consoleState == .loading || inboxCatalog == .loading { notice = "center.loading" }
+            else if inboxCatalog == .unavailable { notice = "center.inboxCatalogUnavailable" }
+            else if inboxPicker.numberOfItems <= 1 { notice = "center.noInboxes" }
+            else { notice = "center.unlinkedHint" }
+            inboxPicker.isEnabled = notice == "center.unlinkedHint"
+            inboxList.setLines([(L(notice), Palette.muted)])
             view.needsLayout = true
             return
         }
@@ -423,7 +431,11 @@ final class CenterViewController: NSViewController {
         refresh()
     }
 
+    private enum InboxCatalog { case loading, available, unavailable }
+    private var inboxCatalog: InboxCatalog = .loading
+
     private func updateInboxChoices(_ teams: [[String: Any]]) {
+        inboxCatalog = .available
         let ids = teams.compactMap { $0["id"] as? String }.filter { !$0.isEmpty }
         if let id = previewTeam, !ids.contains(id) { previewTeam = nil }
         if inboxPicker.numberOfItems == 0 || inboxPicker.itemArray.compactMap({ $0.representedObject as? String }) != ids {
@@ -449,6 +461,7 @@ final class CenterViewController: NSViewController {
         let link = team?.bridgeTeamID
         let selected = team != nil
         guard link != selectedBridgeTeam || team?.id != workspaceTeamID else { return false }
+        inboxCatalog = .loading
         workspaceTeamID = team?.id
         previewTeam = nil
         inboxPicker.removeAllItems()
@@ -461,8 +474,9 @@ final class CenterViewController: NSViewController {
         refreshID = nil
         var next = state
         next.coordinator = selected && link == nil ? .unavailable(nil) : .loading
-        next.inbox = selected && link == nil ? .unavailable(nil) : .loading
+        next.inbox = .loading
         apply(next)
+        render()
         refresh()
         return true
     }
@@ -506,6 +520,11 @@ final class CenterViewController: NSViewController {
                     guard let self, self.refreshID == id else { return requests.leave() }
                     var next = self.state
                     guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
+                        if self.unlinked && self.page == .inbox {
+                            self.inboxCatalog = .unavailable
+                            self.inboxPicker.isEnabled = false
+                            self.render()
+                        }
                         next.coordinator = next.coordinator.read(nil)
                         next.inbox = next.inbox.read(nil)
                         self.apply(next)

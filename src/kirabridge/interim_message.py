@@ -1,7 +1,7 @@
 """Deliver one explicitly addressed Codex follow-up without starting/stopping a turn.
 
 The caller owns the durable task/message and records the attempt before native IO.
-No replay, queue, agent.execute, Escape, Ctrl-C or process fallback exists here.
+Only the current CLI may advertise its own queue. No replay or process fallback.
 """
 
 import asyncio
@@ -12,11 +12,49 @@ import re
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.cli_adapters._legacy_readiness import input_view
+from kirabridge.cli_adapters.rendering import verified_title_frames
 
 
 def normalized_composer(raw):
     view = input_view("codex", raw)
     return re.sub(r"^([ \t]*)»", r"\1›", view, count=1)
+
+
+def queue_frame(before, after):
+    """Recognize only the final Codex hint row beneath the exact model row."""
+    from kirabridge.cli_adapters._legacy_readiness import codex_model_footer
+
+    old, new = before.split("\n"), after.split("\n")
+    while old and not old[-1].strip():
+        old.pop()
+    while new and not new[-1].strip():
+        new.pop()
+    if not new or "tab to queue message" not in new[-1]:
+        return None
+    if len(new) < 3 or not codex_model_footer(new[-2].strip()):
+        return None
+    label = "tab to queue message"
+    hint = "← for agents · ? for shortcuts"
+    if len(old) < 3 or old[-2] != new[-2] or old[-3].strip() or new[-3] != old[-3]:
+        return None
+    if old[-1].startswith("  ← for agents · esc to interrupt"):
+        from kirabridge.cli_adapters._legacy_readiness import streaming_footer
+
+        if not streaming_footer(old[-3:]):
+            return None
+        hint = "← for agents · esc to interrupt"
+    match = re.fullmatch(r"( *)" + label + r"( *)(Goal stalled \(/goal resume\))?", new[-1])
+    if not match:
+        return None
+    if match[3]:
+        expected = (match[1] + hint).ljust(len(new[-1]) - len(match[3])) + match[3]
+        if len(new[-1]) != len(new[-3]) - 1 or old[-1] != expected:
+            return None
+    elif old[-1].strip() != hint:
+        return None
+    # Undo only that known hint transition for the exact payload comparator.
+    # The native key guard still receives the untouched, current screen.
+    return "\n".join([*new[:-1], old[-1]])
 
 
 async def execute(bridge, task, args, target, binding, running, progress):
@@ -66,6 +104,12 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 state = await bridge.visible_handoffs.binding_readiness(
                     principal, target, binding, output
                 )
+                if state.get("reason") == "unrecognized_footer_or_dialog":
+                    (frame,) = await verified_title_frames(bridge, binding, output["text"])
+                    if frame != output["text"]:
+                        state = await bridge.visible_handoffs.binding_readiness(
+                            principal, target, binding, {**output, "text": frame}
+                        )
                 await progress(
                     {
                         "evidence_type": "codex_interim_preflight",
@@ -118,15 +162,28 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 expected_screen=after,
                 composer_only=True,
             )
-            if not adapter.insertion_observed(
-                normalized_composer(after),
-                approved.text,
-                normalized_composer(before),
-                columns=columns,
-            ):
+
+            def verify(old, new):
+                previous = normalized_composer(old)
+                current = normalized_composer(new)
+                queued = queue_frame(previous, current)
+                if "tab to queue message" in current and not queued:
+                    return False, None
+                return adapter.insertion_observed(
+                    queued or current, approved.text, previous, columns=columns
+                ), queued
+
+            exact, queued = verify(before, after)
+            if not exact:
+                frames = await verified_title_frames(bridge, binding, before, after)
+                if frames != (before, after):
+                    exact, queued = verify(*frames)
+            if not exact:
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
+            if queued:
+                evidence["native_route"] = "existing_terminal_codex_tab_queue"
             await progress({**evidence, "phase": "submitting", "return_sent": False})
             try:
                 bridge.sessions.require_current_catalog(binding.pane_id)
@@ -141,20 +198,26 @@ async def execute(bridge, task, args, target, binding, running, progress):
                     "automatic_retry": False,
                 }
                 raise error from cause
-            await bridge.sessions.terminal_app.press_return(
-                binding.pane_id,
-                identity_guard=selection[2],
-                expected_screen=after,
-                composer_only=True,
-            )
-            await progress({**evidence, "phase": "sent", "return_sent": True})
+            guards = {
+                "identity_guard": selection[2],
+                "expected_screen": after,
+                "composer_only": True,
+            }
+            terminal = bridge.sessions.terminal_app
+            if queued:
+                await terminal.press_key(binding.pane_id, "tab", **guards)
+            else:
+                await terminal.press_return(binding.pane_id, **guards)
+            evidence.update(return_sent=not queued, tab_sent=bool(queued))
+            await progress({**evidence, "phase": "sent"})
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         "success": True,
         "scope": "visible_input_delivery",
         "input_kind": "interim_message",
         "submitted": True,
-        "return_sent": True,
+        "return_sent": not queued,
+        "tab_sent": bool(queued),
         "evidence": evidence,
         "agent_confirmed": False,
         "work_continues": "not_interrupted_by_transport",

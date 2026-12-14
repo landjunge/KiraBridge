@@ -854,6 +854,13 @@ class SessionManager:
         with self.terminal_app.handoff_scope(pane_id, expected_pid):
             try:
                 selected = await self.selected(principal, pane_id, expected_pid, **selection)
+                if (
+                    selected.get("pane_id") != pane_id
+                    or selected.get("expected_pid") != expected_pid
+                ):
+                    raise BridgeError(
+                        "visible_target_changed", "Exact terminal identity not confirmed"
+                    )
                 self.native_inventory.verify(selected, previous)
                 return selected
             except BridgeError as error:

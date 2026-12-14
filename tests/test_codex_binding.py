@@ -51,14 +51,22 @@ async def test_bound_unknown_protocol_cannot_release_codex_input(visible, monkey
     assert calls == [(ROLLOUT, THREAD)] and transport["calls"] == []
 
 
-async def test_wrong_cli_pid_blocks_before_protocol_can_claim_idle(visible, monkeypatch):
+@pytest.mark.parametrize("include_identity", [False, True])
+async def test_wrong_cli_pid_blocks_before_protocol_can_claim_idle(
+    visible, monkeypatch, include_identity
+):
     bridge, transport = visible
     binding = bridge.config.visible_handoffs.bindings["codex"]
     binding.codex_thread_id, binding.codex_rollout_path = THREAD, ROLLOUT
     transport["text"] = "›"
 
     async def selected(*args):
-        return {"processes": [{"pid": binding.agent_pid + 1, "name": "codex"}]}
+        identity = (
+            {"pane_id": binding.pane_id, "expected_pid": binding.expected_pid}
+            if include_identity
+            else {}
+        )
+        return {**identity, "processes": [{"pid": binding.agent_pid + 1, "name": "codex"}]}
 
     async def forbidden(*args):
         raise AssertionError("An incorrect CLI PID cannot authorize reading another thread")

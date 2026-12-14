@@ -459,3 +459,81 @@ async def _task_cwd(sessions, binding):
         if exc.code != "process_cwd_unavailable":
             raise
         return None
+
+
+def canonical_codex_title(raw, cwd, title):
+    """Recognize only the verified thread title on the final model footer."""
+    if not title or not cwd or not Path(cwd).is_absolute():
+        return raw
+    view = input_view("codex", raw)
+    if not view:
+        return raw
+    rows = view.split("\n")
+    end = len(rows)
+    while end and not rows[end - 1].strip():
+        end -= 1
+    if end and rows[end - 1].strip() in {
+        "← for agents · ? for shortcuts",
+        "← for agents · esc to interrupt",
+        "tab to queue message",
+    }:
+        end -= 1
+    for count in (1, 2):
+        i = end - count
+        if i < 2 or not re.fullmatch(" {20,4096}", rows[i - 1]):
+            continue
+        model = re.fullmatch(r"(  GPT-\S+ [^·\n]+ · )(.+?) · (.+)", rows[i])
+        if (
+            not model
+            or not _displays_cwd(model[2], cwd, str(Path.home()))
+            or model[2].endswith("…")
+        ):
+            continue
+        shown = model[3]
+        if count == 2:
+            extra = rows[i + 1]
+            if (
+                not extra.startswith("  ")
+                or len(rows[i]) + 1 + len(extra[2:].split(" ")[0]) <= len(rows[i - 1]) - 2
+            ):
+                continue
+            shown += " " + extra[2:]
+            if shown != title:
+                continue
+        elif shown != title and not (
+            len(rows[i]) == len(rows[i - 1])
+            and shown.endswith("…")
+            and len(shown) > 1
+            and title.startswith(shown[:-1])
+            and len(title) >= len(shown)
+        ):
+            continue
+        rows[i:end] = [model[1] + model[2] + " · " + title]
+        return raw[: -len(view)] + "\n".join(rows)
+    return raw
+
+
+async def verified_title_frames(bridge, binding, *frames):
+    """Resolve the current writer on demand. Never change the native key guard."""
+    from kirabridge.platform_adapters.codex_metadata import read_thread_title
+
+    if not any(re.search(r"(?m)^  GPT-.* · .* · .*\n  \S", frame) for frame in frames):
+        return frames
+    selection = bridge.sessions.current_selection()
+    if not selection or selection[0] != "codex" or selection[1] != binding:
+        return frames
+    cwd = await _task_cwd(bridge.sessions, binding)
+    if not cwd:
+        return frames
+    result = await bridge.visible_handoffs.codex_reply.prepare(
+        binding,
+        process_identity=bridge.sessions.terminal_app.process_identity,
+        expected_identity=selection[2].get(binding.agent_pid),
+        body="",
+        cwd=cwd,
+    )
+    if result.get("state") != "ready":
+        return frames
+    cursor = result["cursor"]
+    title = read_thread_title(cursor["path"], cursor["thread_id"])
+    return tuple(canonical_codex_title(frame, cwd, title) for frame in frames)
