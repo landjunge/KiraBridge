@@ -145,6 +145,88 @@ async def test_control_requires_login_and_local_origin(bridge):
 
 
 @pytest.mark.asyncio
+async def test_header_shares_only_inflight_health_reads(bridge, monkeypatch):
+    control = operator_application(bridge).control
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def health(*args, **kwargs):
+        started.set()
+        await release.wait()
+        return {"dispatcher_active": True}
+
+    rpc = AsyncMock(side_effect=health)
+    monkeypatch.setattr(control, "rpc", rpc)
+    async with asyncio.timeout(3):
+        first = asyncio.create_task(control.header_status())
+        await started.wait()
+        second = asyncio.create_task(control.header_status())
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        release.set()
+        assert (await second)["bridge"] == {"dispatcher_active": True}
+        assert rpc.await_count == 1
+        await control.header_status()
+        assert rpc.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_native_header_observes_recovery_without_process_inventory(bridge, monkeypatch):
+    app = ApprovalConsole(operator_application(bridge), KEY)
+    control = app.control_center.service
+    rpc = AsyncMock(
+        side_effect=[
+            BridgeError("unreachable", "private detail"),
+            {"dispatcher_active": True, "runtime": {"pid": 99}},
+            {"dispatcher_active": False},
+            {},
+        ]
+    )
+    monkeypatch.setattr(control, "rpc", rpc)
+    monkeypatch.setattr(
+        control, "maintenance", Mock(side_effect=[None, None, {"id": "secret"}, None])
+    )
+    monkeypatch.setattr(control, "processes", AsyncMock(side_effect=AssertionError))
+    monkeypatch.setattr(control, "command", AsyncMock(side_effect=AssertionError))
+    monkeypatch.setattr(control, "busy", lambda: {"tasks": 1, "message_jobs": 0, "team_work": 0})
+    assert control.queries.pending_count() == 0
+    path = bridge.config.principals["local"].roots[0]
+    for i in range(25):
+        task = request(arguments={"path": path}, task_id=f"header-{i}")
+        assert bridge.prepare("local", task)["state"] == "created"
+    assert len(control.queries.pending()) == 20
+    control.cache = {"bridge": {"dispatcher_active": False}}
+    endpoint = "/api/control/status?view=header"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        assert (await client.get(endpoint)).status_code == 401
+        rpc.assert_not_called()
+        async with control.status_lock:
+            async with asyncio.timeout(3):
+                responses = [await client.get(endpoint, headers=headers()) for _ in range(4)]
+    assert all(r.status_code == 200 and r.headers["cache-control"] == "no-store" for r in responses)
+    failed, recovered, maintenance, missing = [r.json() for r in responses]
+    assert failed == {
+        "bridge": {"error": True},
+        "busy": {"tasks": 1, "message_jobs": 0, "team_work": 0},
+        "maintenance": False,
+        "pending_count": 25,
+    }
+    assert recovered["bridge"] == {"dispatcher_active": True}
+    assert maintenance["maintenance"] is True
+    assert maintenance["bridge"] == {"dispatcher_active": False}
+    assert missing["bridge"] == {}
+    assert rpc.await_count == 4
+    bridge.tasks.approve("header-0")
+    assert control.queries.pending_count() == 24
+    assert all(
+        c.args == ("bridge_health",) and c.kwargs == {"timeout": 3} for c in rpc.await_args_list
+    )
+    assert control.cache == {"bridge": {"dispatcher_active": False}}
+
+
+@pytest.mark.asyncio
 async def test_console_stays_up_while_bridge_status_is_inactive(bridge, monkeypatch):
     app = ApprovalConsole(operator_application(bridge), KEY)
     control = app.control_center.service

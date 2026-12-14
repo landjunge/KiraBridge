@@ -494,6 +494,9 @@ class Store:
             "SELECT count(*) FROM tasks WHERE state IN ('queued','accepted','running')"
         ).fetchone()[0]
 
+    def operator_pending_count(self):
+        return self.db.execute("SELECT count(*) FROM tasks WHERE state='created'").fetchone()[0]
+
     def operator_pending(self, limit=20):
         return [
             dict(row)

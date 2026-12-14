@@ -210,6 +210,7 @@ class OperatorControl:
         self.operations = None  # Set by the composition root before exposure.
         self.lock = asyncio.Lock()
         self.status_lock = asyncio.Lock()
+        self._health_read = None
         self.cache = None
         self.cache_at = 0.0
 
@@ -250,6 +251,21 @@ class OperatorControl:
     def busy(self):
         return self.queries.busy()
 
+    async def header_status(self):
+        """Observe the native header without the process inventory or its cache."""
+        health = await self._poll_health()
+        bridge = {}
+        if "error" in health:
+            bridge["error"] = True
+        elif isinstance(health.get("dispatcher_active"), bool):
+            bridge["dispatcher_active"] = health["dispatcher_active"]
+        return {
+            "bridge": bridge,
+            "maintenance": bool(self.maintenance()),
+            "busy": self.busy(),
+            "pending_count": self.queries.pending_count(),
+        }
+
     async def snapshot(self, *, fresh=False):
         async with self.status_lock:
             return await self._snapshot(fresh=fresh)
@@ -260,7 +276,7 @@ class OperatorControl:
         config = self.config()
         rows, health, *jobs = await asyncio.gather(
             self.processes(),
-            self._observe_health(),
+            self._observe_health() if fresh else self._poll_health(),
             *(
                 self.command("/bin/launchctl", "print", f"gui/{os.getuid()}/{label}")
                 for label in SERVICE_LABELS.values()
@@ -376,6 +392,12 @@ class OperatorControl:
         }
         self.cache, self.cache_at = result, time.monotonic()
         return result
+
+    async def _poll_health(self):
+        # Share only an in-flight read. A closed view must not cancel other readers.
+        if self._health_read is None or self._health_read.done():
+            self._health_read = asyncio.create_task(self._observe_health())
+        return await asyncio.shield(self._health_read)
 
     async def _observe_health(self):
         try:

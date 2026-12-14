@@ -4,6 +4,11 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+The native header reads authenticated `GET /api/control/status?view=header` on refresh.
+It checks the dispatcher independently of the process inventory and counts all pending
+approvals. Failed checks remain visible until a later observation succeeds. The browser
+console keeps the full status response. A running dispatcher does not imply worker acceptance.
+
 | Surface | Structure and owner |
 | --- | --- |
 | Mac archive setup | Finder opens `KiraBridge.command` in Terminal. The German or English prompt defaults to cancel. Explicit consent starts the existing visible desktop installer once. |

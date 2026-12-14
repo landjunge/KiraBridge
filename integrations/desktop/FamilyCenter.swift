@@ -23,6 +23,10 @@ struct InboxItem: Equatable {
 enum FamilyServiceStatus: Equatable {
     case checking, unknown, ready, working, paused, maintenance, failed
 
+    static func pendingCount(_ status: [String: Any]?) -> Int? {
+        status?["pending_count"] as? Int ?? (status?["pending"] as? [[String: Any]])?.count
+    }
+
     init(snapshot: [String: Any]?) {
         guard let snapshot, let bridge = snapshot["bridge"] as? [String: Any] else { self = .unknown; return }
         if snapshot["maintenance"] as? Bool == true { self = .maintenance; return }
@@ -489,14 +493,14 @@ final class CenterViewController: NSViewController {
         let requests = DispatchGroup()
 
         requests.enter()
-        api.get("/api/control/status") { [weak self] status in
+        api.get("/api/control/status?view=header") { [weak self] status in
             DispatchQueue.main.async {
                 defer { requests.leave() }
                 guard let self, self.refreshID == id else { return }
                 var next = self.state
                 let status = status as? [String: Any]
                 next.bridge = FamilyServiceStatus(snapshot: status)
-                next.pending = next.pending.read((status?["pending"] as? [[String: Any]])?.count)
+                next.pending = next.pending.read(FamilyServiceStatus.pendingCount(status))
                 self.apply(next)
             }
         }
