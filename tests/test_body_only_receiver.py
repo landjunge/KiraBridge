@@ -389,6 +389,7 @@ async def test_genuine_mailbox_reply_has_priority_even_over_malformed_local_cach
     sent, run_id, _ = recovered_local(bridge)
     bridge.store.db.execute("UPDATE visible_handoffs SET evidence=? WHERE id=?", (cached, run_id))
     delivered = bridge.messages.claim_receipt("codex", sent["id"])
+    bridge.messages.mark_input_started("codex", sent["id"])
     bridge.messages.ack("codex", sent["id"], delivered["receipt"])
     reply = bridge.messages.send(
         "codex",

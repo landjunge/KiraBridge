@@ -109,6 +109,11 @@ def test_ack_stays_recipient_only(visible):
     )
     assert bridge.messages.claim_receipt("chatgpt", sent["id"]) is None
     receipt = bridge.messages.claim_receipt("grok", sent["id"])["receipt"]
+    with pytest.raises(BridgeError) as premature:
+        bridge.messages.ack("grok", sent["id"], receipt)
+    assert premature.value.code == "receipt_conflict"
+    before = bridge.messages.get("grok", sent["id"])
+    assert before["body"] == "note" and before["acknowledged"] is None
     bridge.messages.mark_input_started("grok", sent["id"])
     with pytest.raises(BridgeError) as error:
         bridge.messages.ack("chatgpt", sent["id"], receipt)
@@ -116,7 +121,9 @@ def test_ack_stays_recipient_only(visible):
     with pytest.raises(BridgeError) as wrong:
         bridge.messages.ack("grok", sent["id"], "invalid-receipt")
     assert wrong.value.code == "receipt_conflict"
-    assert bridge.messages.ack("grok", sent["id"], receipt)["acknowledged"] is not None
+    after = bridge.messages.ack("grok", sent["id"], receipt)
+    assert after["acknowledged"] is not None and after["body"] == before["body"]
+    assert bridge.messages.ack("grok", sent["id"], receipt) == after
 
 
 async def test_next_same_pane_send_releases_original_transport_only_reservation(visible):

@@ -20,7 +20,8 @@ def addressed_message(bridge, target, message_id):
         # Standalone agent.execute owns a visible handoff without a message job.
         receipt = str(uuid.uuid4())
         bridge.store.db.execute("UPDATE messages SET receipt=? WHERE id=?", (receipt, message_id))
-        message["receipt"] = receipt
+        bridge.messages.mark_input_started(target, message_id)
+        return bridge.messages.get(target, message_id)
     return message
 
 

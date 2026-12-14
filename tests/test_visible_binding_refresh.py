@@ -52,6 +52,7 @@ def acknowledge_submitting_grok(bridge):
     bridge.store.db.execute(
         "UPDATE messages SET receipt=? WHERE id=? AND receipt IS NULL", (receipt, identifier)
     )
+    bridge.messages.mark_input_started("grok", identifier)
     return bridge.messages.ack("grok", identifier, receipt)
 
 

@@ -210,9 +210,14 @@ async def test_default_limits_fit_an_eight_round_handover(delivery):
 async def test_ready_target_gets_exactly_one_paste_return_and_authenticated_answer(delivery):
     bridge, transport, direct, connected, _ = delivery
     sent = new_message(bridge)
+    assert sent["body"] == "One newly authorized test request"
+    assert sent["delivered"] is None and sent["acknowledged"] is None
     assert direct.submit("chatgpt", sent["id"])
     await direct.wait_delivery(sent["id"])
     await settled(direct)
+    stored = bridge.messages.get("grok", sent["id"])
+    assert stored["body"] == transport["inserted_body"] == sent["body"]
+    assert stored["delivered"] is not None and stored["acknowledged"] is not None
     assert job(bridge, sent)["state"] == "completed"
     assert transport["calls"] == ["insert", "return"]
     assert connected == ["grok"]
@@ -256,12 +261,14 @@ async def test_coordinator_handoff_during_visible_preinput_callback_is_refused(
             recipient="coordinator",
             conversation_id="coordinator-visible-preinput-race",
             idempotency_key="coordinator-visible-preinput-race",
-            body="Must remain queued if ownership changed before paste",
+            body="Do not paste after a coordinator change",
             kind="work",
             dispatch=True,
         ),
     )
 
+    assert sent["body"] == "Do not paste after a coordinator change"
+    assert sent["receipt"] is None and sent["delivered"] is None
     assert direct.submit("chatgpt", sent["id"])
     await direct.wait_delivery(sent["id"])
     result = job(bridge, sent)
@@ -271,6 +278,18 @@ async def test_coordinator_handoff_during_visible_preinput_callback_is_refused(
     assert result["evidence"]["terminal_input_attempted"] is False
     assert stored["delivered"] is None and stored["receipt"] is not None
     assert stored["acknowledged"] is None
+    assert stored["recipient"] == "grok" and stored["body"] == sent["body"]
+    with pytest.raises(BridgeError) as rejected:
+        bridge.messages.ack("grok", sent["id"], stored["receipt"])
+    assert rejected.value.code == "receipt_conflict"
+    assert bridge.messages.get("chatgpt", sent["id"]) == stored
+    assert (
+        bridge.store.db.execute(
+            "SELECT 1 FROM message_events WHERE message_id=? AND kind='message.acknowledged'",
+            (sent["id"],),
+        ).fetchone()
+        is None
+    )
     assert connected == ["grok"]
     assert not transport["calls"]
 

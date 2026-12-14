@@ -97,7 +97,9 @@ async def test_restart_keeps_only_a_delivered_handoff(visible, state, kept):
 
 def _receive_handoff(bridge, sent):
     assert not bridge.messages.receive("grok", conversation_id=sent["conversation_id"])["messages"]
-    return bridge.messages.claim_receipt("grok", sent["id"])
+    incoming = bridge.messages.claim_receipt("grok", sent["id"])
+    bridge.messages.mark_input_started("grok", sent["id"])
+    return incoming
 
 
 def _store_reply(bridge, sent, kind="result"):
@@ -339,6 +341,7 @@ def test_accepted_request_leaves_capacity_for_its_answer(visible):  # noqa: F811
     assert sent["request_reply"]
     assert bridge.message_receiver._claim(sent["id"], direct=True)
     incoming = bridge.messages.claim_receipt("codex", sent["id"])
+    bridge.messages.mark_input_started("codex", sent["id"])
     bridge.messages.ack("codex", sent["id"], incoming["receipt"])
     try:
         bridge.messages.send(

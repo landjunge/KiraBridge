@@ -738,7 +738,8 @@ class MessageManager:
             row = self._row(principal, message_id)
             if row["recipient"] != principal:
                 raise BridgeError("not_found", "Incoming message not found")
-            if not row["receipt"] or receipt != row["receipt"]:
+            # A claim can reserve a receipt before the final role check aborts input.
+            if row["delivered"] is None or not row["receipt"] or receipt != row["receipt"]:
                 raise BridgeError("receipt_conflict", "A matching delivery receipt is required")
             if row["acknowledged"] is None:
                 self.store.db.execute(
