@@ -45,6 +45,15 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
+### Welchen Download brauche ich?
+
+- **Intel-Mac, nur die Desktop-App:** Nutze oben den DMG-Button **macOS Intel**. Das DMG installiert den KiraBridge-Dienst nicht.
+- **Intel-Mac, Desktop-App und Dienst:** Lade `KiraBridge-macos.tar.gz` und die SHA-256-Prüfsumme aus [demselben Intel-Release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Prüfe das Archiv und starte das enthaltene Installationsskript nach der [macOS-Anleitung](docs/INSTALL-DE.md).
+- **Windows x64:** Entpacke das Windows-ZIP und öffne per Doppelklick `Einrichtung-starten.cmd`. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+- **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.md).
+
+[ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
+
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 
