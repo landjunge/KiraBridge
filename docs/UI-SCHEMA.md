@@ -392,6 +392,10 @@ from the inventory and handoff candidates. Keep the local CLI ID, provider
 session and thread ID distinct. A timestamp belongs to the stored observation.
 Missing values and live state remain unknown. The list adds no controls.
 
+The [rollback-compatible observation schema](TEAM-CONTRACT.md#session-observation-rollback)
+keeps the optional thread ID separately per work ID. A missing row is valid
+for observations written by older versions.
+
 **Tools → Agent sessions** shows the selected team's provider observations, local CLI session
 identities, and processes observed by the terminal catalog. A finished Team turn moves to
 **Session archive** once the sealed Core result also establishes that its dedicated process

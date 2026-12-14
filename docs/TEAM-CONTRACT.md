@@ -178,6 +178,20 @@ newest first. The flag indicates further distinct rows.
 Missing identifiers, generation and time are `null`. A historical observation
 does not authorize input or a handoff. Only `candidates` lists eligible targets.
 
+### Session observation rollback
+
+`team_session_observations` keeps its eight columns in their original order
+(`work_id`, `team_id`, `principal`, `session_id`, `agent`, `model`, `model_source`,
+`observed_at`). The releases at `ac9f33c8` and `13b6c58a` insert by position.
+`team_codex_threads` stores an optional row per observation, keyed by `work_id`,
+with a non-null `thread_id`. An observation rejected for a different provider
+session leaves that row unchanged.
+
+For databases opened by the preview at `e5137817`, the corrected version
+copies non-null thread IDs and removes the extra column in one transaction
+before rollback. The original eight-column schema needs no column migration.
+The MCP response schema stays unchanged.
+
 ## Worker progress
 
 `team_work_progress` accepts this MCP argument shape.

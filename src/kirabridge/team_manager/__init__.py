@@ -283,10 +283,15 @@ class TeamManager:
                 row["name"]
                 for row in self.store.db.execute("PRAGMA table_info(team_session_observations)")
             }
-            if "thread_id" not in observation_columns:
+            # Repair the first VIEW3 schema atomically. Older releases insert
+            # eight positional values, so their table must keep exactly eight columns.
+            if "thread_id" in observation_columns:
                 self.store.db.execute(
-                    "ALTER TABLE team_session_observations ADD COLUMN thread_id TEXT"
+                    "INSERT INTO team_codex_threads(work_id,thread_id) "
+                    "SELECT work_id,thread_id FROM team_session_observations "
+                    "WHERE thread_id IS NOT NULL"
                 )
+                self.store.db.execute("ALTER TABLE team_session_observations DROP COLUMN thread_id")
             message_columns = {
                 row["name"] for row in self.store.db.execute("PRAGMA table_info(team_messages)")
             }

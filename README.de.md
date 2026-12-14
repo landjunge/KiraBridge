@@ -216,6 +216,10 @@ Sie nennt die gespeicherte Teamgeneration und Beobachtungszeit, soweit
 belegt. Der Live-Status bleibt unbekannt.
 [Felder der Threadbelege](docs/TEAM-CONTRACT.md#codex-thread-evidence)
 
+KiraBridge speichert die Thread-ID separat pro Auftrag. Beim Öffnen übernimmt
+es vorhandene IDs aus der neunspaltigen Vorschau. Danach können auch
+`ac9f33c8` und `13b6c58a` wieder Sitzungsbeobachtungen mit acht Werten schreiben.
+
 ### Showbox-Kampagnen — Entwicklungsstand
 
 Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.

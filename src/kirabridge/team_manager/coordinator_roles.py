@@ -38,7 +38,11 @@ CREATE TABLE IF NOT EXISTS team_coordinator_notifications (
 CREATE TABLE IF NOT EXISTS team_session_observations (
  work_id TEXT PRIMARY KEY REFERENCES team_work(id), team_id TEXT NOT NULL REFERENCES teams(id),
  principal TEXT NOT NULL, session_id TEXT NOT NULL, agent TEXT NOT NULL, model TEXT,
- model_source TEXT, observed_at REAL NOT NULL, thread_id TEXT
+ model_source TEXT, observed_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_codex_threads (
+ work_id TEXT PRIMARY KEY REFERENCES team_session_observations(work_id) ON DELETE CASCADE,
+ thread_id TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS team_session_observation_team
  ON team_session_observations(team_id,principal,session_id);
@@ -493,7 +497,7 @@ class CoordinatorRoles:
         rows = self.db.execute(
             """
             SELECT o.principal,o.session_id,o.observed_at,o.work_id,w.session_generation,
-                   o.thread_id,
+                   c.thread_id,
                    COALESCE(json_extract(w.evidence,'$.native_evidence.session_id'),
                             json_extract(w.evidence,'$.session_id')) AS work_session,
                    COALESCE(json_extract(w.evidence,'$.native_evidence.thread_id'),
@@ -503,6 +507,7 @@ class CoordinatorRoles:
                    END AS scope
             FROM team_session_observations o
             JOIN team_work w ON w.id=o.work_id AND w.team_id=o.team_id AND w.assignee=o.principal
+            LEFT JOIN team_codex_threads c ON c.work_id=o.work_id
             LEFT JOIN team_work_reporters r ON r.work_id=w.id AND r.generation=w.session_generation
             LEFT JOIN team_events e ON e.team_id=w.team_id AND e.object_id=w.id
                 AND e.principal=w.assignee AND e.kind='team.work_dispatching'
@@ -733,15 +738,14 @@ class CoordinatorRoles:
             or not SESSION.fullmatch(thread_id)
         ):
             thread_id = None
-        self.db.execute(
+        observed = self.db.execute(
             "INSERT INTO team_session_observations(work_id,team_id,principal,session_id,agent,"
-            "model,model_source,observed_at,thread_id) VALUES(?,?,?,?,?,?,?,?,?) "
+            "model,model_source,observed_at) VALUES(?,?,?,?,?,?,?,?) "
             "ON CONFLICT(work_id) DO UPDATE SET "
             "model=CASE WHEN excluded.model_source='provider_reported' THEN excluded.model "
             "ELSE COALESCE(model,excluded.model) END,"
             "model_source=CASE WHEN excluded.model_source='provider_reported' "
             "THEN excluded.model_source ELSE COALESCE(model_source,excluded.model_source) END,"
-            "thread_id=COALESCE(excluded.thread_id,thread_id),"
             "observed_at=excluded.observed_at WHERE session_id=excluded.session_id",
             (
                 work["id"],
@@ -752,9 +756,16 @@ class CoordinatorRoles:
                 model,
                 source,
                 time.time(),
-                thread_id,
             ),
         )
+        # A conflicting provider session is rejected by the observation upsert.
+        # Its thread must not replace the thread of the accepted work.
+        if observed.rowcount == 1 and thread_id is not None:
+            self.db.execute(
+                "INSERT INTO team_codex_threads(work_id,thread_id) VALUES(?,?) "
+                "ON CONFLICT(work_id) DO UPDATE SET thread_id=excluded.thread_id",
+                (work["id"], thread_id),
+            )
 
     def request_handoff(self, principal, request):
         manager = self.manager

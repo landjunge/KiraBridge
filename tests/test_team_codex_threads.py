@@ -1,8 +1,11 @@
 """Historical Codex thread evidence using only synthetic team rows and in-process MCP."""
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
+import pytest
 from jsonschema import validate
 from test_team_coordinator_roles import TEAM, record, setup_team, status
 from test_team_manager import core, work
@@ -110,7 +113,7 @@ def test_legacy_observation_does_not_invent_native_thread_or_time(domain):
     )
     db.execute("UPDATE team_work SET session_generation=NULL WHERE id=?", (work_id,))
     db.execute("UPDATE team_session_observations SET observed_at=0")
-    db.execute("ALTER TABLE team_session_observations DROP COLUMN thread_id")
+    db.execute("DROP TABLE team_codex_threads")
     reopened = TeamManager(domain.bridge)
     (row,) = status(reopened)["codex_threads"]
     assert row["source"] == "native" and row["provider_session_id"] == PROVIDER
@@ -145,3 +148,64 @@ def test_codex_thread_never_borrowed_from_another_session(domain):
     (row,) = status(domain)["codex_threads"]
     assert row["provider_session_id"] == PROVIDER
     assert row["thread_id"] is None
+
+
+# Identical positional upsert in ac9f33c8 and 13b6c58a. Keep this independent
+# of the current writer and runnable in a shallow checkout.
+OLD_OBSERVATION = (
+    "INSERT INTO team_session_observations VALUES(?,?,?,?,?,?,?,?) "
+    "ON CONFLICT(work_id) DO UPDATE SET "
+    "model=CASE WHEN excluded.model_source='provider_reported' THEN excluded.model "
+    "ELSE COALESCE(model,excluded.model) END,"
+    "model_source=CASE WHEN excluded.model_source='provider_reported' "
+    "THEN excluded.model_source ELSE COALESCE(model_source,excluded.model_source) END,"
+    "observed_at=excluded.observed_at WHERE session_id=excluded.session_id"
+)
+
+
+@pytest.mark.parametrize("view3_preview", [False, True])
+def test_original_insert_after_upgrade_and_rollback(domain, monkeypatch, view3_preview):
+    setup_team(domain, coordinator="grok")
+    first = record(domain, "codex", session=PROVIDER)
+    second = domain.delegate("local", work(team_id=TEAM, idempotency_key="second"))["id"]
+    with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        domain.store.db.backup(db)
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("DROP TABLE team_codex_threads")
+        if view3_preview:
+            db.execute("ALTER TABLE team_session_observations ADD COLUMN thread_id TEXT")
+            db.execute("UPDATE team_session_observations SET thread_id=?", (THREAD,))
+        with monkeypatch.context() as patch:
+            patch.setattr(domain.store, "db", db)
+            TeamManager(domain.bridge)
+            assert len(db.execute("PRAGMA table_info(team_session_observations)").fetchall()) == 8
+            for key, session in ((first, PROVIDER), (second, "other-session")):
+                db.execute(
+                    OLD_OBSERVATION,
+                    (key, TEAM, "codex", session, "codex", "m", "provider_reported", 123.5),
+                )
+            assert (
+                db.execute(
+                    "SELECT COUNT(*) FROM team_session_observations WHERE observed_at=123.5"
+                ).fetchone()[0]
+                == 2
+            )
+            TeamManager(domain.bridge)
+            pairs = dict(db.execute("SELECT work_id,thread_id FROM team_codex_threads"))
+            assert pairs == ({first: THREAD} if view3_preview else {})
+            assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_rejected_observation_cannot_replace_side_table_thread(domain):
+    setup_team(domain, coordinator="grok")
+    item = record(domain, "codex", session=PROVIDER)
+    worker = domain.config.team.workers["codex"]
+    with domain.store.transaction() as db:
+        for provider, thread in ((PROVIDER, THREAD), ("other", "wrong"), (PROVIDER, None)):
+            domain.coordinator_roles.record_observation(
+                domain._work(item), worker, {"session_id": provider, "thread_id": thread}
+            )
+        assert dict(db.execute("SELECT work_id,thread_id FROM team_codex_threads")) == {
+            item: THREAD
+        }

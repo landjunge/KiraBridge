@@ -209,6 +209,11 @@ separates the local CLI identity, provider session and thread. It shows the
 recorded team generation and observation time when available. Live state
 stays unknown. [Thread evidence fields](docs/TEAM-CONTRACT.md#codex-thread-evidence)
 
+KiraBridge stores thread IDs separately by work ID. On opening a database
+from the nine-column preview, it moves existing IDs to the separate table.
+After that migration, `ac9f33c8` and `13b6c58a` can again write their original
+eight-value session observations.
+
 ### Showbox campaign panels — development source
 
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
