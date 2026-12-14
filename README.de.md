@@ -67,6 +67,8 @@ Wir bauen daran noch. Was du heute ausprobieren kannst und was noch in Entwicklu
 
 **Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/KiraBridge/issues).
 
+**Erste Aufgaben zum Mitmachen:** [Intel-Mac-Erststart prüfen](https://github.com/landjunge/KiraBridge/issues/521) · [ChatGPT-Verbindung erklären](https://github.com/landjunge/KiraBridge/issues/522).
+
 ## Du sprichst. Dein KI-Team arbeitet.
 
 **Ein Gespräch. Mehrere KI-Agenten. Ein gemeinsames Projekt.**
