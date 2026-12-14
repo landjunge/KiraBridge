@@ -1296,7 +1296,11 @@ def adopt_release(args):
         raise RuntimeError("Symlink release manifest refused")
     if manifest_path.exists():
         saved = json.loads(manifest_path.read_text())
-        if saved.get("commit", ref) != ref or saved.get("version", version) != version:
+        if (
+            not isinstance(saved, dict)
+            or saved.get("commit") != ref
+            or saved.get("version") != version
+        ):
             raise RuntimeError("Existing release identity differs; preserved")
     if getattr(args, "linux_kiros", None):
         manifest.update(

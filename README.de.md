@@ -200,6 +200,13 @@ Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Comp
 Das Linux-Serverpaket im Entwicklungszweig enthält die KirOS-CLI ohne GUI
 auf dem festen Stand `9c433a2`. Der verwaltete Befehl `kiros` folgt Updates
 und Rollbacks von KiraBridge. Eine eigenständige Installation bleibt erhalten.
+
+Bei der Wiederverwendung einer Linux-Laufzeit prüft der Installer in einer
+vorhandenen `release.json` die Laufzeitversion (`version`) und den Quellstand
+(`commit`). Fehlt ein Wert oder weicht er ab, bricht die Vorbereitung ab und
+die Datei bleibt unverändert. Ältere Manifeste mit beiden Werten bleiben
+auch ohne KirOS-Metadaten gültig. Fehlt die Datei, legt der Installer sie
+bei der Vorbereitung an.
 [Linux-Installation und Rückweg](docs/INSTALL-LINUX-SERVER.de.md)
 
 Auf macOS und Linux bietet `kiros team` sechs Befehle für Teamaufträge und

@@ -531,6 +531,52 @@ def linux_fixture(installer, tmp_path, monkeypatch):
     return SimpleNamespace(release_root=root, linux_kiros=PIN, linux_uv="/stub/uv"), bundle, calls
 
 
+@pytest.mark.parametrize("with_kiros", [False, True])
+@pytest.mark.parametrize(
+    "saved",
+    [
+        {},
+        {"version": VERSION},
+        {"commit": COMMIT},
+        {"version": VERSION, "source_commit": COMMIT},
+        {"commit": COMMIT, "version": None},
+        {"commit": "f" * 40, "version": VERSION},
+        {"commit": COMMIT, "version": "0.1.0"},
+        None,
+        [],
+    ],
+)
+def test_linux_existing_manifest_requires_both_identities(
+    installer, tmp_path, monkeypatch, saved, with_kiros
+):
+    args, _, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    if not with_kiros:
+        args = SimpleNamespace(release_root=args.release_root)
+    path = args.release_root / "release.json"
+    original = json.dumps(saved).encode()
+    path.write_bytes(original)
+    with pytest.raises(RuntimeError, match="Existing release identity"):
+        installer.adopt_release(args)
+    assert path.read_bytes() == original
+    assert len(calls) == 1 and "kirabridge.__version__" in calls[0][-1]
+    assert not (args.release_root / ".venv/bin/kiros").exists()
+
+
+def test_linux_legacy_manifest_and_first_adoption(installer, tmp_path, monkeypatch):
+    args, _, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    root = args.release_root
+    legacy = SimpleNamespace(release_root=root)
+    path = root / "release.json"
+    assert installer.adopt_release(legacy) == root
+    receipt = json.loads(path.read_text())
+    assert receipt["commit"] == COMMIT and receipt["version"] == VERSION
+    original = json.dumps({"commit": COMMIT, "version": VERSION}).encode()
+    path.write_bytes(original)
+    assert installer.adopt_release(legacy) == root
+    assert path.read_bytes() == original
+    assert all("kirabridge.__version__" in call[-1] for call in calls)
+
+
 def test_linux_wheel_receipt_and_repeat_without_mutating_active_venv(
     installer, tmp_path, monkeypatch
 ):
