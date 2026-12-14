@@ -566,6 +566,26 @@ class CodexReplyObserver:
         except (OSError, ValueError, TypeError, KeyError, AttributeError, BridgeError) as exc:
             return _unavailable(str(exc) if isinstance(exc, ValueError) else "reply_unavailable")
 
+    async def check_return_window(self, cursor):
+        """Allow ongoing output, but never steer past a user input or turn transition."""
+        records, _ = await asyncio.to_thread(
+            self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
+        )
+        for row in records:
+            if row.get("type") == "turn_context":
+                raise BridgeError("codex_turn_changed", "Turn context changed before Return")
+            if row.get("type") == "response_item" and row["payload"].get("role") == "user":
+                raise BridgeError("codex_turn_changed", "User input before Return")
+            if row.get("type") != "event_msg":
+                continue
+            event = row["payload"]
+            if (
+                event["type"].startswith(("task_", "turn_"))
+                or event["type"] == "user_message"
+                or event.get("item", {}).get("type") == "UserMessage"
+            ):
+                raise BridgeError("codex_turn_changed", "Input or turn changed before Return")
+
     async def input_receipt(self, cursor, binding, *, body, process_identity):
         """Read only a fresh, exact user item. No final answer or ACK is implied."""
         if cursor["binding"] != binding.model_dump() or cursor["body_sha256"] != _sha(

@@ -781,12 +781,21 @@ class WorkplanLoopConfig(BaseModel):
     opencode: OpenCodeWorkplanScope | None = None
 
 
+class CodexReturnBinding(BaseModel):
+    """Operator assignment of one authenticated CLI identity to one Codex thread."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    host_session: str = Field(pattern=r"^codex#[1-9][0-9]{0,6}$")
+    thread_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+
+
 class VisibleHandoffConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: Literal[True] = True
     allow_interim_messages: bool = True
     bindings: dict[str, VisibleTerminalBinding] = Field(default_factory=dict)
     native_codex: NativeCodexBinding | None = None
+    codex_return: CodexReturnBinding | None = None
 
 
 class OutputHistoryConfig(BaseModel):

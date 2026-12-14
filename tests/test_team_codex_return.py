@@ -11,7 +11,12 @@ from test_team_manager import domain as domain_fixture
 from test_team_manager import message
 from test_team_native_message_ping import FakeNativeHost
 
-from kirabridge.bridge_core.config import NativeCodexBinding, VisibleTerminalBinding
+from kirabridge.bridge_core.config import (
+    CodexReturnBinding,
+    NativeCodexBinding,
+    VisibleTerminalBinding,
+)
+from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_identity import issue
 
 domain = domain_fixture
@@ -60,13 +65,20 @@ def configure(team, tmp_path, visible=False):
             codex_home=str(tmp_path),
             host_executable=str(tmp_path / "codex"),
         )
+    cfg.visible_handoffs.codex_return = CodexReturnBinding(
+        host_session=issue(team.store, "codex", "codex")[0], thread_id=THREAD
+    )
     record(team, "codex", session=THREAD)
     assert team.coordinator_roles.codex_return_target(TEAM)
     return dispatcher
 
 
 def ask(team):
-    return team.send("codex", message(team_id=TEAM, recipient="local", idempotency_key="ask"))
+    return team.send(
+        "codex",
+        message(team_id=TEAM, recipient="local", idempotency_key="ask"),
+        session=team.config.visible_handoffs.codex_return.host_session,
+    )
 
 
 def reply(team, original, **options):
@@ -139,7 +151,11 @@ async def test_no_return_to_other_session_or_history(domain, tmp_path, case):
     original = ask(domain)
     options = {}
     if case == "foreign":
-        options["recipient_session"] = issue(domain.store, "codex", "codex")[0]
+        with pytest.raises(BridgeError) as conflict:
+            reply(domain, original, recipient_session=issue(domain.store, "codex", "codex")[0])
+        assert conflict.value.code == "reply_conflict"
+        assert dispatcher.ping_worker is None
+        return
     elif case == "old":
         domain.store.db.execute(
             "UPDATE team_events SET metadata='{}' WHERE object_id=?", (original["id"],)
@@ -158,7 +174,20 @@ async def test_no_return_to_other_session_or_history(domain, tmp_path, case):
 
 
 @pytest.mark.parametrize(
-    "case", ["active", "idle", "draft", "foreign", "unconfirmed", "handoff", "disabled", "queue"]
+    "case",
+    [
+        "active",
+        "idle",
+        "draft",
+        "foreign",
+        "unconfirmed",
+        "handoff",
+        "disabled",
+        "queue",
+        "hosted",
+        "hosted_after",
+        "turn_change",
+    ],
 )
 async def test_manual_codex_return(domain, tmp_path, monkeypatch, case):
     dispatcher = configure(domain, tmp_path, visible=True)
@@ -191,6 +220,11 @@ async def test_manual_codex_return(domain, tmp_path, monkeypatch, case):
         return {
             "state": "ready",
             "cursor": {
+                "path": "test.jsonl",
+                "binding_origin": "hosted_writer_discovery"
+                if case == "hosted" or (case == "hosted_after" and transport["literal_calls"])
+                else "process_writer_discovery",
+                "offset": len(transport["literal_calls"]),
                 "device": 1,
                 "inode": 2,
                 "process_identity": "exact",
@@ -199,6 +233,10 @@ async def test_manual_codex_return(domain, tmp_path, monkeypatch, case):
         }
 
     monkeypatch.setattr(observer, "prepare", prepare)
+    check = AsyncMock(
+        side_effect=BridgeError("codex_turn_changed", "new turn") if case == "turn_change" else None
+    )
+    monkeypatch.setattr(observer, "check_return_window", check)
     receipt = (
         {"turn_id": "existing", "user_item_id": "exact"} if case in {"active", "idle"} else None
     )
@@ -208,11 +246,11 @@ async def test_manual_codex_return(domain, tmp_path, monkeypatch, case):
     await dispatcher.ping_worker
     assert reply(domain, original, kind="answer", recipient="codex")["id"] == sent["id"]
     kind, proof = events(domain, sent)[-1]
-    if case in {"handoff", "queue"}:
+    if case in {"handoff", "queue", "hosted_after", "turn_change"}:
         assert [x[0] for x in transport["literal_calls"]] == ["paste"]
         assert kind == "team.message_native_ping_unknown"
         assert not proof["return_sent"]
-    elif case in {"draft", "foreign", "disabled"}:
+    elif case in {"draft", "foreign", "disabled", "hosted"}:
         assert not transport["literal_calls"]
         assert not proof.get("input_accepted")
     else:
@@ -220,6 +258,8 @@ async def test_manual_codex_return(domain, tmp_path, monkeypatch, case):
             domain, sent
         )
         assert transport["literal_calls"][0][1].endswith(sent["body"])
+        assert check.await_args.args[0]["offset"] == 0
+        assert observer.input_receipt.await_args.args[0]["offset"] == 0
         assert proof["input_accepted"] is (True if receipt else None)
         assert kind == (
             "team.message_native_ping_submitted" if receipt else "team.message_native_ping_unknown"
@@ -257,3 +297,37 @@ async def test_unproven_return_never_confirms_or_retries(domain, tmp_path, case)
     assert len(host.deliveries) == (0 if case in {"no_grant", "different_origin"} else 1)
     assert not any(meta.get("input_accepted") for _, meta in events(domain, sent))
     assert domain._message(TEAM, sent["id"])["acknowledged"] is None
+
+
+@pytest.mark.parametrize("case", ["anonymous", "sibling", "unassigned", "wrong_thread"])
+async def test_no_return_without_authenticated_origin(domain, tmp_path, case):
+    dispatcher = configure(domain, tmp_path)
+    config = domain.config.visible_handoffs
+    assignment = config.codex_return
+    sender = assignment.host_session
+    if case == "anonymous":
+        sender = None
+    elif case == "sibling":
+        sender = issue(domain.store, "codex", "codex")[0]
+    elif case == "unassigned":
+        config.codex_return = None
+    else:
+        config.codex_return = assignment.model_copy(update={"thread_id": "a" * 36})
+    original = domain.send(
+        "codex", message(team_id=TEAM, recipient="local", idempotency_key="ask"), session=sender
+    )
+    assert "codex_origin" not in events(domain, original)[0][1]
+    config.codex_return = assignment
+    sent = reply(domain, original)
+    assert sent["recipient_session"] == sender
+    assert dispatcher.ping_worker is None
+
+
+async def test_ended_session_cannot_receive_pending_return(domain, tmp_path):
+    from kirabridge.session_identity import end
+
+    dispatcher = configure(domain, tmp_path)
+    sent = reply(domain, ask(domain))
+    assert end(domain.store, sent["recipient_session"])
+    await dispatcher.ping_worker
+    assert events(domain, sent)[-1][0] == "team.message_native_ping_denied"

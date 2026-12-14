@@ -212,24 +212,46 @@ class CoordinatorRoles:
         handoff = self._handoff_view(self._latest(team_id))
         if handoff and handoff["state"] == "pending":
             return None
+        from kirabridge.session_identity import sessions
+
         config = self.manager.config
+        assignment = config.visible_handoffs.codex_return
+        if not assignment or not any(
+            row["id"] == assignment.host_session
+            and row["agent"] == "codex"
+            and row["state"] == "active"
+            and row["lifecycle"] != "archived"
+            for row in sessions(self.manager.store, "codex")
+        ):
+            return None
         worker = config.team.workers["codex"]
         if worker.agent != "codex":
             return None
         scope = worker.execution_scope
         if scope == "existing_native_codex_root":
             binding = config.visible_handoffs.native_codex
-            if binding is None or binding.source != "cli":
+            if (
+                binding is None
+                or binding.source != "cli"
+                or binding.thread_id != assignment.thread_id
+            ):
                 return None
         elif scope == "existing_visible_terminal":
             binding = config.visible_handoffs.bindings.get("codex")
             if not config.visible_handoffs.enabled or binding is None:
                 return None
+            if session["session_id"] != assignment.thread_id:
+                return None
             if binding.codex_thread_id and binding.codex_thread_id != session["session_id"]:
                 return None
         else:
             return None
-        return {"scope": scope, "session": session, "binding": digest(binding.model_dump())}
+        return {
+            "scope": scope,
+            "session": session,
+            "binding": digest(binding.model_dump()),
+            "host_session": assignment.host_session,
+        }
 
     def native_ping_matches(self, team_id):
         expected = self.binding(team_id)

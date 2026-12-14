@@ -1458,9 +1458,11 @@ class TeamManager:
                 and principal == team["coordinator"] == "codex"
                 and not request.reply_to
                 and request.kind in WAKING_MESSAGE_KINDS
-                and sender_session is None
+                and sender_session is not None
             ):
-                origin = self.coordinator_roles.codex_return_target(request.team_id)
+                target = self.coordinator_roles.codex_return_target(request.team_id)
+                if target and sender_session == target["host_session"]:
+                    origin = target
             return_target = None
             if (
                 not history_only
@@ -1468,7 +1470,8 @@ class TeamManager:
                 and principal != recipient
                 and request.kind in {"answer", "result"}
                 and request.reply_to
-                and recipient_session is None
+                and recipient_session is not None
+                and recipient_session == parent["sender_session"]
                 and parent["kind"] in WAKING_MESSAGE_KINDS
                 and not parent["reply_to"]
             ):
@@ -1480,6 +1483,7 @@ class TeamManager:
                 target = self.coordinator_roles.codex_return_target(request.team_id)
                 if (
                     target
+                    and recipient_session == target["host_session"]
                     and original
                     and json.loads(original[0]).get("codex_origin") == digest(target)
                 ):

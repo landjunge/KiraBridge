@@ -513,7 +513,7 @@ class TeamDispatcher:
         target = item.get("return_target")
         if target and (
             not row["reply_to"]
-            or row["recipient_session"] is not None
+            or row["recipient_session"] != target["host_session"]
             or metadata.get("return_target") != digest(target)
             or self.teams.coordinator_roles.codex_return_target(team_id) != target
         ):

@@ -50,6 +50,9 @@ async def deliver_visible(dispatcher, item, record):
         if (
             proof.get("state") != "ready"
             or not current
+            # A daemon writing a rollout does not identify its foreground CLI.
+            or current.get("binding_origin")
+            not in {"explicit_verified_writer", "process_writer_discovery"}
             or current["thread_id"] != session["session_id"]
             or digest(binding.model_dump()) != target["binding"]
         ):
@@ -82,12 +85,16 @@ async def deliver_visible(dispatcher, item, record):
         attempted = True
 
     async def progress(evidence):
-        nonlocal submitted, cursor
+        nonlocal submitted
         if evidence.get("phase") == "submitting":
             latest = await verify_writer()
-            if any(latest[key] != cursor[key] for key in ("device", "inode", "process_identity")):
+            if any(
+                latest[key] != cursor[key]
+                for key in ("device", "inode", "process_identity", "path", "binding_origin")
+            ):
                 raise BridgeError("codex_writer_unverified", "Coordinator writer changed")
-            cursor = latest
+            # Keep the pre-paste prefix through Return and receipt verification.
+            await observer.check_return_window(cursor)
             validate()
         elif evidence.get("phase") == "sent":
             submitted = True

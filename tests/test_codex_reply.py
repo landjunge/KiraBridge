@@ -582,3 +582,27 @@ async def test_exact_input_receipt_is_not_a_final_reply(bound, case):
         assert result == {"turn_id": TURN, "user_item_id": "new-user"}
     else:
         assert result is None
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        events()[0],
+        events()[1],
+        {"type": "event_msg", "payload": {"type": "task_complete"}},
+        {"type": "event_msg", "payload": {"type": "turn_failed"}},
+        {"type": "event_msg", "payload": {"type": "user_message"}},
+        {"type": "turn_context", "payload": {}},
+        {"type": "response_item", "payload": {"role": "user"}},
+    ],
+)
+async def test_return_window_rejects_input_or_turn_transition(bound, event):
+    from kirabridge.bridge_core.models import BridgeError
+
+    cursor = await prepared(bound)
+    append(bound.path, [events()[2]])
+    await bound.observer.check_return_window(cursor)
+    append(bound.path, [event])
+    with pytest.raises(BridgeError) as error:
+        await bound.observer.check_return_window(cursor)
+    assert error.value.code == "codex_turn_changed"
