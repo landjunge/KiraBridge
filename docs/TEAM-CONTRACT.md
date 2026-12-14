@@ -230,6 +230,14 @@ of up to 240 characters for `summary`. Keep credentials and logs out of the
 shared report. The optional `status` defaults to `progress`. A temporary
 `blocked` report leaves the execution state unchanged.
 
+For addressed CLI work with a verified Codex return route, a claim records
+receipt only. The first authenticated `progress` event maps to `started` on
+the return channel. Subsequent `progress` events retain their status.
+A blocker never consumes the first step. The worker request and compact
+view still use `progress` or `blocked`. Each return attempt references the
+source `work_id`, `event_seq` and a digest of the bound destination. Failed
+or uncertain input is never replayed.
+
 While work is active, repeating a key with identical fields returns the same
 event sequence. A different payload under that key raises `idempotency_conflict`.
 Use a distinct key per update within each team and worker. The latest report

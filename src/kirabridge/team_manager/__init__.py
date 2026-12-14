@@ -2318,7 +2318,7 @@ class TeamManager:
                     **proof,
                 )
                 self._remember(principal, team_id, "work_progress", request, str(seq))
-                if work.get("assignee_session") and request.status == "blocked":
+                if work.get("assignee_session"):
                     work_wake.notify_targeted(self, work_id, seq)
             return {
                 "team_id": team_id,

@@ -63,14 +63,21 @@ def enroll(teams, work_id, principal, session):
 def destination(teams, work_id, seq):
     row = teams.store.db.execute(
         "SELECT a.origin,a.revision,e.kind,e.metadata,w.team_id,w.assignee,x.session,"
-        "p.attempt,CASE WHEN e.kind='team.work_progress' THEN 'blocked' ELSE w.state END state "
+        # A receipt is not work. Only the first ordinary report signals a start,
+        # even if a blocker was reported first or delivery of the start failed.
+        "p.attempt,CASE WHEN e.kind!='team.work_progress' THEN w.state "
+        "WHEN json_extract(e.metadata,'$.status')='blocked' THEN 'blocked' "
+        "WHEN EXISTS (SELECT 1 FROM team_events prev WHERE prev.team_id=w.team_id "
+        "AND prev.object_id=w.id AND prev.principal=w.assignee AND prev.seq<e.seq "
+        "AND prev.kind='team.work_progress' AND json_extract(prev.metadata,'$.status')='progress') "
+        "THEN 'progress' ELSE 'started' END state "
         "FROM team_work_wakes a JOIN team_work w ON w.id=a.work_id "
         "JOIN team_work_targets x ON x.work_id=w.id "
         "JOIN team_events e ON e.object_id=w.id AND e.team_id=w.team_id AND e.principal=w.assignee "
         "LEFT JOIN team_work_wake_events p ON p.work_id=w.id AND p.event_seq=e.seq "
         "WHERE w.id=? AND e.seq=? AND a.attempt IS NULL AND ("
         "(w.state='accepted_targeted' AND e.kind='team.work_progress' "
-        "AND json_extract(e.metadata,'$.status')='blocked' AND NOT EXISTS ("
+        "AND json_extract(e.metadata,'$.status') IN ('progress','blocked') AND NOT EXISTS ("
         "SELECT 1 FROM team_events n WHERE n.team_id=w.team_id AND n.object_id=w.id "
         "AND n.seq>e.seq AND n.kind='team.work_progress')) OR "
         "(w.state IN ('completed','failed') AND e.kind='team.work_'||w.state "

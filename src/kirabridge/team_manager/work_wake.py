@@ -98,6 +98,7 @@ def _submit(teams, work_id, event_seq, row, target, key, **scope):
         work_id,
         event_seq=event_seq,
         state=row["state"],
+        **({"return_target": digest(target)} if scope else {}),
         automatic_retry=False,
     )
     status, reason = teams.bridge.team_dispatcher.submit_native_ping(

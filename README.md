@@ -145,8 +145,7 @@ kirabridge --principal "$WORKER" team work "$TEAM" --compact
 
 MCP exposes the same operation as `team_work_progress(request)`. The compact
 board shows the latest `progress` entry. A temporary blocker clears on the
-next progress report. Both reports leave the task running. Ordinary
-progress stays on the board. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
+next progress report. Both reports leave the task running. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
 
 With `team.coordinator_resume=false`, a new TeamWork assignment can notify
 the Codex coordinator that created it. The authenticated session must match
@@ -157,9 +156,12 @@ reference and status are sent. A busy channel, changed binding or uncertain
 receipt ends the attempt. There is no polling, backlog or retry.
 
 For a new assignment to a specific Codex or Claude CLI, a claim records
-receipt. It does not prove a model started. A temporary `blocked` report
-and the final result each have their own attempt keyed by `work_id` and
-`event_seq`. The bridge rechecks the team revision, active roles, grants,
+receipt only. The first verified `progress` report signals the reported
+start of work (`started`). Later reports signal `progress`. A `blocked`
+report always signals a blocker, even before work starts. Each start,
+progress report, blocker and final result gets one direct attempt per
+`work_id`, `event_seq` and bound Codex destination. This requires no
+Kira or Dot binding. The bridge rechecks team revision, active roles, grants,
 identities and generations of both sessions just before input. Two Codex
 windows must have distinct sessions. No older reports are sent on restart.
 

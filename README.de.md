@@ -154,7 +154,7 @@ kirabridge --principal "$WORKER" team work "$TEAM" --compact
 Über MCP heißt das Werkzeug `team_work_progress(request)`. Die Kompaktansicht
 zeigt die letzte Meldung unter `progress`. Die nächste Fortschrittsmeldung hebt
 den temporären Blocker auf. Bei beiden Meldungen läuft der Auftrag weiter.
-Normaler Fortschritt bleibt auf dem Board. [MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
+[MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
 
 Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
 Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
@@ -166,9 +166,13 @@ Kanal belegt, die Bindung geändert oder der Empfang unklar, endet der Versuch
 ohne erneute Abfrage, Warteschlange oder Nachlieferung.
 
 Bei einem neuen Auftrag an eine bestimmte Codex- oder Claude-CLI belegt
-die Annahme den Empfang. Ein Modellstart lässt sich daraus nicht ableiten.
-Ein vorübergehender Blocker und der Abschluss erhalten jeweils einen
-eigenen Versuch mit `work_id` und `event_seq`. Unmittelbar vor der Eingabe
+die Annahme nur den Empfang. Der erste verifizierte `progress`-Bericht
+meldet den Arbeitsbeginn (`started`), jeder weitere den Fortschritt
+(`progress`). Ein `blocked`-Bericht bleibt auch vor dem ersten Arbeitsschritt
+ein Blocker. Für Start, jede Fortschrittsmeldung, jeden Blocker und den
+Abschluss gibt es je `work_id`, `event_seq` und gebundenem Codex-Ziel genau
+einen direkten Versuch. Dieser Weg ist unabhängig von einer Bindung an
+Kira oder Dot. Unmittelbar vor der Eingabe
 prüft die Bridge Teamrevision, aktive Rollen, Rechte, Identitäten und
 Generationen beider Sitzungen erneut. Zwei Codex-Fenster brauchen
 verschiedene Sitzungen. Nach einem Neustart holt die Bridge nichts nach.

@@ -160,8 +160,10 @@ Für jede gezielte Zuweisung meldet `assignee_availability` die Route
 Die Bindung löst keine Postfachzustellung aus. Quittungen anderer Aufträge
 oder Fenster bleiben unberücksichtigt. Nur der Claim dieses Auftrags belegt
 seine Annahme. Die Zuweisung startet keinen Core-Task und hat keinen
-Ersatzempfänger. Bei neuen CLI-Aufträgen können Blocker und Abschluss
-getrennt an die bereits gebundene Codex-Koordinatorsitzung zurückgehen.
+Ersatzempfänger. Bei neuen CLI-Aufträgen gehen der erste gemeldete
+Arbeitsschritt, weiterer Fortschritt, Blocker und Abschluss jeweils
+einmal an die gebundene Codex-Koordinatorsitzung, sofern sie erreichbar
+und die Übergabe weiterhin autorisiert ist.
 Der Abschluss steht im Team-Board und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
 
 Der Auftrag bleibt öffentlich `queued_manual`. Die Zielbindung pro `work_id`
@@ -412,8 +414,9 @@ Assigning direct CLI work starts no task, fallback session or coordinator turn.
 The team board and events retain the result. For all targeted work,
 `manual_session` records a binding with unknown delivery. There is no inbox
 delivery at assignment. Only the assignment's own claim proves receipt.
-For new CLI assignments, blockers and final results can separately notify
-the previously bound Codex coordinator session.
+For new CLI assignments, the first reported step, subsequent progress,
+blockers and final results can each notify the previously bound Codex
+coordinator session once while the route remains available and authorized.
 Omitting the session preserves
 automatic dispatch and legacy hashes including a null `parent_id`. Only an absent or null
 `assignee_session` is omitted. Both queued and claimed targeted work stay

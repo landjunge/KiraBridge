@@ -24,27 +24,33 @@ async def test_separate_events_once_even_across_restart(domain, tmp_path, uncert
     dispatcher, host, origin = setup(domain, tmp_path, uncertain=uncertain)
     worker = issue(domain.store, "codex", "codex")[0]
     item, ref = accepted(domain, origin, worker)
-    for status in ("progress", "blocked"):
-        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=status)
-        for _ in range(2):
-            domain.work_progress("codex", update, session=worker)
-        if status == "progress":
-            assert dispatcher.ping_worker is None
-    await dispatcher.ping_worker
-    domain.work_progress("codex", update, session=worker)
+    assert dispatcher.ping_worker is None
+    assert not any(kind == "team.work_wake_requested" for kind, _ in events(domain, item))
+    sources = []
+    for key, status in enumerate(("progress", "progress", "blocked", "progress")):
+        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=str(key))
+        receipt = domain.work_progress("codex", update, session=worker)
+        assert receipt["progress"]["status"] == status
+        sources.append(receipt["progress"]["seq"])
+        assert domain.work_progress("codex", update, session=worker) == receipt
+        await dispatcher.ping_worker
+        assert domain.work_progress("codex", update, session=worker) == receipt
     finish = TeamWorkComplete(**ref, result="PRIVATE", success=False, idempotency_key="finish")
     domain.work_complete("codex", finish, session=worker)
     await dispatcher.ping_worker
     rows = events(domain, item)
     requested = [m["event_seq"] for kind, m in rows if kind == "team.work_wake_requested"]
+    attempts = [m for kind, m in rows if kind == "team.work_wake_requested"]
+    phases = ["started", "progress", "blocked", "progress", "failed"]
+    assert [m["state"] for m in attempts] == phases
+    assert requested[:-1] == sources
+    assert len({m["return_target"] for m in attempts}) == 1
     outcome = "unknown" if uncertain else "submitted"
     assert [
         m["event_seq"] for kind, m in rows if kind.endswith("_" + outcome) and "ping" in kind
     ] == requested
-    assert len(set(requested)) == len(host.deliveries) == 2
-    for (wid, body, _), seq, status in zip(
-        host.deliveries, requested, ("blocked", "failed"), strict=True
-    ):
+    assert len(set(requested)) == len(host.deliveries) == len(phases)
+    for (wid, body, _), seq, status in zip(host.deliveries, requested, phases, strict=True):
         assert wid == item["id"] and f"event_seq={seq}" in body and status in body
         assert "PRIVATE" not in body
     fresh = TeamManager(domain.bridge)
@@ -52,7 +58,7 @@ async def test_separate_events_once_even_across_restart(domain, tmp_path, uncert
     dispatcher.ping_worker = None
     assert not fresh.pending_native_pings() and not fresh.resume_coordinators()
     fresh.work_complete("codex", finish, session=worker)
-    assert dispatcher.ping_worker is None and host.prepare_calls == 2
+    assert dispatcher.ping_worker is None and host.prepare_calls == len(phases)
 
 
 @pytest.mark.parametrize(
@@ -171,3 +177,18 @@ async def test_superseded_blocker_never_reaches_input(domain, tmp_path):
     await dispatcher.ping_worker
     assert not host.prepare_calls and not host.deliveries
     assert not domain.pending_native_pings()
+
+
+async def test_blocker_before_first_step_is_not_start(domain, tmp_path):
+    dispatcher, host, origin = setup(domain, tmp_path)
+    worker = issue(domain.store, "codex", "codex")[0]
+    item, ref = accepted(domain, origin, worker)
+    for status in ("blocked", "progress"):
+        update = TeamWorkProgress(**ref, status=status, summary="PRIVATE", idempotency_key=status)
+        domain.work_progress("codex", update, session=worker)
+        await dispatcher.ping_worker
+    assert [m["state"] for k, m in events(domain, item) if k == "team.work_wake_requested"] == [
+        "blocked",
+        "started",
+    ]
+    assert len(host.deliveries) == 2
