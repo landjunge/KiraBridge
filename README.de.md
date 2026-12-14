@@ -43,6 +43,22 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
+<!-- family-discovery-v1 -->
+## Die KiraBridge Family
+
+Verbinde ChatGPT mit freigegebenen Werkzeugen auf deinem Rechner. Starte mit der veröffentlichten Vorabversion für deine Plattform und der Verbindungsanleitung unten. In den Release-Notizen steht, was auf Desktop und Debian verfügbar ist.
+
+KiraBridge verbindet die Werkzeuge. Jedes Repo erklärt seinen eigenen Funktionsstand und welche Teile du separat nutzen kannst.
+
+- [KirOS](https://github.com/landjunge/KirOS#readme): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
+- [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Entscheidungen, Arbeitsstände und Übergaben festhalten.
+- [TollGate](https://github.com/landjunge/TollGate#readme): Modellwahl und Kostenlimits kontrollieren.
+- [4AllPass](https://github.com/landjunge/4AllPass#readme): Lokaler Passworttresor.
+- [AgentAuthority](https://github.com/landjunge/AgentAuthority#readme): Agentenaktivitäten und Belege nachlesen.
+- [KirasShowbox](https://github.com/landjunge/KirasShowbox#readme): Webvorschauen und Einbettungen selbst hosten.
+
+**Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/KiraBridge/issues).
+
 ## Du sprichst. Dein KI-Team arbeitet.
 
 **Ein Gespräch. Mehrere KI-Agenten. Ein gemeinsames Projekt.**

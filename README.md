@@ -43,6 +43,22 @@ The buttons link to published installers from the latest eligible desktop releas
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
+<!-- family-discovery-v1 -->
+## The KiraBridge Family
+
+Connect ChatGPT to authorized tools on your own computer. Start with the published preview for your platform and the connection guide below. Check the release notes for what is available on desktop and Debian.
+
+KiraBridge connects the tools. Each repository explains what it supports today and which parts can be used separately.
+
+- [KirOS](https://github.com/landjunge/KirOS#readme): Standalone CLI and visible agent sessions.
+- [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Project decisions and handoff context.
+- [TollGate](https://github.com/landjunge/TollGate#readme): Model routing and budget controls.
+- [4AllPass](https://github.com/landjunge/4AllPass#readme): Local password vault.
+- [AgentAuthority](https://github.com/landjunge/AgentAuthority#readme): Read-only agent activity and evidence.
+- [KirasShowbox](https://github.com/landjunge/KirasShowbox#readme): Self-hosted previews and embeds.
+
+**Contribute:** [See open tasks and report issues](https://github.com/landjunge/KiraBridge/issues).
+
 ## You speak. Your AI team gets to work.
 
 **One conversation. Multiple AI agents. One shared project.**
