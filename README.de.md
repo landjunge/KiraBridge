@@ -89,6 +89,15 @@ Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
 nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
 Cursor erhalten.
 
+Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
+Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
+Sitzung muss bei Anlage und Zustellung zu `visible_handoffs.codex_return`
+passen. Bei `blocked`, `failed` oder `completed` gibt es mit den nötigen
+Senderrechten einen sofortigen Zustellversuch über den bestehenden
+Codex-Eingabekanal. Er übermittelt nur Auftragsreferenz und Status. Ist der
+Kanal belegt, die Bindung geändert oder der Empfang unklar, endet der Versuch
+ohne erneute Abfrage, Warteschlange oder Nachlieferung.
+
 Bei aktiviertem `team.coordinator_resume` und aktivierten Abschlussmeldungen
 weckt ein Blocker oder Abschluss den automatisierten Auftraggeber einmal pro
 Meldung. Bei festgelegten Continuation-Aufträgen informiert ein Blocker nur
@@ -177,7 +186,7 @@ KiraBridge setzt auf definierte Berechtigungen, authentifizierte Verbindungen un
 
 Bereits nutzbare Funktionen umfassen abhängig von Plattform, Einrichtung und Freigaben die lokale Rechnersteuerung, MCP-Kommunikation, Nachrichtenkanäle, Agentenkoordination und die Zusammenarbeit mit ThreadDesk. Die gemeinsame KirOS-Sitzungsumgebung, der produktübergreifende Hausmeister und weitere Integrationen befinden sich in unterschiedlichen Entwicklungs- und Testphasen. Die technischen Referenzen dokumentieren den jeweiligen Funktionsstand.
 
-Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `03db954`](https://github.com/landjunge/KirOS/commit/03db95469ef49fae50e3271582e6b191ec857e71).
+Das [Release-Skript](scripts/build_release.py) verwendet für den Desktop-Kandidaten vom 14. Dezember 2026 [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293) und [KirOS `d493ff4`](https://github.com/landjunge/KirOS/commit/d493ff4523c5c485da4ae7478c9ac8532daed9e3).
 
 Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei der Vorbereitung prüft der Installer den Import von `PdfReader` im Release-Interpreter, ohne eine PDF-Datei zu öffnen.
 

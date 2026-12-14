@@ -19,7 +19,7 @@ from kirabridge.permissions import automatic_for
 from kirabridge.queue_management.message_archive import current_message_count
 from kirabridge.roles import TEAM_WRITERS, housekeeper_assignment, profiles
 from kirabridge.team_manager import compact as compact_board
-from kirabridge.team_manager import turn_claim
+from kirabridge.team_manager import turn_claim, work_wake
 from kirabridge.team_manager.continuation import REVIEW, TeamContinuation
 from kirabridge.team_manager.coordinator_roles import SCHEMA as COORDINATOR_SCHEMA
 from kirabridge.team_manager.coordinator_roles import CoordinatorRoles
@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS team_work (
  core_task_id TEXT UNIQUE, core_request_hash TEXT, resume_session TEXT, result TEXT,
  evidence TEXT NOT NULL DEFAULT '{}', error TEXT, session_generation INTEGER,
  created REAL NOT NULL, claimed REAL, started REAL, finished REAL
+);
+CREATE TABLE IF NOT EXISTS team_work_wakes (
+ work_id TEXT PRIMARY KEY REFERENCES team_work(id), origin TEXT NOT NULL,
+ revision INTEGER NOT NULL, attempt TEXT, event_seq INTEGER UNIQUE REFERENCES team_events(seq)
 );
 CREATE TABLE IF NOT EXISTS team_sessions (
  team_id TEXT NOT NULL REFERENCES teams(id), principal TEXT NOT NULL,
@@ -1959,12 +1963,12 @@ class TeamManager:
         result.pop("core_request_hash")
         return result
 
-    def delegate(self, principal, request: TeamWorkCreate):
+    def delegate(self, principal, request: TeamWorkCreate, *, session=None):
         self._automatic(principal)
         self._size(request.body, self.config.team.max_body_bytes)
         self._size(request.title, 256)
         with self.store.transaction():
-            self._team(principal, request.team_id, "team.write", write=True)
+            team = self._team(principal, request.team_id, "team.write", write=True)
             member = self._member(request.team_id, request.assignee, writable=True)
             prior = self._previous(principal, request.team_id, "work", request)
             if prior:
@@ -2027,6 +2031,7 @@ class TeamManager:
                     time.time(),
                 ),
             )
+            work_wake.enroll(self, team, work_id, principal, request.assignee, session)
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
                 request.team_id,
@@ -2910,6 +2915,7 @@ class TeamManager:
         reported back to itself, so a resumed turn cannot start another turn by itself.
         """
         if not self.config.team.coordinator_resume:
+            work_wake.notify(self, work_id, event_seq)
             return
         work = self._work(work_id)
         if self.coordinator_roles.linked_work(work_id):

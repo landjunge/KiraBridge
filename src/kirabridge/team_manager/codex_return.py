@@ -22,8 +22,12 @@ async def deliver_visible(dispatcher, item, record):
     session = target["session"]
     dispatcher._validate_native_ping(item, sender)
     binding = bridge.config.visible_handoffs.bindings["codex"].model_copy(deep=True)
-    message = dispatcher.teams._message(item["team_id"], identifier)
-    text = return_text(message)
+    if "work_key" in item:
+        from kirabridge.team_manager import work_wake
+
+        text = work_wake.text(dispatcher.teams, item)
+    else:
+        text = return_text(dispatcher.teams._message(item["team_id"], identifier))
     args = SessionInput(
         pane_id=binding.pane_id,
         expected_pid=binding.expected_pid,

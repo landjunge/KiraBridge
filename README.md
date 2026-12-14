@@ -88,6 +88,14 @@ For a short team overview, call `team_work_list` with `compact=true` and
 of the snapshot. Only recorded numeric usage and budget values appear.
 Omit `compact` for the usual cursor-based list.
 
+With `team.coordinator_resume=false`, a new TeamWork assignment can notify
+the Codex coordinator that created it. The authenticated session must match
+`visible_handoffs.codex_return` at creation and delivery. A new `blocked`,
+`failed` or `completed` outcome triggers one immediate attempt through the
+existing Codex input channel, subject to the sender’s grants. Only the work
+reference and status are sent. A busy channel, changed binding or uncertain
+receipt ends the attempt. There is no polling, backlog or retry.
+
 With `team.coordinator_resume` and completion notices enabled, a blocker or
 completion wakes the automated delegator once per notice. For pinned
 Continuation tasks, a blocker only informs the bound coordinator. Further
@@ -175,7 +183,7 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `03db954`](https://github.com/landjunge/KirOS/commit/03db95469ef49fae50e3271582e6b191ec857e71).
+The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `d493ff4`](https://github.com/landjunge/KirOS/commit/d493ff4523c5c485da4ae7478c9ac8532daed9e3).
 
 ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. During preparation, the installer checks that the release interpreter can import `PdfReader` without opening a document.
 
