@@ -69,7 +69,8 @@ struct SessionFixture {
         sidebar.onEditKirOSMember = { workspace.editTeamMember($0) }
         workspace.onContextChanged = { [weak workspace] team, member in
             sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
-                              member: member?.id, visible: true)
+                              member: member?.id, visible: true,
+                              processes: workspace?.profileProcesses ?? [:])
             inspector.showKirOS(team == nil ? nil : workFolder, team: team, member: member, visible: true)
         }
         sidebar.showKirOS(team: nil, choices: [], member: nil, visible: true)
@@ -114,6 +115,7 @@ struct SessionFixture {
             $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
         }!
         sidebar.view.layoutSubtreeIfNeeded()
+        precondition(row.accessibilityValue() as? String == "No local session · Work unverified")
         let workerRoles = controls(in: row.superview!, as: NSButton.self)
         precondition(workerRoles.map(\.title) == ["W", "K", "H"])
         precondition(workerRoles.allSatisfy { $0.frame.size == NSSize(width: 25, height: 25) })
@@ -179,6 +181,8 @@ struct SessionFixture {
         let a = created[0]
         let pidA = awaitPID(a)
         let uuidA = a.sessionID
+        precondition(row.accessibilityValue() as? String == "Process running · Work unverified")
+        precondition(coordinatorRow.accessibilityValue() as? String == "No local session · Work unverified")
         precondition(awaitText("owned-fixture: \(pidA)", in: a))
         precondition(row.accessibilityPerformPress() && properties.selectedSegment == 0)
         chooseProperties(2)
@@ -223,6 +227,7 @@ struct SessionFixture {
         precondition(secondPane != first && properties.isHiddenOrHasHiddenAncestor)
         let b = created[1]
         let pidB = awaitPID(b)
+        precondition(currentRow.accessibilityValue() as? String == "Sessions · 2 running · Work unverified")
         precondition(pidB != pidA && b.sessionID != uuidA && b.view !== a.view)
         precondition(awaitText("owned-fixture: \(pidB)", in: b))
         precondition(a.view.window == nil && b.view.window === owner)
@@ -293,6 +298,8 @@ struct SessionFixture {
 
         workspace.detachSelected()
         let floating = a.view.window!
+        precondition(currentRow.accessibilityValue() as? String ==
+                     "Sessions · 1 running · 1 running separately · Work unverified")
         precondition(floating !== owner && a.processID == pidA && a.sessionID == uuidA)
         precondition(floating.contentView === a.view && floating.title.contains("codex#1"))
         a.view.evaluateJavaScript("terminal.paste('detached-state\\n');", completionHandler: nil)
@@ -342,6 +349,7 @@ struct SessionFixture {
         precondition(restored.layout.panes[0].frame == freeFrame)
         precondition(restored.layout.panes[0].horizontalWeight == horizontalWeight)
         precondition(reloaded.selectedTerminal == nil)
+        precondition(reloaded.profileProcesses[worker.id] == [.saved, .saved])
 
         workspace.editSelectedTeam()
         let staleSheet = owner.attachedSheet!

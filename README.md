@@ -173,6 +173,12 @@ and data remain in place.
 Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
 result sidebar previews files from the team's work folder.
+
+In KirOS and KiraBridge, each team profile shows the state of its sessions in
+this workspace. Multiple sessions are counted by process state. A saved layout
+alone shows no running process. **Work unverified** means the process status
+cannot tell you whether the model is working. The display reads no terminal
+input or output.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 
 The macOS development source also provides a read-only **ThreadDesk** work area

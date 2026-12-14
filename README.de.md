@@ -173,6 +173,12 @@ und Daten bleiben erhalten.
 Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
+
+In KirOS und KiraBridge zeigt jedes Teamprofil den Zustand seiner Sitzungen
+in diesem Arbeitsbereich. Mehrere Sitzungen werden nach Prozessstatus gezählt.
+Ein gespeichertes Layout allein gilt nicht als laufender Prozess.
+**Arbeit unbestätigt** bedeutet, dass der Prozessstatus offenlässt, ob das
+Modell gerade arbeitet. Die Anzeige liest keine Terminaleingaben oder -ausgaben.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
 
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen

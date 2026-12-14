@@ -24,6 +24,41 @@ extension KirOSMember {
     }
 }
 
+/// Transient, host-local evidence only. A PTY cannot report model activity.
+enum KirOSProfileProcess: CaseIterable {
+    case unverified, starting, closing, running, detached, ended, saved
+
+    static func observed(closed: Bool?, closing: Bool, startedPID: Int32?, currentPID: Int32?,
+                         sameSession: Bool, detached: Bool) -> Self {
+        if let closed { return closed ? .ended : .unverified }
+        if closing { return .closing }
+        guard let startedPID else { return currentPID == nil ? .starting : .unverified }
+        guard startedPID > 1, startedPID == currentPID, sameSession else { return .unverified }
+        return detached ? .detached : .running
+    }
+
+    var label: String {
+        switch self {
+        case .unverified: return workspaceText("ungeklärt", "unverified")
+        case .starting: return workspaceText("startet", "starting")
+        case .closing: return workspaceText("wird beendet", "closing")
+        case .running: return workspaceText("läuft", "running")
+        case .detached: return workspaceText("läuft im Fenster", "running separately")
+        case .ended: return workspaceText("beendet", "ended")
+        case .saved: return workspaceText("nur gespeichert", "saved only")
+        }
+    }
+
+    static func summary(_ states: [Self]) -> String {
+        if states.isEmpty { return workspaceText("Keine eigene Sitzung", "No local session") }
+        if states == [.saved] { return workspaceText("Gespeichert · kein eigener Prozess", "Saved · no local process") }
+        if states.count == 1 { return workspaceText("Prozess ", "Process ") + states[0].label }
+        let counts = Dictionary(grouping: states, by: { $0 }).mapValues(\.count)
+        let parts = allCases.compactMap { state in counts[state].map { "\($0) \(state.label)" } }
+        return workspaceText("Sitzungen · ", "Sessions · ") + parts.joined(separator: " · ")
+    }
+}
+
 @MainActor
 final class KirOSWorkspaceDrain {
     private var waiting: Set<UUID>?
@@ -104,13 +139,15 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private final class Session {
         let terminal: FamilyTerminal
         let member: KirOSMember
+        let teamID: UUID
         let lifetime = KirOSPaneLifetime()
         var window: NSWindow?
         var ended: Bool { lifetime.closed == true }
         var closing: Bool { lifetime.isClosing }
         var cleanupUnverified: Bool { lifetime.closed == false }
 
-        init(terminal: FamilyTerminal, member: KirOSMember) {
+        init(terminal: FamilyTerminal, member: KirOSMember, teamID: UUID) {
+            self.teamID = teamID
             self.terminal = terminal
             self.member = member
         }
@@ -168,6 +205,26 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     var selectedProfile: KirOSMember? {
         selectedTeam?.members.first { $0.id == selectedProfileID } ?? selectedMember
     }
+    var profileProcesses: [UUID: [KirOSProfileProcess]] {
+        guard let team = selectedTeam else { return [:] }
+        var result: [UUID: [KirOSProfileProcess]] = [:]
+        for pane in team.layout.panes {
+            guard let session = sessions[pane.id], session.teamID == team.id,
+                  session.member.id == pane.memberID else {
+                result[pane.memberID, default: []].append(.saved)
+                continue
+            }
+            let identity = session.lifetime.identity
+            let state = KirOSProfileProcess.observed(
+                closed: session.lifetime.closed, closing: session.closing,
+                startedPID: identity?.pid, currentPID: session.terminal.processID,
+                sameSession: identity?.bridgeSessionID == session.terminal.bridgeSessionID,
+                detached: session.window != nil)
+            result[pane.memberID, default: []].append(state)
+        }
+        return result
+    }
+
     var selectedTerminal: FamilyTerminal? { selectedPane.flatMap { sessions[$0.id]?.terminal } }
 
     init(store: KirOSWorkspaceStore,
@@ -417,7 +474,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             return
         }
         if let old = sessions[id] { closeWindow(for: old) }
-        let current = Session(terminal: terminal, member: member)
+        let current = Session(terminal: terminal, member: member, teamID: team.id)
         sessions[id] = current
         terminal.onStart = { [weak self, weak current] in
             guard let self, let current, self.sessions[id] === current else { return }
