@@ -338,6 +338,10 @@ Für TollGate nutzt KiraBridge die lokale Budgetprüfung und das Kostenbuch. Daf
 
 Bei einer Verbrauchsbuchung für einen geprüften Teamauftrag übergibt KiraBridge die Auftragskennung an eine kompatible TollGate-Version. Ältere Versionen erhalten die Buchung einmal ohne Kennung. Maßgeblich ist die bestätigte Zuordnung zum Auftrag. Angaben aus Prompts und Anbieterantworten bleiben unberücksichtigt.
 
+Der Beobachtungsexport für Agent Authority enthält die Auftragskennung bei eigenen Aufgaben nur mit passender bestätigter Anfrage, Leserecht im Team und aktiver Mitgliedschaft. Die Kennung ordnet den Auftrag zu. Sie bestätigt weder die Echtheit des exportierten Ereignisses noch den Abschluss.
+
+Speichere die Segmente für jede zurückgegebene `source_id` in einem eigenen Ordner. Exporte mit sichtbaren Teamreferenzen verwenden `kb-work-`, bisherige Exporte `kb-audit-`. Beginne bei geänderter Sichtbarkeit eine getrennte Sammlung. Bei verlorener Buchungsantwort bleibt das Ergebnis unbekannt. KiraBridge wiederholt die Buchung nicht automatisch.
+
 Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
 Im Entwicklungsstand bereitet der macOS-Installer den KiraBridge-Ordner unter
 dem von `kirabridge paths` gemeldeten Family-Stamm vor. Standard ist

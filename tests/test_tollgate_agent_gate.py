@@ -398,12 +398,16 @@ async def test_booking_is_skipped_when_tollgate_is_unavailable_and_never_raises(
     result = await h.run()
     assert "tollgate_booking" not in result["evidence"]
     assert (
-        await tollgate_gate.record_spend(
-            lambda: recorder, "grok", {"evidence": {"reported_cost_usd": "1"}}
-        )
+        await tollgate_gate.record_spend(recorder, "grok", {"evidence": {"reported_cost_usd": "1"}})
         == "skipped"
     )
 
+    assert (
+        await tollgate_gate.record_spend(
+            lambda: recorder, "grok", {"evidence": {"reported_cost_usd": "1"}}
+        )
+        == "unknown"
+    )
     calls = []
     h2 = Harness(tmp_path, RuntimeError("no tollgate"))
     h2.manager.tollgate_recorder = lambda: calls.append(1)
@@ -494,10 +498,10 @@ async def test_recorder_type_error_after_booking_is_not_replayed():
         raise TypeError("response lost after booking")
 
     work = "tw-" + "b" * 32
-    await tollgate_gate.record_spend(
+    status = await tollgate_gate.record_spend(
         lambda: recorder, "test", {"evidence": {"reported_cost_usd": 1}}, work_id=work
     )
-    assert calls == [work]
+    assert status == "unknown" and calls == [work]
 
 
 async def test_provider_cannot_supply_a_work_reference():

@@ -119,8 +119,8 @@ def _spend(evidence):
 async def record_spend(loader, consumer, result, *, work_id=None):
     """Book one finished run once in TollGate's ledger; never raises or blocks the result.
 
-    Returns "recorded", "skipped" (nothing reported or TollGate refused) or "unknown"
-    (timeout: the booking may or may not have happened; it is never repeated).
+    Returns "recorded", "skipped" (nothing reported or recorder unavailable) or "unknown"
+    (timeout or error after dispatch; it is never repeated).
     """
     evidence = result.get("evidence") if isinstance(result, dict) else None
     spend = _spend(evidence)
@@ -145,24 +145,27 @@ async def record_spend(loader, consumer, result, *, work_id=None):
                 inspect.Parameter.POSITIONAL_OR_KEYWORD,
             ):
                 origin["work_id"] = work_id
-        recorder(
-            provider,
-            op="agent_run",
-            usd=usd,
-            tokens_in=tin,
-            tokens_out=tout,
-            consumer=consumer,
-            meta={"source": "kirabridge"},
-            **origin,
-        )
+        try:
+            recorder(
+                provider,
+                op="agent_run",
+                usd=usd,
+                tokens_in=tin,
+                tokens_out=tout,
+                consumer=consumer,
+                meta={"source": "kirabridge"},
+                **origin,
+            )
+        except Exception:  # noqa: BLE001 - a write may already have reached the ledger
+            return "unknown"
+        return "recorded"
 
     try:
-        await asyncio.wait_for(asyncio.to_thread(call), timeout=GATE_TIMEOUT_SECONDS)
+        return await asyncio.wait_for(asyncio.to_thread(call), timeout=GATE_TIMEOUT_SECONDS)
     except TimeoutError:
         return "unknown"
     except Exception:  # noqa: BLE001 - bookkeeping never changes a finished run
         return "skipped"
-    return "recorded"
 
 
 def _unavailable(stage=None):

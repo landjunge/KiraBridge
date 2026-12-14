@@ -1882,3 +1882,66 @@ async def test_usage_receives_only_sealed_work_reference(domain, bridge, monkeyp
     with pytest.raises(BridgeError, match="sealed request"):
         await bridge._execute_operation(task, AsyncMock(), AsyncMock())
     assert len(seen) == 1
+
+
+def test_observation_work_id_requires_current_membership_and_seal(domain, bridge):
+    from kirabridge.observation_export import export_workflow_observations
+
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    with domain.store.transaction():
+        domain.store.audit("task.accepted", "codex", task["id"], {"work_id": "tw-" + "f" * 32})
+
+    def event():
+        result = export_workflow_observations(bridge, "codex", task_ids=[task["id"]])
+        return result["events"][0]
+
+    enriched = event()
+    assert enriched["work_id"] == item["id"]
+    assert enriched["source_id"].startswith("kb-work-")
+    policy = domain.config.principals["codex"]
+    policy.capabilities = [cap for cap in policy.capabilities if cap != "team.read"]
+    legacy = event()
+    assert "work_id" not in legacy
+    assert legacy["source_id"].startswith("kb-audit-")
+    assert legacy["event_id"] == enriched["event_id"]
+    policy.capabilities.append("team.read")
+    assert event() == enriched
+    db = domain.store.db
+    db.execute("UPDATE team_members SET active=0 WHERE principal='codex'")
+    assert "work_id" not in event()
+    db.execute("UPDATE team_members SET active=1 WHERE principal='codex'")
+    db.execute("UPDATE tasks SET request_hash=? WHERE id=?", ("c" * 64, task["id"]))
+    assert "work_id" not in event()
+
+
+def test_observation_mixed_pages_keep_one_source_without_inheriting_references(domain, bridge):
+    from kirabridge.observation_export import export_workflow_observations
+
+    item = domain.delegate("grok", work())
+    task = core(domain, domain.claim(item["id"]), "accepted")
+    with domain.store.transaction():
+        domain.store.db.execute(
+            "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,state,"
+            "created,updated) "
+            "SELECT 'standalone',principal,'independent',request_hash,operation,args,state,"
+            "created,updated FROM tasks WHERE id=?",
+            (task["id"],),
+        )
+        for key in ("standalone", task["id"]):
+            domain.store.audit("task.accepted", "codex", key, {"work_id": item["id"]})
+
+    def page(cursor=0):
+        return export_workflow_observations(
+            bridge, "codex", task_ids=["standalone", task["id"]], cursor=cursor, limit=1
+        )
+
+    first = page()
+    second = page(first["next_cursor"])
+    assert first["source_id"] == second["source_id"]
+    assert "work_id" not in first["events"][0]
+    assert second["events"][0].get("work_id") == item["id"], (first, second)
+    domain.store.db.execute("ALTER TABLE team_work RENAME COLUMN core_request_hash TO old_hash")
+    historical = page(first["next_cursor"])
+    assert historical["source_id"].startswith("kb-audit-")
+    assert "work_id" not in historical["events"][0]
