@@ -314,7 +314,9 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         },
     }
     await refresh()
-    assert "Sitzungskatalog unvollständig (alle Quellen) · Gewählte Quelle" in await state.inner_text()
+    assert (
+        "Sitzungskatalog unvollständig (alle Quellen) · Gewählte Quelle" in await state.inner_text()
+    )
     assert "Terminal.app – Erfassung vollständig" in await state.inner_text()
     assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
     assert not await page.locator("#terminal-send").is_disabled()
