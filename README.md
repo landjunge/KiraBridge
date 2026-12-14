@@ -61,6 +61,8 @@ KiraBridge connects configured terminal agents such as Codex, Claude and Qwen th
 
 In the development version, KiraBridge checks the selected Mac terminal tab again before pasting and pressing Return. An acknowledgement confirms that the recipient received the message. A reply and task completion are tracked separately. If the outcome is unclear, check the task status before sending again.
 
+In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
+
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.

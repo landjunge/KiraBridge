@@ -61,6 +61,8 @@ KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen �
 
 Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus, bevor du erneut sendest.
 
+Im Entwicklungsstand zeigen die Worker-Karten bei einer unterbrochenen Terminalabfrage den zuletzt bestätigten Zustand. Prüfe vor einer Übergabe, ob die Sitzung aktuell bestätigt ist. Für [Mac-App-Steuerungen](docs/MAC-APP-CONTROLS.md) sind die Voraussetzungen je App beschrieben. Bei der [Modellwahl](docs/MODEL-ROUTER.md) bleibt ein festes Modell ausgewählt. Ist es nicht verfügbar, erfolgt kein automatischer Wechsel. Die kostenlose Automatik berücksichtigt nur Modelle mit bestätigtem Nullpreis für Ein- und Ausgabe.
+
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
