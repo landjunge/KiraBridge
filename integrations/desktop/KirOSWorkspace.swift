@@ -218,7 +218,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             let state = KirOSProfileProcess.observed(
                 closed: session.lifetime.closed, closing: session.closing,
                 startedPID: identity?.pid, currentPID: session.terminal.processID,
-                sameSession: identity?.bridgeSessionID == session.terminal.bridgeSessionID,
+                sameSession: session.terminal.processConfirmed &&
+                    identity?.bridgeSessionID == session.terminal.bridgeSessionID,
                 detached: session.window != nil)
             result[pane.memberID, default: []].append(state)
         }
@@ -481,6 +482,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             if let pid = current.terminal.processID {
                 current.lifetime.recordStart(pid: pid, bridgeSessionID: current.terminal.bridgeSessionID)
             }
+            self.refresh()
+        }
+        terminal.onProcessConfirmed = { [weak self, weak current] in
+            guard let self, let current, self.sessions[id] === current, !current.closing else { return }
             self.refresh()
         }
         terminal.onExit = { [weak self, weak current] _ in
@@ -797,6 +802,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if session.closing { return workspaceText("Wird beendet …", "Closing …") }
         if session.ended { return workspaceText("Beendet", "Ended") }
         if session.terminal.processID == nil { return workspaceText("Startet …", "Starting …") }
+        guard session.terminal.processConfirmed else {
+            return workspaceText("Prozess ungeklärt", "Process unverified")
+        }
         return session.window == nil ? workspaceText("Läuft", "Running") : workspaceText("Eigenes Fenster", "Separate window")
     }
 

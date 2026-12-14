@@ -14,11 +14,12 @@ from uuid import UUID
 from kirabridge import paths
 from kirabridge.agent_manager.full_access import bridge_server, opencode_settings
 from kirabridge.bridge_core.config import load_config, private_directory
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.operator_control import kiros_launch_choices, visible_cli_kind
+from kirabridge.process_lifecycle import process_generation, same_generation
 from kirabridge.session_identity import ENVIRONMENT, SESSION_ID, credential_path
 
 CLI_KINDS = {
@@ -126,6 +127,89 @@ def _register_session(registry, record, claim):
     return current
 
 
+def _reservation(row):
+    # Both helper processes are direct children of the same Family host.
+    return digest([os.getppid(), row])
+
+
+def report_start(team, member, session, pid, birth, reservation):
+    unknown = {"confirmed": False}
+    registry = _host_registry()
+    if not registry or not SESSION_ID.fullmatch(session) or not reservation:
+        return unknown
+    team, member = str(team), str(member)
+    expected = {
+        "id": session,
+        "bridge_session": session,
+        "cli": session.split("#")[0],
+        "team_id": team,
+        "member_id": member,
+        "owner": "swift",
+        "state": "starting",
+        "pid": None,
+        "generation": None,
+        "ended": None,
+    }
+    first = process_generation(pid) if pid > 1 and birth > 0 else None
+    # KirOS d493ff4 register_external is an upsert. Compare and transition
+    # under its own lock so a late callback cannot recreate a closed session.
+    with registry._registry_lock():
+        rows = registry.read_registry()
+        matches = [
+            row
+            for row in rows
+            if session in (row.get("id"), row.get("bridge_session"))
+            or (
+                row.get("state") != "ended"
+                and registry.same_workspace_id(row.get("team_id"), team)
+                and registry.same_workspace_id(row.get("member_id"), member)
+            )
+        ]
+        if len(matches) != 1:
+            return unknown
+        row = matches[0]
+        if _reservation(row) != reservation or any(row.get(k) != v for k, v in expected.items()):
+            return unknown
+        current = process_generation(pid) if first else None
+        if not (
+            same_generation(first, current)
+            and current["pid"] == pid
+            and current["birth"] == f"{birth // 1000000}.{birth % 1000000:06d}"
+            and os.getppid() > 1
+            and all(g["ppid"] == os.getppid() and g["pgid"] == pid for g in (first, current))
+            and not any(other.get("pid") == pid and other.get("state") != "ended" for other in rows)
+        ):
+            row.update(state="unconfirmed")
+            registry.write_registry(rows)
+            return unknown
+        generation = f"{current['boot']}:{pid}:{current['birth']}"
+        row.update(state="running", pid=pid, generation=generation, owner_confirmed=True)
+        published = digest(rows)
+        registry.write_registry(rows)
+        # Recheck before acknowledging. Never roll back somebody else's record.
+        if digest(registry.read_registry()) != published:
+            return unknown
+        final = process_generation(pid)
+        if not (
+            same_generation(current, final)
+            and final["ppid"] == current["ppid"] == os.getppid()
+            and final["pgid"] == pid
+        ):
+            row.update(state="unconfirmed", pid=None, generation=None)
+            row.pop("owner_confirmed", None)
+            registry.write_registry(rows)
+            return unknown
+        return {
+            "confirmed": True,
+            "session": session,
+            "team": team,
+            "member": member,
+            "pid": pid,
+            "birth": birth,
+            "reservation": reservation,
+        }
+
+
 def _unregister_session(session_id):
     registry = _host_registry()
     if registry is None or not session_id:
@@ -223,6 +307,11 @@ async def prepare(
             "directory": str(directory),
             "environment": overrides,
             "session": session_id,
+            **(
+                {"reservation": _reservation(claimed)}
+                if owner == "swift" and claimed and claimed.get("state") == "starting"
+                else {}
+            ),
         }
     except Exception:
         if session_id:
@@ -277,10 +366,23 @@ def main(argv=None):
     start.add_argument("--team-id")
     start.add_argument("--member-id")
     start.add_argument("--owner", default="swift", choices=("swift", "python"))
+    report = sub.add_parser("started")
+    report.add_argument("team", type=UUID)
+    report.add_argument("member", type=UUID)
+    report.add_argument("session")
+    report.add_argument("pid", type=int)
+    report.add_argument("birth", type=int)
+    report.add_argument("reservation")
     close = sub.add_parser("end")
     close.add_argument("session")
     args = parser.parse_args(argv)
     try:
+        if args.action == "started":
+            result = report_start(
+                args.team, args.member, args.session, args.pid, args.birth, args.reservation
+            )
+            print(json.dumps(result))
+            return 0
         config = load_config()
         if args.action == "prepare":
             result = asyncio.run(

@@ -104,7 +104,8 @@ def _darwin_generation(pid):
     info = _ProcBsdInfo()
     size = ctypes.sizeof(info)
     written = libproc.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), size)
-    if written != size or info.pbi_pid != pid or not info.pbi_start_tvsec:
+    # Darwin SZOMB retains a PID and birth until waitpid.
+    if written != size or info.pbi_pid != pid or not info.pbi_start_tvsec or info.pbi_status == 5:
         return None
     return {
         "birth": f"{info.pbi_start_tvsec}.{info.pbi_start_tvusec:06d}",

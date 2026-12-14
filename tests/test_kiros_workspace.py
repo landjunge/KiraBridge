@@ -560,3 +560,169 @@ async def test_cli_without_principal_shares_no_identity(launch_config, fake_regi
         "qwen", None, uuid4(), "/unused/kiros", config, member_id="m1", call=unexpected
     )
     assert prepared["session"] is None and fake_registry.registered == []
+
+
+@pytest.fixture
+async def swift_start(launch_config, monkeypatch):
+    from threading import Lock
+
+    config, _, _ = launch_config
+    team, member = uuid4(), uuid4()
+    session = "codex#42"
+    rows = []
+    lock = Lock()
+    registry = Mock()
+    registry._registry_lock = lambda: lock
+    registry.read_registry = lambda: [row.copy() for row in rows]
+    registry.same_workspace_id = lambda a, b: a == b
+    registry.find_active.return_value = None
+
+    def claim(record):
+        row = dict(record, state="starting", started=123.5, ended=None, pid=None, generation=None)
+        rows.append(row)
+        return row.copy()
+
+    def write(records):
+        assert lock.locked()
+        rows[:] = records
+
+    registry.claim_external.side_effect = claim
+    registry.write_registry.side_effect = write
+    monkeypatch.setattr(workspace, "_host_registry", lambda: registry)
+    monkeypatch.setattr(workspace.os, "getppid", lambda: 25)
+    observed = Mock(
+        return_value=dict(pid=42, ppid=25, pgid=42, boot="boot-1234", birth="123.000004")
+    )
+    monkeypatch.setattr(workspace, "process_generation", observed)
+    issue = AsyncMock(
+        return_value=dict(
+            principal="codex", session=session, file=str(credential_path(config.data_dir, session))
+        )
+    )
+    prepared = await workspace.prepare(
+        "codex", None, team, "/unused", config, member_id=str(member), call=issue
+    )
+    args = (team, member, session, 42, 123000004, prepared["reservation"])
+    yield args, rows, observed, registry
+    issue.assert_awaited_once()
+    registry.claim_external.assert_called_once()
+    registry.register_external.assert_not_called()
+    registry.unregister.assert_not_called()
+
+
+def test_swift_started_exact_receipt_once(swift_start, capsys):
+    args, rows, _, registry = swift_start
+    before = rows[0].copy()
+    assert workspace.main(["started", *map(str, args)]) == 0
+    assert json.loads(capsys.readouterr().out) == dict(
+        confirmed=True,
+        team=str(args[0]),
+        member=str(args[1]),
+        session=args[2],
+        pid=42,
+        birth=args[4],
+        reservation=args[5],
+    )
+    assert rows == [
+        dict(
+            before,
+            state="running",
+            pid=42,
+            generation="boot-1234:42:123.000004",
+            owner_confirmed=True,
+        )
+    ]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"owner": "python"},
+        {"team_id": str(uuid4())},
+        {"member_id": str(uuid4())},
+        {"id": "codex#41"},
+        {"bridge_session": "codex#43"},
+        {"cli": "claude"},
+        {"started": 123.6},
+        {"state": "ended"},
+        {"pid": 42},
+        {"generation": "other"},
+        "deleted",
+        "competitor",
+    ],
+)
+def test_swift_started_never_overwrites_replacement(swift_start, change):
+    args, rows, observed, registry = swift_start
+
+    def race(pid):
+        if change == "deleted":
+            rows.clear()
+        elif change == "competitor":
+            rows.append(dict(rows[0], id="codex#41", bridge_session="codex#41"))
+        else:
+            rows[0].update(change)
+        return observed.return_value
+
+    observed.side_effect = race
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [None, {"birth": "123.000005"}, {"boot": "boot-9876"}, {"pid": 43}, {"ppid": 99}, {"pgid": 41}],
+)
+def test_swift_started_changed_process_consumes_attempt(swift_start, change):
+    args, rows, observed, registry = swift_start
+    first = observed.return_value
+    observed.side_effect = [first, dict(first, **change) if change else None, first]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+    assert rows[0]["pid"] is rows[0]["generation"] is None
+    assert workspace.report_start(*args) == {"confirmed": False}
+    registry.write_registry.assert_called_once()
+
+
+def test_swift_started_requires_native_birth(swift_start):
+    args, rows, observed, _ = swift_start
+    observed.return_value["birth"] = "123.000005"
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+
+
+def test_swift_exit_during_publication_withdraws_only_own_evidence(swift_start):
+    args, rows, observed, registry = swift_start
+    first = observed.return_value
+    observed.side_effect = [first, first, None, first]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["state"] == "unconfirmed"
+    assert rows[0]["pid"] is rows[0]["generation"] is None
+    assert "owner_confirmed" not in rows[0]
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert registry.write_registry.call_count == 2
+
+
+def test_swift_changed_readback_never_rewrites(swift_start):
+    args, rows, _, registry = swift_start
+    registry.write_registry.side_effect = lambda records: rows[0].update(owner="python")
+    assert workspace.report_start(*args) == {"confirmed": False}
+    assert rows[0]["owner"] == "python"
+    registry.write_registry.assert_called_once()
+
+
+def test_swift_zombie_cannot_confirm_generation(monkeypatch):
+    from kirabridge import process_lifecycle
+
+    def zombie(pid, flavor, arg, pointer, size):
+        info = pointer._obj
+        info.pbi_status = 5
+        info.pbi_pid = pid
+        info.pbi_start_tvsec = 123
+        return size
+
+    lib = Mock()
+    lib.proc_pidinfo.side_effect = zombie
+    monkeypatch.setattr(process_lifecycle, "_darwin_libs", lambda: (lib, None))
+    assert process_lifecycle._darwin_generation(42) is None

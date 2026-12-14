@@ -43,12 +43,12 @@ struct Pane { let id: UUID; let memberID: UUID }
 struct Layout { let panes: [Pane] }
 struct Team { let id: UUID; let layout: Layout }
 struct Identity { let pid: Int32; let bridgeSessionID: String? }
-struct Terminal { let processID: Int32?; let bridgeSessionID: String? }
+struct Terminal { let processID: Int32?; let bridgeSessionID: String?; var processConfirmed = true }
 struct Lifetime { let closed: Bool?; let identity: Identity? }
 struct Session {
     let member: Member
     let teamID: UUID
-    let terminal: Terminal
+    var terminal: Terminal
     let lifetime: Lifetime
     var closing = false
     var window: Bool? = nil
@@ -91,6 +91,9 @@ workspace.sessions[first.id] = live
 workspace.sessions[other.id] = live
 precondition(workspace.profileProcesses[b.id] == [.saved])
 precondition(workspace.profileProcesses[a.id] == [.running, .saved])
+workspace.sessions[first.id]?.terminal.processConfirmed = false
+precondition(workspace.profileProcesses[a.id] == [.unverified, .saved])
+workspace.sessions[first.id] = live
 workspace.sessions[second.id] = live
 workspace.sessions[second.id]?.window = true
 precondition(workspace.profileProcesses[a.id] == [.running, .detached])

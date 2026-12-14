@@ -16,6 +16,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     struct Prepared {
         let command: Command
         var bridgeSessionID: String? = nil
+        var reportStart: ((pid_t, UInt64, @escaping (Bool) -> Void) -> Void)? = nil
         var release: ((@escaping (Int32) -> Void) -> Void)? = nil
     }
 
@@ -27,6 +28,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     let view: WKWebView
     let sessionID = UUID()
     private(set) var bridgeSessionID: String?
+    var onProcessConfirmed: (() -> Void)?
+    private var confirmedBirth: UInt64?
+    var processConfirmed: Bool {
+        guard bridgeSessionID != nil else { return true }
+        guard let session, let confirmedBirth else { return false }
+        return family_pty_birth(session) == confirmedBirth
+    }
     var processID: pid_t? {
         guard let session else { return nil }
         let pid = family_pty_pid(session)
@@ -226,6 +234,17 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         release = prepared.release
         bridgeSessionID = prepared.bridgeSessionID
         session = owned
+        // Only this successful spawn may publish. Reattachment and redraw never retry.
+        if let report = prepared.reportStart, let pid = processID, let bridge = bridgeSessionID {
+            let birth = family_pty_birth(owned)
+            report(pid, birth) { [weak self] confirmed in
+                guard confirmed, birth > 0, let self, !self.closed, let current = self.session,
+                      self.bridgeSessionID == bridge, self.processID == pid,
+                      family_pty_birth(current) == birth else { return }
+                self.confirmedBirth = birth
+                self.onProcessConfirmed?()
+            }
+        }
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in self?.pump() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)

@@ -225,6 +225,12 @@ cannot tell you whether the model is working. The display reads no terminal
 input or output.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+After a native terminal starts, KiraBridge reports its process ID and
+kernel-verified process generation to KirOS once. The report applies only
+to the reserved team, profile and Bridge session. If the binding changes or
+verification fails, the sidebar shows the process as unverified. Switching
+views never resends the report or starts another session.
+
 KiraBridge removes a session from the KirOS registry only when the daemon
 returns the exact session ID and `ended: true`. A timeout, a different ID or
 `ended: false` leaves the entry in place. If launch preparation fails after

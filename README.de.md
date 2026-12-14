@@ -229,6 +229,13 @@ Ein gespeichertes Layout allein gilt nicht als laufender Prozess.
 Modell gerade arbeitet. Die Anzeige liest keine Terminaleingaben oder -ausgaben.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+Nach dem Start eines nativen Terminals meldet KiraBridge die Prozess-ID
+und die vom Betriebssystem belegte Startgeneration einmal an KirOS.
+Die Meldung gilt nur für die reservierte Kombination aus Team, Profil und
+Bridge-Sitzung. Wechselt die Zuordnung oder fehlt der Nachweis, zeigt die
+Seitenleiste **Prozess ungeklärt**. Ein Ansichtswechsel wiederholt die
+Meldung nicht und startet keine weitere Sitzung.
+
 KiraBridge trägt eine Sitzung erst aus dem KirOS-Register aus, wenn der Daemon
 die exakte Sitzungs-ID und `ended: true` zurückgibt. Bei Zeitüberschreitung,
 abweichender ID oder `ended: false` bleibt der Eintrag erhalten. Scheitert die
