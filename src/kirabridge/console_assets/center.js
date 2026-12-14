@@ -929,8 +929,8 @@ function refreshConnections(){
 }
 function refresh(announce=false){
  if(busy&&!announce)return;
- refreshConnections();
  if(refreshPromise)return refreshPromise;
+ if(workersVisible())refreshConnections();
  refreshPromise=observe("/api/control/status").then(data=>{
   renderStatus(data);updateAgentCardStatuses();
   if(announce)notice(data.bridge?.dispatcher_active?localized("Dienststatus geprüft.","Service status checked."):
@@ -1072,12 +1072,15 @@ function renderTerminalSessions(paneId=""){
  const select=$("terminal-select");
  const placeholder=sessions.length?localized("Bitte Sitzung auswählen","Select a session"):
   terminalCatalogStatus==="complete"?localized("Keine erreichbare Sitzung","No session available"):localized("Keine Sitzung bestätigt","No session confirmed");
- select.replaceChildren(new Option(placeholder,""),...sessions.map(session=>{
+ const choices=[[placeholder,""],...sessions.map(session=>{
   const label=session.busy===true?localized("Programm läuft","Program is running"):
    session.busy===false?localized("Terminal wartet","Terminal is idle"):
    localized("Prozess erkannt","Process observed");
-  return new Option(session.pane_id+" · "+(terminalObserved.has(session)&&terminalSourceStatus(session)==="complete"?label:localized("Stand unbestätigt","Status unconfirmed")),session.pane_id);
- }));
+  return [session.pane_id+" · "+(terminalObserved.has(session)&&terminalSourceStatus(session)==="complete"?label:localized("Stand unbestätigt","Status unconfirmed")),session.pane_id];
+ })];
+ if(select.options.length!==choices.length||choices.some((choice,i)=>select.options[i].value!==choice[1])){
+  select.replaceChildren(...choices.map(([text,value])=>new Option(text,value)));
+ }else choices.forEach(([text],i)=>{if(select.options[i].text!==text)select.options[i].text=text;});
  select.disabled=!sessions.length;
  select.value=paneId;
 }
@@ -1119,7 +1122,16 @@ async function refreshTerminalCatalog(refreshOutput){
  }
  const previous=selectedTerminal();
  terminalObserved=new Set(usable?rows:[]);
- if(terminalCatalogStatus==="complete")sessions=rows;
+ if(terminalCatalogStatus==="complete"){
+  // Native z-order changes after focus. Keep surviving options in place.
+  const pending=new Map(rows.map(row=>[row.pane_id,row]));
+  const stable=[];
+  for(const old of sessions){
+   const next=pending.get(old.pane_id);
+   if(next&&next.expected_pid===old.expected_pid){stable.push(next);pending.delete(old.pane_id);}
+  }
+  sessions=stable.concat([...pending.values()]);
+ }
  else if(usable){
   // A partial scan cannot establish absence or silently rebind a selected pane.
   const pending=new Map(rows.map(row=>[row.pane_id,row]));
@@ -1367,8 +1379,10 @@ async function focusWorker(pid){
  }catch{
   error.textContent=localized("Tabwechsel nicht bestätigt. Bitte prüfe die Sitzung.","Tab switch unconfirmed. Check the session.");
   error.hidden=false;
-  loadWorkers();
- }finally{workerFocusPending=false;}
+ }finally{
+  workerFocusPending=false;
+  if(!error.hidden)loadWorkers();
+ }
 }
 function reconcileWorkers(data){
  const current=new Set();
@@ -1443,7 +1457,7 @@ function invalidateWorkers(){
  renderWorkers();
 }
 async function loadWorkers(){
- if(!workersVisible()||workerRequest)return;
+ if(!workersVisible()||workerRequest||workerFocusPending)return;
  const request=new AbortController();
  workerRequest=request;
  // Allow the Mac catalog (29 s), local RPC margin (2 s) and HTTP response (1 s).
@@ -1458,17 +1472,29 @@ async function loadWorkers(){
   clearTimeout(workerExpiry);
   workerExpiry=setTimeout(invalidateWorkers,12000);
   renderWorkers();
- }catch{invalidateWorkers();}
+ }catch{if(workerRequest===request)invalidateWorkers();}
  finally{
   clearTimeout(deadline);
-  workerRequest=null;
+  if(workerRequest===request)workerRequest=null;
  }
 }
+let overviewVisible=workersVisible();
 function workerVisibilityChanged(){
- if(workersVisible())loadWorkers();
- else{workerRequest?.abort();invalidateWorkers();}
+ const visible=workersVisible(),changed=visible!==overviewVisible;
+ overviewVisible=visible;
+ if(visible){
+  if(changed)refreshConnections();
+  if(changed||!workerComplete)loadWorkers();
+ }else if(changed){
+  workerRequest?.abort();
+  workerRequest=null;
+  invalidateWorkers();
+ }
 }
-const workerViews=new MutationObserver(workerVisibilityChanged);
+// A language or details update can write the same hidden attribute again.
+const workerViews=new MutationObserver(()=>{
+ if(workersVisible()!==overviewVisible)workerVisibilityChanged();
+});
 for(const id of ["overview","overview-home"])workerViews.observe($(id),{attributeFilter:["hidden"]});
 document.addEventListener("visibilitychange",workerVisibilityChanged);
 

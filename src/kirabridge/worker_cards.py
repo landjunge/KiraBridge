@@ -16,6 +16,7 @@ from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, canonical
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.process_lifecycle import fresh_generations, same_generation
+from kirabridge.terminal_inventory import TerminalInventory
 
 
 def _complete(catalog):
@@ -75,8 +76,16 @@ class WorkerInventory:
     def __init__(self):
         self.known = set()
         self.ended = deque(maxlen=256)
+        self._polls = TerminalInventory()
 
     async def response(self, service):
+        # Overlapping console clients must not race separate screen sweeps
+        # and publish their exit evidence in reverse order. No completed poll
+        # is reused, and a disconnected client cannot cancel another reader.
+        data = await self._polls.observe(id(service), lambda: self._collect(service))
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    async def _collect(self, service):
         result = await service.rpc(
             "session_catalog", {"transport": "terminal_app", "workers": True}
         )
@@ -95,14 +104,11 @@ class WorkerInventory:
                 except OSError:
                     pass  # Permission or transient error: keep the previous observation.
             self.known.update(current)
-        return JSONResponse(
-            {
-                "workers": workers,
-                "complete": complete,
-                "ended": sorted(set(self.ended) - self.known),
-            },
-            headers={"Cache-Control": "no-store"},
-        )
+        return {
+            "workers": workers,
+            "complete": complete,
+            "ended": sorted(set(self.ended) - self.known),
+        }
 
 
 def _assignment(bridge, binding, target):
@@ -215,18 +221,24 @@ async def snapshot(bridge, catalog, deadline):
     except BridgeError:
         return result
     rows = {row["pane_id"]: row for row in catalog["sessions"]}
-    slots = asyncio.Semaphore(3)
+    concurrency = 3
+    slots = asyncio.Semaphore(concurrency)
+    # Share the remaining query time across batches. A fixed two-second
+    # cutoff used to discard valid native reads even with most of the query
+    # budget left. Leave a second for native subprocess cleanup.
+    stop = deadline - 1
+    batches = (len(workers) + concurrency - 1) // concurrency
+    per_worker = max(0, stop - asyncio.get_running_loop().time()) / batches
 
     async def probe(item):
         try:
-            async with slots, asyncio.timeout(2):
+            async with slots, asyncio.timeout(per_worker):
                 await _observe(bridge, item, rows[item["pane_id"]])
         except (BridgeError, TimeoutError, OSError):
             pass
 
-    # Leave room for native subprocess cleanup before the outer read deadline.
     try:
-        async with asyncio.timeout_at(deadline - 1), asyncio.TaskGroup() as group:
+        async with asyncio.timeout_at(stop), asyncio.TaskGroup() as group:
             for item in workers:
                 group.create_task(probe(item))
     except TimeoutError:

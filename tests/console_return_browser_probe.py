@@ -282,6 +282,13 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     assert "Sitzungskatalog vollständig" in await state.inner_text()
     assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
     await field.fill("keep this draft")
+    # Window focus can reorder the native inventory without changing either process.
+    await select.evaluate("s => window.firstOption = s.options[1]")
+    fixture.catalog = {**CATALOG, "sessions": list(reversed(CATALOG["sessions"]))}
+    await refresh()
+    assert await select.evaluate("s => s.options[1] === window.firstOption")
+    assert await select.input_value() == PANE
+    assert await field.input_value() == "keep this draft"
 
     async def check_blocked():
         assert await page.locator("#terminal-send").is_disabled()

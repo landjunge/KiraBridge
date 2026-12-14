@@ -132,6 +132,42 @@ async def http_case(client, url, baseline, *, label):
     print(f"{label} passed legacy/modern interleaving, Events parity, and principal authorization")
 
 
+async def check_idle_socket(path, url):
+    # A transparent reconnect would mask the old server-side five-second close.
+    transport = httpx.AsyncHTTPTransport(
+        uds=str(path), limits=httpx.Limits(max_connections=1, keepalive_expiry=30)
+    )
+    async with httpx.AsyncClient(transport=transport, trust_env=False, timeout=15) as client:
+        stream = None
+        for request_id in (1, 2):
+            response = await client.post(
+                url,
+                headers={
+                    "Accept": "application/json, text/event-stream",
+                    "MCP-Protocol-Version": MODERN,
+                    "Mcp-Method": "tools/call",
+                    "Mcp-Name": "bridge_health",
+                },
+                json={
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": "tools/call",
+                    "params": {"name": "bridge_health", "arguments": {}, "_meta": META},
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+            assert payload["id"] == request_id
+            assert payload["result"]["structuredContent"]["dispatcher_active"]
+            if stream is None:
+                stream = response.extensions["network_stream"]
+                assert stream is not None
+                await asyncio.sleep(5.5)
+            else:
+                assert response.extensions["network_stream"] is stream, "idle socket was replaced"
+    print("Private SDK2 socket survived 5.5s idle between two tools/call responses")
+
+
 async def run(adapter, tunnel):
     with tempfile.TemporaryDirectory(prefix="kb-mcp-http-") as directory:
         root = Path(directory).resolve()
@@ -223,6 +259,7 @@ async def run(adapter, tunnel):
                     transport=httpx.AsyncHTTPTransport(uds=str(path)), trust_env=False, timeout=10
                 ) as direct:
                     await http_case(direct, local_url, baseline, label="Private SDK2 socket")
+                await check_idle_socket(path, local_url)
                 if tunnel:
                     url_file = root / "tunnel.json"
                     async with owned(

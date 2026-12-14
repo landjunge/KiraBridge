@@ -23,11 +23,14 @@ def probe(browser, native):
         for i, state in enumerate(["ready", "working", "blocked", "done", "unknown"])
     ]
     snapshot = {"complete": True, "workers": workers + [workers[1]]}
-    reads, posts = [], []
+    reads, posts, connections = [], [], []
 
     def fixture(route):
         path = urlsplit(route.request.url).path
-        if path == "/api/control/workers":
+        if path == "/api/control/connections":
+            connections.append(path)
+            route.fulfill(json={"checks": []})
+        elif path == "/api/control/workers":
             reads.append(path)
             route.fulfill(json=snapshot, status=200 if snapshot else 503)
         elif path == "/api/control/workers/focus":
@@ -121,6 +124,9 @@ def probe(browser, native):
     assert len(posts) == 2
     page.evaluate("showView('settings',true)")
     count = len(reads)
+    connection_count = len(connections)
+    page.evaluate("refresh()")
+    assert len(connections) == connection_count
     page.evaluate("loadWorkers()")
     assert len(reads) == count
     snapshot["workers"] = workers[:1]

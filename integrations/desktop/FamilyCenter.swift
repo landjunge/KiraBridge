@@ -241,7 +241,10 @@ final class CenterViewController: NSViewController {
         let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
         show(destination)
         if destination == .workspace { onWorkspaceResume?() }
-        else { showWorkspaceDestination(nil) }
+        else {
+            showWorkspaceDestination(nil)
+            refresh()
+        }
     }
     @objc private func toolChanged() {
         let index = toolsMenu.indexOfSelectedItem - 1
@@ -442,47 +445,53 @@ final class CenterViewController: NSViewController {
                 self.apply(next)
             }
         }
-        requests.enter()
-        api.get("/api/team") { [weak self] payload in
-            DispatchQueue.main.async {
-                guard let self, self.refreshID == id else { return requests.leave() }
-                var next = self.state
-                guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
-                    next.coordinator = next.coordinator.read(nil)
-                    next.inbox = next.inbox.read(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                let team = self.hasSelectedWorkspaceTeam
-                    ? self.selectedBridgeTeam.flatMap { id in teams.first { $0["id"] as? String == id } }
-                    : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
-                let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
-                if team == nil && !emptyDefault {
-                    next.coordinator = .unavailable(nil)
-                } else {
-                    next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
-                }
-                guard let teamID = team?["id"] as? String, !teamID.isEmpty,
-                      let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
-                        .union(CharacterSet(charactersIn: "-._~"))) else {
-                    self.inboxTeam = ""
-                    next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                if teamID != self.inboxTeam {
-                    self.inboxTeam = teamID
-                    next.inbox = .loading
-                }
-                self.apply(next)
-                // Re-read the newest page so changes to acknowledged state appear on each poll.
-                api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
-                    DispatchQueue.main.async {
-                        defer { requests.leave() }
-                        guard let self, self.refreshID == id else { return }
-                        var next = self.state
-                        next.inbox = next.inbox.read(InboxItem.parse(payload))
+        // Bridge and CLI state feed the persistent header and sidebar.
+        // Team and inbox data belong only to their visible native pages.
+        let requestedPage = page
+        if requestedPage != .workspace {
+            requests.enter()
+            api.get("/api/team") { [weak self] payload in
+                DispatchQueue.main.async {
+                    guard let self, self.refreshID == id else { return requests.leave() }
+                    var next = self.state
+                    guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
+                        next.coordinator = next.coordinator.read(nil)
+                        next.inbox = next.inbox.read(nil)
                         self.apply(next)
+                        return requests.leave()
+                    }
+                    let team = self.hasSelectedWorkspaceTeam
+                        ? self.selectedBridgeTeam.flatMap { id in teams.first { $0["id"] as? String == id } }
+                        : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
+                    let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
+                    if team == nil && !emptyDefault {
+                        next.coordinator = .unavailable(nil)
+                    } else {
+                        next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
+                    }
+                    guard let teamID = team?["id"] as? String, !teamID.isEmpty,
+                          let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
+                            .union(CharacterSet(charactersIn: "-._~"))) else {
+                        self.inboxTeam = ""
+                        next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
+                        self.apply(next)
+                        return requests.leave()
+                    }
+                    if teamID != self.inboxTeam {
+                        self.inboxTeam = teamID
+                        next.inbox = .loading
+                    }
+                    self.apply(next)
+                    guard self.page == .inbox else { return requests.leave() }
+                    // Re-read the newest page so changes to acknowledged state appear on each poll.
+                    api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
+                        DispatchQueue.main.async {
+                            defer { requests.leave() }
+                            guard let self, self.refreshID == id else { return }
+                            var next = self.state
+                            next.inbox = next.inbox.read(InboxItem.parse(payload))
+                            self.apply(next)
+                        }
                     }
                 }
             }
@@ -491,6 +500,7 @@ final class CenterViewController: NSViewController {
             guard let self, self.refreshID == id else { return }
             self.refreshID = nil
             self.refreshButton.isEnabled = true
+            if self.page != requestedPage && self.page != .workspace { self.refresh() }
         }
     }
 }

@@ -75,7 +75,9 @@ class Backend:
         self.principal = principal
         self.client = httpx.AsyncClient(
             trust_env=False,
-            timeout=25,
+            # Expire idle loopback connections before the daemon closes them at 5s.
+            limits=httpx.Limits(keepalive_expiry=2),
+            timeout=httpx.Timeout(25, connect=5, pool=5),
             headers={
                 "Authorization": "Bearer " + credentials(config, principal),
                 "Accept": "application/json, text/event-stream",
@@ -84,10 +86,15 @@ class Backend:
         )
 
     async def rpc(self, method, params):
-        response = await self.client.post(
-            self.url,
-            json={"jsonrpc": "2.0", "id": "events-backend", "method": method, "params": params},
-        )
+        # A tools/call may wait 60s for native admission. Keep a finite total
+        # budget, including queue and transport time. Never retry a lost response.
+        budget = 75 if method == "tools/call" else 25
+        async with asyncio.timeout(budget):
+            response = await self.client.post(
+                self.url,
+                json={"jsonrpc": "2.0", "id": "events-backend", "method": method, "params": params},
+                timeout=httpx.Timeout(budget, connect=5, pool=5, write=25),
+            )
         response.raise_for_status()
         data = response.json()
         if "error" in data:
@@ -614,7 +621,11 @@ async def serve_private_http(server, path):
             write_socket_owner(owner, socket_identity(identity))
             listener.listen()
             app.router.lifespan_context = lifespan
-            config = uvicorn.Config(app, access_log=False, log_level="critical")
+            # The tunnel reuses HTTP connections over this private Unix socket.
+            # Its next POST can race Uvicorn's default five-second idle close.
+            config = uvicorn.Config(
+                app, access_log=False, log_level="critical", timeout_keep_alive=120
+            )
             runner = uvicorn.Server(config)
             await runner.serve(sockets=[listener])
             if not runner.started:
