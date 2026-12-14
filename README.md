@@ -309,17 +309,18 @@ Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
 result sidebar previews files from the team's work folder.
 
-In the macOS development version, choose **Grid → Codex original**. Check
-the displayed Codex thread and session IDs, then choose **Show original**.
-A separate read-only cell shows public assistant progress and answers from
-the latest turn. The terminals keep their focus and their grid slots.
-Closing the cell leaves the original session running.
+In the macOS development version, **Codex original** is available in
+**Side by side** and **Grid**. Check both the thread and session IDs and
+choose **Show original** only for your own session. Only then does the
+view read the latest turn and show public assistant progress and answers.
+With six terminals side by side, a separate row opens below them. Focus,
+order, column widths and dividers stay in place. Closing the view restores
+the full terminal height.
 
-This requires an already loaded local Codex root and an owner-only
-[`kiros-original-<team-uuid>.json` view grant](docs/UI-SCHEMA.md#kiros-original).
-The app neither creates the grant nor infers it from a worker or message
-recipient. **Unknown** means the local binding or current turn could not
-be verified. No conversation history is saved.
+The [selector](docs/UI-SCHEMA.md#kiros-original) uses the existing local
+`visible_handoffs.native_codex` binding. No extra JSON file is required.
+**Unknown** means the binding or current turn could not be verified.
+The view saves no transcript and starts no session.
 
 In KirOS and KiraBridge, each team profile shows the state of its sessions in
 this workspace. Multiple sessions are counted by process state. A saved layout

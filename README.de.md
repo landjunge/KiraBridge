@@ -325,18 +325,19 @@ Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
 Arbeitsordner des Teams.
 
-Wähle im macOS-Entwicklungsstand **Raster → Codex-Original**. Prüfe die
-angezeigte Codex-Thread-ID und Sitzungs-ID und wähle **Original anzeigen**. Ein eigenes schreibgeschütztes Feld zeigt öffentliche
-Fortschrittsmeldungen und Antworten des Assistenten aus der jüngsten Runde.
-Die Terminals behalten Fokus und Rasterplätze. Beim Schließen der Ansicht
-läuft die Originalsitzung weiter.
+Im macOS-Entwicklungsstand ist **Codex-Original** in **Nebeneinander**
+und **Raster** verfügbar. Prüfe die angebotene Thread-ID und Sitzungs-ID
+und wähle **Original anzeigen** nur für deine eigene Sitzung. Erst danach
+liest die Ansicht die jüngste Runde und zeigt öffentliche Fortschrittsmeldungen
+und Antworten des Assistenten. Unter sechs nebeneinander angeordneten
+Terminals öffnet sich eine eigene Zeile. Fokus, Reihenfolge, Breiten und
+Trennlinien bleiben erhalten. Schließen stellt die volle Terminalhöhe wieder her.
 
-Voraussetzung ist eine bereits geladene lokale Codex-Hauptsitzung mit
-[eigener Lesefreigabe `kiros-original-<team-uuid>.json`](docs/UI-SCHEMA.md#kiros-original).
-Die App legt die Freigabe weder selbst an noch leitet sie aus einem Worker
-oder Nachrichtenempfänger ab. **Unbekannt** bedeutet, dass die lokale
-Bindung oder die aktuelle Runde nicht verifiziert werden konnte.
-Die Ansicht speichert keinen Gesprächsverlauf.
+Die [Auswahl](docs/UI-SCHEMA.md#kiros-original) verwendet die vorhandene lokale
+Bindung `visible_handoffs.native_codex`. Eine zusätzliche JSON-Datei ist
+dafür nicht erforderlich. **Unbekannt** bedeutet, dass sich die Bindung
+oder die aktuelle Runde nicht bestätigen lässt. Die Ansicht speichert
+keinen Verlauf und startet keine Sitzung.
 
 In KirOS und KiraBridge zeigt jedes Teamprofil den Zustand seiner Sitzungen
 in diesem Arbeitsbereich. Mehrere Sitzungen werden nach Prozessstatus gezählt.

@@ -909,7 +909,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func updateControls() {
-        if let original, originalGrid != original.teamID || propertiesTab != nil { discardOriginal() }
+        if let original, originalTeamID != original.teamID || propertiesTab != nil { discardOriginal() }
         clear(launchTools)
         clear(cliTools)
         launchTools.isHidden = !showsTeamMenuInCenter && selectedTeam?.members.isEmpty != false
@@ -917,7 +917,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
         guard let team = selectedTeam else { return }
         if !team.members.isEmpty { launchTools.addArrangedSubview(newSessionMenu(for: team)) }
-        if originalGrid != nil {
+        if originalTeamID != nil {
             launchTools.isHidden = false
             let title = original == nil ? workspaceText("Codex-Original", "Codex original")
                                         : workspaceText("Original schließen", "Close original")
@@ -1224,6 +1224,7 @@ private final class KirOSOriginal {
             let text: String
         }
         let selection: String
+        let directory: String?
         let thread: UUID
         let session: UUID
         let state: String
@@ -1231,6 +1232,7 @@ private final class KirOSOriginal {
     }
 
     let teamID: UUID
+    var directory: String?
     let host = KirOSPaneView()
     private let scroll = NSTextView.scrollableTextView()
     private var text: NSTextView? { scroll.documentView as? NSTextView }
@@ -1321,8 +1323,8 @@ private final class KirOSOriginal {
 }
 
 extension KirOSWorkspaceController {
-    private var originalGrid: UUID? {
-        guard let team = selectedTeam, team.layout.mode == .grid,
+    private var originalTeamID: UUID? {
+        guard let team = selectedTeam, [.grid, .horizontal].contains(team.layout.mode),
               maximized[team.id] == nil, readOriginal != nil else { return nil }
         return team.id
     }
@@ -1333,7 +1335,7 @@ extension KirOSWorkspaceController {
     }
 
     private func toggleOriginal() {
-        guard acceptsWork, let teamID = originalGrid else { return }
+        guard acceptsWork, let teamID = originalTeamID else { return }
         if original != nil {
             discardOriginal()
             updateControls()
@@ -1348,7 +1350,7 @@ extension KirOSWorkspaceController {
     }
 
     private func stillSelected(_ cell: KirOSOriginal) -> Bool {
-        original === cell && acceptsWork && originalGrid == cell.teamID && propertiesTab == nil &&
+        original === cell && acceptsWork && originalTeamID == cell.teamID && propertiesTab == nil &&
             canvas.window != nil && !canvas.isHiddenOrHasHiddenAncestor && (try? store.load()) == workspace
     }
 
@@ -1356,14 +1358,18 @@ extension KirOSWorkspaceController {
         guard original === cell else { return }
         guard stillSelected(cell), let readOriginal else { cell.unknown(); return }
         var arguments = [cell.teamID.uuidString.lowercased()]
-        if let selected { arguments.append(selected.selection) }
+        if let selected {
+            arguments.append(selected.selection)
+            if let directory = cell.directory { arguments.append(directory) }
+        }
         readOriginal(arguments) { [weak self, weak cell] data in
             guard let self, let cell, self.original === cell else { return }
             guard self.stillSelected(cell), let data,
                   let frame = try? JSONDecoder().decode(KirOSOriginal.Frame.self, from: data),
-                  ["active", "idle"].contains(frame.state), frame.selection.count == 64,
+                  frame.selection.count == 64,
                   frame.lines.count <= 12 else { cell.unknown(); return }
             guard let selected else {
+                guard frame.state == "candidate", frame.lines.isEmpty else { cell.unknown(); return }
                 cell.offer(frame) { [weak self, weak cell] in
                     guard let self, let cell, self.original === cell else { return }
                     guard self.stillSelected(cell) else { cell.unknown(); return }
@@ -1373,7 +1379,10 @@ extension KirOSWorkspaceController {
                 return
             }
             guard frame.selection == selected.selection, frame.thread == selected.thread,
-                  frame.session == selected.session else { cell.unknown(); return }
+                  frame.session == selected.session, ["active", "idle"].contains(frame.state),
+                  let directory = frame.directory, directory.count == 64,
+                  cell.directory == nil || cell.directory == directory else { cell.unknown(); return }
+            cell.directory = directory
             cell.render(frame)
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak cell] in
                 guard let self, let cell else { return }
@@ -1497,6 +1506,15 @@ extension KirOSWorkspaceController {
             }
             for (index, pane) in panes.enumerated() { hosts[pane.id]?.frame = cell(index) }
             original?.host.frame = cell(panes.count)
+        } else if layout.mode == .horizontal, let original {
+            // Keep the entire split axis for existing terminals and their dividers.
+            let gap = panes.isEmpty ? 0 : min(6, bounds.height / 10)
+            let available = bounds.height - gap
+            let height = panes.isEmpty ? available : min(300, available * 0.4)
+            let terminals = NSRect(x: 0, y: 0, width: bounds.width, height: available - height)
+            placeSplit(panes, in: terminals, vertical: false)
+            original.host.frame = NSRect(x: 0, y: terminals.maxY + gap,
+                                         width: bounds.width, height: height)
         } else {
             placeSplit(panes, in: bounds, vertical: layout.mode == .vertical)
         }

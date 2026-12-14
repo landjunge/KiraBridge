@@ -104,7 +104,7 @@ def host(tmp_path, monkeypatch):
 async def choose(host):
     offered = await reader.original_frame(TEAM, host=host)
     assert offered["thread"] == THREAD and offered["session"] == SESSION
-    assert not offered["lines"] and host.calls == ["thread/read", "thread/read"]
+    assert offered["state"] == "candidate" and not offered["lines"] and not host.calls
     host.calls.clear()
     return offered["selection"]
 
@@ -292,4 +292,159 @@ async def test_real_host_reader_over_synthetic_protocol_only(host):
     frame = await reader.original_frame(TEAM, offer["selection"], host=transport)
     assert frame["lines"] == [dict(phase="commentary", text="Public\nprogress")]
     verify = ["initialize", "initialized", "thread/read"]
-    assert [r["method"] for r in protocol.calls] == verify * 3 + ["thread/turns/list"] + verify
+    assert [r["method"] for r in protocol.calls] == verify[:2] + verify + [
+        "thread/turns/list"
+    ] + verify
+
+
+def horizontal_workspace(host):
+    grant = json.loads(host.grant.read_text())
+    config = host.workspace.parent / "config.toml"
+    config.write_text(
+        "[visible_handoffs.native_codex]\n"
+        + "".join(f"{field} = {json.dumps(value)}\n" for field, value in grant["binding"].items())
+    )
+    config.chmod(0o600)
+    host.grant.unlink()
+    saved = json.loads(host.workspace.read_text())
+    layout = saved["workspace"]["teams"][0]["layout"]
+    layout.update(
+        mode="horizontal",
+        panes=[dict(id=str(UUID(int=i)), memberID=str(UUID(int=i + 10))) for i in range(10, 16)],
+    )
+    layout["selectedPaneID"] = layout["panes"][2]["id"]
+    save(host.workspace, saved)
+    return config
+
+
+async def test_horizontal_six_slots_without_view_file_or_recipient(host):
+    config = horizontal_workspace(host)
+    files = {path: path.read_bytes() for path in (config, host.workspace)}
+    key = await choose(host)
+    assert not host.calls
+    frame = await reader.original_frame(TEAM, key, host=host)
+    assert frame["lines"] == [dict(phase="commentary", text="Public\nprogress")]
+    host.root["cwd"] = str(config.parent.parent)
+    host.calls.clear()
+    assert await reader.original_frame(TEAM, key, frame["directory"], host=host) == UNKNOWN
+    assert host.calls == ["thread/read"]
+    assert files == {path: path.read_bytes() for path in config.parent.iterdir()}
+
+
+@pytest.mark.parametrize(
+    "change", ["candidate", "mode", "generation", "invalid-pin", "missing", "during"]
+)
+async def test_no_fallback_to_a_different_original(host, change):
+    config = horizontal_workspace(host)
+    key = await choose(host)
+
+    def replace():
+        config.write_text(config.read_text().replace(THREAD, OTHER))
+
+    if change == "during":
+        host.after_list = replace
+    elif change == "candidate":
+        replace()
+    elif change == "generation":
+        host.generation = "different"
+    elif change == "invalid-pin":
+        host.grant.symlink_to(config.with_name("absent"))
+    elif change == "missing":
+        config.unlink()
+    else:
+        saved = json.loads(host.workspace.read_text())
+        saved["workspace"]["teams"][0]["layout"]["mode"] = "grid"
+        save(host.workspace, saved)
+    assert await reader.original_frame(TEAM, key, host=host) == UNKNOWN
+    if change != "during":
+        assert not host.calls
+
+
+def test_horizontal_geometry_uses_real_split_with_six_occupied_slots(tmp_path):
+    """Interpret just the Foundation layout code against six stand-in views."""
+    import shutil
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin" or not shutil.which("swift"):
+        pytest.skip("macOS Swift interpreter required")
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+    source = (desktop / "KirOSWorkspace.swift").read_text()
+    model = (desktop / "KirOSWorkspaceModel.swift").read_text()
+    script = (
+        "import CoreGraphics\n"
+        + model[: model.index("struct KirOSWorkspace:")]
+        + source[
+            source.index("private extension KirOSPaneFrame") : source.index(
+                "private final class KirOSCanvas"
+            )
+        ]
+        + """
+final class Box {
+    var frame = NSRect.zero
+    var bounds = NSRect(x:0,y:0,width:1050,height:640)
+    var cell: Box? { nil }
+    func cellSize(forBounds rect:NSRect) -> NSSize { rect.size }
+}
+struct Extra { let host = Box() }
+final class Fixture {
+    let canvas = Box()
+    let canvasMessage:Box? = nil
+    var original:Extra?
+    var readOriginal:Bool? = true
+    let maximized:[UUID:UUID] = [:]
+    var selectedTeam:KirOSTeam?
+    var dragPreview:KirOSLayout?
+    var displayedPanes:[KirOSPane] { selectedTeam!.layout.panes }
+    var hosts:[UUID:Box] = [:]
+    var splitHandles:[Box] = []
+"""
+        + source[
+            source.index("    private var originalTeamID:") : source.index(
+                "    private func discardOriginal()"
+            )
+        ]
+        + source[
+            source.index("    private func placePanes()") : source.index(
+                "    private func dragDivider("
+            )
+        ]
+        + """
+    func check(_ width: CGFloat, _ height: CGFloat) {
+        canvas.bounds = NSRect(x:0,y:0,width:width,height:height)
+        let panes = (1...6).map { KirOSPane(memberID: UUID(),horizontalWeight: Double($0)) }
+        let layout = KirOSLayout(mode:.horizontal,panes:panes,selectedPaneID:panes[2].id)
+        let team = KirOSTeam(name:"fixture",layout:layout)
+        selectedTeam = team
+        assert(originalTeamID == team.id)
+        let terminals = panes.map { _ in Box() }
+        hosts = Dictionary(uniqueKeysWithValues: zip(panes.map { $0.id },terminals))
+        splitHandles = (1...5).map { _ in Box() }
+        let all = terminals + splitHandles
+        placePanes()
+        let previous = all.map { $0.frame }
+        original = Extra()
+        placePanes()
+        let extra = original!.host.frame
+        assert(extra.width == width && extra.height > 0 && abs(extra.maxY-height) < 0.001)
+        for (box, old) in zip(all, previous) {
+            assert(box.frame.minX == old.minX && box.frame.width == old.width)
+            assert(box.frame.height > 0 && box.frame.maxY < extra.minY)
+        }
+        for (pane, view) in zip(panes, terminals) { assert(hosts[pane.id] === view) }
+        assert(selectedTeam == team)
+        original = nil
+        placePanes()
+        assert(all.map { $0.frame } == previous)
+    }
+}
+let fixture = Fixture()
+fixture.check(1050, 640)
+fixture.check(670, 380)
+fixture.check(1800, 1060)
+"""
+    )
+    result = subprocess.run(
+        ["swift", "-"], input=script, cwd=tmp_path, text=True, capture_output=True, timeout=90
+    )
+    assert result.returncode == 0, result.stderr

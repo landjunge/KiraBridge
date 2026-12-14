@@ -242,38 +242,28 @@ view and settings.
 <a id="kiros-original"></a>
 ### KirOS read-only Codex original
 
-In the macOS grid, **Codex original** (**Codex-Original**) adds one
-temporary cell after the terminal cells. The operator checks both Codex
-IDs and selects **Show original** (**Original anzeigen**).
-The first step requests metadata only. The view neither selects a terminal
-nor takes keyboard focus. **Close original** releases only the view.
-Changing teams, leaving the grid or losing presentation authorization
-invalidates the selection. Worker counts, recipient bindings, saved pane
-IDs, running PTYs and detached windows remain independent.
+The macOS **Codex original** (**Codex-Original**) control opens a temporary
+read-only view in either layout without switching modes or taking focus.
 
-The operator can grant one root per local KirOS team. The private file
-`kiros-original-<team-uuid>.json` sits beside `kiros-workspace.json` in
-the active KiraBridge configuration directory. Use the lowercase local
-team UUID in the filename and owner-only permissions (0600). The directory
-must be owned by the user and protected against writes by others.
-The following template uses placeholders. Replace them with verified local
-values. Use the actual root source (`cli`, `vscode` or `appServer`) and a
-protocol version supported by `NativeCodexBinding`.
+- **Side by side** (`horizontal`) keeps all terminal columns and dividers at
+  their existing widths and positions. The original occupies a full-width
+  row below them, using 40% of the available height up to 300 points. Six
+  occupied terminals keep their six slots and five dividers.
+- **Grid** (`grid`) appends a cell after the terminal cells.
 
-```json
-{
-  "team_id": "<local KirOS team UUID>",
-  "cwd": "<absolute canonical root working directory>",
-  "binding": {
-    "thread_id": "<Codex thread UUID>",
-    "session_id": "<Codex session UUID>",
-    "source": "cli",
-    "codex_home": "<absolute private Codex home>",
-    "host_executable": "<absolute verified Codex daemon executable>",
-    "protocol_version": "<reviewed protocol version>"
-  }
-}
-```
+The selector offers the exact thread and session IDs from the existing
+`[visible_handoffs.native_codex]` binding in the active local `config.toml`.
+No additional file is needed. An existing private team-specific
+`kiros-original-<team-uuid>.json` pin takes precedence. An invalid pin
+blocks fallback to another session. The first step verifies the host
+generation without listing or reading threads. The operator checks both
+IDs and chooses **Show original** (**Original anzeigen**) for their own
+session. The first verified read pins the working directory in memory.
+
+**Close original** restores all terminal space. Changing teams, leaving
+the supported layouts or losing presentation authorization invalidates
+the selection. Worker counts, recipient bindings, saved pane IDs, running
+PTYs and detached windows remain independent.
 
 The two Codex IDs are independent of the ThreadDesk thread, Bridge team
 and CLI window IDs. No worker enrollment, return route or messaging grant
@@ -289,7 +279,7 @@ read. It replaces its content with up to 12 public assistant messages of
 reasoning, tool traffic and raw errors stay out of the display. The helper
 returns only the filtered frame. No transcript is persisted. An empty
 public response is distinct from **Unknown** (**Unbekannt**). A missing or
-changed grant, unloaded or ambiguous root, timeout, changed host generation
+changed binding, unloaded or ambiguous root, timeout, changed host generation
 or inconsistent turn clears the frame and requires a fresh selection.
 
 ### KirOS team workspace
