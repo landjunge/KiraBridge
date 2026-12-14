@@ -36,9 +36,27 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+### How to get started
+
+**Intel Mac** · For first-time setup you need the app and its background service together. The button above downloads the app alone.
+
+1. Open the [full setup package](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Download [KiraBridge-macos.tar.gz](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz) and the [matching verification file](https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc84/KiraBridge-macos.tar.gz.sha256).
+2. Follow the [Mac guide for setup, updates and returning to the previous version](docs/INSTALL-EN.md). Check the requirements first. The KirOS team view is included.
+3. Open KiraBridge, [connect ChatGPT](docs/CHATGPT.md) and ask it to list the files in a folder you shared.
+
+**Windows** · Extract the entire download and double-click **Einrichtung-starten.cmd**. [Setup wizard in German](docs/WINDOWS-SETUP.md)
+
+**Debian server** · Choose the server download above and follow the [server guide](docs/INSTALL-LINUX-SERVER.md). A Mac setup works without a separate server.
+
+<details>
+<summary>Versions and other downloads</summary>
+
 **Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source on `main` is currently **0.8.0rc88**; that is not a published installer. The **0.8.0rc89** candidate on this branch is also unpublished. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+
+
+</details>
 
 <sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
 
@@ -46,7 +64,7 @@ The buttons link to published installers from the latest eligible desktop releas
 
 
 <!-- family-discovery-v1 -->
-## The KiraBridge Family
+### The KiraBridge Family
 
 **Say what needs doing. Let several AI CLIs work on one task.**
 
@@ -82,6 +100,9 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 ## An entire AI team instead of a single assistant
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
+
+<details>
+<summary>How the team hands off work</summary>
 
 The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Only the addressed recipient can acknowledge a message with the matching receipt once KiraBridge has recorded the start of input. Replies and task completion are tracked separately. The E2E report tracks history separately. A history check provides no evidence of delivery, acknowledgement or a chat wake-up. If the outcome is unclear, check task status and do not resend until non-acceptance is confirmed.
 
@@ -209,6 +230,9 @@ work stays on hold until a completed assignment passes the matching review.
 
 In development, the opt-in Workplan Loop continues an unfinished plan in the same supported CLI session when ThreadDesk confirms the plan status and the CLI is ready. [Workplan Loop](docs/WORKPLAN-LOOP.md)
 
+
+</details>
+
 You do not have to operate every terminal yourself or pass on every task individually.
 
 **Focus on your goals. Your AI team handles the division of work.**
@@ -279,8 +303,11 @@ In the development version, the ThreadDesk dashboard has two distinct tool names
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
+<details>
+<summary>More server and team features</summary>
+
 The Linux server package in the development branch includes the headless
-KirOS CLI pinned to `37666e91`. Its managed `kiros` launcher follows KiraBridge
+KirOS CLI at the [version selected for this package](src/kirabridge/release-versions.json). Its managed `kiros` launcher follows KiraBridge
 updates and rollbacks. An independently installed launcher stays in place.
 
 When reusing a Linux runtime, the installer requires an existing `release.json`
@@ -312,6 +339,9 @@ eight-value session observations.
 
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
 
+
+</details>
+
 ## Your AI. Your rules.
 
 KiraBridge uses defined permissions, authenticated connections and traceable workflows. You decide which tools, files and actions are available to your AI. Messages and results can be traced in the local console. Each product retains its own responsibilities.
@@ -319,6 +349,9 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 ## Availability and development status
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
+
+<details>
+<summary>Features in development</summary>
 
 The desktop release candidate uses the package and repository pins recorded in [the machine-readable release version source](src/kirabridge/release-versions.json). Release tooling and package-contract checks read that file on macOS, Linux and Windows. The Windows parity ZIP includes this file in its checksummed inventory so the extracted runtime can load its version.
 The bundled ThreadDesk source handles legacy work references in sync checkpoints and keeps invalid pending operations available for reconciliation.
@@ -399,6 +432,12 @@ for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+
+</details>
+
+<details>
+<summary>Download and setup details</summary>
+
 ## Downloads
 
 - **macOS Intel:** Published desktop packages.
@@ -418,10 +457,12 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 ### Installation guides
 
-- [macOS](docs/INSTALL-DE.md)
+- [macOS](docs/INSTALL-EN.md)
 - [Debian Server](docs/INSTALL-LINUX-SERVER.md)
 - [Windows](docs/WINDOWS-SETUP.md)
 - [Connect ChatGPT](docs/CHATGPT.md)
+
+</details>
 
 ## Technical documentation
 
