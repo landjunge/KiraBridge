@@ -232,7 +232,7 @@ In the development version, the ThreadDesk dashboard has two distinct tool names
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
 The Linux server package in the development branch includes the headless
-KirOS CLI pinned to `36936c2`. Its managed `kiros` launcher follows KiraBridge
+KirOS CLI pinned to `d7809f0`. Its managed `kiros` launcher follows KiraBridge
 updates and rollbacks. An independently installed launcher stays in place.
 
 When reusing a Linux runtime, the installer requires an existing `release.json`
@@ -272,7 +272,7 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `36936c2`](https://github.com/landjunge/KirOS/commit/36936c24141a79af151bf551f7b2bfeae41af841).
+The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `d7809f0`](https://github.com/landjunge/KirOS/commit/d7809f066e4e4994c2075dbf731232bb13ab2b97).
 
 ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. During preparation, the installer checks that the release interpreter can import `PdfReader` without opening a document.
 
