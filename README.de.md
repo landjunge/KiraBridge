@@ -120,11 +120,15 @@ Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
 bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
 ohne CLI-Bindung und mit Schreibrecht an.
 
-Bei den MCP-Aufrufen `team_work_create`, `team_work_claim`, `team_work_progress`,
-`team_work_complete` und `team_coordinator_handoff` kannst du das Ergebnis
-von `session_whoami` als `expected_sender` neben `request` übergeben. Das Objekt
-enthält genau `principal` und `session`. Ohne Sitzung ist `session` ausdrücklich
-`null`. Das Gateway vergleicht beide Felder bei jedem Aufruf einschließlich
+Vor `team_work_create`, `team_work_claim`, `team_work_progress`,
+`team_work_complete` oder `team_coordinator_handoff` prüfen Clients, die eine
+Absenderprüfung benötigen, die vorhandene Antwort von `session_whoami`.
+Nur wenn `team_expected_sender_v1` den JSON-Wahrheitswert `true` hat, dürfen
+sie fortfahren. Ältere Server können unbekannte Argumente still übergehen.
+Eine weitere Abfrage entfällt. Übergebe ausschließlich `principal` und
+`session` aus der Antwort als `expected_sender` neben `request`. Ohne Sitzung
+ist `session` ausdrücklich `null`.
+Das Gateway vergleicht beide Felder bei jedem Aufruf einschließlich
 Wiederholungen mit der authentifizierten Identität. Bei Abweichungen bricht
 es vor jeder Teamaktion ab. Rechte und Idempotenz bleiben unverändert.
 Ältere Clients können `expected_sender` weglassen.

@@ -115,10 +115,13 @@ for this assignment proves receipt. Claim and
 complete addressed work in that CLI window. The console offers these actions
 only for your own unaddressed manual work with write access and no CLI binding.
 
-For MCP calls to `team_work_create`, `team_work_claim`, `team_work_progress`,
-`team_work_complete` and `team_coordinator_handoff`, you can pass the result
-of `session_whoami` as `expected_sender` alongside `request`. Supply exactly
-`principal` and `session`, using explicit `null` for a sessionless caller.
+Before `team_work_create`, `team_work_claim`, `team_work_progress`,
+`team_work_complete` or `team_coordinator_handoff`, clients that require
+sender verification must check the existing `session_whoami` response.
+Proceed only if `team_expected_sender_v1` is the JSON boolean `true`.
+Older servers may silently ignore unknown arguments. No extra call is needed.
+Pass only `principal` and `session` from that response in `expected_sender`
+alongside `request`. Keep an explicit `null` for a sessionless caller.
 The gateway compares both fields with the authenticated caller on each
 write, including retries. A mismatch stops the call before any team action.
 The check grants no rights and leaves idempotency unchanged. Older clients

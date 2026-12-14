@@ -252,7 +252,9 @@ async def test_real_gateway_issues_two_active_sessions_and_revokes_only_one(
     async with MCPClientPool() as clients:
         await clients.connect(peer(config, "codex"))
         identity = (await clients.call("daemon", "session_whoami", {})).structuredContent
-        assert identity == {"session": first["session"], "principal": "codex"}
+        assert identity["session"] == first["session"]
+        assert identity["principal"] == "codex"
+        assert identity["team_expected_sender_v1"] is True
 
     second = await workspace.prepare("codex", None, team, "/unused/kiros", config)
     assert first["session"] != second["session"]

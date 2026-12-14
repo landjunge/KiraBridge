@@ -119,10 +119,12 @@ def pinned_cli(catalog, tmp_path, monkeypatch):
         yield run, replies
 
 
-def test_pinned_kiros_team_cli_matches_mcp(pinned_cli):
+@pytest.mark.parametrize("capabilities", [{}, {"team_expected_sender_v1": True}])
+def test_pinned_kiros_team_cli_matches_mcp(pinned_cli, capabilities):
     run, replies = pinned_cli
     for session in ("codex#1", None):
-        replies[WHOAMI] = {"principal": "local", "session": session}
+        # The pinned legacy client accepts both server generations.
+        replies[WHOAMI] = {"principal": "local", "session": session, **capabilities}
         for args, tool in WRITES:
             expected = [WHOAMI, STATUS, HANDOFF] if tool == HANDOFF else [WHOAMI, tool]
             calls = run(args, expected)

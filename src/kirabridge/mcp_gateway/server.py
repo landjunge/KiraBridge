@@ -49,7 +49,7 @@ from kirabridge.whiteboard_read import WhiteboardActorType, WhiteboardEntryType
 
 
 class ExpectedSender(Input):
-    """The session_whoami result expected on this call. Never an identity grant."""
+    """Expected principal and session from session_whoami. Never an identity grant."""
 
     principal: str = Field(max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     session: str | None = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$")
@@ -2288,11 +2288,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         Several windows of one CLI share a principal name (e.g. claude); the session id
         (e.g. claude#2) tells them apart. Replies to your messages reach only your session.
+        team_expected_sender_v1 confirms sender checks on work create, claim, progress,
+        complete and coordinator handoff. Send only principal and session in expected_sender.
         """
 
         def whoami():
             actor = identity(ctx)
-            return {"principal": actor, "session": session_of(ctx, actor)}
+            return {
+                "principal": actor,
+                "session": session_of(ctx, actor),
+                "team_expected_sender_v1": True,
+            }
 
         return safe(whoami)
 

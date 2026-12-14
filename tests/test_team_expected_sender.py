@@ -44,7 +44,9 @@ async def test_sender_checked_before_all_five_writes_and_retries(domain, gateway
     sibling = issue(domain.store, "local", "codex") if with_session else None
     ctx = context(window)
     tools = gateway._tool_manager
-    sender = await tools.get_tool("session_whoami").run({}, context=ctx)
+    identity = await tools.get_tool("session_whoami").run({}, context=ctx)
+    assert identity["team_expected_sender_v1"] is True
+    sender = {key: identity[key] for key in ("principal", "session")}
     assert sender == {"principal": "local", "session": window[0] if window else None}
     db = domain.store.db
 
@@ -118,6 +120,7 @@ async def test_sender_is_optional_but_strict_and_never_grants_rights(domain, gat
         {"principal": "local"},
         {"session": None},
         dict(valid, key="unused"),
+        dict(valid, team_expected_sender_v1=True),
         dict(valid, session=False),
         dict(valid, session=1),
         dict(valid, principal=7),
