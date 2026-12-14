@@ -2048,7 +2048,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Read the team coordinator, authorized session candidates and any pending handoff."""
+        """Read the coordinator, authorized candidates and pending handoff.
+
+        Owners and coordinators also see up to 20 historical codex_threads.
+        Session and thread IDs are distinct. Live state remains unknown.
+        """
         return safe(lambda: bridge.teams.coordinator_status(identity(ctx), team_id))
 
     # Publicly observed short name. Same function, identity, authorization and result;

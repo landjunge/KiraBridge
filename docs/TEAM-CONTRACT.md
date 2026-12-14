@@ -154,6 +154,30 @@ acknowledgments; an acknowledgment proves receipt of context (which can be
 truncated), not complete semantic reading or successful execution.
 
 
+## Codex thread evidence
+
+`team_coordinator_status(team_id)` and its alias `coordinator_status` include
+[`codex_threads`](contracts/codex-threads.v1.schema.json) and
+`codex_threads_truncated` only for the team owner and current coordinator.
+Read access is sufficient. The list keeps the latest observation per
+principal, source, CLI identity, provider session, thread and generation.
+It returns up to 20 rows ordered by observation time, then work sequence,
+newest first. The flag indicates further distinct rows.
+
+| Field | Evidence |
+| --- | --- |
+| `principal`, `work_id` | Team member and work that supplied the observation |
+| `source` | Stored dispatch route, either `cli` for managed or visible Codex, `native` for the native root, or `unknown` |
+| `cli_session_id` | Bridge identity such as `codex#2` recorded for the same work and generation |
+| `provider_session_id` | Provider session recorded in the team's observation |
+| `thread_id` | Codex CLI records its thread as the provider session. Native sessions need a separate explicit thread ID. Conflicting IDs leave this field empty. |
+| `generation` | Team session generation at claim time, including zero |
+| `observed_at` | Stored observation time in Unix seconds |
+| `live_state` | Always `unknown`. This read neither probes nor resumes a thread. |
+
+Missing identifiers, generation and time are `null`. A historical observation
+does not authorize input or a handoff. Only `candidates` lists eligible targets.
+
 ## Worker progress
 
 `team_work_progress` accepts this MCP argument shape.

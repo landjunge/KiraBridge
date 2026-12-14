@@ -279,6 +279,14 @@ class TeamManager:
             }
             if "session_generation" not in work_columns:
                 self.store.db.execute("ALTER TABLE team_work ADD COLUMN session_generation INTEGER")
+            observation_columns = {
+                row["name"]
+                for row in self.store.db.execute("PRAGMA table_info(team_session_observations)")
+            }
+            if "thread_id" not in observation_columns:
+                self.store.db.execute(
+                    "ALTER TABLE team_session_observations ADD COLUMN thread_id TEXT"
+                )
             message_columns = {
                 row["name"] for row in self.store.db.execute("PRAGMA table_info(team_messages)")
             }

@@ -386,6 +386,12 @@ and managed session evidence are separate from membership. The catalog is
 available through `kirabridge team roles [TEAM_ID]` and the KirOS facade.
 See [Role profiles](ROLE-PROFILES.md) for the readback and extension contract.
 
+For owners and coordinators, the read-only Team status includes
+[Codex thread evidence](TEAM-CONTRACT.md#codex-thread-evidence) separately
+from the inventory and handoff candidates. Keep the local CLI ID, provider
+session and thread ID distinct. A timestamp belongs to the stored observation.
+Missing values and live state remain unknown. The list adds no controls.
+
 **Tools → Agent sessions** shows the selected team's provider observations, local CLI session
 identities, and processes observed by the terminal catalog. A finished Team turn moves to
 **Session archive** once the sealed Core result also establishes that its dedicated process

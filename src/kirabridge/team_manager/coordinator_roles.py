@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import socket
 import time
 import uuid
@@ -37,10 +38,12 @@ CREATE TABLE IF NOT EXISTS team_coordinator_notifications (
 CREATE TABLE IF NOT EXISTS team_session_observations (
  work_id TEXT PRIMARY KEY REFERENCES team_work(id), team_id TEXT NOT NULL REFERENCES teams(id),
  principal TEXT NOT NULL, session_id TEXT NOT NULL, agent TEXT NOT NULL, model TEXT,
- model_source TEXT, observed_at REAL NOT NULL
+ model_source TEXT, observed_at REAL NOT NULL, thread_id TEXT
 );
 CREATE INDEX IF NOT EXISTS team_session_observation_team
  ON team_session_observations(team_id,principal,session_id);
+CREATE INDEX IF NOT EXISTS team_thread_dispatch ON team_events(team_id,object_id)
+ WHERE kind='team.work_dispatching';
 """
 
 SESSION_KEYS = ("principal", "agent", "adapter", "session_id", "generation", "cwd")
@@ -474,11 +477,104 @@ class CoordinatorRoles:
             "session": session if can_inspect else None,
             "candidates": candidates,
             "inventory": inventory,
+            **(self._codex_threads(team_id) if can_inspect else {}),
             "pending": pending,
             "last_handoff": last if not pending else None,
             "can_manage": can_manage,
             "lifecycle_enabled": self.lifecycle_enabled(team_id, team),
         }
+
+    def _codex_threads(self, team_id):
+        """Historical observations only. Never resolve an old ID through today's config."""
+        from kirabridge.session_identity import SESSION_ID
+        from kirabridge.team_manager import SESSION
+
+        limit = 20
+        rows = self.db.execute(
+            """
+            SELECT o.principal,o.session_id,o.observed_at,o.work_id,w.session_generation,
+                   o.thread_id,
+                   COALESCE(json_extract(w.evidence,'$.native_evidence.session_id'),
+                            json_extract(w.evidence,'$.session_id')) AS work_session,
+                   COALESCE(json_extract(w.evidence,'$.native_evidence.thread_id'),
+                            json_extract(w.evidence,'$.thread_id')) AS work_thread,
+                   r.session AS cli_session_id,
+                   CASE WHEN json_valid(e.metadata) THEN json_extract(e.metadata,'$.session_scope')
+                   END AS scope
+            FROM team_session_observations o
+            JOIN team_work w ON w.id=o.work_id AND w.team_id=o.team_id AND w.assignee=o.principal
+            LEFT JOIN team_work_reporters r ON r.work_id=w.id AND r.generation=w.session_generation
+            LEFT JOIN team_events e ON e.team_id=w.team_id AND e.object_id=w.id
+                AND e.principal=w.assignee AND e.kind='team.work_dispatching'
+                AND CASE WHEN json_valid(e.metadata)
+                         THEN json_extract(e.metadata,'$.core_task_id') END=w.core_task_id
+            WHERE o.team_id=? AND o.agent='codex'
+            ORDER BY CASE WHEN typeof(o.observed_at) IN ('integer','real')
+                     AND o.observed_at > 0 THEN o.observed_at END DESC,w.seq DESC
+            """,
+            (team_id,),
+        )
+        items = []
+        seen = set()
+        for row in rows:
+            provider = row["session_id"]
+            if not isinstance(provider, str) or not SESSION.fullmatch(provider):
+                continue
+            scope = row["scope"]
+            source = {
+                "existing_native_codex_root": "native",
+                "existing_visible_terminal": "cli",
+                "separate_managed_session": "cli",
+            }.get(scope, "unknown")
+            thread = row["thread_id"]
+            # Legacy observations may still have the pair in the same work receipt.
+            if row["work_session"] == provider and thread is None:
+                thread = row["work_thread"]
+            # The CLI stores thread.started.thread_id as its provider session.
+            # App-server sessions have an independent thread ID.
+            if source == "cli" and thread is None:
+                thread = provider
+            if (
+                row["work_session"] not in (None, provider)
+                or row["work_thread"] not in (None, thread)
+                or (source == "cli" and thread != provider)
+            ):
+                thread = None
+            if not isinstance(thread, str) or not SESSION.fullmatch(thread):
+                thread = None
+            cli = row["cli_session_id"]
+            if (
+                not isinstance(cli, str)
+                or not SESSION_ID.fullmatch(cli)
+                or not cli.startswith("codex#")
+            ):
+                cli = None
+            generation = row["session_generation"]
+            if type(generation) is not int or generation < 0:
+                generation = None
+            at = row["observed_at"]
+            if type(at) not in (int, float) or not math.isfinite(at) or at <= 0:
+                at = None
+            key = (row["principal"], source, cli, provider, thread, generation)
+            if key in seen:
+                continue
+            seen.add(key)
+            if len(items) == limit:
+                break
+            items.append(
+                {
+                    "principal": row["principal"],
+                    "source": source,
+                    "cli_session_id": cli,
+                    "provider_session_id": provider,
+                    "thread_id": thread,
+                    "generation": generation,
+                    "observed_at": at,
+                    "work_id": row["work_id"],
+                    "live_state": "unknown",
+                }
+            )
+        return {"codex_threads": items, "codex_threads_truncated": len(seen) > limit}
 
     def inventory(self, team_id, binding, *, candidates=(), pending=None):
         """Group durable observations by provider identity; archive only proven ends."""
@@ -630,13 +726,22 @@ class CoordinatorRoles:
             model = worker.routing.model if worker.routing else None
             model = model or (agent.model if agent else None)
             source = "configured" if model else None
+        thread_id = native.get("thread_id")
+        if (
+            worker.agent != "codex"
+            or not isinstance(thread_id, str)
+            or not SESSION.fullmatch(thread_id)
+        ):
+            thread_id = None
         self.db.execute(
-            "INSERT INTO team_session_observations VALUES(?,?,?,?,?,?,?,?) "
+            "INSERT INTO team_session_observations(work_id,team_id,principal,session_id,agent,"
+            "model,model_source,observed_at,thread_id) VALUES(?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(work_id) DO UPDATE SET "
             "model=CASE WHEN excluded.model_source='provider_reported' THEN excluded.model "
             "ELSE COALESCE(model,excluded.model) END,"
             "model_source=CASE WHEN excluded.model_source='provider_reported' "
             "THEN excluded.model_source ELSE COALESCE(model_source,excluded.model_source) END,"
+            "thread_id=COALESCE(excluded.thread_id,thread_id),"
             "observed_at=excluded.observed_at WHERE session_id=excluded.session_id",
             (
                 work["id"],
@@ -647,6 +752,7 @@ class CoordinatorRoles:
                 model,
                 source,
                 time.time(),
+                thread_id,
             ),
         )
 
