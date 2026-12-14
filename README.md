@@ -239,6 +239,8 @@ It is intended to regularly review project structures, identify related topics, 
 - **Home users:** Simplify digital tasks using natural language.
 - **People with limited access to conventional controls:** Explore alternative ways to operate a computer.
 
+**Tracking a team assignment in this source version.** Keep the full `work_id` when you switch windows. Check the recipient, acceptance and completion separately. A session can display a task before a worker has accepted it. For upgrades and rollback, compare the source commit and bundled component revisions as well as the version number.
+
 ## Desktop and Server
 
 ### KiraBridge Desktop

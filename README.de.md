@@ -7,15 +7,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/landjunge/ThreadDesk#readme" title="ThreadDesk"><img src="assets/readme/normalized/ThreadDesk-small.svg" alt="ThreadDesk" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/blob/main/README.de.md" title="ThreadDesk"><img src="assets/readme/normalized/ThreadDesk-small.svg" alt="ThreadDesk" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/4AllPass#readme" title="4AllPass"><img src="assets/readme/normalized/4AllPass-small.svg" alt="4AllPass" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/4AllPass/blob/main/README.de.md" title="4AllPass"><img src="assets/readme/normalized/4AllPass-small.svg" alt="4AllPass" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/TollGate/blob/main/README.de.md" title="TollGate"><img src="assets/readme/normalized/TollGate-small.svg" alt="TollGate" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/AgentAuthority#readme" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/AgentAuthority/blob/master/README.de.md" title="Agent Authority"><img src="assets/readme/normalized/Agent-Authority-small.svg" alt="Agent Authority" width="48" height="48"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/BlockDesign#readme" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
+  <a href="https://github.com/landjunge/BlockDesign/blob/main/README.de.md" title="BlockDesign"><img src="assets/readme/normalized/BlockDesign-small.svg" alt="BlockDesign" width="48" height="48"></a>
   &nbsp;
   <a href="https://github.com/landjunge/KirOS/blob/main/README.de.md" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
@@ -252,6 +252,8 @@ Er soll regelmäßig Projektstrukturen überprüfen, zusammengehörige Themen er
 - **Kreative und Forscher:** Ideen entwickeln, Wissen organisieren und komplexe Vorhaben vorbereiten.
 - **Privatanwender:** Digitale Aufgaben mit natürlicher Sprache vereinfachen.
 - **Menschen mit eingeschränkten Bedienmöglichkeiten:** Alternative Zugänge zur klassischen Computerbedienung nutzen.
+
+**Teamauftrag in diesem Quellstand verfolgen.** Behalte beim Fensterwechsel die vollständige `work_id`. Prüfe Empfänger, Annahme und Abschluss getrennt. Ein Fenster kann einen Auftrag bereits anzeigen, bevor jemand ihn angenommen hat. Vergleiche bei Updates und beim Zurückwechseln neben der Versionsnummer auch den Quellcommit und die enthaltenen Komponentenstände.
 
 ## Desktop und Server
 
