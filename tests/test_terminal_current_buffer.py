@@ -174,3 +174,20 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
     else:
         assert observed["sent"] == 0
         assert "focus changed" in observed["error"]
+
+
+async def test_read_discards_history_when_positional_tab_moves(javascript):
+    transport = TerminalAppTransport(asyncio.Lock())
+
+    async def native(source):
+        return javascript(
+            "let tty='/dev/ttys004';const tab={tty:()=>tty,"
+            "history:()=>{tty='/dev/ttys005';return 'wrong tab';}};"
+            "const w={id:()=>123,tabs:()=>[tab]},windows=()=>[w];windows.byId=()=>w;"
+            "function Application(){return {running:()=>true,windows};}"
+            "let result;try{result=eval(" + json.dumps(source) + ");}"
+            "catch(e){result=e.message;}process.stdout.write(JSON.stringify(result));"
+        )
+
+    transport.native = native
+    assert await transport.read("terminal:123:ttys004") == "Selected target identity changed"

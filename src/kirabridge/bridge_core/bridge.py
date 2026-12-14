@@ -73,12 +73,12 @@ from kirabridge.queue_management.models import QueueControl
 from kirabridge.security_manager import SecurityManager
 from kirabridge.session_manager import (
     SessionCatalog,
+    SessionClose,
     SessionFocus,
     SessionInput,
     SessionManager,
     SessionOpen,
     SessionRead,
-    SessionSelect,
 )
 from kirabridge.system_operations import SYSTEM_LEAVES, SYSTEM_READ_OPERATIONS
 from kirabridge.system_reports import REPORT_TYPES, SystemReportInput
@@ -118,7 +118,7 @@ INPUTS = {
     "session.catalog": SessionCatalog,
     "session.read": SessionRead,
     "session.focus": SessionFocus,
-    "session.close": SessionSelect,
+    "session.close": SessionClose,
     "terminal.execute": TerminalInput,
     "terminal.visible": VisibleTerminalInput,
     "file.read": ReadInput,
@@ -982,6 +982,7 @@ class Bridge:
                 args.pane_id,
                 args.expected_pid,
                 before_transport=session_control_attempted,
+                **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
                 **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
             )
         if visible_execution(
@@ -1083,6 +1084,23 @@ class Bridge:
             ).fetchone()
             worker = self.config.team.workers.get(work["assignee"]) if work else None
             managed = bool(worker and worker.execution_scope == "separate_managed_session")
+            if args.mac_codex_session is not None:
+                from kirabridge.completion_manager import codex_push_target
+
+                if (
+                    sys.platform != "darwin"
+                    or work
+                    or not self.config.visible_handoffs.enabled
+                    or args.agent != "codex"
+                    or args.agent not in policy.agents
+                    or args.agent not in self.config.agents
+                    or self.config.agents[args.agent].kind != "codex"
+                    or not args.wait_for_reply
+                    or not codex_push_target(self.store, task["id"])
+                ):
+                    raise BridgeError(
+                        "invalid_codex_session", "Use a direct Mac Codex task with a push target"
+                    )
             if worker and worker.execution_scope == "existing_native_codex_root":
                 if worker.agent != "codex" or self.config.agents[worker.agent].kind != "codex":
                     raise BridgeError("native_codex_unsupported", "Native route is Codex only")

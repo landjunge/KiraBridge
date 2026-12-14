@@ -8,9 +8,9 @@ from pydantic import ValidationError
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.session_manager import SessionCatalog, SessionRead
 
-# On macOS, allow the desktop check and native 10s read to finish before
-# the outer query deadline. Both MCP routes derive their budgets from this.
-TERMINAL_QUERY_SECONDS = 15.0 if sys.platform == "darwin" else 8.0
+# A Mac read first selects from a fresh catalog, then reads the tab history.
+# Both native calls include a desktop check. Bound their combined duration.
+TERMINAL_QUERY_SECONDS = 29.0 if sys.platform == "darwin" else 8.0
 
 
 class TerminalQueries:

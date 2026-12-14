@@ -17,7 +17,7 @@ def redirect_ps(monkeypatch, program):
     children = []
 
     async def spawn(*argv, **options):
-        assert argv == ("/bin/ps", "-axo", "uid=,pid=,ppid=,tty=,comm=")
+        assert argv == ("/bin/ps", "-ao", "uid=,pid=,ppid=,tty=,comm=")
         child = await original(sys.executable, "-I", "-B", "-c", program, **options)
         children.append(child)
         return child
@@ -121,3 +121,33 @@ async def test_catalog_returns_exit_status_after_eof(monkeypatch):
     )
     assert await transport._ps_catalog() == (line, 7)
     assert_reaped(children)
+
+
+async def test_concurrent_native_catalogs_cannot_overtake_or_reuse_rows(monkeypatch):
+    from types import SimpleNamespace
+
+    import kirabridge.platform_adapters.terminal_app as module
+
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin"))
+    transport = TerminalAppTransport(asyncio.Lock())
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def scan():
+        number = len(calls) + 1
+        calls.append(number)
+        if number == 1:
+            started.set()
+            await release.wait()
+        return [{"expected_pid": number}]
+
+    monkeypatch.setattr(transport, "_native_catalog", scan)
+    async with asyncio.timeout(3):
+        first = asyncio.create_task(transport.catalog())
+        await started.wait()
+        second = asyncio.create_task(transport.catalog())
+        await asyncio.sleep(0)
+        release.set()
+        assert calls == [1]
+        assert await first == [{"expected_pid": 1}]
+        assert await second == [{"expected_pid": 2}]

@@ -84,6 +84,9 @@ class NativeAdmission:
                 return ("invalid-target", task["id"])
             return ("pane", pane)
         if task["operation"] == "agent.execute":
+            handle = arguments.get("mac_codex_session")
+            if isinstance(handle, dict) and isinstance(handle.get("pane_id"), str):
+                return ("pane", handle["pane_id"])
             agent = arguments.get("agent")
             if not isinstance(agent, str):
                 return ("invalid-agent", task["id"])

@@ -133,6 +133,12 @@ class SessionFocus(SessionSelect):
         return self
 
 
+class SessionClose(SessionSelect):
+    """Explicit opt-in targets a single idle tab within a shared Mac window."""
+
+    confirm_tab_close: bool = Field(default=False, strict=True)
+
+
 class SessionInput(SessionReference):
     """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
 
@@ -1069,10 +1075,14 @@ class SessionManager:
             and after.get("window_id") == selected.get("window_id"),
         }
 
-    async def close_tab(self, principal, pane_id, expected_pid, *, before_transport=None):
+    async def close_tab(
+        self, principal, pane_id, expected_pid, *, before_transport=None, confirm_tab_close=False
+    ):
         async with self.lock:
             self.authorization.principal(principal, "session.input")
             selected = await self.selected(principal, pane_id, expected_pid)
+            if confirm_tab_close and not pane_id.startswith("terminal:"):
+                raise BridgeError("invalid_arguments", "Tab close requires Terminal.app")
             if pane_id.startswith("linux:"):
                 if before_transport is not None:
                     await before_transport()
@@ -1082,13 +1092,14 @@ class SessionManager:
                 type(selected.get("visual_window_id")) is not int
                 or selected["visual_window_id"] <= 0
                 or type(selected.get("tab_count")) is not int
-                or selected["tab_count"] != 1
+                or selected["tab_count"] < 1
+                or (selected["tab_count"] > 1) != confirm_tab_close
                 or selected.get("identity_ambiguous") is not False
                 or selected.get("selection_ambiguous") is not False
             ):
                 raise BridgeError(
                     "terminal_window_unsupported",
-                    "Close requires an unambiguous physical single-tab terminal",
+                    "Close requires an unambiguous surface matching the requested close mode",
                 )
             if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
                 raise BridgeError(
@@ -1096,6 +1107,18 @@ class SessionManager:
                 )
             if not pane_id.startswith("terminal:"):
                 raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
+            if confirm_tab_close:
+                if (
+                    selected.get("busy") is not False
+                    or selected.get("miniaturized") is not False
+                    or selected.get("process_owner_verified") is not True
+                    or selected["expected_pid"] != expected_pid
+                    or len(selected.get("processes") or []) != 1
+                ):
+                    raise BridgeError("session_busy", "Idle owned tab could not be established")
+                proof = await self.terminal_app.prepare_shell_paste(selected)
+                self.authorization.principal(principal, "session.input")
+                self.require_current_catalog(pane_id)
             if before_transport is not None:
                 await before_transport()
             try:
@@ -1110,7 +1133,10 @@ class SessionManager:
                     error.code, str(error), provider_error=provider_error
                 )
             else:
-                result = await self.terminal_app.close_tab(pane_id)
+                if confirm_tab_close:
+                    result = await self.terminal_app.close_idle_tab(selected, proof)
+                else:
+                    result = await self.terminal_app.close_tab(pane_id)
         if result.get("success") is False:
             return {"pane_id": pane_id, "expected_pid": expected_pid, **result}
         return {

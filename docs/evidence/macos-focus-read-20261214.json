@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-14",
+  "base": "caa444206cc7b33a537b916addb5c0852e496f07",
+  "scope": "One isolated Intel Mac Terminal.app session.focus followed by session.read. No agent submission or live service change.",
+  "setup": "Initial AX isolation returned macos_target_changed. The one tagged test tab was detached and verified before creating its test neighbor. No second window creation.",
+  "result": {
+    "focus": {
+      "pane_id": "terminal:16486:ttys009",
+      "expected_pid": 30750,
+      "visual_window_id": 16486,
+      "tab_index": 2,
+      "before": {
+        "window_id": 16492,
+        "tty": "/dev/ttys010",
+        "frontmost": true
+      },
+      "after": {
+        "window_id": 16486,
+        "tty": "/dev/ttys009",
+        "frontmost": true
+      },
+      "focused": true
+    },
+    "marker": "KB1112-rYOsq9y6",
+    "marker_verified": true,
+    "reader": "terminal:16486:ttys009",
+    "pid": 30750,
+    "verified_foreground_after_read": true,
+    "focus_seconds": 3.462,
+    "read_seconds": 1.877
+  },
+  "cleanup": {
+    "owned_tabs_absent": true,
+    "preexisting_tabs_preserved": true,
+    "original_tab_count": 9,
+    "final_tab_count": 9
+  },
+  "limits": "One foreground check before and after the read. No conclusion on the original generic transport error or repeated load reliability."
+}

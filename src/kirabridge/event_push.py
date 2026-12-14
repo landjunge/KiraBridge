@@ -344,7 +344,8 @@ class EventPush:
             "events": [
                 {
                     "name": EVENT_NAME,
-                    "description": "Optional push for one owned task’s final state. "
+                    "description": "One task. Codex phase progress is interim. "
+                    "Only phase final proves a bound reply. Fetch its result with task_get. "
                     "Subscribe in the "
                     "requesting chat BEFORE submitting it through task_request/task_submit here.",
                     "delivery": ["webhook"],
@@ -362,6 +363,10 @@ class EventPush:
                             "task_id": {"type": "string"},
                             "subscription_id": {"type": "string"},
                             "completion_id": {"type": "string"},
+                            "phase": {"enum": ["progress", "final", "unconfirmed"]},
+                            "milestone": {"enum": ["plan_changed", "blocked", "check_passed"]},
+                            "step": {"type": "integer", "minimum": 1, "maximum": 99},
+                            "turn_ref": {"type": "string"},
                             "receipt_token": {"type": "string"},
                         },
                         "required": [
@@ -409,7 +414,9 @@ class EventPush:
             cached = (
                 existing
                 and existing["state"] == "active"
-                and (existing["secret"] == secret and existing["verified"] > now - 300)
+                and existing["expires"] > now
+                and existing["secret"] == secret
+                and now - 300 < existing["verified"] <= now
             )
             if not cached:
                 challenge = secrets.token_urlsafe(32)
@@ -458,11 +465,13 @@ class EventPush:
                         old,
                         old_until,
                         expires,
-                        now,
+                        existing["verified"] if cached else now,
                         "active",
                     ),
                 )
-                self.journal.observe("subscription_verified", sub_id)
+                self.journal.observe(
+                    "subscription_refreshed" if cached else "subscription_verified", sub_id
+                )
             return {
                 "id": sub_id,
                 "refreshBefore": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
@@ -502,8 +511,16 @@ class EventPush:
             if subscription is not None and target != "push:" + str(subscription):
                 raise EventError("completion_target_does_not_match_verified_subscription")
             subscription = target[5:]
+        request = routed.get("request")
+        if (
+            isinstance(request, dict)
+            and request.get("operation") == "agent.execute"
+            and isinstance(request.get("arguments"), dict)
+            and request["arguments"].get("mac_codex_session") is not None
+            and subscription is None
+        ):
+            raise EventError("explicit_verified_chat_subscription_required")
         if subscription is not None:
-            request = routed.get("request")
             task_id = request.get("task_id") if isinstance(request, dict) else None
             verified = self.binding(task_id, subscription)
             if target is not None and target != verified:
