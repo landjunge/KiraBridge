@@ -58,7 +58,7 @@ def test_every_item_has_a_sentence_to_read_aloud(domain):
     item = overview(domain.store.db)["items"][0]
     assert (
         item["speech"].startswith("Um ")
-        and "hat codex an grok eine Notiz geschickt" in item["speech"]
+        and "wurde für codex an grok eine Notiz protokolliert" in item["speech"]
     )
     assert "Release-Gate bestanden" in item["speech"]
 
@@ -113,23 +113,20 @@ def test_only_principals_with_the_observe_capability_may_read_everything(domain)
     assert observe(domain.bridge, "chatgpt")["count"] >= 1
 
 
-async def test_the_overview_is_published_as_a_receiving_mcp_tool(domain):
+async def test_the_overview_is_published_as_a_read_only_mcp_tool(domain):
     from kirabridge.mcp_gateway.server import create_server
 
     tools = {tool.name: tool for tool in await create_server(domain.bridge).list_tools()}
     tool = tools["messages_overview"]
-    # The receive hook acknowledges on read, so the tool no longer claims to be read-only.
-    assert tool.annotations.readOnlyHint is False
+    assert tool.annotations.readOnlyHint is True
     assert tool.annotations.destructiveHint is False
-    assert tool.annotations.idempotentHint is True
     assert OBSERVE_CAPABILITY in tool.description
-    assert "acknowledges" in tool.description
     assert {"after_direct", "after_team", "limit", "body_chars"} <= set(
         tool.inputSchema["properties"]
     )
 
 
-def test_observe_by_a_principal_outside_the_hook_list_changes_nothing(domain):
+def test_observe_by_another_principal_changes_nothing(domain):
     direct(domain, "codex", "chatgpt", "d-other")
     team(domain, "codex", "chatgpt", "t-other")
     domain.config.principals["local"].capabilities.append(OBSERVE_CAPABILITY)
@@ -163,7 +160,7 @@ def test_one_inbox_shows_only_the_own_mailbox_over_both_stores(domain):
     assert "team_messages" in result["notice"]
 
 
-def test_reading_the_inbox_acknowledges_exactly_what_the_caller_received(domain):
+def test_all_history_views_leave_missing_acknowledgments_untouched(domain):
     from kirabridge.message_overview import inbox, team_read
 
     direct(domain, "codex", "chatgpt", "d-ack")
@@ -171,10 +168,10 @@ def test_reading_the_inbox_acknowledges_exactly_what_the_caller_received(domain)
     team(domain, "codex", "grok", "t-other")  # someone else's mail stays untouched
     first = inbox(domain.bridge, "chatgpt")
     assert {i["source"] for i in first["items"]} == {"direct", "team"}
-    assert all(i["new"] and not i["read"] for i in first["items"])
-    assert first["new_count"] == 2 and first["total"] == 2 and first["unread_count"] == 0
+    assert all(not i["new"] and not i["active"] and not i["read"] for i in first["items"])
+    assert first["new_count"] == 0 and first["total"] == 2 and first["unread_count"] == 0
     second = inbox(domain.bridge, "chatgpt")
-    assert all(i["read"] and not i["new"] and i["acknowledged_at"] for i in second["items"])
+    assert first == second
     assert second["new_count"] == 0
     other = domain.store.db.execute(
         "SELECT acknowledged FROM team_messages WHERE recipient='grok'"
@@ -184,7 +181,8 @@ def test_reading_the_inbox_acknowledges_exactly_what_the_caller_received(domain)
     team(domain, "codex", "chatgpt", "t-ack2")
     page = team_read(domain.bridge, "chatgpt", "test-team")
     fresh = [m for m in page["messages"] if m["recipient"] == "chatgpt" and m["new"]]
-    assert len(fresh) == 1 and page["new_count"] == 1 and page["unread_count"] == 0
+    assert not fresh and page["new_count"] == 0 and page["unread_count"] == 0
+    assert all(not m["acknowledged_now"] for m in page["messages"])
     assert team_read(domain.bridge, "chatgpt", "test-team")["new_count"] == 0
 
 
@@ -193,8 +191,8 @@ def test_a_worker_reading_its_inbox_acknowledges_nothing(domain):
 
     team(domain, "codex", "grok", "t-worker")
     result = inbox(domain.bridge, "grok")
-    assert result["items"][0]["new"] and result["unread_count"] == 1
-    assert inbox(domain.bridge, "grok")["items"][0]["new"]
+    assert not result["items"][0]["new"] and result["unread_count"] == 0
+    assert result["history_only"] and not result["active_count"]
 
 
 def test_voice_question_gets_the_newest_messages_for_us_first(domain):
@@ -215,16 +213,15 @@ def test_voice_question_gets_the_newest_messages_for_us_first(domain):
     result = inbox(domain.bridge, "chatgpt", latest_count=5, to=["chatgpt", "grok"])
     assert [item["body"] for item in result["items"]] == ["neu", "für grok", "alt"]
     assert result["order"] == "newest_first" and result["next"] is None
-    assert result["unread_for_recipients"] == 1  # grok's message stays unread
-    assert result["new_count"] == 2
-    # Reading acknowledged only what was addressed to the caller.
+    assert result["unread_for_recipients"] == 0
+    assert result["new_count"] == 0
     grok = domain.store.db.execute(
         "SELECT acknowledged FROM team_messages WHERE body='für grok'"
     ).fetchone()
     assert grok["acknowledged"] is None
     again = inbox(domain.bridge, "chatgpt", latest_count=1)
     assert [item["body"] for item in again["items"]] == ["neu"]
-    assert again["items"][0]["read"] is True
+    assert again["items"][0]["read"] is False
 
 
 def test_latest_for_another_mailbox_needs_observe(domain):

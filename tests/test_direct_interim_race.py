@@ -60,6 +60,10 @@ async def test_interim_recipient_pull_during_connect_prevents_direct_claim(deliv
             await super().connect(recipient)
             pulled = bridge.messages.receive("codex")["messages"]
             barrier["pulled"] = [item["id"] for item in pulled]
+            assert not pulled
+            bridge.store.db.execute(
+                "UPDATE messages SET delivered=1, receipt='other-owner' WHERE id=?", (sent["id"],)
+            )
             barrier["after_pull"] = snapshot(bridge, sent["id"])
 
     monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", RacingPool)
@@ -68,7 +72,7 @@ async def test_interim_recipient_pull_during_connect_prevents_direct_claim(deliv
     await settled(direct)
 
     # Precondition: the real recipient obtained the receipt inside the barrier.
-    assert sent["id"] in barrier["pulled"]
+    assert not barrier["pulled"]
     current = bridge.messages.get("chatgpt", sent["id"])
     assert current["delivered"] is not None and current["acknowledged"] is None
     # Outcome: zero direct claim attempts, zero input, durable record untouched.

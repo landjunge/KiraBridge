@@ -400,7 +400,7 @@ def test_title_wrap_only_when_bound_to_exact_workspace_title_and_width():
     assert canonical_codex_title(dialog, "/tmp/test", title) == dialog
 
 
-async def test_tab_queue_uses_one_guarded_tab(literal_visible, monkeypatch):
+async def test_tab_queue_never_submits_or_repeats_a_draft(literal_visible, monkeypatch):
     bridge, transport, row = literal_visible
     await setup_input(bridge, transport, monkeypatch, row)
     terminal = bridge.sessions.terminal_app
@@ -423,10 +423,9 @@ async def test_tab_queue_uses_one_guarded_tab(literal_visible, monkeypatch):
     async with bridge:
         bridge.prepare("chatgpt", value)
         result = await bridge.tasks.wait("chatgpt", value.task_id, timeout=5)
-        assert result["state"] == "completed", result
-        assert result["result"]["tab_sent"] and not result["result"]["return_sent"]
-        assert not result["result"]["agent_confirmed"]
-    assert transport["literal_calls"] == [("paste", "Kurzer Zwischenstand?"), ("tab", None)]
+        assert result["state"] == "unknown", result
+        assert result["error"]["code"] == "visible_insert_unknown"
+    assert transport["literal_calls"] == [("paste", "Kurzer Zwischenstand?")]
 
 
 def test_streaming_footer_only_allows_interim(literal_visible):

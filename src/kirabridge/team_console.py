@@ -341,7 +341,7 @@ HTML = r"""<!doctype html>
           <input id="message-reply" maxlength="128">
           <button class="np-button" type="submit" data-t="send">Nachricht senden</button>
         </form>
-        <p class="meta" data-t="inboxNote">Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.</p>
+        <p class="meta" data-t="inboxNote">Die Bridge versucht die Zustellung einmal direkt. Im Verlauf bleibt der Eintrag auch bei fehlender Bestätigung sichtbar.</p>
       </section>
       <section aria-labelledby="delegate-title"><h3 id="delegate-title" data-t="delegateTitle">Auftrag vergeben</h3>
         <form id="delegate-work" class="team-form">
@@ -360,14 +360,14 @@ HTML = r"""<!doctype html>
     <section aria-labelledby="work-heading"><h3 id="work-heading" data-t="workList">Gemeinsame Aufträge und Ergebnisse</h3>
       <div id="work-list"></div><button id="more-work" class="np-button" type="button" hidden data-t="more">Weitere laden</button>
     </section>
-    <section aria-labelledby="messages-heading"><h3 id="messages-heading" data-t="messages">Adressierte Nachrichten</h3>
+    <section aria-labelledby="messages-heading"><h3 id="messages-heading" data-t="messages">Nachrichtenverlauf</h3>
       <div id="messages"></div><button id="more-messages" class="np-button" type="button" hidden data-t="more">Weitere laden</button>
     </section>
     <details class="np-disclosure"><summary data-t="events">Teamereignisse</summary>
       <pre id="events" class="np-scroll" tabindex="0"></pre></details>
   </section>
   <footer class="np-meta"><p data-t="boundary">Rollen gelten innerhalb des Teams und erweitern keine Datei-, Programm- oder Kontoberechtigungen. Empfang, Ausführung und Ergebnis sind getrennt.</p>
-    <p data-t="sessionBoundary">Automatische Aufträge starten separate verwaltete Agentendurchgänge. Bereits offene Terminal-Sitzungen werden nicht übernommen. ChatGPT und andere externe Mitglieder bearbeiten ihr Postfach über die Team-MCP-Werkzeuge.</p>
+    <p data-t="sessionBoundary">Automatische Aufträge starten separate verwaltete Agentendurchgänge. Bereits offene Terminal-Sitzungen werden nicht übernommen. Externe Mitglieder können den Verlauf über die Team-MCP-Werkzeuge lesen.</p>
     <p data-t="unknownBoundary">Ein unklarer Ausgang wird nicht automatisch erneut ausgeführt. Angezeigt werden nur ausdrücklich geteilte Teamdaten.</p>
   </footer>
 </main>
@@ -389,7 +389,7 @@ const words = {
     chooseCoordinator: "Koordinator wählen", saveCoordinator: "Koordinator festlegen",
     sendTitle: "Nachricht senden", recipient: "An", kind: "Art", body: "Inhalt",
     replyTo: "Antwort auf Nachrichten-ID (optional)", send: "Nachricht senden",
-    inboxNote: "Nachrichten landen im Team-Postfach. Nur ein ausdrücklich erteilter Auftrag startet einen Arbeitsagenten.",
+    inboxNote: "Die Bridge versucht die Zustellung einmal direkt. Im Verlauf bleibt der Eintrag auch bei fehlender Bestätigung sichtbar.",
     activeWork: "In Bearbeitung bei Prüfung",
     receiverReadyChecked: "Empfangsweg bei Prüfung bereit",
     availability: {available: "Empfangsweg beobachtet", unavailable: "Nicht verfügbar",
@@ -400,12 +400,16 @@ const words = {
     chooseAssignee: "Verantwortlichen auswählen",
     delegateTitle: "Auftrag vergeben", assignee: "Verantwortlich", workTitle: "Titel",
     parent: "Übergeordneter Teamauftrag (optional)", delegate: "Auftrag erteilen",
-    workList: "Gemeinsame Aufträge und Ergebnisse", messages: "Adressierte Nachrichten",
+    workList: "Gemeinsame Aufträge und Ergebnisse", messages: "Nachrichtenverlauf",
     events: "Teamereignisse", more: "Weitere laden", active: "Aktiv", save: "Rolle speichern",
     owner: "Eigentümer", revision: "Revision", claim: "Auftrag annehmen",
     result: "Ergebnis", report: "Eigenes Ergebnis melden", successful: "Erfolgreich",
-    ack: "Empfang quittieren", acknowledged: "Empfang quittiert", unacknowledged: "Noch nicht quittiert",
+    ack: "Empfang quittieren", acknowledged: "Empfang quittiert", unacknowledged: "Keine Quittung",
     evidence: "Details und Belege", empty: "Noch keine Einträge.",
+    messageFailed: "Direkte Zustellung fehlgeschlagen. Es gibt keinen weiteren Versuch.",
+    messageAttempt: "Direkter Zustellversuch gestartet. Der Empfang ist unbestätigt.",
+    messageLogged: "Nachricht protokolliert. Der Empfang ist unbestätigt.",
+    messageUnknown: "Zustellung unklar. Die Nachricht wird nicht erneut gesendet.",
     sent: "Gespeichert. Der tatsächliche Ausführungsstand steht beim Auftrag.",
     connected: "Teamzustand gelesen. Eine konfigurierte CLI bestätigt keine Anmeldung oder Modellverfügbarkeit.",
     disabled: "Teamfunktion ist in der lokalen Konfiguration noch nicht aktiviert.",
@@ -414,7 +418,7 @@ const words = {
     blocked: "Automatischer Empfänger unvollständig eingerichtet",
     noTeam: "Team anlegen oder auswählen. Vorhandene Einzelaufträge werden nicht übernommen.",
     boundary: "Rollen gelten innerhalb des Teams und erweitern keine Datei-, Programm- oder Kontoberechtigungen. Empfang, Ausführung und Ergebnis sind getrennt.",
-    sessionBoundary: "Automatische Aufträge starten separate verwaltete Agentendurchgänge. Bereits offene Terminal-Sitzungen werden nicht übernommen. ChatGPT und andere externe Mitglieder bearbeiten ihr Postfach über die Team-MCP-Werkzeuge.",
+    sessionBoundary: "Automatische Aufträge starten separate verwaltete Agentendurchgänge. Bereits offene Terminal-Sitzungen werden nicht übernommen. Externe Mitglieder können den Verlauf über die Team-MCP-Werkzeuge lesen.",
     unknownBoundary: "Ein unklarer Ausgang wird nicht automatisch erneut ausgeführt. Angezeigt werden nur ausdrücklich geteilte Teamdaten.",
     rolesMap: {coordinator: "Koordinator", worker: "Bearbeiter", reviewer: "Prüfer", observer: "Beobachter"},
     states: {queued: "Wartet auf Ausführung", queued_manual: "Wartet auf externen Bearbeiter",
@@ -455,7 +459,7 @@ const words = {
     chooseCoordinator: "Choose coordinator", saveCoordinator: "Set coordinator",
     sendTitle: "Send message", recipient: "To", kind: "Kind", body: "Body",
     replyTo: "Reply to message ID (optional)", send: "Send message",
-    inboxNote: "Messages go to the team inbox. Only an explicitly assigned task starts a worker.",
+    inboxNote: "The bridge tries direct delivery once. The entry stays in history even if delivery is unconfirmed.",
     activeWork: "Working when checked",
     receiverReadyChecked: "Receive route ready when checked",
     availability: {available: "Receive route observed", unavailable: "Unavailable",
@@ -466,12 +470,16 @@ const words = {
     chooseAssignee: "Select an assignee",
     delegateTitle: "Assign work", assignee: "Assignee", workTitle: "Title",
     parent: "Parent team work ID (optional)", delegate: "Assign work",
-    workList: "Shared work and results", messages: "Addressed messages",
+    workList: "Shared work and results", messages: "Message history",
     events: "Team events", more: "Load more", active: "Active", save: "Save role",
     owner: "Owner", revision: "Revision", claim: "Claim work", result: "Result",
     report: "Report own result", successful: "Successful", ack: "Acknowledge receipt",
-    acknowledged: "Receipt acknowledged", unacknowledged: "Not acknowledged yet",
+    acknowledged: "Receipt acknowledged", unacknowledged: "No receipt",
     evidence: "Details and evidence", empty: "No entries yet.",
+    messageFailed: "Direct delivery failed. There will be no further attempt.",
+    messageAttempt: "Direct delivery started. Receipt is unconfirmed.",
+    messageLogged: "Message recorded. Receipt is unconfirmed.",
+    messageUnknown: "Delivery unknown. The message will not be resent.",
     sent: "Saved. The task records its actual execution state.",
     connected: "Team state read. A configured CLI does not establish login or model availability.",
     disabled: "Team functionality has not been enabled in the local configuration.",
@@ -480,7 +488,7 @@ const words = {
     blocked: "Automatic receiver configuration incomplete",
     noTeam: "Create or select a team. Existing private tasks are not imported.",
     boundary: "Roles apply within this team and do not widen file, executable or account permissions. Receipt, execution and result are separate.",
-    sessionBoundary: "Automatic assignments start separate managed agent turns. Existing terminal sessions are not attached. ChatGPT and other external members handle their inbox through team MCP tools.",
+    sessionBoundary: "Automatic assignments start separate managed agent turns. Existing terminal sessions are not attached. External members can read history through team MCP tools.",
     unknownBoundary: "An unknown outcome is never automatically rerun. Only intentionally shared team data is displayed.",
     rolesMap: {coordinator: "Coordinator", worker: "Worker", reviewer: "Reviewer", observer: "Observer"},
     states: {queued: "Waiting to execute", queued_manual: "Waiting for external assignee",
@@ -555,6 +563,7 @@ async function api(path, payload) {
     headers: {Authorization: "Bearer " + token, "Content-Type": "application/json"}};
   if (payload !== undefined) {
     options.method = "POST";
+    if (path.endsWith("/messages")) options.redirect = "error";
     options.body = JSON.stringify(payload);
   }
   let response, result;
@@ -833,7 +842,11 @@ async function mutate(source, path, payload, created = false) {
     .map(control => [control, control.disabled]);
   for (const [control] of controls) control.disabled = true;
   const intent = path + "|" + (payload.member || "") + "|" + (source.id || "");
-  if (Object.hasOwn(payload, "idempotency_key")) {
+  const message = source.id === "send-message";
+  if (message) {
+    $("message-body").value = "";
+    $("message-reply").value = "";
+  } else if (Object.hasOwn(payload, "idempotency_key")) {
     if (!Object.hasOwn(pendingIntents, intent)) pendingIntents[intent] = payload.idempotency_key;
     payload.idempotency_key = pendingIntents[intent];
     saveIntents();
@@ -842,17 +855,28 @@ async function mutate(source, path, payload, created = false) {
   try {
     const value = await api(path, payload);
     succeeded = true;
+    if (message) {
+      await loadSelected();
+      const failed = value.wake_state === "failed";
+      notice(t(failed ? "messageFailed" :
+        value.wake_state === "waking" ? "messageAttempt" : "messageLogged"), failed);
+      return;
+    }
     delete pendingIntents[intent]; saveIntents();
     if (created) {
       catalog = await api("/api/team"); renderCatalog();
       $("team-select").value = value.id || value.team_id;
     }
     await loadSelected(); notice(t("sent"));
-    if (source.id === "send-message") $("message-body").value = "";
     if (source.id === "delegate-work") {
       $("work-title").value = ""; $("work-body").value = "";
     }
   } catch (error) {
+    if (message) {
+      if (error.code === "uncertain" || succeeded) notice(t("messageUnknown"), true);
+      else showError(error);
+      return;
+    }
     if (error.code === "uncertain" || succeeded) {
       uncertain = true;
       for (const [control, disabled] of controls) uncertainControls.set(control, disabled);

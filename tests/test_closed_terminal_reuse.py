@@ -7,7 +7,7 @@ from copy import deepcopy
 import pytest
 from conftest import request
 from test_process_lifecycle import gen
-from test_visible_handoff import callback, visible  # noqa: F401
+from test_visible_handoff import addressed_message, callback, visible  # noqa: F401
 
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.models import AgentInput, BridgeError, canonical
@@ -158,9 +158,7 @@ def install_native_model(monkeypatch, bridge, model):
         model["text"] = "› "
         if addressed is None:
             return  # Raw session.input has no internal work message or agent ACK.
-        message = next(
-            m for m in bridge.messages.receive("codex")["messages"] if m["id"] == addressed[0]
-        )
+        message = addressed_message(bridge, "codex", addressed[0])
         bridge.messages.ack("codex", message["id"], message["receipt"])
         bridge.messages.send(
             "codex",

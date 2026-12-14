@@ -59,7 +59,7 @@ KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Famil
 
 KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
 
-Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus, bevor du erneut sendest.
+Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustellen. Auf dem Mac prüft die Bridge den gewählten Terminaltab vor dem Einfügen und vor Return. Bei einem belegten oder falschen Ziel gibt es keine spätere Zustellung. Erfolg, Fehler und unklare Ausgänge bleiben im Verlauf. Das Lesen des Verlaufs löst weder Versand noch Quittierung aus. Antwort und Auftragsabschluss werden getrennt erfasst.
 
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 

@@ -64,13 +64,16 @@ def legacy_buffer(bridge, sender, value, target=None):
 
 
 @pytest.mark.parametrize("sender", ["grok_app", "chatgpt", "codex", "grok"])
-def test_normal_requests_are_immediate_for_all_four_senders(voices, sender):
+def test_non_dispatch_requests_only_record_history_for_all_four_senders(voices, sender):
     recipient = "grok" if sender == "codex" else "codex"
     value = message(recipient)
     sent = voices.messages.send(sender, value)
     assert sent["body"] == value.body and "message_buffer" not in sent
     assert voices.messages.send(sender, value)["id"] == sent["id"]
-    assert len(voices.messages.receive(recipient)["messages"]) == 1
+    assert not voices.messages.receive(recipient)["messages"]
+    history = voices.messages.conversation(recipient, sent["conversation_id"])["messages"]
+    assert [row["id"] for row in history] == [sent["id"]]
+    assert history[0]["receipt"] is history[0]["delivered"] is None
     assert not voices.messages.voice_channel.profile(sender)["voice_message_gate"]
     assert voices.store.db.execute("SELECT count(*) FROM voice_message_buffers").fetchone()[0] == 0
     with pytest.raises(BridgeError):
@@ -78,13 +81,15 @@ def test_normal_requests_are_immediate_for_all_four_senders(voices, sender):
 
 
 @pytest.mark.parametrize("sender", ["grok", "codex"])
-def test_terminal_messages_are_immediate_and_literal(voices, sender):
+def test_terminal_history_is_literal_without_redelivery(voices, sender):
     recipient = "codex" if sender == "grok" else "grok"
     for i, body in enumerate(["hello", "literal go-go-go"]):
         sent = voices.messages.send(sender, message(recipient, body, str(i)))
         assert sent["body"] == body
         assert "message_buffer" not in sent
-    assert len(voices.messages.receive(recipient)["messages"]) == 2
+    assert not voices.messages.receive(recipient)["messages"]
+    history = voices.messages.conversation(recipient, "outgoing")["messages"]
+    assert [row["body"] for row in history] == ["hello", "literal go-go-go"]
 
 
 def test_old_marker_is_literal_and_never_a_new_approval_requirement(voices):
@@ -162,8 +167,10 @@ def test_shared_channel_has_three_members_and_permanent_paginated_log(voices, co
         voices.store.db.execute("DELETE FROM messages WHERE id=?", (selected["id"],))
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         voices.store.db.execute("UPDATE messages SET body='changed' WHERE id=?", (selected["id"],))
-    received = channel.receive("chatgpt")["messages"][0]
-    channel.ack("chatgpt", received["id"], received["receipt"])
+    assert not channel.receive("chatgpt")["messages"]
+    assert channel.get("chatgpt", selected["id"])["receipt"] is None
+    with pytest.raises(BridgeError, match="matching delivery receipt"):
+        channel.ack("chatgpt", selected["id"], "no-receipt")
     assert len(channel.conversation("local", "eve-kira-shared")["messages"]) == 5
 
 

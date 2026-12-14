@@ -94,8 +94,12 @@ def authenticated_delivery(bridge):
             dispatch=False,
         ),
     )
-    delivered = bridge.messages.receive("other")["messages"][0]
-    return original["id"], delivered["receipt"]
+    bridge.messages.mark_input_started("other", original["id"])
+    bridge.store.db.execute(
+        "UPDATE messages SET receipt='fixture-activation' WHERE id=?", (original["id"],)
+    )
+    assert bridge.messages.receive("other")["messages"] == []
+    return original["id"], "fixture-activation"
 
 
 def test_activation_does_not_count_authenticated_final_reply_as_pending_handoff(bridge):
@@ -132,7 +136,7 @@ def test_activation_queued_ack_is_not_pending_delivery_but_running_stays_active(
         "INSERT INTO message_jobs(message_id,state) VALUES(?,'queued')",
         (message_id,),
     )
-    assert bridge.messages.activation_work_count() == 1
+    assert bridge.messages.activation_work_count() == 0
     bridge.messages.ack("other", message_id, receipt)
     assert bridge.messages.activation_work_count() == 0
     assert bridge.store.db.execute("SELECT state FROM message_jobs").fetchone()[0] == "queued"

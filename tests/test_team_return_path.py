@@ -53,12 +53,14 @@ async def test_directed_reply_is_pull_only_and_counts_only_real_recipient_ack(ht
         )
         question_id = question.structuredContent["id"]
         owner = await channel(pool, "owner")
-        assert owner["delivery_mode"] == "passive_pull"
+        assert owner["delivery_mode"] == "history_only"
         assert owner["push"]["team_reply_push"] == "not_supported"
         assert owner["incoming"]["unacknowledged"] == 1
         reference = owner["incoming"]["references"][0]
         assert reference["message_id"] == question_id and "body" not in reference
-        assert (await channel(pool, "peer"))["outgoing"]["awaiting_recipient_ack"] == 1
+        outgoing = (await channel(pool, "peer"))["outgoing"]
+        assert outgoing["awaiting_recipient_ack"] == 0
+        assert outgoing["historical_unacknowledged"] == 1
 
         # Retrieval and status reads are not acknowledgement.
         pulled = await pool.call("owner", "team_messages", {"team_id": "gateway"})
@@ -224,16 +226,14 @@ def test_role_handoff_never_lets_the_new_coordinator_ack_old_role_mail(domain):
 
 
 async def test_public_pull_after_direct_claim_has_no_second_automatic_effect(delivery):
-    """Characterization: same ID and receipt on pull; no re-claim, no second input."""
+    """The public mailbox cannot re-deliver a claimed message."""
     bridge, transport, direct, _, _ = delivery
     sent = new_message(bridge, "after-claim")
     claimed = bridge.message_receiver._claim(sent["id"], direct=True)
     assert claimed is not None
     first = bridge.messages.receive("grok")["messages"]
     second = bridge.messages.receive("grok")["messages"]
-    mine = [m for m in first if m["id"] == sent["id"]]
-    again = [m for m in second if m["id"] == sent["id"]]
-    assert mine and again and mine[0]["receipt"] == again[0]["receipt"]
+    assert first == second == []
     assert bridge.messages.get("chatgpt", sent["id"])["acknowledged"] is None
     assert not direct.submit("chatgpt", sent["id"])
     assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)

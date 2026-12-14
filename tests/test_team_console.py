@@ -1,6 +1,8 @@
 """Local browser authentication and real durable team operations, without models."""
 
 import json
+import shutil
+import subprocess
 
 import httpx
 import pytest
@@ -406,3 +408,49 @@ async def test_browser_rejects_oversized_duplicate_nonobject_and_unknown_json(te
             await client.post(endpoint, headers=request_headers, content=oversized)
         ).status_code == 413
     assert team_bridge.store.db.execute("SELECT count(*) FROM team_messages").fetchone()[0] == 0
+
+
+def test_message_form_attempts_once_without_retaining_a_pending_intent():
+    from kirabridge.team_console import JAVASCRIPT
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed for the team form behavior")
+    script = JAVASCRIPT[JAVASCRIPT.index("async function api(") : JAVASCRIPT.index("function key(")]
+    script += JAVASCRIPT[
+        JAVASCRIPT.index("async function mutate(") : JAVASCRIPT.index('$("create-team").addEvent')
+    ]
+    script += r"""
+const assert = require("node:assert/strict");
+let busy = false, uncertain = false, seen;
+const pendingIntents = {}, localStorage = {getItem: () => ""};
+const fields = {"message-body": {}, "message-reply": {}};
+const $ = key => fields[key], t = key => key, notice = key => {seen = key;};
+const fail = code => ({code}), loadSelected = async () => {};
+const form = {id: "send-message", disabled: false};
+(async () => {
+  for (const [outcome, label] of [
+    ["waking", "messageAttempt"], ["failed", "messageFailed"],
+    [undefined, "messageLogged"], ["disconnect", "messageUnknown"]
+  ]) {
+    let calls = 0;
+    $("message-body").value = "one attempt";
+    $("message-reply").value = "reference";
+    global.fetch = async (path, options) => {
+      calls++;
+      assert.equal(options.redirect, "error");
+      assert.equal(JSON.parse(options.body).idempotency_key, "fresh");
+      if (outcome === "disconnect") throw Error("offline");
+      return {ok: true, json: async () => ({wake_state: outcome})};
+    };
+    await mutate(form, "/api/team/test/messages", {idempotency_key: "fresh"});
+    assert.equal(calls, 1);
+    assert.equal(seen, label);
+    assert.equal($("message-body").value, "");
+    assert.equal($("message-reply").value, "");
+    assert.deepEqual(pendingIntents, {});
+    assert.equal(form.disabled || busy || uncertain, false);
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script], check=True, timeout=10)

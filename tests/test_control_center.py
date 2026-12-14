@@ -635,12 +635,9 @@ def test_all_agents_can_exchange_messages_even_with_ask_level(bridge, config):
                     idempotency_key=conversation,
                 ),
             )
-            received = bridge.messages.receive(recipient, conversation_id=sent["conversation_id"])[
-                "messages"
-            ][0]
-            assert received["sender"] == sender
-            done = bridge.messages.ack(recipient, sent["id"], received["receipt"])
-            assert done["acknowledged"]
+            assert not bridge.messages.receive(recipient)["messages"]
+            received = bridge.messages.get(recipient, sent["id"])
+            assert received["sender"] == sender and received["delivered"] is None
 
 
 def test_full_grant_does_not_keep_hidden_state_directory_exclusion(bridge, config):
@@ -662,7 +659,7 @@ def test_full_grant_does_not_keep_hidden_state_directory_exclusion(bridge, confi
     ]["ok"]
 
 
-def test_cached_dispatch_true_still_delivers_to_external_chat_client(bridge, config):
+def test_cached_dispatch_true_never_falls_back_to_external_mail(bridge, config):
     for name, other in [("codex", "chatgpt"), ("chatgpt", "codex")]:
         config.principals[name] = PrincipalConfig(
             permission_level="full",
@@ -680,8 +677,9 @@ def test_cached_dispatch_true_still_delivers_to_external_chat_client(bridge, con
             dispatch=True,
         ),
     )
-    assert sent["processing_route"] == "external_client_inbox" and sent["processing"] is None
-    received = bridge.messages.receive("chatgpt")["messages"][0]
+    assert sent["processing_route"] == "history_only" and sent["processing"] is None
+    assert not bridge.messages.receive("chatgpt")["messages"]
+    received = bridge.messages.get("chatgpt", sent["id"])
     assert received["id"] == sent["id"]
 
 
