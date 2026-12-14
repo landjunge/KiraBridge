@@ -606,3 +606,26 @@ async def test_return_window_rejects_input_or_turn_transition(bound, event):
     with pytest.raises(BridgeError) as error:
         await bound.observer.check_return_window(cursor)
     assert error.value.code == "codex_turn_changed"
+
+
+@pytest.mark.parametrize("extra", ["same", "different", "output"])
+async def test_input_receipt_rechecks_user_items_after_writer_probe(bound, monkeypatch, extra):
+    cursor = await prepared(bound)
+    append(bound.path, [events()[1]])
+    original = bound.observer._same_writer
+
+    async def writer(*args):
+        verified = await original(*args)
+        row = events(body="second" if extra == "different" else BODY)[1]
+        row["payload"]["item"]["id"] = "second-user"
+        append(bound.path, [events()[2] if extra == "output" else row])
+        return verified
+
+    monkeypatch.setattr(bound.observer, "_same_writer", writer)
+    proof = await bound.observer.input_receipt(
+        cursor, bound.binding, body=BODY, process_identity=bound.observe_identity
+    )
+    if extra == "output":
+        assert proof == {"turn_id": TURN, "user_item_id": "new-user"}
+    else:
+        assert proof is None

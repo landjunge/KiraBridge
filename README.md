@@ -69,6 +69,8 @@ History reads and resending with the same key cannot create another offer. KiraB
 
 To return team replies automatically to a local Codex coordinator, set `visible_handoffs.codex_return` to pair the authenticated CLI session (`host_session`, for example `codex#2`) with the bound Codex thread UUID (`thread_id`). Only a new request from that exact session can trigger a direct return. Without the assignment or session authentication, the reply stays in history.
 
+KiraBridge attempts to send identical reply text back to Codex only once per request (`reply_to`). A new idempotency key creates a separate history entry without triggering another send, even while the first attempt is pending or its outcome is unknown. A second user entry during log writer verification leaves input acceptance unconfirmed.
+
 For a visible terminal, the CLI process itself must write the thread log. A shared daemon alone cannot establish that link. If KiraBridge detects another user input or a turn transition after pasting, it skips Return. The pasted text may remain as a draft. Only a matching native turn receipt or a fresh matching user entry in the bound Codex log confirms input acceptance. Acknowledgement and completion remain separate. Earlier messages are never replayed.
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.

@@ -65,6 +65,14 @@ def _text(item, kind):
     return "".join(result)
 
 
+def _user_items(records):
+    for row in records:
+        if row.get("type") == "event_msg":
+            event = row["payload"]
+            if event.get("type") == "item_completed" and event["item"].get("type") == "UserMessage":
+                yield event
+
+
 def _answer(records, thread_id, body, *, watch_progress=False):
     """The first new root user turn must be ours; never search past a mismatch."""
     turn, user, final, completed = None, None, None, None
@@ -598,16 +606,7 @@ class CodexReplyObserver:
             records, _ = await asyncio.to_thread(
                 self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
             )
-            users = []
-            for row in records:
-                if row.get("type") != "event_msg":
-                    continue
-                event = row["payload"]
-                if (
-                    event.get("type") == "item_completed"
-                    and event["item"].get("type") == "UserMessage"
-                ):
-                    users.append(event)
+            users = list(_user_items(records))
             if not users:
                 continue
             event = users[0]
@@ -626,7 +625,8 @@ class CodexReplyObserver:
             verified, _ = await asyncio.to_thread(
                 self._snapshot, cursor["path"], cursor["thread_id"], cursor, cwd=cursor["cwd"]
             )
-            if verified[: len(records)] != records:
+            # Output may advance during writer verification, but the user item must stay unique.
+            if verified[: len(records)] != records or any(_user_items(verified[len(records) :])):
                 return None
             return {"turn_id": event["turn_id"], "user_item_id": event["item"]["id"]}
         return None

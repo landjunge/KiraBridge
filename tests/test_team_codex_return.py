@@ -331,3 +331,33 @@ async def test_ended_session_cannot_receive_pending_return(domain, tmp_path):
     assert end(domain.store, sent["recipient_session"])
     await dispatcher.ping_worker
     assert events(domain, sent)[-1][0] == "team.message_native_ping_denied"
+
+
+@pytest.mark.parametrize("uncertain", [False, True])
+async def test_new_key_cannot_repeat_codex_return(domain, tmp_path, uncertain):
+    dispatcher = configure(domain, tmp_path)
+    host = Host(domain.config.visible_handoffs.native_codex, uncertain=uncertain)
+    host.cwd = domain.config.team.workers["codex"].cwd
+    dispatcher.codex_host = host
+    original = ask(domain)
+    first = reply(domain, original)
+    pending = reply(domain, original, idempotency_key="pending")
+    await dispatcher.ping_worker
+    duplicate = reply(domain, original, recipient="codex", idempotency_key="later")
+    await dispatcher.ping_worker
+    assert [item[0] for item in host.deliveries] == [first["id"]]
+    for row in (pending, duplicate):
+        assert [kind for kind, _ in events(domain, row)] == ["team.message_recorded"]
+    assert (
+        reply(domain, original, recipient="codex", idempotency_key="later")["id"] == duplicate["id"]
+    )
+    changed = reply(domain, original, body="Updated result", idempotency_key="changed")
+    await dispatcher.ping_worker
+    other = domain.send(
+        "codex",
+        message(team_id=TEAM, recipient="local", idempotency_key="other"),
+        session=domain.config.visible_handoffs.codex_return.host_session,
+    )
+    separate = reply(domain, other, idempotency_key="separate")
+    await dispatcher.ping_worker
+    assert [item[0] for item in host.deliveries] == [first["id"], changed["id"], separate["id"]]

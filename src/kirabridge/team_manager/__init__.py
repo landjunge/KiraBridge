@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS team_messages (
 );
 CREATE INDEX IF NOT EXISTS team_message_order ON team_messages(team_id,seq);
 CREATE INDEX IF NOT EXISTS team_message_inbox ON team_messages(recipient,acknowledged);
+CREATE INDEX IF NOT EXISTS team_codex_replies ON team_messages(team_id,reply_to)
+ WHERE recipient='codex' AND kind IN ('answer','result');
 CREATE TABLE IF NOT EXISTS team_work (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
  team_id TEXT NOT NULL REFERENCES teams(id), assigned_by TEXT NOT NULL, assignee TEXT NOT NULL,
@@ -99,6 +101,8 @@ CREATE TABLE IF NOT EXISTS team_events (
 CREATE INDEX IF NOT EXISTS team_chatgpt_status_events ON team_events(team_id,seq)
  WHERE (CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.chatgpt_status_key') END)
  IS NOT NULL;
+CREATE INDEX IF NOT EXISTS team_codex_requests ON team_events(team_id,object_id)
+ WHERE kind='team.message_native_ping_requested';
 CREATE INDEX IF NOT EXISTS team_native_ping_queue ON team_events(seq,team_id,object_id)
  WHERE kind='team.message_native_ping_queued';
 CREATE INDEX IF NOT EXISTS team_native_ping_outcomes ON team_events(team_id,object_id,kind)
@@ -1360,6 +1364,21 @@ class TeamManager:
         finally:
             SENDER_SESSION.reset(token)
 
+    def _codex_return_requested(self, request):
+        # The same write transaction records the first request before dispatch.
+        # An unknown outcome or a still-running attempt must not permit a retry.
+        return (
+            self.store.db.execute(
+                "SELECT 1 FROM team_messages m JOIN team_events e "
+                "ON e.team_id=m.team_id AND e.object_id=m.id "
+                "WHERE m.team_id=? AND m.reply_to=? AND m.body=? "
+                "AND m.recipient='codex' AND m.kind IN ('answer','result') "
+                "AND e.kind='team.message_native_ping_requested' LIMIT 1",
+                (request.team_id, request.reply_to, request.body),
+            ).fetchone()
+            is not None
+        )
+
     def _send_entry(self, principal, request: TeamMessageSend):
         from kirabridge.message_manager import MessageSend
         from kirabridge.voice_channel import VOICE_PRINCIPALS
@@ -1504,6 +1523,7 @@ class TeamManager:
                     and recipient_session == target["host_session"]
                     and original
                     and json.loads(original[0]).get("codex_origin") == digest(target)
+                    and not self._codex_return_requested(request)
                 ):
                     return_target = target
                     can_wake = True
