@@ -18,7 +18,9 @@ from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 def demo_for_test(tmp_path, config):
     root = tmp_path / "demo"
     root.mkdir()
-    demo = AutomaticDemo(root, sys.executable, Path(__file__), timeout=2)
+    # The adapter deadline includes process startup, before the HTTP reply.
+    # Give explicit completed/failed events time to arrive on a loaded runner.
+    demo = AutomaticDemo(root, sys.executable, Path(__file__), timeout=15)
     demo.site = Path(config.principals["local"].roots[0])
     policy = config.principals["local"].model_copy(deep=True)
     policy.approval_mode = "automatic"
@@ -50,7 +52,12 @@ for event in [{'type':'thread.started','thread_id':'explicit-test-session'},
     async with MCPClientPool() as pool:
         await pool.connect(Peer("codex", url=endpoint, token="demo-test-" + "x" * 40))
         demo.pool = pool
-        first = await demo.turn("test-turn", "test double, no provider")
+        try:
+            first = await demo.turn("test-turn", "test double, no provider")
+        except RuntimeError as exc:
+            task = bridge.store.get("test-turn", "codex")
+            exc.add_note(f"Stored task error: {(task.get('error') or {}).get('code')}")
+            raise
         second = await demo.turn("test-turn", "test double, no provider")
         assert first["id"] == second["id"]
         assert (demo.site / "invocations").read_text() == "1\n"
@@ -127,7 +134,9 @@ async def test_failed_or_timed_out_turn_is_never_retried(
 ):
     bridge, endpoint = http_bridge
     demo = demo_for_test(tmp_path, config)
-    demo.timeout = 0.5 if outcome == "timeout" else 2
+    if outcome == "timeout":
+        # Let the child record its invocation before timing out during its 30s sleep.
+        demo.timeout = 5
     monkeypatch.setenv("DEMO_ERROR_TOKEN", "demo-error-" + "x" * 40)
     config.principals["codex"].token_env = "DEMO_ERROR_TOKEN"
     body = """import json,sys,time
@@ -147,7 +156,10 @@ print(json.dumps({'type':'turn.started'}),flush=True)
         demo.pool = pool
         with pytest.raises(RuntimeError, match="execution not confirmed"):
             await demo.turn("error-test", "explicit failing test double")
-        assert bridge.store.get("error-test", "codex")["state"] == expected
+        stored = bridge.store.get("error-test", "codex")
+        assert stored["state"] == expected
+        if outcome == "timeout":
+            assert stored["error"]["code"] == "agent_timeout"
         assert (demo.site / "error-invocations").read_text() == "1\n"
         assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
         assert not bridge.terminal.sessions
