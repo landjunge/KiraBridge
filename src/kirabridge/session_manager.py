@@ -1614,8 +1614,10 @@ class SessionManager:
                         if (
                             not can_reobserve
                             or reobserved
-                            or error.code != "session_observation_timeout"
-                            or observation.get("phase") != "native_process_catalog"
+                            or (error.code, observation.get("phase")) not in {
+                                ("session_observation_timeout", "native_process_catalog"),
+                                ("session_transport_unavailable", "native_terminal_read"),
+                            }
                             or observation.get("reason") != "timeout"
                         ):
                             raise

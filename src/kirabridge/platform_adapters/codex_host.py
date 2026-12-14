@@ -122,9 +122,9 @@ def _same_host_line(binding, actual):
     """Verify the pinned managed install with its version-specific compatibility rule.
 
     Never trusts a path outside CODEX_HOME/packages/app-server-daemon/releases/<v>/bin/codex.
-    The established 0.169 line remains patch-tolerant; 0.171.0, 0.172.0 and 0.173.0 pins are exact.
+    Only the established 0.169 line accepts patch updates. All other pins are exact.
     """
-    if binding.protocol_version in {"0.171.0", "0.172.0", "0.173.0"}:
+    if not binding.protocol_version.startswith("0.169."):
         return actual == binding.host_executable and _is_exact_pinned_release(
             binding, actual, binding.protocol_version
         )
@@ -257,7 +257,7 @@ class CodexHost:
                     initialized.get("codexHome") != binding.codex_home
                     or agent is None
                     or list(agent.groups()[:2]) != wanted
-                    or binding.protocol_version in {"0.171.0", "0.172.0", "0.173.0"}
+                    or not binding.protocol_version.startswith("0.169.")
                     and ".".join(agent.groups()) != binding.protocol_version
                 ):
                     raise refused("native_codex_host_unverified")
@@ -324,7 +324,7 @@ class CodexHost:
             raise refused("native_codex_target_not_ready")
         if (
             resume
-            and binding.protocol_version == "0.171.0"
+            and binding.protocol_version in {"0.171.0", "0.177.4"}
             and status.get("type") == "notLoaded"
             and thread.get("ephemeral") is False
         ):
@@ -562,7 +562,9 @@ class _RPC:
     async def call(self, method, params):
         self.counter += 1
         identifier = self.counter
-        async with asyncio.timeout(3):
+        # Loading persisted history on a cold host can exceed the normal RPC
+        # budget. Wait on this single resume, leaving input deadlines unchanged.
+        async with asyncio.timeout(15 if method == "thread/resume" else 3):
             await self.ws.send(json.dumps({"id": identifier, "method": method, "params": params}))
             for _ in range(64):
                 response = json.loads(await self.ws.recv())

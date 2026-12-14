@@ -89,3 +89,26 @@ async def test_delayed_target_allows_neighbor_and_never_replays_input(bridge, mo
         )
     assert changed.value.code == "session_selection_changed"
     assert len(posts) == 2
+
+
+@pytest.mark.parametrize(
+    "status,missing,code",
+    [
+        (1, True, "session_selection_changed"),
+        (1, False, "session_observation_invalid"),
+        (2, True, "session_observation_invalid"),
+    ],
+)
+async def test_failed_target_ps_never_retargets(monkeypatch, status, missing, code):
+    mac = terminal_app.TerminalAppTransport(asyncio.Lock(), desktop=object())
+    mac._ps_catalog = AsyncMock(return_value=(b"", status))
+    mac.native = AsyncMock()
+    stat = Mock(side_effect=FileNotFoundError if missing else None)
+    monkeypatch.setattr(terminal_app, "os", SimpleNamespace(stat=stat))
+    with pytest.raises(BridgeError) as error:
+        await mac._native_catalog("ttys006")
+    assert error.value.code == code
+    mac._ps_catalog.assert_awaited_once_with("ttys006")
+    mac.native.assert_not_awaited()
+    if status == 1:
+        stat.assert_called_once_with("/dev/ttys006")

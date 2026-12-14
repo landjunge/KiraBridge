@@ -479,7 +479,18 @@ class TerminalAppTransport:
         try:
             if target_tty is not None:
                 # A delayed process read must not leave us with an old window snapshot.
-                await ps_task
+                output, status = await ps_task
+                if status == 1 and not output:
+                    try:
+                        os.stat("/dev/" + target_tty)
+                    except FileNotFoundError:
+                        raise BridgeError(
+                            "session_selection_changed", "Selected terminal no longer exists"
+                        ) from None
+                    except OSError:
+                        pass  # Preserve process failure when absence is unproven.
+                if status != 0:
+                    raise _process_catalog_invalid("process_failed")
             target = "/dev/" + target_tty if target_tty is not None else None
             rows = await self.native(
                 "const targetTTY = "
@@ -492,9 +503,9 @@ class TerminalAppTransport:
      // process state, titles and contents for a specific handoff.
      if (targetTTY && !ttys.includes(targetTTY)) return [];
      const id = w.id(), b = w.bounds();
+     const index = w.index(), frontmost = w.frontmost(), miniaturized = w.miniaturized();
      return tabs.map((t, i) => ({
-      window_id:id, index:w.index(), frontmost:w.frontmost(),
-      miniaturized:w.miniaturized(),
+      window_id:id, index, frontmost, miniaturized,
       bounds:{x:b.x, y:b.y, width:b.width, height:b.height},
       script_tab_count:tabs.length, tab_index_in_script_window:i+1,
       tty:ttys[i], busy:t.busy(), selected:t.selected(),

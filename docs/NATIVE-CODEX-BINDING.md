@@ -1,7 +1,7 @@
 # Native Codex root binding
 
 Development source for macOS Intel. The route supports Codex 0.169 patches and
-the exact 0.171.0, 0.172.0 and 0.173.0 managed App-Server releases. The 0.173.0
+the exact 0.171.0, 0.172.0, 0.173.0 and 0.177.4 managed App-Server releases. The 0.173.0
 assessment covers source tests and an existing-host metadata probe.
 
 ## Problem and behavior
@@ -65,7 +65,7 @@ previous configuration reloads the same version pin.
 
 The existing Unix WebSocket is initialized and `thread/read(includeTurns=false)`
 must return the assigned thread and session, matching source, and no parent or
-attached owner. On the pinned 0.171.0 protocol, preflight can restore an explicitly
+attached owner. On the pinned 0.171.0 and 0.177.4 protocols, preflight can restore an explicitly
 persisted `notLoaded` root by its exact ID with `thread/resume(excludeTurns=true)`.
 Codex loads its own history. KiraBridge supplies no alternate path, history, CWD,
 model or permission override. A fresh read after this operation must confirm the

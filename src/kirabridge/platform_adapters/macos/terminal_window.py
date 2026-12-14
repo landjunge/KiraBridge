@@ -378,7 +378,20 @@ class TerminalWindowProof:
         return {"cg": windows, "ax": groups, "minimized": minimized}
 
     async def prepare(self):
-        self.logical_before = logical_windows(await self.terminal.window_inventory())
+        # No activation, creation or input yet. Repeat only this read if
+        # Terminal was too slow to answer the first Apple event.
+        try:
+            inventory = await self.terminal.window_inventory()
+        except BridgeError as error:
+            detail = getattr(error, "provider_error", None) or {}
+            if (
+                error.code != "session_transport_unavailable"
+                or detail.get("phase") != "native_terminal_read"
+                or detail.get("reason") != "timeout"
+            ):
+                raise
+            inventory = await self.terminal.window_inventory()
+        self.logical_before = logical_windows(inventory)
         await self.application()
         require(
             self.app is not None or not self.logical_before,
