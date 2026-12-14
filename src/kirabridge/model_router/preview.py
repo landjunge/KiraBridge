@@ -16,6 +16,18 @@ def auto_connector(config, tools=False):
     )
 
 
+async def _budget_status(manager, agent):
+    """Report only a decision. A preview never books spend or grants execution."""
+    try:
+        note = await manager.budget_note(agent)
+    except BridgeError as exc:
+        return "deny" if exc.code == "tollgate_budget_reached" else "unknown"
+    if note is None:
+        return "disabled"
+    verdict = note.get("decision")
+    return verdict if verdict in ("allow", "deny") else "unknown"
+
+
 async def preview(bridge, principal, provider, offset=0, model=None):
     scope = bridge.security.principal(principal, "agent.inspect")
     if (
@@ -67,7 +79,13 @@ async def preview(bridge, principal, provider, offset=0, model=None):
             if key in choices
             else "no_local_route"
         )
+    # A model can be served by multiple agents with different user envelopes.
+    budgets = {}
+    if model is not None and any(row["model"] == model for row in rows):
+        for name in dict.fromkeys(choices.get(model, [])):
+            budgets[name] = await _budget_status(bridge.agents, name)
     return {
+        "budget_by_agent": budgets,
         "schema": "kirabridge.model-preview.v1",
         "catalog": catalog,
         "pinned": {"provider": provider, "model": model} if model is not None else None,

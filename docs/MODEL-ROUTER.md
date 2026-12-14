@@ -94,3 +94,18 @@ reconciliation before another attempt. The adapter does not retry.
 Successful responses supply token counts and a catalogue estimate to the
 ledger. Cached input is estimated at the full input rate. The estimate is
 separate from any provider-reported cost.
+
+### Fixed-model preflight
+
+An exact model preview includes `budget_by_agent` only for matching local agents
+visible to the caller. Values are `allow`, `deny`, `unknown` or `disabled`.
+Catalog pages do not request budget decisions. Preview neither books spend nor
+opens the vault. The execution path still evaluates its own current budget.
+
+The optional OpenRouter issuer from the #872 test workspace requires a claimed
+task and an enrolled 4AllPass receiver. The offline fixture exercises the
+one-shot handoff with synthetic data. Neither module installs a signer or wires
+a live provider. A budget decision cannot establish vault access. Keep
+`credential_status` unverified until the receiver confirms the matching grant.
+Run the issuer and handoff tests with KIRABRIDGE_TEST_4ALLPASS_SOURCE pointing
+to the checkout containing protected_executor.

@@ -275,3 +275,27 @@ async def test_no_access_on_unscoped_dispatch(case):
         await case.manager.run_agent({}, case.args, case.principal, case.running, AsyncMock())
     case.resolver.assert_not_called()
     case.send.assert_not_called()
+
+
+@pytest.mark.parametrize("verdict", ["allow", "deny", "unknown", "disabled"])
+async def test_fixed_preview_budget_does_not_dispatch_or_expose_details(case, verdict):
+    bridge = SimpleNamespace(
+        agents=case.manager, security=SimpleNamespace(principal=lambda *_: case.principal)
+    )
+    note = AsyncMock(
+        return_value=None
+        if verdict == "disabled"
+        else {"decision": verdict, "reason": "private-detail"}
+    )
+    if verdict == "deny":
+        note.side_effect = BridgeError("tollgate_budget_reached", "private-detail")
+    case.manager.budget_note = note
+    result = await preview(bridge, "test", "groq", model=MODEL)
+    assert result["budget_by_agent"] == {"worker": verdict}
+    assert "private-detail" not in json.dumps(result)
+    note.assert_awaited_once_with("worker")
+    case.principal.agents = []
+    assert (await preview(bridge, "test", "groq", model=MODEL))["budget_by_agent"] == {}
+    note.assert_awaited_once()
+    case.resolver.assert_not_called()
+    case.send.assert_not_called()
