@@ -1,0 +1,1325 @@
+{
+  "date": "2026-12-14",
+  "profiles": {
+    "com.apple.AVB-Audio-Configuration": {
+      "version": "1320.3",
+      "build": "1320.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Vendor Name · „Herstellername“ ↔ „Nom du fournisseur“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Herstellername",
+          "version": "1320.3 (1320.3)"
+        }
+      ]
+    },
+    "com.apple.AccessibilityInspector": {
+      "version": "5.0",
+      "build": "165",
+      "actions": [
+        {
+          "status": "blocked",
+          "language": "en",
+          "evidence": "",
+          "limit": "Kein eindeutiger Rückvergleich in einer zweiten Sprache.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Notifications",
+          "version": "5.0 (165)"
+        }
+      ]
+    },
+    "com.apple.ActivityMonitor": {
+      "version": "10.14",
+      "build": "1040",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "SMCPUHistoryPanel · 8.title · „CPU-Verlauf“ ↔ „Historique du processeur“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.SMCPUHistoryPanel",
+          "title": "Bedienziel finden · CPU-Verlauf",
+          "version": "10.14 (1040)"
+        },
+        {
+          "status": "blocked",
+          "language": "",
+          "evidence": "",
+          "limit": "Kein stabiler eindeutiger AX-Menüpfad in einer laufenden Instanz bestätigt.",
+          "id": "menu.inspect",
+          "title": "Darstellung → Meine Prozesse",
+          "version": "10.14 (1040)"
+        }
+      ]
+    },
+    "com.apple.AddressBook": {
+      "version": "14.0",
+      "build": "2695.500.71",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Testname und .invalid-Adresse aus der vCard dekodiert. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Adressbuchzugriff oder Import.",
+          "id": "document.vcf",
+          "title": "vCard-Kontakt prüfen",
+          "version": "14.0 (2695.500.71)"
+        }
+      ]
+    },
+    "com.apple.AppStore": {
+      "version": "3.0",
+      "build": "1010.6.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · PAGE_TITLE_UPDATES · „Updates“ ↔ „Mises à jour“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Updates",
+          "version": "3.0 (1010.6.3)"
+        },
+        {
+          "status": "blocked",
+          "language": "",
+          "evidence": "",
+          "limit": "Kein stabiler eindeutiger AX-Menüpfad in einer laufenden Instanz bestätigt.",
+          "id": "menu.inspect",
+          "title": "App Store → Einstellungen",
+          "version": "3.0 (1010.6.3)"
+        }
+      ]
+    },
+    "com.apple.Automator": {
+      "version": "2.10",
+      "build": "528",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die Arbeitsablauf-Datei enthält keine Aktionen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Aktionen oder Ausführung.",
+          "id": "document.workflow",
+          "title": "Leeren Arbeitsablauf prüfen",
+          "version": "2.10 (528)"
+        }
+      ]
+    },
+    "com.apple.BluetoothFileExchange": {
+      "version": "9.0",
+      "build": "1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · kReloadToolTipKey · „Aktuelle Liste neu laden“ ↔ „Recharger la liste actuelle“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Aktuelle Liste neu laden",
+          "version": "9.0 (1)"
+        }
+      ]
+    },
+    "com.apple.CertificateAssistant": {
+      "version": "5.0",
+      "build": "55202",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Key Pair Information · „Informationen zum Schlüsselpaar“ ↔ „Informations de bi-clé“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Informationen zum Schlüsselpaar",
+          "version": "5.0 (55202)"
+        }
+      ]
+    },
+    "com.apple.Chess": {
+      "version": "3.18",
+      "build": "3.18",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 200501.title · „Spielprotokoll“ ↔ „Historique de la partie“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Spielprotokoll",
+          "version": "3.18 (3.18)"
+        }
+      ]
+    },
+    "com.apple.ColorSyncUtility": {
+      "version": "12.1.0",
+      "build": "431",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Zwei Pixel in Rot und Blau aus der PNG-Datei zurückgelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Änderung von Farbprofilen.",
+          "id": "document.png",
+          "title": "PNG-Farbmuster prüfen",
+          "version": "12.1.0 (431)"
+        }
+      ]
+    },
+    "com.apple.Console": {
+      "version": "1.1",
+      "build": "8.4.2",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die Testmarke 37 wurde aus der Datei gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Systemprotokolle gelesen.",
+          "id": "document.log",
+          "title": "Synthetischen Protokolleintrag lesen",
+          "version": "1.1 (8.4.2)"
+        }
+      ]
+    },
+    "com.apple.CreateML": {
+      "version": "6.0 Beta",
+      "build": "150",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "sprachneutral",
+          "evidence": "Exportierter Typ com.apple.createml.project ↔ .mlproj eindeutig. Deklarierte Rolle: Editor.",
+          "limit": "Nur Typdeklaration. Keine Datei geöffnet oder Laufzeit gestartet.",
+          "id": "type.mlproj",
+          "title": "Dateityp zuordnen · .mlproj",
+          "version": "6.0 Beta (150)"
+        }
+      ]
+    },
+    "com.apple.DVDPlayer": {
+      "version": "6.0",
+      "build": "5500.72",
+      "actions": [
+        {
+          "status": "blocked",
+          "language": "de",
+          "evidence": "",
+          "limit": "Mehrere Ressourcen passen zur Beschriftung.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Nächstes Kapitel",
+          "version": "6.0 (5500.72)"
+        }
+      ]
+    },
+    "com.apple.DeskCam": {
+      "version": "2.0",
+      "build": "587.140.11.0.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "DCAStringsForBuiltInUltraWide · SETUP_INSTRUCTION_ZOOM_DESK_VIEW · „Anzeigebereich auswählen“ ↔ „Sélectionner la zone d’affichage“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.DCAStringsForBuiltInUltraWide",
+          "title": "Bedienziel finden · Anzeigebereich auswählen",
+          "version": "2.0 (587.140.11.0.1)"
+        }
+      ]
+    },
+    "com.apple.Dictionary": {
+      "version": "2.3.0",
+      "build": "294",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 100403.title · „Ordner „Dictionaries“ öffnen“ ↔ „Ouvrir le dossier Dictionnaires“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Ordner „Dictionaries“ öffnen",
+          "version": "2.3.0 (294)"
+        }
+      ]
+    },
+    "com.apple.DigitalColorMeter": {
+      "version": "5.26",
+      "build": "5.26",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 576.title · „In Adobe RGB anzeigen“ ↔ „Afficher en Adobe RVB“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · In Adobe RGB anzeigen",
+          "version": "5.26 (5.26)"
+        }
+      ]
+    },
+    "com.apple.DirectoryUtility": {
+      "version": "6.4",
+      "build": "460.0.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 111.title · „Verzeichnisdienste-Hilfe“ ↔ „Aide Utilitaire d’annuaire“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Verzeichnisdienste-Hilfe",
+          "version": "6.4 (460.0.1)"
+        }
+      ]
+    },
+    "com.apple.DiskUtility": {
+      "version": "22.7",
+      "build": "2401",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · hCw-uw-zyb.title · „Alle Geräte einblenden“ ↔ „Afficher tous les appareils“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Alle Geräte einblenden",
+          "version": "22.7 (2401)"
+        }
+      ]
+    },
+    "com.apple.FaceTime": {
+      "version": "36",
+      "build": "36",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Keypad · „Ziffernblock“ ↔ „Clavier“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Ziffernblock",
+          "version": "36 (36)"
+        }
+      ]
+    },
+    "com.apple.FileMerge": {
+      "version": "2.11",
+      "build": "23006",
+      "actions": [
+        {
+          "status": "blocked",
+          "language": "en",
+          "evidence": "",
+          "limit": "Kein eindeutiger Rückvergleich in einer zweiten Sprache.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · differences",
+          "version": "2.11 (23006)"
+        }
+      ]
+    },
+    "com.apple.FolderActionsSetup": {
+      "version": "1.2",
+      "build": "38.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · z6F-FW-3nz.title · „Ersetzungen einblenden“ ↔ „Afficher les substitutions“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Ersetzungen einblenden",
+          "version": "1.2 (38.1)"
+        }
+      ]
+    },
+    "com.apple.FontBook": {
+      "version": "11.0",
+      "build": "506.6.0.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · mainMenu-specimenMode · „Als Probe anzeigen“ ↔ „Afficher sous forme d’échantillon“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Als Probe anzeigen",
+          "version": "11.0 (506.6.0.1)"
+        }
+      ]
+    },
+    "com.apple.GenerativePlaygroundApp": {
+      "version": "1.0",
+      "build": "1",
+      "actions": [
+        {
+          "status": "blocked",
+          "evidence": "macOS hat das Paket für diese Testdatei nicht eindeutig zugeordnet.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Bilderzeugung in der App.",
+          "id": "document.png",
+          "title": "PNG-Bildformat prüfen",
+          "version": "1.0 (1)"
+        }
+      ]
+    },
+    "com.apple.Home": {
+      "version": "9.0",
+      "build": "1026.7.18",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "HOLocalizable · HOTabCamerasTitle · „Kameras“ ↔ „Caméras“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.HOLocalizable",
+          "title": "Bedienziel finden · Kameras",
+          "version": "9.0 (1026.7.18)"
+        }
+      ]
+    },
+    "com.apple.Image_Capture": {
+      "version": "8.0",
+      "build": "1106",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · kICToolbarSize · „Größe“ ↔ „Taille“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Größe",
+          "version": "8.0 (1106)"
+        }
+      ]
+    },
+    "com.apple.Maps": {
+      "version": "3.0",
+      "build": "2864.26.4.18.4",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · [Menu] Satellite · „Satellit“ ↔ „Satellite“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Satellit",
+          "version": "3.0 (2864.26.4.18.4)"
+        }
+      ]
+    },
+    "com.apple.MobileSMS": {
+      "version": "14.0",
+      "build": "1402.700.63.1.21",
+      "actions": [
+        {
+          "status": "blocked",
+          "evidence": "macOS hat das Paket für diese Testdatei nicht eindeutig zugeordnet.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Chat, Entwurf oder Versand.",
+          "id": "document.png",
+          "title": "PNG-Anhang prüfen",
+          "version": "14.0 (1402.700.63.1.21)"
+        }
+      ]
+    },
+    "com.apple.Music": {
+      "version": "1.5.6",
+      "build": "1.5.6",
+      "actions": [
+        {
+          "id": "audio.equalizer",
+          "title": "Equalizer-Ressource und WAV-Typ bestimmen",
+          "status": "resources",
+          "language": "de, fr, es, en_GB, it",
+          "version": "1.5.6 (1.5.6)",
+          "evidence": "Lokalisierter Schlüssel und WAV-Unterstützung bestätigt. #906",
+          "limit": "Keine Mediathek, Wiedergabe oder Menübedienung."
+        }
+      ]
+    },
+    "com.apple.Notes": {
+      "version": "4.12.7",
+      "build": "2998.63.0.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Lokale Überschrift mit ID „note“ aus der Dokumentstruktur gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Notiz- oder Cloudzugriff.",
+          "id": "document.html",
+          "title": "Notizüberschrift aus HTML prüfen",
+          "version": "4.12.7 (2998.63.0.1)"
+        }
+      ]
+    },
+    "com.apple.Passwords": {
+      "version": "1.6",
+      "build": "20621.3.11.11.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · AutoFill & Passwords · „Automatisch ausfüllen & Passwörter“ ↔ „Remplissage automatique et mots de passe“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Automatisch ausfüllen & Passwörter",
+          "version": "1.6 (20621.3.11.11.3)"
+        }
+      ]
+    },
+    "com.apple.PhotoBooth": {
+      "version": "13.1",
+      "build": "1165",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 403.title · „Nächste Seite mit Effekten“ ↔ „Page d’effets suivante“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Nächste Seite mit Effekten",
+          "version": "13.1 (1165)"
+        }
+      ]
+    },
+    "com.apple.Photos": {
+      "version": "10.0",
+      "build": "770.0.172",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die isolierte XMP-Begleitdatei enthält vier Sterne. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Fotos oder Mediathek gelesen.",
+          "id": "document.xmp",
+          "title": "XMP-Bildbewertung prüfen",
+          "version": "10.0 (770.0.172)"
+        }
+      ]
+    },
+    "com.apple.PlaygroundsMac": {
+      "version": "4.7",
+      "build": "2088",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die Testmarke 37 wurde aus der Datei gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Codeausführung.",
+          "id": "document.playground",
+          "title": "Playground-Paket prüfen",
+          "version": "4.7 (2088)"
+        }
+      ]
+    },
+    "com.apple.Preview": {
+      "version": "11.0",
+      "build": "1069.7.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Menü in zwei Sprachen. PDFKit las Seite 2 von 2 mit 347 × 480 pt.",
+          "language": "de, fr",
+          "limit": "Keine PDF in Vorschau geöffnet. Sprung im Fenster ungeprüft.",
+          "id": "pdf.page",
+          "title": "Gehe zu Seite → zweite PDF-Seite",
+          "version": "11.0 (1069.7.1)"
+        },
+        {
+          "status": "live",
+          "language": "de",
+          "evidence": "Menüelement zweimal über AX identifiziert. AXPress vorhanden, deaktiviert.",
+          "limit": "Nur gelesen. Menübefehl nicht ausgelöst.",
+          "id": "menu.inspect",
+          "title": "Gehe zu → Gehe zu Seite",
+          "version": "11.0 (1069.7.1)"
+        }
+      ]
+    },
+    "com.apple.QuickTimePlayerX": {
+      "version": "10.5",
+      "build": "1216.2",
+      "actions": [
+        {
+          "id": "media.duration",
+          "title": "Dauer mit PCM-Frames vergleichen",
+          "status": "live",
+          "language": "de",
+          "version": "10.5 (1216.2)",
+          "evidence": "13 Sekunden zweimal angezeigt und anhand der WAV-Datei bestätigt. #902",
+          "limit": "Nur ganzzahlige WAV-Dauer. Keine Wiedergabe."
+        }
+      ]
+    },
+    "com.apple.RealityComposerPro": {
+      "version": "2.0",
+      "build": "448.0.16.0.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "sprachneutral",
+          "evidence": "Exportierter Typ com.apple.realitycomposerpro ↔ .realitycomposerpro eindeutig. Deklarierte Rolle: Editor.",
+          "limit": "Nur Typdeklaration. Keine Datei geöffnet oder Laufzeit gestartet.",
+          "id": "type.realitycomposerpro",
+          "title": "Dateityp zuordnen · .realitycomposerpro",
+          "version": "2.0 (448.0.16.0.3)"
+        }
+      ]
+    },
+    "com.apple.RemoteDesktop": {
+      "version": "3.10",
+      "build": "650.9.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "English, German",
+          "evidence": "Localizable · contextualMenuShowDetailedProgress · „Show Detailed Progress“ ↔ „Detaillierten Status einblenden“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Show Detailed Progress",
+          "version": "3.10 (650.9.1)"
+        }
+      ]
+    },
+    "com.apple.Safari": {
+      "version": "26.3",
+      "build": "20623.2.7.18.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Lokale Überschrift mit ID „note“ aus der Dokumentstruktur gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Tab oder Netzwerkaufruf.",
+          "id": "document.html",
+          "title": "Lokales HTML-Ziel prüfen",
+          "version": "26.3 (20623.2.7.18.1)"
+        }
+      ]
+    },
+    "com.apple.ScreenSharing": {
+      "version": "5.3",
+      "build": "714.6.2",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 100536.title · „Dateiübertragungen“ ↔ „Transferts de fichiers“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Dateiübertragungen",
+          "version": "5.3 (714.6.2)"
+        }
+      ]
+    },
+    "com.apple.ScriptEditor2": {
+      "version": "2.11",
+      "build": "231",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die Testmarke 37 wurde aus der Datei gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Skriptausführung.",
+          "id": "document.applescript",
+          "title": "AppleScript-Quelldatei prüfen",
+          "version": "2.11 (231)"
+        }
+      ]
+    },
+    "com.apple.Stickies": {
+      "version": "10.3",
+      "build": "10.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 483.title · „Dokument jetzt prüfen“ ↔ „Vérifier le document maintenant“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Dokument jetzt prüfen",
+          "version": "10.3 (10.3)"
+        }
+      ]
+    },
+    "com.apple.SystemProfiler": {
+      "version": "11.0",
+      "build": "915",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Ein synthetischer Eintrag wurde im Testbericht gefunden. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Geräteinventar gelesen.",
+          "id": "document.spx",
+          "title": "Testbericht auswerten",
+          "version": "11.0 (915)"
+        }
+      ]
+    },
+    "com.apple.TV": {
+      "version": "1.5.6",
+      "build": "1.5.6",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Eine 64 × 64 Pixel große Videospur im QuickTime-Container gefunden. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Keine Wiedergabe oder Mediathek.",
+          "id": "document.mov",
+          "title": "Testfilm und Bildgröße prüfen",
+          "version": "1.5.6 (1.5.6)"
+        }
+      ]
+    },
+    "com.apple.Terminal": {
+      "version": "2.14",
+      "build": "455.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "TTWindow · 77.title · „Tab-Informationen“ ↔ „Inspecter l’onglet“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.TTWindow",
+          "title": "Bedienziel finden · Tab-Informationen",
+          "version": "2.14 (455.1)"
+        }
+      ]
+    },
+    "com.apple.TestFlight": {
+      "version": "3.8.0",
+      "build": "499.2",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "OALocalizable · BUILD_DETAILS_TITLE · „App-Details“ ↔ „Détails de l’app“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.OALocalizable",
+          "title": "Bedienziel finden · App-Details",
+          "version": "3.8.0 (499.2)"
+        }
+      ]
+    },
+    "com.apple.TextEdit": {
+      "version": "1.20",
+      "build": "409",
+      "actions": [
+        {
+          "id": "document.text",
+          "title": "Dokumenttext abgleichen",
+          "status": "live",
+          "language": "sprachneutral",
+          "version": "1.20 (409)",
+          "evidence": "UTF-8-Testdatei zweimal vollständig abgeglichen. #899",
+          "limit": "Keine Schreibprüfung."
+        }
+      ]
+    },
+    "com.apple.Ticket-Viewer": {
+      "version": "4.1",
+      "build": "45",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "TicketViewer · 758.title · „Diagnose-Informationen“ ↔ „Informations de diagnostic“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.TicketViewer",
+          "title": "Bedienziel finden · Diagnose-Informationen",
+          "version": "4.1 (45)"
+        }
+      ]
+    },
+    "com.apple.VoiceMemos": {
+      "version": "3.1",
+      "build": "1274",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · PLAYBACK_SPEED · „Wiedergabetempo“ ↔ „Vitesse de lecture“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Wiedergabetempo",
+          "version": "3.1 (1274)"
+        }
+      ]
+    },
+    "com.apple.VoiceOverUtility": {
+      "version": "10",
+      "build": "964.12.11",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Braille-LayoutTab · GZ2-ht-srN.title · „Mehrere Objekte anzeigen“ ↔ „Afficher plusieurs éléments“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Braille-LayoutTab",
+          "title": "Bedienziel finden · Mehrere Objekte anzeigen",
+          "version": "10 (964.12.11)"
+        }
+      ]
+    },
+    "com.apple.airport.airportutility": {
+      "version": "6.3.9",
+      "build": "639.26",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 1749.title · „AirPort-Analyse“ ↔ „Analyse AirPort…“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · AirPort-Analyse",
+          "version": "6.3.9 (639.26)"
+        }
+      ]
+    },
+    "com.apple.appleseed.FeedbackAssistant": {
+      "version": "5.1",
+      "build": "577.4",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 1s8-rp-OId.title · „Seed-Programm: F&A“ ↔ „Questions et réponses sur le programme de test“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Seed-Programm: F&A",
+          "version": "5.1 (577.4)"
+        }
+      ]
+    },
+    "com.apple.archiveutility": {
+      "version": "10.15",
+      "build": "165.1.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Archivpfad, CRC und Testinhalt stimmen überein. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Entpacken auf die Platte.",
+          "id": "document.zip",
+          "title": "Archivinhalt und Prüfsumme lesen",
+          "version": "10.15 (165.1.1)"
+        }
+      ]
+    },
+    "com.apple.audio.AudioMIDISetup": {
+      "version": "3.6",
+      "build": "3.6",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 454.title · „MIDI-Studio einblenden“ ↔ „Afficher le studio MIDI“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · MIDI-Studio einblenden",
+          "version": "3.6 (3.6)"
+        }
+      ]
+    },
+    "com.apple.backup.launcher": {
+      "version": "1.3",
+      "build": "61",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Menu · Enter Time Machine · „Time Machine öffnen“ ↔ „Entrer dans Time Machine“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Menu",
+          "title": "Bedienziel finden · Time Machine öffnen",
+          "version": "1.3 (61)"
+        }
+      ]
+    },
+    "com.apple.bootcampassistant": {
+      "version": "6.1.0",
+      "build": "6344",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · BOOTCAMP_DOWNLOAD · „Windows-Supportsoftware“ ↔ „Logiciel de prise en charge de Windows“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Windows-Supportsoftware",
+          "version": "6.1.0 (6344)"
+        }
+      ]
+    },
+    "com.apple.calculator": {
+      "version": "11.0",
+      "build": "224",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Modus und Funktion zugeordnet. Referenzwert √1764 = 42 rückgeprüft.",
+          "language": "de, fr",
+          "limit": "Rechenprobe im Adapter. Keine Eingabe oder Anzeige im Rechner.",
+          "id": "scientific.sqrt",
+          "title": "Wissenschaftlich → Quadratwurzel",
+          "version": "11.0 (224)"
+        }
+      ]
+    },
+    "com.apple.clock": {
+      "version": "1.1",
+      "build": "62",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · VIEW_DIGITAL_STOPWATCH · „Digitale Stoppuhr anzeigen“ ↔ „Afficher le chronomètre numérique“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Digitale Stoppuhr anzeigen",
+          "version": "1.1 (62)"
+        }
+      ]
+    },
+    "com.apple.displaycalibrator": {
+      "version": "",
+      "build": "211.0.1",
+      "actions": [
+        {
+          "status": "blocked",
+          "language": "de",
+          "evidence": "",
+          "limit": "Mehrere Ressourcen passen zur Beschriftung.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Transformationen",
+          "version": "– (211.0.1)"
+        }
+      ]
+    },
+    "com.apple.dt.Instruments": {
+      "version": "16.0",
+      "build": "64566.200.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "sprachneutral",
+          "evidence": "Exportierter Typ com.apple.instruments.trace ↔ .trace eindeutig. Deklarierte Rolle: Editor.",
+          "limit": "Nur Typdeklaration. Keine Datei geöffnet oder Laufzeit gestartet.",
+          "id": "type.trace",
+          "title": "Dateityp zuordnen · .trace",
+          "version": "16.0 (64566.200.1)"
+        }
+      ]
+    },
+    "com.apple.dt.Xcode": {
+      "version": "16.0",
+      "build": "23051",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Die Testmarke 37 wurde aus der Datei gelesen. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Build oder Projektzugriff.",
+          "id": "document.swift",
+          "title": "Swift-Quelldatei prüfen",
+          "version": "16.0 (23051)"
+        }
+      ]
+    },
+    "com.apple.exposelauncher": {
+      "version": "1.2",
+      "build": "61",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Menu · Show Application Windows · „Programmfenster einblenden“ ↔ „Afficher les fenêtres de l’application“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Menu",
+          "title": "Bedienziel finden · Programmfenster einblenden",
+          "version": "1.2 (61)"
+        }
+      ]
+    },
+    "com.apple.finder": {
+      "version": "15.5",
+      "build": "1732.6.4.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Menü und Größenfeld zugeordnet. 4097 Bytes per Dateistatus und Inhalt bestätigt.",
+          "language": "de, fr",
+          "limit": "Kein Finder-Fenster ausgelesen. Angezeigte Rundung offen.",
+          "id": "file.size",
+          "title": "Informationen → Allgemein → Größe",
+          "version": "15.5 (1732.6.4.1)"
+        },
+        {
+          "status": "live",
+          "language": "de",
+          "evidence": "Menüelement zweimal über AX identifiziert. AXPress vorhanden, aktiviert.",
+          "limit": "Nur gelesen. Menübefehl nicht ausgelöst.",
+          "id": "menu.inspect",
+          "title": "Darstellung → Darstellungsoptionen einblenden",
+          "version": "15.5 (1732.6.4.1)"
+        }
+      ]
+    },
+    "com.apple.findmy": {
+      "version": "4.0",
+      "build": "415.26.4.2.13",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · DEVICE_LIST_MY_DEVICES_SECTION_TITLE · „Meine Geräte“ ↔ „Mes appareils“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Meine Geräte",
+          "version": "4.0 (415.26.4.2.13)"
+        }
+      ]
+    },
+    "com.apple.freeform": {
+      "version": "3.5",
+      "build": "419.121.1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "CRLMacMainMenu · 0le-p5-KLa.title · „Auf Auswahl zoomen“ ↔ „Ajuster à la sélection“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.CRLMacMainMenu",
+          "title": "Bedienziel finden · Auf Auswahl zoomen",
+          "version": "3.5 (419.121.1)"
+        }
+      ]
+    },
+    "com.apple.garageband10": {
+      "version": "10.4.13",
+      "build": "6514",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "16.000 PCM-Frames entsprechen zwei Sekunden. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Projektzugriff oder Import.",
+          "id": "document.wav",
+          "title": "Länge der Audiospur prüfen",
+          "version": "10.4.13 (6514)"
+        }
+      ]
+    },
+    "com.apple.grapher": {
+      "version": "2.7",
+      "build": "1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 388.title · „Gleichungspalette einblenden“ ↔ „Afficher la palette d’équation“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Gleichungspalette einblenden",
+          "version": "2.7 (1)"
+        }
+      ]
+    },
+    "com.apple.helpviewer": {
+      "version": "15.7",
+      "build": "506.4.2",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · Find · „Suchen“ ↔ „Recherche“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Suchen",
+          "version": "15.7 (506.4.2)"
+        }
+      ]
+    },
+    "com.apple.iBooksX": {
+      "version": "7.6",
+      "build": "6387",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Lesereihenfolge, Manifest und Kapitel 17 stimmen überein. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Bibliothekszugriff oder Import.",
+          "id": "document.epub",
+          "title": "EPUB-Lesereihenfolge prüfen",
+          "version": "7.6 (6387)"
+        }
+      ]
+    },
+    "com.apple.iCal": {
+      "version": "15.0",
+      "build": "2995.7.1",
+      "actions": [
+        {
+          "status": "adapter",
+          "evidence": "Aus Beginn und Ende des Testtermins ergeben sich 25 Minuten. Dateityp und macOS-Zuordnung bestätigt.",
+          "language": "sprachneutral",
+          "limit": "Keine Fensterbedienung. Kein Import oder Kalendereintrag.",
+          "id": "document.ics",
+          "title": "Kalendertermin und Dauer prüfen",
+          "version": "15.0 (2995.7.1)"
+        }
+      ]
+    },
+    "com.apple.iMovieApp": {
+      "version": "10.4.4",
+      "build": "445223",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "PELocalizable · GoToInspector · „Zu Informationen wechseln“ ↔ „Aller à l’inspecteur“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.PELocalizable",
+          "title": "Bedienziel finden · Zu Informationen wechseln",
+          "version": "10.4.4 (445223)"
+        }
+      ]
+    },
+    "com.apple.iPhoto": {
+      "version": "9.6.1",
+      "build": "910.42",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "English, German",
+          "evidence": "Localizable · ACShowInfo · „Show Info“ ↔ „Information einblenden“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Show Info",
+          "version": "9.6.1 (910.42)"
+        }
+      ]
+    },
+    "com.apple.iphonesimulator": {
+      "version": "16.0",
+      "build": "1038",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "sprachneutral",
+          "evidence": "Exportierter Typ com.apple.CoreSimulator.SimRuntime ↔ .simruntime eindeutig.",
+          "limit": "Nur Typdeklaration. Keine Datei geöffnet oder Laufzeit gestartet.",
+          "id": "type.simruntime",
+          "title": "Dateityp zuordnen · .simruntime",
+          "version": "16.0 (1038)"
+        }
+      ]
+    },
+    "com.apple.keychainaccess": {
+      "version": "11.0",
+      "build": "55324.100.7",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · 58.title · „Über „Schlüsselbundverwaltung““ ↔ „À propos de Trousseaux d’accès“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Über „Schlüsselbundverwaltung“",
+          "version": "11.0 (55324.100.7)"
+        }
+      ]
+    },
+    "com.apple.logic10": {
+      "version": "12.2",
+      "build": "6644",
+      "actions": [
+        {
+          "id": "audio.ioBufferSize",
+          "title": "I/O-Puffergröße lesen",
+          "status": "live",
+          "language": "de",
+          "version": "12.2 (6644)",
+          "evidence": "Zweimal 128 Samples im Reiter Geräte. #899",
+          "limit": "Keine Wertänderung. Aktivierung war separat erforderlich."
+        }
+      ]
+    },
+    "com.apple.mail": {
+      "version": "16.0",
+      "build": "3826.700.81.1.4",
+      "actions": [
+        {
+          "id": "message.subject",
+          "title": "Nachrichtenkopf und Betreff prüfen",
+          "status": "adapter",
+          "language": "sprachneutral",
+          "version": "16.0 (3826.700.81.1.4)",
+          "evidence": "Synthetische EML und simulierte AX-Daten. #906",
+          "limit": "Kein Postfachzugriff. Nachrichtentext live unbestätigt."
+        }
+      ]
+    },
+    "com.apple.news": {
+      "version": "10.5",
+      "build": "5698",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "en, fr_CA",
+          "evidence": "Localizable · Search · „Search“ ↔ „Rechercher“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Search",
+          "version": "10.5 (5698)"
+        }
+      ]
+    },
+    "com.apple.podcasts": {
+      "version": "1.1.0",
+      "build": "4024.700.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · TRANSCRIPT_ACCESSIBILITY_ACTION_SHOW_MENU · „Transkriptmenü einblenden“ ↔ „Afficher le menu de transcription“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Transkriptmenü einblenden",
+          "version": "1.1.0 (4024.700.3)"
+        }
+      ]
+    },
+    "com.apple.printcenter": {
+      "version": "1.0",
+      "build": "12.3",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Printer Pools · „Drucker-Pools“ ↔ „Groupes d’imprimantes“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Drucker-Pools",
+          "version": "1.0 (12.3)"
+        }
+      ]
+    },
+    "com.apple.reminders": {
+      "version": "7.0",
+      "build": "3740",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "MainMenu · lUC-Xs-xlt.title · „Alle Unteraufgaben ausblenden“ ↔ „Masquer toutes les sous-tâches“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.MainMenu",
+          "title": "Bedienziel finden · Alle Unteraufgaben ausblenden",
+          "version": "7.0 (3740)"
+        }
+      ]
+    },
+    "com.apple.shortcuts": {
+      "version": "7.0",
+      "build": "3612.0.2.5",
+      "actions": [
+        {
+          "id": "qr.create",
+          "title": "QR-Code erstellen und dekodieren",
+          "status": "live",
+          "language": "de",
+          "version": "7.0 (3612.0.2.5)",
+          "evidence": "Website-Zweig und QR-Vorschau mit .invalid-Testadresse bestätigt. #902",
+          "limit": "Keine gespeicherte PNG nachgewiesen."
+        }
+      ]
+    },
+    "com.apple.stocks": {
+      "version": "7.4",
+      "build": "1577",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Privacy Title · „Datenschutz“ ↔ „Confidentialité“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Datenschutz",
+          "version": "7.4 (1577)"
+        }
+      ]
+    },
+    "com.apple.systempreferences": {
+      "version": "15.0",
+      "build": "15.0",
+      "actions": [
+        {
+          "status": "resources",
+          "evidence": "Seitenleiste, Allgemein-Erweiterung, Info-Modul und macOS-Feld verknüpft.",
+          "language": "de, fr",
+          "limit": "Nur Paketdaten. Keine Geräteinformationen oder Einstellungen gelesen.",
+          "id": "general.about.os",
+          "title": "Allgemein → Info → macOS",
+          "version": "15.0 (15.0)"
+        },
+        {
+          "status": "blocked",
+          "language": "",
+          "evidence": "",
+          "limit": "Kein stabiler eindeutiger AX-Menüpfad in einer laufenden Instanz bestätigt.",
+          "id": "menu.inspect",
+          "title": "Darstellung → Allgemein",
+          "version": "15.0 (15.0)"
+        }
+      ]
+    },
+    "com.apple.weather": {
+      "version": "5.1",
+      "build": "881",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · Open Air Quality Details · „Details zur Luftqualität öffnen“ ↔ „Ouvrir les données de qualité de l’air“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Details zur Luftqualität öffnen",
+          "version": "5.1 (881)"
+        }
+      ]
+    },
+    "com.apple.widgetkit.simulator": {
+      "version": "1.0",
+      "build": "1",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "sprachneutral",
+          "evidence": "Exportierter Typ com.apple.widgetkit.simulator.timeline ↔ .chrono-timeline eindeutig. Deklarierte Rolle: Viewer.",
+          "limit": "Nur Typdeklaration. Keine Datei geöffnet oder Laufzeit gestartet.",
+          "id": "type.chrono-timeline",
+          "title": "Dateityp zuordnen · .chrono-timeline",
+          "version": "1.0 (1)"
+        }
+      ]
+    },
+    "com.apple.wifi.diagnostics": {
+      "version": "11.0",
+      "build": "1163",
+      "actions": [
+        {
+          "status": "resources",
+          "language": "de, fr",
+          "evidence": "Localizable · kWDLocCurrentChannelNetworks · „Aktuelle WLAN-Kanäle“ ↔ „Réseaux Wi-Fi du canal actuel“",
+          "limit": "Nur lokalisierte Ressource. Sichtbarkeit und Bedienung in der App offen.",
+          "id": "label.Localizable",
+          "title": "Bedienziel finden · Aktuelle WLAN-Kanäle",
+          "version": "11.0 (1163)"
+        }
+      ]
+    }
+  }
+}

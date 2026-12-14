@@ -1718,3 +1718,97 @@ loadAgentCards();
 refresh();
 
 $("mobile-process").addEventListener("change",mobileControls);$("mobile-start").addEventListener("click",()=>{const service=$("mobile-process").value;perform(()=>act(service,"start"));});$("mobile-restart").addEventListener("click",()=>{const service=$("mobile-process").value;perform(()=>act(service,"restart"));});
+
+// The inventory is never part of periodic status refreshes. Catalog entries are
+// observations, not commands. Render all bundle and action data as plain text.
+function bindAppleCatalog(){
+ const root=$("apple-catalog");
+ if(!root)return;
+ const search=$("apple-search"),filter=$("apple-filter"),reload=$("apple-reload");
+ const results=$("apple-results"),status=$("apple-status");
+ let apps=null,busy=false,error=false,labels;
+ function badge(key){
+  const mark=node("span",labels[key],"apple-mark");
+  mark.dataset.proof=key;
+  return mark;
+ }
+ function render(){
+  if(!apps){
+   status.textContent=error?localized("Katalog nicht verfügbar. Bitte neu laden.","Catalog unavailable. Try reloading."):
+    busy?localized("Apple-Apps werden erfasst …","Reading Apple apps …"):"";
+   return;
+  }
+  const query=search.value.trim().toLocaleLowerCase(),selected=filter.value;
+  const rows=document.createDocumentFragment();
+  let count=0;
+  for(const app of apps){
+   const actions=app.actions.filter(action=>!selected||action.status===selected);
+   const blocked=app.blocker||!app.actions.length;
+   if(!actions.length&&!(blocked&&(!selected||selected==="blocked")))continue;
+   const terms=[app.name,app.bundle,app.version,app.build,app.blocker,
+    ...actions.flatMap(a=>[a.title,a.id,a.version,a.language,a.evidence,a.limit])];
+   if(query&&!terms.join(" ").toLocaleLowerCase().includes(query))continue;
+   count++;
+   const row=node("details"),summary=node("summary"),meta=node("span",undefined,"apple-meta");
+   meta.append(node("strong",app.name||app.bundle),node("span",[app.version,app.build&&"("+app.build+")"].filter(Boolean).join(" "),"small"));
+   summary.append(meta);
+   const states=new Set(actions.map(a=>a.status));
+   if(blocked&&(!selected||selected==="blocked"))states.add("blocked");
+   for(const state of states)summary.append(badge(state));
+   row.append(summary,node("p",app.bundle,"small"));
+   if(app.blocker)row.append(node("p",app.blocker,"apple-limit"));
+   for(const action of actions){
+    const section=node("section"),title=node("h3",action.title||action.id);
+    title.append(badge(action.status));
+    section.append(title,node("p",[action.id,action.version,action.language].filter(Boolean).join(" · "),"small"));
+    if(action.evidence)section.append(node("p",action.evidence));
+    if(action.limit)section.append(node("p",action.limit,"apple-limit"));
+    row.append(section);
+   }
+   rows.append(row);
+  }
+  results.replaceChildren(rows);
+  status.textContent=!apps.length?localized("Keine Apple-Apps erfasst.","No Apple apps recorded."):
+   count?localized(count+" von "+apps.length+" Apps",count+" of "+apps.length+" apps"):
+   localized("Keine Treffer. Suche oder Filter ändern.","No matches. Change the search or filter.");
+ }
+ function translate(){
+  labels={live:localized("Live geprüft","Live check"),adapter:localized("Adaptertest","Adapter test"),
+   resources:localized("Ressourcen","Resources"),blocked:localized("Blockiert","Blocked")};
+  $("apple-heading").textContent=localized("Apple-Apps","Apple apps");
+  $("apple-hint").textContent=localized("Aktionen und Nachweise auf diesem Mac","Actions and evidence on this Mac");
+  $("apple-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
+  $("apple-filter-label").textContent=localized("Nachweis","Evidence");
+  reload.textContent=localized("Neu laden","Reload");
+  const current=filter.value;
+  filter.replaceChildren(new Option(localized("Alle","All"),""),...Object.entries(labels).map(([id,label])=>new Option(label,id)));
+  filter.value=current;
+  render();
+ }
+ async function load(){
+  if(busy)return;
+  busy=true;error=false;apps=null;
+  reload.disabled=true;
+  results.setAttribute("aria-busy","true");
+  results.replaceChildren();
+  render();
+  try{
+   const data=await observe("/api/apple-apps",{cache:"no-store"});
+   if(!Array.isArray(data.apps)||!data.apps.every(app=>Array.isArray(app?.actions)&&
+      app.actions.every(action=>Object.hasOwn(labels,action?.status))))throw Error();
+   apps=data.apps;
+  }catch(_){error=true;}
+  finally{
+   busy=false;reload.disabled=false;
+   results.setAttribute("aria-busy","false");
+   render();
+  }
+ }
+ translate();
+ root.addEventListener("toggle",()=>{if(root.open&&!apps)load();});
+ reload.addEventListener("click",load);
+ search.addEventListener("input",render);
+ filter.addEventListener("change",render);
+ window.addEventListener("np-kirabridge-language",translate);
+}
+bindAppleCatalog();

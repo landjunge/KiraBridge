@@ -43,6 +43,20 @@
     <div id="cli-cards" class="cli-cards" aria-busy="true"></div>
     <p id="cli-status" class="small" role="status" data-kb-text="checkingAgents">Agentenstatus wird geladen …</p>
   </section>
+  <details class="apple-catalog" id="apple-catalog">
+    <summary><strong id="apple-heading">Apple-Apps</strong> <span class="small" id="apple-hint">Aktionen und Nachweise auf diesem Mac</span></summary>
+    <div class="apple-filters">
+      <label class="np-field"><span id="apple-search-label">App oder Aktion suchen</span>
+        <input type="search" id="apple-search" autocomplete="off" aria-controls="apple-results">
+      </label>
+      <label class="np-field"><span id="apple-filter-label">Nachweis</span>
+        <select id="apple-filter" aria-controls="apple-results"></select>
+      </label>
+      <button class="np-button quiet" type="button" id="apple-reload">Neu laden</button>
+    </div>
+    <p class="small" role="status" id="apple-status"></p>
+    <div id="apple-results"></div>
+  </details>
   <div class="summary-row"><div class="np-card"><span class="small" data-kb-text="peers">Teamnachrichten</span><strong id="peer-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div><div class="np-card"><span class="small" data-kb-text="currentPermission">Aktuelle Freigabe</span><strong id="permission-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div></div>
   <div id="pending-summary" class="pending-summary"></div>
   </div>

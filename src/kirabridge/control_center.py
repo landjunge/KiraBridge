@@ -34,6 +34,7 @@ class ControlCenter:
             Route("/protocol", self.protocol_page),
             Route("/api/control/status", self.status),
             Route("/api/cli", self.agent_cards),
+            Route("/api/apple-apps", self.apple_apps),
             Route("/api/control/action", self.action, methods=["POST"]),
             Route("/api/control/doctor", self.doctor, methods=["GET", "POST"]),
             Route("/api/control/permissions", self.permissions, methods=["POST"]),
@@ -62,6 +63,13 @@ class ControlCenter:
             self.seen_surfaces.add(surface)
             self.service.record_surface(surface)
         return JSONResponse(await self.service.snapshot())
+
+    async def apple_apps(self, request):
+        self.authenticate(request)
+        from kirabridge.app_controls.apple_catalog import overview
+
+        snapshot = await asyncio.to_thread(overview)
+        return JSONResponse(snapshot)
 
     async def terminals(self, request):
         self.authenticate(request)

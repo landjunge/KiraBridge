@@ -437,3 +437,40 @@
 @media (prefers-reduced-motion: no-preference) {
   .worker-card[data-state="working"] .worker-light { animation: worker-pulse 1.5s ease-in-out infinite; }
 }
+/* Read-only inventory, shared by the standalone workspace and WKWebView. */
+.apple-catalog {
+  min-width: 0;
+  border: 1px solid var(--np-divider);
+  background: var(--np-surface);
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+.apple-catalog summary { cursor: pointer; padding: 12px 0; line-height: 1.5; }
+.apple-catalog summary::marker { color: var(--np-muted); }
+.apple-catalog summary:hover strong { text-decoration: underline; text-underline-offset: .15em; }
+#apple-heading { font-size: 16px; }
+#apple-hint, .apple-meta .small { margin-inline-start: 6px; }
+.apple-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.apple-filters label { flex: 1 1 10rem; min-width: 0; display: grid; gap: 4px; font-size: 13px; }
+.apple-filters label:first-child { flex-grow: 3; }
+.apple-filters :is(input, select) { width: 100%; min-width: 0; }
+#apple-status { padding: 10px 0; font-variant-numeric: tabular-nums; }
+#apple-results details { border-top: 1px solid var(--np-divider); }
+#apple-results details[open] { padding-bottom: 12px; }
+#apple-results details[open] summary { padding-bottom: 2px; }
+#apple-results section { padding: 10px 12px; margin-top: 8px; background: var(--np-canvas); }
+#apple-results h3 { font-size: 14px; }
+#apple-results p { line-height: 1.5; }
+#apple-results p:not(.small) { margin-top: 5px; font-size: 13px; }
+.apple-mark {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--np-muted);
+  background: var(--np-hover);
+  border-radius: 4px;
+}
+.apple-mark[data-proof="live"] { color: var(--np-success); }
+.apple-mark[data-proof="blocked"], .apple-limit { color: var(--np-warning); }
