@@ -103,6 +103,10 @@ Each step rechecks CLI authorization, the unchanged profile and the session.
 A model pin, worker routing, local tool requests or MCP grants exclude this
 path. Omit the target to keep the configured automatic dispatch.
 
+The team console shows the **Target session** on the work card. Claim and
+complete addressed work in that CLI window. The console offers these actions
+only for your own unaddressed manual work with write access and no CLI binding.
+
 Claim manual CLI work with `team_work_claim` first. Only the same authenticated
 Bridge session can then report progress, complete the work or retrieve a
 receipt by retrying. Another window of the same worker has its own session.

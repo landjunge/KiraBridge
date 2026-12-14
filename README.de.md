@@ -107,6 +107,11 @@ unveränderte Profil und die Sitzung bei jedem Schritt. Eine Modellvorgabe,
 Worker-Routing oder angeforderte lokale Werkzeuge und MCP-Rechte schließen
 diesen Weg aus. Ohne Ziel läuft die konfigurierte Automatik wie bisher.
 
+In der Teamkonsole steht die **Zielsitzung** direkt auf der Auftragskarte.
+Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
+bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
+ohne CLI-Bindung und mit Schreibrecht an.
+
 Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
 authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden
 und Belege erneut abrufen. Ein zweites Fenster desselben Workers hat eine

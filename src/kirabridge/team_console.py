@@ -402,6 +402,7 @@ const words = {
     parent: "Übergeordneter Teamauftrag (optional)", delegate: "Auftrag erteilen",
     workList: "Gemeinsame Aufträge und Ergebnisse", messages: "Nachrichtenverlauf",
     events: "Teamereignisse", more: "Weitere laden", active: "Aktiv", save: "Rolle speichern",
+    targetSession: "Zielsitzung",
     owner: "Eigentümer", revision: "Revision", claim: "Auftrag annehmen",
     result: "Ergebnis", report: "Eigenes Ergebnis melden", successful: "Erfolgreich",
     ack: "Empfang quittieren", acknowledged: "Empfang quittiert", unacknowledged: "Keine Quittung",
@@ -472,6 +473,7 @@ const words = {
     parent: "Parent team work ID (optional)", delegate: "Assign work",
     workList: "Shared work and results", messages: "Message history",
     events: "Team events", more: "Load more", active: "Active", save: "Save role",
+    targetSession: "Target session",
     owner: "Owner", revision: "Revision", claim: "Claim work", result: "Result",
     report: "Report own result", successful: "Successful", ack: "Acknowledge receipt",
     acknowledged: "Receipt acknowledged", unacknowledged: "No receipt",
@@ -731,19 +733,25 @@ function renderWork() {
     line.append(node("h4", value.title), node("span", words[language].states[value.state] || value.state));
     card.append(line, node("p", principalName(value.assigned_by) + " → " + principalName(value.assignee), "meta"),
       node("p", value.id, "identifier"));
+    const addressed = value.assignee_session != null;
+    if (addressed) {
+      card.append(node("strong", t("targetSession") + " · " + value.assignee_session, "work-target"));
+    }
     if (value.result !== null && value.result !== undefined) {
       card.append(node("h4", t("result")), node("pre", typeof value.result === "string" ?
         value.result : JSON.stringify(value.result, null, 2), "np-scroll"));
     }
     card.append(detail(value));
-    if (value.assignee === catalog.principal && value.state === "queued_manual") {
+    // The local console holds no CLI session credential, even for the same principal.
+    const localManual = !addressed && value.assignee === catalog.principal &&
+      !value.core_task_id && !value.evidence?.worker_session && canWrite();
+    if (localManual && value.state === "queued_manual") {
       const button = node("button", t("claim"), "np-button"); button.type = "button";
       button.addEventListener("click", () => mutate(button,
         base() + "/work/" + encodeURIComponent(value.id) + "/claim", {idempotency_key: key()}));
       card.append(button);
     }
-    if (value.assignee === catalog.principal && value.state === "accepted_manual"
-      && !value.core_task_id) {
+    if (localManual && value.state === "accepted_manual") {
       const form = node("form", undefined, "team-form");
       const label = node("label", t("result")), result = node("textarea");
       result.required = true; result.rows = 3; result.maxLength = 65536; label.append(result);
@@ -964,6 +972,7 @@ input[type="checkbox"] { min-height: auto; width: 1.25em; height: 1.25em; }
 #new-members { display: grid; gap: var(--np-space-2); }
 #new-members label { overflow-wrap: anywhere; }
 .card h4 { margin: var(--np-space-2) 0; }
+.work-target { display: block; overflow-wrap: anywhere; margin-block: var(--np-space-2); }
 [hidden] { display: none !important; }
 button:disabled { opacity: .6; }
 @media (max-width: 700px) { .team-columns { grid-template-columns: 1fr; } }
