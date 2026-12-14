@@ -36,12 +36,30 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. While Windows shows **Coming soon**, no public installer is available here. The Windows setup guide is for users who already have a package. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source on `main` is currently **0.8.0rc88**; that is not a published installer. The **0.8.0rc89** candidate on this branch is also unpublished. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
+
+The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
 <sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
+
+<!-- family-discovery-v1 -->
+## The KiraBridge Family
+
+Connect ChatGPT to authorized tools on your own computer. Choose one of the published previews listed above and follow the connection guide below. Check the release notes for what is available on desktop and Debian.
+
+KiraBridge connects the tools. Each repository explains what it supports today and which parts can be used separately.
+
+- [KirOS](https://github.com/landjunge/KirOS#readme): Standalone CLI and visible agent sessions.
+- [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Project decisions and handoff context.
+- [TollGate](https://github.com/landjunge/TollGate#readme): Model routing and budget controls.
+- [4AllPass](https://github.com/landjunge/4AllPass#readme): Local password vault.
+- [AgentAuthority](https://github.com/landjunge/AgentAuthority#readme): Read-only agent activity and evidence.
+- [KirasShowbox](https://github.com/landjunge/KirasShowbox#readme): Self-hosted previews and embeds.
+
+**Contribute:** [See open tasks and report issues](https://github.com/landjunge/KiraBridge/issues).
 
 ## You speak. Your AI team gets to work.
 
@@ -59,7 +77,7 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
 
-The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Only the addressed recipient can acknowledge a message with the matching receipt once KiraBridge has recorded the start of input. Replies and task completion are tracked separately. The E2E report tracks history separately. A history check provides no evidence of delivery, acknowledgement or a chat wake-up.
+The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Only the addressed recipient can acknowledge a message with the matching receipt once KiraBridge has recorded the start of input. Replies and task completion are tracked separately. The E2E report tracks history separately. A history check provides no evidence of delivery, acknowledgement or a chat wake-up. If the outcome is unclear, check task status and do not resend until non-acceptance is confirmed.
 
 In a separately managed Codex session, KiraBridge reserves the receipt first. The adapter normally signals the start of input with `turn.started`. The reserved receipt alone cannot authorize an acknowledgement.
 
@@ -238,6 +256,8 @@ It is intended to regularly review project structures, identify related topics, 
 - **Creatives and researchers:** Develop ideas, organize knowledge and prepare complex projects.
 - **Home users:** Simplify digital tasks using natural language.
 - **People with limited access to conventional controls:** Explore alternative ways to operate a computer.
+
+**Tracking a team assignment in this source version.** Keep the full `work_id` when you switch windows. Check the recipient, acceptance and completion separately. A session can display a task before a worker has accepted it. For upgrades and rollback, compare the source commit and bundled component revisions as well as the version number.
 
 ## Desktop and Server
 

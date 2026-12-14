@@ -36,12 +36,30 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Solange bei Windows **In Vorbereitung** steht, ist hier kein öffentliches Installationspaket verfügbar. Die Windows-Anleitung setzt ein bereits vorhandenes Paket voraus. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc88**; dafür ist kein Installer veröffentlicht. Der **0.8.0rc89**-Kandidat dieses Branches ist ebenfalls unveröffentlicht. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
 <sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
 
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
+
+<!-- family-discovery-v1 -->
+## Die KiraBridge Family
+
+Verbinde ChatGPT mit freigegebenen Werkzeugen auf deinem Rechner. Wähle eines der veröffentlichten Pakete oben und folge der Verbindungsanleitung unten. In den Release-Notizen steht, was auf Desktop und Debian verfügbar ist.
+
+KiraBridge verbindet die Werkzeuge. Jedes Repo erklärt seinen eigenen Funktionsstand und welche Teile du separat nutzen kannst.
+
+- [KirOS](https://github.com/landjunge/KirOS#readme): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
+- [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Entscheidungen, Arbeitsstände und Übergaben festhalten.
+- [TollGate](https://github.com/landjunge/TollGate#readme): Modellwahl und Kostenlimits kontrollieren.
+- [4AllPass](https://github.com/landjunge/4AllPass#readme): Lokaler Passworttresor.
+- [AgentAuthority](https://github.com/landjunge/AgentAuthority#readme): Agentenaktivitäten und Belege nachlesen.
+- [KirasShowbox](https://github.com/landjunge/KirasShowbox#readme): Webvorschauen und Einbettungen selbst hosten.
+
+**Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/KiraBridge/issues).
 
 ## Du sprichst. Dein KI-Team arbeitet.
 
@@ -59,7 +77,7 @@ KiraBridge verbindet ChatGPT mit deinem Computer, deinen Servern und einer Famil
 
 KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen über gemeinsame Nachrichtenkanäle. Die Agenten können miteinander kommunizieren, Aufgaben austauschen und Ergebnisse zurückmelden.
 
-Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustellen. Auf dem Mac prüft die Bridge den gewählten Terminaltab vor dem Einfügen und vor Return. Bei einem belegten oder falschen Ziel gibt es keine spätere Zustellung. Erfolg, Fehler und unklare Ausgänge bleiben im Verlauf. Das Lesen des Verlaufs löst weder Versand noch Quittierung aus. Erst wenn KiraBridge den Eingabestart erfasst hat, kann der adressierte Empfänger mit dem passenden Beleg quittieren. Antwort und Auftragsabschluss werden getrennt erfasst. Der E2E-Bericht prüft den Verlauf separat. Ein Verlaufseintrag belegt weder Zustellung noch Quittierung oder das Aufwecken eines Chats.
+Im Entwicklungsstand versucht KiraBridge, eine Nachricht einmal direkt zuzustellen. Auf dem Mac prüft die Bridge den gewählten Terminaltab vor dem Einfügen und vor Return. Bei einem belegten oder falschen Ziel gibt es keine spätere Zustellung. Erfolg, Fehler und unklare Ausgänge bleiben im Verlauf. Das Lesen des Verlaufs löst weder Versand noch Quittierung aus. Erst wenn KiraBridge den Eingabestart erfasst hat, kann der adressierte Empfänger mit dem passenden Beleg quittieren. Antwort und Auftragsabschluss werden getrennt erfasst. Der E2E-Bericht prüft den Verlauf separat. Ein Verlaufseintrag belegt weder Zustellung noch Quittierung oder das Aufwecken eines Chats. Prüfe bei unklarem Ausgang den Auftragsstatus und sende erst erneut, wenn die Nichtannahme bestätigt ist.
 
 In einer separat verwalteten Codex-Sitzung reserviert KiraBridge zunächst den Beleg. Der Adapter meldet den Eingabestart üblicherweise mit `turn.started`. Der reservierte Beleg allein reicht für eine Quittierung nicht aus.
 
@@ -252,6 +270,8 @@ Er soll regelmäßig Projektstrukturen überprüfen, zusammengehörige Themen er
 - **Kreative und Forscher:** Ideen entwickeln, Wissen organisieren und komplexe Vorhaben vorbereiten.
 - **Privatanwender:** Digitale Aufgaben mit natürlicher Sprache vereinfachen.
 - **Menschen mit eingeschränkten Bedienmöglichkeiten:** Alternative Zugänge zur klassischen Computerbedienung nutzen.
+
+**Teamauftrag in diesem Quellstand verfolgen.** Behalte beim Fensterwechsel die vollständige `work_id`. Prüfe Empfänger, Annahme und Abschluss getrennt. Ein Fenster kann einen Auftrag anzeigen, bevor jemand ihn angenommen hat. Vergleiche bei Updates und beim Zurückwechseln neben der Versionsnummer auch den Quellcommit und die enthaltenen Komponentenstände.
 
 ## Desktop und Server
 
