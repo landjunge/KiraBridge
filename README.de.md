@@ -120,6 +120,15 @@ Annahme und Abschluss erfolgen im angegebenen CLI-Fenster. Die Konsole
 bietet diese Aktionen nur für eigene, unadressierte manuelle Aufträge
 ohne CLI-Bindung und mit Schreibrecht an.
 
+Bei den MCP-Aufrufen `team_work_create`, `team_work_claim`, `team_work_progress`,
+`team_work_complete` und `team_coordinator_handoff` kannst du das Ergebnis
+von `session_whoami` als `expected_sender` neben `request` übergeben. Das Objekt
+enthält genau `principal` und `session`. Ohne Sitzung ist `session` ausdrücklich
+`null`. Das Gateway vergleicht beide Felder bei jedem Aufruf einschließlich
+Wiederholungen mit der authentifizierten Identität. Bei Abweichungen bricht
+es vor jeder Teamaktion ab. Rechte und Idempotenz bleiben unverändert.
+Ältere Clients können `expected_sender` weglassen.
+
 Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
 authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden
 und Belege erneut abrufen. Ein zweites Fenster desselben Workers hat eine

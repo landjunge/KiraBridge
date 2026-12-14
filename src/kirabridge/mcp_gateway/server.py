@@ -12,13 +12,15 @@ from functools import cache
 from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.utilities.func_metadata import FuncMetadata
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
+from pydantic_core import MISSING
 
 from kirabridge import LOCAL_APPROVAL_URL, __version__
 from kirabridge.bridge_core.bridge import INPUTS, Bridge
-from kirabridge.bridge_core.models import BridgeError, TaskRequest, cached_json_schema
+from kirabridge.bridge_core.models import BridgeError, Input, TaskRequest, cached_json_schema
 from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
@@ -44,6 +46,24 @@ from kirabridge.team_manager.models import (
 )
 from kirabridge.visible_handoff import peer_route_status
 from kirabridge.whiteboard_read import WhiteboardActorType, WhiteboardEntryType
+
+
+class ExpectedSender(Input):
+    """The session_whoami result expected on this call. Never an identity grant."""
+
+    principal: str = Field(max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
+    session: str | None = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$")
+
+
+class _SenderMetadata(FuncMetadata):
+    def pre_parse_json(self, data):
+        # FastMCP normally converts JSON strings into objects. Keep that legacy
+        # behavior for request, but require a real object for expected_sender.
+        if "expected_sender" not in data:
+            return super().pre_parse_json(data)
+        other = data.copy()
+        sender = other.pop("expected_sender")
+        return {**super().pre_parse_json(other), "expected_sender": sender}
 
 
 def _internal_error(exc):
@@ -196,13 +216,30 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             raise BridgeError("unauthorized", "Authentication required")
         return bridge.security.authenticate(header[7:])
 
-    def session_of(ctx: Context) -> str | None:
+    def session_of(ctx: Context, actor: str | None = None) -> str | None:
         """The authenticated CLI session (e.g. claude#2) of this request, if it sent one."""
         from kirabridge.session_identity import HEADER, verify
 
         request = None if transport == "stdio" else ctx.request_context.request
         header = request.headers.get(HEADER) if request is not None else None
-        return verify(bridge.store, identity(ctx), header)
+        return verify(bridge.store, identity(ctx) if actor is None else actor, header)
+
+    def team_write(ctx, request, expected_sender, action, *, handoff=False):
+        def checked():
+            actor = identity(ctx)
+            # Legacy handoffs have no session argument and only authenticate the principal.
+            if handoff and expected_sender is MISSING:
+                return action(actor, request)
+            session = session_of(ctx, actor)
+            if expected_sender is not MISSING:
+                expected = ExpectedSender.model_validate(expected_sender)
+                if (expected.principal, expected.session) != (actor, session):
+                    raise BridgeError("session_unauthorized", "Authenticated sender does not match")
+            if handoff:
+                return action(actor, request)
+            return action(actor, request, session=session)
+
+        return safe(checked)
 
     def require_loopback_hook(ctx: Context):
         request = ctx.request_context.request if transport != "stdio" else None
@@ -2065,9 +2102,18 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     )
 
     @server.tool(annotations=write)
-    def team_coordinator_handoff(request: TeamCoordinatorHandoff, ctx: Context) -> dict[str, Any]:
-        """Offer a proven session the coordinator role, effective only after acceptance."""
-        return safe(lambda: bridge.teams.request_coordinator_handoff(identity(ctx), request))
+    def team_coordinator_handoff(
+        request: TeamCoordinatorHandoff,
+        ctx: Context,
+        expected_sender: ExpectedSender | MISSING = MISSING,
+    ) -> dict[str, Any]:
+        """Offer a proven session the coordinator role, effective only after acceptance.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(
+            ctx, request, expected_sender, bridge.teams.request_coordinator_handoff, handoff=True
+        )
 
     @server.tool(annotations=read)
     def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
@@ -2243,12 +2289,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Several windows of one CLI share a principal name (e.g. claude); the session id
         (e.g. claude#2) tells them apart. Replies to your messages reach only your session.
         """
-        return safe(lambda: {"principal": identity(ctx), "session": session_of(ctx)})
+
+        def whoami():
+            actor = identity(ctx)
+            return {"principal": actor, "session": session_of(ctx, actor)}
+
+        return safe(whoami)
 
     @server.tool(annotations=write)
-    def team_work_create(request: TeamWorkCreate, ctx: Context) -> dict[str, Any]:
-        """Optional assignee_session pins manual work to one active Bridge session."""
-        return safe(lambda: bridge.teams.delegate(identity(ctx), request, session=session_of(ctx)))
+    def team_work_create(
+        request: TeamWorkCreate, ctx: Context, expected_sender: ExpectedSender | MISSING = MISSING
+    ) -> dict[str, Any]:
+        """Optional assignee_session pins manual work to one active Bridge session.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(ctx, request, expected_sender, bridge.teams.delegate)
 
     @server.tool(annotations=read)
     def team_work_get(team_id: str, work_id: str, ctx: Context) -> dict[str, Any]:
@@ -2268,26 +2324,34 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     @server.tool(annotations=write)
-    def team_work_claim(request: TeamWorkClaim, ctx: Context) -> dict[str, Any]:
-        """External/manual assignee accepts its own work; cannot claim another agent's identity."""
-        return safe(
-            lambda: bridge.teams.work_claim(identity(ctx), request, session=session_of(ctx))
-        )
+    def team_work_claim(
+        request: TeamWorkClaim, ctx: Context, expected_sender: ExpectedSender | MISSING = MISSING
+    ) -> dict[str, Any]:
+        """External/manual assignee accepts its own work; cannot claim another agent's identity.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(ctx, request, expected_sender, bridge.teams.work_claim)
 
     @server.tool(annotations=write)
-    def team_work_progress(request: TeamWorkProgress, ctx: Context) -> dict[str, Any]:
-        """Report progress or a temporary blocker for your active work without ending it."""
+    def team_work_progress(
+        request: TeamWorkProgress, ctx: Context, expected_sender: ExpectedSender | MISSING = MISSING
+    ) -> dict[str, Any]:
+        """Report progress or a temporary blocker for your active work without ending it.
 
-        return safe(
-            lambda: bridge.teams.work_progress(identity(ctx), request, session=session_of(ctx))
-        )
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(ctx, request, expected_sender, bridge.teams.work_progress)
 
     @server.tool(annotations=write)
-    def team_work_complete(request: TeamWorkComplete, ctx: Context) -> dict[str, Any]:
-        """External assignee reports its own result; evidence explicitly remains assignee_report."""
-        return safe(
-            lambda: bridge.teams.work_complete(identity(ctx), request, session=session_of(ctx))
-        )
+    def team_work_complete(
+        request: TeamWorkComplete, ctx: Context, expected_sender: ExpectedSender | MISSING = MISSING
+    ) -> dict[str, Any]:
+        """External assignee reports its own result; evidence explicitly remains assignee_report.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(ctx, request, expected_sender, bridge.teams.work_complete)
 
     @server.tool(annotations=write)
     def team_work_reprocess(request: TeamWorkReprocess, ctx: Context) -> dict[str, Any]:
@@ -2352,6 +2416,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     from kirabridge.mcp_gateway.timing import instrument_server
 
     for registered in server._tool_manager.list_tools():
+        if "expected_sender" in registered.fn_metadata.arg_model.model_fields:
+            registered.fn_metadata = _SenderMetadata(**registered.fn_metadata.model_dump())
         registered.parameters = strip_schema_titles(registered.parameters)
     instrument_server(server._mcp_server, "daemon")
     return server
