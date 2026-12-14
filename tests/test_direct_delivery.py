@@ -269,7 +269,7 @@ async def test_coordinator_handoff_during_visible_preinput_callback_is_refused(
     assert result["state"] == "failed"
     assert result["error"] == "coordinator_route_changed"
     assert result["evidence"]["terminal_input_attempted"] is False
-    assert stored["delivered"] is not None and stored["receipt"] is not None
+    assert stored["delivered"] is None and stored["receipt"] is not None
     assert stored["acknowledged"] is None
     assert connected == ["grok"]
     assert not transport["calls"]
@@ -326,7 +326,7 @@ async def test_selection_race_after_internal_receipt_is_failed_without_requeue(
     await direct.wait_delivery(sent["id"])
     current = job(bridge, sent)
     assert current["claimed"] is not None and current["started"] is None
-    assert bridge.messages.get("chatgpt", sent["id"])["delivered"] is not None
+    assert bridge.messages.get("chatgpt", sent["id"])["delivered"] is None
     assert current["state"] == "failed" and current["error"] == "session_selection_changed"
     assert current["evidence"]["terminal_input_attempted"] is False
     assert not transport["calls"]
@@ -416,27 +416,14 @@ async def test_postclaim_observation_timeout_stays_an_unretried_failure(
     assert not transport["calls"]
 
 
-async def test_old_unsent_message_is_delivered_once_but_evidenced_input_stays_blocked(
-    delivery, monkeypatch
-):
-    bridge, transport, direct, _, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
+async def test_old_unsent_and_evidenced_input_are_never_delivered(delivery):
+    bridge, transport, direct, _, _ = delivery
     stale = time.time() - bridge.config.queue_stale_seconds - 5
     sent = new_message(bridge, "aged-unsent")
     bridge.store.db.execute("UPDATE messages SET created=? WHERE id=?", (stale, sent["id"]))
-    assert direct.submit("chatgpt", sent["id"])
-    await direct.wait_delivery(sent["id"])
-    await settled(direct)
-    assert job(bridge, sent)["state"] == "completed"
-    assert transport["calls"] == ["insert", "return"]
     assert not direct.submit("chatgpt", sent["id"])
-    from kirabridge.message_manager.receiver import MessageReceiver
-
-    assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)
-    assert transport["calls"] == ["insert", "return"]
+    assert job(bridge, sent)["state"] == "failed"
+    assert not transport["calls"]
 
     evidenced = new_message(bridge, "aged-uncertain")
     bridge.store.db.execute("UPDATE messages SET created=? WHERE id=?", (stale, evidenced["id"]))
@@ -449,7 +436,7 @@ async def test_old_unsent_message_is_delivered_once_but_evidenced_input_stays_bl
     assert blocked["state"] == "blocked"
     assert blocked["evidence"]["reason"] == "stale_queue_expired"
     assert bridge.message_receiver._claim(evidenced["id"]) is None
-    assert transport["calls"] == ["insert", "return"]
+    assert not transport["calls"]
 
 
 async def test_watchdog_keeps_a_claimed_ambiguous_attempt_unknown(delivery, monkeypatch):
@@ -576,7 +563,9 @@ async def test_submit_cannot_reactivate_an_old_or_conflicting_record(delivery, c
             "UPDATE message_jobs SET claimed=1 WHERE message_id=?", (sent["id"],)
         )
     elif change == "receipt":
-        bridge.messages.receive("grok", conversation_id=sent["conversation_id"])
+        bridge.store.db.execute(
+            "UPDATE messages SET receipt='legacy-receipt' WHERE id=?", (sent["id"],)
+        )
     elif change == "evidence":
         bridge.store.db.execute(
             "UPDATE message_jobs SET evidence=? WHERE message_id=?",
@@ -893,5 +882,38 @@ async def test_public_send_waits_for_terminal_receipt_before_returning(delivery,
         else:
             assert result["processing"]["state"] == "completed"
             assert result["processing"]["agent_confirmed"] is True
+    finally:
+        await receiver.stop()
+
+
+@pytest.mark.parametrize("case", ["idle", "busy", "wrong_target", "uncertain"])
+async def test_one_attempt_has_no_active_or_recoverable_mail(delivery, case):
+    bridge, transport, direct, _, _ = delivery
+    receiver = bridge.message_receiver
+    request = public_request("single-" + case)
+    if case == "busy":
+        transport["text"] = "Already working with a draft"
+    if case == "wrong_target":
+        bridge.config.visible_handoffs.bindings["grok"].expected_pid = 9999
+    transport["fail"] = case == "uncertain"
+    await receiver.start()
+    try:
+        sent = await receiver.send("chatgpt", request)
+        await settled(direct)
+        expected = {"idle": "completed", "uncertain": "unknown"}.get(case, "failed")
+        assert job(bridge, sent)["state"] == expected
+        calls = ["insert", "return"] if case in {"idle", "uncertain"} else []
+        assert transport["calls"] == calls
+        assert not bridge.messages.in_flight()
+        assert not bridge.messages.receive("grok")["messages"]
+        assert not bridge.queues.entries("chatgpt", "messages")["entries"]
+        assert not bridge.queues.entries("chatgpt", "handoffs")["entries"]
+        assert bridge.messages.get("grok", sent["id"])["body"] == request.body
+        await receiver.stop()
+        await receiver.start()
+        replay = await receiver.send("chatgpt", request)
+        assert replay["id"] == sent["id"]
+        assert job(bridge, sent)["state"] == expected
+        assert transport["calls"] == calls
     finally:
         await receiver.stop()

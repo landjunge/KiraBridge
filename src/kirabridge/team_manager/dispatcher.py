@@ -16,7 +16,6 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from kirabridge.bridge_core.config import TeamWorkerConfig
 from kirabridge.bridge_core.models import BridgeError, Input, TaskRequest, canonical, digest
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
@@ -129,12 +128,10 @@ class TeamDispatcher:
         self.teams = bridge.teams
         self.workers: list[asyncio.Task] = []
         self.ping_worker: asyncio.Task | None = None
-        self.ping_wake = asyncio.Event()
         self.stopping = False
         self._active: set[str] = set()
         self._defer: dict[str, float] = {}
         self._pending_after = 0
-        self._ping_defer: dict[str, float] = {}
         self.codex_host = CodexHost()
 
     @property
@@ -150,15 +147,10 @@ class TeamDispatcher:
             asyncio.create_task(self._loop())
             for _ in range(self.bridge.config.team.concurrency - len(self.workers))
         )
-        if self.bridge.config.visible_handoffs.native_codex is not None and (
-            self.ping_worker is None or self.ping_worker.done()
-        ):
-            self.ping_worker = asyncio.create_task(self._ping_loop())
 
     async def stop(self):
         self.stopping = True
         self.teams.wake.set()
-        self.ping_wake.set()
         # Adapter invocations and observation windows are finite. Do not cancel
         # TaskManager processes or unrelated interactive/native sessions.
         pending = [*self.workers]
@@ -260,37 +252,19 @@ class TeamDispatcher:
         except (BridgeError, sqlite3.Error):
             pass  # The original status evidence survives a failed publish.
 
-    async def _ping_loop(self):
-        """Keep native addressed pings independent from slow team-work turns."""
-        while not self.stopping:
-            self.ping_wake.clear()
-            try:
-                pings = self.teams.pending_native_pings(limit=1)
-                if pings:
-                    item = pings[0]
-                    until = self._ping_defer.get(item["object_id"], 0)
-                    if until > time.monotonic():
-                        await asyncio.sleep(min(1, until - time.monotonic()))
-                        continue
-                    self._ping_defer.pop(item["object_id"], None)
-                    await self._run_native_ping(item)
-                    continue
-                # Persisted host-unavailable deadlines survive a restart. Poll
-                # this indexed inbox on the same bounded cadence as team work.
-                try:
-                    await asyncio.wait_for(self.ping_wake.wait(), 2)
-                except TimeoutError:
-                    pass
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                # A broken read/write path must not terminate the ping lane.
-                # Attempt markers remain authoritative across restart.
-                await asyncio.sleep(1)
-
-    def wake_native_ping(self):
-        """Wake only after an enrolled native-ping record commits."""
-        self.ping_wake.set()
+    def submit_native_ping(self, team_id, message_id, sender):
+        """Start the new attempt now. Never wait behind a previous native input."""
+        if self.stopping or not self.workers:
+            return ("failed", "receiver_unavailable")
+        if self.ping_worker is not None and not self.ping_worker.done():
+            return ("failed", "execution_busy")
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return ("failed", "receiver_unavailable")
+        item = {"team_id": team_id, "object_id": message_id, "sender": sender}
+        self.ping_worker = loop.create_task(self._run_native_ping(item))
+        return ("waking", "native_ping")
 
     async def _run_native_ping(self, item):
         """Deliver one enrolled message to the exact assigned native Codex root."""
@@ -316,18 +290,6 @@ class TeamDispatcher:
                     if outcomes:
                         return
                 self.teams._event(team_id, sender, kind, message_id, **metadata)
-
-        def defer_pre_attempt_host_unavailable(exc):
-            if (
-                not attempt_started
-                and isinstance(exc, BridgeError)
-                and exc.code == "native_codex_host_unavailable"
-                and stage in {"host_prepare", "host_deliver"}
-            ):
-                self.teams.defer_native_ping_before_attempt(team_id, sender, message_id, stage)
-                self.ping_wake.set()
-                return True
-            return False
 
         try:
             if binding is None:
@@ -423,11 +385,6 @@ class TeamDispatcher:
                     )
                 raise
             except Exception as exc:
-                if defer_pre_attempt_host_unavailable(exc):
-                    return
-                if isinstance(exc, BridgeError) and exc.code == "service_maintenance":
-                    self._ping_defer[message_id] = time.monotonic() + 2
-                    return
                 if (
                     isinstance(exc, BridgeError)
                     and exc.code == "native_codex_ping_already_attempted"
@@ -459,14 +416,8 @@ class TeamDispatcher:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            # No native attempt boundary was crossed; retain the original inbox
-            # item. If the boundary exists, persist uncertainty and never replay.
+            # Preserve the outcome without scheduling a second attempt.
             code = exc.code if isinstance(exc, BridgeError) else "native_ping_failed"
-            if defer_pre_attempt_host_unavailable(exc):
-                return
-            if isinstance(exc, BridgeError) and exc.code == "service_maintenance":
-                self._ping_defer[message_id] = time.monotonic() + 2
-                return
             if isinstance(exc, BridgeError) and exc.code == "native_codex_ping_already_attempted":
                 return
             record(
@@ -503,7 +454,7 @@ class TeamDispatcher:
         ).fetchone()
         queued = self.bridge.store.db.execute(
             "SELECT metadata FROM team_events WHERE team_id=? AND object_id=? "
-            "AND kind='team.message_native_ping_queued' LIMIT 1",
+            "AND kind='team.message_native_ping_requested' LIMIT 1",
             (team_id, message_id),
         ).fetchone()
         held = self.bridge.store.db.execute(
@@ -537,23 +488,10 @@ class TeamDispatcher:
             "'team.message_native_ping_pre_attempt_deferred') ORDER BY seq",
             (team_id, message_id),
         ).fetchall()
-        if any(row["kind"] != "team.message_native_ping_pre_attempt_deferred" for row in outcomes):
+        if outcomes:
             raise BridgeError(
                 "native_codex_ping_already_attempted", "Native ping was already attempted"
             )
-        if outcomes:
-            deferred = self.teams._native_ping_pre_attempt_defer_state(outcomes[-1]["metadata"])
-            now = time.time()
-            if deferred is None or deferred["retry_after"] > now:
-                raise BridgeError(
-                    "native_codex_ping_already_attempted", "Native ping retry is not due"
-                )
-            binding = self.bridge.config.visible_handoffs.native_codex
-            if binding is None or digest(binding.model_dump()) != deferred["binding_sha256"]:
-                raise BridgeError("native_codex_scope_changed", "Native ping binding changed")
-            worker = self.bridge.config.team.workers.get("codex") or TeamWorkerConfig()
-            if now - row["created"] >= worker.timeout:
-                raise BridgeError("native_codex_ping_expired", "Deferred native ping expired")
         sender_policy = self.bridge.security.principal(sender, "message.send")
         target_policy = self.bridge.security.principal("codex", "message.read")
         if (
@@ -834,35 +772,7 @@ class TeamDispatcher:
                 omitted = True
                 break
             context.append(summary)
-        messages = []
-        receipts = []
-        ping_enrolled = {
-            row["object_id"]
-            for row in self.bridge.store.db.execute(
-                "SELECT object_id FROM team_events WHERE team_id=? "
-                "AND kind='team.message_native_ping_queued'",
-                (work["team_id"],),
-            ).fetchall()
-        }
-        for item in snapshot.get("messages", []):
-            summary = {
-                key: item.get(key) for key in ("id", "sender", "recipient", "kind", "reply_to")
-            }
-            if isinstance(item.get("body"), str):
-                summary["body"] = item["body"].encode()[:2048].decode("utf-8", "ignore")
-                summary["body_truncated"] = (
-                    bool(item.get("body_truncated")) or len(item["body"].encode()) > 2048
-                )
-            if len(canonical([*messages, summary]).encode()) > 16384:
-                omitted = True
-                break
-            messages.append(summary)
-            if (
-                item.get("recipient") == work["assignee"]
-                and item.get("acknowledged") is None
-                and item.get("id") not in ping_enrolled
-            ):
-                receipts.append(item["id"])
+        # Historical messages must not become input to a later worker turn.
         metadata = {
             "team": {key: team.get(key) for key in ("id", "name", "coordinator", "members")},
             "recipient": work["assignee"],
@@ -881,7 +791,7 @@ class TeamDispatcher:
                 )
             },
             "shared_work": context,
-            "shared_messages": messages,
+            "shared_messages": [],
             "context_truncated": bool(snapshot.get("truncated") or omitted),
         }
         worker = self.bridge.config.team.workers.get(work["assignee"])
@@ -916,7 +826,7 @@ class TeamDispatcher:
                 "Address the coordinator role with message recipient 'coordinator'. "
                 "Use only message or task actions; never sender, role, shell, command, "
                 "or parent fields. "
-                "Message actions deliver to an inbox without starting a model. "
+                "Messages have one immediate delivery attempt. Check its outcome. "
                 "Task actions delegate separate tracked work subject to role, depth and "
                 "total ancestry limits. "
                 "Your turn result completes only your work, not unfinished child work. "
@@ -934,10 +844,7 @@ class TeamDispatcher:
         prompt = assemble()
 
         def drop_shared():
-            # Older shared messages go first. The current work text stays whole.
-            if messages:
-                messages.pop()
-            elif context:
+            if context:
                 context.pop()
             else:
                 return False
@@ -955,16 +862,6 @@ class TeamDispatcher:
             # The work text itself exceeds the adapter maximum. Shared context
             # is already gone, so this is the existing hard transport stop.
             raise BridgeError("team_payload_limit", "Team context exceeds the adapter limit")
-        keep = {item["id"] for item in messages}
-        receipts = [item for item in receipts if item in keep]
-        for message_id in receipts:
-            # The fixed authenticated recipient confirms that its managed
-            # receiver accepted context. This is not a native execution proof.
-            await self._call(
-                pool,
-                "team_message_ack",
-                {"team_id": work["team_id"], "message_id": message_id},
-            )
         return prompt
 
     async def _complete(self, pool, work, core):
@@ -1052,6 +949,11 @@ class TeamDispatcher:
                         "reply_to": action.reply_to,
                         "idempotency_key": key,
                     }
+                    if not self.teams.begin_message_action(work["id"], key):
+                        evidence["actions"].append(
+                            {"type": action.type, "delivery": "unknown", "automatic_retry": False}
+                        )
+                        continue
                     applied = await self._call(pool, "team_message_send", {"request": request})
                 else:
                     request = {
@@ -1066,6 +968,18 @@ class TeamDispatcher:
                 evidence["actions"].append({"type": action.type, "id": applied["id"]})
             except Exception as exc:
                 code = exc.code if isinstance(exc, BridgeError) else "team_action_unknown"
+                if isinstance(action, MessageAction):
+                    # An interrupted RPC is history. The completed model turn and
+                    # unrelated work actions retain their own lifecycle.
+                    evidence["actions"].append(
+                        {
+                            "type": action.type,
+                            "delivery": "unknown",
+                            "delivery_error": code,
+                            "automatic_retry": False,
+                        }
+                    )
+                    continue
                 evidence["actions"].append({"type": action.type, "error_code": code})
                 # On transport ambiguity, stop here. Recovery may use the same
                 # deterministic action IDs; it never reruns the native model.

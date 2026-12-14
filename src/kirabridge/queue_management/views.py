@@ -120,12 +120,21 @@ class QueueViews:
         )
         mail_status = {}
         if family in MESSAGE_TABLES:
-            awaiting_ack = row["acknowledged"] is None
+            source = "team" if family == "team-messages" else "direct"
+            active = (
+                active
+                and (source, identifier, row["sender"], row["recipient"])
+                in self.messages.in_flight()
+            )
             mail_status = {
-                "awaiting_ack": awaiting_ack,
-                "counts_toward_pending": awaiting_ack and hold is None,
+                "awaiting_ack": False,
+                "counts_toward_pending": False,
                 "archive": archive,
             }
+        if family == "voice-buffers" or (
+            family == "handoffs" and state in {"unknown", "sent", "confirmed", "return_sent"}
+        ):
+            active = False
         version = digest(
             {
                 "family": family,

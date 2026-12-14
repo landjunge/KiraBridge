@@ -157,9 +157,9 @@ class CoordinatorRoles:
                 },
             )
         if not candidates:
-            inbox = self._inbox_route(teams)
-            if inbox is not None:
-                return inbox
+            unbound = self._unbound_route(teams)
+            if unbound is not None:
+                return unbound
             code = (
                 "coordinator_session_unavailable" if configured_roles else "coordinator_unassigned"
             )
@@ -171,15 +171,8 @@ class CoordinatorRoles:
             )
         return next(iter(candidates.values()))
 
-    def _inbox_route(self, teams):
-        """Inbox-only route to the registered coordinator when no session is bound.
-
-        Messages to the role must not vanish just because the coordinator is an interactive
-        or unbound agent: they are stored in that principal's inbox, never pushed into a
-        live session (the caller disables dispatch for ``delivery == "inbox"``). Stays closed
-        while a coordinator handoff is pending (the outgoing holder may no longer read) and
-        when several distinct principals hold the role.
-        """
+    def _unbound_route(self, teams):
+        """Resolve the recipient for history without scheduling a delivery."""
         holders = {}
         for team in teams:
             if self.db.execute(
@@ -201,7 +194,7 @@ class CoordinatorRoles:
                         "session": None,
                         "team_id": team["id"],
                         "revision": team["revision"],
-                        "delivery": "inbox",
+                        "delivery": "history_only",
                     },
                 )
         if len(holders) > 1:
@@ -869,45 +862,3 @@ class CoordinatorRoles:
                     original["id"],
                     error_code=exc.code,
                 )
-
-    def queue_notification(self, principal, message_id, team_id, recipient):
-        session = self.binding(team_id)
-        worker = self.manager.config.team.workers.get(recipient)
-        current = self._eligible(team_id, recipient)
-        if (
-            session is None
-            or session["principal"] != recipient
-            or worker is None
-            or worker.execution_scope
-            not in {"separate_managed_session", "existing_visible_terminal"}
-            or current is None
-            or self._reference(current) != session
-        ):
-            return False
-        try:
-            work = self.manager.delegate(
-                principal,
-                TeamWorkCreate(
-                    team_id=team_id,
-                    assignee=recipient,
-                    title="Coordinator inbox notification",
-                    body=message_id,
-                    idempotency_key="coordinator-message-" + message_id,
-                ),
-            )
-        except BridgeError as exc:
-            if exc.code != "service_maintenance":
-                raise
-            self.manager._event(
-                team_id,
-                principal,
-                "team.coordinator_notification_unavailable",
-                message_id,
-                error_code=exc.code,
-            )
-            return False
-        self.db.execute(
-            "INSERT INTO team_coordinator_notifications VALUES(?,?,?,?)",
-            (message_id, work["id"], team_id, canonical(session)),
-        )
-        return True

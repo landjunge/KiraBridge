@@ -166,8 +166,10 @@ async def test_visible_receiver_preserves_body_and_reports_delivery_only(
     assert payload["agent_confirmed"] is False
     assert payload["request_reply_satisfied"] is False
     assert "acknowledgement and reply unconfirmed" in payload["summary"]
-    first = bridge.messages.receive("codex", conversation_id=conversation)["messages"][0]
-    repeated = bridge.messages.receive("codex", conversation_id=conversation)["messages"][0]
+    assert not bridge.messages.receive("codex", conversation_id=conversation)["messages"]
+    first = bridge.messages.get("codex", sent["id"])
+    repeated = bridge.messages.get("codex", sent["id"])
+    assert first["receipt"]
     assert first["id"] == repeated["id"] == sent["id"]
     assert first["receipt"] == repeated["receipt"]
     assert repeated["processing"]["completion_scope"] == "visible_input_delivery"
@@ -386,7 +388,7 @@ async def test_genuine_mailbox_reply_has_priority_even_over_malformed_local_cach
     bridge, transport, _, _, _ = delivery
     sent, run_id, _ = recovered_local(bridge)
     bridge.store.db.execute("UPDATE visible_handoffs SET evidence=? WHERE id=?", (cached, run_id))
-    delivered = bridge.messages.receive("codex")["messages"][0]
+    delivered = bridge.messages.claim_receipt("codex", sent["id"])
     bridge.messages.ack("codex", sent["id"], delivered["receipt"])
     reply = bridge.messages.send(
         "codex",

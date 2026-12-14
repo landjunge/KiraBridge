@@ -41,6 +41,14 @@ def team(bridge, config, queues):
     return bridge.teams
 
 
+def historical_receipt(bridge, original):
+    bridge.store.db.execute(
+        "UPDATE messages SET receipt='legacy', delivered=? WHERE id=?",
+        (time.time(), original["id"]),
+    )
+    return bridge.messages.get("other", original["id"])
+
+
 def direct(identifier, **kwargs):
     return MessageSend(
         recipient="other",
@@ -71,7 +79,7 @@ async def test_direct_archive_frees_storage_preserves_receipt_reply_dedupe_and_h
     config.messaging.max_total = 1
     old = direct("confirmed", kind="question")
     original = bridge.messages.send("local", old)
-    observed = bridge.messages.receive("other")["messages"][0]
+    observed = historical_receipt(bridge, original)
     with pytest.raises(BridgeError, match="recipient acknowledgement"):
         await queues.control("local", command(queues, "messages", original["id"], "archive"))
     ack = bridge.messages.ack("other", original["id"], observed["receipt"])
@@ -123,9 +131,8 @@ async def test_direct_archive_frees_storage_preserves_receipt_reply_dedupe_and_h
             reopened.queues.entries("local", "messages", active_only=False)["entries"][0]["archive"]
             == proof
         )
-        assert [x["id"] for x in reopened.queues.entries("local", "messages")["entries"]] == [
-            reply["id"]
-        ]
+        assert not reopened.queues.entries("local", "messages")["entries"]
+        assert reopened.messages.get("local", reply["id"])["body"] == reply["body"]
         recalled = reopened.messages.conversation("local", old.conversation_id)["messages"][0]
         assert recalled["body"] == old.body and recalled["receipt"] == observed["receipt"]
     finally:
@@ -143,10 +150,10 @@ async def test_team_archive_and_pending_limit_are_independent(team, queues, brid
     db.execute(
         "UPDATE team_messages SET created=? WHERE id=?", (time.time() - 3 * 86400, overdue["id"])
     )
-    assert queues.get("local", "team-messages", overdue["id"])["counts_toward_pending"]
+    assert not queues.get("local", "team-messages", overdue["id"])["counts_toward_pending"]
     await queues.control("local", command(queues, "team-messages", confirmed["id"], "archive"))
     newer = team.send("local", team_request("new", kind="result"))
-    assert newer["limit_notes"] == ["message_queue_full"]
+    assert "message_queue_full" not in newer.get("limit_notes", [])
     assert team.send("local", confirmed_req)["id"] == confirmed["id"]
     assert team.messages("other", confirmed["team_id"])["messages"][0]["id"] == confirmed["id"]
     with pytest.raises(BridgeError, match="recipient acknowledgement"):
@@ -156,10 +163,9 @@ async def test_team_archive_and_pending_limit_are_independent(team, queues, brid
     assert result["fully_removed"] and not result["execution_stop_claimed"]
     retained = queues.get("local", "team-messages", overdue["id"])
     assert retained["detail"]["acknowledged"] is None
-    assert retained["awaiting_ack"] and not retained["counts_toward_pending"]
+    assert not retained["awaiting_ack"] and not retained["counts_toward_pending"]
     assert team.send("local", team_request("after-hold", kind="result"))["limit_notes"] == [
         "message_store_full",
-        "message_queue_full",
     ]
 
 
@@ -187,22 +193,11 @@ async def test_team_hold_refuses_an_attempt_and_suppresses_pre_attempt_paths(tea
     parent = team.send("local", request)
     db = bridge.store.db
     team._event(parent["team_id"], "local", "team.message_native_ping_queued", parent["id"])
-    assert team.pending_native_pings()[0]["object_id"] == parent["id"]
-    await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
+    assert not team.pending_native_pings()
     assert queues.entries("local", "team-messages")["entries"] == []
-    with internal_ticket_keys():
-        ticket = direct("ticket").model_copy(update={"idempotency_key": "team:" + parent["id"]})
-    with pytest.raises(BridgeError) as exc:
-        bridge.messages.send("local", ticket)
-    assert exc.value.code == "team_ticket_inactive"
-    team.restore_tickets()
-    assert not db.execute("SELECT 1 FROM messages").fetchall()
-    await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
-    assert team.pending_native_pings()[0]["object_id"] == parent["id"]
+    with pytest.raises(BridgeError):
+        await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
     team._event(parent["team_id"], "local", "team.message_native_ping_submitting", parent["id"])
-    with pytest.raises(BridgeError) as exc:
-        await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
-    assert exc.value.code == "execution_unresolved"
     team.ack("other", parent["team_id"], parent["id"])
     with pytest.raises(BridgeError, match="settled delivery"):
         await queues.control("local", command(queues, "team-messages", parent["id"], "archive"))
@@ -216,7 +211,7 @@ async def test_direct_ack_with_unknown_job_keeps_history_and_reservation(queues,
         "INSERT INTO message_jobs(message_id,state,run_id) VALUES(?, 'unknown','original')",
         (original["id"],),
     )
-    observed = bridge.messages.receive("other")["messages"][0]
+    observed = historical_receipt(bridge, original)
     bridge.messages.ack("other", original["id"], observed["receipt"])
     before = tuple(db.iterdump())
     with pytest.raises(BridgeError, match="settled delivery"):
@@ -276,16 +271,10 @@ async def test_team_original_and_existing_ticket_are_held_and_restored_in_safe_o
     ticket = bridge.messages.send("local", delivery)
     db = bridge.store.db
     db.execute("INSERT INTO message_jobs(message_id,state) VALUES(?, 'queued')", (ticket["id"],))
-    with pytest.raises(BridgeError, match="linked delivery ticket"):
-        await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
-    await queues.control("local", command(queues, "messages", ticket["id"], "cancel"))
-    await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
-    assert bridge.message_receiver._claim(ticket["id"]) is None
-    with pytest.raises(BridgeError, match="original team message first"):
-        await queues.control("local", command(queues, "messages", ticket["id"], "restore"))
-    await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
-    result = await queues.control("local", command(queues, "messages", ticket["id"], "restore"))
-    assert result["results"][0]["delivery_active"]
+    for family, item in (("messages", ticket), ("team-messages", parent)):
+        assert not queues.get("local", family, item["id"])["delivery_active"]
+        with pytest.raises(BridgeError):
+            await queues.control("local", command(queues, family, item["id"], "restore"))
     assert team.send("local", team_request("linked", kind="work"))["id"] == parent["id"]
     assert bridge.messages.send("local", delivery)["id"] == ticket["id"]
     assert db.execute("SELECT count(*) FROM messages").fetchone()[0] == 1
@@ -296,7 +285,7 @@ async def test_archive_schema_is_additive_for_an_existing_acknowledged_database(
     queues, bridge, config
 ):
     original = bridge.messages.send("local", direct("existing"))
-    received = bridge.messages.receive("other")["messages"][0]
+    received = historical_receipt(bridge, original)
     bridge.messages.ack("other", original["id"], received["receipt"])
     observed = queues.get("local", "messages", original["id"])
     # This fixture represents a DB written by a version predating archive markers.

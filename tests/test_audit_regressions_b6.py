@@ -49,10 +49,11 @@ async def test_restored(queues, bridge):
     await queues.control("local", queue_command(queues, "messages/other", "one"))
     message(bridge, "two")
     page = bridge.messages.receive("other")
-    assert [m["id"] for m in page["messages"]] == ["two"]
-    await queues.control("local", queue_command(queues, "messages/other", "one", "restore"))
+    assert not page["messages"]
+    with pytest.raises(BridgeError):
+        await queues.control("local", queue_command(queues, "messages/other", "one", "restore"))
     restored = bridge.messages.receive("other", after=page["next_cursor"])
-    assert [m["id"] for m in restored["messages"]] == ["one"]
+    assert not restored["messages"]
     assert restored["next_cursor"] == page["next_cursor"]
     assert not bridge.messages.receive("other", after=page["next_cursor"])["messages"]
 

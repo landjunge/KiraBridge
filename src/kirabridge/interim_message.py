@@ -1,7 +1,7 @@
 """Deliver one explicitly addressed Codex follow-up without starting/stopping a turn.
 
 The caller owns the durable task/message and records the attempt before native IO.
-Only the current CLI may advertise its own queue. No replay or process fallback.
+Never submit a draft to a CLI queue. No replay or process fallback.
 """
 
 import asyncio
@@ -183,7 +183,9 @@ async def execute(bridge, task, args, target, binding, running, progress):
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
             if queued:
-                evidence["native_route"] = "existing_terminal_codex_tab_queue"
+                raise UncertainExecution(
+                    "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
+                )
             await progress({**evidence, "phase": "submitting", "return_sent": False})
             try:
                 bridge.sessions.require_current_catalog(binding.pane_id)
@@ -204,11 +206,8 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 "composer_only": True,
             }
             terminal = bridge.sessions.terminal_app
-            if queued:
-                await terminal.press_key(binding.pane_id, "tab", **guards)
-            else:
-                await terminal.press_return(binding.pane_id, **guards)
-            evidence.update(return_sent=not queued, tab_sent=bool(queued))
+            await terminal.press_return(binding.pane_id, **guards)
+            evidence.update(return_sent=True, tab_sent=False)
             await progress({**evidence, "phase": "sent"})
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
@@ -216,8 +215,8 @@ async def execute(bridge, task, args, target, binding, running, progress):
         "scope": "visible_input_delivery",
         "input_kind": "interim_message",
         "submitted": True,
-        "return_sent": not queued,
-        "tab_sent": bool(queued),
+        "return_sent": True,
+        "tab_sent": False,
         "evidence": evidence,
         "agent_confirmed": False,
         "work_continues": "not_interrupted_by_transport",

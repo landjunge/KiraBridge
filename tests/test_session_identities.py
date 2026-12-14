@@ -112,7 +112,7 @@ def test_reading_as_a_sibling_session_does_not_acknowledge_foreign_mail(domain):
     row = domain.store.db.execute(
         "SELECT acknowledged FROM team_messages WHERE id=?", (answer["id"],)
     ).fetchone()
-    assert row["acknowledged"] is not None
+    assert row["acknowledged"] is None
 
 
 def test_a_message_can_name_one_active_session_of_the_recipient(domain):
@@ -238,9 +238,7 @@ def test_session_addressed_messages_take_no_name_based_wake(domain):
             recipient="grok", kind="question", recipient_session=target, idempotency_key="wake"
         ),
     )
-    assert (sent["wake_state"], sent["wake_reason"]) == ("inbox_only", "session_addressed")
-    assert tickets(domain) == []
-    domain.restore_tickets()
+    assert (sent["wake_state"], sent["wake_reason"]) == ("failed", "session_addressed")
     assert tickets(domain) == []
 
 
@@ -294,7 +292,7 @@ def test_existing_scoped_receipt_replays_only_for_its_recorded_session(domain, m
     def unexpected_ticket(*args):
         pytest.fail("A foreign historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
+    monkeypatch.setattr(domain, "_delivery_ticket", unexpected_ticket)
     with pytest.raises(BridgeError) as denied:
         domain.send("codex", literal)
     assert denied.value.code == "idempotency_conflict"
@@ -312,11 +310,12 @@ def test_legacy_digest_collision_fails_closed_but_proved_different_request_can_s
     def unexpected_ticket(*args):
         pytest.fail("An ambiguous historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
+    monkeypatch.setattr(domain, "_delivery_ticket", unexpected_ticket)
     with pytest.raises(BridgeError) as denied:
         domain.send("codex", scoped, session=session)
     assert denied.value.code == "idempotency_conflict"
     assert domain.store.db.execute("SELECT COUNT(*) FROM team_messages").fetchone()[0] == 1
+    monkeypatch.undo()
     proved_different = scoped.model_copy(update={"body": "Proved different submission"})
     separate = domain.send("codex", proved_different, session=session)
     assert separate["id"] != legacy["id"] and separate["sender_session"] == session
@@ -332,7 +331,7 @@ def test_legacy_operation_with_unverifiable_message_owner_cannot_dispatch(domain
     def unexpected_ticket(*args):
         pytest.fail("An unverifiable historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
+    monkeypatch.setattr(domain, "_delivery_ticket", unexpected_ticket)
     for request, owner in ((literal, None), (scoped, session)):
         with pytest.raises(BridgeError) as denied:
             domain.send("codex", request, session=owner)

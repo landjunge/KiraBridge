@@ -143,7 +143,9 @@ async def test_withdraw_keeps_handoff_execution_reservation_and_other_pending_me
         await bridge.visible_handoffs.reconcile_target_reservations("local", "other", binding)
     assert error.value.code == "visible_target_busy"
     assert history(bridge) == original
-    assert {row["id"] for row in queues.entries("local", "messages")["entries"]} == {
+    assert not queues.entries("local", "messages")["entries"]
+    history_page = queues.entries("local", "messages", active_only=False)
+    assert {row["id"] for row in history_page["entries"]} == {
         "one",
         "other-pending",
     }

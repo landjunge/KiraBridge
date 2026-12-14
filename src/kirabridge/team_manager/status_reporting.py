@@ -1,4 +1,4 @@
-"""Project established TeamWork milestones into the existing ChatGPT team inbox."""
+"""Project established TeamWork milestones into read-only team history."""
 
 from __future__ import annotations
 
@@ -229,6 +229,7 @@ class ChatGPTTeamStatus:
                     # agent's public message key cannot occupy that receipt.
                     idempotency_key="kb-status-send-" + uuid.uuid4().hex,
                 ),
+                history_only=True,
             )
             self._remember_status({**dict(team), "id": event["team_id"]}, key, event, message)
             self.teams._event(
