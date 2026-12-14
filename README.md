@@ -59,7 +59,7 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
 
-The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Replies and task completion are tracked separately.
+The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Replies and task completion are tracked separately. The E2E report tracks history separately. A history check provides no evidence of delivery, acknowledgement or a chat wake-up.
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
 

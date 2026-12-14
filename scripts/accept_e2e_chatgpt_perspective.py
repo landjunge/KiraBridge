@@ -134,10 +134,10 @@ def message_is_hidden(result) -> bool:
     return isinstance(error, dict) and error.get("error", {}).get("code") == "not_found"
 
 
-async def mailbox_round_trip(pool, root: Path, config) -> dict:
+async def message_history(pool, root: Path, config) -> dict:
     run_tag = secrets.token_hex(6)
     conversation_id = "e2e-mailbox-" + run_tag
-    body = f"[E2E-TEST] mailbox round trip {run_tag} — safe to ignore/delete"
+    body = f"[E2E-TEST] passive history check {run_tag} — safe to ignore/delete"
 
     sent = await call_tool(
         pool,
@@ -246,7 +246,7 @@ async def main():
     started = time.time()
     results = {
         "scope": "CONFIGURED LOCAL BRIDGE; principal=chatgpt sending, "
-        "local receiving; passive dispatch=false only",
+        "local history readback; passive dispatch=false only",
         "checks": {},
     }
 
@@ -277,8 +277,8 @@ async def main():
             results["checks"][label] = {"ok": res["ok"]}
             print(f"{label}: {'ok' if res['ok'] else res.get('error')}", flush=True)
 
-        mailbox = await mailbox_round_trip(pool, root, config)
-        results["checks"]["mailbox_round_trip"] = mailbox
+        mailbox = await message_history(pool, root, config)
+        results["checks"]["message_history"] = mailbox
         print(
             f"history_verified={mailbox.get('history_verified')} "
             f"isolation_clean={mailbox.get('isolation_clean')} "
