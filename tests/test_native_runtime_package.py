@@ -13,8 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from kirabridge import __version__
+
 COMMIT = "a" * 40
-VERSION = "0.8.0rc21"
+VERSION = __version__
 APP = "native/KiraBridge.app"
 BINARY = APP + "/Contents/MacOS/KiraBridge"
 INFO = APP + "/Contents/Info.plist"
