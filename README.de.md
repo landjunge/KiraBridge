@@ -89,6 +89,22 @@ Ergebnisse und Rohbelege bleiben ausgeblendet. Verbrauch und Budget erscheinen
 nur mit belegten Zahlenwerten. Ohne `compact` bleibt die bisherige Liste mit
 Cursor erhalten.
 
+Verwende beim CLI-Wechsel dieselbe Worker-Identität und Auftrags-ID.
+Nur der zuständige Worker darf nach manueller Annahme oder bei bestätigter
+laufender Ausführung einen Kurzstatus melden. Nutze pro Meldung einen neuen
+Schlüssel und bei identischer Wiederholung denselben Schlüssel.
+
+```sh
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Warte auf Prüfung" --blocked --key "$WORK-schritt-1"
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Prüfung abgeschlossen" --key "$WORK-schritt-2"
+kirabridge --principal "$WORKER" team work "$TEAM" --compact
+```
+
+Über MCP heißt das Werkzeug `team_work_progress(request)`. Die Kompaktansicht
+zeigt die letzte Meldung unter `progress`. Die nächste Fortschrittsmeldung hebt
+den temporären Blocker auf. Beide Meldungen lassen den Auftrag weiterlaufen
+und wecken den Koordinator nicht. [MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
+
 Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
 Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
 Sitzung muss bei Anlage und Zustellung zu `visible_handoffs.codex_return`

@@ -88,6 +88,21 @@ For a short team overview, call `team_work_list` with `compact=true` and
 of the snapshot. Only recorded numeric usage and budget values appear.
 Omit `compact` for the usual cursor-based list.
 
+When switching CLIs, keep the same worker identity and work ID. Only the
+assignee of manually accepted work or a verified running task may report a
+short update. Use a new key for each update and reuse it for an identical retry.
+
+```sh
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Waiting for review" --blocked --key "$WORK-step-1"
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Review complete" --key "$WORK-step-2"
+kirabridge --principal "$WORKER" team work "$TEAM" --compact
+```
+
+MCP exposes the same operation as `team_work_progress(request)`. The compact
+board shows the latest `progress` entry. A temporary blocker clears on the
+next progress report. Neither report ends the task, restarts it or wakes
+the coordinator. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
+
 With `team.coordinator_resume=false`, a new TeamWork assignment can notify
 the Codex coordinator that created it. The authenticated session must match
 `visible_handoffs.codex_return` at creation and delivery. A new `blocked`,

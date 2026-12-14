@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from kirabridge.bridge_core.models import Input
 from kirabridge.roles import TeamRole as Role
@@ -93,6 +93,18 @@ class TeamWorkClaim(Input):
     team_id: str = Field(min_length=1, max_length=128)
     work_id: str = Field(min_length=1, max_length=128)
     idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class TeamWorkProgress(TeamWorkClaim):
+    summary: str = Field(min_length=1, max_length=240)
+    status: Literal["progress", "blocked"] = "progress"
+
+    @field_validator("summary")
+    @classmethod
+    def single_line(cls, value):
+        if not value.strip() or not value.isprintable():
+            raise ValueError("Provide a short, printable, single-line status")
+        return value.strip()
 
 
 class TeamWorkComplete(Input):

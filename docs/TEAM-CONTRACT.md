@@ -126,8 +126,9 @@ spawn models. No automatic infinite conversation or role-changing model action.
 MCP tools: team_create(request), team_list(), team_get(team_id),
 team_set_role(request), team_message_send(request), team_messages(team_id,after,limit),
 team_message_ack(team_id,message_id), team_work_create(request),
-team_work_get(team_id,work_id), team_work_list(team_id,after,limit),
-team_context(team_id), team_work_claim(request), team_work_complete(request),
+team_work_get(team_id,work_id), team_work_list(team_id,after,limit,compact),
+team_context(team_id), team_work_claim(request), team_work_progress(request),
+team_work_complete(request),
 team_work_reprocess(request), team_events(team_id,after,limit).
 Principal always comes from existing authenticated MCP context.
 
@@ -151,3 +152,34 @@ Bounded generated context prioritizes the recipient's oldest pending messages an
 recent shared results. Only included recipient messages receive authenticated
 acknowledgments; an acknowledgment proves receipt of context (which can be
 truncated), not complete semantic reading or successful execution.
+
+
+## Worker progress
+
+`team_work_progress` accepts this MCP argument shape.
+
+```json
+{
+  "request": {
+    "team_id": "project",
+    "work_id": "tw-example",
+    "summary": "Waiting for review",
+    "status": "blocked",
+    "idempotency_key": "tw-example-step-1"
+  }
+}
+```
+
+The authenticated assignee needs active team membership and write access.
+Manual work requires `accepted_manual`. Automatic work requires the matching
+running Core task, current lease and verified start. Use one printable line
+of up to 240 characters for `summary`. Keep credentials and logs out of the
+shared report. The optional `status` defaults to `progress`. A temporary
+`blocked` report leaves the execution state unchanged.
+
+While work is active, repeating a key with identical fields returns the same
+event sequence. A different payload under that key raises `idempotency_conflict`.
+Use a distinct key per update within each team and worker. The latest report
+appears as `progress` with `seq`, `summary` and `status` in
+`team_work_list(compact=true)`. After completion, earlier reports remain in
+`team_events` as `team.work_progress`.

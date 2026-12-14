@@ -104,6 +104,7 @@ Nach dem Update muss ein Client die neue Werkzeugliste gegebenenfalls neu laden.
 | `team_work_create(request)` | Mitglied beauftragen, optional als echten Unterauftrag |
 | `team_work_list(...)` / `team_work_get(...)` | Gemeinsame Arbeit und Ergebnisbelege lesen |
 | `team_work_claim(request)` | Eigenen externen Auftrag ausdrücklich annehmen |
+| `team_work_progress(request)` | Fortschritt oder temporären Blocker zum eigenen aktiven Auftrag melden |
 | `team_work_complete(request)` | Eigenes externes Ergebnis melden |
 | `team_work_reprocess(request)` | Als Besitzer/Koordinator ein bestätigtes vorhandenes Core-Ergebnis erneut verarbeiten, mit Core-ID und Ergebnis-Hash |
 | `team_events(team_id, after, limit)` | Dauerhaften Ereignisverlauf lesen |

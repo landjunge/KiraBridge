@@ -39,6 +39,7 @@ from kirabridge.team_manager.models import (
     TeamWorkClaim,
     TeamWorkComplete,
     TeamWorkCreate,
+    TeamWorkProgress,
     TeamWorkReprocess,
 )
 from kirabridge.visible_handoff import peer_route_status
@@ -2266,6 +2267,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     def team_work_claim(request: TeamWorkClaim, ctx: Context) -> dict[str, Any]:
         """External/manual assignee accepts its own work; cannot claim another agent's identity."""
         return safe(lambda: bridge.teams.work_claim(identity(ctx), request))
+
+    @server.tool(annotations=write)
+    def team_work_progress(request: TeamWorkProgress, ctx: Context) -> dict[str, Any]:
+        """Report progress or a temporary blocker for your active work without ending it."""
+
+        def report():
+            principal = identity(ctx)
+            session_of(ctx)  # Reject invalid CLI credentials even across a CLI switch.
+            return bridge.teams.work_progress(principal, request)
+
+        return safe(report)
 
     @server.tool(annotations=write)
     def team_work_complete(request: TeamWorkComplete, ctx: Context) -> dict[str, Any]:

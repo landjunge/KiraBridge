@@ -34,6 +34,7 @@ from kirabridge.team_manager.models import (
     TeamWorkClaim,
     TeamWorkComplete,
     TeamWorkCreate,
+    TeamWorkProgress,
     TeamWorkReprocess,
 )
 from kirabridge.team_manager.status_reporting import ChatGPTTeamStatus
@@ -103,6 +104,8 @@ CREATE TABLE IF NOT EXISTS team_events (
  at REAL NOT NULL, kind TEXT NOT NULL, principal TEXT NOT NULL,
  object_id TEXT, metadata TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS team_work_progress_latest ON team_events(team_id,object_id,seq)
+ WHERE kind='team.work_progress';
 CREATE INDEX IF NOT EXISTS team_chatgpt_status_events ON team_events(team_id,seq)
  WHERE (CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.chatgpt_status_key') END)
  IS NOT NULL;
@@ -462,13 +465,14 @@ class TeamManager:
             )
             return True
 
-    def _active_work_observed_at(self, member, worker):
+    def _active_work_observed_at(self, member, worker, *, work_id=None):
         """Read positive start evidence under the exact current Core lease."""
         checked_at = time.time()
         rows = self.store.db.execute(
             "SELECT t.id,t.receipt,t.started,t.state FROM team_work w "
             "JOIN tasks t ON t.id=w.core_task_id "
             "WHERE w.team_id=? AND w.assignee=? AND w.state='running' "
+            "AND (? IS NULL OR w.id=?) "
             "AND t.principal=w.assignee AND t.operation='agent.execute' "
             "AND json_extract(t.args,'$.agent')=? AND t.request_hash=w.core_request_hash "
             "AND t.state='running' AND t.started IS NOT NULL AND t.receipt<>'' "
@@ -477,6 +481,8 @@ class TeamManager:
             (
                 member["team_id"],
                 member["principal"],
+                work_id,
+                work_id,
                 worker.agent,
                 self.bridge.tasks.owner,
                 checked_at,
@@ -2202,6 +2208,45 @@ class TeamManager:
             self._remember(principal, request.team_id, "work_claim", request, request.work_id)
             self._event(request.team_id, principal, "team.work_received", request.work_id)
         return self._work(request.work_id)
+
+    def work_progress(self, principal, request: TeamWorkProgress):
+        """Append a worker report without changing execution, receipts or completion."""
+        team_id, work_id = request.team_id, request.work_id
+        with self.store.transaction():
+            self._team(principal, team_id, "team.write", write=True)
+            work = self.work_get(principal, team_id, work_id)
+            if work["assignee"] != principal:
+                raise BridgeError("team_assignee_denied", "Only the assigned worker may report")
+            worker = self.config.team.workers[principal]
+            if worker.agent:
+                active = (
+                    work["state"] == "running"
+                    and work["session_generation"] == self._generation(team_id, principal)
+                    and self._active_work_observed_at(
+                        {"team_id": team_id, "principal": principal}, worker, work_id=work_id
+                    )
+                    is not None
+                )
+            else:
+                active = work["state"] == "accepted_manual" and work["claimed"] is not None
+            if not active:
+                raise BridgeError("state_conflict", "Progress requires active, accepted work")
+            seq = self._previous(principal, team_id, "work_progress", request)
+            if seq is None:
+                seq = self._event(
+                    team_id,
+                    principal,
+                    "team.work_progress",
+                    work_id,
+                    status=request.status,
+                    summary=request.summary,
+                )
+                self._remember(principal, team_id, "work_progress", request, str(seq))
+            return {
+                "team_id": team_id,
+                "work_id": work_id,
+                "progress": {"seq": int(seq), "status": request.status, "summary": request.summary},
+            }
 
     def work_complete(self, principal, request: TeamWorkComplete):
         self._size(request.result, self.config.team.max_result_bytes)

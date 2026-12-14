@@ -41,7 +41,12 @@ def snapshot(db, team_id, after, limit, terminal):
     rows = db.execute(
         "SELECT id,seq,team_id,assigned_by,assignee,title,state,parent_id,root_id,"
         "created,claimed,started,finished,error,"
-        "json_extract(evidence,'$.metering') AS counters "
+        "json_extract(evidence,'$.metering') AS counters, "
+        "(SELECT json_object('seq',e.seq,'status',json_extract(e.metadata,'$.status'),"
+        "'summary',json_extract(e.metadata,'$.summary')) FROM team_events e "
+        "WHERE e.team_id=team_work.team_id AND e.object_id=team_work.id "
+        "AND e.principal=team_work.assignee AND e.kind='team.work_progress' "
+        "ORDER BY e.seq DESC LIMIT 1) AS progress "
         "FROM team_work WHERE team_id=? AND seq>? "
         f"ORDER BY state IN ({marks}), seq DESC LIMIT ?",
         (team_id, after, *terminal, limit + 1),
@@ -49,6 +54,9 @@ def snapshot(db, team_id, after, limit, terminal):
     work = []
     for row in rows[:limit]:
         item = dict(row)
+        progress = item.pop("progress")
+        if progress and item["state"] in {"accepted_manual", "running"}:
+            item["progress"] = json.loads(progress)
         counters = item.pop("counters")
         if counters:
             item.update(metering(json.loads(counters)))

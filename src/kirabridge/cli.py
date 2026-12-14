@@ -617,6 +617,7 @@ async def execute(args) -> None:
             "work": "team_work_get" if getattr(args, "work_id", None) else "team_work_list",
             "inbox": "team_messages",
             "claim": "team_work_claim",
+            "progress": "team_work_progress",
             "complete": "team_work_complete",
             "reprocess": "team_work_reprocess",
             "events": "team_events",
@@ -647,9 +648,13 @@ async def execute(args) -> None:
             arguments.update(
                 assignee=args.assignee, title=args.title, body=args.text, parent_id=args.parent
             )
-        elif action in {"claim", "complete", "reprocess"}:
+        elif action in {"claim", "progress", "complete", "reprocess"}:
             arguments["work_id"] = args.work_id
-            if action == "complete":
+            if action == "progress":
+                arguments.update(
+                    summary=args.summary, status="blocked" if args.blocked else "progress"
+                )
+            elif action == "complete":
                 arguments.update(result=args.text, success=not args.failed)
             elif action == "reprocess":
                 arguments.update(
@@ -663,12 +668,15 @@ async def execute(args) -> None:
         elif action == "work" and args.latest is None:
             arguments["after"] = args.after
             arguments["limit"] = args.limit
+            if args.compact:
+                arguments["compact"] = True
         writes = action in {
             "create",
             "role",
             "send",
             "assign",
             "claim",
+            "progress",
             "complete",
             "reprocess",
             "session-clear",
@@ -691,7 +699,12 @@ async def execute(args) -> None:
             else:
                 response = await pool.call("daemon", tool, arguments)
                 result = response.structuredContent or {"error": {"code": "invalid_team_response"}}
-                if action == "work" and not args.work_id and not result.get("error"):
+                if (
+                    action == "work"
+                    and not args.work_id
+                    and not args.compact
+                    and not result.get("error")
+                ):
                     _next_after(result, args.limit)
         emit(result)
         if result.get("error"):
@@ -1323,10 +1336,14 @@ def main() -> None:
         )
     work = actions.add_parser("work")
     work.add_argument("team_id")
-    work.add_argument("--work-id")
+    view = work.add_mutually_exclusive_group()
+    view.add_argument("--work-id")
+    view.add_argument(
+        "--compact", action="store_true", help="Active first, with latest worker status"
+    )
     work.add_argument("--after", type=_integer_between(0, 2**63 - 1), default=0)
     work.add_argument("--limit", type=_integer_between(1, 100), default=50)
-    work.add_argument("--latest", type=_integer_between(1, 100))
+    view.add_argument("--latest", type=_integer_between(1, 100))
     create = actions.add_parser("create")
     create.add_argument("team_id")
     create.add_argument("--name")
@@ -1377,10 +1394,15 @@ def main() -> None:
     assign.add_argument("text")
     assign.add_argument("--title", default="Teamauftrag")
     assign.add_argument("--parent")
-    for action in ("claim", "complete"):
+    for action in ("claim", "progress", "complete"):
         command = actions.add_parser(action)
         command.add_argument("team_id")
         command.add_argument("work_id")
+        if action == "progress":
+            command.add_argument("summary", help="One line of up to 240 characters")
+            command.add_argument(
+                "--blocked", action="store_true", help="Report a temporary blocker"
+            )
         if action == "complete":
             command.add_argument("text")
             command.add_argument("--failed", action="store_true")
@@ -1397,6 +1419,7 @@ def main() -> None:
         send,
         assign,
         actions.choices["claim"],
+        actions.choices["progress"],
         actions.choices["complete"],
         actions.choices["session-clear"],
     ):
