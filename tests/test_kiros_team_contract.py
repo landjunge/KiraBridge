@@ -16,13 +16,20 @@ from kirabridge.mcp_gateway.server import create_server
 
 STATUS = "team_coordinator_status"
 HANDOFF = "team_coordinator_handoff"
-CASES = (
+WHOAMI = "session_whoami"
+WRITES = (
     (["assign", "core", "claude", "Review", "Check", "it"], "team_work_create"),
     (["claim", "core", "tw-1"], "team_work_claim"),
     (["progress", "core", "tw-1", "Waiting", "--blocked"], "team_work_progress"),
     (["complete", "core", "tw-1", "Done"], "team_work_complete"),
-    (["coordinator", "status", "core", "--json"], STATUS),
     (["coordinator", "handoff", "core", "claude", "provider-2"], HANDOFF),
+)
+
+
+READS = (
+    (["coordinator", "status", "core", "--json"], [STATUS]),
+    (["overview", "core", "--json"], ["team_get", "team_session_get", "team_work_list"]),
+    (["inbox", "core", "--json"], ["team_messages"]),
 )
 
 
@@ -33,13 +40,21 @@ def catalog(bridge):
 
 
 def test_team_tool_catalog(catalog):
-    for _, name in CASES:
+    for _, name in WRITES:
         tool = catalog[name]
-        assert tool.annotations.readOnlyHint is (name == STATUS)
-        assert tool.inputSchema["required"] == ["team_id" if name == STATUS else "request"]
+        assert tool.annotations.readOnlyHint is False
+        assert tool.inputSchema["required"] == ["request"]
+    for name in {WHOAMI, *(name for _, names in READS for name in names)}:
+        assert catalog[name].annotations.readOnlyHint is True
+    assert catalog[STATUS].inputSchema["required"] == ["team_id"]
+    assert not catalog[WHOAMI].inputSchema.get("required")
+    schema = catalog["team_work_create"].inputSchema["$defs"]["TeamWorkCreate"]
+    assert "assignee_session" in schema["properties"]
+    assert "assignee_session" not in schema["required"]
 
 
-def test_pinned_kiros_team_cli_matches_mcp(catalog, tmp_path, monkeypatch):
+@pytest.fixture
+def pinned_cli(catalog, tmp_path, monkeypatch):
     repo = os.environ.get("KIROS_REPO")
     if not repo:
         pytest.skip("Set KIROS_REPO for the offline pinned-source CLI check")
@@ -53,9 +68,19 @@ def test_pinned_kiros_team_cli_matches_mcp(catalog, tmp_path, monkeypatch):
         )
     )
     calls = []
+    connections = []
+    replies = {
+        WHOAMI: {"principal": "local", "session": "codex#1"},
+        "team_get": {"id": "core", "members": {}},
+        "team_session_get": {"sessions": []},
+        "team_work_list": {"work": [], "truncated": False},
+        "team_messages": {"messages": []},
+    }
 
     @asynccontextmanager
     async def offline(**options):
+        connections.append(options["principal"])
+
         async def invoke(name, arguments):
             calls.append((name, arguments))
             if name == STATUS:
@@ -64,7 +89,7 @@ def test_pinned_kiros_team_cli_matches_mcp(catalog, tmp_path, monkeypatch):
                     revision=7,
                     candidates=[dict(principal="claude", session_id="provider-2", generation=3)],
                 )
-            return {"ok": True}
+            return replies.get(name, {"ok": True})
 
         yield invoke
 
@@ -78,32 +103,61 @@ def test_pinned_kiros_team_cli_matches_mcp(catalog, tmp_path, monkeypatch):
         assert launcher.__file__.startswith(str(source))
         monkeypatch.setattr(cli, "load_config", lambda: SimpleNamespace(language="en"))
         monkeypatch.setattr(coordinator, "connection", offline)
-        for args, tool in CASES:
+
+        def run(args, expected, code=0):
             calls.clear()
-            assert launcher.main(["team", *args, "--principal", "local"]) == 0
-            assert [name for name, _ in calls] == ([STATUS, HANDOFF] if tool == HANDOFF else [tool])
+            connections.clear()
+            assert launcher.main(["team", *args, "--principal", "local"]) == code
+            assert connections == (["local"] if expected else [])
+            assert [name for name, _ in calls] == expected
             for name, payload in calls:
                 validate(payload, catalog[name].inputSchema)
-        handoff = calls[-1][1]["request"]
-        assert (handoff["session_id"], handoff["generation"], handoff["expected_revision"]) == (
-            "provider-2",
-            3,
-            7,
-        )
-        calls.clear()
-        assert (
-            launcher.main(
-                [
-                    "team",
-                    "coordinator",
-                    "handoff",
-                    "core",
-                    "claude",
-                    "claude#2",
-                    "--principal",
-                    "local",
-                ]
-            )
-            == 2
-        )
-        assert calls == []
+                if name == WHOAMI:
+                    assert payload == {}
+            return dict(calls)
+
+        yield run, replies
+
+
+def test_pinned_kiros_team_cli_matches_mcp(pinned_cli):
+    run, replies = pinned_cli
+    for session in ("codex#1", None):
+        replies[WHOAMI] = {"principal": "local", "session": session}
+        for args, tool in WRITES:
+            expected = [WHOAMI, STATUS, HANDOFF] if tool == HANDOFF else [WHOAMI, tool]
+            calls = run(args, expected)
+            request = calls[tool]["request"]
+            if tool == HANDOFF:
+                assert calls[STATUS] == {"team_id": "core"}
+                assert request["principal"] == "claude"
+                assert request["session_id"] == "provider-2"
+                assert request["generation"] == 3
+                assert request["expected_revision"] == 7
+            elif tool == "team_work_create":
+                assert "assignee_session" not in request
+    args = ["assign", "core", "claude", "Review", "Check", "--assignee-session"]
+    calls = run([*args, "claude#2"], [WHOAMI, "team_work_create"])
+    assert calls["team_work_create"]["request"]["assignee_session"] == "claude#2"
+    run([*args, "provider-2"], [], code=2)
+    run(["coordinator", "handoff", "core", "claude", "claude#2"], [], code=2)
+
+
+def test_pinned_kiros_refuses_unverified_writes(pinned_cli):
+    run, replies = pinned_cli
+    for identity in (
+        {"principal": "local"},
+        {"principal": "other", "session": "claude#2"},
+        {"principal": "local", "session": "provider-2"},
+    ):
+        replies[WHOAMI] = identity
+        for args, _ in WRITES:
+            run(args, [WHOAMI], code=2)
+
+
+def test_pinned_kiros_reads_without_account_probe(pinned_cli):
+    run, replies = pinned_cli
+    replies[WHOAMI] = {"error": {"code": "forbidden"}}
+    for args, expected in READS:
+        calls = run(args, expected)
+        if "team_work_list" in calls:
+            assert calls["team_work_list"]["compact"] is True

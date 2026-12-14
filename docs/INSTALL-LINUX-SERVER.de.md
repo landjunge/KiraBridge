@@ -67,7 +67,7 @@ UNKNOWN-Zustände bleiben in der bestehenden Datenbank. Ein Rollback schreibt
 kein altes Datenbankbackup darüber.
 
 **KirOS ohne GUI im Entwicklungspaket.** Das Archiv enthält ein Wheel aus
-dem KirOS-Commit `b3ca8233d52af4ebf1df14f12564ff788657ad27`. Der Installer
+dem KirOS-Commit `802363e187a52215a7654fd7ae6ff839ffad17ed`. Der Installer
 prüft Commit und SHA-256, installiert dieses Wheel offline in der Laufzeit
 des Releases und prüft `kiros --version`. Die erste Vorbereitung von
 KiraBridge braucht weiterhin Netzwerkzugriff. Es startet keine Desktop-App
