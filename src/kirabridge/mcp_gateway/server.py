@@ -1674,12 +1674,27 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         return safe(lambda: bridge.tasks.cancel_queued(identity(ctx), task_id))
 
     @server.tool(annotations=read)
-    async def agent_inventory(ctx: Context) -> dict[str, Any]:
-        """Configured agent identities; executable presence never proves a daemon or active task."""
+    async def agent_inventory(
+        ctx: Context,
+        catalog_provider: Literal["openrouter", "groq"] | None = None,
+        catalog_offset: int = 0,
+        catalog_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Configured identities. Supply catalog_provider to preview TollGate models before a task.
+
+        Supply catalog_model for an exact, fixed selection.
+        Use catalog.next_offset for further pages. A catalogue match grants no execution rights.
+        """
 
         from kirabridge.discovery import inventory
 
         try:
+            if catalog_provider is not None or catalog_model is not None:
+                from kirabridge.model_router.preview import preview
+
+                return await preview(
+                    bridge, identity(ctx), catalog_provider, catalog_offset, catalog_model
+                )
             return await inventory(bridge, identity(ctx))
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}

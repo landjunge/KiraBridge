@@ -26,7 +26,9 @@ CLI_COMMANDS = {
     "grok": ("grok",),
     "kiros": ("kiros",),
 }
-NON_CLI_ADAPTERS = frozenset({"grok_api", "openrouter_api", "opencode_http", "opencode_http_v2"})
+NON_CLI_ADAPTERS = frozenset(
+    {"grok_api", "groq_api", "openrouter_api", "opencode_http", "opencode_http_v2"}
+)
 
 KIND_CLI = {
     "codex": "codex",

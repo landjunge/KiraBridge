@@ -2,7 +2,7 @@
 
 Only a user-set daily envelope reached by measured spend can deny a run. Every
 other outcome (missing/unpinned TollGate, import error, exception, timeout)
-lets the run go ahead and is recorded as evidence. After the run its reported
+is recorded as evidence. Groq requires an explicit allow. After the run its reported
 cost is booked in TollGate's own ledger, so the envelope sees KiraBridge's spend.
 Only the consumer name and numbers are passed; no keys, prompts or paths.
 """
@@ -101,6 +101,9 @@ def _spend(evidence):
     tin = tin if type(tin) is int and tin >= 0 else 0
     tout = tout if type(tout) is int and tout >= 0 else 0
     raw = evidence.get("reported_cost_usd")
+    if raw is None and evidence.get("adapter") == "groq_api":
+        # Without the catalogue estimate TollGate falls back to generic token rates.
+        raw = evidence.get("estimated_cost_usd")
     try:
         usd = float(raw) if raw is not None and not isinstance(raw, bool) else None
     except (TypeError, ValueError):
@@ -123,7 +126,9 @@ async def record_spend(loader, consumer, result):
     if spend is None:
         return "skipped"
     usd, tin, tout = spend
-    provider = "openrouter" if evidence.get("adapter") == "openrouter_api" else "kirabridge"
+    provider = {"openrouter_api": "openrouter", "groq_api": "groq"}.get(
+        evidence.get("adapter"), "kirabridge"
+    )
 
     def call():
         loader()(

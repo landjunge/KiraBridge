@@ -221,7 +221,7 @@ class AgentInput(Input):
     prompt: str = Field(min_length=1, max_length=262144)
     cwd: str
     timeout: float = Field(default=300.0, gt=0, le=3600)
-    # One model of the reviewed OpenRouter list for this request (openrouter_api only);
+    # Reviewed OpenRouter selection or confirmation of the fixed Groq profile model;
     # omitted, the agent's configured model applies.
     model: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._/:-]{0,127}$")
     # Only a sealed team assignment may carry a provider session id. Direct

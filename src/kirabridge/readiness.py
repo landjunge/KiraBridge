@@ -365,6 +365,7 @@ def task_preflight(bridge, task: dict) -> dict:
                     raise BridgeError("agent_unavailable", "Agent adapter is not configured")
                 if configured.kind not in {
                     "grok_api",
+                    "groq_api",
                     "opencode_http",
                     "opencode_http_v2",
                     "openrouter_api",
