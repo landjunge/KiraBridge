@@ -545,8 +545,19 @@ def test_release_version_source_matches_python_and_uv_metadata():
     init_source = (root / "src/kirabridge/__init__.py").read_text()
     assert "load_release_versions()[\"version\"]" in init_source
     package_config = tomllib.loads((root / "pyproject.toml").read_text())
-    wheel_include = package_config["tool"]["hatch"]["build"]["targets"]["wheel"]["include"]
-    assert "src/kirabridge/release-versions.json" in wheel_include
+    wheel_config = package_config["tool"]["hatch"]["build"]["targets"]["wheel"]
+    assert "include" not in wheel_config
+    assert "src/kirabridge/workplan_opencode_tui.mjs" in wheel_config["artifacts"]
+    assert (root / "src/kirabridge/release-versions.json").is_file()
+
+
+def test_kiros_pin_workflow_updates_only_central_release_source():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/kiros-pin.yml").read_text()
+    assert 'source["repositories"]["KIROS"] = sys.argv[1]' in workflow
+    assert 'git add src/kirabridge/release-versions.json' in workflow
+    assert "sed -i" not in workflow
+    assert "git add scripts/build_release.py" not in workflow
 
 
 def test_release_version_validator_matches_desktop_version_contract(tmp_path):
