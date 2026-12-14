@@ -280,6 +280,12 @@ between checks, KiraBridge verifies group ownership again before acting and
 checks the session afterward. Incomplete evidence leaves cleanup unconfirmed.
 The time limits stay the same.
 
+On macOS, KiraBridge uses libproc to list PIDs and checks session and group
+IDs for each process. It reads detailed identity data only for the caller,
+the target session and all members of its groups. This needs no extra
+privileges. Missing required data or an identity change leaves cleanup
+unconfirmed (`process_cleanup_unknown`). Other systems keep using `/bin/ps`.
+
 The macOS development source also provides a read-only **ThreadDesk** work area
 for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available

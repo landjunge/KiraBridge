@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Protocol
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+from kirabridge.platform_adapters import darwin_census
 
 
 class PlatformAdapter(Protocol):
@@ -106,6 +107,49 @@ def _pin_owned_session(process) -> None:
 
 
 _CENSUS_TIMEOUT = 2.0
+_DARWIN_CENSUS = sys.platform == "darwin"
+
+
+def _ps_census(process, pin, timeout):
+    import subprocess
+
+    result = subprocess.run(
+        ["/bin/ps", "-axo", "pid=,uid=,pgid=,stat="],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    if result.returncode or result.stderr or len(result.stdout) > 2 * 1024 * 1024:
+        raise ValueError("Incomplete process census")
+    rows, seen = [], set()
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 4 or len(rows) >= 100000:
+            raise ValueError("Malformed process census")
+        pid, uid, group = map(int, parts[:3])
+        if pid == 0:  # Kernel task is outside this positive-PID interface.
+            continue
+        if pid < 0 or pid in seen:
+            raise ValueError("Duplicate process identity")
+        seen.add(pid)
+        if pid == os.getpid():
+            if uid != os.geteuid() or group != os.getpgrp() or parts[3].startswith("Z"):
+                raise ValueError("Caller process census identity changed")
+        try:
+            sid = os.getsid(pid)
+        except ProcessLookupError:
+            continue  # This observed process is now absent, not unidentified.
+        if pid == pin.sid and process.returncode is not None:
+            raise ValueError("Reused session leader PID")
+        if sid == pin.sid:
+            try:
+                if group != os.getpgid(pid):
+                    raise ValueError("Changing process group")
+            except ProcessLookupError:
+                continue
+        rows.append((pid, uid, group, sid, parts[3]))
+    return rows
 
 
 def _session_members(process, pin, stage="unspecified"):
@@ -121,47 +165,15 @@ def _session_members(process, pin, stage="unspecified"):
         raise UncertainExecution("process_cleanup_unknown", "Owned session identity changed")
     conflicts = ()
     try:
-        result = subprocess.run(
-            ["/bin/ps", "-axo", "pid=,uid=,pgid=,stat="],
-            capture_output=True,
-            text=True,
-            timeout=getattr(process, "_kirabridge_census_timeout", _CENSUS_TIMEOUT),
-            check=False,
-        )
-        if result.returncode or result.stderr or len(result.stdout) > 2 * 1024 * 1024:
-            raise ValueError("Incomplete process census")
-        rows, seen, caller_observed = [], set(), False
-        for line in result.stdout.splitlines():
-            parts = line.split()
-            if len(parts) != 4 or len(rows) >= 100000:
-                raise ValueError("Malformed process census")
-            pid, uid, group = map(int, parts[:3])
-            if pid == 0:  # Kernel task is outside this positive-PID interface.
-                continue
-            if pid < 0 or pid in seen:
-                raise ValueError("Duplicate process identity")
-            seen.add(pid)
-            if pid == os.getpid():
-                if uid != os.geteuid() or group != os.getpgrp() or parts[3].startswith("Z"):
-                    raise ValueError("Caller process census identity changed")
-                caller_observed = True
-            try:
-                sid = os.getsid(pid)
-            except ProcessLookupError:
-                continue  # This observed process is now absent, not unidentified.
-            if pid == pin.sid and process.returncode is not None:
-                raise ValueError("Reused session leader PID")
-            if sid == pin.sid:
-                try:
-                    if group != os.getpgid(pid):
-                        raise ValueError("Changing process group")
-                except ProcessLookupError:
-                    continue
-            rows.append((pid, uid, group, sid, parts[3]))
-        if not caller_observed:
+        timeout = getattr(process, "_kirabridge_census_timeout", _CENSUS_TIMEOUT)
+        if _DARWIN_CENSUS:
+            rows = darwin_census.census(process, pin, timeout)
+        else:
+            rows = _ps_census(process, pin, timeout)
+        if not any(row[0] == os.getpid() for row in rows):
             raise ValueError("Process census lacks its live caller anchor")
         members = tuple(row for row in rows if row[3] == pin.sid)
-        groups = {row[2] for row in members if not row[4].startswith("Z")}
+        groups = {row[2] for row in members if _DARWIN_CENSUS or not row[4].startswith("Z")}
         if len(members) > 4096 or len(groups) > 128:
             raise ValueError("Owned session exceeds cleanup budget")
         if any(group <= 1 or group == os.getpgrp() for group in groups):
@@ -174,39 +186,52 @@ def _session_members(process, pin, stage="unspecified"):
             )
             raise ValueError("Unconfirmed session/group ownership")
         return members
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        failure = UncertainExecution(
-            "process_cleanup_unknown", "Owned process session cannot be confirmed"
-        )
-        failure.cleanup_diagnostic = {
-            "phase": "owned_session_census",
-            "stage": stage,
-            "cause_type": type(error).__name__,
-            "errno": getattr(error, "errno", None),
-            # ValueError messages above are fixed internal labels, never argv/data.
-            "reason": str(error) if isinstance(error, ValueError) else None,
-            "leader_returncode": process.returncode,
-            "ownership_conflicts": (
-                {
-                    "owned_sid": pin.sid,
-                    "owned_uid": pin.uid,
-                    "count": len(conflicts),
-                    "sample": [
-                        {"pid": r[0], "uid": r[1], "pgid": r[2], "sid": r[3], "stat": r[4][:16]}
-                        for r in conflicts[:4]
-                    ],
-                }
-                if conflicts
-                else None
-            ),
-        }
-        raise failure from error
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as error:
+        raise _census_failure(process, pin, stage, error, conflicts) from error
+
+
+def _census_failure(process, pin, stage, error, conflicts):
+    failure = UncertainExecution(
+        "process_cleanup_unknown", "Owned process session cannot be confirmed"
+    )
+    failure.cleanup_diagnostic = {
+        "phase": "owned_session_census",
+        "stage": stage,
+        "cause_type": type(error).__name__,
+        "errno": getattr(error, "errno", None),
+        # ValueError messages above are fixed internal labels, never argv/data.
+        "reason": str(error) if isinstance(error, ValueError) else None,
+        "leader_returncode": process.returncode,
+        "ownership_conflicts": (
+            {
+                "owned_sid": pin.sid,
+                "owned_uid": pin.uid,
+                "count": len(conflicts),
+                "sample": [
+                    {"pid": r[0], "uid": r[1], "pgid": r[2], "sid": r[3], "stat": r[4][:16]}
+                    for r in conflicts[:4]
+                ],
+            }
+            if conflicts
+            else None
+        ),
+    }
+    return failure
 
 
 async def _owned_session_groups(process, pin, stage="unspecified"):
     import asyncio
 
-    return await asyncio.to_thread(_session_members, process, pin, stage)
+    check = asyncio.to_thread(_session_members, process, pin, stage)
+    if not _DARWIN_CENSUS:
+        return await check
+    try:
+        # A blocked native read can outlive the deadline. The worker only reads.
+        return await asyncio.wait_for(
+            check, getattr(process, "_kirabridge_census_timeout", _CENSUS_TIMEOUT)
+        )
+    except TimeoutError as error:
+        raise _census_failure(process, pin, stage, error, ()) from error
 
 
 async def _signal_owned_session(process, pin, value):
@@ -219,7 +244,8 @@ async def _signal_owned_session(process, pin, value):
         if group <= 1 or group == os.getpgrp() or pin.sid == os.getsid(0):
             raise UncertainExecution("process_cleanup_unknown", "Protected cleanup group")
         current_members = 0
-        for pid, uid, pgid, sid, _state in members:
+        for row in members:
+            pid, uid, pgid, sid, _state = row[:5]
             if pgid != group:
                 continue
             if uid != pin.uid or sid != pin.sid:
@@ -229,9 +255,28 @@ async def _signal_owned_session(process, pin, value):
                     raise UncertainExecution(
                         "process_cleanup_unknown", "Session membership changed"
                     )
-                current_members += 1
             except ProcessLookupError:
                 continue
+            except OSError as error:
+                raise UncertainExecution(
+                    "process_cleanup_unknown", "Session membership unknown"
+                ) from error
+            if isinstance(row, darwin_census.DarwinMember):
+                if pid == pin.sid and process.returncode is not None:
+                    raise UncertainExecution("process_cleanup_unknown", "Reused session leader PID")
+                try:
+                    current_uid, current_group, state, birth = darwin_census.darwin_census_identity(
+                        pid
+                    )
+                except (OSError, ValueError, AttributeError) as error:
+                    raise UncertainExecution(
+                        "process_cleanup_unknown", "Session member cannot be confirmed"
+                    ) from error
+                if (current_uid, current_group, birth) != (pin.uid, group, row.birth):
+                    raise UncertainExecution("process_cleanup_unknown", "Session identity changed")
+                if state == "Z":
+                    continue
+            current_members += 1
         if not current_members:
             continue  # Never signal a stale numeric PGID after its last anchor exited.
         try:

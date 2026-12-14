@@ -245,6 +245,7 @@ async def test_repeated_cancellation_finishes_owned_session_and_durable_streams(
     "fault", ["foreign_uid", "foreign_sid", "caller_group", "reused_leader", "partial"]
 )
 def test_session_census_refuses_unknown_or_protected_members_without_signals(monkeypatch, fault):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     row = f"{pid} {own_uid} {group} S\n"
     if fault == "foreign_uid":
@@ -284,6 +285,7 @@ def test_session_census_refuses_unknown_or_protected_members_without_signals(mon
 async def test_exited_leader_and_eof_never_turn_partial_census_into_empty_session(
     monkeypatch, fault
 ):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     sid, uid = 987654, os.geteuid()
     stdout = f"{os.getpid()} {uid} {os.getpgrp()} S\n"
     stderr = ""
@@ -323,6 +325,7 @@ async def test_exited_leader_and_eof_never_turn_partial_census_into_empty_sessio
 
 
 def test_positive_live_caller_anchor_allows_observed_empty_created_session(monkeypatch):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     stdout = f"{os.getpid()} {os.geteuid()} {os.getpgrp()} S\n"
     monkeypatch.setattr(
         subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout=stdout, stderr="")
@@ -467,6 +470,7 @@ async def test_group_reaper_itself_preserves_repeated_cancellation(monkeypatch):
 
 def _census_mocks(monkeypatch, pages):
     """Pure synthetic census pages; no child, no real signal, no production state."""
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     caller = f"{os.getpid()} {own_uid} {os.getpgrp()} S\n"
     clean = f"{pid} {own_uid} {group} S\n{caller}"
@@ -600,6 +604,7 @@ async def test_non_ownership_census_failure_has_stage_but_no_conflict_block(monk
 
 
 def test_direct_census_call_keeps_unspecified_stage_and_bounded_conflict_sample(monkeypatch):
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", False)  # Synthetic ps output.
     own_uid, sid, group, pid = os.geteuid(), 987654, 987655, 987656
     foreign = "".join(f"{987657 + i} {own_uid} {group} S\n" for i in range(6))
     stdout = f"{pid} {own_uid} {group} S\n{foreign}{os.getpid()} {own_uid} {os.getpgrp()} S\n"

@@ -291,6 +291,13 @@ ein Kindprozess auf, prüft KiraBridge vor einem Eingriff erneut die Zugehörigk
 der Prozessgruppe und kontrolliert danach die Sitzung. Bei lückenhaften Belegen
 bleibt die Bereinigung unbestätigt. Die Fristen bleiben gleich.
 
+Unter macOS listet KiraBridge die PIDs mit libproc auf und prüft für jeden
+Prozess die Sitzungs- und Gruppen-ID. Detaillierte Identitätsdaten liest es
+nur für den Aufrufer, die Zielsitzung und alle Mitglieder ihrer Gruppen.
+Dafür sind keine zusätzlichen Rechte nötig. Fehlen erforderliche Daten oder
+wechselt die Identität, bleibt die Bereinigung unbestätigt
+(`process_cleanup_unknown`). Andere Systeme verwenden weiterhin `/bin/ps`.
+
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
 markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
