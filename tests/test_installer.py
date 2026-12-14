@@ -2278,3 +2278,19 @@ def test_diagnostic_schema_rollback_checks_live_version(installer, tmp_path, mon
     assert journal.read_bytes() == original_journal
     with sqlite3.connect(db) as connection:
         assert connection.execute("SELECT id FROM original_work").fetchall() == [("new-work",)]
+
+
+def test_receipt_history_stays_within_native_reader_budget(installer, tmp_path):
+    record = None
+    for i in range(100):
+        record = {
+            "commit": str(i),
+            "previous": record,
+            "files": {str(n): "a" * 64 for n in range(250)},
+        }
+    assert len(json.dumps(record, indent=2)) > 4 * 1024 * 1024
+    for name in ("current.json", "transaction.json"):
+        path = tmp_path / name
+        installer.jwrite(path, record)
+        assert path.stat().st_size < 4 * 1024 * 1024
+        assert json.loads(path.read_text()) == record

@@ -199,7 +199,7 @@ class Fixture:
                 "text/html"
                 if file.suffix == ".html"
                 else "application/javascript"
-                if file.suffix == ".js"
+                if file.suffix in {".js", ".mjs"}
                 else "image/svg+xml"
                 if file.suffix == ".svg"
                 else "image/png"
@@ -304,7 +304,15 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         else:
             await page.locator(f'[data-view="{view}"]').click()
 
-    fixture.catalog = {**CATALOG, "catalog_status": "incomplete", "last_complete_at": None}
+    fixture.catalog = {
+        **CATALOG,
+        "catalog_status": "incomplete",
+        "last_complete_at": None,
+        "transport_observations": {
+            "terminal_app": COMPLETE_SOURCE,
+            "tmux": {**COMPLETE_SOURCE, "catalog_status": "unavailable", "last_complete_at": None},
+        },
+    }
     await refresh()
     assert "Sitzungskatalog unvollständig" in await state.inner_text()
     assert "Terminal.app – Erfassung vollständig" in await state.inner_text()
@@ -315,6 +323,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     else:
         await page.locator('.kb-language [data-kb-language="en"]').click()
     assert "Session catalog incomplete" in await state.inner_text()
+    assert "tmux – Check unavailable" in await state.inner_text()
     assert "Program is running" in await select.locator("option:checked").inner_text()
     assert await state.evaluate("element => element.scrollWidth <= element.clientWidth")
     await page.screenshot(path=str(screenshot))

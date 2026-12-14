@@ -6,6 +6,7 @@ extension KirOSCLI {
         case .codex: return "Codex"
         case .claude: return "Claude"
         case .qwen: return "Qwen"
+        case .opencode: return "OpenCode"
         case .grok: return "Grok Build"
         case .kiros: return "KirOS"
         }
@@ -1773,7 +1774,7 @@ private final class KirOSMemberRow: NSStackView {
     let id: UUID
     let nameField = NSTextField(string: "")
     private let cli = NSPopUpButton()
-    private let model = NSTextField(string: "")
+    private let model = NSComboBox()
     private let role = NSPopUpButton()
     var onRemove: (() -> Void)?
     var onRoleChange: (() -> Void)?
@@ -1790,7 +1791,12 @@ private final class KirOSMemberRow: NSStackView {
         cli.addItems(withTitles: KirOSCLI.allCases.map(\.displayName))
         cli.selectItem(withTitle: member.cli.displayName)
         cli.setAccessibilityLabel("CLI")
+        cli.target = self
+        cli.action = #selector(updateModelChoices)
+        model.isEditable = true
+        model.completes = false
         model.stringValue = member.model ?? ""
+        updateModelChoices()
         model.placeholderString = workspaceText("Modell (CLI-Standard)", "Model (CLI default)")
         model.setAccessibilityLabel(workspaceText("Modell", "Model"))
         role.addItems(withTitles: [workspaceText("Worker", "Worker"), workspaceText("Koordinator", "Coordinator")])
@@ -1814,6 +1820,17 @@ private final class KirOSMemberRow: NSStackView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    @objc private func updateModelChoices() {
+        let typed = model.stringValue
+        model.removeAllItems()
+        if cli.titleOfSelectedItem == KirOSCLI.opencode.displayName {
+            // Provider-qualified suggestions, never an automatic provider switch.
+            model.addItems(withObjectValues: ["opencode/gpt-6-luna", "opencode-go/gpt-6-luna",
+                                              "openai/gpt-6-luna", "openrouter/openai/gpt-6-luna"])
+        }
+        model.stringValue = typed
+    }
 
     var value: KirOSMember {
         let trim = CharacterSet.whitespacesAndNewlines

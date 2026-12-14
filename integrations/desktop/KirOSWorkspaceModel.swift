@@ -1,7 +1,7 @@
 import Foundation
 
 enum KirOSCLI: String, Codable, CaseIterable {
-    case codex, claude, qwen, grok, kiros
+    case codex, claude, qwen, grok, kiros, opencode
 }
 
 enum KirOSRole: String, Codable, CaseIterable {

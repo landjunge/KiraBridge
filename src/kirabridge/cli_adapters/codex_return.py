@@ -66,7 +66,7 @@ def return_readiness(target, raw, binding, protocol=None):
             )
             and nonempty_footer
             and codex_model_footer(nonempty_footer[0].strip())
-            and codex_input_footer_group(nonempty_footer)
+            and codex_input_footer_group(footer)
         ):
             masked = "›\n" + "".join(footer)
             break

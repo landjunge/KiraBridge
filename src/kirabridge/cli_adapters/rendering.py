@@ -11,7 +11,7 @@ from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
-from ._legacy_readiness import codex_model_footer, display_text, input_view
+from ._legacy_readiness import codex_model_footer, display_text, input_view, stalled_goal_footer
 
 
 def _without_viewport_padding(suffix):
@@ -62,6 +62,8 @@ def _same_hint_warning_footer(before, after):
         or re.fullmatch(r"[ ]*GPT-\S+[^\n]*", old[-2]) is None
     ):
         return False
+    if stalled_goal_footer(old[1:], hint=True) and stalled_goal_footer(new[1:]):
+        return True
     badge = r"(⚠ [1-9][0-9]* warnings? · f2 to view)"
     hint = re.fullmatch(r"([ ]*← for agents · \? for shortcuts[ ]+)" + badge, old[-1])
     warning = re.fullmatch(r"([ ]*)" + badge, new[-1])

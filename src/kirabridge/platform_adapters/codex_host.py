@@ -477,19 +477,7 @@ class CodexHost:
                     raise refused("native_codex_target_changed")
                 await self.read_bound_thread(rpc, binding, cwd=cwd)
                 while True:
-                    turns = await rpc.call(
-                        "thread/turns/list",
-                        {
-                            "threadId": binding.thread_id,
-                            "limit": 8,
-                            "sortDirection": "desc",
-                            "itemsView": "full",
-                        },
-                    )
-                    turn = next(
-                        (row for row in turns.get("data", []) if row.get("id") == turn_id),
-                        None,
-                    )
+                    turn = await _reply_turn(rpc, binding.thread_id, turn_id)
                     if turn is not None and turn.get("status") != "inProgress":
                         text = _verified_answer(turn, body)
                         return (text, generation) if return_generation else text
@@ -519,6 +507,29 @@ class CodexHost:
             if rows[0].get("status") != "inProgress":
                 return _verified_answer(rows[0], None)
             await asyncio.sleep(1)
+
+
+async def _reply_turn(rpc, thread_id, turn_id):
+    """Keep the eight-turn search bound without aggregating large transcripts."""
+    params = {"threadId": thread_id, "limit": 1, "sortDirection": "desc", "itemsView": "full"}
+    seen = set()
+    for _ in range(8):
+        page = await rpc.call("thread/turns/list", params.copy())
+        rows = page.get("data")
+        if not isinstance(rows, list) or len(rows) > 1 or (rows and not isinstance(rows[0], dict)):
+            raise refused("native_codex_turn_unverified")
+        if not rows:
+            return None
+        if rows[0].get("id") == turn_id:
+            return rows[0]
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return None
+        if not isinstance(cursor, str) or cursor in seen:
+            raise refused("native_codex_turn_unverified")
+        seen.add(cursor)
+        params["cursor"] = cursor
+    return None
 
 
 def _verified_answer(turn, body):

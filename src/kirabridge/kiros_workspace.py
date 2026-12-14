@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import UUID
 
 from kirabridge import paths
-from kirabridge.agent_manager.full_access import bridge_server
+from kirabridge.agent_manager.full_access import bridge_server, opencode_settings
 from kirabridge.bridge_core.config import load_config, private_directory
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.cli_adapters import adapter_for
@@ -23,6 +23,7 @@ from kirabridge.session_identity import ENVIRONMENT, SESSION_ID, credential_path
 
 CLI_KINDS = {
     "codex": {"codex"},
+    "opencode": {"opencode"},
     "claude": {"claude_code"},
     "qwen": {"qwen_acp"},
     "grok": {"grok_acp", "grok_structured"},
@@ -37,7 +38,7 @@ def work_directory(team: UUID) -> Path:
 
 def cli_arguments(cli, model, session_file, bridge):
     args = ["--model", model] if model else []
-    if not session_file:
+    if not session_file or cli == "opencode":
         return args
     if cli == "kiros":
         return [*args, "--session-file", session_file]
@@ -159,7 +160,7 @@ async def prepare(
     if model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
         raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
     bridge = None
-    if cli in {"claude", "codex"} and cli in config.principals and profile.bridge_tools:
+    if cli in {"claude", "codex", "opencode"} and cli in config.principals and profile.bridge_tools:
         bridge = bridge_server(config._source_path, cli)
 
     directory = work_directory(team)
@@ -212,6 +213,14 @@ async def prepare(
     overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
     if session_file:
         overrides[ENVIRONMENT] = session_file
+        if cli == "opencode" and bridge:
+            spec = {**bridge, "env": {ENVIRONMENT: session_file}}
+            native = opencode_settings(profile, spec, full=False)
+            if model:
+                native["model"] = model
+            else:
+                native.pop("model", None)
+            overrides["OPENCODE_CONFIG_CONTENT"] = json.dumps(native)
     return {
         "executable": str(executable),
         "arguments": cli_arguments(cli, model, session_file, bridge),

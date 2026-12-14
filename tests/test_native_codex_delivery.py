@@ -79,9 +79,9 @@ class Protocol:
             return {"thread": self.thread}
         if method == "thread/turns/list":
             assert params["threadId"] == ROOT
-            if params["limit"] == 8:
-                assert params["itemsView"] == "full"
-                return {"data": self.reply_turns}
+            if params["itemsView"] == "full":
+                assert params["limit"] == 1
+                return {"data": self.reply_turns[:1]}
             assert params["limit"] == 1
             active = self.thread["status"]["type"] == "active"
             return {"data": [{"id": self.turn, "status": "inProgress"}] if active else []}
@@ -758,3 +758,25 @@ async def test_disabled_interim_messages_prevent_native_busy_admission(delivery,
     outcome = job(bridge, sent)
     assert outcome["state"] == "failed" and outcome["error"] == "interim_messages_disabled"
     assert not p.inputs() and not transport["calls"]
+
+
+async def test_reply_reads_only_one_full_turn_per_page(binding):
+    from kirabridge.platform_adapters.codex_host import _reply_turn
+
+    class Pages:
+        def __init__(self):
+            self.calls = 0
+
+        async def call(self, method, params):
+            assert method == "thread/turns/list"
+            assert params["threadId"] == binding.thread_id
+            assert params["limit"] == 1 and params["itemsView"] == "full"
+            assert params.get("cursor") == (str(self.calls) if self.calls else None)
+            self.calls += 1
+            return {"data": [{"id": str(self.calls)}], "nextCursor": str(self.calls)}
+
+    for target, expected in [("1", 1), ("3", 3), ("9", 8)]:
+        pages = Pages()
+        row = await _reply_turn(pages, binding.thread_id, target)
+        assert row == ({"id": target} if target != "9" else None)
+        assert pages.calls == expected

@@ -386,6 +386,11 @@ the overview is visible. Overlapping console readers share one active worker
 observation. Changing focus does not start another worker sweep. Connection
 checks pause outside the overview. The native status and inbox pages request
 team data only when visible, and only the inbox requests message bodies.
+For an unlinked workspace team, the inbox offers a temporary read-only choice
+from the authenticated team list. Changing workspace teams clears the choice.
+The preview never sets the workspace link or its coordinator. For incomplete
+terminal catalogs, the status line identifies the affected transport alongside
+the selected source. Input eligibility still follows the selected source.
 A single request can take up to 32 seconds, including the 29-second Mac catalog budget, two seconds for local RPC and one second for the HTTP response. It uses the existing Terminal.app session catalog,
 including directly started CLIs without a team or a KiraBridge launch record.
 One unambiguous window, TTY, shell PID and CLI PID identify a target. Multiple
@@ -502,3 +507,9 @@ error, and empty states. Record the outer-frame and content dimensions separatel
 - Run `python tests/console_return_browser_probe.py --case catalog_status --case catalog_status_native` with Playwright to check catalog states, keyboard input and DE/EN in isolated browser and embedded-content fixtures.
 - Compare the wide capture with the [1728 × 1240 Agent Authority reference](evidence/family-console-p1-20261126/agent-authority-reference-20261012.png). The reference supplies the Family header, compact controls, and split geometry. KiraBridge supplies its own cards and tools.
 - ThreadDesk references are **KiraBridge Arbeiten** `ba619be9cbf4`, decision `06c66a448aa1`, and **Agent Authority Arbeiten** `dc7564478949`, reference `3f91e047ba0b`.
+
+### Team editor on macOS
+
+OpenCode is an explicit CLI choice. Its editable model field offers provider-qualified
+GPT-6 Luna suggestions. Choosing a suggestion sets only the model ID. The UI does
+not attest account entitlement or start a provider request when editing a team.

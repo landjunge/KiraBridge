@@ -1058,6 +1058,13 @@ function renderTerminalCatalog(){
   if(source)state.append(" · ",terminalSourceNames[source]," – ",localized(...label));
   else state.append(" · ",localized("Erfassung der gewählten Sitzung unbekannt","Selected session observation unknown"));
  }
+ if(status==="incomplete"){
+  for(const [key,name] of Object.entries(terminalSourceNames)){
+   if(key===source||!Object.hasOwn(terminalTransportObservations,key))continue;
+   const sourceState=terminalObservationStatus(terminalTransportObservations[key]);
+   if(sourceState!=="complete")state.append(" · ",name," – ",localized(...terminalSourceLabels[sourceState]));
+  }
+ }
  const value=terminalCatalogTime(observation?observation.last_complete_at:terminalLastCompleteAt);
  state.append(" · ",observation?localized("Letzte vollständige Erfassung ","Last complete source check "):
   localized("Letzte vollständige Gesamterfassung ","Last complete catalog check "));

@@ -33,20 +33,23 @@ def launch_config(tmp_path, monkeypatch):
         ("codex", "codex"),
         ("kiros", "kiros"),
         ("qwen", "qwen_acp"),
+        ("opencode", "opencode"),
     ):
         configured_path = root / name
         configured_path.symlink_to(executable)
         agents[name] = AgentConfig(kind=kind, executable=str(configured_path), bridge_tools=True)
     config = Config(
         data_dir=str(root / "bridge"),
-        principals={name: PrincipalConfig() for name in ("local", "claude", "codex", "kiros")},
+        principals={
+            name: PrincipalConfig() for name in ("local", "claude", "codex", "kiros", "opencode")
+        },
         agents=agents,
     )
     config._source_path = str(root / "bridge config.toml")
     return config, executable, work
 
 
-@pytest.mark.parametrize("cli", ["claude", "codex"])
+@pytest.mark.parametrize("cli", ["claude", "codex", "opencode"])
 async def test_linked_team_launch_and_release_use_the_exact_session(launch_config, cli):
     config, executable, work = launch_config
     team = uuid4()
@@ -83,7 +86,14 @@ async def test_linked_team_launch_and_release_use_the_exact_session(launch_confi
 
     model_flag, model, *arguments = prepared["arguments"]
     assert (model_flag, model) == ("--model", "chosen-model-v1")
-    if cli == "claude":
+    if cli == "opencode":
+        assert not arguments
+        native = json.loads(prepared["environment"]["OPENCODE_CONFIG_CONTENT"])
+        assert "permission" not in native and native["model"] == model
+        server = native["mcp"]["kirabridge"]
+        command, *args = server["command"]
+        bridge = {"command": command, "args": args, "env": server["environment"]}
+    elif cli == "claude":
         flag, encoded = arguments
         assert flag == "--mcp-config"
         bridge = json.loads(encoded)["mcpServers"]["kirabridge"]

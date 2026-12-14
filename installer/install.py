@@ -400,7 +400,12 @@ def atomic(
 
 
 def jwrite(path, value):
-    atomic(path, json.dumps(value, indent=2) + "\n")
+    # The active receipt embeds the rollback chain. Indenting it grows
+    # quadratically and can exceed the native launcher's 4 MiB read cap.
+    if path.name in {"current.json", "transaction.json"}:
+        atomic(path, json.dumps(value, separators=(",", ":")) + "\n")
+    else:
+        atomic(path, json.dumps(value, indent=2) + "\n")
 
 
 def sha(path):

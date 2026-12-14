@@ -54,8 +54,29 @@ def _codex_standalone_warning_footer(lines):
     )
 
 
+def stalled_goal_footer(lines, *, hint=False):
+    """Match the right-aligned Codex badge against the actual blank divider."""
+    rows = [line.rstrip("\r\n") for line in lines]
+    while rows and not rows[-1].strip():
+        rows.pop()
+    if len(rows) != 3:
+        return False
+    divider, model, status = rows
+    badge = "Goal stalled (/goal resume)"
+    left = "  ← for agents · ? for shortcuts" if hint else ""
+    gap = len(divider) - 1 - len(left) - len(badge)
+    return (
+        gap > 0
+        and divider == " " * len(divider)
+        and bool(re.fullmatch(r"  GPT-\S+ [^·\n]+ · [^\n]+", model))
+        and status == left + " " * gap + badge
+    )
+
+
 def codex_input_footer_group(lines):
     """Validate the complete composer footer; warning rows never stand alone."""
+    if stalled_goal_footer(lines):
+        return True
     footer = [line.strip() for line in lines if line.strip()]
     return all(codex_input_footer(line) for line in footer) or _codex_standalone_warning_footer(
         footer
@@ -188,7 +209,7 @@ def assess(target, raw, binding, protocol=None):
         scroll_controls = re.search(r"Back to bottom|enter/esc latest", activity_text, re.I)
         if scroll_controls and not (protocol and protocol.get("state") == "idle"):
             return result("scrolled", "current_scroll_controls")
-        footer = [line.strip() for line in view.splitlines()[1:] if line.strip()]
+        footer = view.splitlines()[1:]
         known_footer = codex_input_footer_group(footer)
         if not known_footer:
             return result("unknown", "unrecognized_footer_or_dialog")
