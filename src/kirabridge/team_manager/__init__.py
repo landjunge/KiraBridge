@@ -2254,9 +2254,9 @@ class TeamManager:
             generation = self._generation(request.team_id, principal)
             proof = work_reporter.bind(self, work, session, generation)
             self.store.db.execute(
-                "UPDATE team_work SET state='accepted_manual',claimed=?,session_generation=?, "
-                "evidence=? WHERE id=?",
+                "UPDATE team_work SET state=?,claimed=?,session_generation=?,evidence=? WHERE id=?",
                 (
+                    "accepted_targeted" if work.get("assignee_session") else "accepted_manual",
                     time.time(),
                     generation,
                     canonical({"kind": "assignee_receipt", "principal": principal, **proof}),

@@ -147,8 +147,11 @@ der aufrufenden Sitzung, selbst bei Wiederholung.
 
 Ohne Ziel bleibt der bisherige Anfrage-Hash einschließlich `parent_id: null`
 erhalten. Beim Rückwechsel bleiben Tabellen und Altaufträge verwendbar.
-Intern schützt `queued_targeted` offene adressierte Aufträge vor Annahme
-durch die alte Version. Für ihre Annahme ist wieder die neue Version nötig.
+Nur das neue Feld `assignee_session` entfällt bei fehlendem Ziel im Hash.
+Intern bleiben adressierte Aufträge in `queued_targeted` und nach Annahme
+in `accepted_targeted`. Die API meldet `queued_manual` und `accepted_manual`.
+So kann `ac9f33c8` sie weder übernehmen noch ohne Sitzung abschließen.
+Die Bearbeitung ist nach erneutem Upgrade mit gültiger Bindung möglich.
 Die frühere Version prüft bei Unteraufträgen nur den Principal.
 
 Ein externes Mitglied nimmt den eigenen Auftrag mit `team_work_claim` an und
@@ -373,8 +376,10 @@ of the assignee, its identity and team generation per work ID. The shared
 board shows the target separately from the claim. Only that authenticated
 session may claim and then extend the work via `parent_id`, including retries.
 No automatic worker, new session or fallback is selected. Omission preserves
-legacy hashes. On downgrade, pending targeted work remains unclaimable until
-upgrade. Older versions only check the parent principal for delegation.
+legacy hashes including a null `parent_id`. Only an absent or null
+`assignee_session` is omitted. Both queued and claimed targeted work stay
+protected from sessionless claim and completion on downgrade to `ac9f33c8`.
+Public states remain `queued_manual` and `accepted_manual` on the new version. Older versions only check the parent principal for delegation.
 
 The default `strict_json` response framing does not extract actions from prose
 or code fences. The operator can explicitly select `response_framing="work_reply_header"`

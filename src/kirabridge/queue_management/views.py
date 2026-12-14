@@ -111,6 +111,10 @@ class QueueViews:
             if family == "session-input":
                 value["task"] = self.store.get(identifier, principal)
             state = row.get("state") or ("acknowledged" if row.get("acknowledged") else "queued")
+            if family == "team-work":
+                from kirabridge.team_manager.work_reporter import public_state
+
+                state = value["state"] = public_state(state)
             target = row.get("recipient") or row.get("assignee") or row.get("target") or principal
         hold = self._hold(family, identifier)
         withdrawal = self._withdrawal(family, identifier)

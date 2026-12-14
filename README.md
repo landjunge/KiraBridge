@@ -94,6 +94,8 @@ Use the Bridge session ID belonging to the assignee. Only that authenticated
 window in the original generation can claim the work. Other windows cannot
 extend the claimed work via `parent_id`. The board remains shared. This starts
 no CLI. Omitting the field preserves the existing inbox and retry keys.
+On downgrade to `ac9f33c8`, queued and claimed targeted work must wait
+for an upgrade before it can be claimed or completed.
 
 Claim manual CLI work with `team_work_claim` first. Only the same authenticated
 Bridge session can then report progress, complete the work or retrieve a

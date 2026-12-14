@@ -142,7 +142,7 @@ class ChatGPTTeamStatus:
             "AND CASE WHEN json_valid(e.metadata) "
             "THEN json_extract(e.metadata,'$.predecessor_work_id') END=?)) "
             "AND w.state IN ('queued','queued_manual','queued_targeted',"
-            "'accepted','accepted_manual','running') "
+            "'accepted','accepted_manual','accepted_targeted','running') "
             "ORDER BY w.seq LIMIT 1",
             (work["team_id"], work["id"], work["id"]),
         ).fetchone()
@@ -174,6 +174,7 @@ class ChatGPTTeamStatus:
                     "running": "in Bearbeitung" if next_work["start_proven"] else "zugeordnet",
                     "accepted": "angenommen",
                     "accepted_manual": "angenommen",
+                    "accepted_targeted": "angenommen",
                 }.get(next_work["state"], "zugeordnet")
                 return f"{body} Folgeauftrag {next_id} ist {detail}.", {"followup_work_id": next_id}
             return (

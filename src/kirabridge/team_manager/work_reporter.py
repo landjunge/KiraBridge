@@ -33,12 +33,21 @@ def _identity(teams, principal, session):
     return reporter_identity(teams.store, principal, session)
 
 
+# ac9f33c8 allows sessionless completion in both public manual states.
+# Keep targeted items outside those states until terminal, even after a valid claim.
+_TARGET_STATES = {"queued_targeted": "queued_manual", "accepted_targeted": "accepted_manual"}
+
+
+def public_state(state):
+    return _TARGET_STATES.get(state, state)
+
+
 def public_target(work):
     """Expose the intended session separately from a worker receipt."""
-    if work["state"] == "queued_targeted":
+    if work["state"] in _TARGET_STATES:
         if not work.get("assignee_session"):
             raise BridgeError("session_unauthorized", "Missing manual assignment target")
-        work["state"] = "queued_manual"
+        work["state"] = public_state(work["state"])
     if work.get("assignee_session") is None:
         work.pop("assignee_session", None)
 

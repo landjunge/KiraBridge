@@ -97,6 +97,8 @@ Fenster kann den Auftrag in der ursprünglichen Generation annehmen.
 Andere Fenster können ihn nach Annahme auch über `parent_id` nicht verlängern.
 Das Board bleibt gemeinsam lesbar. Keine CLI wird gestartet. Ohne das Feld
 gelten der bisherige Posteingang und die bisherigen Idempotenzschlüssel.
+Bei einem Rückwechsel auf `ac9f33c8` bleiben wartende und angenommene
+adressierte Aufträge bis zum erneuten Upgrade vor Übernahme und Abschluss geschützt.
 
 Nimm einen manuellen CLI-Auftrag zuerst mit `team_work_claim` an. Nur dieselbe
 authentifizierte Bridge-Sitzung darf danach Fortschritt oder Abschluss melden

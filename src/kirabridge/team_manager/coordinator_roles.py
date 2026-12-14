@@ -842,6 +842,7 @@ class CoordinatorRoles:
 
     def _working_state(self, team, request, handoff_id):
         from kirabridge.team_manager.dispatcher import VISIBLE_PROMPT_CHARS
+        from kirabridge.team_manager.work_reporter import public_state
 
         rows = self.db.execute(
             "SELECT id,state,assignee,count(*) OVER() AS total FROM team_work "
@@ -869,6 +870,7 @@ class CoordinatorRoles:
         self.manager._size(body, body_limit)
         for row in rows:
             entry = {name: row[name] for name in ("id", "state", "assignee")}
+            entry["state"] = public_state(row["state"])
             open_work = [*snapshot["open_work"], entry]
             updated = {
                 **snapshot,

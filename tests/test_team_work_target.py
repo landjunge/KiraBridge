@@ -251,3 +251,34 @@ async def test_parent_retry_rechecks_generation(domain, gateway):
         result = await gateway("create", "codex", dict(child, idempotency_key=key), window)
         assert result["error"]["code"] == "session_unauthorized"
     assert snapshot(domain) == before
+
+
+@pytest.mark.parametrize("targeted", [True, False])
+async def test_ac9f33c8_manual_states_and_public_views(domain, gateway, targeted):
+    window = issue(domain.store, "codex", "codex")
+    payload = work().model_dump()
+    if targeted:
+        payload["assignee_session"] = window[0]
+    item = await gateway("create", "local", payload)
+    for phase in ("queued", "accepted"):
+        if phase == "accepted":
+            item = await gateway("claim", "codex", action(item, "claim"), window)
+            await gateway("progress", "codex", action(item, "step", summary="Working"), window)
+        raw = domain.store.db.execute(
+            "SELECT state FROM team_work WHERE id=?", (item["id"],)
+        ).fetchone()[0]
+        # ac9f33c8 work_claim and work_complete check these literals without a session.
+        assert (raw == "queued_manual") == (not targeted and phase == "queued")
+        assert (raw in {"queued_manual", "accepted_manual"}) == (not targeted)
+        public = phase + "_manual"
+        assert item["state"] == public
+        assert domain.context("local", TEAM)["work"][0]["state"] == public
+        assert domain.work_list("local", TEAM)["work"][0]["state"] == public
+        compact = domain.work_list("local", TEAM, compact=True)["work"][0]
+        assert compact["state"] == public
+        if phase == "accepted":
+            assert compact["progress"]["summary"] == "Working"
+        entry = domain.bridge.queues.get("local", "team-work", item["id"])
+        assert entry["state"] == entry["execution_state"] == entry["detail"]["state"] == public
+    completed = await gateway("complete", "codex", action(item, "done", result="ok"), window)
+    assert completed["state"] == "completed"

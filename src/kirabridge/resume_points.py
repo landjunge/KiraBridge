@@ -75,6 +75,8 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
     team_work carries no project key, so the join goes over core_task_id into
     tasks.args.cwd and over team_sessions.cwd for sessions without a core task.
     """
+    from kirabridge.team_manager.work_reporter import public_state
+
     if not project_cwds:
         return {}
     rows = store.db.execute(
@@ -109,7 +111,7 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
             {
                 "id": row["id"],
                 "title": row["title"],
-                "state": row["state"],
+                "state": public_state(row["state"]),
                 "assignee": row["assignee"],
                 "since": since,
                 "age_hours": round((now - since) / 3600, 1) if since else None,
