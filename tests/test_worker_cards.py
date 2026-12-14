@@ -1,6 +1,7 @@
 """The local worker projection never relies on membership or process busy flags."""
 
 import asyncio
+import hashlib
 import json
 import time
 from functools import partial
@@ -86,6 +87,7 @@ async def test_direct_terminal_state_changes_one_card_no_binding_or_transcript(
                         "pane_id": "terminal:20:ttys001",
                         "expected_pid": 101,
                         "agent_pid": 201,
+                        "generation": hashlib.sha256(b'["12345678",201,"123"]').hexdigest(),
                         "cli": "codex",
                         "assignment": None,
                         "state": state,
@@ -208,3 +210,29 @@ async def test_worker_projection_is_local_only(http_bridge, direct):  # noqa: F8
         assert result.structuredContent["error"]["code"] == "forbidden"
     direct.catalog.assert_not_awaited()
     direct.read.assert_not_awaited()
+
+
+async def test_worker_exit_requires_kernel_confirmation():
+    # A real, private process stands in for the CLI. No user terminal is touched.
+    import sys
+
+    child = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import sys; sys.stdin.read()", stdin=asyncio.subprocess.PIPE
+    )
+    inventory = worker_cards.WorkerInventory()
+    service = SimpleNamespace(rpc=AsyncMock())
+
+    async def poll(workers, complete=True):
+        service.rpc.return_value = {"complete": complete, "workers": workers}
+        return json.loads((await inventory.response(service)).body)["ended"]
+
+    try:
+        assert await poll([{"agent_pid": child.pid}]) == []
+        assert await poll([], complete=False) == []
+        assert await poll([]) == []  # Filtered, still running.
+    finally:
+        child.stdin.close()
+        await child.wait()
+    assert await poll([], complete=False) == []
+    assert await poll([]) == [child.pid]
+    assert await poll([]) == [child.pid]  # A second reader missed the transition.

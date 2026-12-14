@@ -24,7 +24,7 @@ function renderVersion(data){
 let statusData=null,connections=null,sessions=[],activeView="overview",busy=false,agentCatalog=null,coordinatorSnapshot=null,coordinatorPrincipal=null,coordinatorTeamId=null,coordinatorBusy=false;
 let displayedTerminal=null,terminalIntent=null,terminalLastIntent=null,terminalDraftVersion=0,terminalComposing=false,terminalComposeEnter=false,terminalSelected=false;
 let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogReceivedAt=null,terminalCatalogLoad=null,terminalOutputRefresh=null;
-let terminalTransportObservations={};
+let terminalTransportObservations={},terminalObserved=new Set(),terminalReadGeneration=0;
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
 let teamProfilePrincipals=new Map();
@@ -1033,8 +1033,9 @@ function terminalSource(selected){
 }
 function terminalSourceStatus(selected){
  const transport=terminalSource(selected);
+ if(!transport)return "unknown";
  const status=terminalObservationStatus(terminalTransportObservations[transport]);
- if(status==="complete"&&terminalCatalogExpired())return "stale";
+ if(status==="complete"&&(!terminalObserved.has(selected)||terminalCatalogExpired()))return "stale";
  return status;
 }
 function terminalCatalogAllowsInput(selected){
@@ -1075,7 +1076,7 @@ function renderTerminalSessions(paneId=""){
   const label=session.busy===true?localized("Programm läuft","Program is running"):
    session.busy===false?localized("Terminal wartet","Terminal is idle"):
    localized("Prozess erkannt","Process observed");
-  return new Option(session.pane_id+" · "+label,session.pane_id);
+  return new Option(session.pane_id+" · "+(terminalObserved.has(session)&&terminalSourceStatus(session)==="complete"?label:localized("Stand unbestätigt","Status unconfirmed")),session.pane_id);
  }));
  select.disabled=!sessions.length;
  select.value=paneId;
@@ -1092,65 +1093,83 @@ function loadTerminals(refreshOutput=true){
  return terminalCatalogLoad;
 }
 async function refreshTerminalCatalog(refreshOutput){
+ const previousObservations=terminalTransportObservations;
+ let result;
  try{
-  const result=await api("/api/control/terminals",{cache:"no-store"});
-  terminalCatalogReceivedAt=performance.now();
-  terminalCatalogStatus=terminalObservationStatus(result);
-  terminalLastCompleteAt=result.last_complete_at??null;
-  terminalTransportObservations=result.transport_observations||{};
-  const previous=selectedTerminal();
-  sessions=Array.isArray(result.sessions)?result.sessions:[];
-  const found=terminalSelected&&sessions.find(s=>s.pane_id===previous?.pane_id&&s.expected_pid===previous?.expected_pid);
-  terminalSelected=Boolean(found);
-  renderTerminalSessions(found?.pane_id);
-  if(found&&refreshOutput)await readTerminal(found).catch(()=>{
+  result=await api("/api/control/terminals",{cache:"no-store"});
+ }catch(_){result=null;}
+ ++terminalReadGeneration;
+ terminalCatalogReceivedAt=performance.now();
+ terminalCatalogStatus=result?terminalObservationStatus(result):"unavailable";
+ const rows=result?.sessions;
+ const ids=new Set();
+ if(result&&(!Array.isArray(rows)||rows.some(row=>{
+  if(typeof row?.pane_id!=="string"||!row.pane_id||ids.has(row.pane_id)||
+   !Number.isSafeInteger(row.expected_pid)||row.expected_pid<=0)return true;
+  ids.add(row.pane_id);
+  return false;
+ })))terminalCatalogStatus="unknown";
+ if(result?.truncated&&terminalCatalogStatus==="complete")terminalCatalogStatus="incomplete";
+ if(result)terminalLastCompleteAt=terminalCatalogTime(result.last_complete_at);
+ const usable=["complete","incomplete"].includes(terminalCatalogStatus);
+ terminalTransportObservations=usable?{...result.transport_observations}:{};
+ for(const [name,old] of Object.entries(previousObservations)){
+  if(!terminalTransportObservations[name]&&old?.last_complete_at)
+   terminalTransportObservations[name]={last_complete_at:old.last_complete_at};
+ }
+ const previous=selectedTerminal();
+ terminalObserved=new Set(usable?rows:[]);
+ if(terminalCatalogStatus==="complete")sessions=rows;
+ else if(usable){
+  // A partial scan cannot establish absence or silently rebind a selected pane.
+  const pending=new Map(rows.map(row=>[row.pane_id,row]));
+  sessions=sessions.map(old=>{
+   const next=pending.get(old.pane_id);
+   pending.delete(old.pane_id);
+   return next&&old.expected_pid===next.expected_pid?next:old;
+  }).concat([...pending.values()]);
+ }
+ const found=terminalSelected&&sessions.find(s=>s.pane_id===previous?.pane_id&&s.expected_pid===previous?.expected_pid);
+ terminalSelected=Boolean(found);
+ if(!found||!terminalCatalogAllowsInput(found))displayedTerminal=null;
+ renderTerminalSessions(found?.pane_id);
+ renderTerminalCatalog();
+ updateTerminalInputControls();
+ if(found&&!terminalCatalogAllowsInput(found)){
+  $("terminal-output").textContent=localized("Keine Sitzung bestätigt. Auswahl bleibt erhalten.","No session confirmed. Selection retained.");
+ }else if(found&&refreshOutput){
+  await readTerminal(found).catch(()=>{
    $("terminal-output").textContent=localized("Ausgabe nicht verfügbar. Prüfe die Sitzung erneut.","Output unavailable. Check the session again.");
   });
-  if(!found){
-   displayedTerminal=null;
-   $("terminal-output").textContent=sessions.length?terminalPlaceholderText():
-    terminalCatalogStatus==="complete"?localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again."):
-    localized("Keine Sitzung bestätigt. Wähle „Prüfen“.","No session confirmed. Select Check to try again.");
-  }
- }catch(_){
-  sessions=[];terminalSelected=false;
-  terminalCatalogStatus="unavailable";
-  terminalCatalogReceivedAt=performance.now();
-  terminalTransportObservations={};
-  displayedTerminal=null;
-  renderTerminalSessions();
-  $("terminal-output").textContent=localized("Sitzungen konnten nicht geladen werden. Wähle „Prüfen“.","Sessions could not be loaded. Select Check to try again.");
- }finally{
-  renderTerminalCatalog();
-  updateTerminalInputControls();
+ }else if(!found){
+  $("terminal-output").textContent=sessions.length?terminalPlaceholderText():
+   terminalCatalogStatus==="complete"?localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again."):
+   localized("Keine Sitzung bestätigt. Wähle „Prüfen“.","No session confirmed. Select Check to try again.");
  }
 }
 function selectedTerminal(){return sessions.find(s=>s.pane_id===$("terminal-select").value);}
 async function readTerminal(selected=selectedTerminal()){
- if(!selected)return;
+ if(!selected||!terminalCatalogAllowsInput(selected))return;
  const {pane_id,expected_pid}=selected;
- const observations=terminalTransportObservations;
- const matchesSelection=()=>selectedTerminal()?.pane_id===pane_id&&selectedTerminal()?.expected_pid===expected_pid;
+ const generation=++terminalReadGeneration;
+ const matchesSelection=()=>generation===terminalReadGeneration&&selectedTerminal()===selected&&terminalCatalogAllowsInput(selected);
  let result;
  try{
   result=await api("/api/control/terminal/read",{method:"POST",body:JSON.stringify({pane_id,expected_pid})});
- }catch(error){
-  if(matchesSelection()&&observations===terminalTransportObservations){
-   displayedTerminal=null;
-   const source=terminalSource(selected),observation=observations[source];
-   if(terminalObservationStatus(observation)==="complete"&&(error.transport||error.unauthorized||[
-    "session_catalog_incomplete","session_catalog_stale","session_selection_changed","session_observation_invalid",
-    "session_observation_timeout","session_transport_unavailable","session_automation_denied",
-    "visible_target_ambiguous","output_limit","forbidden",
-   ].includes(error.code))){
-    observations[source]={...observation,catalog_status:"stale"};
-    renderTerminalCatalog();
-   }
-   updateTerminalInputControls();
+  if(!matchesSelection())return;
+  if((result.pane_id!==undefined&&result.pane_id!==pane_id)||
+     (result.expected_pid!==undefined&&result.expected_pid!==expected_pid)||typeof result.text!=="string"){
+   throw Object.assign(Error(terminalCatalogInputHint()),{code:"session_observation_invalid"});
   }
+ }catch(error){
+  if(!matchesSelection())return;
+  displayedTerminal=null;
+  terminalObserved.delete(selected);
+  renderTerminalSessions(pane_id);
+  renderTerminalCatalog();
+  updateTerminalInputControls();
   throw error;
  }
- if(!matchesSelection())return;
  const output=$("terminal-output");
  output.textContent=result.text;
  output.scrollTop=output.scrollHeight;
@@ -1206,7 +1225,11 @@ async function applyTerminalDelivery(intent,value){
  let readError=null;
  if(same){try{await readTerminal(selected);}catch(e){displayedTerminal=null;readError=e;}}
  if(terminalIntent!==intent)return;
- if(terminalDeliveryConfirmed(intent,delivery)&&intent.kind==="text"&&same&&terminalDraftVersion===intent.draftVersion&&$("terminal-text").value===intent.draft){$("terminal-text").value="";terminalDraftVersion++;}
+ if(terminalDeliveryConfirmed(intent,delivery)&&intent.kind==="text"&&same&&
+    selectedTerminal()?.pane_id===intent.body.pane_id&&selectedTerminal()?.expected_pid===intent.body.expected_pid&&
+    terminalDraftVersion===intent.draftVersion&&$("terminal-text").value===intent.draft){
+  $("terminal-text").value="";terminalDraftVersion++;
+ }
  terminalIntent=null;updateTerminalInputControls();
  notice(terminalDeliveryMessage(intent,delivery)+(readError?localized(" Die Terminalausgabe konnte noch nicht aktualisiert werden."," The terminal output could not be refreshed yet."):""),delivery.state!=="completed"||!!readError);
 }
@@ -1237,7 +1260,7 @@ function sendTerminalInput(kind){
  terminalIntent=intent;terminalLastIntent=intent;updateTerminalInputControls();notice(localized("Eingabe wird zugestellt …","Sending input …"));
  perform(async()=>{
   const current=sessions.find(session=>session.pane_id===body.pane_id&&session.expected_pid===body.expected_pid);
-  if(!terminalCatalogAllowsInput(current)){
+  if(!current||!terminalCatalogAllowsInput(current)){
    terminalIntent=null;updateTerminalInputControls();notice(terminalCatalogInputHint(),true);return;
   }
   try{await applyTerminalDelivery(intent,await api("/api/control/terminal/input",{method:"POST",body:JSON.stringify(intent.body)}));}
@@ -1325,12 +1348,16 @@ const workerLabels={
  working:["Arbeitet","Working"],ready:["Bereit","Ready"],blocked:["Blockiert","Blocked"],
  done:["Fertig","Done"],unknown:["Unklar","Unknown"]
 };
-let workerSnapshot=null,workerRequest=null,workerExpiry=null,workerFocusPending=false;
+const workerCards=new Map();
+let workerComplete=false,workerRequest=null,workerExpiry=null,workerFocusPending=false;
 function workersVisible(){
  return !document.hidden&&activeView==="overview"&&!$("overview-home").hidden;
 }
-async function focusWorker(target){
- if(workerFocusPending||!workerSnapshot?.complete||!workersVisible())return;
+async function focusWorker(pid){
+ const worker=workerCards.get(pid);
+ if(workerFocusPending||!workerComplete||!worker?.live||!workersVisible())return;
+ const {pane_id,expected_pid,agent_pid,cli}=worker;
+ const target={pane_id,expected_pid,agent_pid,cli,generation:worker.generation};
  workerFocusPending=true;
  const error=$("worker-error");
  error.hidden=true;
@@ -1343,58 +1370,91 @@ async function focusWorker(target){
   loadWorkers();
  }finally{workerFocusPending=false;}
 }
+function reconcileWorkers(data){
+ const current=new Set();
+ for(const item of data.workers){
+  const pid=item.agent_pid;
+  if(current.has(pid))continue;
+  current.add(pid);
+  let old=workerCards.get(pid);
+  if(old?.generation&&item.generation&&old.generation!==item.generation){
+   // A new kernel birth proves that the previous process has ended.
+   old.card?.remove();
+   old=null;
+  }
+  if(old?.generation&&!item.generation){
+   old.live=false;
+   continue;
+  }
+  const live=Boolean(item.generation)&&item.state!=="unknown"&&Object.hasOwn(workerLabels,item.state);
+  // Never transfer a previous assignment to a different shell or CLI.
+  const retain=!live&&old&&old.expected_pid===item.expected_pid&&old.cli===item.cli;
+  workerCards.set(pid,{...item,live,card:old?.card,
+   state:retain?old.state:live?item.state:"unknown",assignment:retain?old.assignment:item.assignment});
+ }
+ const ended=new Set(data.ended);
+ for(const [pid,worker] of workerCards){
+  if(current.has(pid))continue;
+  if(ended.has(pid)){
+   worker.card?.remove();
+   workerCards.delete(pid);
+  }else worker.live=false;
+ }
+ workerComplete=true;
+}
 function renderWorkers(){
  const host=$("worker-cards"),status=$("worker-status");
  $("worker-heading").textContent=localized("Einzel-Worker","Individual workers");
- const complete=workerSnapshot?.complete===true,workers=workerSnapshot?.workers||[];
- const message=!complete?localized("Sitzungsstand unbestätigt","Session status unconfirmed"):
-  workers.length?"":localized("Keine lokalen CLI-Sitzungen","No local CLI sessions");
+ const message=!workerComplete?localized("Sitzungsstand unbestätigt","Session status unconfirmed"):
+  workerCards.size?"":localized("Keine lokalen CLI-Sitzungen","No local CLI sessions");
  if(status.textContent!==message)status.textContent=message;
- // Keep the focused button and any running animation across identical observations.
- const previous=new Map([...host.children].map(card=>[card.dataset.target,card]));
- const seen=new Set();
- for(const {pane_id,expected_pid,agent_pid,cli,state,assignment} of workers){
-  const target={pane_id,expected_pid,agent_pid,cli},key=JSON.stringify(target);
-  if(seen.has(key))continue;
-  seen.add(key);
-  let card=previous.get(key);
+ for(const worker of workerCards.values()){
+  const {pane_id,agent_pid,cli,state,assignment}=worker;
+  const live=workerComplete&&worker.live;
+  let card=worker.card;
   if(!card){
-   card=node("button",undefined,"np-button worker-card");
+   card=worker.card=node("button",undefined,"np-button worker-card");
    card.type="button";
-   card.dataset.target=key;
-   card.append(node("span","W","worker-badge"),node("strong",cli+" · "+pane_id),
+   card.append(node("span","W","worker-badge"),node("strong"),
     node("span",undefined,"worker-light"),node("span",undefined,"worker-state"),
-    node("span",undefined,"worker-assignment"));
-   card.addEventListener("click",()=>focusWorker(target));
+    node("span",undefined,"worker-freshness"),node("span",undefined,"worker-assignment"));
+   card.addEventListener("click",()=>focusWorker(agent_pid));
    host.append(card);
   }
-  card.disabled=!complete;
-  card.title=complete?localized("Terminal-Tab öffnen","Open Terminal tab"):message;
-  card.dataset.state=complete&&Object.hasOwn(workerLabels,state)?state:"unknown";
-  card.querySelector(".worker-state").textContent=localized(...workerLabels[card.dataset.state]);
-  card.querySelector(".worker-assignment").textContent=localized("Auftrag: ","Assignment: ")+
-   (complete&&assignment?assignment:localized("unbekannt","unknown"));
+  // Native disabled blurs the selected button. Guard activation in focusWorker instead.
+  card.setAttribute("aria-disabled",String(!live));
+  const stale=localized("Stand unbestätigt","Status unconfirmed");
+  card.title=live?localized("Terminal-Tab öffnen","Open Terminal tab"):stale;
+  card.dataset.state=live?state:"unknown";
+  const update=(selector,value)=>{
+   const field=card.querySelector(selector);
+   if(field.textContent!==value)field.textContent=value;
+  };
+  update("strong",cli+" · "+pane_id);
+  update(".worker-state",localized(...workerLabels[state]));
+  update(".worker-freshness",live?localized("Bestätigt","Confirmed"):stale);
+  update(".worker-assignment",localized("Auftrag: ","Assignment: ")+
+   (assignment||localized("unbekannt","unknown")));
  }
- for(const [key,card] of previous)if(!seen.has(key))card.remove();
 }
 function invalidateWorkers(){
  clearTimeout(workerExpiry);
- if(workerSnapshot)workerSnapshot.complete=false;
+ workerComplete=false;
  renderWorkers();
 }
 async function loadWorkers(){
  if(!workersVisible()||workerRequest)return;
  const request=new AbortController();
  workerRequest=request;
- // Allow the macOS catalog (15 s) and local RPC margin (2 s) to finish.
- const deadline=setTimeout(()=>request.abort(),18000);
+ // Allow the Mac catalog (29 s), local RPC margin (2 s) and HTTP response (1 s).
+ const deadline=setTimeout(()=>request.abort(),32000);
  try{
   const data=await api("/api/control/workers",{cache:"no-store",signal:request.signal});
   if(request.signal.aborted||!Array.isArray(data.workers))throw Error();
   if(!workersVisible())return;
   // A partial inventory cannot prove that a previously observed tab has closed.
   if(data.complete!==true){invalidateWorkers();return;}
-  workerSnapshot=data;
+  reconcileWorkers(data);
   clearTimeout(workerExpiry);
   workerExpiry=setTimeout(invalidateWorkers,12000);
   renderWorkers();
@@ -1460,13 +1520,14 @@ $("doctor-repair").addEventListener("click",()=>perform(()=>doctor(true)));
 $("protocol-open").addEventListener("click",()=>window.open("/protocol","kirabridge-protocol","width=1000,height=750,resizable=yes,scrollbars=yes"));
 $("terminal-refresh").addEventListener("click",()=>perform(async()=>{await loadTerminals();await pollTerminalInput();}));
 $("terminal-select").addEventListener("change",()=>{
- displayedTerminal=null;terminalDraftVersion++;
+ displayedTerminal=null;terminalDraftVersion++;terminalReadGeneration++;
+ $("terminal-output").textContent=terminalPlaceholderText();
  const selection=selectedTerminal();terminalSelected=Boolean(selection);
  renderTerminalCatalog();updateTerminalInputControls();
- if(!selection){$("terminal-output").textContent=terminalPlaceholderText();return;}
+ if(!selection)return;
  perform(async()=>{
   if(terminalCatalogLoad)await terminalCatalogLoad;
-  if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal(selection);
+  if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal();
  });
 });
 for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
@@ -1513,7 +1574,7 @@ setInterval(()=>{
  refresh();
  if(activeView==="permissions"&&!busy&&!approvalLoading)loadApprovals();
  if(activeView==="terminals"&&!busy&&!terminalCatalogLoad&&!terminalOutputRefresh){
-  if(terminalCatalogExpired())loadTerminals(false);
+  if(terminalCatalogExpired()||terminalCatalogStatus==="unavailable"||selectedTerminal()&&!terminalCatalogAllowsInput(selectedTerminal()))loadTerminals(false);
   else if(selectedTerminal())terminalOutputRefresh=readTerminal().catch(error=>notice(error.message,true)).finally(()=>{terminalOutputRefresh=null;});
  }
 },4000);

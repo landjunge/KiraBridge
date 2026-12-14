@@ -382,7 +382,7 @@ Each card is a single keyboard-accessible button. **W** identifies a standalone
 worker and does not change team membership or the role of a launch profile.
 
 The authenticated console polls `/api/control/workers` every four seconds while
-the overview is visible. It uses the existing Terminal.app session catalog,
+the overview is visible. A single request can take up to 32 seconds, including the 29-second Mac catalog budget, two seconds for local RPC and one second for the HTTP response. It uses the existing Terminal.app session catalog,
 including directly started CLIs without a team or a KiraBridge launch record.
 One unambiguous window, TTY, shell PID and CLI PID identify a target. Multiple
 instances of the same CLI can have separate cards. Duplicate or ambiguous views
@@ -394,19 +394,28 @@ local observer. A matching live process generation is required to associate
 a saved assignment. An empty recognized composer indicates **Ready**. Supported
 decision prompts show **Blocked**. **Done** requires a confirmed turn completion
 or a recent completed handoff and a ready composer. Handoff completion is shown
-for up to twelve seconds. Unclear observations show **Unknown**. Only a current
+for up to twelve seconds. Without a known state, the card shows **Unknown**. Only a current
 adapter observation of **Working** pulses, subject to reduced-motion settings.
 A running process, a busy shell or delivery alone never establishes activity.
-Failed, hidden or expired observations stop the animation.
+Failed, hidden, incomplete or expired observations retain the last confirmed
+state and assignment with a separate **Stand unbestätigt / Status unconfirmed**
+label. A missing or unreadable individual worker affects only its own card.
+Unconfirmed cards have a neutral light and no pulse. They retain keyboard focus
+with aria-disabled and ignore activation. The console keeps cards by CLI PID
+across polls and removes missing workers only after explicit process exit
+evidence. The local console checks missing PIDs with signal zero after a complete
+inventory. A missing process or a new kernel generation for the same PID
+confirms exit. An unverified generation cannot replace the last known one. Reconnecting the desktop
+restores the selected destination without replaying a previous focus request.
 
-Activation requests `session.focus` through the authenticated local console.
+Activation requests `session.focus` through the authenticated local console and requires the observed CLI generation.
 Core rechecks the exact worker before activating the existing tab and verifies
 the front window and TTY. An unconfirmed switch is reported on the overview.
 The action sends no terminal input and starts no new session.
 
 ## Terminal session catalog
 
-Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.
+Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. Failed or partial checks keep the previous list and selection. Entries missing from the new observation show **Stand unbestätigt / Status unconfirmed** and cannot trigger reads or input. A partial list can add newly observed sessions. Only a complete catalog removes missing entries or replaces a pane with a different process ID. Replacement clears the selection. Refreshes leave keyboard focus alone. Only the latest read for the current selection and catalog can update output or the Return cursor. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt or on the next tick for an unavailable catalog or unconfirmed selection. Concurrent Core readers share a single native inventory. A fresh target check validates the exact TTY and shell independently before input. Existing Core permission and identity checks still govern terminal input.
 
 The authenticated console reads `/api/control/terminals`. MCP clients can call the read-only `session_catalog` tool or `read_query` with `operation: "session.catalog"`. Both MCP calls accept optional `transport` (`terminal_app`, `tmux`, or `linux`) to observe only that source. The result includes catalog status, UTC observation times, and per-transport observations. `kirabridge terminals` is a separate maintenance command for orphaned agents and stale bindings.
 

@@ -428,7 +428,9 @@
 }
 .worker-card:is([data-state="working"],[data-state="ready"]) .worker-light { color: var(--np-success); }
 .worker-card[data-state="blocked"] .worker-light { color: var(--np-warning); }
-.worker-assignment { grid-column: 2; color: var(--np-muted); font-weight: 400; }
+.worker-card[aria-disabled="true"] { cursor: default; }
+.worker-card[aria-disabled="true"] .worker-freshness { color: var(--np-warning); }
+.worker-freshness, .worker-assignment { grid-column: 2; color: var(--np-muted); font-weight: 400; }
 @keyframes worker-pulse {
   50% { opacity: .55; box-shadow: 0 0 6px 2px currentColor; }
 }

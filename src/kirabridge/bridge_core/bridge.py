@@ -983,7 +983,11 @@ class Bridge:
                 args.expected_pid,
                 before_transport=session_control_attempted,
                 **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
-                **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
+                **(
+                    {"worker": args.model_dump(exclude_none=True)}
+                    if focus and args.agent_pid is not None
+                    else {}
+                ),
             )
         if visible_execution(
             self.config,
@@ -1022,7 +1026,9 @@ class Bridge:
                 from kirabridge.session_return import execute
 
                 return await execute(self, task, args, running, progress)
-            selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
+            selected = await self.sessions.handoff_selected(
+                principal, args.pane_id, args.expected_pid
+            )
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
             if target:
                 from kirabridge.session_input_router import execute
@@ -1318,7 +1324,7 @@ class Bridge:
                 if self.config.visible_handoffs.bindings.get(target) != binding:
                     continue
                 try:
-                    self.visible_handoffs.record_presence(
+                    self.visible_handoffs.record_unproven_presence(
                         principal, target, "unknown", binding, {"reason": reason}
                     )
                 except Exception:  # noqa: BLE001 - reporting never stops the sweep

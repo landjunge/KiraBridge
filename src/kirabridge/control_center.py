@@ -19,7 +19,7 @@ from kirabridge.operations_service import replace_section as replace_section
 from kirabridge.operator_control import visible_launch_block, visible_launch_choices
 from kirabridge.session_manager import SessionFocus
 from kirabridge.task_observation import ACTIVE_STATES
-from kirabridge.worker_cards import worker_response
+from kirabridge.worker_cards import WorkerInventory
 
 ASSETS = Path(__file__).with_name("console_assets")
 
@@ -27,6 +27,7 @@ ASSETS = Path(__file__).with_name("console_assets")
 class ControlCenter:
     def __init__(self, service, authenticate):
         self.service, self.authenticate = service, authenticate
+        self.worker_inventory = WorkerInventory()
         self.seen_surfaces = set()
         self._inventory_read = None
         self.routes = [
@@ -67,7 +68,7 @@ class ControlCenter:
 
     async def workers(self, request):
         self.authenticate(request)
-        return await worker_response(self.service)
+        return await self.worker_inventory.response(self.service)
 
     async def worker_focus(self, request):
         self.authenticate(request)
@@ -75,9 +76,13 @@ class ControlCenter:
             target = SessionFocus.model_validate(await self.body(request))
         except ValidationError:
             raise BridgeError("invalid_request", "Ungültige Worker-Auswahl") from None
-        if target.agent_pid is None or not target.pane_id.startswith("terminal:"):
+        if (
+            not target.generation
+            or target.agent_pid is None
+            or not target.pane_id.startswith("terminal:")
+        ):
             raise BridgeError("invalid_request", "Ein genauer Terminal-Worker fehlt")
-        # Core checks the worker against the fresh transport catalog while holding
+        # Core checks the exact TTY and generation before dispatch under
         # the session lock, even if dispatch was delayed after the click.
         task_id = "worker-focus-" + secrets.token_hex(16)
         task = await self.service.rpc(
@@ -87,7 +92,7 @@ class ControlCenter:
                     "task_id": task_id,
                     "idempotency_key": task_id,
                     "operation": "session.focus",
-                    "arguments": target.model_dump(),
+                    "arguments": target.model_dump(exclude_none=True),
                 }
             },
         )

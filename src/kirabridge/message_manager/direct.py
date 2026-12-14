@@ -526,7 +526,7 @@ class DirectDelivery:
             self._verify_coordinator_route(message)
             interim = bridge.messages.interim_target(message_id)
             if interim is not None:
-                selected = await bridge.sessions.selected(
+                selected = await bridge.sessions.handoff_selected(
                     principal, interim.pane_id, interim.expected_pid
                 )
                 target, binding = bridge.sessions.explicit_agent_binding(selected)

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import os
 import re
 import time
-from collections import Counter
+from collections import Counter, deque
 
 from starlette.responses import JSONResponse
 
@@ -28,7 +30,11 @@ def targets(catalog):
     """One unambiguous shell/CLI pair per terminal, independent of team or launcher."""
     if not _complete(catalog):
         return []
-    rows = catalog["sessions"]
+    return worker_candidates(catalog["sessions"])
+
+
+def worker_candidates(rows):
+    """Call only after confirming complete inventory or exact TTY coverage."""
     # selection_ambiguous concerns which tab is frontmost, not the unique window/TTY.
     counts = Counter(row.get("pane_id") for row in rows)
     ttys = Counter(row.get("tty") for row in rows)
@@ -63,12 +69,40 @@ def targets(catalog):
     return [item for item in candidates if owners[item["agent_pid"]] == 1]
 
 
-async def worker_response(service):
-    result = await service.rpc("session_catalog", {"transport": "terminal_app", "workers": True})
-    return JSONResponse(
-        {"workers": result.get("workers", []), "complete": result.get("complete") is True},
-        headers={"Cache-Control": "no-store"},
-    )
+class WorkerInventory:
+    """Share exit evidence across console polls, including missed responses."""
+
+    def __init__(self):
+        self.known = set()
+        self.ended = deque(maxlen=256)
+
+    async def response(self, service):
+        result = await service.rpc(
+            "session_catalog", {"transport": "terminal_app", "workers": True}
+        )
+        workers = result.get("workers", [])
+        complete = result.get("complete") is True
+        if complete:
+            current = {item["agent_pid"] for item in workers}
+            # Filtering an ambiguous tab is not exit evidence. Signal zero sends
+            # nothing and checks only previously observed, now missing CLI PIDs.
+            for pid in self.known - current:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    self.known.remove(pid)
+                    self.ended.append(pid)
+                except OSError:
+                    pass  # Permission or transient error: keep the previous observation.
+            self.known.update(current)
+        return JSONResponse(
+            {
+                "workers": workers,
+                "complete": complete,
+                "ended": sorted(set(self.ended) - self.known),
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 def _assignment(bridge, binding, target):
@@ -107,6 +141,19 @@ def _state(cli, text, binding, protocol, assignment):
     return "unknown"
 
 
+def worker_generation(agent):
+    identity = canonical([agent["boot"], agent["pid"], agent["birth"]])
+    return hashlib.sha256(identity.encode()).hexdigest()
+
+
+def verify_worker_generation(worker):
+    if worker and worker.get("generation"):
+        pid = worker["agent_pid"]
+        current = fresh_generations((pid,))
+        if not current or worker_generation(current[pid]) != worker["generation"]:
+            raise BridgeError("session_selection_changed", "Worker generation changed")
+
+
 async def _observe(bridge, item, row):
     """Interpret the current frame locally. Never archive or return transcript bytes."""
     sessions = bridge.sessions
@@ -115,6 +162,9 @@ async def _observe(bridge, item, row):
     before = fresh_generations(pids)
     if not before:
         return
+    # Reuse the kernel identity already read for this probe, including when
+    # the subsequent screen read fails. Do not expose boot or birth values.
+    item["generation"] = worker_generation(before[pids[1]])
     try:
         target, binding = sessions.explicit_agent_binding(row)
     except BridgeError:

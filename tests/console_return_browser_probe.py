@@ -365,9 +365,11 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     await refresh()
     await select.select_option(PANE)
     await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
-    fixture.doctor_gate.clear()
-    await open_view("doctor")
-    await wait_for(lambda: fixture.doctor_started)
+    # Doctor reads now bypass the action queue. Hold the queue itself so
+    # the catalog downgrade really occurs between user intent and dispatch.
+    await page.evaluate(
+        "() => { perform(() => new Promise(resolve => window.resumeAction = resolve)); }"
+    )
     await open_view("terminals")
     await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
     await field.press("Enter")
@@ -377,7 +379,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     await page.wait_for_function(
         "document.querySelector('#terminal-state').textContent.includes('Check unknown')"
     )
-    fixture.doctor_gate.set()
+    await page.evaluate("window.resumeAction()")
     await page.evaluate("actionQueue")
     assert not fixture.posts
     assert await field.input_value() == "keep this draft"
@@ -397,8 +399,17 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     fixture.catalog_gate.set()
     await page.evaluate("actionQueue")
     assert "Session catalog unavailable" in await state.inner_text()
-    assert await state.locator("time").get_attribute("datetime") == CATALOG_TIME
-    assert await select.is_disabled()
+    # The retained selection still reports its own source time.
+    assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
+    # Preserve the selected option and draft without allowing an unconfirmed action.
+    assert await select.input_value() == PANE
+    assert "Status unconfirmed" in await select.locator("option:checked").inner_text()
+    await check_blocked()
+    fixture.catalog = CATALOG.copy()
+    await refresh()
+    assert await select.input_value() == PANE
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    assert not fixture.posts
     observation["catalog_checks"] = fixture.catalog_checks
     observation["screenshot"] = str(screenshot)
 
@@ -630,7 +641,9 @@ async def run_case(browser, engine, name, output):
         assert not fixture.errors
         observation["passed"] = True
     except Exception as error:
-        observation["error"] = str(error)
+        import traceback
+
+        observation["error"] = str(error) or traceback.format_exc()
     finally:
         observation.update(
             requests=fixture.posts, status_reads=fixture.status_reads, script_errors=fixture.errors

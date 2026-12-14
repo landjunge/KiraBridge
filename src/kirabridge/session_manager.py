@@ -28,6 +28,7 @@ from kirabridge.platform_adapters.terminal_app import TerminalAppTransport, term
 from kirabridge.platform_adapters.tmux import TmuxTransport
 from kirabridge.process_lifecycle import fresh_generations, same_generation
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
+from kirabridge.terminal_inventory import TerminalInventory
 from kirabridge.terminal_manager import check_executable
 from kirabridge.timing import timed_async
 
@@ -125,9 +126,12 @@ class SessionFocus(SessionSelect):
 
     agent_pid: int | None = Field(default=None, gt=0)
     cli: str | None = Field(default=None, min_length=1, max_length=128)
+    generation: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @model_validator(mode="after")
     def worker_identity(self):
+        if self.generation and self.agent_pid is None:
+            raise ValueError("A generation requires a worker")
         if (self.agent_pid is None) != (self.cli is None):
             raise ValueError("A worker requires both agent_pid and cli")
         return self
@@ -201,6 +205,24 @@ def process_is(process, target):
     return process["name"] in {target, PROCESS_ALIASES.get(target)}
 
 
+class _InputLock(asyncio.Lock):
+    """Detect intervening terminal mutations during an unlocked process read."""
+
+    generation = 0
+
+    async def acquire_current(self, generation):
+        await self.acquire()
+        if generation == self.generation:
+            return True
+        # A discarded observation has no effects and invalidates no other reader.
+        super().release()
+        return False
+
+    def release(self):
+        super().release()
+        self.generation += 1
+
+
 class SessionManager:
     def __init__(
         self,
@@ -219,7 +241,9 @@ class SessionManager:
         )
         self.environment, self.agent_registry = ports.environment, ports.agent_registry
         self.readiness = ports.readiness
-        self.lock = asyncio.Lock()
+        self.lock = _InputLock()
+        self.native_inventory = TerminalInventory()
+        self._input_snapshot = ContextVar("kirabridge_input_snapshot", default=None)
         self._selection = ContextVar("kirabridge_visible_selection", default=None)
         self._observation = ContextVar("kirabridge_terminal_observation", default=None)
         self._catalog_generations = count(1)
@@ -256,7 +280,22 @@ class SessionManager:
 
     def require_current_catalog(self, pane_id):
         """Reject a recorded downgrade at dispatch after an independently checked selection."""
-        self._require_current_transport(self._catalog_transport(pane_id))
+        transport = self._catalog_transport(pane_id)
+        snapshot = self._input_snapshot.get()
+        if snapshot is not None and snapshot[:2] == (asyncio.current_task(), pane_id):
+            _, _, version, selected, birth = snapshot
+            if version != self._latest_catalog.get(transport):
+                self._require_current_transport(transport)
+                self.native_inventory.require_consistent(selected)
+            self.native_inventory.verify(selected, birth)
+            return
+        self._require_current_transport(transport)
+
+    def _input_guard(self, principal, pane_id):
+        self.authorization.principal(principal, "session.inspect")
+        self.authorization.principal(principal, "session.input")
+        self.authorization.principal(principal, "terminal.execute")
+        self.require_current_catalog(pane_id)
 
     def observed_binding(self, target, binding):
         """Inventory evidence for a bound process from the latest complete catalog."""
@@ -303,6 +342,24 @@ class SessionManager:
         self.authorization.principal(principal, "session.inspect")
         if transport not in {None, "terminal_app", "tmux", "linux"}:
             raise BridgeError("invalid_arguments", "Unknown session catalog transport")
+        if (
+            transport == "terminal_app"
+            and isinstance(self.terminal_app, TerminalAppTransport)
+            and self.terminal_app.handoff_target
+        ):
+            from kirabridge.platform_adapters.terminal_app import annotate_views
+
+            try:
+                rows = await self.terminal_app.catalog()
+            except TimeoutError:
+                raise BridgeError(
+                    "session_observation_timeout", "Terminal observation timed out"
+                ) from None
+            except OSError:
+                raise BridgeError(
+                    "session_transport_unavailable", "Terminal observation could not start"
+                ) from None
+            return {"sessions": annotate_views(self.describe(rows)), "verified_tty": True}
         if transport is not None:
             observed = await self._observe_catalog(transport)
             return self._catalog_result({transport: observed}, transport=transport)
@@ -316,6 +373,20 @@ class SessionManager:
         return self._catalog_result(observations, transport=None)
 
     async def _observe_catalog(self, transport, *, opened_native=False):
+        if (
+            transport == "terminal_app"
+            and not opened_native
+            and isinstance(self.terminal_app, TerminalAppTransport)
+            and self.terminal_app.available
+            and self.socket_name is None
+        ):
+            epoch = self.lock.generation
+            return await self.native_inventory.observe(
+                epoch, lambda: self._scan_catalog(transport, epoch=epoch)
+            )
+        return await self._scan_catalog(transport, opened_native=opened_native)
+
+    async def _scan_catalog(self, transport, *, opened_native=False, epoch=None):
         generation = next(self._catalog_generations)
         rows, error, incomplete = [], None, False
         try:
@@ -367,6 +438,9 @@ class SessionManager:
                 "code": "session_transport_unavailable",
                 "message": "Terminal observation could not start",
             }
+        if epoch is not None and epoch != self.lock.generation:
+            # A mutation overtook the scan. Do not publish even a partial result.
+            raise BridgeError("session_catalog_stale", "Terminal changed during observation")
         observed_at = _catalog_timestamp()
         latest = self._latest_catalog.get(transport)
         if latest is None or generation > latest[0]:
@@ -374,6 +448,10 @@ class SessionManager:
                 status = "incomplete"
             elif error is None:
                 status = "complete"
+                if transport == "terminal_app" and isinstance(
+                    self.terminal_app, TerminalAppTransport
+                ):
+                    self.native_inventory.confirmed(rows)
                 self._last_complete_at[transport] = observed_at
                 _, bindings = self.agent_registry()
                 self._catalog_bindings[transport] = (
@@ -566,7 +644,7 @@ class SessionManager:
 
     @asynccontextmanager
     async def agent_selection(self, principal, target, binding):
-        selected = await self.selected(principal, binding.pane_id, binding.expected_pid)
+        selected = await self.handoff_selected(principal, binding.pane_id, binding.expected_pid)
         if not self.binding_matches(selected, binding, target) or not any(
             p["pid"] == binding.agent_pid and process_is(p, target)
             for p in selected.get("processes", [])
@@ -635,7 +713,7 @@ class SessionManager:
     async def observed_selected(self, principal, pane_id, expected_pid):
         observation = self._observation.get()
         if observation is None:
-            return await self.selected(principal, pane_id, expected_pid)
+            return await self.handoff_selected(principal, pane_id, expected_pid)
         row = observation["row"]
         if (
             not observation["active"]
@@ -746,13 +824,67 @@ class SessionManager:
             "scope": "selected terminal output; not proof of project completion",
         }
 
+    def _native_handoff(self, pane_id):
+        return (
+            pane_id.startswith("terminal:")
+            and self.socket_name is None
+            and isinstance(self.terminal_app, TerminalAppTransport)
+            and self.terminal_app.available
+        )
+
+    async def handoff_selected(self, principal, pane_id, expected_pid, **selection):
+        if not self._native_handoff(pane_id):
+            return await self.selected(principal, pane_id, expected_pid, **selection)
+        previous = self.native_inventory.known_shell(pane_id, expected_pid)
+        with self.terminal_app.handoff_scope(pane_id, expected_pid):
+            try:
+                selected = await self.selected(principal, pane_id, expected_pid, **selection)
+                self.native_inventory.verify(selected, previous)
+                return selected
+            except BridgeError as error:
+                if error.code == "session_observation_timeout":
+                    error.provider_error = {
+                        **(getattr(error, "provider_error", None) or {}),
+                        "target_state": "unconfirmed",
+                        "pane_id": pane_id,
+                        "expected_pid": expected_pid,
+                    }
+                raise
+
+    @asynccontextmanager
+    async def input_selection(self, principal, pane_id, expected_pid, **selection):
+        if not self._native_handoff(pane_id):
+            async with self.lock:
+                yield await self.selected(principal, pane_id, expected_pid, **selection)
+            return
+        # Discard only a successful read overtaken by a mutation. Never retry
+        # errors or input. Bound contention even when the desktop stays busy.
+        for _ in range(2):
+            generation = self.lock.generation
+            snapshot = self._latest_catalog.get("terminal_app")
+            selected = await self.handoff_selected(principal, pane_id, expected_pid, **selection)
+            if await self.lock.acquire_current(generation):
+                birth = self.native_inventory.known_shell(pane_id, selected["expected_pid"])
+                token = self._input_snapshot.set(
+                    (asyncio.current_task(), pane_id, snapshot, selected, birth)
+                )
+                try:
+                    if snapshot != self._latest_catalog.get("terminal_app"):
+                        self.require_current_catalog(pane_id)
+                    self.authorization.principal(principal, "session.inspect")
+                    yield selected
+                    return
+                finally:
+                    self._input_snapshot.reset(token)
+                    self.lock.release()
+        raise BridgeError("session_catalog_stale", "Terminal changed during selection")
+
     async def insert(self, principal, args, *, before_transport=None):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
         if args.submit or "\x00" in args.text:
             raise BridgeError("invalid_arguments", "Insertion must not submit a line")
-        async with self.lock:
-            selected = await self.selected(principal, args.pane_id, args.expected_pid)
+        async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
             target = self.assigned_agent(selected)
             identities = self.selected_identities(selected)
             # Native agent process presence is not turn activity. A task-owned
@@ -782,9 +914,10 @@ class SessionManager:
                         raise BridgeError(
                             "visible_target_not_ready", "Current agent widget is not ready"
                         )
-                self.require_current_catalog(args.pane_id)
+                self._input_guard(principal, args.pane_id)
                 if before_transport is not None:
                     await before_transport()
+                    self._input_guard(principal, args.pane_id)
                 await self.terminal_app.insert(
                     args.pane_id,
                     args.text,
@@ -793,9 +926,10 @@ class SessionManager:
                     agent_target=target,
                 )
             else:
-                self.require_current_catalog(args.pane_id)
+                self._input_guard(principal, args.pane_id)
                 if before_transport is not None:
                     await before_transport()
+                    self._input_guard(principal, args.pane_id)
                 await self.transport(args.pane_id).insert(args.pane_id, args.text)
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
@@ -804,8 +938,7 @@ class SessionManager:
     ):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
-        async with self.lock:
-            selected = await self.selected(principal, pane_id, expected_pid)
+        async with self.input_selection(principal, pane_id, expected_pid) as selected:
             self.assigned_agent(selected)
             identities = self.selected_identities(selected)
             if selected.get("transport") == "terminal_app" and identities is None:
@@ -817,8 +950,10 @@ class SessionManager:
                 raise BridgeError(
                     "visible_input_unknown", "Return requires the verified inserted widget"
                 )
+            self._input_guard(principal, pane_id)
             if before_transport is not None:
                 await before_transport()
+                self._input_guard(principal, pane_id)
             if identities is not None:
                 await self.terminal_app.press_return(
                     pane_id, identity_guard=identities, expected_screen=expected_screen
@@ -833,8 +968,7 @@ class SessionManager:
         self.authorization.principal(principal, "terminal.execute")
         if args.key not in {"enter", "escape"} or args.text or not args.submit:
             raise BridgeError("invalid_arguments", "A standalone Return requires explicit key mode")
-        async with self.lock:
-            selected = await self.selected(principal, args.pane_id, args.expected_pid)
+        async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
             if selected.get("transport") != "terminal_app":
                 raise BridgeError(
                     "visible_terminal_required", "Return requires a visible native tab"
@@ -859,8 +993,9 @@ class SessionManager:
                 if context["screen"] != expected_screen:
                     raise BridgeError("visible_input_changed", "Observed terminal view changed")
                 identities, snapshot = context["identities"], context["snapshot"]
-            self.require_current_catalog(args.pane_id)
+            self._input_guard(principal, args.pane_id)
             await before_transport()
+            self._input_guard(principal, args.pane_id)
             guards = {
                 "identity_guard": identities,
                 "expected_screen": expected_screen,
@@ -882,8 +1017,7 @@ class SessionManager:
         self.authorization.principal(principal, "terminal.execute")
         if "\x00" in args.text:
             raise BridgeError("invalid_arguments", "NUL in input")
-        async with self.lock:
-            selected = await self.selected(principal, args.pane_id, args.expected_pid)
+        async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
             visible_direct = self.direct(principal) and not args.pane_id.startswith("linux:")
             # Recognition, exact assignment and central handoff are mandatory for
             # every CLI tab, including an unbound idle-looking tab. A raw shortcut
@@ -903,9 +1037,10 @@ class SessionManager:
             args = self.input_release.dispatch(principal, args, task_id)
 
             async def guarded_attempt():
-                self.require_current_catalog(args.pane_id)
+                self._input_guard(principal, args.pane_id)
                 if before_transport is not None:
                     await before_transport()
+                    self._input_guard(principal, args.pane_id)
 
             physical_visibility = (
                 {"require_physical_visibility": True, "principal": principal}
@@ -916,7 +1051,7 @@ class SessionManager:
                 self.terminal_app.validate_shell_paste_text(args.text)
                 context = await self.terminal_app.prepare_shell_paste(selected)
                 if visible_direct:
-                    self.require_current_catalog(args.pane_id)
+                    self._input_guard(principal, args.pane_id)
                 else:
                     await guarded_attempt()
                 await self.terminal_app.insert(
@@ -930,7 +1065,7 @@ class SessionManager:
                 )
             elif visible_direct:
                 identity = await self.terminal_app.process_identity(selected["expected_pid"])
-                self.require_current_catalog(args.pane_id)
+                self._input_guard(principal, args.pane_id)
                 await self.terminal_app.send_confirmed(
                     selected,
                     args.text,
@@ -1024,9 +1159,14 @@ class SessionManager:
                     "Several live tabs report this tty; no input until the view is unique",
                 )
             if worker is not None:
-                from kirabridge.worker_cards import targets
+                from kirabridge.worker_cards import targets, worker_candidates
 
-                if worker not in targets(catalog):
+                candidates = (
+                    worker_candidates(catalog["sessions"])
+                    if catalog.get("verified_tty")
+                    else targets(catalog)
+                )
+                if {k: v for k, v in worker.items() if k != "generation"} not in candidates:
                     raise BridgeError("session_selection_changed", "Worker identity changed")
             return selected
         same_pane = [row for row in catalog["sessions"] if row["pane_id"] == pane_id]
@@ -1053,15 +1193,23 @@ class SessionManager:
         raise failure
 
     async def focus(self, principal, pane_id, expected_pid, *, before_transport=None, worker=None):
-        async with self.lock:
+        from kirabridge.worker_cards import verify_worker_generation
+
+        self.authorization.principal(principal, "session.input")
+        options = {"worker": worker} if worker else {}
+        async with self.input_selection(principal, pane_id, expected_pid, **options) as selected:
             self.authorization.principal(principal, "session.input")
-            selected = await self.selected(principal, pane_id, expected_pid, worker=worker)
             if not pane_id.startswith("terminal:"):
                 raise BridgeError("visible_terminal_required", "Focus requires a Terminal.app tab")
             before = await self.terminal_app.front_tab()
+            verify_worker_generation(worker)
             self.require_current_catalog(pane_id)
             if before_transport is not None:
                 await before_transport()
+                self.authorization.principal(principal, "session.input")
+                self.authorization.principal(principal, "session.inspect")
+                self.require_current_catalog(pane_id)
+                verify_worker_generation(worker)
             await self.terminal_app.focus(pane_id)
             after = await self.terminal_app.front_tab()
         return {
@@ -1174,7 +1322,7 @@ class SessionManager:
         return process["name"]
 
     async def read_observed(self, principal, pane_id, expected_pid, *, max_bytes=65536, since=""):
-        selected = await self.selected(principal, pane_id, expected_pid)
+        selected = await self.handoff_selected(principal, pane_id, expected_pid)
         with self.observation_scope(principal, selected):
 
             async def read():

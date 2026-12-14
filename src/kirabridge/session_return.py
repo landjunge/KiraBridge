@@ -21,7 +21,7 @@ async def execute(bridge, task, args, running, progress):
     expected = bridge.outputs.captured_input_view(
         principal, args.pane_id, args.expected_pid, args.expected_cursor
     )
-    selected = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+    selected = await bridge.sessions.handoff_selected(principal, args.pane_id, args.expected_pid)
     if selected.get("transport") != "terminal_app":
         raise BridgeError("visible_terminal_required", "Return requires a visible native tab")
     target, binding = bridge.sessions.explicit_agent_binding(selected)

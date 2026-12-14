@@ -44,8 +44,9 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 "interim_transport_unavailable", "No identity-bound steering transport"
             )
         # One short input transaction; an already running agent turn is not this lock.
-        async with bridge.sessions.lock:
-            selected = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+        async with bridge.sessions.input_selection(
+            principal, args.pane_id, args.expected_pid
+        ) as selected:
             if not bridge.sessions.binding_matches(selected, binding, target):
                 raise BridgeError("visible_target_changed", "Exact destination changed")
             # Preserve uncertain/incomplete earlier inputs. A delivered running

@@ -991,6 +991,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === mainView else { return }
         mainNavigationGeneration &+= 1
+        // Restore the destination and selection, never an old request for keyboard focus.
+        workspaceFocusPending = false
+        workspaceAgentFocusPending = false
         mainSplit?.main.setConsoleState(.loading, newPage: true)
     }
 
