@@ -109,6 +109,7 @@ def test_smoke_reaches_correct_isolated_preparation_for_actual_bundle_layout(
 @pytest.mark.parametrize("host", ["linux", "darwin"])
 def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, monkeypatch, host):
     module = script("build_release")
+    monkeypatch.setattr(module, "RELEASE_VERSIONS", {**module.RELEASE_VERSIONS, "version": VERSION})
     # This fixture exercises source/license packaging; native Darwin packaging
     # has its own signed-app fixture and must never invoke Swift here.
     monkeypatch.setattr(module.sys, "platform", host)
@@ -205,6 +206,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
 
 def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, monkeypatch):
     module = script("build_release")
+    monkeypatch.setattr(module, "RELEASE_VERSIONS", {**module.RELEASE_VERSIONS, "version": VERSION})
     monkeypatch.setattr(module.sys, "platform", "darwin")
     monkeypatch.chdir(tmp_path)
     inputs = {
@@ -355,19 +357,43 @@ def test_package_rejects_license_pin_and_archive_corruption_before_preparation(
     assert not (tmp_path / "must-not-exist").exists()
 
 
+def test_release_version_source_validates_exact_fields_and_full_pins(tmp_path):
+    module = script("build_release")
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    expected = json.loads(source.read_text())
+    loaded = module.load_release_versions(source)
+    from kirabridge import __version__
+
+    assert loaded["version"] == __version__
+    assert set(loaded) == {"version", "THREADDESK", "KIROS", "TOLLGATE"}
+    assert all(len(loaded[name]) == 40 for name in ("THREADDESK", "KIROS", "TOLLGATE"))
+    cases = [
+        "{broken",
+        json.dumps({**expected, "unknown": True}),
+        json.dumps({**expected, "version": "bad"}),
+        json.dumps({**expected, "repositories": {"KIROS": "f" * 40}}),
+        json.dumps({**expected, "repositories": {**expected["repositories"], "KIROS": "a" * 39}}),
+    ]
+    for index, content in enumerate(cases):
+        candidate = tmp_path / f"release-{index}.json"
+        candidate.write_text(content)
+        with pytest.raises(ValueError):
+            module.load_release_versions(candidate)
+    changed = {**expected, "version": "0.8.0rc90"}
+    candidate = tmp_path / "release-changed.json"
+    candidate.write_text(json.dumps(changed))
+    assert module.load_release_versions(candidate)["version"] == changed["version"]
+
+
 def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
-    import re
     from unittest.mock import Mock, call
 
     module = script("build_release")
-    recipe = Path(module.__file__).read_text()
-    # Windows and the KirOS update workflow read literal assignments from source.
-    for name in ("THREADDESK", "TOLLGATE", "KIROS"):
-        assert re.findall(rf'^{name} = "([0-9a-f]{{40}})"$', recipe, re.M) == [
-            getattr(module, name)
-        ]
-    assert module.KIROS == "37666e9105467fdfd66f7952055f55916528d1bb"
-    assert module.TOLLGATE == "c4d98ccbb3a72d093762b884a01467d815493293"
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    values = module.load_release_versions(source)
+    assert (module.THREADDESK, module.KIROS, module.TOLLGATE) == (
+        values["THREADDESK"], values["KIROS"], values["TOLLGATE"]
+    )
     wheel_source = Mock()
     monkeypatch.setattr(module, "pinned_wheel", wheel_source)
     module.kiros_wheel(Path("KirOS"))
@@ -387,7 +413,7 @@ def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeyp
     import subprocess
 
     module = script("build_release")
-    assert module.THREADDESK == "30b8321b901c9d20a72ab8b3d930803ec077cc54"
+    assert module.THREADDESK == module.load_release_versions()["THREADDESK"]
     repo = tmp_path / "threaddesk"
     (repo / "src/threaddesk").mkdir(parents=True)
     (repo / "src/threaddesk/__init__.py").write_text("")
@@ -484,3 +510,19 @@ def test_pdf_reader_can_open_an_in_memory_document():
     writer.write(document)
     document.seek(0)
     assert len(PdfReader(document).pages) == 1
+
+
+def test_release_version_source_matches_python_and_uv_metadata():
+    import tomllib
+
+    module = script("build_release")
+    root = Path(module.__file__).resolve().parents[1]
+    expected = module.RELEASE_VERSIONS["version"]
+    assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == expected
+    lock = tomllib.loads((root / "uv.lock").read_text())
+    package = next(item for item in lock["package"] if item["name"] == "kirabridge")
+    assert package["version"] == expected
+    init_source = (root / "src/kirabridge/__init__.py").read_text()
+    assert "load_release_versions()[\"version\"]" in init_source
+    package_config = tomllib.loads((root / "pyproject.toml").read_text())
+    assert "src/kirabridge/release-versions.json" in package_config["tool"]["hatch"]["build"]["targets"]["wheel"]["include"]

@@ -128,7 +128,10 @@ def test_kiros_source_is_added_at_the_packaged_pin(tmp_path):
     payload = tmp_path / "payload"
     (payload / "scripts").mkdir(parents=True)
     assert builder.add_kiros(payload, repo) is None  # older source without the pin
-    (payload / "scripts/build_release.py").write_text(f'x = 1\nKIROS = "{pin}"\n')
+    versions = {"schema": "kirabridge.release-versions.v1", "version": "0.8.0rc1", "repositories": {"THREADDESK": "a" * 40, "KIROS": pin, "TOLLGATE": "b" * 40}}
+    source = payload / "src/kirabridge"
+    source.mkdir(parents=True)
+    (source / "release-versions.json").write_text(json.dumps(versions))
     assert builder.add_kiros(payload, repo) == pin
     assert (payload / "src/kiros/cli.py").read_text() == "def main():\n    return 0\n"
     assert not (payload / "tests").exists()
@@ -153,9 +156,10 @@ def test_tollgate_source_is_added_at_the_packaged_pin_with_its_fingerprint(tmp_p
     pin = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
     payload = tmp_path / "payload"
     (payload / "scripts").mkdir(parents=True)
-    (payload / "scripts/build_release.py").write_text(f'KIROS = "{"a" * 40}"\n')
-    assert builder.add_tollgate(payload, repo) is None  # source without a TollGate pin
-    (payload / "scripts/build_release.py").write_text(f'TOLLGATE = "{pin}"\n')
+    assert builder.add_tollgate(payload, repo) is None  # source without release version file
+    versions = {"schema": "kirabridge.release-versions.v1", "version": "0.8.0rc1", "repositories": {"THREADDESK": "a" * 40, "KIROS": "b" * 40, "TOLLGATE": pin}}
+    (payload / "src/kirabridge").mkdir(parents=True)
+    (payload / "src/kirabridge/release-versions.json").write_text(json.dumps(versions))
     assert builder.add_tollgate(payload, repo) == {
         "commit": pin,
         "package_sha256": package_fingerprint(repo / "src/tollgate"),
@@ -165,7 +169,8 @@ def test_tollgate_source_is_added_at_the_packaged_pin_with_its_fingerprint(tmp_p
     subprocess.run(["git", "-C", str(repo), "config", "core.autocrlf", "true"], check=True, env=env)
     again = tmp_path / "again"
     (again / "scripts").mkdir(parents=True)
-    (again / "scripts/build_release.py").write_text(f'TOLLGATE = "{pin}"\n')
+    (again / "src/kirabridge").mkdir(parents=True)
+    (again / "src/kirabridge/release-versions.json").write_text(json.dumps(versions))
     assert builder.add_tollgate(again, repo)["package_sha256"] == package_fingerprint(
         repo / "src/tollgate"
     )

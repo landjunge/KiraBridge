@@ -63,7 +63,7 @@ are kept. New tasks, results and UNKNOWN states stay in the current database.
 Rollback does not copy an old database backup over that data.
 
 **Headless KirOS in the development package.** The archive includes a wheel
-from KirOS commit `37666e9105467fdfd66f7952055f55916528d1bb`. The installer
+from the KirOS commit recorded in the central release version source. The installer
 checks the commit and SHA-256, installs this wheel offline into the release
 environment and checks `kiros --version`. Initial KiraBridge preparation
 still requires network access. No desktop app or additional service is started.
@@ -163,3 +163,4 @@ Rollback restores the previous launcher and unit. It restores the previous
 managed `kiros` launcher or removes the one added by this release. Independent
 or subsequently replaced launchers are preserved. Configuration, credentials,
 tasks and UNKNOWN states remain the current files.
+The package version and the ThreadDesk, KirOS and TollGate source commits are maintained together in [the validated release version source](../src/kirabridge/release-versions.json). Linux server packages and desktop packages consume that same source.

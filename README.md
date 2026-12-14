@@ -294,7 +294,7 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
-The [release script](scripts/build_release.py) pins the 14 December 2026 desktop candidate to [ThreadDesk `30b8321b`](https://github.com/landjunge/ThreadDesk/commit/30b8321b901c9d20a72ab8b3d930803ec077cc54), [TollGate `c4d98cc`](https://github.com/landjunge/TollGate/commit/c4d98ccbb3a72d093762b884a01467d815493293), and [KirOS `37666e91`](https://github.com/landjunge/KirOS/commit/37666e9105467fdfd66f7952055f55916528d1bb).
+The desktop release candidate uses the package and repository pins recorded in [the machine-readable release version source](src/kirabridge/release-versions.json). Release tooling and package-contract checks read that file on macOS, Linux and Windows.
 
 ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. During preparation, the installer checks that the release interpreter can import `PdfReader` without opening a document.
 

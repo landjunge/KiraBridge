@@ -19,18 +19,16 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-# The desktop package ships the integrated ThreadDesk MCP implementation.
-# This release pin is separate from ci_remote_tests.LEGACY_TD.
-THREADDESK = "30b8321b901c9d20a72ab8b3d930803ec077cc54"
-# KirOS ships on desktop and headless Linux: a fixed KiraBridge module in the same
-# release venv, updated only with KiraBridge. The automatic pin workflow advances
-# to green KirOS main descendants. Keep the literal assignment for Windows and CI.
-KIROS = "37666e9105467fdfd66f7952055f55916528d1bb"
-# TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
-# agent_gate before each agent run and books each run's reported cost in its ledger.
-# The fingerprint covers the local package. The separate web server needs its own environment.
-TOLLGATE = "c4d98ccbb3a72d093762b884a01467d815493293"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kirabridge.release_versions import load_release_versions  # noqa: E402
 
+RELEASE_VERSIONS = load_release_versions(ROOT / "src/kirabridge/release-versions.json")
+THREADDESK = RELEASE_VERSIONS["THREADDESK"]
+KIROS = RELEASE_VERSIONS["KIROS"]
+TOLLGATE = RELEASE_VERSIONS["TOLLGATE"]
+
+# Pins are loaded from the packaged, validated release-versions.json source.
 
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
@@ -399,7 +397,9 @@ def build(
         raise SystemExit("Commit all source changes before building")
     commit = git("rev-parse", "HEAD")
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
-    version = project["version"]
+    version = RELEASE_VERSIONS["version"]
+    if project["version"] != version:
+        raise SystemExit("pyproject.toml version differs from release-versions.json")
     license_bytes = Path("LICENSE").read_bytes()
     license_fields = {
         "license": project["license"],

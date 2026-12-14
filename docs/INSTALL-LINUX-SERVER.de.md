@@ -67,7 +67,7 @@ UNKNOWN-Zustände bleiben in der bestehenden Datenbank. Ein Rollback schreibt
 kein altes Datenbankbackup darüber.
 
 **KirOS ohne GUI im Entwicklungspaket.** Das Archiv enthält ein Wheel aus
-dem KirOS-Commit `37666e9105467fdfd66f7952055f55916528d1bb`. Der Installer
+dem in der zentralen Versionsquelle eingetragenen KirOS-Commit. Der Installer
 prüft Commit und SHA-256, installiert dieses Wheel offline in der Laufzeit
 des Releases und prüft `kiros --version`. Die erste Vorbereitung von
 KiraBridge braucht weiterhin Netzwerkzugriff. Es startet keine Desktop-App
@@ -163,3 +163,4 @@ Der Rückweg stellt den vorherigen Launcher und die Unit wieder her. Für
 den erstmals angelegten Launcher. Fremde oder nachträglich ersetzte Launcher
 bleiben erhalten. Konfiguration, Zugangsdaten, Aufgaben und UNKNOWN-Zustände
 behalten ihren aktuellen Stand.
+Paketversion sowie ThreadDesk-, KirOS- und TollGate-Quellcommits stehen gemeinsam in [der validierten Versionsquelle](../src/kirabridge/release-versions.json). Linux-Serverpakete und Desktoppakete verwenden dieselbe Quelle.

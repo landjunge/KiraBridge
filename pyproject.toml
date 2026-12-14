@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kirabridge"
-version = "0.8.0rc88"
+version = "0.8.0rc89"
 description = "Private, permission-scoped desktop and agent bridge"
 license = "LicenseRef-Netzwerkpunkt-Personal-Use-1.0"
 license-files = ["LICENSE"]
@@ -33,6 +33,7 @@ include = ["LICENSE", "src/", "pyproject.toml", "uv.lock", "docs/", "examples/",
 
 [tool.hatch.build.targets.wheel]
 artifacts = ["src/kirabridge/workplan_opencode_tui.mjs"]
+include = ["src/kirabridge/release-versions.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
