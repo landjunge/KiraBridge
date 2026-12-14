@@ -334,11 +334,38 @@ def test_package_rejects_license_pin_and_archive_corruption_before_preparation(
     assert not (tmp_path / "must-not-exist").exists()
 
 
+def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
+    import re
+    from unittest.mock import Mock, call
+
+    module = script("build_release")
+    recipe = Path(module.__file__).read_text()
+    # Windows and the KirOS update workflow read literal assignments from source.
+    for name in ("THREADDESK", "TOLLGATE", "KIROS"):
+        assert re.findall(rf'^{name} = "([0-9a-f]{{40}})"$', recipe, re.M) == [
+            getattr(module, name)
+        ]
+    assert module.TOLLGATE == "c4d98ccbb3a72d093762b884a01467d815493293"
+    wheel_source = Mock()
+    monkeypatch.setattr(module, "pinned_wheel", wheel_source)
+    module.kiros_wheel(Path("KirOS"))
+    module.tollgate_wheel(Path("TollGate"))
+    assert wheel_source.call_args_list == [
+        call(Path("KirOS"), module.KIROS, "kiros", ("src", "pyproject.toml", "LICENSE")),
+        call(
+            Path("TollGate"),
+            module.TOLLGATE,
+            "tollgate",
+            ("src", "pyproject.toml", "LICENSE", "README.md"),
+        ),
+    ]
+
+
 def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeypatch):
     import subprocess
 
     module = script("build_release")
-    assert module.THREADDESK == "216df8419b0a93d9608ce22cec8774f82724ced8"
+    assert module.THREADDESK == "30b8321b901c9d20a72ab8b3d930803ec077cc54"
     repo = tmp_path / "threaddesk"
     (repo / "src/threaddesk").mkdir(parents=True)
     (repo / "src/threaddesk/__init__.py").write_text("")

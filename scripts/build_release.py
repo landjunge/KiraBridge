@@ -21,16 +21,15 @@ from pathlib import Path
 
 # The desktop package ships the integrated ThreadDesk MCP implementation.
 # This release pin is separate from ci_remote_tests.LEGACY_TD.
-THREADDESK = "216df8419b0a93d9608ce22cec8774f82724ced8"
+THREADDESK = "30b8321b901c9d20a72ab8b3d930803ec077cc54"
 # KirOS ships with every desktop package: a fixed KiraBridge module in the same
-# release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
-# here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
-# scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "0fd5b73fe4664f15faecd91420bd08d2f93b7dfc"
+# release venv, updated only with KiraBridge. The automatic pin workflow advances
+# to green KirOS main descendants. Keep the literal assignment for Windows and CI.
+KIROS = "597e7b7bda744fde9c06ce03ecf26d15c7d554bd"
 # TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
 # agent_gate before each agent run and books each run's reported cost in its ledger.
 # The installer records the installed package fingerprint in release.json.
-TOLLGATE = "a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c"
+TOLLGATE = "c4d98ccbb3a72d093762b884a01467d815493293"
 
 
 def git(*args):
