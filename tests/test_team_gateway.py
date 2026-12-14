@@ -571,13 +571,26 @@ async def test_kiros_host_sessions_checks_team_and_inspect_before_observing(
     http_bridge, monkeypatch
 ):
     from kirabridge import kiros_workspace
+    from kirabridge.session_identity import end, issue
 
     bridge, _, pool = await setup_team(http_bridge)
     reads = []
+    session_id, _ = issue(bridge.store, "codex", "codex")
 
-    def observe(team_id):
+    def observe(team_id, legacy_observer):
         reads.append(team_id)
-        return {"source_status": "observed", "profiles": []}
+        return {
+            "source_status": "observed",
+            "profiles": [
+                {
+                    "session": {"id": session_id, "pid": None},
+                    "cli": "codex",
+                    "state": "unknown",
+                    "work_state": "unknown",
+                    "legacy_process_observation": {"pid": 42, "generation": "sample"},
+                }
+            ],
+        }
 
     monkeypatch.setattr(kiros_workspace, "team_host_sessions", observe)
     policy = bridge.config.principals["other"]
@@ -593,5 +606,14 @@ async def test_kiros_host_sessions_checks_team_and_inspect_before_observing(
         assert result.structuredContent["source_status"] == "observed"
         assert result.structuredContent["team_id"] == "gateway"
         assert reads == ["gateway"]
+        profile = result.structuredContent["profiles"][0]
+        assert (profile["state"], profile["work_state"]) == ("running", "unknown")
+        assert profile["session"]["pid"] == 42
+        assert end(bridge.store, session_id)
+        ended = await pool.call("peer", "team_kiros_sessions", {"team_id": "gateway"})
+        profile = ended.structuredContent["profiles"][0]
+        assert profile["state"] == "unknown"
+        assert profile["session"]["pid"] is None
+        assert "legacy_process_observation" not in profile
     finally:
         await pool.__aexit__(None, None, None)

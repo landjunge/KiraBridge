@@ -2136,6 +2136,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Requires active team membership and session.inspect. A running process
         is not proof of accepted work. No input, terminal focus, or task creation.
         """
+        from kirabridge.kiros_legacy_observation import observe
         from kirabridge.kiros_workspace import team_host_sessions
 
         principal = identity(ctx)
@@ -2148,12 +2149,31 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         authorization = safe(authorize)
         if "error" in authorization:
             return authorization
-        result = await asyncio.to_thread(safe, lambda: team_host_sessions(team_id))
+        result = await asyncio.to_thread(
+            safe,
+            lambda: team_host_sessions(
+                team_id, lambda sessions: observe(bridge.config.state_path, sessions)
+            ),
+        )
         if "error" in result:
             return result
         authorization = safe(authorize)
         if "error" in authorization:
             return authorization
+        for profile in result.get("profiles", []):
+            evidence = profile.pop("legacy_process_observation", None)
+            if (
+                evidence
+                and bridge.store.db.execute(
+                    "SELECT 1 FROM host_sessions "
+                    "WHERE id=? AND agent=? AND principal=? AND state='active'",
+                    (profile["session"]["id"], profile["cli"], profile["cli"]),
+                ).fetchone()
+            ):
+                profile["session"].update(evidence)
+                profile.update(
+                    state="running", reason=None, process_evidence="legacy_launch_marker"
+                )
         return {
             "team_id": team_id,
             **authorization,

@@ -106,7 +106,7 @@ def _host_registry():
     return None
 
 
-def team_host_sessions(team_id):
+def team_host_sessions(team_id, legacy_observer=None):
     """Project only the local KirOS workspace explicitly linked to this Bridge team."""
     try:
         from kiros import host, host_overview
@@ -124,8 +124,18 @@ def team_host_sessions(team_id):
         return {"source_status": "unavailable", "reason": reason}
 
     overview = host_overview.collect(workspace, teams)
+    rows = overview["teams"][0]["profiles"]
+    legacy_sessions = {
+        row["session"]["id"]
+        for row in rows
+        if row["reason"] == "pid_missing"
+        and row["session"]
+        and row["session"]["owner"] == "swift"
+        and row["session"]["bridge_session"] == row["session"]["id"]
+    }
+    legacy = legacy_observer(legacy_sessions) if legacy_sessions and legacy_observer else {}
     profiles = []
-    for row in overview["teams"][0]["profiles"]:
+    for row in rows:
         session = row["session"]
         profiles.append(
             {
@@ -140,6 +150,18 @@ def team_host_sessions(team_id):
                 "work_state": "unknown",
             }
         )
+        if (
+            session
+            and session["id"] in legacy
+            and row["reason"] == "pid_missing"
+            and session["owner"] == "swift"
+            and session["bridge_session"] == session["id"]
+        ):
+            process = legacy[session["id"]]
+            profiles[-1]["legacy_process_observation"] = {
+                "pid": process["pid"],
+                "generation": f"{process['boot']}:{process['pid']}:{process['birth']}",
+            }
     return {
         "source_status": ("observed" if overview["registry"] == "ok" else "unavailable"),
         "workspace_id": teams[0]["id"],
