@@ -185,6 +185,11 @@ cannot tell you whether the model is working. The display reads no terminal
 input or output.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+KiraBridge removes a session from the KirOS registry only when the daemon
+returns the exact session ID and `ended: true`. A timeout, a different ID or
+`ended: false` leaves the entry in place. If launch preparation fails after
+identity verification, only the responsible host requests cleanup, once.
+
 The macOS development source also provides a read-only **ThreadDesk** work area
 for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available

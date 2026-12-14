@@ -185,6 +185,12 @@ Ein gespeichertes Layout allein gilt nicht als laufender Prozess.
 Modell gerade arbeitet. Die Anzeige liest keine Terminaleingaben oder -ausgaben.
 [Bedienung und Prüfung](docs/UI-SCHEMA.md#kiros-team-workspace)
 
+KiraBridge trägt eine Sitzung erst aus dem KirOS-Register aus, wenn der Daemon
+die exakte Sitzungs-ID und `ended: true` zurückgibt. Bei Zeitüberschreitung,
+abweichender ID oder `ended: false` bleibt der Eintrag erhalten. Scheitert die
+Startvorbereitung nach der Identitätsprüfung, fordert nur der zuständige Host
+die Bereinigung einmalig an.
+
 Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
 markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt

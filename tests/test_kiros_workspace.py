@@ -4,8 +4,9 @@ import json
 import stat
 import sys
 import tomllib
+from contextvars import ContextVar
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
@@ -284,6 +285,98 @@ def fake_registry(monkeypatch):
     fake = FakeRegistry()
     monkeypatch.setattr(workspace, "_host_registry", lambda: fake)
     return fake
+
+
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        {"session": "codex#40", "ended": True},
+        {"session": "codex#4", "ended": False},
+        {"session": "codex#4", "ended": 1},
+        {"session": "codex#4"},
+        {"ended": True},
+        None,
+        TimeoutError(),
+    ],
+)
+async def test_unconfirmed_end_keeps_registration_without_retry(
+    launch_config, fake_registry, receipt
+):
+    config, _, _ = launch_config
+    daemon = AsyncMock(side_effect=[receipt])
+    with pytest.raises(BridgeError) as error:
+        await workspace.end("codex#4", config, call=daemon)
+    assert error.value.code == "session_end_unconfirmed"
+    daemon.assert_awaited_once_with("session_end", {"session_id": "codex#4"}, config)
+    assert fake_registry.unregistered == []
+
+
+@pytest.mark.parametrize(
+    "receipt, confirmed",
+    [
+        ({"session": "codex#4", "ended": True}, True),
+        ({"session": "codex#3", "ended": True}, False),
+        ({"session": "codex#4", "ended": False}, False),
+        (TimeoutError(), False),
+    ],
+)
+async def test_failed_prepare_cleans_verified_session_once(
+    launch_config, fake_registry, monkeypatch, receipt, confirmed
+):
+    config, _, _ = launch_config
+    identity = {
+        "principal": "codex",
+        "session": "codex#4",
+        "file": str(credential_path(config.data_dir, "codex#4")),
+    }
+    daemon = AsyncMock(side_effect=[identity, receipt])
+    monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
+    with pytest.raises(ValueError if confirmed else BridgeError) as error:
+        await workspace.prepare("codex", None, uuid4(), "/unused", config, call=daemon)
+    if not confirmed:
+        assert error.value.code == "session_end_unconfirmed"
+    assert daemon.await_args_list == [
+        call("session_issue", {"principal_name": "codex", "agent": "codex"}, config),
+        call("session_end", {"session_id": "codex#4"}, config),
+    ]
+    assert fake_registry.registered[0]["id"] == "codex#4"
+    assert fake_registry.unregistered == (["codex#4"] if confirmed else [])
+
+
+async def test_reserved_python_prepare_leaves_cleanup_to_host(launch_config, fake_registry):
+    config, _, _ = launch_config
+    fake_registry.launch_attempt = ContextVar("launch_attempt", default=None)
+    fake_registry.launch_attempt.set({"issued": "codex#4"})
+    fake_registry.find_active = Mock(return_value=None)
+    fake_registry.read_registry = Mock(return_value=[])
+    fake_registry.claim_external = Mock(return_value={"id": "codex#3"})
+    daemon = AsyncMock(
+        return_value={
+            "principal": "codex",
+            "session": "codex#4",
+            "file": str(credential_path(config.data_dir, "codex#4")),
+        }
+    )
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=daemon
+        )
+    assert error.value.code == "session_already_running"
+    daemon.assert_awaited_once_with(
+        "session_issue", {"principal_name": "codex", "agent": "codex"}, config
+    )
+    assert fake_registry.unregistered == []
+
+
+async def test_issue_timeout_never_replays_or_guesses_identity(launch_config, fake_registry):
+    config, _, _ = launch_config
+    daemon = AsyncMock(side_effect=TimeoutError())
+    with pytest.raises(TimeoutError):
+        await workspace.prepare("codex", None, uuid4(), "/unused", config, call=daemon)
+    daemon.assert_awaited_once_with(
+        "session_issue", {"principal_name": "codex", "agent": "codex"}, config
+    )
+    assert fake_registry.registered == fake_registry.unregistered == []
 
 
 async def test_prepare_shares_identity_and_end_releases_it(launch_config, fake_registry):

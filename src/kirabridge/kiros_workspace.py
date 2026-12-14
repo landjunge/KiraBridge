@@ -110,7 +110,7 @@ def _require_session_owner(current, session_id=None):
         raise BridgeError("session_already_running", "This team member already has a session")
 
 
-async def _register_session(registry, record, claim, config, call):
+def _register_session(registry, record, claim):
     if registry is None:
         return
     if claim is None:
@@ -120,16 +120,10 @@ async def _register_session(registry, record, claim, config, call):
             # Older KirOS versions support only best-effort registration.
             pass
         return
-    try:
-        current = claim(record)
-        if current is None:
-            raise BridgeError("identity_unavailable", "KirOS could not register the session")
-        _require_session_owner(current, record["id"])
-    except Exception:
-        # A concurrent owner won, or the registry could not establish ownership.
-        # The unreturned credential must never reach a child.
-        await call("session_end", {"session_id": record["id"]}, config)
-        raise
+    current = claim(record)
+    if current is None:
+        raise BridgeError("identity_unavailable", "KirOS could not register the session")
+    _require_session_owner(current, record["id"])
 
 
 def _unregister_session(session_id):
@@ -193,47 +187,66 @@ async def prepare(
             or session_file != str(credential_path(config.data_dir, session_id))
         ):
             raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
-        await _register_session(
-            registry,
-            {
-                "id": session_id,
-                "cli": cli,
-                "team_id": str(team),
-                "member_id": member_id,
-                "owner": owner,
-                "bridge_session": session_id,
-                "state": "running",
-            },
-            claim,
-            config,
-            call,
-        )
+    try:
+        if session_id:
+            _register_session(
+                registry,
+                {
+                    "id": session_id,
+                    "cli": cli,
+                    "team_id": str(team),
+                    "member_id": member_id,
+                    "owner": owner,
+                    "bridge_session": session_id,
+                    "state": "running",
+                },
+                claim,
+            )
 
-    # Inherit the app's normal user environment, removing any other session's identity.
-    overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
-    if session_file:
-        overrides[ENVIRONMENT] = session_file
-        if cli == "opencode" and bridge:
-            spec = {**bridge, "env": {ENVIRONMENT: session_file}}
-            native = opencode_settings(profile, spec, full=False)
-            if model:
-                native["model"] = model
-            else:
-                native.pop("model", None)
-            overrides["OPENCODE_CONFIG_CONTENT"] = json.dumps(native)
-    return {
-        "executable": str(executable),
-        "arguments": cli_arguments(cli, model, session_file, bridge),
-        "directory": str(directory),
-        "environment": overrides,
-        "session": session_id,
-    }
+        # Inherit the app's normal user environment, removing any other session's identity.
+        overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
+        if session_file:
+            overrides[ENVIRONMENT] = session_file
+            if cli == "opencode" and bridge:
+                spec = {**bridge, "env": {ENVIRONMENT: session_file}}
+                native = opencode_settings(profile, spec, full=False)
+                if model:
+                    native["model"] = model
+                else:
+                    native.pop("model", None)
+                overrides["OPENCODE_CONFIG_CONTENT"] = json.dumps(native)
+        return {
+            "executable": str(executable),
+            "arguments": cli_arguments(cli, model, session_file, bridge),
+            "directory": str(directory),
+            "environment": overrides,
+            "session": session_id,
+        }
+    except Exception:
+        if session_id:
+            # A reserved KirOS Python launch owns cancellation, including uncertain
+            # outcomes. Sending session_end here too could replay a timed-out call.
+            context = getattr(registry, "launch_attempt", None) if owner == "python" else None
+            attempt = context.get() if context is not None else None
+            if not isinstance(attempt, dict) or attempt.get("issued") != session_id:
+                await end(session_id, config, call=call)
+        raise
 
 
 async def end(session, config, *, call=daemon):
-    if not SESSION_ID.fullmatch(session):
+    if not isinstance(session, str) or not SESSION_ID.fullmatch(session):
         raise BridgeError("identity_unavailable", "Invalid KiraBridge session identity")
-    result = await call("session_end", {"session_id": session}, config)
+    try:
+        result = await call("session_end", {"session_id": session}, config)
+    except TimeoutError as error:
+        raise BridgeError("session_end_unconfirmed", "Session end timed out") from error
+    if (
+        not isinstance(result, dict)
+        or result.get("error")
+        or result.get("session") != session
+        or result.get("ended") is not True
+    ):
+        raise BridgeError("session_end_unconfirmed", "Session end was not confirmed")
     _unregister_session(session)
     return result
 
@@ -271,6 +284,10 @@ def main(argv=None):
             result = asyncio.run(end(args.session, config))
     except BridgeError as error:
         print(json.dumps({"error": error.code}))
+        return 2
+    except TimeoutError:
+        # A timed-out issue may have created an identity despite the missing receipt.
+        print(json.dumps({"error": "identity_unavailable"}))
         return 2
     except (OSError, ValueError):
         print(json.dumps({"error": "profile_unavailable"}))

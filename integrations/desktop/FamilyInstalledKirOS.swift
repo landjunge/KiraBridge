@@ -31,6 +31,11 @@ struct FamilyInstalledKirOS {
         let session: String?
     }
 
+    private struct EndReceipt: Decodable {
+        let session: String
+        let ended: Bool
+    }
+
     private struct LaunchError: Decodable {
         let error: String
     }
@@ -86,10 +91,8 @@ struct FamilyInstalledKirOS {
                 if let session = prepared.session {
                     terminal.release = { completed in
                         Self.run(interpreter, arguments: ["end", session], environment: environment) { data in
-                            let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-                            let response = result as? [String: Any]
-                            completed(response?["session"] as? String == session &&
-                                      response?["ended"] is Bool ? 0 : EIO)
+                            let response = data.flatMap { try? JSONDecoder().decode(EndReceipt.self, from: $0) }
+                            completed(response?.session == session && response?.ended == true ? 0 : EIO)
                         }
                     }
                 }
