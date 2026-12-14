@@ -242,3 +242,29 @@ async def test_identical_direct_native_catalogs_share_capacity_only_while_active
         mac._native_catalog.assert_awaited_once()
         await request()
         assert mac._native_catalog.await_count == 2
+
+
+async def test_legacy_pid_can_resolve_a_shell_but_cannot_authorize_focus(bridge, native):
+    mac, _ = native
+    mac._native_catalog = AsyncMock(return_value=[dict(ROW, legacy_expected_pid=99)])
+    manager = bridge.sessions
+    selected = await manager.handoff_selected("local", PANE, 99, resolve_legacy=True)
+    assert selected["expected_pid"] == 101
+    with pytest.raises(BridgeError, match="Exact terminal identity"):
+        await manager.focus("local", PANE, 99)
+    mac.front_tab.assert_not_awaited()
+    mac.focus.assert_not_awaited()
+
+
+async def test_input_revoked_during_native_scan_prevents_focus(bridge, native):
+    mac, _ = native
+
+    async def revoke(tty):
+        bridge.config.principals["local"].capabilities.remove("session.input")
+        return [dict(ROW)]
+
+    mac._native_catalog = revoke
+    with pytest.raises(BridgeError, match="Capability not granted"):
+        await bridge.sessions.focus("local", PANE, 101)
+    mac.front_tab.assert_not_awaited()
+    mac.focus.assert_not_awaited()

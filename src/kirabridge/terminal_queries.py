@@ -72,7 +72,7 @@ class TerminalQueries:
             and args.transport == "terminal_app"
             and task_id is None
             and projection is None
-            and not self.sessions.terminal_app.handoff_target
+            and not getattr(self.sessions.terminal_app, "handoff_target", None)
         ):
             # Identical direct requests may overlap on one slot. Check inspection
             # rights for every caller and isolate each configured principal.

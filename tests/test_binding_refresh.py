@@ -80,16 +80,21 @@ async def test_unproven_native_sweep_publishes_unknown_without_using_rows(
         "processes": [{"name": "claude", "pid": same.agent_pid}],
     }
     bridge.visible_handoffs.record_presence("local", "claude", "available", same, {})
+    before = bridge.visible_handoffs.presence("claude")
     monkeypatch.setattr(bridge.sessions, "catalog", AsyncMock(return_value=_catalog([row], state)))
     refresh, rehome = AsyncMock(), AsyncMock()
     monkeypatch.setattr(bridge.visible_handoffs, "refreshed_binding", refresh)
     monkeypatch.setattr(bridge.visible_handoffs, "rehome_binding", rehome)
 
     assert await bridge.refresh_agent_bindings_once() == []
-    for name in bindings:
-        presence = bridge.visible_handoffs.presence(name)
-        assert presence["state"] == "unknown"
-        assert presence["evidence"]["reason"] == "catalog_" + state
+    known = bridge.visible_handoffs.presence("claude")
+    assert known["state"] == "available"
+    assert known["observed_at"] == before["observed_at"]
+    assert known["binding"] == before["binding"]
+    assert known["evidence"]["last_unproven"]["reason"] == "catalog_" + state
+    missing_presence = bridge.visible_handoffs.presence("codex")
+    assert missing_presence["state"] == "unknown"
+    assert missing_presence["evidence"]["reason"] == "catalog_" + state
     assert bridge.config.visible_handoffs.bindings == bindings
     refresh.assert_not_awaited()
     rehome.assert_not_awaited()

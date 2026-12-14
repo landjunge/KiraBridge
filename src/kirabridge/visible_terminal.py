@@ -286,7 +286,7 @@ class VisibleTerminal:
         unconfirmed_input, skipped, opened = None, None, None
         if args.pane_id:
             async with bridge.sessions.input_selection(
-                principal, args.pane_id, args.expected_pid
+                principal, args.pane_id, args.expected_pid, resolve_legacy=True
             ) as row:
                 if not await self.suitable(principal, row):
                     code, message = _unsuitable_code(row)

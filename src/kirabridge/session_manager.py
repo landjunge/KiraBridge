@@ -847,17 +847,20 @@ class SessionManager:
             and self.terminal_app.available
         )
 
-    async def handoff_selected(self, principal, pane_id, expected_pid, **selection):
+    async def handoff_selected(
+        self, principal, pane_id, expected_pid, *, resolve_legacy=False, **selection
+    ):
         if not self._native_handoff(pane_id):
             return await self.selected(principal, pane_id, expected_pid, **selection)
         previous = self.native_inventory.known_shell(pane_id, expected_pid)
         with self.terminal_app.handoff_scope(pane_id, expected_pid):
             try:
                 selected = await self.selected(principal, pane_id, expected_pid, **selection)
-                if (
-                    selected.get("pane_id") != pane_id
-                    or selected.get("expected_pid") != expected_pid
-                ):
+                # Only the initial visible-shell lookup may resolve a historical PID.
+                # Dispatch reselects the canonical shell and checks its generation.
+                exact = selected.get("expected_pid") == expected_pid
+                alias = resolve_legacy and selected.get("legacy_expected_pid") == expected_pid
+                if selected.get("pane_id") != pane_id or not (exact or alias):
                     raise BridgeError(
                         "visible_target_changed", "Exact terminal identity not confirmed"
                     )
@@ -874,9 +877,12 @@ class SessionManager:
                 raise
 
     @asynccontextmanager
-    async def input_selection(self, principal, pane_id, expected_pid, **selection):
+    async def input_selection(
+        self, principal, pane_id, expected_pid, *, resolve_legacy=False, **selection
+    ):
         if not self._native_handoff(pane_id):
             async with self.lock:
+                self.authorization.principal(principal, "session.input")
                 yield await self.selected(principal, pane_id, expected_pid, **selection)
             return
         # Discard only a successful read overtaken by a mutation. Never retry
@@ -884,7 +890,9 @@ class SessionManager:
         for _ in range(2):
             generation = self.lock.generation
             snapshot = self._latest_catalog.get("terminal_app")
-            selected = await self.handoff_selected(principal, pane_id, expected_pid, **selection)
+            selected = await self.handoff_selected(
+                principal, pane_id, expected_pid, resolve_legacy=resolve_legacy, **selection
+            )
             if await self.lock.acquire_current(generation):
                 birth = self.native_inventory.known_shell(pane_id, selected["expected_pid"])
                 token = self._input_snapshot.set(
@@ -893,6 +901,7 @@ class SessionManager:
                 try:
                     if snapshot != self._latest_catalog.get("terminal_app"):
                         self.require_current_catalog(pane_id)
+                    self.authorization.principal(principal, "session.input")
                     self.authorization.principal(principal, "session.inspect")
                     yield selected
                     return
