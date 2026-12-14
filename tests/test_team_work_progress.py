@@ -62,6 +62,7 @@ def test_progress_is_idempotent_and_blocker_is_temporary(domain):
     assert domain.work_progress("chatgpt", blocked) == hold
     assert domain.work_progress("chatgpt", first) == receipt
     assert compact(domain)["progress"] == hold["progress"]
+    assert "progress_evidence" not in domain.work_get("local", TEAM, item["id"])
     assert compact(domain)["state"] == "accepted_manual"
     assert "PRIVATE BODY" not in canonical(compact(domain))
     with pytest.raises(BridgeError) as conflict:
@@ -291,3 +292,139 @@ def test_worker_claim_cannot_be_revived(domain, change):
             fn("chatgpt", request, session=session)
     assert domain.events("local", TEAM) == before
     assert domain._work(item["id"])["state"] == "accepted_manual"
+
+
+def targeted_claim(domain):
+    session, _ = issue(domain.store, "chatgpt", "chatgpt", launch_task_id="synthetic")
+    item = domain.delegate("local", work(assignee="chatgpt", assignee_session=session))
+    assert "progress_evidence" not in domain.work_get("local", TEAM, item["id"])
+    claim = TeamWorkClaim(team_id=TEAM, work_id=item["id"], idempotency_key="claim")
+    domain.work_claim("chatgpt", claim, session=session)
+    assert "progress_evidence" not in domain.work_get("local", TEAM, item["id"])
+    return item, session
+
+
+def test_work_get_projects_latest_targeted_report_without_side_effects(domain, monkeypatch):
+    item, session = targeted_claim(domain)
+    monkeypatch.setattr(domain.bridge, "teams", domain)
+    monkeypatch.setattr(domain.bridge.security, "authenticate", lambda _: "observer")
+    gateway = create_server(domain.bridge, transport="http")
+    handler = gateway._tool_manager.get_tool("team_work_get")
+    headers = {"authorization": "Bearer fixture"}
+    ctx = SimpleNamespace(request_context=SimpleNamespace(request=SimpleNamespace(headers=headers)))
+    domain.config.principals["observer"].capabilities = ["team.read"]
+    db = domain.store.db
+    for i, status in enumerate(("progress", "progress", "blocked", "progress")):
+        request = report(item, str(i), "PRIVATE REPORT", status)
+        seq = domain.work_progress("chatgpt", request, session=session)["progress"]["seq"]
+        before = db.total_changes
+        db.execute("PRAGMA query_only=ON")
+        try:
+            row = handler.fn(TEAM, item["id"], ctx)
+            assert row == domain.work_get("observer", TEAM, item["id"])
+        finally:
+            db.execute("PRAGMA query_only=OFF")
+        assert db.total_changes == before
+        assert row["state"] == "accepted_manual" and "PRIVATE REPORT" not in canonical(row)
+        assert type(seq) is int and seq > 0
+        assert row["progress_evidence"] == dict(
+            seq=seq,
+            status=status,
+            worker_session=session,
+            session_generation=0,
+            principal="chatgpt",
+        )
+        assert row["evidence"]["kind"] == "assignee_receipt"
+        assert "progress_evidence" not in domain._work(item["id"])
+    finish = TeamWorkComplete(
+        team_id=TEAM, work_id=item["id"], result="Done", idempotency_key="end"
+    )
+    domain.work_complete("chatgpt", finish, session=session)
+    assert "progress_evidence" not in handler.fn(TEAM, item["id"], ctx)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "end",
+        "archive",
+        "generation",
+        "reporter",
+        "rights",
+        "wrong-session",
+        "principal",
+        "wrong-generation",
+        "bool-generation",
+        "status",
+        "malformed",
+        "receipt",
+        "handoff",
+        "refresh",
+    ],
+)
+def test_work_get_never_falls_back_to_an_older_report(domain, change):
+    item, session = targeted_claim(domain)
+    for key in ("first", "latest"):
+        seq = domain.work_progress("chatgpt", report(item, key), session=session)["progress"]["seq"]
+    assert domain.work_get("local", TEAM, item["id"])["progress_evidence"]["seq"] == seq
+    db = domain.store.db
+    if change == "end":
+        end(domain.store, session)
+    elif change == "archive":
+        db.execute("UPDATE host_session_launches SET archived_at=1 WHERE session_id=?", (session,))
+    elif change == "generation":
+        db.execute("INSERT OR REPLACE INTO team_session_generations VALUES(?,'chatgpt',1)", (TEAM,))
+    elif change == "reporter":
+        db.execute("DELETE FROM team_work_reporters WHERE work_id=?", (item["id"],))
+    elif change == "rights":
+        domain.config.principals["chatgpt"].capabilities = ["team.read"]
+    elif change == "principal":
+        db.execute("UPDATE team_events SET principal='local' WHERE seq=?", (seq,))
+    elif change == "receipt":
+        db.execute("UPDATE team_work SET evidence='{}' WHERE id=?", (item["id"],))
+    elif change == "malformed":
+        db.execute("UPDATE team_events SET metadata='broken' WHERE seq=?", (seq,))
+    elif change in ("handoff", "refresh"):
+        kind = "handoff_accepted" if change == "handoff" else "session_refreshed"
+        domain._event(TEAM, "local", "team.coordinator_" + kind)
+    else:
+        meta = dict(worker_session=session, session_generation=0, status="progress")
+        meta.update(
+            {
+                "wrong-session": dict(worker_session="chatgpt#2"),
+                "wrong-generation": dict(session_generation=1),
+                "bool-generation": dict(session_generation=False),
+                "status": dict(status="running"),
+            }[change]
+        )
+        db.execute("UPDATE team_events SET metadata=? WHERE seq=?", (canonical(meta), seq))
+    assert "progress_evidence" not in domain.work_get("local", TEAM, item["id"])
+
+
+def test_role_round_trip_requires_a_new_progress_event(domain):
+    from kirabridge.team_manager.models import TeamRoleSet
+
+    session = issue(domain.store, "local", "local")[0]
+    item = domain.delegate("chatgpt", work(assignee="local", assignee_session=session))
+    claim = TeamWorkClaim(team_id=TEAM, work_id=item["id"], idempotency_key="accept")
+    domain.work_claim("local", claim, session=session)
+    domain.work_progress("local", report(item), session=session)
+    for revision, role in enumerate(("observer", "worker"), 1):
+        domain.set_role(
+            "chatgpt",
+            TeamRoleSet(
+                team_id=TEAM,
+                member="local",
+                role=role,
+                expected_revision=revision,
+                idempotency_key=role,
+            ),
+        )
+        assert "progress_evidence" not in domain.work_get("chatgpt", TEAM, item["id"])
+    domain.work_progress("local", report(item), session=session)
+    assert "progress_evidence" not in domain.work_get("chatgpt", TEAM, item["id"])
+    latest = domain.work_progress("local", report(item, "fresh"), session=session)
+    assert (
+        domain.work_get("chatgpt", TEAM, item["id"])["progress_evidence"]["seq"]
+        == latest["progress"]["seq"]
+    )

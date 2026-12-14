@@ -147,6 +147,13 @@ MCP exposes the same operation as `team_work_progress(request)`. The compact
 board shows the latest `progress` entry. A temporary blocker clears on the
 next progress report. Both reports leave the task running. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
 
+For addressed work in `accepted_manual`, `team_work_get` can include
+`progress_evidence`. It identifies the latest verified worker report by
+`seq`, `status` (`progress` or `blocked`), `worker_session`,
+`session_generation` and `principal`. It contains no summary or history.
+After a role change, a fresh report is required. A report alone cannot
+establish whether the worker is active now.
+
 With `team.coordinator_resume=false`, a new TeamWork assignment can notify
 the Codex coordinator that created it. The authenticated session must match
 `visible_handoffs.codex_return` at creation and delivery. A new `blocked`,

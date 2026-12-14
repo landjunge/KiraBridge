@@ -2117,6 +2117,13 @@ class TeamManager:
         }
 
     def work_get(self, principal, team_id, work_id):
+        result = self._checked_work(principal, team_id, work_id)
+        report = compact_board.progress_evidence(self, result)
+        if report is not None:
+            result["progress_evidence"] = report
+        return result
+
+    def _checked_work(self, principal, team_id, work_id):
         self._team(principal, team_id)
         result = self._work(work_id)
         if result["team_id"] != team_id:
@@ -2251,7 +2258,7 @@ class TeamManager:
     def work_claim(self, principal, request: TeamWorkClaim, *, session=None):
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
+            work = self._checked_work(principal, request.team_id, request.work_id)
             if work["assignee"] != principal or (
                 self.config.team.workers[principal].agent and not work.get("assignee_session")
             ):
@@ -2288,7 +2295,7 @@ class TeamManager:
         team_id, work_id = request.team_id, request.work_id
         with self.store.transaction():
             self._team(principal, team_id, "team.write", write=True)
-            work = self.work_get(principal, team_id, work_id)
+            work = self._checked_work(principal, team_id, work_id)
             if work["assignee"] != principal:
                 raise BridgeError("team_assignee_denied", "Only the assigned worker may report")
             worker = self.config.team.workers[principal]
@@ -2331,7 +2338,7 @@ class TeamManager:
         self._size(request.result, self.config.team.max_result_bytes)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
+            work = self._checked_work(principal, request.team_id, request.work_id)
             if work["assignee"] != principal or (
                 self.config.team.workers[principal].agent and not work.get("assignee_session")
             ):
@@ -2402,7 +2409,7 @@ class TeamManager:
         self._automatic(principal)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", manage=True)
-            work = self.work_get(principal, request.team_id, request.work_id)
+            work = self._checked_work(principal, request.team_id, request.work_id)
             prior = self._previous(principal, request.team_id, "work_reprocess", request)
             if prior:
                 return work

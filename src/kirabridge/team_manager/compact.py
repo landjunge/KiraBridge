@@ -76,3 +76,59 @@ def snapshot(teams, team_id, after, limit, terminal):
             item.update(metering(json.loads(counters)))
         work.append(item)
     return {"work": work, "truncated": len(rows) > limit}
+
+
+def progress_evidence(teams, work):
+    """Project only the newest report for a still-authorized targeted receipt."""
+    session = work.get("assignee_session")
+    receipt = work["evidence"]
+    generation = work["session_generation"]
+    principal = work["assignee"]
+    if (
+        work["state"] != "accepted_manual"
+        or not session
+        or work["claimed"] is None
+        or work["finished"] is not None
+        or work["core_task_id"] is not None
+        or not isinstance(receipt, dict)
+        or receipt.get("kind") != "assignee_receipt"
+        or receipt.get("principal") != principal
+        or receipt.get("worker_session") != session
+        or type(receipt.get("session_generation")) is not int
+        or receipt["session_generation"] != generation
+    ):
+        return None
+
+    # Select first, validate second. Filtering out a mismatched report before
+    # LIMIT would silently resurrect a previous report from the same work.
+    team_id = work["team_id"]
+    row = teams.store.db.execute(
+        "SELECT e.seq,CASE WHEN json_valid(e.metadata) THEN json_extract("
+        "e.metadata,'$.status','$.worker_session','$.session_generation') END AS proof "
+        "FROM team_events e WHERE e.seq=("
+        "SELECT seq FROM team_events WHERE team_id=? AND object_id=? "
+        "AND kind='team.work_progress' ORDER BY seq DESC LIMIT 1) "
+        "AND e.principal=? AND NOT EXISTS (SELECT 1 FROM team_events later "
+        "WHERE later.team_id=e.team_id AND later.seq>e.seq AND (later.kind IN ("
+        "'team.role_changed','team.coordinator_bound','team.coordinator_session_refreshed',"
+        "'team.coordinator_handoff_accepted') OR "
+        "(later.kind='team.work_received' AND later.object_id=e.object_id)))",
+        (team_id, work["id"], principal),
+    ).fetchone()
+    if not row or row["seq"] <= 0 or not row["proof"]:
+        return None
+    status, reported_session, reported_generation = json.loads(row["proof"])
+    if (
+        status not in ("progress", "blocked")
+        or reported_session != session
+        or type(reported_generation) is not int
+        or reported_generation != generation
+    ):
+        return None
+    try:
+        teams._team(principal, team_id)
+        teams._team(principal, team_id, "team.write", write=True)
+        proof = work_reporter.require(teams, work, session)
+    except BridgeError:
+        return None
+    return {"seq": row["seq"], "status": status, "principal": principal, **proof}

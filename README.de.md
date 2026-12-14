@@ -156,6 +156,13 @@ zeigt die letzte Meldung unter `progress`. Die nächste Fortschrittsmeldung hebt
 den temporären Blocker auf. Bei beiden Meldungen läuft der Auftrag weiter.
 [MCP-Felder](docs/TEAM-CONTRACT.md#worker-progress)
 
+Bei gezielt adressierten Aufträgen im Zustand `accepted_manual` kann
+`team_work_get` das Feld `progress_evidence` liefern. Es enthält nur
+`seq`, `status` (`progress` oder `blocked`), `worker_session`,
+`session_generation` und `principal` der letzten geprüften Meldung.
+Zusammenfassung und Verlauf bleiben außen vor. Nach einem Rollenwechsel
+ist eine neue Meldung nötig. Ob der Worker gerade arbeitet, bleibt offen.
+
 Mit `team.coordinator_resume=false` kann ein neuer TeamWork-Auftrag den
 Codex-Koordinator benachrichtigen, der ihn angelegt hat. Die authentifizierte
 Sitzung muss bei Anlage und Zustellung zu `visible_handoffs.codex_return`

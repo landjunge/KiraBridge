@@ -230,6 +230,16 @@ of up to 240 characters for `summary`. Keep credentials and logs out of the
 shared report. The optional `status` defaults to `progress`. A temporary
 `blocked` report leaves the execution state unchanged.
 
+For targeted `accepted_manual` work, `team_work_get` optionally returns
+`progress_evidence` with exactly five fields. The positive integer `seq`
+identifies the latest work progress event. Its `status` is `progress` or
+`blocked`. The `principal`, `worker_session` and integer `session_generation`
+must still match the active target and the recorded receipt. A subsequent
+team role change or coordinator rebinding invalidates that evidence.
+Missing or invalid evidence omits the field without falling back to an
+earlier event. The field conveys no summary, history or live activity.
+The receipt and work state remain unchanged.
+
 For addressed CLI work with a verified Codex return route, a claim records
 receipt only. The first authenticated `progress` event maps to `started` on
 the return channel. Subsequent `progress` events retain their status.

@@ -344,7 +344,17 @@ async def test_manual_cli_on_automatic_profile(domain, gateway, name):
         proof = receipt if tool == "progress" else receipt["evidence"]
         assert proof["worker_session"] == first[0] and proof["session_generation"] == 0
         assert first[1] not in canonical(receipt)
-        if tool == "progress":
+        detail = domain.work_get("local", TEAM, item["id"])
+        if tool != "progress":
+            assert "progress_evidence" not in detail
+        else:
+            assert detail["progress_evidence"] == {
+                "seq": receipt["progress"]["seq"],
+                "status": "progress",
+                "principal": name,
+                "worker_session": first[0],
+                "session_generation": 0,
+            }
             assert (
                 domain.work_list("local", TEAM, compact=True)["work"][0]["progress"]["summary"]
                 == "Working"
