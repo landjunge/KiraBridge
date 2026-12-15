@@ -65,6 +65,21 @@ class KirosOpenRouterAuthority:
             return None
         return member_id, lane, account, lane.accounts[account]
 
+    def selectable_models(self, session, profile):
+        """Return the exact access's routes, or an empty set for an unconfirmed worker."""
+        try:
+            member = self._live_member(session)
+            if member and member[1].profile == profile:
+                reference = member[3]
+                config = self.bridge.config.agents[profile]
+                return {
+                    model for model, route in (config.openrouter_credential_routes or {}).items()
+                    if any(source.reference == reference for source in route.sources)
+                }
+        except Exception:
+            pass
+        return set()
+
     def _resolved(self, task, model=None):
         try:
             session = self.bridge.tasks.credential_session(task["id"], task["principal"])

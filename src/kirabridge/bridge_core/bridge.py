@@ -420,10 +420,12 @@ class Bridge:
         self.teams = TeamManager(self)
         self.messages.coordinator_resolver = self.teams.coordinator_roles.resolve_global
         self.agents.qwen_session_guard = self.teams.qwen_session_proof
+        self.kiros_openrouter_authority = None
         if self.config.workflow_control.openrouter_workers:
             from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
 
-            KirosOpenRouterAuthority(self).attach(self.agents.adapters["openrouter_api"])
+            self.kiros_openrouter_authority = KirosOpenRouterAuthority(self)
+            self.kiros_openrouter_authority.attach(self.agents.adapters["openrouter_api"])
         self.messages.voice_policy.teams = self.teams
         self.team_dispatcher = TeamDispatcher(self)
         from kirabridge.queue_management import QueueManager

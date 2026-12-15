@@ -1769,7 +1769,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 return await preview(
                     bridge, identity(ctx), catalog_provider, catalog_offset, catalog_model
                 )
-            return await inventory(bridge, identity(ctx))
+            principal = identity(ctx)
+            session = (
+                session_of(ctx, principal) if config.workflow_control.openrouter_workers else None
+            )
+            return await inventory(bridge, principal, session=session)
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 

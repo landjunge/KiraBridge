@@ -70,3 +70,9 @@ publishes `evidence.event = tollgate_budget_paused` and an opaque
 session and consumes the pause once. It releases the live adapter to request
 a fresh TollGate reservation for the same unsent call. This does not grant
 budget or confirm dispatch, and a service restart or expiry ends the pause.
+
+For a named OpenRouter worker profile, `agent_inventory` lists selectable
+models only for the authenticated active session's saved access. A missing
+or changed session, a stale pricing snapshot or a conflicting price class
+leaves no selectable entry for the affected models. The inventory never
+returns the credential reference.

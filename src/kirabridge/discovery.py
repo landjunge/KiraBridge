@@ -223,7 +223,7 @@ async def live(bridge, principal):
     return result
 
 
-async def inventory(bridge, principal):
+async def inventory(bridge, principal, *, session=None):
     from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
     from kirabridge.agent_manager.cli_versions import observe_processes
     from kirabridge.session_manager import SessionManager
@@ -241,13 +241,43 @@ async def inventory(bridge, principal):
         ),
     )
     result = bridge.agents.inventory(policy.agents)
+    scoped_profiles = {
+        grant.profile for grant in bridge.config.workflow_control.openrouter_workers.values()
+    }
     for agent in result["agents"]:
         if agent.get("kind") == "openrouter_api":
+            if agent["id"] in scoped_profiles:
+                authority = bridge.kiros_openrouter_authority
+                allowed = authority.selectable_models(session, agent["id"]) if authority else set()
+                _apply_scoped_model_catalog(agent, allowed)
+                if not allowed:
+                    continue
             catalog = (
                 await bridge.agents.openrouter_model_catalog()
                 if agent["id"] == "openrouter"
                 else await bridge.agents.openrouter_model_catalog(agent["id"])
             )
+            if agent["id"] in scoped_profiles:
+                from kirabridge.kiros_workspace import _catalog_model_price
+
+                if authority.selectable_models(session, agent["id"]) != allowed:
+                    allowed = set()
+                    _apply_scoped_model_catalog(agent, allowed)
+                expected = {choice["id"]: not choice["paid"] for choice in agent["selectable_models"]}
+                rows = []
+                if catalog.get("status") == "available" and not (catalog.get("sync") or {}).get("stale_warning"):
+                    for row in catalog.get("models", []):
+                        model = row.get("model")
+                        price = _catalog_model_price(row) if model in expected else None
+                        if price is not None and price["free"] == expected[model]:
+                            rows.append(row)
+                catalog = {
+                    **catalog,
+                    "models": rows,
+                    "missing_model_ids": [model for model in catalog.get("missing_model_ids", []) if model in allowed],
+                    "unknown_model_ids": [model for model in catalog.get("unknown_model_ids", []) if model in allowed],
+                }
+                _apply_scoped_model_catalog(agent, {row["model"] for row in rows})
             _apply_tollgate_model_catalog(agent, catalog)
     observation = discovery["terminal_observation"]
     rows = observation.get("sessions", [])
@@ -291,6 +321,14 @@ async def inventory(bridge, principal):
             "the current operator-assigned agent window; grants alone do not confirm identity.",
         }
     return {**result, "cli_inventory": cli_rows, "discovery": discovery}
+
+
+def _apply_scoped_model_catalog(agent, allowed):
+    agent["selectable_models"] = [
+        row for row in agent["selectable_models"] if row["id"] in allowed
+    ]
+    if agent["configured_model"] not in allowed:
+        agent["configured_model"] = None
 
 
 def _apply_tollgate_model_catalog(agent, catalog):
