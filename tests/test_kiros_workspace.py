@@ -997,7 +997,7 @@ def test_native_model_metadata_uses_current_qwen_route_and_explicit_claude_setti
 
 
 @pytest.mark.asyncio
-async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(launch_config):
+async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(launch_config, monkeypatch):
     from uuid import UUID
 
     from kirabridge.bridge_core.config import WorkflowControlConfig
@@ -1046,22 +1046,35 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
             "sync": {"stale_warning": False}, "models": rows,
         }
 
+    from kirabridge.agent_manager import tollgate_gate
+
+    balance_reader = Mock(side_effect=[
+        {"account_id": "A", "status": "observed", "remaining_microusd": 9_000_000},
+        {"account_id": "B", "status": "unavailable"},
+    ])
+    monkeypatch.setattr(tollgate_gate, "read_account_balance", balance_reader)
     reader = Mock(read_provider=AsyncMock(side_effect=read))
     scope = {
         "workspace_id": team_id, "member_id": member_id,
         "load_workspace": lambda: {"teams": [{"id": str(team_id), "members": [member]}]},
     }
     result = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert result["account_balance"] == {
+        "account_id": "A", "status": "observed", "remaining_microusd": 9_000_000,
+    }
+    balance_reader.assert_called_once_with(config.workflow_control, "A", ref_a)
     assert result["models"] == [paid]
     assert result["pricing"][paid] == {"free": False, "input": "0.05", "output": "0.20"}
     access["accessID"] = "B"
     result = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert result["account_balance"] == {"account_id": "B", "status": "unavailable"}
+    balance_reader.assert_called_with(config.workflow_control, "B", ref_b)
     assert result["models"] == [OPENROUTER_DEFAULT_MODEL]
     assert result["pricing"][OPENROUTER_DEFAULT_MODEL]["free"] is True
     assert ref_a not in json.dumps(result) and ref_b not in json.dumps(result)
     access["accessID"] = "foreign"
     assert (await workspace.member_models("kiros", config, reader=reader, **scope))["models"] == []
-    assert reader.read_provider.await_count == 2
+    assert reader.read_provider.await_count == balance_reader.call_count == 2
 
 
 async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_config, monkeypatch):

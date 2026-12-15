@@ -172,7 +172,8 @@ struct FamilyInstalledKirOS {
     func readTeamModels(_ query: KirOSTeamModelQuery, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
         guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
         let environment = ProcessInfo.processInfo.environment.filter {
-            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME"].contains($0.key)
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME",
+             "TOLLGATE_HOME", "GNOM_WS"].contains($0.key)
         }
         var arguments = ["member-models", query.cli.rawValue]
         if let workspaceID = query.workspaceID, let memberID = query.memberID {

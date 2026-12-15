@@ -156,7 +156,10 @@ struct SessionFixture {
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
         workspace.readTeamModels = { query, done in
             done(KirOSTeamModelOptions(cli: query.cli, status: "available", models: ["catalogue-model"],
-                                       pricing: ["catalogue-model": KirOSModelPrice(free: true, input: "0", output: "0")]))
+                                       pricing: ["catalogue-model": KirOSModelPrice(free: true, input: "0", output: "0")],
+                                       account_balance: KirOSAccountBalance(
+                                           account_id: "B", status: "unavailable",
+                                           remaining_microusd: nil, as_of: nil, certain: nil)))
         }
         precondition(workspace.isSolo && workspace.selectedTeam == nil)
         precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
@@ -185,6 +188,9 @@ struct SessionFixture {
         precondition(!modelPicker.isEditable && modelPicker.numberOfItems == 1)
         precondition(modelPicker.itemObjectValue(at: 0) as? String == "catalogue-model — free")
         precondition(modelPicker.stringValue.isEmpty)
+        precondition(controls(in: createSheet.contentView!, as: NSTextField.self).contains {
+            $0.stringValue == "B: balance unavailable" && !$0.isHiddenOrHasHiddenAncestor
+        })
         button("Save", in: createSheet).performClick(nil)
         precondition(owner.attachedSheet === createSheet && created.isEmpty)
         modelPicker.selectItem(at: 0)

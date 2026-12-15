@@ -276,7 +276,14 @@ async def member_models(
             engine = config.agents.get(lane.profile)
             if engine is None or engine.kind != "openrouter_api":
                 return result
-            scoped = lane.accounts[access["accessID"]], engine
+            from kirabridge.agent_manager.tollgate_gate import read_account_balance
+
+            account = access["accessID"]
+            reference = lane.accounts[account]
+            scoped = reference, engine
+            result["account_balance"] = await asyncio.to_thread(
+                read_account_balance, config.workflow_control, account, reference,
+            )
 
     if live_picker and (
         cli != "opencode" or opencode_route != "opencode"

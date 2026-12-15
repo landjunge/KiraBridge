@@ -136,6 +136,19 @@ def write_budget_policy(settings, arguments):
         ) from None
 
 
+def read_account_balance(settings, account_id, credential_ref):
+    """Read the selected account's last proven snapshot from the pinned ledger."""
+    import sqlite3
+
+    try:
+        load_pinned_tollgate(settings)
+        from tollgate.accounting.balances import read_openrouter_balance
+
+        return read_openrouter_balance(account_id, credential_ref=credential_ref)
+    except (ImportError, OSError, sqlite3.Error, ValueError):
+        return {"account_id": account_id, "status": "unavailable"}
+
+
 def worker_budget(
     config, *, workspace_id, member_id, expected_binding=None, limit_microusd=None,
     authorize_increase=False,

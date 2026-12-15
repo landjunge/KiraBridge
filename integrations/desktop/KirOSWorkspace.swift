@@ -1984,11 +1984,30 @@ struct KirOSTeamModelQuery: Hashable {
     let memberID: UUID?
 }
 
+struct KirOSAccountBalance: Decodable {
+    let account_id: String
+    let status: String
+    let remaining_microusd: Int64?
+    let as_of: String?
+    let certain: Bool?
+
+    var label: String {
+        guard status == "observed", let remaining_microusd else {
+            return workspaceText("\(account_id): Guthaben nicht verfügbar", "\(account_id): balance unavailable")
+        }
+        let amount = NSDecimalNumber(decimal: Decimal(remaining_microusd) / 1_000_000).stringValue
+        let qualifier = certain == true ? "" : workspaceText(" (unsicher)", " (uncertain)")
+        return workspaceText("\(account_id): Guthaben USD \(amount)\(qualifier)",
+                             "\(account_id): balance USD \(amount)\(qualifier)")
+    }
+}
+
 struct KirOSTeamModelOptions: Decodable {
     let cli: KirOSCLI
     let status: String
     let models: [String]
     let pricing: [String: KirOSModelPrice]?
+    let account_balance: KirOSAccountBalance?
 }
 
 typealias KirOSTeamModelReader = (KirOSTeamModelQuery, @escaping (KirOSTeamModelOptions?) -> Void) -> Void
@@ -2236,6 +2255,7 @@ private final class KirOSMemberRow: NSStackView {
     private let original: KirOSMember
     private let cli = NSPopUpButton()
     private let model = NSComboBox()
+    private let balanceLabel = NSTextField(labelWithString: "")
     private let role = NSPopUpButton()
     var onRemove: (() -> Void)?
     var onRoleChange: (() -> Void)?
@@ -2269,6 +2289,10 @@ private final class KirOSMemberRow: NSStackView {
         model.completes = false
         model.stringValue = member.model ?? ""
         model.placeholderString = workspaceText("Modell auswählen", "Choose model")
+        balanceLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        balanceLabel.textColor = .secondaryLabelColor
+        balanceLabel.lineBreakMode = .byTruncatingTail
+        balanceLabel.isHidden = true
         if activeSession && member.cli != .kiros {
             model.isEnabled = false
             let explanation = workspaceText("Diese laufende CLI unterstützt hier keinen Modellwechsel.",
@@ -2291,7 +2315,13 @@ private final class KirOSMemberRow: NSStackView {
         if !canRemove { remove.toolTip = workspaceText("Das Mitglied hat eine laufende Sitzung.", "This member has a running session.") }
         for control in [nameField, cli, model, role, remove] {
             control.controlSize = .small
-            addArrangedSubview(control)
+        }
+        let modelColumn = NSStackView(views: [model, balanceLabel])
+        modelColumn.orientation = .vertical
+        modelColumn.alignment = .leading
+        modelColumn.spacing = 2
+        for view in [nameField, cli, modelColumn, role, remove] as [NSView] {
+            addArrangedSubview(view)
         }
         nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
         cli.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
@@ -2325,10 +2355,17 @@ private final class KirOSMemberRow: NSStackView {
         model.stringValue = saved
         model.isEnabled = false
         model.toolTip = workspaceText("TollGate-Katalog wird gelesen.", "Reading the TollGate catalogue.")
+        balanceLabel.isHidden = true
+        balanceLabel.toolTip = nil
         let query = KirOSTeamModelQuery(cli: current, workspaceID: workspaceID,
                                         memberID: workspaceID == nil ? nil : id)
         readModels(query) { [weak self] options in
             guard let self, self.requestID == request, self.selectedCLI == current else { return }
+            if let options, options.cli == current, let balance = options.account_balance {
+                self.balanceLabel.stringValue = balance.label
+                self.balanceLabel.toolTip = [balance.label, balance.as_of].compactMap { $0 }.joined(separator: "\n")
+                self.balanceLabel.isHidden = false
+            }
             guard let options, options.cli == current, options.status == "available" else {
                 self.model.toolTip = workspaceText("TollGate-Katalog nicht verfügbar.", "TollGate catalogue unavailable.")
                 return
