@@ -164,7 +164,9 @@ def save(request):
     creating = isinstance(request, KirosTeamCreate)
     try:
         with host.edit() as workspace:
-            team = _linked_team(workspace, request, required=not creating)
+            team = _linked_team(
+                workspace, request.team_id, request.workspace_id, required=not creating
+            )
             if team is not None and _match(team, request):
                 return _readback(team, workspace.get("selectedTeamID"), "already_saved")
             if creating:
@@ -197,7 +199,7 @@ def save(request):
                     create_pane=False,
                 )
         workspace = host.load()
-        team = _linked_team(workspace, request, required=True)
+        team = _linked_team(workspace, request.team_id, request.workspace_id, required=True)
         if not _match(team, request):
             raise BridgeError("kiros_save_unconfirmed", "Read the current KirOS workspace again")
         return _readback(team, workspace.get("selectedTeamID"), "saved")
