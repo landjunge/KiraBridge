@@ -1095,6 +1095,20 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     assert reader.read_provider.await_count == balance_reader.call_count == 2
 
 
+    member["accessReference"] = {"providerID": "openrouter", "accessID": "A"}
+    balance_reader.side_effect = None
+    balance_reader.return_value = {"account_id": "A", "status": "observed"}
+
+    async def read_after_switch(provider, ids):
+        member["accessReference"] = {"providerID": "openrouter", "accessID": "B"}
+        return await read(provider, ids)
+
+    reader.read_provider.side_effect = read_after_switch
+    changed = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert changed["status"] == "unavailable"
+    assert changed["models"] == [] and "account_balance" not in changed
+
+
 async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_config, monkeypatch):
     from kirabridge.bridge_core.config import OpenRouterWorkerBudget
 

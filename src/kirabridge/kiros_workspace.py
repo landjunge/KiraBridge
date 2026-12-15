@@ -224,6 +224,21 @@ def _catalog_model_price(row):
     return {"free": inp == out == 0, "input": str(inp), "output": str(out)}
 
 
+def _model_access_is_current(config, workspace_id, member_id, load_workspace, provider, account, binding):
+    try:
+        member = _saved_model_access(workspace_id, member_id, load_workspace)
+    except (ImportError, OSError, TypeError, ValueError, KeyError):
+        return False
+    lane = config.workflow_control.openrouter_workers.get(member_id)
+    policy = config.principals.get("kiros")
+    return (
+        member.get("cli") == "kiros"
+        and member.get("accessReference") == {"providerID": provider, "accessID": account}
+        and lane is not None and policy is not None and lane.profile in policy.agents
+        and digest({"account": account, "lane": lane.model_dump(mode="json")}) == binding
+    )
+
+
 async def member_models(
     cli, config, *, reader=None, workspace_id=None, member_id=None, load_workspace=None,
     live_picker=False,
@@ -290,6 +305,10 @@ async def member_models(
             result["account_balance"] = await asyncio.to_thread(
                 read_account_balance, config.workflow_control, account, reference,
             )
+            if not _model_access_is_current(config, workspace_id, member_id, load_workspace,
+                                            provider, account, access_binding):
+                result.pop("account_balance", None)
+                return result
 
     if live_picker and (
         cli != "opencode" or opencode_route != "opencode"
@@ -336,6 +355,11 @@ async def member_models(
     for offset in range(0, len(ids), MAX_MODEL_CANDIDATES):
         page = ids[offset : offset + MAX_MODEL_CANDIDATES]
         catalog = await reader.read_provider(provider, page)
+        if scoped is not None and not _model_access_is_current(
+            config, workspace_id, member_id, load_workspace, provider, account, access_binding,
+        ):
+            result.pop("account_balance", None)
+            return result
         sync = catalog.get("sync") or {}
         current_revision = catalog.get("catalog_revision")
         if (
@@ -371,13 +395,6 @@ async def member_models(
                 continue
             pricing[routes[row["model"]]] = price
             matches.add(row["model"])
-    if scoped is not None:
-        current_lane = config.workflow_control.openrouter_workers.get(member_id)
-        if current_lane is None or digest({
-            "account": account, "lane": current_lane.model_dump(mode="json"),
-        }) != access_binding:
-            result.pop("account_balance", None)
-            return result
     labels = (
         {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}
         if live_picker else _codex_priced_labels(codex_models, pricing)
