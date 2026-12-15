@@ -38,3 +38,44 @@ async def test_budget_status_checks_bridge_grant_and_tollgate_pin(bridge, monkey
     assert await bridge._execute_operation(task, evidence, evidence) == snapshot
     load.assert_called_with(bridge.config.workflow_control)
     read.assert_called_once_with()
+
+
+async def test_budget_write_requires_separate_capability_and_strict_amount(bridge, monkeypatch):
+    from pydantic import ValidationError
+
+    operation = "tollgate.budget.set_policy"
+    write = Mock(return_value={"policy_id": 7})
+    monkeypatch.setattr(tollgate_gate, "write_budget_policy", write)
+    task = {
+        "operation": operation,
+        "principal": "other",
+        "args": {"scope": "global", "limit_microusd": 1000},
+    }
+
+    async def evidence(_):
+        pass
+
+    bridge.config.principals["other"].capabilities.remove(operation)
+    with pytest.raises(BridgeError):
+        await bridge._execute_operation(task, evidence, evidence)
+    write.assert_not_called()
+
+    task["principal"] = "local"
+    task["args"]["limit_microusd"] = True
+    with pytest.raises(ValidationError):
+        await bridge._execute_operation(task, evidence, evidence)
+    write.assert_not_called()
+
+    task["args"]["limit_microusd"] = 1000
+    assert await bridge._execute_operation(task, evidence, evidence) == {"policy_id": 7}
+    write.assert_called_once_with(
+        bridge.config.workflow_control,
+        {
+            "scope": "global",
+            "limit_microusd": 1000,
+            "scope_id": "",
+            "window": "month",
+            "warn_ratio": 0.8,
+            "mode": "warn",
+        },
+    )

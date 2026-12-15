@@ -120,6 +120,7 @@ for _name in (
     "threaddesk.manage",
     "threaddesk.knowledge",
     "overview.refresh",
+    "tollgate.budget.set_policy",
     "admin.execute",
 ):
     OPERATIONS[_name] = Operation(

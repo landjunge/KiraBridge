@@ -180,6 +180,15 @@ class ClipboardWrite(Input):
     text: str = Field(max_length=1048576)
 
 
+class TollGateBudgetPolicyInput(Input):
+    scope: Literal["global", "provider", "account", "project"]
+    limit_microusd: int = Field(ge=0, le=2**63 - 1)
+    scope_id: str = Field(default="", max_length=256)
+    window: Literal["day", "month"] = "month"
+    warn_ratio: float = Field(default=0.8, gt=0, le=1)
+    mode: Literal["warn", "hard"] = "warn"
+
+
 class EmptyInput(Input):
     pass
 

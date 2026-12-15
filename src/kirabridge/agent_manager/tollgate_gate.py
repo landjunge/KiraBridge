@@ -111,6 +111,31 @@ def read_budget_status(settings):
         ) from None
 
 
+def write_budget_policy(settings, arguments):
+    """Apply one explicitly authorized policy in the pinned TollGate store."""
+    import sqlite3
+
+    from pydantic import ValidationError
+
+    from kirabridge.bridge_core.models import BridgeError
+
+    try:
+        load_pinned_tollgate(settings)
+        from tollgate.mcp_accounting import set_budget_policy
+    except (ImportError, OSError, ValueError):
+        raise BridgeError(
+            "tollgate_budget_unavailable", "Pinned TollGate budget support is unavailable"
+        ) from None
+    try:
+        return set_budget_policy(**arguments)
+    except ValidationError:
+        raise BridgeError("invalid_arguments", "Invalid TollGate budget policy") from None
+    except (OSError, sqlite3.Error, ValueError):
+        raise BridgeError(
+            "tollgate_budget_write_failed", "TollGate did not confirm the budget policy update"
+        ) from None
+
+
 def _spend(evidence):
     """(usd, tokens_in, tokens_out) to book, or None when the run reported nothing.
 
