@@ -764,6 +764,18 @@ enum SystemControl {
             )
         }
 
+        func childrenOf(_ element: AXUIElement, marker: String?, deadline: Double) throws -> [AXUIElement] {
+            guard fourAllPassDescends(into: marker) else { return [] }
+            if CFEqual(element, root) {
+                // App AXChildren can expose only the menu bar. The controls live
+                // in the app's AXWindows, which need no focus or window activation.
+                let windows = try treeChildren(treeAttribute(element, kAXWindowsAttribute, deadline: deadline))
+                for window in windows { try checkElementOwner(window, pid: app.processIdentifier) }
+                return windows
+            }
+            return try treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
+        }
+
         let snapshot = try observedTree(root: TreeReference(element: root),
             maxDepth: integer(args, "max_depth", 0), maxNodes: integer(args, "max_nodes", 256),
             maxBytes: integer(args, "max_tree_bytes", 262144),
@@ -772,10 +784,7 @@ enum SystemControl {
             let element = reference.element
             try checkElementOwner(element, pid: app.processIdentifier)
             let marker = try identifier(element, deadline: deadline)
-            let descend = fourAllPassDescends(into: marker)
-            let children = try descend
-                ? treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
-                : []
+            let children = try childrenOf(element, marker: marker, deadline: deadline)
             var metadata: [String: Any] = [:]
             var token = UUID().uuidString
             if let marker {
@@ -787,9 +796,7 @@ enum SystemControl {
                 metadata["identifier"] = marker
                 token = try remember(element, app: app, messagingTimeout: 0.1)
             }
-            let finalChildren = try descend
-                ? treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
-                : []
+            let finalChildren = try childrenOf(element, marker: marker, deadline: deadline)
             guard try identifier(element, deadline: deadline) == marker,
                   sameElements(children, finalChildren) else {
                 throw failure("macos_tree_changed", "4AllPass control tree changed during observation")
