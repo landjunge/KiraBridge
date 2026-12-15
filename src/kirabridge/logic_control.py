@@ -1,6 +1,7 @@
 """Bounded Logic Pro commands through the gateway's normal native permissions."""
 
 import asyncio
+import math
 import re
 
 from . import logic_mixer as mixer
@@ -17,6 +18,7 @@ class Logic:
         self.project, self.track, self.request_id = project, track, request_id
         self.target = {}
         self.steps = []
+        self.editor = None
 
     async def check(self, floating=False):
         if not self.target:
@@ -39,6 +41,14 @@ class Logic:
                 and not w.get("title_truncated")
             ]
         )
+        if self.editor is not None:
+            if len(windows) != 2 or windows[0] == self.window or windows[0].get("title_truncated"):
+                raise ValueError("Require one foreground plug-in editor and one project")
+            self.panel = windows[0]
+            if not self.panel["title"] or (self.editor and self.editor != self.panel["title"]):
+                raise ValueError("Editor changed")
+            self.editor = self.panel["title"]
+            floating = True
         if not floating and (windows[0] != self.window or len(windows) != 1):
             raise ValueError("Close additional Logic windows before controlling Logic")
         title = self.window["title"]
@@ -132,6 +142,55 @@ class Logic:
             nodes,
         )
 
+    async def sliders(self):
+        await self.check()
+        _, track, _ = await mixer.selected(self)
+        nodes = [self.panel]
+        sliders = []
+        for _ in range(64):
+            if not nodes:
+                return track, sliders
+            for child in await self.children(nodes.pop()):
+                if child["role"] in ("AXSheet", "AXDialog"):
+                    raise ValueError("Close editor dialogs")
+                if child["role"] in ("AXGroup", "AXScrollArea", "AXSplitGroup", "AXTabGroup"):
+                    nodes.append(child)
+                if (
+                    child["role"] == "AXSlider"
+                    and mixer._label(child)
+                    and not (child.get("description_truncated") or child.get("title_truncated"))
+                    and type(child.get("value")) in (float, int)
+                ):
+                    sliders.append(child)
+        raise ValueError("Editor exceeds inspection limit")
+
+    async def parameter(self, effect, parameter, current, target):
+        track, sliders = await self.sliders()
+        if self.submit is None:
+            return {
+                "project": self.project,
+                "track": track,
+                "editor": self.editor,
+                "sliders": [{"name": mixer._label(x), "value": x["value"]} for x in sliders],
+            }
+        if not effect or effect not in self.editor or track not in self.editor:
+            raise ValueError("Editor title must identify the track and plug-in")
+        slots = await mixer._slots(self, track)
+        mixer._one([x for x in slots or [] if x["name"] == effect])
+        state, _, _ = await self.transport()
+        if state["recording"] != 0 or state["playing"] != 0:
+            raise ValueError("Stop transport before editing")
+        if not all(type(v) in (float, int) and math.isfinite(v) for v in (current, target)):
+            raise ValueError("Provide numeric current and target values")
+        node = mixer._one([x for x in sliders if mixer._label(x) == parameter])
+        if node["value"] != current or not node.get("enabled"):
+            raise ValueError("Slider changed or disabled")
+        if current != target:
+            await self.set_value(node, target)
+        _, after = await self.sliders()
+        observed = mixer._one([x for x in after if mixer._label(x) == parameter])["value"]
+        return {"verified": observed == target, "before": current, "after": observed}
+
     async def run(self, command, value, category, effect, format_name, patch):
         if command != "status" and (
             not self.project
@@ -145,6 +204,8 @@ class Logic:
             return {"project": self.project, **state, **await mixer.snapshot(self)}
         if state["recording"] not in (False, 0):
             raise ValueError("Recording active or unknown")
+        if command == "bypass":
+            return await mixer.bypass(self, effect, value)
         if command in ("mute", "solo", "volume", "pan"):
             return {"verified": True, **await mixer.set_mix(self, command, value)}
         if command in ("insert", "load_patch"):

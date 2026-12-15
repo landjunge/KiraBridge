@@ -1493,10 +1493,52 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             completion_target,
         )
 
+    @server.tool(annotations=read)
+    async def logic_compose(ctx: Context, key: str = "C", mode: str = "minor",
+                            bpm: int = 108, bars: int = 32, seed: int = 1) -> dict[str, Any]:
+        """Generate original multitrack MIDI base64 in memory. No project changes.
+        Use major/minor, 30-300 BPM and 1-128 bars. Includes arrangement and mix notes.
+        """
+        from kirabridge.logic_composition import compose
+
+        identity(ctx)
+        try:
+            return compose(key, mode, bpm, bars, seed)
+        except ValueError as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_analyze(ctx: Context, path: str) -> dict[str, Any]:
+        """Meter an authorized PCM WAV excerpt up to 16 MiB and 2M frames.
+        Sample peaks, RMS and stereo checks only. No LUFS or true peak.
+        """
+        from kirabridge.logic_production import meter
+
+        try:
+            return await meter(lambda query: read_query(query, ctx), path)
+        except ValueError as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_plugins(ctx: Context, search: str = "", offset: int = 0) -> dict[str, Any]:
+        """Search the local inventory by name or parameter. Exact name returns metadata.
+        Preset folders and component bundles do not guarantee availability or control.
+        """
+        from pathlib import Path
+
+        from kirabridge.logic_production import catalog
+
+        path = Path.home() / "Documents/Zusatzarbeiten/Logic-Automatisierung/Plugin-Inventar.json"
+        try:
+            return await catalog(lambda query: read_query(query, ctx), str(path), search, offset)
+        except (ValueError, KeyError, TypeError) as exc:
+            return {"error": str(exc)}
+
     logic_lock = asyncio.Lock()
 
     async def logic_call(ctx, command, project=None, track=None, request_id=None,
-                         value=None, category="", effect="", format_name="", patch=""):
+                         value=None, category="", effect="", format_name="", patch="",
+                         editor="", parameter="", current=None):
         from kirabridge.logic_control import Halt, Logic
 
         async def native_read(op, args):
@@ -1511,15 +1553,31 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                                                   operation=op, arguments=args), ctx)
 
         async with logic_lock:
-            ui = Logic(native_read, None if command == "status" else submit,
+            ui = Logic(native_read, None if command in ("status", "editor") else submit,
                        project, track, request_id)
             try:
-                result = await ui.run(command, value, category, effect, format_name, patch)
+                if command in ("editor", "parameter"):
+                    import re
+
+                    if command == "parameter" and (
+                        not project or not track or not editor
+                        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", request_id)
+                    ):
+                        raise ValueError("Provide project, track, editor and request ID")
+                    ui.editor = editor
+                    result = await ui.parameter(effect, parameter, current, value)
+                else:
+                    result = await ui.run(command, value, category, effect, format_name, patch)
             except Halt as exc:
                 result = {"verified": False, "receipt": exc.args[0]}
             except (ValueError, KeyError, TypeError, IndexError) as exc:
                 result = {"verified": False, "error": str(exc)}
             return {**result, "task_ids": ui.steps}
+
+    @server.tool(annotations=read)
+    async def logic_editor(ctx: Context) -> dict[str, Any]:
+        """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
+        return await logic_call(ctx, "editor")
 
     @server.tool(annotations=read)
     async def logic_status(ctx: Context) -> dict[str, Any]:
@@ -1532,20 +1590,24 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def logic_control(
         ctx: Context,
         command: Literal["play", "stop", "cycle", "mute", "solo", "volume", "pan",
-                         "insert", "load_patch"],
+                         "insert", "load_patch", "bypass", "parameter"],
         project: str, track: str, request_id: str,
-        value: bool | int | None = None,
+        value: bool | int | float | None = None,
+        editor: str = "", parameter: str = "", current: float | None = None,
         category: str = "", effect: str = "", format_name: str = "", patch: str = "",
     ) -> dict[str, Any]:
         """Control foreground Logic using exact project and selected track from logic_status.
         Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
-        integer raw volume 0..173 or pan 0..128. Insert requires exact stock menu path
+        bypass uses effect and boolean value. Integer raw volume 0..173 or pan 0..128.
+        For parameter use exact editor, parameter, current from logic_editor, effect and
+        numeric target value. Editor title must include track and effect.
+        Insert requires exact stock menu path
         category/effect/format_name. load_patch can replace the chain. Both require
         visible mixer and stopped transport. Avoid mouse input during changes.
         If unverified, observe task_ids and reread status. Never blindly replay.
         """
         return await logic_call(ctx, command, project, track, request_id, value,
-                                category, effect, format_name, patch)
+                                category, effect, format_name, patch, editor, parameter, current)
 
     @server.tool(annotations=write)
     async def keyboard_sequence(

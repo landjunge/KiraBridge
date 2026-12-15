@@ -134,3 +134,33 @@ async def set_mix(ui, control, value):
             return after
         await asyncio.sleep(0.1)
     raise ValueError("Mixer outcome uncertain. Read state before retrying.")
+
+
+async def bypass(ui, effect, value):
+    if not effect or type(value) is not bool:
+        raise ValueError("Provide exact unique plug-in name and boolean bypass")
+    strip = await ui.strip()
+    group = _one(
+        [c for c in await ui.children(strip) if c["role"] == "AXGroup" and _label(c) == effect]
+    )
+    button = _one(
+        [
+            c
+            for c in await ui.children(group)
+            if c["role"] == "AXCheckBox" and _label(c) in ("Umgehen", "Bypass")
+        ]
+    )
+    before = button.get("value")
+    if before not in (0, 1):
+        raise ValueError("No readable bypass")
+    if before != value:
+        await ui.press(button)
+    for _ in range(4):
+        await ui.check()
+        await selected(ui)
+        slots = await _slots(ui, ui.track)
+        observed = _one([s for s in slots or [] if s["name"] == effect])["bypass"]
+        if observed == value:
+            return {"verified": True, "before": before, "after": observed, "effect": effect}
+        await asyncio.sleep(0.15)
+    return {"verified": False, "before": before, "after": observed}
