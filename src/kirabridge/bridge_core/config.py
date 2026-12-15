@@ -10,7 +10,15 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_serializer,
+    model_serializer,
+    model_validator,
+)
 
 from kirabridge import paths as central_paths
 from kirabridge.bridge_core.models import AgentToolGrant, BridgeError
@@ -282,6 +290,20 @@ class AgentConfig(BaseModel):
     server_url: str | None = Field(default=None, max_length=2048)
     server_username_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
     server_password_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+    @field_serializer("openrouter_credential_routes")
+    def serialize_credential_routes(self, routes):
+        if routes is None:
+            return None
+        return {
+            model: {
+                "sources": [
+                    {"reference": source.reference, "fallback_on": sorted(source.fallback_on)}
+                    for source in route.sources
+                ]
+            }
+            for model, route in routes.items()
+        }
 
     @model_serializer(mode="wrap")
     def omit_foreign_qwen_defaults(self, handler):

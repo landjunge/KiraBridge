@@ -27,3 +27,37 @@ Schlüssel- oder Agentenbausteine exportiert die Fassade nicht.
 
 Ein OpenRouter-Agent in KiraBridge ist die Art `openrouter_api`
 ([docs/providers/OPENROUTER.md](providers/OPENROUTER.md)).
+
+## CLI-Aufträge und API-Profile
+
+Im interaktiven Chat zeigt `/api` die verfügbaren API-Profile des angemeldeten
+Prinzipals. `/api PROFIL` wechselt das Profil für folgende Nachrichten. Der
+bisherige Gesprächsverlauf geht in den nächsten Auftrag ein. `--api PROFIL`
+wählt den Zugang beim Start. Der KirOS-Chat unterstützt Text über konfigurierte
+OpenRouter- und Groq-Profile.
+
+Mit `--order-id ID --principal NAME` führt KirOS einen einzelnen Auftrag aus und
+liefert ein JSON-Ergebnis mit KiraBridge-Auftrags-ID und Zustand.
+`--instructions-file DATEI` übernimmt eine gespeicherte UTF-8-Anweisung.
+`--allow-tool` gibt einzeln eine bereits für das Profil verfügbare Operation frei. Der
+gleiche Auftrag behält dieselbe Auftrags-ID.
+
+Für mehrere Schlüssel beim selben Anbieter können Administratoren mehrere
+OpenRouter-Agentenprofile anlegen. Jedes Profil nennt seine eigenen
+`openrouter_credential_routes` für die überprüften kostenlosen Modelle.
+Der Prinzipal muss für das jeweilige Profil berechtigt sein. Ein benannter
+Schlüsselzugang erfordert eine authentifizierte KiraBridge-Sitzung, wie sie
+KirOS beim sichtbaren Start erhält. In Chatverlauf und Auftrag steht nur der
+Profilname. Schlüssel kommen zur Laufzeit aus dem konfigurierten lokalen
+Speicher.
+
+Beispiel für einen bestehenden Agenteneintrag mit einer ausdrücklich erlaubten
+Ersatzquelle bei einem nicht verfügbaren Primärschlüssel.
+
+```toml
+[agents.openrouter-project.openrouter_credential_routes."particle-ai/particle-1:free"]
+sources = [
+  { reference = "env:OPENROUTER_API_KEY_PROJECT", fallback_on = ["unavailable"] },
+  { reference = "env:OPENROUTER_API_KEY_PROJECT_FALLBACK" },
+]
+```

@@ -221,6 +221,11 @@ class Bridge:
             self.agents = native_routed_manager(self, routing_guard)
         else:
             self.agents = AgentManager(config, self.terminal)
+        from kirabridge.agent_manager.openrouter import bridge_scoped_credentials
+
+        self.agents.adapters["openrouter_api"].scoped_credentials = bridge_scoped_credentials(
+            config, self.store, self.security
+        )
         from kirabridge.configured_workflow import configured_workflow_control
 
         self.workflow_control = configured_workflow_control(self)
@@ -452,23 +457,38 @@ class Bridge:
         approval: str = "",
         *,
         completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, approval, completion_target=completion_target
+                principal,
+                request,
+                approval,
+                completion_target=completion_target,
+                credential_session=credential_session,
             )
         except BridgeError as exc:
             self.rejection(principal, request, exc)
             raise
 
     def prepare(
-        self, principal: str, request: TaskRequest, *, completion_target: str | None = None
+        self,
+        principal: str,
+        request: TaskRequest,
+        *,
+        completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, "", pending=True, completion_target=completion_target
+                principal,
+                request,
+                "",
+                pending=True,
+                completion_target=completion_target,
+                credential_session=credential_session,
             )
         except BridgeError as exc:
             self.rejection(principal, request, exc)

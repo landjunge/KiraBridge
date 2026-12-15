@@ -1280,6 +1280,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 )
         return result
 
+    def credential_session_for(ctx, actor, request):
+        if request.operation == "agent.execute":
+            alias = request.arguments.get("agent")
+            agent = config.agents.get(alias) if isinstance(alias, str) else None
+            if agent and agent.openrouter_credential_routes is not None:
+                return session_of(ctx, actor)
+        return None
+
     @server.tool(annotations=write)
     async def task_submit(
         request: TaskRequest, ctx: Context, approval: str = "", completion_target: str | None = None
@@ -1308,7 +1316,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def submit_readable():
             bridge.security.principal(name, "task.read")
-            return bridge.submit(name, request, approval, completion_target=completion_target)
+            return bridge.submit(
+                name,
+                request,
+                approval,
+                completion_target=completion_target,
+                credential_session=credential_session_for(ctx, name, request),
+            )
 
         result = safe(submit_readable)
         try:
@@ -1408,7 +1422,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def prepare_readable():
             bridge.security.principal(principal, "task.read")
-            return bridge.prepare(principal, request, completion_target=completion_target)
+            return bridge.prepare(
+                principal,
+                request,
+                completion_target=completion_target,
+                credential_session=credential_session_for(ctx, principal, request),
+            )
 
         task = safe(prepare_readable)
         try:
@@ -2148,17 +2167,19 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         if observed.get("source_status") != "observed" or not observed.get("workspace_selected"):
             return status
         candidates = [
-            profile for profile in observed["profiles"]
-            if profile.get("role") == "coordinator" and profile.get("state") == "running"
-            and profile.get("cli") == status.get("coordinator") and profile.get("session")
+            profile
+            for profile in observed["profiles"]
+            if profile.get("role") == "coordinator"
+            and profile.get("state") == "running"
+            and profile.get("cli") == status.get("coordinator")
+            and profile.get("session")
         ]
         if len(candidates) != 1:
             return status
         selected = candidates[0]
         session = selected["session"]
         if not bridge.store.db.execute(
-            "SELECT 1 FROM host_sessions "
-            "WHERE id=? AND agent=? AND principal=? AND state='active'",
+            "SELECT 1 FROM host_sessions WHERE id=? AND agent=? AND principal=? AND state='active'",
             (session["id"], selected["cli"], selected["cli"]),
         ).fetchone():
             return status
