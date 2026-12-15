@@ -28,10 +28,17 @@ def _microusd(value):
     return int((value * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
 
 
+def _unique_provider_object(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("Duplicate fields in provider response")
+    return value
+
+
 def _verified_cost(raw, model):
     """Use only the authenticated OpenRouter response metadata, never model text."""
     try:
-        response = json.loads(raw, parse_float=Decimal)
+        response = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_provider_object)
         if response["model"] != model or not isinstance(response["id"], str) or not response["id"]:
             return None
         cost = Decimal(str(response["usage"]["cost"]))

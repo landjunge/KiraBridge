@@ -256,7 +256,11 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             await asyncio.gather(task, return_exceptions=True)
 
 
-@pytest.mark.parametrize("reply", [None, b'{"id":"unknown-cost","model":"deepseek/deepseek-v4.1-flash"}'])
+@pytest.mark.parametrize("reply", [
+    None,
+    b'{"id":"unknown-cost","model":"deepseek/deepseek-v4.1-flash"}',
+    b'{"id":"ambiguous-cost","model":"deepseek/deepseek-v4.1-flash","usage":{"cost":0.000006,"cost":0}}',
+])
 async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypatch, tmp_path, reply):
     tollgate = pytest.importorskip("tollgate")
     from tollgate.accounting import accounts, db
