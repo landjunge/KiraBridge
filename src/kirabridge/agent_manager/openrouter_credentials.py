@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -21,7 +22,7 @@ def _require_macos() -> None:
         raise BridgeError("agent_auth", "OpenRouter Keychain credentials require macOS")
 
 
-def keychain_credential() -> str:
+def keychain_credential(*, account: str = ACCOUNT) -> str:
     """Read one exact Keychain item into memory; never return it beyond caller."""
     _require_macos()
     try:
@@ -32,7 +33,7 @@ def keychain_credential() -> str:
                 "-s",
                 SERVICE,
                 "-a",
-                ACCOUNT,
+                account,
                 "-w",
             ],
             stdin=subprocess.DEVNULL,
@@ -116,6 +117,18 @@ def keychain_or_opencode_credential() -> str:
         raise BridgeError(
             "agent_auth", "OpenRouter credential is unavailable in local credential stores"
         ) from None
+
+
+def exact_local_credential(reference: str) -> str | None:
+    """Resolve just the approved store and reference. No fallback or environment mutation."""
+    kind, _, name = reference.partition(":")
+    if kind == "env" and re.fullmatch(r"OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?", name):
+        return os.environ.get(name)
+    if kind == "macos_keychain" and re.fullmatch(r"[a-zA-Z0-9_.-]+", name):
+        return keychain_credential(account=name)
+    if reference == "opencode:openrouter":
+        return opencode_credential()
+    return None
 
 
 def import_from_hidden_tty() -> bool:

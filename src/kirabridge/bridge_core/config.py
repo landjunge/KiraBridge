@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer
 from kirabridge import paths as central_paths
 from kirabridge.bridge_core.models import AgentToolGrant, BridgeError
 from kirabridge.capability_routing.router import NativeRoutingSettings, WorkerRouting
+from kirabridge.model_router.credentials import CredentialRoute
 from kirabridge.openrouter_models import (
     OPENROUTER_DEFAULT_FALLBACKS,
     OPENROUTER_DEFAULT_MODEL,
@@ -260,6 +261,9 @@ class AgentConfig(BaseModel):
     groq_max_prompt_bytes: int = Field(default=65536, ge=1, le=262144)
     api_key_env: str = "XAI_API_KEY"
     openrouter_credential_source: Literal["environment", "macos_keychain"] = "environment"
+    openrouter_credential_routes: dict[str, CredentialRoute] | None = Field(
+        default=None, max_length=16
+    )
     openrouter_fallback_models: list[str] = Field(default_factory=list, max_length=4)
     openrouter_max_prompt_bytes: int = Field(default=262144, ge=1, le=1048576)
     openrouter_max_output_tokens: int = Field(default=1024, ge=1, le=32768)
@@ -298,6 +302,8 @@ class AgentConfig(BaseModel):
             value.pop("grok_reasoning_effort", None)
         if not self.acp_pap_args:
             value.pop("acp_pap_args", None)
+        if self.openrouter_credential_routes is None:
+            value.pop("openrouter_credential_routes", None)
         return value
 
     @model_validator(mode="after")
@@ -384,6 +390,7 @@ class AgentConfig(BaseModel):
     def openrouter_provider_policy(self):
         fields = (
             self.openrouter_credential_source != "environment"
+            or self.openrouter_credential_routes is not None
             or self.openrouter_fallback_models
             or self.openrouter_max_prompt_bytes != 262144
             or self.openrouter_max_output_tokens != 1024
@@ -409,6 +416,10 @@ class AgentConfig(BaseModel):
             raise ValueError("OpenRouter credentials must use OPENROUTER_API_KEY")
         if self.openrouter_credential_source == "macos_keychain" and sys.platform != "darwin":
             raise ValueError("OpenRouter Keychain credentials are available on macOS only")
+        if not set(self.openrouter_credential_routes or ()) <= (
+            OPENROUTER_FREE_MODELS | OPENROUTER_PAID_MODELS
+        ):
+            raise ValueError("OpenRouter credential routes require reviewed model IDs")
         if not self.openrouter_allow_paid and (
             self.model not in OPENROUTER_FREE_MODELS
             or any(item not in OPENROUTER_FREE_MODELS for item in self.openrouter_fallback_models)
