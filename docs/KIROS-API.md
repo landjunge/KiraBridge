@@ -83,3 +83,9 @@ returns only its display labels and the one-based highlighted and current
 row numbers. The receipt carries no provider ID, price, or permission to
 send a selection key. Duplicate labels, busy output and incomplete menus
 return an unconfirmed result.
+
+The Codex `member-models` response can include `native_model_labels`, a
+mapping from unique exact display labels in the local Codex model cache to
+model IDs that the compatible TollGate catalogue prices. The mapping is
+omitted for duplicate labels or IDs, hidden models and unpriced entries.
+A matching label alone carries no permission or proof of a model change.

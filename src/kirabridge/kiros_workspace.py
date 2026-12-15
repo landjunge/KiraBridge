@@ -73,23 +73,40 @@ def _native_model_document(path):
     return data if isinstance(data, dict) else {}
 
 
+def _codex_native_models():
+    home = Path.home()
+    codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser()
+    if not codex_home.is_absolute():
+        return ()
+    rows = _native_model_document(codex_home / "models_cache.json").get("models")
+    return tuple(
+        row for row in rows
+        if isinstance(row, dict) and row.get("visibility") == "list"
+    ) if isinstance(rows, list) else ()
+
+
+def _codex_priced_labels(rows, priced_models):
+    labels = {}
+    seen_models = set()
+    duplicates = set()
+    for row in rows:
+        model, label = row.get("slug"), row.get("display_name")
+        if not isinstance(model, str) or not isinstance(label, str):
+            continue
+        if MODEL.fullmatch(model) is None or re.fullmatch(r"GPT-[A-Za-z0-9. -]{1,120}", label) is None:
+            continue
+        if label in labels or model in seen_models:
+            duplicates.update((model, labels.get(label)))
+        labels[label] = model
+        seen_models.add(model)
+    return {
+        label: model for label, model in labels.items()
+        if model in priced_models and model not in duplicates
+    }
+
+
 def _native_model_ids(cli):
     home = Path.home()
-    if cli == "codex":
-        codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser()
-        if not codex_home.is_absolute():
-            return ()
-        data = _native_model_document(codex_home / "models_cache.json")
-        rows = data.get("models")
-        return (
-            tuple(
-                row.get("slug")
-                for row in rows
-                if isinstance(row, dict) and row.get("visibility") == "list"
-            )
-            if isinstance(rows, list)
-            else ()
-        )
     if cli == "claude":
         data = _native_model_document(home / ".claude/settings.json").get("modelSettings")
         return tuple(data) if isinstance(data, dict) else ()
@@ -209,6 +226,7 @@ async def member_models(
                 return result
             scoped = lane.accounts[access["accessID"]], engine
 
+    codex_models = _codex_native_models() if cli == "codex" else ()
     if scoped is not None:
         reference, engine = scoped
         routes = {
@@ -218,7 +236,8 @@ async def member_models(
     elif cli == "kiros":
         routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}
     else:
-        candidates = ((profile.model,) if profile.model else ()) + _native_model_ids(cli)
+        native = tuple(row.get("slug") for row in codex_models) if cli == "codex" else _native_model_ids(cli)
+        candidates = ((profile.model,) if profile.model else ()) + native
         routes = {}
         for model in candidates:
             if not isinstance(model, str) or MODEL.fullmatch(model) is None:
@@ -267,10 +286,12 @@ async def member_models(
             if price is not None:
                 pricing[routes[row["model"]]] = price
             matches.add(row["model"])
+    labels = _codex_priced_labels(codex_models, pricing)
     return {
         **result,
         "status": "available",
         "models": [routes[key] for key in ids if key in matches],
+        **({"native_model_labels": labels} if labels else {}),
         **({"pricing": pricing} if pricing else {}),
         **({"credential_status": "configured_access"} if scoped is not None else {}),
     }

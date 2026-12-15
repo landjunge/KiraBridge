@@ -885,18 +885,24 @@ async def test_team_editor_combines_native_model_evidence_with_tollgate(
     monkeypatch.delenv("CODEX_HOME", raising=False)
     native = tmp_path / ".codex"
     native.mkdir()
-    (native / "models_cache.json").write_text(
+    model_cache = native / "models_cache.json"
+    model_cache.write_text(
         json.dumps(
             {
                 "models": [
-                    {"slug": "codex-visible", "visibility": "list"},
-                    {"slug": "codex-hidden", "visibility": "hide"},
-                    {"slug": "not-in-tollgate", "visibility": "list"},
+                    {"slug": "codex-visible", "visibility": "list", "display_name": "GPT-Visible"},
+                    {"slug": "codex-hidden", "visibility": "hide", "display_name": "GPT-Hidden"},
+                    {"slug": "not-in-tollgate", "visibility": "list", "display_name": "GPT-Unpriced"},
                 ]
             }
         )
     )
     config, _, _ = launch_config
+    prices = [
+        {"component": component, "amount": "0", "currency": "USD",
+         "unit": "1M_tokens", "status": "official"}
+        for component in ("input", "output")
+    ]
     reader = Mock()
     reader.read_provider = AsyncMock(
         return_value={
@@ -904,7 +910,7 @@ async def test_team_editor_combines_native_model_evidence_with_tollgate(
             "catalog_revision": {"epoch": "catalog", "revision": 4},
             "sync": {"stale_warning": False},
             "models": [
-                {"provider": "codex", "model": model, "capabilities": ["text"]}
+                {"provider": "codex", "model": model, "capabilities": ["text"], "prices": prices}
                 for model in ("codex-visible", "codex-hidden", "tollgate-only")
             ],
         }
@@ -912,6 +918,20 @@ async def test_team_editor_combines_native_model_evidence_with_tollgate(
     result = await workspace.member_models("codex", config, reader=reader)
     reader.read_provider.assert_awaited_once_with("codex", ["codex-visible", "not-in-tollgate"])
     assert result["models"] == ["codex-visible"]
+    assert result["native_model_labels"] == {"GPT-Visible": "codex-visible"}
+
+    rows = json.loads(model_cache.read_text())
+    rows["models"][2]["display_name"] = "GPT-Visible"
+    model_cache.write_text(json.dumps(rows))
+    ambiguous = await workspace.member_models("codex", config, reader=reader)
+    assert ambiguous["models"] == ["codex-visible"]
+    assert "native_model_labels" not in ambiguous
+
+    prices.clear()
+    rows["models"][2]["display_name"] = "GPT-Unpriced"
+    model_cache.write_text(json.dumps(rows))
+    unpriced = await workspace.member_models("codex", config, reader=reader)
+    assert "native_model_labels" not in unpriced
 
 
 def test_native_model_metadata_uses_current_qwen_route_and_explicit_claude_settings(
