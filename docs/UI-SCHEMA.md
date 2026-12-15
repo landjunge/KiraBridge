@@ -300,7 +300,9 @@ recipient session through the existing team channel.
 The KirOS transport in session_catalog lists each owned terminal's current
 pane ID and PID, including sessions in other teams. The normal session_read
 tool reads that exact terminal without changing focus. The normal
-session.input operation accepts literal text and supported CLI commands.
+session.input operation accepts literal text and supported CLI commands. For an owned KirOS pane,
+literal text is staged. Read the pane again and use its current cursor with a
+separate session.input request carrying the `enter` key to submit it.
 Use submit=false to stage input, then read the current cursor and send a
 bound Return. A PTY write is an input receipt. Read the resulting terminal
 output to verify the command's effect. A replaced process or changed composer

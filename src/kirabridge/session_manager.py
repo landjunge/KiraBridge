@@ -166,6 +166,10 @@ class SessionInput(SessionReference):
 
     @model_validator(mode="after")
     def explicit_input_mode(self):
+        if self.pane_id.startswith("kiros:") and self.key is None and self.intent == "literal":
+            if self.submit and "submit" in self.model_fields_set:
+                raise ValueError("KirOS text must be staged before sending a bound Enter")
+            self.submit = False
         if self.intent == "interim":
             if (
                 self.key is not None

@@ -267,35 +267,37 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
     policy.capabilities.append("agent.execute")
     policy.agents.append("codex")
 
-    pid = 12345
-    generation = "test:12345:123.000000"
-    session = "codex#42"
-    pane = f"kiros:{session}"
+    pids = {"codex#42": 12345, "codex#43": 12346}
     requests = []
 
+    def birth(pid):
+        return f"{pid}.000000"
+
     def client_request(asked_session, body):
-        assert asked_session == session
+        assert asked_session == body["session"]
+        assert body["expected_pid"] == pids[asked_session]
         requests.append(body)
         identity = {key: body[key] for key in ("session", "generation", "expected_pid")}
         if body["action"] == "bridge.read":
-            return {**identity, "text": "visible output", "next_cursor": "a" * 64}
+            return {**identity, "text": f"output from {asked_session}", "next_cursor": "a" * 64}
         assert body["action"] == "bridge.input"
-        return {**identity, "paste_event_sent": True, "return_sent": body["submit"]}
+        return {**identity, "paste_event_sent": bool(body["text"]), "return_sent": body["submit"]}
 
     registry = SimpleNamespace(
         read_registry=lambda: [
             {
                 "id": session,
                 "pid": pid,
-                "generation": generation,
+                "generation": f"test:{pid}:{birth(pid)}",
                 "bridge_session": session,
                 "state": "running",
                 "owner": "swift",
                 "owner_confirmed": True,
                 "cli": "codex",
                 "team_id": "workspace",
-                "member_id": "worker",
+                "member_id": f"worker-{pid}",
             }
+            for session, pid in pids.items()
         ],
         client_request=client_request,
     )
@@ -304,34 +306,59 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
     monkeypatch.setattr(
         kiros_terminal,
         "process_generation",
-        lambda actual: {"boot": "test", "birth": "123.000000"} if actual == pid else None,
+        lambda pid: {"boot": "test", "birth": birth(pid)} if pid in pids.values() else None,
     )
-    try:
-        catalog = await pool.call("owner", "session_catalog", {"transport": "kiros"})
-        assert catalog.structuredContent["sessions"][0]["pane_id"] == pane
-        read = await pool.call("owner", "session_read", {"pane_id": pane, "expected_pid": pid})
-        assert read.structuredContent["text"] == "visible output"
-        cursor = read.structuredContent["next_cursor"]
-        assert len(cursor) == 64 and cursor != "a" * 64
-        next_read = await pool.call(
-            "owner", "session_read", {"pane_id": pane, "expected_pid": pid, "since": cursor}
-        )
-        assert next_read.structuredContent["follow"] == "unchanged"
-        stale = await pool.call("owner", "session_read", {"pane_id": pane, "expected_pid": pid + 1})
-        assert stale.structuredContent["error"]["code"] == "session_selection_changed"
+
+    async def submit(task_id, target, **arguments):
         payload = {
-            "task_id": "kiros-terminal-write",
-            "idempotency_key": "kiros-terminal-write",
+            "task_id": task_id,
+            "idempotency_key": task_id,
             "operation": "session.input",
-            "arguments": {"pane_id": pane, "expected_pid": pid, "text": "one exact notice"},
+            "arguments": {**target, **arguments},
         }
         queued = await pool.call("owner", "task_submit", {"request": payload})
-        assert queued.structuredContent["id"] == payload["task_id"]
-        await bridge.tasks.wait("local", payload["task_id"])
-        observed = await pool.call("owner", "task_get", {"task_id": payload["task_id"]})
-        assert observed.structuredContent["state"] == "completed", observed.structuredContent
-        assert [r["action"] for r in requests] == ["bridge.read", "bridge.read", "bridge.input"]
-        assert requests[-1]["text"] == "one exact notice"
+        assert queued.structuredContent["id"] == task_id
+        await bridge.tasks.wait("local", task_id)
+        return (await pool.call("owner", "task_get", {"task_id": task_id})).structuredContent
+
+    try:
+        catalog = await pool.call("owner", "session_catalog", {"transport": "kiros"})
+        assert {row["pane_id"] for row in catalog.structuredContent["sessions"]} == {
+            f"kiros:{session}" for session in pids
+        }
+        for session, pid in pids.items():
+            target = {"pane_id": f"kiros:{session}", "expected_pid": pid}
+            read = await pool.call("owner", "session_read", target)
+            assert read.structuredContent["text"] == f"output from {session}"
+            cursor = read.structuredContent["next_cursor"]
+            assert len(cursor) == 64 and cursor != "a" * 64
+            next_read = await pool.call("owner", "session_read", {**target, "since": cursor})
+            assert next_read.structuredContent["follow"] == "unchanged"
+            other_pid = next(value for value in pids.values() if value != pid)
+            stale = await pool.call("owner", "session_read", {**target, "expected_pid": other_pid})
+            assert stale.structuredContent["error"]["code"] == "session_selection_changed"
+
+            written = await submit(f"kiros-terminal-write-{pid}", target, text=f"notice {session}")
+            assert written["state"] == "completed", written
+            assert requests[-1]["text"] == f"notice {session}"
+            assert requests[-1]["submit"] is False
+            staged = await pool.call("owner", "session_read", target)
+            returned = await submit(
+                f"kiros-terminal-return-{pid}",
+                target,
+                submit=True,
+                key="enter",
+                expected_cursor=staged.structuredContent["next_cursor"],
+            )
+            assert returned["state"] == "completed", returned
+            assert requests[-1]["key"] == "enter"
+            assert requests[-1]["text"] == ""
+
+        assert [(request["session"], request["action"]) for request in requests] == [
+            (session, f"bridge.{action}")
+            for session in pids
+            for action in ("read", "read", "input", "read", "input")
+        ]
     finally:
         await pool.__aexit__(None, None, None)
 
