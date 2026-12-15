@@ -239,6 +239,25 @@ def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection()
     }) == {"confirmed": False}
 
 
+def test_live_codex_startup_queue_cannot_confirm_or_repeat_a_model_command():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    waiting = (
+        "   >_ OpenAI Codex (v0.177.4)\n"
+        "──────────────────────────────\n"
+        "› /model\n"
+        "──────────────────────────────\n"
+        "  Waiting for startup  · esc cancel\n"
+    )
+    for mode in (
+        {"return": "true"},
+        {"prompt": "/model"},
+        {"observe_model_menu": "true"},
+        {"confirm_model_label": "GPT-6-Astra"},
+    ):
+        assert inspect_worker_input("codex", {"before": waiting, **mode}) == {"confirmed": False}
+
+
 REASONING_MENU = (
     "Select Reasoning Level for GPT-6-Astra\n\n"
     "› 1. Medium  Synthetic default.\n"

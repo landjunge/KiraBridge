@@ -33,6 +33,17 @@ class CodexAdapter:
             return None
         if controls or (protocol is not None and protocol.get("state") != "idle"):
             return None
+        if re.search(r"(?m)^[ \t]*Waiting for startup[ \t]+·[ \t]+esc cancel\s*\Z", text):
+            return {
+                "target": self.name,
+                "ready": False,
+                "state": "starting",
+                "reason": "observed_codex_startup_queue",
+                "ui_state": "startup_queue",
+                "work_state": "unknown",
+                "input_empty": False,
+                "allowed_actions": [],
+            }
         reasoning_model = reasoning_selector(text)
         if reasoning_model is not None:
             header = text.rfind("Select Reasoning Level for ")
