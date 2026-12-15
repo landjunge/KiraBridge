@@ -388,6 +388,8 @@ Der PDF-Import von ThreadDesk verwendet `pypdf` aus der KiraBridge-Laufzeit. Bei
 
 Für TollGate nutzt KiraBridge die lokale Budgetprüfung und das Kostenbuch. Dafür muss kein TollGate-Webserver laufen. Wer die Weboberfläche benötigt, richtet den Server mit seinen eigenen Abhängigkeiten separat ein.
 
+Für kostenpflichtige OpenRouter-Aufrufe eines registrierten KirOS-Workers kann der Betreiber die bestehende Worker-ID unter `workflow_control.openrouter_workers` einem vorhandenen Projekt, Workflow und Consumer in TollGate zuordnen. Dazu gehören die konkrete KirOS-Arbeitsfläche, das KiraBridge-Profil und die erlaubten TollGate-Konto-IDs mit ihren lokalen Umgebungsreferenzen. Vor dem Versand müssen authentifizierte Sitzung, Prozessgeneration, gespeichertes Modell, Zugang und TollGate-Reservierung zusammenpassen. Das Budget wird in TollGate festgelegt. Beim Modell- oder Zugangswechsel bleibt dieselbe Budgetspur erhalten.
+
 Bei einer Verbrauchsbuchung für einen geprüften Teamauftrag übergibt KiraBridge die Auftragskennung an eine kompatible TollGate-Version. Ältere Versionen erhalten die Buchung einmal ohne Kennung. Maßgeblich ist die bestätigte Zuordnung zum Auftrag. Angaben aus Prompts und Anbieterantworten bleiben unberücksichtigt.
 
 Der Beobachtungsexport für Agent Authority enthält die Auftragskennung bei eigenen Aufgaben nur mit passender bestätigter Anfrage, Leserecht im Team und aktiver Mitgliedschaft. Die Kennung ordnet den Auftrag zu. Sie bestätigt weder die Echtheit des exportierten Ereignisses noch den Abschluss.
