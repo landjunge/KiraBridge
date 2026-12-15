@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -63,9 +63,9 @@ class ScopedCredentials:
 
     identity_for: Callable[[dict], CredentialIdentity | None]
     status: CredentialCheck
-    material: Callable[[str, str, str, CredentialIdentity], str | None] | None = None
+    material: Callable[[str, str, str, CredentialIdentity], Awaitable[str | None]] | None = None
 
-    def key_for(self, task, reference, model, identity):
+    async def key_for(self, task, reference, model, identity):
         def authorized():
             return (
                 self.identity_for(task) == identity
@@ -76,9 +76,9 @@ class ScopedCredentials:
         try:
             if authorized():
                 key = (
-                    self.material(reference, "openrouter", model, identity)
+                    await self.material(reference, "openrouter", model, identity)
                     if self.material is not None
-                    else exact_local_credential(reference)
+                    else await asyncio.to_thread(exact_local_credential, reference)
                 )
                 if (
                     isinstance(key, str)
@@ -284,8 +284,8 @@ class OpenRouterAdapter:
             reference = decision.selected["credential_ref"]
             model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
 
-            def get_key():
-                return access.key_for(task, reference, model, identity)
+            async def get_key():
+                return await access.key_for(task, reference, model, identity)
 
         elif args.model is None and config.openrouter_auto_free:
             from kirabridge.model_router import ModelRouter, RouteRequest
@@ -783,7 +783,7 @@ class OpenRouterAdapter:
         return value[:limit] if isinstance(value, str) else None
 
     async def _post_chat(self, client, body, config, *, get_key=None):
-        key = await asyncio.to_thread(get_key) if get_key else _credential(config)
+        key = await get_key() if get_key else _credential(config)
         if get_key and key in json.dumps(body, ensure_ascii=False):
             raise BridgeError("agent_auth", "OpenRouter credential appears in the request body")
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
