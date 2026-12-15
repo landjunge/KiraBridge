@@ -324,6 +324,7 @@ class OpenRouterAdapter:
         model = args.model or config.model
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         model_catalog_revision = None
+        paid_catalog = None
         get_key = None
         selected_reference = None
         identity = None
@@ -372,7 +373,11 @@ class OpenRouterAdapter:
                 credential_identity=identity,
                 allow_paid=named_paid,
             )
-            decision = await router.route(request)
+            if named_paid:
+                paid_catalog = await self.model_catalog_reader.read_provider("openrouter", [model])
+                decision = router.preview_catalog(request, paid_catalog)
+            else:
+                decision = await router.route(request)
             if not decision.selected or decision.selected["free"] is named_paid:
                 raise BridgeError(
                     "credential_route_unavailable",
@@ -425,7 +430,9 @@ class OpenRouterAdapter:
                 )
             if self.model_catalog_reader is None:
                 raise BridgeError("provider_metadata", "TollGate model catalogue is not configured")
-            catalog = await self.model_catalog_reader.read_openrouter([model])
+            catalog = paid_catalog
+            if catalog is None:
+                catalog = await self.model_catalog_reader.read_openrouter([model])
             input_rate, output_rate = _paid_prices(catalog, model)
             model_catalog_revision = catalog.get("catalog_revision")
 

@@ -79,7 +79,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
 
     adapter = OpenRouterAdapter(
         client_factory=lambda **kw: httpx.AsyncClient(transport=httpx.MockTransport(send), **kw),
-        model_catalog_reader=SimpleNamespace(read_provider=read_provider, read_openrouter=reader.read_openrouter),
+        model_catalog_reader=SimpleNamespace(read_provider=read_provider),
         scoped_credentials=ScopedCredentials(lambda task: CredentialIdentity("agent", "session-" + task["id"]), lambda *_: CredentialStatus.AVAILABLE),
         paid_dispatcher=dispatch,
     )
@@ -216,7 +216,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             transport=httpx.MockTransport(tool_provider), **kw
         ),
         model_catalog_reader=SimpleNamespace(
-            read_provider=read_tool_catalog, read_openrouter=reader.read_openrouter,
+            read_provider=read_tool_catalog,
         ),
         scoped_credentials=adapter.scoped_credentials,
         paid_dispatcher=dispatch,
