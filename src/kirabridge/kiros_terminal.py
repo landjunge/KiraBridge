@@ -146,6 +146,61 @@ async def read(pane, pid, max_bytes):
     }
 
 
+async def codex_model_status(bridge, principal, pane, pid):
+    """Read only the priced model choices from the exact live Codex picker."""
+    from uuid import UUID
+
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+    from kirabridge.kiros_workspace import member_models
+
+    if not pane.startswith(PREFIX):
+        raise BridgeError("invalid_arguments", "A KirOS pane is required")
+    policy = bridge.security.principal(principal, "agent.inspect")
+    if "codex" not in policy.agents:
+        raise BridgeError("forbidden", "Codex is not granted to this principal")
+    bridge.security.principal(principal, "session.inspect")
+    if bridge.security.authorize(principal, "session.read")["approval_required"]:
+        raise BridgeError("approval_required", "Reading this terminal requires approval")
+    _, row = await asyncio.to_thread(_select, pane, pid)
+    if row["cli"] != "codex":
+        return {"status": "unavailable"}
+    try:
+        team, member = UUID(row["team_id"]), UUID(row["member_id"])
+    except (ValueError, TypeError):
+        return {"status": "unavailable"}
+    options = await member_models("codex", bridge.config, workspace_id=team, member_id=member)
+    labels = options.get("native_model_labels")
+    if not labels:
+        return {"status": "unavailable"}
+    frame = await bridge.terminal_queries.execute(
+        principal, "session.read", {"pane_id": pane, "expected_pid": pid},
+    )
+    if frame.get("generation") != row["generation"]:
+        raise BridgeError("session_selection_changed", "Current KirOS session could not be verified")
+    observation = inspect_worker_input("codex", {
+        "before": frame["text"], "observe_model_menu": "true",
+    })
+    if not observation["confirmed"]:
+        return {"status": "unavailable"}
+    menu = observation["menu"]
+    priced = options.get("pricing", {})
+    choices = [
+        {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
+        for index, label in enumerate(menu["labels"], 1)
+        if label in labels and labels[label] in priced
+    ]
+    if not choices:
+        return {"status": "unavailable"}
+    current = next((choice["model"] for choice in choices if choice["row"] == menu["current"]), None)
+    return {
+        "status": "observed",
+        "session": row["id"],
+        "generation": row["generation"],
+        "current_model": current,
+        "choices": choices,
+    }
+
+
 async def send(args, before_transport):
     registry, row = await asyncio.to_thread(_select, args.pane_id, args.expected_pid)
     if (

@@ -625,6 +625,18 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
+    async def kiros_codex_model_status(pane_id: str, expected_pid: int, ctx: Context) -> dict[str, Any]:
+        """Read only TollGate-priced choices from the current KirOS Codex picker."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.codex_model_status(
+                bridge, identity(ctx), pane_id, expected_pid,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
     async def visible_handoff_status(handoff_id: str, ctx: Context) -> dict[str, Any]:
         """Reconcile delivery and bound local answers without sending terminal input."""
 

@@ -248,6 +248,9 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
     http_bridge, monkeypatch
 ):
     from types import SimpleNamespace
+    from uuid import uuid4
+
+    from test_cli_navigation_m1 import MODEL_MENU
 
     from kirabridge import kiros_terminal
 
@@ -271,13 +274,15 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
     session = "codex#42"
     pane = f"kiros:{session}"
     requests = []
+    screen = "visible output"
+    workspace_id, member_id = str(uuid4()), str(uuid4())
 
     def client_request(asked_session, body):
         assert asked_session == session
         requests.append(body)
         identity = {key: body[key] for key in ("session", "generation", "expected_pid")}
         if body["action"] == "bridge.read":
-            return {**identity, "text": "visible output", "next_cursor": "a" * 64}
+            return {**identity, "text": screen, "next_cursor": "a" * 64}
         assert body["action"] == "bridge.input"
         return {**identity, "paste_event_sent": True, "return_sent": body["submit"]}
 
@@ -292,8 +297,8 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
                 "owner": "swift",
                 "owner_confirmed": True,
                 "cli": "codex",
-                "team_id": "workspace",
-                "member_id": "worker",
+                "team_id": workspace_id,
+                "member_id": member_id,
             }
         ],
         client_request=client_request,
@@ -331,6 +336,33 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert observed.structuredContent["state"] == "completed", observed.structuredContent
         assert [r["action"] for r in requests] == ["bridge.read", "bridge.read", "bridge.input"]
         assert requests[-1]["text"] == "one exact notice"
+
+        async def priced_models(cli, config, *, workspace_id, member_id):
+            assert cli == "codex" and str(workspace_id) == registry.read_registry()[0]["team_id"]
+            assert str(member_id) == registry.read_registry()[0]["member_id"]
+            return {
+                "native_model_labels": {"GPT-6.1-Sol": "priced-model"},
+                "pricing": {"priced-model": {"free": True, "input": "0", "output": "0"}},
+            }
+
+        monkeypatch.setattr("kirabridge.kiros_workspace.member_models", priced_models)
+        screen = "synthetic history omitted\n\n" + MODEL_MENU
+        result = await pool.call(
+            "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
+        )
+        assert result.structuredContent == {
+            "status": "observed", "session": session, "generation": generation,
+            "current_model": "priced-model",
+            "choices": [{"row": 1, "model": "priced-model",
+                         "pricing": {"free": True, "input": "0", "output": "0"}}],
+        }
+        assert requests[-1]["action"] == "bridge.read"
+        policy.agents = [agent for agent in policy.agents if agent != "codex"]
+        denied = await pool.call(
+            "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
+        )
+        assert denied.structuredContent["error"]["code"] == "forbidden"
+        assert len(requests) == 4
     finally:
         await pool.__aexit__(None, None, None)
 

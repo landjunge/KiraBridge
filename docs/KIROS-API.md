@@ -89,3 +89,10 @@ mapping from unique exact display labels in the local Codex model cache to
 model IDs that the compatible TollGate catalogue prices. The mapping is
 omitted for duplicate labels or IDs, hidden models and unpriced entries.
 A matching label alone carries no permission or proof of a model change.
+
+`kiros_codex_model_status(pane_id, expected_pid)` reads the current picker
+in a KirOS-owned Codex terminal without changing focus. It requires the
+existing Codex inspection and terminal read grants. The response includes
+the session generation, priced matched rows and the confirmed current
+model when it can be matched. Terminal text, descriptions and unmatched
+labels are omitted. The call performs no selection.
