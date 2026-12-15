@@ -14,6 +14,7 @@ struct AccessibilityBatchHarness {
         var optionalRecovered = false
         let optionalFailure = ["optional_both_failure", "optional_failure_fallback",
             "secure_optional_failure", "optional_failure_recovery"].contains(scenario)
+        let metadataOnly = scenario.hasPrefix("metadata_only")
         let isSecure = scenario.hasPrefix("secure")
         func errorValue(_ error: AXError) -> CFTypeRef {
             var value = error
@@ -79,7 +80,7 @@ struct AccessibilityBatchHarness {
             var failure: Error?
             var unavailable: Set<String> = []
             do {
-                let summary = try SystemControl.observedSummary(prepare: {}, read: { name in
+                let summary = try SystemControl.observedSummary(metadataOnly: metadataOnly, prepare: {}, read: { name in
                     guard failure == nil else { return nil }
                     scalarReads += 1
                     if name == kAXValueAttribute { scalarValueReads += 1 }
@@ -116,7 +117,7 @@ struct AccessibilityBatchHarness {
         let baselineReads = scalarReads, baselineActions = scalarActions
         scalarReads = 0; scalarActions = 0; scalarValueReads = 0
         func batched() throws -> [String: Any] {
-            try SystemControl.observedBatchedTreeSummary(prepare: {
+            try SystemControl.observedBatchedTreeSummary(metadataOnly: metadataOnly, prepare: {
                 prepares += 1
                 if scenario == "prepare_failure" {
                     throw SystemControl.failure("mock_prepare_failed", "synthetic prepare failure")
@@ -128,7 +129,7 @@ struct AccessibilityBatchHarness {
                     || scenario == "whole_not_implemented_second" && batchCalls == 2 {
                     return (.notImplemented, nil)
                 }
-                if scenario == "secure_fallback" && batchCalls == 2 { return (.notImplemented, nil) }
+                if ["secure_fallback", "metadata_only_fallback"].contains(scenario) && batchCalls == 2 { return (.notImplemented, nil) }
                 if scenario == "optional_failure_fallback" && batchCalls == 2 { return (.notImplemented, nil) }
                 if scenario == "fallback_new_secure" && batchCalls == 2 { return (.notImplemented, nil) }
                 if scenario == "whole_failure" { return (.failure, nil) }

@@ -80,6 +80,10 @@ class AccessibilityInspectInput(ApplicationTargetInput):
         return self
 
 
+class AccessibilityMetadataInput(AccessibilityInspectInput):
+    value_offset: Literal[0] = 0
+
+
 class AccessibilityElementInput(ApplicationTargetInput):
     element_token: str = Field(pattern=r"^[a-f0-9]{32}$")
     helper_pid: int = Field(gt=0, le=2**31 - 1)
@@ -156,6 +160,8 @@ CONTROL_INPUTS = {
     "apps.launch": ApplicationLaunchInput,
     "apps.quit": ApplicationTargetInput,
     "accessibility.inspect": AccessibilityInspectInput,
+    "accessibility.inspect_metadata": AccessibilityMetadataInput,
+    "accessibility.press_metadata": AccessibilityElementInput,
     "accessibility.action": AccessibilityActionInput,
     "accessibility.set": AccessibilitySetInput,
     "mouse.move": MouseMoveInput,

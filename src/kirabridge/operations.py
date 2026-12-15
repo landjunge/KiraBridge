@@ -163,6 +163,10 @@ for _name in (
         if _name in {"session.catalog", "session.read"}
         else "terminal.execute"
         if _name == "terminal.visible"
+        else "accessibility.inspect"
+        if _name == "accessibility.inspect_metadata"
+        else "accessibility.action"
+        if _name == "accessibility.press_metadata"
         else _name,
         effect="read"
         if _name in READ_OPERATIONS or _name == "clipboard.read"

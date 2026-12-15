@@ -174,9 +174,9 @@ enum SystemControl {
     static func secure(_ element: AXUIElement) -> Bool {
         string(element, kAXRoleAttribute).contains("Secure") || string(element, kAXSubroleAttribute).contains("Secure")
     }
-    static func summary(_ element: AXUIElement) throws -> [String: Any] {
+    static func summary(_ element: AXUIElement, metadataOnly: Bool = false) throws -> [String: Any] {
         var unavailable: Set<String> = []
-        return try observedSummary(prepare: {
+        return try observedSummary(metadataOnly: metadataOnly, prepare: {
                 guard AXUIElementSetMessagingTimeout(element, 1.0) == .success else {
                     throw failure("macos_accessibility_unavailable", "Accessibility timeout could not be configured")
                 }
@@ -187,7 +187,7 @@ enum SystemControl {
                 return actions as? [String] ?? []
             }, unavailableMetadata: { unavailable.sorted() })
     }
-    static func observedSummary(prepare: () throws -> Void,
+    static func observedSummary(metadataOnly: Bool = false, prepare: () throws -> Void,
                                 read: (String) -> CFTypeRef?,
                                 actionNames: () -> [String]?,
                                 unavailableMetadata: () -> [String] = { [] }) throws -> [String: Any] {
@@ -208,7 +208,8 @@ enum SystemControl {
             "title_truncated": title.count > 4096,
             "description_truncated": description.count > 4096,
             "secure_value_redacted": isSecure]
-        if !isSecure, let value = read(kAXValueAttribute) {
+        if metadataOnly { result["value_omitted"] = true }
+        if !metadataOnly, !isSecure, let value = read(kAXValueAttribute) {
             if let text = value as? String {
                 result["value_sha256"] = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
                 result["value_characters"] = text.count
@@ -493,11 +494,11 @@ enum SystemControl {
     // Retained as the compatibility path when the application does not implement
     // the whole multiple-attribute API. Values are freshly observed again; no
     // partial fields from an unsupported batch are reused.
-    static func individualTreeSummary(_ element: AXUIElement, deadline: Double) throws -> [String: Any] {
+    static func individualTreeSummary(_ element: AXUIElement, deadline: Double, metadataOnly: Bool) throws -> [String: Any] {
         var readError: Error?
         var unavailable: Set<String> = []
         do {
-            let result = try observedSummary(prepare: { try prepareTreeElement(element, deadline: deadline) },
+            let result = try observedSummary(metadataOnly: metadataOnly, prepare: { try prepareTreeElement(element, deadline: deadline) },
                 read: { name in
                     guard readError == nil else { return nil }
                     do {
@@ -566,7 +567,7 @@ enum SystemControl {
     }
     /// Pure public-API call planner, injected by the synthetic harness. This
     /// reduces API invocations, without asserting the framework's IPC internals.
-    static func observedBatchedTreeSummary(prepare: () throws -> Void,
+    static func observedBatchedTreeSummary(metadataOnly: Bool = false, prepare: () throws -> Void,
         copy: ([String]) throws -> (AXError, CFArray?),
         actionNames: () throws -> [String]?,
         individual: () throws -> [String: Any]) throws -> [String: Any] {
@@ -585,19 +586,19 @@ enum SystemControl {
             // A secure value is never requested, rather than fetched and then
             // redacted. Role/subrole are always observed before this list exists.
             let names = Array(treeMetadataAttributes.prefix(3))
-                + (secure ? [] : [kAXValueAttribute]) + Array(treeMetadataAttributes.dropFirst(3))
+                + (secure || metadataOnly ? [] : [kAXValueAttribute]) + Array(treeMetadataAttributes.dropFirst(3))
             let metadata = try copy(names)
             values.merge(try treeBatchAttributes(names, status: metadata.0, raw: metadata.1,
                 unavailableMetadata: { unavailable.insert($0) })) { _, new in new }
             let actions = try actionNames()
-            return try observedSummary(prepare: {}, read: { values[$0] }, actionNames: { actions },
+            return try observedSummary(metadataOnly: metadataOnly, prepare: {}, read: { values[$0] }, actionNames: { actions },
                 unavailableMetadata: { unavailable.sorted() })
         } catch TreeBatchFailure.notImplemented {
             return try individual()
         }
     }
-    static func treeSummary(_ element: AXUIElement, deadline: Double) throws -> [String: Any] {
-        let result = try observedBatchedTreeSummary(
+    static func treeSummary(_ element: AXUIElement, deadline: Double, metadataOnly: Bool) throws -> [String: Any] {
+        let result = try observedBatchedTreeSummary(metadataOnly: metadataOnly,
             prepare: { try prepareTreeElement(element, deadline: deadline) },
             copy: { names in
                 try treeRead(deadline: deadline) {
@@ -606,7 +607,7 @@ enum SystemControl {
                     return (status, values)
                 }
             }, actionNames: { try observedTreeActionNames(element, deadline: deadline) },
-            individual: { try individualTreeSummary(element, deadline: deadline) })
+            individual: { try individualTreeSummary(element, deadline: deadline, metadataOnly: metadataOnly) })
         try checkTreeDeadline(deadline)
         return result
     }
@@ -696,7 +697,7 @@ enum SystemControl {
         return (tree, first)
     }
     static func inspectTree(_ args: [String: Any], app: NSRunningApplication,
-                            root: AXUIElement) throws -> [String: Any] {
+                            root: AXUIElement, metadataOnly: Bool) throws -> [String: Any] {
         guard integer(args, "offset", 0) == 0, integer(args, "value_offset", 0) == 0,
               args["expected_revision"] == nil else {
             throw failure("invalid_cursor", "A subtree snapshot cannot continue a paginated Accessibility read")
@@ -707,9 +708,9 @@ enum SystemControl {
             let selected = reference.element
             try checkTreeDeadline(deadline)
             try checkElementOwner(selected, pid: app.processIdentifier)
-            let before = try treeSummary(selected, deadline: deadline)
+            let before = try treeSummary(selected, deadline: deadline, metadataOnly: metadataOnly)
             let children = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
-            let after = try treeSummary(selected, deadline: deadline)
+            let after = try treeSummary(selected, deadline: deadline, metadataOnly: metadataOnly)
             let finalChildren = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
             guard before["revision"] as? String == after["revision"] as? String,
                   sameElements(children.raw, finalChildren.raw), sameElements(children.owned, finalChildren.owned) else {
@@ -730,12 +731,15 @@ enum SystemControl {
             "worker_generation": String(describing: SystemBridgeRuntime.generation),
             "tree": snapshot.tree, "effect": "none", "permission_requested": false]
     }
-    static func inspect(_ args: [String: Any]) throws -> [String: Any] {
+    static func inspect(_ args: [String: Any], metadataOnly: Bool = false) throws -> [String: Any] {
+        guard !metadataOnly || integer(args, "value_offset", 0) == 0 else {
+            throw failure("invalid_cursor", "Metadata reads do not support value pagination")
+        }
         let app = try target(args)
         try axGranted()
         let root = args["element_token"] is String ? try element(args, app: app) : AXUIElementCreateApplication(app.processIdentifier)
-        if integer(args, "max_depth", 0) > 0 { return try inspectTree(args, app: app, root: root) }
-        let metadata = try summary(root)
+        if integer(args, "max_depth", 0) > 0 { return try inspectTree(args, app: app, root: root, metadataOnly: metadataOnly) }
+        let metadata = try summary(root, metadataOnly: metadataOnly)
         let token = try remember(root, app: app)
         let rawChildren = attribute(root, kAXChildrenAttribute) as? [AXUIElement] ?? []
         let old = elements[token]!
@@ -762,7 +766,7 @@ enum SystemControl {
         var children: [[String: Any]] = []
         for child in rawChildren.dropFirst(offset).prefix(limit) {
             try checkElementOwner(child, pid: app.processIdentifier)
-            var item = try summary(child)
+            var item = try summary(child, metadataOnly: metadataOnly)
             item["element_token"] = try remember(child, app: app)
             children.append(item)
         }
@@ -773,7 +777,7 @@ enum SystemControl {
             "eof": offset + children.count >= rawChildren.count, "truncated": offset + children.count < rawChildren.count,
             "effect": "none", "permission_requested": false]
         if offset + children.count < rawChildren.count { result["next_offset"] = offset + children.count }
-        if metadata["secure_value_redacted"] as? Bool == false,
+        if !metadataOnly, metadata["secure_value_redacted"] as? Bool == false,
            !secure(root), let text = attribute(root, kAXValueAttribute) as? String {
             let start = integer(args, "value_offset", 0), maxChars = integer(args, "max_value_chars", 4096)
             guard start >= 0, start <= text.count, maxChars >= 1, maxChars <= 16384 else {
@@ -788,7 +792,7 @@ enum SystemControl {
         _ = try target(args)
         try axGranted()
         let finalChildren = attribute(root, kAXChildrenAttribute) as? [AXUIElement] ?? []
-        guard try summary(root)["revision"] as? String == metadata["revision"] as? String,
+        guard try summary(root, metadataOnly: metadataOnly)["revision"] as? String == metadata["revision"] as? String,
               sameElements(rawChildren, finalChildren) else {
             throw failure("macos_tree_changed", "Accessibility element or child ordering changed during read")
         }
@@ -797,18 +801,20 @@ enum SystemControl {
     static func mutate(_ operation: String, _ args: [String: Any]) throws -> [String: Any] {
         let app = try target(args, mutating: true)
         try axGranted()
-        let selected = try element(args, app: app), before = try summary(selected)
+        let metadataPress = operation == "accessibility.press_metadata"
+        let selected = try element(args, app: app)
+        let before = try summary(selected, metadataOnly: metadataPress)
         let beforeIdentity = try appIdentity(app)
         guard before["secure_value_redacted"] as? Bool == false,
               !secure(selected), args["expected_revision"] as? String == before["revision"] as? String else {
             throw failure("macos_element_changed", "Secure or changed element cannot be mutated")
         }
         let error: AXError
-        if operation == "accessibility.action" {
+        if operation == "accessibility.action" || metadataPress {
             let actions = ["press": kAXPressAction, "confirm": kAXConfirmAction, "cancel": kAXCancelAction,
                            "raise": kAXRaiseAction, "increment": kAXIncrementAction, "decrement": kAXDecrementAction,
                            "show_menu": kAXShowMenuAction, "pick": kAXPickAction]
-            guard let action = actions[args["action"] as? String ?? ""],
+            guard let action = actions[metadataPress ? "press" : (args["action"] as? String ?? "")],
                   (before["actions"] as? [String] ?? []).contains(action) else {
                 throw failure("macos_action_unsupported", "Selected element does not expose this public action")
             }
@@ -938,7 +944,8 @@ enum SystemControl {
             return ["pid": Int(app.processIdentifier), "effect": "accepted", "termination_confirmed": app.isTerminated,
                 "automatic_retry": false, "scope": "Graceful quit requested once; unsaved work may require the application's own decision"]
         case "accessibility.inspect": return try inspect(args)
-        case "accessibility.action", "accessibility.set": return try mutate(operation, args)
+        case "accessibility.inspect_metadata": return try inspect(args, metadataOnly: true)
+        case "accessibility.action", "accessibility.set", "accessibility.press_metadata": return try mutate(operation, args)
         default: return try await SystemServices.handle(operation, arguments: args)
         }
     }

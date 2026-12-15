@@ -460,7 +460,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         Native JSON reads use {operation:"native.read", native_operation, arguments,
         max_bytes<=524288}. Exact supported operations: apps.list, apps.inspect,
-        windows.list, windows.inspect, accessibility.status, accessibility.inspect.
+        windows.list, windows.inspect, accessibility.status, accessibility.inspect,
+        accessibility.inspect_metadata. Metadata reads omit AXValue and return
+        revisions for accessibility.press_metadata.
         Uses the same typed arguments and fresh native guards; automatic rights
         required, otherwise submit the native operation through task_request.
         No tasks/notices, input, capture or permission requests. Result is in result.

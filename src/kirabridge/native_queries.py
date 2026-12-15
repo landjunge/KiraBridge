@@ -20,6 +20,7 @@ NATIVE_READ_OPERATIONS = frozenset(
         "windows.inspect",
         "accessibility.status",
         "accessibility.inspect",
+        "accessibility.inspect_metadata",
     }
 )
 NATIVE_READ_SECONDS = 12.0
@@ -42,7 +43,7 @@ def native_arguments(operation, arguments, max_bytes):
         # Tree and outer response limits are independent. Reserve space for the
         # ordinary inspection header and native identity, then enforce the exact
         # complete response size after reading. No result is silently clipped.
-        if operation == "accessibility.inspect" and native.get("max_depth", 0):
+        if operation in {"accessibility.inspect", "accessibility.inspect_metadata"} and native.get("max_depth", 0):
             if max_bytes < 24576:
                 raise ValueError("A tree read requires max_bytes of at least 24576")
             native["max_tree_bytes"] = min(native["max_tree_bytes"], max_bytes - 8192)
