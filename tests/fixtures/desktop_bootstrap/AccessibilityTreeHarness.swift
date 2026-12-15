@@ -8,6 +8,41 @@ import CoreGraphics
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario.hasPrefix("fourallpass_lock_") {
+            let path = "/Applications/4AllPass.app"
+            let bundle = scenario == "fourallpass_lock_foreign_app"
+                ? "org.example.other" : "de.netzwerkpunkt.fourallpass"
+            let identifier = scenario == "fourallpass_lock_wrong_id"
+                ? "logout" : "fourallpass-vault-lock-action"
+            let title = scenario == "fourallpass_lock_wrong_name" ? "4AllPass · Sign out" : "4AllPass · Sperren"
+            var attempts = 0
+            let metadata: [String: Any] = [
+                "revision": "observed", "value_omitted": true, "secure_value_redacted": false,
+                "role": kAXButtonRole, "identifier": "", "title": title,
+                "enabled": scenario != "fourallpass_lock_disabled", "actions": [kAXPressAction],
+            ]
+            let result = try? SystemControl.performMetadataPress(expectedRevision: "observed",
+                revalidate: {}, freshSummary: {
+                    guard SystemControl.matchesFourAllPassLock(
+                        bundle: bundle, appPath: path,
+                        expectedPath: scenario == "fourallpass_lock_wrong_path" ? "/Elsewhere/4AllPass.app" : path,
+                        domIdentifier: identifier, metadata: metadata
+                    ) else {
+                        throw SystemControl.failure("macos_element_changed", "Wrong synthetic Lock button")
+                    }
+                    return metadata
+                }, perform: {
+                    attempts += 1
+                    return .success
+                })
+            let receipt: [String: Any] = [
+                "confirmed": result == .success, "attempts": attempts,
+                "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
         if scenario.hasPrefix("press_metadata_") {
             var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
             var attempts = 0, reads = 0

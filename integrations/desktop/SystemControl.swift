@@ -814,6 +814,22 @@ enum SystemControl {
         }
         return perform()
     }
+    static func matchesFourAllPassLock(bundle: String?, appPath: String?, expectedPath: String?,
+                                      domIdentifier: String?, metadata: [String: Any]) -> Bool {
+        guard bundle == "de.netzwerkpunkt.fourallpass", let appPath, let expectedPath,
+              canonicalExecutablePath(appPath) == expectedPath,
+              expectedPath.hasSuffix(".app"), metadata["role"] as? String == kAXButtonRole,
+              metadata["enabled"] as? Bool == true,
+              metadata["value_omitted"] as? Bool == true,
+              metadata["secure_value_redacted"] as? Bool == false,
+              metadata["identifier"] as? String == "fourallpass-vault-lock-action"
+                || domIdentifier == "fourallpass-vault-lock-action" else { return false }
+        let labels: Set<String> = ["4AllPass · Lock", "4AllPass · Sperren"]
+        return ["title", "description"].contains { key in
+            (metadata[key] as? String).map { labels.contains($0) } ?? false
+        }
+    }
+
     static func mutate(_ operation: String, _ args: [String: Any]) throws -> [String: Any] {
         let app = try target(args, mutating: true)
         try axGranted()
@@ -832,8 +848,20 @@ enum SystemControl {
                     _ = try target(args, mutating: true)
                     try axGranted()
                     _ = try element(args, app: app)
-                }, freshSummary: { try summary(selected, metadataOnly: true) },
-                perform: { AXUIElementPerformAction(selected, kAXPressAction as CFString) })
+                }, freshSummary: {
+                    let fresh = try summary(selected, metadataOnly: true)
+                    if let contract = args["control_contract"] as? String {
+                        guard contract == "fourallpass_lock",
+                              matchesFourAllPassLock(
+                                bundle: app.bundleIdentifier, appPath: app.bundleURL?.path,
+                                expectedPath: args["expected_app_path"] as? String,
+                                domIdentifier: attribute(selected, "AXDOMIdentifier") as? String, metadata: fresh
+                              ) else {
+                            throw failure("macos_element_changed", "The registered 4AllPass Lock control changed")
+                        }
+                    }
+                    return fresh
+                }, perform: { AXUIElementPerformAction(selected, kAXPressAction as CFString) })
         } else if operation == "accessibility.action" {
             let actions = ["press": kAXPressAction, "confirm": kAXConfirmAction, "cancel": kAXCancelAction,
                            "raise": kAXRaiseAction, "increment": kAXIncrementAction, "decrement": kAXDecrementAction,
@@ -968,7 +996,10 @@ enum SystemControl {
             return ["pid": Int(app.processIdentifier), "effect": "accepted", "termination_confirmed": app.isTerminated,
                 "automatic_retry": false, "scope": "Graceful quit requested once; unsaved work may require the application's own decision"]
         case "accessibility.inspect": return try inspect(args)
-        case "accessibility.inspect_metadata": return try inspect(args, metadataOnly: true)
+        case "accessibility.inspect_metadata":
+            var result = try inspect(args, metadataOnly: true)
+            result["control_contracts"] = ["fourallpass_lock"]
+            return result
         case "accessibility.action", "accessibility.set", "accessibility.press_metadata": return try mutate(operation, args)
         default: return try await SystemServices.handle(operation, arguments: args)
         }

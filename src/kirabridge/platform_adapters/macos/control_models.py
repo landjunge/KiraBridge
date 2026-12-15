@@ -91,6 +91,22 @@ class AccessibilityElementInput(ApplicationTargetInput):
     expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class AccessibilityMetadataPressInput(AccessibilityElementInput):
+    control_contract: Literal["fourallpass_lock"] | None = None
+    expected_app_path: str | None = Field(default=None, min_length=6, max_length=4096)
+
+    @model_validator(mode="after")
+    def bound_control(self):
+        if self.control_contract is None:
+            if self.expected_app_path is not None:
+                raise ValueError("An app path requires a named control contract")
+        elif not self.expected_app_path or not (
+            self.expected_app_path.startswith("/") and self.expected_app_path.endswith(".app")
+        ):
+            raise ValueError("A named control requires an absolute app bundle path")
+        return self
+
+
 class AccessibilityActionInput(AccessibilityElementInput):
     action: Literal[
         "press", "confirm", "cancel", "raise", "increment", "decrement", "show_menu", "pick"
@@ -161,7 +177,7 @@ CONTROL_INPUTS = {
     "apps.quit": ApplicationTargetInput,
     "accessibility.inspect": AccessibilityInspectInput,
     "accessibility.inspect_metadata": AccessibilityMetadataInput,
-    "accessibility.press_metadata": AccessibilityElementInput,
+    "accessibility.press_metadata": AccessibilityMetadataPressInput,
     "accessibility.action": AccessibilityActionInput,
     "accessibility.set": AccessibilitySetInput,
     "mouse.move": MouseMoveInput,

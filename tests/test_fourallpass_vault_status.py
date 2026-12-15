@@ -73,7 +73,7 @@ def test_vault_items_cannot_impersonate_the_status(role, value_omitted):
     assert status._observed_status({"complete": True, "nodes": [node]}) == "unknown"
 
 
-@pytest.mark.parametrize("scenario", ["unlocked", "already-locked", "wrong-button", "lost-readback"])
+@pytest.mark.parametrize("scenario", ["unlocked", "already-locked", "wrong-button", "old-helper", "lost-readback"])
 async def test_mcp_lock_uses_one_exact_button_and_never_replays(
     http_bridge, monkeypatch, tmp_path, scenario,
 ):
@@ -105,6 +105,7 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
             options["revalidate"]()
             assert arguments == {
                 "pid": 42, "expected_started_at": 123.0, "element_token": "a" * 32,
+                "control_contract": "fourallpass_lock", "expected_app_path": selected_path,
                 "expected_revision": "b" * 64, "helper_pid": 84, "worker_generation": generation,
             }
             actions.append(operation)
@@ -114,6 +115,7 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         assert operation == "accessibility.inspect_metadata"
         return {
             "application": application, "helper_pid": 84, "worker_generation": generation,
+            "control_contracts": [] if scenario == "old-helper" else ["fourallpass_lock"],
             "tree": {"complete": True, "nodes": [dict(indicator), dict(button)]},
         }
 
@@ -131,7 +133,7 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
             assert result["state"] == "completed", result
             count = 1 if scenario == "unlocked" else 0
             assert result["result"] == {"vault_status": "locked", "action_attempts": count}
-        elif scenario == "wrong-button":
+        elif scenario in {"wrong-button", "old-helper"}:
             assert result["state"] == "failed"
             assert result["error"]["code"] == "fourallpass_lock_unavailable"
             count = 0

@@ -115,7 +115,7 @@ async def vault_status(bridge, principal, *, pid, expected_started_at):
 
 async def lock_vault(bridge, principal, task_id, target, running):
     """Press one current, labelled Lock button and reconcile the same app once."""
-    from kirabridge.platform_adapters.macos.control_models import AccessibilityElementInput
+    from kirabridge.platform_adapters.macos.control_models import AccessibilityMetadataPressInput
 
     inspect = "accessibility.inspect_metadata"
     press = "accessibility.press_metadata"
@@ -140,11 +140,15 @@ async def lock_vault(bridge, principal, task_id, target, running):
         if state == "locked":
             await running({"evidence_type": "fourallpass_already_locked", "effect_attempted": False})
             return {"vault_status": "locked", "action_attempts": 0}
+        contracts = initial.get("control_contracts")
+        if not isinstance(contracts, list) or "fourallpass_lock" not in contracts:
+            raise BridgeError("fourallpass_lock_unavailable", "The native helper does not attest the lock guard")
         button = _lock_button(tree) if state == "unlocked" else None
         if button is None:
             raise BridgeError("fourallpass_lock_unavailable", "The exact 4AllPass Lock button is not verified")
-        action = AccessibilityElementInput.model_validate({
+        action = AccessibilityMetadataPressInput.model_validate({
             **target.model_dump(), "element_token": button.get("element_token"),
+            "control_contract": "fourallpass_lock", "expected_app_path": path,
             "helper_pid": initial.get("helper_pid"), "worker_generation": initial.get("worker_generation"),
             "expected_revision": button.get("revision"),
         })

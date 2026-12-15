@@ -275,3 +275,12 @@ def test_metadata_press_attempts_action_once(tree_harness, scenario, status):
     result = observation(tree_harness, f"press_metadata_{scenario}")
     assert result["status"] == status
     assert result["attempts"] == 1
+
+
+@pytest.mark.parametrize("scenario", [
+    "valid", "wrong_id", "wrong_name", "wrong_path", "foreign_app", "disabled",
+])
+def test_native_lock_guard_only_presses_the_named_control(tree_harness, scenario):
+    result = observation(tree_harness, "fourallpass_lock_" + scenario)
+    assert result["confirmed"] is (scenario == "valid")
+    assert result["attempts"] == int(scenario == "valid")
