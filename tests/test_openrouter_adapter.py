@@ -1350,3 +1350,71 @@ async def test_auto_free_filters_before_transport_and_pin_wins(monkeypatch):
     await adapter.execute({}, _args(model=other), config, [], _callback, _callback)
     assert seen == [[other], [other]]
     assert reader.read_provider.await_count == 2
+
+
+async def test_speech_uses_exact_free_endpoint_and_returns_bounded_mp3(monkeypatch):
+    from base64 import b64decode
+    from hashlib import sha256
+
+    from kirabridge.openrouter_models import OPENROUTER_FREE_SPEECH_MODEL, OPENROUTER_SPEECH_API
+
+    audio = b"ID3synthetic-mp3"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-speech-key")
+
+    def provider(request):
+        assert str(request.url) == OPENROUTER_SPEECH_API
+        assert request.headers["authorization"] == "Bearer synthetic-speech-key"
+        body = json.loads(request.content)
+        assert body["model"] == OPENROUTER_FREE_SPEECH_MODEL
+        assert body["response_format"] == "mp3"
+        assert body["provider"] == {"only": ["fish-audio"], "allow_fallbacks": False}
+        assert "messages" not in body
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=audio)
+
+    _mock_client(monkeypatch, provider)
+    result = await OpenRouterAdapter().execute(
+        {},
+        _args(output="speech"),
+        _config(openrouter_speech_model=OPENROUTER_FREE_SPEECH_MODEL),
+        [],
+        _callback,
+        _callback,
+    )
+    assert b64decode(result["audio_b64"], validate=True) == audio
+    assert result["evidence"]["audio_sha256"] == sha256(audio).hexdigest()
+
+
+async def test_speech_without_explicit_profile_stops_before_provider(monkeypatch):
+    _mock_client(monkeypatch, lambda _: pytest.fail("unconfigured speech reached the provider"))
+    with pytest.raises(BridgeError) as error:
+        await OpenRouterAdapter().execute(
+            {}, _args(output="speech"), _config(), [], _callback, _callback
+        )
+    assert error.value.code == "agent_output_unsupported"
+
+
+async def test_speech_preserves_scoped_key_choice(monkeypatch):
+    from kirabridge.openrouter_models import OPENROUTER_FREE_SPEECH_MODEL
+
+    model = OPENROUTER_FREE_SPEECH_MODEL
+    identity = CredentialIdentity("openrouter", "kiros#5")
+    reference = "env:OPENROUTER_API_KEY_SPEECH"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-fallback")
+    monkeypatch.setenv("OPENROUTER_API_KEY_SPEECH", "synthetic-scoped-speech")
+
+    def status(ref, provider, name, candidate):
+        assert (ref, provider, name, candidate) == (reference, "openrouter", model, identity)
+        return CredentialStatus.AVAILABLE
+
+    def provider(request):
+        assert request.headers["authorization"] == "Bearer synthetic-scoped-speech"
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=b"ID3voice")
+
+    _mock_client(monkeypatch, provider)
+    adapter = OpenRouterAdapter(scoped_credentials=ScopedCredentials(lambda _: identity, status))
+    config = _config(
+        openrouter_speech_model=model,
+        openrouter_credential_routes={model: {"sources": [{"reference": reference}]}},
+    )
+    result = await adapter.execute({}, _args(output="speech"), config, [], _callback, _callback)
+    assert result["evidence"]["selected_model"] == model

@@ -202,6 +202,7 @@ class MacCodexSession(Input):
 
 
 class AgentInput(Input):
+    output: Literal["speech"] | None = None
     mac_codex_session: MacCodexSession | None = None
     mcp_grants: list[AgentToolGrant] = Field(default_factory=list, max_length=256)
     mcp_read_roots: list[str] = Field(default_factory=list, max_length=512)
@@ -210,7 +211,14 @@ class AgentInput(Input):
     @model_serializer(mode="wrap")
     def omit_unused_mcp(self, handler):
         value = handler(self)
-        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots", "model", "mac_codex_session"):
+        for key in (
+            "mcp_grants",
+            "mcp_operations",
+            "mcp_read_roots",
+            "model",
+            "mac_codex_session",
+            "output",
+        ):
             if not getattr(self, key):
                 value.pop(key, None)
         return value

@@ -65,3 +65,20 @@ sources = [
   { reference = "env:OPENROUTER_API_KEY_PROJECT_FALLBACK" },
 ]
 ```
+
+### MP3-Ausgabe
+
+Ein OpenRouter-Profil kann zusätzlich ein geprüftes kostenloses Sprachmodell anbieten.
+
+```toml
+[agents.openrouter-speech]
+kind = "openrouter_api"
+openrouter_speech_model = "fish-audio/s3-pro:free"
+```
+
+Der KiraBridge-Prinzipal benötigt die Freigabe für diese Agenten-ID. Ein Auftrag mit
+`output = "speech"` verwendet das konfigurierte Modell und verarbeitet den Prompt als
+reinen Sprechtext. Bei benannten Schlüsselquellen muss eine Route für genau dieses
+Sprachmodell konfiguriert sein. Die Antwort enthält MP3-Audio, Länge und SHA-256 im
+bestehenden Auftragsresultat. KirOS prüft Länge und Prüfsumme beim Schreiben der MP3-Datei.
+[OpenRouter-Sprachmodell](https://openrouter.ai/fish-audio/s3-pro:free)

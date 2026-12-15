@@ -272,6 +272,16 @@ class OutputHistory:
                     {"pane_id": result.get("pane_id"), "expected_pid": result.get("expected_pid")},
                     task_id=task["id"],
                 )
+        elif operation == "agent.execute" and isinstance(result.get("audio_b64"), str):
+            payload = {"audio_b64": result["audio_b64"]}
+            reference = self.capture(
+                task["principal"],
+                "task_media",
+                task["id"],
+                payload,
+                {"operation": operation, "fields": ["audio_b64"]},
+                task_id=task["id"],
+            )
         elif operation in {"terminal.execute", "admin.execute", "agent.execute"}:
             payload = {
                 key: result[key] for key in ("stdout", "stderr") if isinstance(result.get(key), str)

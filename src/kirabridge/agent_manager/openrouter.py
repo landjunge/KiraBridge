@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import re
@@ -24,12 +26,15 @@ from kirabridge.model_router.credentials import (
     CredentialCheck,
     CredentialIdentity,
     CredentialStatus,
+    select_credential,
 )
 from kirabridge.openrouter_models import (
     OPENROUTER_CHAT_API,
     OPENROUTER_DEEPSEEK_MAX_PRICE,
     OPENROUTER_FREE_MODELS,
+    OPENROUTER_FREE_SPEECH_MODEL,
     OPENROUTER_PAID_MODELS,
+    OPENROUTER_SPEECH_API,
     OPENROUTER_TOOL_MODELS,
 )
 from kirabridge.terminal_manager import minimal_environment
@@ -44,6 +49,12 @@ _SCOPED_READ_QUERY_DESCRIPTION = (
     "For file.read, max_bytes is at most 65536. Use the returned next_offset to page "
     "and expected_identity to pin the original file. This tool performs no writes."
 )
+
+
+def _is_mp3(data: bytes) -> bool:
+    return len(data) >= 4 and (
+        data.startswith(b"ID3") or (data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+    )
 
 
 def _credential(config) -> str:
@@ -307,6 +318,8 @@ class OpenRouterAdapter:
             ) from None
 
     async def _execute_bounded(self, task, args, config, roots, running, progress) -> dict:
+        if args.output == "speech":
+            return await self._speech(task, args, config, running)
         model = args.model or config.model
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         model_catalog_revision = None
@@ -483,6 +496,88 @@ class OpenRouterAdapter:
             raise UncertainExecution(
                 "provider_disconnected", "OpenRouter response cannot be confirmed"
             ) from None
+
+    async def _speech(self, task, args, config, running):
+        model = config.openrouter_speech_model
+        if model != OPENROUTER_FREE_SPEECH_MODEL or args.model not in (None, model):
+            raise BridgeError(
+                "agent_output_unsupported", "Select an explicitly configured speech model"
+            )
+        if args.local_tools or args.mcp_grants or args.mcp_operations or args.mcp_read_roots:
+            raise BridgeError("agent_tools_denied", "Speech synthesis accepts text only")
+        if len(args.prompt.encode("utf-8")) > config.openrouter_max_prompt_bytes:
+            raise BridgeError(
+                "provider_input_limit", "OpenRouter prompt exceeds the configured limit"
+            )
+        body = {
+            "model": model,
+            "input": args.prompt,
+            "response_format": "mp3",
+            "provider": {"only": ["fish-audio"], "allow_fallbacks": False},
+        }
+        try:
+            async with self.client_factory(
+                timeout=httpx.Timeout(args.timeout), follow_redirects=False
+            ) as client:
+                await running(
+                    {
+                        "adapter": "openrouter_api",
+                        "model": model,
+                        "event": "provider_speech_request_prepared",
+                    }
+                )
+                key = await self._speech_key(task, config, model)
+                if key in args.prompt:
+                    raise BridgeError("agent_auth", "OpenRouter credential appears in the request")
+                async with client.stream(
+                    "POST",
+                    OPENROUTER_SPEECH_API,
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json=body,
+                ) as response:
+                    if response.status_code != 200:
+                        raise self._http_error(response.status_code)
+                    if response.headers.get("content-type", "").split(";", 1)[0] != "audio/mpeg":
+                        raise UncertainExecution("provider_protocol", "Expected an MP3 response")
+                    audio = await _bounded_body(response, 512 * 1024)
+        except (httpx.HTTPError, OSError):
+            raise UncertainExecution(
+                "provider_disconnected", "OpenRouter speech response cannot be confirmed"
+            ) from None
+        if not _is_mp3(audio) or key.encode() in audio:
+            raise UncertainExecution("provider_protocol", "OpenRouter returned invalid audio")
+        return {
+            "success": True,
+            "text": "Speech audio is available.",
+            "audio_b64": base64.b64encode(audio).decode("ascii"),
+            "evidence": {
+                "adapter": "openrouter_api",
+                "selected_model": model,
+                "output": "speech",
+                "mime_type": "audio/mpeg",
+                "audio_bytes": len(audio),
+                "audio_sha256": hashlib.sha256(audio).hexdigest(),
+                "provider_request_count": 1,
+            },
+        }
+
+    async def _speech_key(self, task, config, model):
+        routes = config.openrouter_credential_routes
+        if routes is None:
+            return _credential(config)
+        access = self.scoped_credentials
+        identity = access.identity_for(task) if access is not None else None
+        if identity is None or model not in routes:
+            raise BridgeError(
+                "credential_scope_unconfirmed", "Speech needs an authorized session and key route"
+            )
+        prepared = await access.prepare(task, {model: routes[model]}, identity)
+        ref, _ = select_credential(routes[model], "openrouter", model, identity, prepared.status)
+        if ref is None:
+            raise BridgeError(
+                "credential_route_unavailable", "No authorized speech key is available"
+            )
+        return await prepared.key_for(task, ref, model, identity)
 
     async def _conversation(
         self,
@@ -856,6 +951,26 @@ class OpenRouterAdapter:
     def _bounded_string(value, limit):
         return value[:limit] if isinstance(value, str) else None
 
+    @staticmethod
+    def _http_error(status):
+        error = (
+            UncertainExecution("provider_unknown", "OpenRouter request outcome is unknown")
+            if status >= 500 or status == 408
+            else BridgeError("provider_rejected", "OpenRouter rejected the request")
+        )
+        error.provider_error = {
+            "provider": "openrouter",
+            "source": "provider_http_status",
+            "http_status": status,
+            "category": {
+                401: "authentication",
+                403: "authentication",
+                402: "payment",
+                429: "rate_limit",
+            }.get(status, "provider"),
+        }
+        return error
+
     async def _post_chat(self, client, body, config, *, get_key=None):
         key = await get_key() if get_key else _credential(config)
         if get_key and key in json.dumps(body, ensure_ascii=False):
@@ -866,26 +981,7 @@ class OpenRouterAdapter:
                 "POST", OPENROUTER_CHAT_API, headers=headers, json=body
             ) as response:
                 if response.status_code != 200:
-                    status = response.status_code
-                    error = (
-                        UncertainExecution(
-                            "provider_unknown", "OpenRouter request outcome is unknown"
-                        )
-                        if status >= 500 or status == 408
-                        else BridgeError("provider_rejected", "OpenRouter rejected the request")
-                    )
-                    error.provider_error = {
-                        "provider": "openrouter",
-                        "source": "provider_http_status",
-                        "http_status": status,
-                        "category": {
-                            401: "authentication",
-                            403: "authentication",
-                            402: "payment",
-                            429: "rate_limit",
-                        }.get(status, "provider"),
-                    }
-                    raise error
+                    raise self._http_error(response.status_code)
                 raw = await _bounded_body(response, _MAX_RESPONSE_BYTES)
                 if get_key:
                     try:
