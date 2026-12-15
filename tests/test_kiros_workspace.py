@@ -1074,6 +1074,11 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     assert ref_a not in json.dumps(result) and ref_b not in json.dumps(result)
     access["accessID"] = "foreign"
     assert (await workspace.member_models("kiros", config, reader=reader, **scope))["models"] == []
+    for invalid_access in (None, {}, "", {"providerID": "openrouter", "accessID": ["B"]}):
+        member["accessReference"] = invalid_access
+        refused = await workspace.member_models("kiros", config, reader=reader, **scope)
+        assert refused["status"] == "unavailable"
+        assert refused["models"] == [] and "account_balance" not in refused
     assert reader.read_provider.await_count == balance_reader.call_count == 2
 
 

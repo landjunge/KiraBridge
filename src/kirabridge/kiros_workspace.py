@@ -265,12 +265,13 @@ async def member_models(
         if cli == "claude" and member.get("cli") != cli:
             return result
         access = member.get("accessReference")
-        if access:
-            lane = config.workflow_control.openrouter_workers.get(member_id)
+        lane = config.workflow_control.openrouter_workers.get(member_id)
+        if access is not None or lane is not None:
+            account = access.get("accessID") if isinstance(access, dict) else None
             if (
-                cli != "kiros" or member.get("cli") != cli or not isinstance(access, dict)
+                cli != "kiros" or member.get("cli") != cli or not isinstance(account, str)
                 or access.get("providerID") != provider or lane is None
-                or lane.workspace_id != workspace_id or access.get("accessID") not in lane.accounts
+                or lane.workspace_id != workspace_id or account not in lane.accounts
             ):
                 return result
             engine = config.agents.get(lane.profile)
@@ -278,7 +279,6 @@ async def member_models(
                 return result
             from kirabridge.agent_manager.tollgate_gate import read_account_balance
 
-            account = access["accessID"]
             reference = lane.accounts[account]
             scoped = reference, engine
             result["account_balance"] = await asyncio.to_thread(
