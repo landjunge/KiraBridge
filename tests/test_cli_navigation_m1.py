@@ -239,6 +239,37 @@ def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection()
     }) == {"confirmed": False}
 
 
+def test_codex_model_viewport_exposes_only_visible_rows():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    first_viewport = MODEL_MENU.replace("enter select", "↓\nenter select")
+    first = inspect_worker_input("codex", {
+        "before": first_viewport, "observe_model_menu": "true",
+    })
+    assert first["confirmed"] and first["menu"]["current"] == 1
+    scrolled = (
+        "Select Model and Effort\n"
+        "↑\n"
+        "› 6. GPT-6-Astra  Model visible.\n"
+        "  7. GPT-6-Sol    Model visible.\n"
+        "↓\n"
+        "enter select · esc back\n"
+    )
+    visible = inspect_worker_input("codex", {
+        "before": scrolled, "observe_model_menu": "true",
+    })
+    assert visible["menu"] == {
+        "first_row": 6, "highlighted": 6, "current": None,
+        "labels": ["GPT-6-Astra", "GPT-6-Sol"],
+    }
+    for key, label, expected in (
+        ("up", "GPT-5.5", False), ("down", "GPT-6-Sol", True), ("enter", "GPT-6-Astra", True),
+    ):
+        assert inspect_worker_input("codex", {
+            "before": scrolled, "confirm_model_label": label, "model_key": key,
+        }) == {"confirmed": expected}
+
+
 def test_live_codex_startup_queue_cannot_confirm_or_repeat_a_model_command():
     from kirabridge.kiros_terminal_frame import inspect_worker_input
 
@@ -282,6 +313,21 @@ def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
         }
     assert inspect_worker_input("codex", {
         "before": REASONING_MENU + "Approval required", "observe_model_menu": "true",
+    }) == {"confirmed": False}
+    observed_0177 = (
+        "Select Reasoning Level for GPT-6.2-Sol\n"
+        "› 1. Low (default)    Fast responses with lighter reasoning\n"
+        "  2. Medium           Balances speed and reasoning depth for everyday tasks\n"
+        "  3. High             Greater reasoning depth for complex problems\n"
+        "  4. Extra high       Extra high reasoning depth for complex problems\n"
+        "  5. More reasoning…  Max and Ultra consume usage limits faster\n"
+        "enter default · s session · esc back\n"
+    )
+    assert inspect_worker_input("codex", {
+        "before": observed_0177, "observe_model_menu": "true",
+    }) == {"confirmed": False, "reasoning_model_label": "GPT-6.2-Sol"}
+    assert inspect_worker_input("codex", {
+        "before": observed_0177, "return": "true",
     }) == {"confirmed": False}
 
 

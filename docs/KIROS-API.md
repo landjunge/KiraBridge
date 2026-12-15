@@ -119,3 +119,8 @@ When Codex opens its model-specific reasoning dialog, the status can
 return `reasoning_selection_required` and the priced `pending_model`
 for the same session and generation. This phase offers no cursor for
 a model action and supplies no proof that the model changed.
+Codex 0.177.4 can show `↓` below the viewport. The match covers only the
+visible numbered rows. The current model may be unknown when its marker
+is outside that viewport. The observed reasoning footer distinguishes
+`enter default` from `s session`. A session-only change must leave the
+saved Codex configuration intact.

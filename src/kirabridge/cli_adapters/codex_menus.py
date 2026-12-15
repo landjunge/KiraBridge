@@ -17,22 +17,32 @@ def model_selector(text):
     lines = [line.strip() for line in text[titles[-1].start() :].splitlines() if line.strip()]
     if not 4 <= len(lines) <= 34 or lines[-1] != "enter select · esc back":
         return None
+    visible = lines[1:-1]
+    clipped_above = visible[0] == "↑"
+    clipped_below = visible[-1] == "↓"
+    visible = visible[int(clipped_above):len(visible) - int(clipped_below)]
     rows = [
         re.fullmatch(r"(› )?([1-9][0-9]*)\. (GPT-[A-Za-z0-9. -]{1,120}?)( \(current\))?  +[^\n]+", row)
-        for row in lines[1:-1]
+        for row in visible
     ]
+    if len(rows) < 2 or not all(rows):
+        return None
+    first = int(rows[0][2])
     if (
-        not all(rows)
-        or [int(row[2]) for row in rows] != list(range(1, len(rows) + 1))
+        (first != 1) != clipped_above
+        or [int(row[2]) for row in rows] != list(range(first, first + len(rows)))
         or sum(bool(row[1]) for row in rows) != 1
-        or sum(bool(row[4]) for row in rows) != 1
         or len({row[3].rstrip() for row in rows}) != len(rows)
     ):
+        return None
+    current = [int(row[2]) for row in rows if row[4]]
+    if len(current) > 1 or (not current and not (clipped_above or clipped_below)):
         return None
     return {
         "labels": [row[3].rstrip() for row in rows],
         "highlighted": next(int(row[2]) for row in rows if row[1]),
-        "current": next(int(row[2]) for row in rows if row[4]),
+        "current": current[0] if current else None,
+        **({"first_row": first} if first != 1 else {}),
     }
 
 
@@ -45,10 +55,17 @@ def reasoning_selector(text):
         return None
     title = titles[-1]
     lines = [line.strip() for line in text[title.end():].splitlines() if line.strip()]
-    if not 3 <= len(lines) <= 10 or lines[-1] != "enter select · esc back":
+    if not 3 <= len(lines) <= 10 or lines[-1] not in {
+        "enter select · esc back", "enter default · s session · esc back",
+    }:
         return None
     rows = [
-        re.fullmatch(r"(› )?([1-9][0-9]*)\. (Low|Medium|High|Extra High|Max|Ultra)(?: \(current\))?  +[^\n]+", line)
+        re.fullmatch(
+            r"(› )?([1-9][0-9]*)\. "
+            r"(Low|Medium|High|Extra [Hh]igh|Max|Ultra|More reasoning…)"
+            r"(?: \((?:current|default)\))?  +[^\n]+",
+            line,
+        )
         for line in lines[:-1]
     ]
     if (

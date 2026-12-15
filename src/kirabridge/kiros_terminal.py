@@ -201,7 +201,7 @@ async def codex_model_status(
     priced = options.get("pricing", {})
     choices = [
         {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
-        for index, label in enumerate(menu["labels"], 1)
+        for index, label in enumerate(menu["labels"], menu.get("first_row", 1))
         if label in labels and labels[label] in priced
     ]
     if not choices:

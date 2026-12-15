@@ -35,7 +35,7 @@ def inspect_worker_input(cli, frame):
             offset = {"enter": 0, "up": -1, "down": 1}.get(frame.get("model_key", "enter"))
             if offset is None:
                 return {"confirmed": False}
-            index = menu["highlighted"] - 1 + offset
+            index = menu["highlighted"] - menu.get("first_row", 1) + offset
             return {"confirmed": (
                 0 <= index < len(menu["labels"])
                 and menu["labels"][index] == frame["confirm_model_label"]
