@@ -76,3 +76,10 @@ models only for the authenticated active session's saved access. A missing
 or changed session, a stale pricing snapshot or a conflicting price class
 leaves no selectable entry for the affected models. The inventory never
 returns the credential reference.
+
+The owned-terminal frame inspector accepts a read-only
+`observe_model_menu: "true"` request for Codex. A recognized visible picker
+returns only its display labels and the one-based highlighted and current
+row numbers. The receipt carries no provider ID, price, or permission to
+send a selection key. Duplicate labels, busy output and incomplete menus
+return an unconfirmed result.

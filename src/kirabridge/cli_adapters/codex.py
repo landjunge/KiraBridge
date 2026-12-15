@@ -33,7 +33,8 @@ class CodexAdapter:
             return None
         if controls or (protocol is not None and protocol.get("state") != "idle"):
             return None
-        if model_selector(text):
+        menu = model_selector(text)
+        if menu is not None:
             header = text.rfind("Select Model and Effort")
             previous = re.split(r"\n[ \t]*\n", text[:header].rstrip())[-1]
             if re.search(r"esc to interrupt|tab to queue message|Approval required", previous):
@@ -44,6 +45,7 @@ class CodexAdapter:
                 "state": "navigation_required",
                 "reason": "known_model_selector",
                 "ui_state": "model_menu",
+                "model_menu": menu,
                 "work_state": "idle" if protocol else "unknown",
                 "input_empty": False,
                 "allowed_actions": ["return_to_input"],

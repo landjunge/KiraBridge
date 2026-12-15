@@ -202,6 +202,29 @@ MODEL_MENU = (
 )
 
 
+def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    frame = {"observe_model_menu": "true", "before": MODEL_MENU}
+    observed = inspect_worker_input("codex", frame)
+    assert observed == {
+        "confirmed": True,
+        "menu": {"labels": ["GPT-6.1-Sol", "GPT-6-Astra"], "highlighted": 1, "current": 1},
+    }
+    shifted = MODEL_MENU.replace("› 1.", "  1.").replace("  2.", "› 2.")
+    assert inspect_worker_input("codex", {**frame, "before": shifted})["menu"] == {
+        **observed["menu"], "highlighted": 2,
+    }
+    for ambiguous in (
+        MODEL_MENU.replace("GPT-6-Astra", "GPT-6.1-Sol"),
+        MODEL_MENU + "Approval required",
+        "• Working (esc to interrupt)\n\n" + MODEL_MENU,
+        MODEL_MENU.replace("enter select · esc back", "enter select"),
+    ):
+        assert inspect_worker_input("codex", {**frame, "before": ambiguous}) == {"confirmed": False}
+    assert inspect_worker_input("claude", frame) == {"confirmed": False}
+
+
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):
     bridge, transport, _, observed = key_visible
     args = await observed(MODEL_MENU)

@@ -10,23 +10,30 @@ from ._legacy_readiness import input_view
 
 
 def model_selector(text):
-    """Complete captured model picker, with no editable query or approval action."""
+    """Read the exact visible model picker, excluding descriptions and scrollback."""
     titles = list(re.finditer(r"(?m)^[ \t]*Select Model and Effort[ \t]*$", text))
     if not titles:
-        return False
+        return None
     lines = [line.strip() for line in text[titles[-1].start() :].splitlines() if line.strip()]
-    if len(lines) < 4 or lines[-1] != "enter select · esc back":
-        return False
+    if not 4 <= len(lines) <= 34 or lines[-1] != "enter select · esc back":
+        return None
     rows = [
-        re.fullmatch(r"(› )?([1-9][0-9]*)\. (GPT-[A-Za-z0-9. -]+?)( \(current\))?  +[^\n]+", row)
+        re.fullmatch(r"(› )?([1-9][0-9]*)\. (GPT-[A-Za-z0-9. -]{1,120}?)( \(current\))?  +[^\n]+", row)
         for row in lines[1:-1]
     ]
-    return bool(
-        all(rows)
-        and [int(row[2]) for row in rows] == list(range(1, len(rows) + 1))
-        and sum(bool(row[1]) for row in rows) == 1
-        and sum(bool(row[4]) for row in rows) == 1
-    )
+    if (
+        not all(rows)
+        or [int(row[2]) for row in rows] != list(range(1, len(rows) + 1))
+        or sum(bool(row[1]) for row in rows) != 1
+        or sum(bool(row[4]) for row in rows) != 1
+        or len({row[3].rstrip() for row in rows}) != len(rows)
+    ):
+        return None
+    return {
+        "labels": [row[3].rstrip() for row in rows],
+        "highlighted": next(int(row[2]) for row in rows if row[1]),
+        "current": next(int(row[2]) for row in rows if row[4]),
+    }
 
 
 def resume_selector(text):
