@@ -623,6 +623,9 @@ async def test_team_cli_calls_real_authenticated_service(http_bridge, tmp_path):
         + '\n[principals.local]\ntoken_env="BRIDGE_TEST_TOKEN"\n'
     )
 
+    env = os.environ.copy()
+    env.pop("KIRABRIDGE_SESSION_FILE", None)
+
     async def command(*arguments):
         process = await asyncio.create_subprocess_exec(
             sys.executable,
@@ -634,10 +637,10 @@ async def test_team_cli_calls_real_authenticated_service(http_bridge, tmp_path):
             *arguments,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=os.environ.copy(),
+            env=env,
         )
         stdout, stderr = await process.communicate()
-        assert process.returncode == 0, stderr.decode()
+        assert process.returncode == 0, (stdout.decode(), stderr.decode())
         return json.loads(stdout)
 
     try:

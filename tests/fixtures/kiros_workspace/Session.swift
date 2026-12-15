@@ -141,8 +141,9 @@ struct SessionFixture {
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
-        workspace.readTeamModels = { cli, done in
-            done(KirOSTeamModelOptions(cli: cli, status: "available", models: ["catalogue-model"]))
+        workspace.readTeamModels = { query, done in
+            done(KirOSTeamModelOptions(cli: query.cli, status: "available", models: ["catalogue-model"],
+                                       pricing: ["catalogue-model": KirOSModelPrice(free: true, input: "0", output: "0")]))
         }
         precondition(workspace.isSolo && workspace.selectedTeam == nil)
         precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
@@ -169,6 +170,7 @@ struct SessionFixture {
         button("Add worker", in: createSheet).performClick(nil)
         let modelPicker = controls(in: createSheet.contentView!, as: NSComboBox.self).first!
         precondition(!modelPicker.isEditable && modelPicker.numberOfItems == 1)
+        precondition(modelPicker.itemObjectValue(at: 0) as? String == "catalogue-model — free")
         precondition(modelPicker.stringValue.isEmpty)
         button("Save", in: createSheet).performClick(nil)
         precondition(owner.attachedSheet === createSheet && created.isEmpty)
