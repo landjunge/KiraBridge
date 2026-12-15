@@ -43,6 +43,23 @@ def inspect_worker_input(cli, frame):
             if highlight in labels:
                 menu["highlighted"] = highlight
             return {"confirmed": True, "menu": menu}
+        if cli == "claude":
+            from kirabridge.cli_adapters.claude import model_picker
+
+            menu = model_picker(before)
+            if menu is None:
+                return {"confirmed": False}
+            if "confirm_model_label" not in frame:
+                return {"confirmed": True, "menu": menu}
+            offset = {"up": -1, "down": 1, "session": 0}.get(frame.get("model_key"))
+            if offset is None:
+                return {"confirmed": False}
+            index = menu["highlighted"] - 1 + offset
+            labels = menu["labels"]
+            return {"confirmed": (
+                0 <= index < len(labels) and labels[index] is not None
+                and labels[index] == frame["confirm_model_label"]
+            )}
         if cli != "codex":
             return {"confirmed": False}
         observation = adapter.observe(before, binding)

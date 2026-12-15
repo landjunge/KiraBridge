@@ -195,3 +195,44 @@ def test_local_alias_resolves_to_claude_adapter_everywhere():
     # visible_handoff.py:849 uses adapter_for(target).protocol_state(binding, observer)
     assert asyncio.run(adapter_for("local").protocol_state(BINDING, None)) is None
     assert adapter_for("nope").observe("", BINDING)["reason"] == "unsupported_cli_program"
+
+
+def test_claude_model_picker_confirms_only_exact_session_selection():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    before = "\n".join([
+        "  Select model",
+        "  Your pick is the default for new sessions. For other models, use --model.",
+        "    1. Default (recommended)  Use the default model (currently Opus 5.5) · $4/$20 per Mtok",
+        "    2. Opus                   Opus 5.5 · For complex work · $4/$20 per Mtok",
+        "    3. Fable                  Fable 5.2 · For your toughest challenges · $8/$40 per Mtok",
+        "    4. Sonnet ✔               Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
+        "  ❯ 5. Haiku                  Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok",
+        "                              ($0.50/$2.50 for prompts over 100k)",
+        "  ◐ Medium effort (default) ←/→ to adjust",
+        "  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
+    ])
+    frame = {"before": before, "observe_model_menu": "true"}
+    result = inspect_worker_input("claude", frame)
+    assert result == {"confirmed": True, "menu": {
+        "labels": [None, "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"],
+        "highlighted": 5, "current": 4,
+    }}
+    for key, label, expected in (
+        ("session", "Haiku 5.5", True),
+        ("session", "Haiku", False),
+        ("session", "Sonnet 5.5", False),
+        ("enter", "Haiku 5.5", False),
+        ("up", "Sonnet 5.5", True),
+        ("down", "Haiku 5.5", False),
+    ):
+        result = inspect_worker_input("claude", {
+            **frame, "confirm_model_label": label, "model_key": key,
+        })
+        assert result == {"confirmed": expected}
+    for stale in (
+        before + "\n  ❯ a new draft",
+        before.replace("s to use this session only", "choose a default"),
+        before.replace("    4. Sonnet", "  ❯ 4. Sonnet"),
+    ):
+        assert inspect_worker_input("claude", {**frame, "before": stale}) == {"confirmed": False}
