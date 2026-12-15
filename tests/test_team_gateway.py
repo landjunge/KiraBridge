@@ -642,9 +642,10 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
     monkeypatch.setattr(kiros_workspace, "member_models", choices)
     monkeypatch.setattr(kiros_team_setup, "prepare", verify)
     monkeypatch.setattr(kiros_team_setup, "save", save)
-    workspace_id = uuid4()
+    workspace_id = str(uuid4())
     request = {
-        "team_id": "gateway", "workspace_id": str(workspace_id), "name": "KirOS", "members": [],
+        "team_id": "gateway", "workspace_id": workspace_id, "name": "KirOS",
+        "members": [], "idempotency_key": "kir-same-request",
     }
     try:
         # A team member may read but cannot change a different owner's roster.
@@ -665,10 +666,35 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
         )
         assert unavailable.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
 
+        restricted = {
+            **request,
+            "members": [
+                {"member_id": str(uuid4()), "cli": "grok", "role": "worker", "model": "grok"}
+            ],
+        }
+        denied_write = await pool.call("owner", "team_kiros_create", {"request": restricted})
+        assert denied_write.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+        assert not prepared and not saved
+
+        owner.approval_mode = "ask"
+        pending = await pool.call("owner", "team_kiros_create", {"request": request})
+        assert pending.structuredContent["error"]["code"] == "approval_required"
+        assert not prepared and not saved
+        owner.approval_mode = "automatic"
+
         done = await pool.call("owner", "team_kiros_create", {"request": request})
         assert done.structuredContent == {
             "workspace_id": str(workspace_id), "state": "saved", "start_state": "not_requested",
         }
+        assert prepared == saved == [workspace_id]
+        from kirabridge.bridge_core.models import BridgeError
+
+        def no_saved_team(request):
+            raise BridgeError("kiros_save_unconfirmed", "Team was deleted")
+
+        monkeypatch.setattr(kiros_team_setup, "read_existing", no_saved_team)
+        replay = await pool.call("owner", "team_kiros_create", {"request": request})
+        assert replay.structuredContent["error"]["code"] == "kiros_save_unconfirmed"
         assert prepared == saved == [workspace_id]
     finally:
         await pool.__aexit__(None, None, None)

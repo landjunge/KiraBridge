@@ -1,7 +1,6 @@
 """Owner-scoped metadata operations for the existing KirOS team workspace."""
 
-from typing import Literal
-from uuid import UUID
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -9,10 +8,13 @@ from kirabridge.bridge_core.models import BridgeError, Input, digest
 from kirabridge.kiros_workspace import member_models
 
 KirosCLI = Literal["codex", "claude", "qwen", "grok", "kiros", "opencode"]
+KirosID = Annotated[
+    str, Field(pattern=r"^(?:[0-9A-Fa-f]{8}-)(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$")
+]
 
 
 class KirosTeamMember(Input):
-    member_id: UUID = Field(strict=False)
+    member_id: KirosID
     cli: KirosCLI
     role: Literal["worker", "coordinator"]
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -30,14 +32,16 @@ class KirosTeamMember(Input):
 
 class KirosTeamCreate(Input):
     team_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
-    workspace_id: UUID = Field(strict=False)
+    workspace_id: KirosID
+    idempotency_key: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=120)
     members: list[KirosTeamMember]
 
 
 class KirosTeamMemberAdd(Input):
     team_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
-    workspace_id: UUID = Field(strict=False)
+    workspace_id: KirosID
+    idempotency_key: str = Field(min_length=1, max_length=128)
     expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     member: KirosTeamMember
 
@@ -63,16 +67,20 @@ def _linked_team(workspace, request, *, required):
     return linked[0]
 
 
+def _member_config(member):
+    return {**member, "id": member["id"].upper()}
+
+
 def _match(team, request):
     if isinstance(request, KirosTeamCreate):
-        if team["name"] != request.name.strip() or team["members"] != [
-            member.saved() for member in request.members
-        ]:
+        if team["name"] != request.name.strip() or [
+            _member_config(member) for member in team["members"]
+        ] != [member.saved() for member in request.members]:
             raise BridgeError("kiros_team_conflict", "The linked team already exists")
         return True
     member = request.member.saved()
     saved = next((row for row in team["members"] if row["id"].upper() == member["id"]), None)
-    if saved is not None and saved != member:
+    if saved is not None and _member_config(saved) != member:
         raise BridgeError("kiros_team_conflict", "The member ID already exists with other settings")
     return saved is not None
 
@@ -93,14 +101,26 @@ def _readback(team, selected_team_id, state):
     }
 
 
-async def prepare(request, config):
-    """Check current saved state and validate new selections before any write."""
+def _current(request, *, required):
     host, kiros_error = _host()
     try:
         workspace = host.load()
     except kiros_error as error:
         raise BridgeError("kiros_setup_unavailable", "Cannot read KirOS workspace") from error
-    team = _linked_team(workspace, request, required=isinstance(request, KirosTeamMemberAdd))
+    return workspace, _linked_team(workspace, request, required=required)
+
+
+def read_existing(request):
+    """Reconcile a reserved operation by its stable saved IDs without replaying it."""
+    workspace, team = _current(request, required=False)
+    if team is None or not _match(team, request):
+        raise BridgeError("kiros_save_unconfirmed", "Read the current KirOS workspace again")
+    return _readback(team, workspace.get("selectedTeamID"), "already_saved")
+
+
+async def prepare(request, config):
+    """Check current saved state and validate new selections before any write."""
+    workspace, team = _current(request, required=isinstance(request, KirosTeamMemberAdd))
     if team is not None and _match(team, request):
         return _readback(team, workspace.get("selectedTeamID"), "already_saved")
     if isinstance(request, KirosTeamMemberAdd):
@@ -111,7 +131,7 @@ async def prepare(request, config):
         members = request.members
     if sum(member.role == "coordinator" for member in members) > 1:
         raise BridgeError("kiros_team_conflict", "Select at most one coordinator")
-    if len({member.member_id for member in members}) != len(members):
+    if len({member.member_id.upper() for member in members}) != len(members):
         raise BridgeError("kiros_team_conflict", "Member IDs must be unique")
     by_cli = {}
     for member in members:
@@ -147,6 +167,11 @@ def save(request):
                         "kiros_team_changed", "KirOS changed. Read the current team again"
                     )
                 members = [request.member]
+            registered = {
+                row["id"].upper() for item in workspace["teams"] for row in item["members"]
+            }
+            if any(member.saved()["id"] in registered for member in members):
+                raise BridgeError("kiros_team_conflict", "A profile ID exists in another team")
             for member in members:
                 host.add_member(
                     team,

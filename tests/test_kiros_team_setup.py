@@ -22,10 +22,14 @@ def host(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_reuses_team_workspace_and_requires_fresh_read_before_adding(host):
     worker = setup.KirosTeamMember(
-        member_id=uuid4(), cli="codex", role="worker", model="codex-model"
+        member_id=str(uuid4()), cli="codex", role="worker", model="codex-model"
     )
     request = setup.KirosTeamCreate(
-        team_id="team", workspace_id=uuid4(), name="Saved team", members=[worker]
+        team_id="team",
+        workspace_id=str(uuid4()),
+        idempotency_key="create",
+        name="Saved team",
+        members=[worker],
     )
     assert await setup.prepare(request, None) is None
     created = setup.save(request)
@@ -41,12 +45,13 @@ async def test_reuses_team_workspace_and_requires_fresh_read_before_adding(host)
     assert document.stat().st_mtime_ns == timestamp
 
     coordinator = setup.KirosTeamMember(
-        member_id=uuid4(), cli="claude", role="coordinator", model="claude-model"
+        member_id=str(uuid4()), cli="claude", role="coordinator", model="claude-model"
     )
     add = setup.KirosTeamMemberAdd(
         team_id=request.team_id,
         workspace_id=request.workspace_id,
         expected_revision=created["workspace_revision"],
+        idempotency_key="add",
         member=coordinator,
     )
     assert await setup.prepare(add, None) is None
@@ -66,10 +71,14 @@ async def test_reuses_team_workspace_and_requires_fresh_read_before_adding(host)
 @pytest.mark.asyncio
 async def test_does_not_save_unverified_models_or_replace_an_existing_coordinator(host):
     member = setup.KirosTeamMember(
-        member_id=uuid4(), cli="codex", role="coordinator", model="not-listed"
+        member_id=str(uuid4()), cli="codex", role="coordinator", model="not-listed"
     )
     request = setup.KirosTeamCreate(
-        team_id="team", workspace_id=uuid4(), name="Saved team", members=[member]
+        team_id="team",
+        workspace_id=str(uuid4()),
+        idempotency_key="create",
+        name="Saved team",
+        members=[member],
     )
     with pytest.raises(BridgeError, match="Select a current TollGate model"):
         await setup.prepare(request, None)
@@ -78,13 +87,50 @@ async def test_does_not_save_unverified_models_or_replace_an_existing_coordinato
     request = request.model_copy(update={"members": [member]})
     assert await setup.prepare(request, None) is None
     created = setup.save(request)
-    other = member.model_copy(update={"member_id": uuid4()})
+    other = member.model_copy(update={"member_id": str(uuid4())})
     add = setup.KirosTeamMemberAdd(
         team_id=request.team_id,
         workspace_id=request.workspace_id,
         expected_revision=created["workspace_revision"],
+        idempotency_key="add",
         member=other,
     )
     with pytest.raises(BridgeError, match="KirOS rejected"):
         setup.save(add)
     assert host.load()["teams"][0]["members"] == [member.saved()]
+
+
+def test_workspace_uses_active_family_layout(host, tmp_path, monkeypatch):
+    legacy = host.workspace_path()
+    family = tmp_path / "Family"
+    tool = family / "KiraBridge"
+    tool.mkdir(parents=True)
+    (tool / "tool.json").write_text('{"layout_state":"active"}')
+    monkeypatch.delenv("KIROS_WORKSPACE_FILE")
+    monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(family))
+    request = setup.KirosTeamCreate(
+        team_id="team", workspace_id=str(uuid4()), idempotency_key="create", name="Team", members=[]
+    )
+    result = setup.save(request)
+    assert result["workspace_id"] == request.workspace_id.upper()
+    assert host.workspace_path() == tool / "config" / "kiros-workspace.json"
+    assert not legacy.exists()
+
+
+def test_member_ids_are_unique_across_swift_uuid_spellings(host):
+    member = setup.KirosTeamMember(
+        member_id=str(uuid4()), cli="codex", role="worker", model="codex-model"
+    )
+    with host.edit() as native:
+        original = host.create_team(native, "Other", bridge_team_id="other")
+        host.add_member(original, "codex", member_id=member.member_id.lower())
+    request = setup.KirosTeamCreate(
+        team_id="team",
+        workspace_id=str(uuid4()),
+        idempotency_key="create",
+        name="Team",
+        members=[member],
+    )
+    with pytest.raises(BridgeError, match="A profile ID exists in another team"):
+        setup.save(request)
+    assert len(host.load()["teams"]) == 1

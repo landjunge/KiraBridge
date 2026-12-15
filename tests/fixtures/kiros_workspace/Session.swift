@@ -89,7 +89,7 @@ struct SessionFixture {
         resize(1310, height: 610)
         workspace.show()
         let worker = KirOSMember(name: "Review", cli: .codex, model: "fixture-model")
-        let coordinator = KirOSMember(cli: .claude, role: .coordinator)
+        let coordinator = KirOSMember(cli: .claude, model: "fixture-coordinator-model", role: .coordinator)
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
@@ -147,7 +147,7 @@ struct SessionFixture {
         ])
         precondition(workerRoles[0].isEnabled && workerRoles[1].isEnabled && !workerRoles[2].isEnabled)
         let coordinatorRow = controls(in: sidebar.view, as: AgentRowView.self).first {
-            $0.accessibilityLabel() == "Claude, Claude · Default model · Coordinator"
+            $0.accessibilityLabel() == "Claude, Claude · fixture-coordinator-model · Coordinator"
         }!
         let coordinatorRoles = controls(in: coordinatorRow.superview!, as: NSButton.self)
         precondition(coordinatorRoles.map { $0.accessibilityValue() as? String } == [
@@ -247,7 +247,8 @@ struct SessionFixture {
         }!
         let profileKey = team.id.uuidString.lowercased() + "." + worker.id.uuidString.lowercased()
         precondition(currentRow.accessibilityIdentifier() == "kiros.profile." + profileKey)
-        precondition(startSession.accessibilityIdentifier() == "kiros.start." + profileKey)
+        precondition(properties.accessibilityIdentifier() == "kiros.profile-tabs." + profileKey)
+        precondition(startSession.accessibilityIdentifier().hasPrefix("kiros.start." + profileKey + "."))
         startSession.performClick(nil)
         precondition(workspace.selectedPane?.id == first && created.count == 1)
 
@@ -255,8 +256,9 @@ struct SessionFixture {
         chooseProperties(2)
         let coordinatorKey = team.id.uuidString.lowercased() + "." + coordinator.id.uuidString.lowercased()
         let staleStart = controls(in: workspace.view, as: NSButton.self).first {
-            $0.accessibilityIdentifier() == "kiros.start." + coordinatorKey
+            $0.accessibilityIdentifier().hasPrefix("kiros.start." + coordinatorKey + ".")
         }!
+        let staleStartID = staleStart.accessibilityIdentifier()
         let previous = try store.load()
         var edited = previous
         let teamIndex = edited.teams.firstIndex { $0.id == team.id }!
@@ -266,6 +268,10 @@ struct SessionFixture {
         staleStart.performClick(nil)
         precondition(created.count == 1)
         precondition(workspace.selectedProfile?.model == "fixture-fresh-model")
+        let freshStart = controls(in: workspace.view, as: NSButton.self).first {
+            $0.accessibilityIdentifier().hasPrefix("kiros.start." + coordinatorKey + ".")
+        }!
+        precondition(freshStart.accessibilityIdentifier() != staleStartID)
         let secondPane = workspace.addPane(for: coordinator.id)!
         precondition(secondPane != first && properties.isHiddenOrHasHiddenAncestor)
         let b = created[1]

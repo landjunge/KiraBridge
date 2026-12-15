@@ -2207,9 +2207,37 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         try:
             principal = identity(ctx)
-            bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+            members = request.members if isinstance(request, KirosTeamCreate) else [request.member]
+
+            def authorize():
+                bridge.teams._team(
+                    principal, request.team_id, "team.manage", manage=True, write=True
+                )
+                bridge.teams._automatic(principal, "team.manage")
+                if members:
+                    scope = bridge.security.principal(principal, "agent.inspect")
+                    if any(member.cli not in scope.agents for member in members):
+                        raise BridgeError(
+                            "kiros_model_unconfirmed", "This CLI is unavailable to the caller"
+                        )
+
+            teams = bridge.teams
+            creating = isinstance(request, KirosTeamCreate)
+            operation = "kiros_team_create" if creating else "kiros_member_add"
+            authorize()
+            previous = teams._previous(principal, request.team_id, operation, request)
+            if previous is not None:
+                return kiros_team_setup.read_existing(request)
             already_saved = await kiros_team_setup.prepare(request, bridge.config)
-            bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+            authorize()
+            with teams.store.transaction():
+                previous = teams._previous(principal, request.team_id, operation, request)
+                if previous is None:
+                    # A reservation survives an uncertain file write. A retry only reads back.
+                    object_id = request.workspace_id if creating else request.member.member_id
+                    teams._remember(principal, request.team_id, operation, request, object_id)
+            if previous is not None:
+                return kiros_team_setup.read_existing(request)
         except BridgeError as error:
             return {"error": {"code": error.code, "message": str(error)}}
         except Exception as error:

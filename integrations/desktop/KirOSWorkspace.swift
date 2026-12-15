@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 
 extension KirOSCLI {
     var displayName: String {
@@ -884,7 +885,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 rows = [evidence]
             }
         }
-        properties.render(name: member.displayName, tab: tab, rows: rows,
+        let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
+        properties.render(name: member.displayName, key: key, tab: tab, rows: rows,
                           teamPicker: showsTeamMenuInCenter ? makeTeamPicker() : nil)
         terminalSurface?.isHidden = true
         properties.isHidden = false
@@ -923,7 +925,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             }
             self.addPane(for: member.id)
         }, showsTitle: true)
-        start.setAccessibilityIdentifier("kiros.start.\(team.id.uuidString.lowercased()).\(member.id.uuidString.lowercased())")
+        if let model = member.model, !model.isEmpty {
+            let input = [member.cli.rawValue, member.role.rawValue, model].joined(separator: "\0")
+            let signature = SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+            let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
+            start.setAccessibilityIdentifier("kiros.start.\(key).\(signature)")
+        }
         rows.append(start)
         return rows
     }
@@ -1198,7 +1205,8 @@ private final class KirOSProfileProperties: SurfaceView {
 
     func focusTabs() { window?.makeFirstResponder(tabs) }
 
-    func render(name: String, tab: KirOSPropertiesTab, rows newRows: [NSView], teamPicker: NSButton?) {
+    func render(name: String, key: String, tab: KirOSPropertiesTab, rows newRows: [NSView],
+                teamPicker: NSButton?) {
         let isNewTab = displayedTab != tab || title.stringValue != name
         displayedTab = tab
         title.stringValue = name
@@ -1213,6 +1221,7 @@ private final class KirOSProfileProperties: SurfaceView {
         self.teamPicker = teamPicker
         if let teamPicker { navigation.addArrangedSubview(teamPicker) }
         tabs.setAccessibilityLabel(workspaceText("Profileigenschaften", "Profile properties"))
+        tabs.setAccessibilityIdentifier("kiros.profile-tabs." + key)
         for item in KirOSPropertiesTab.allCases { tabs.setLabel(item.title, forSegment: item.rawValue) }
         tabs.selectedSegment = tab.rawValue
         for row in rows.arrangedSubviews {

@@ -10,6 +10,7 @@ import re
 import stat
 import sys
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
@@ -288,7 +289,12 @@ def team_host_sessions(team_id, legacy_observer=None):
         if sys.platform == "darwin":
             key = f"{team['id'].lower()}.{row['member_id'].lower()}"
             profiles[-1]["profile_control_id"] = f"kiros.profile.{key}"
-            profiles[-1]["start_control_id"] = f"kiros.start.{key}"
+            profiles[-1]["profile_tabs_id"] = f"kiros.profile-tabs.{key}"
+            profiles[-1]["sessions_segment_index"] = 2
+            model = saved_models.get(row["member_id"])
+            if model:
+                signature = sha256("\0".join((row["cli"], row["role"], model)).encode()).hexdigest()
+                profiles[-1]["start_control_id"] = f"kiros.start.{key}.{signature}"
         if (
             session
             and session["id"] in legacy
