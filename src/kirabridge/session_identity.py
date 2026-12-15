@@ -145,6 +145,19 @@ def reporter_identity(store, principal, session):
     raise BridgeError("session_unauthorized", "Active worker session required")
 
 
+def completed_supervisor_identity(store, principal, session, finished):
+    """Historical identity for a previously committed supervisor receipt only."""
+    row = store.db.execute(
+        "SELECT id,agent,created FROM host_sessions WHERE id=? AND principal=? "
+        "AND state='ended' AND ended>=? AND NOT EXISTS "
+        "(SELECT 1 FROM host_session_launches WHERE session_id=host_sessions.id)",
+        (session, principal, finished),
+    ).fetchone()
+    if not row:
+        raise BridgeError("session_unauthorized", "No matching completed worker identity")
+    return digest([list(row), None])
+
+
 def sessions(store, principal: str | None = None) -> list[dict]:
     """Read issued identities and their lifecycle without credentials or process data."""
     db = store.db

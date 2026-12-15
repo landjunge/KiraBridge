@@ -2216,7 +2216,13 @@ class TeamManager:
                     generation = self._generation(team_id, result["assignee"])
                     work_reporter._check_target(self, result, target, generation, identity)
                 else:
-                    work_reporter.require(self, result, target)
+                    try:
+                        work_reporter.require(self, result, target)
+                    except BridgeError:
+                        proof = work_reporter.terminal_chat_proof(self, result, target)
+                        if not proof:
+                            raise
+                        result["chatgpt_terminal_event"] = proof
             except BridgeError:
                 result["chatgpt_event_route_active"] = False
             else:

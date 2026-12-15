@@ -408,3 +408,153 @@ async def test_bound_chat_event_evidence(
             await push.work_status(sid)
     finally:
         journal.db.close()
+
+
+async def test_debian_fixed_profile_keeps_exact_terminal_receipt(domain, tmp_path, monkeypatch):
+    import json
+    import sys
+    from pathlib import Path
+
+    from test_event_push import SECRET, URL, SimulatedHost
+
+    from kirabridge import return_channel
+    from kirabridge.agent_manager.full_access import bridge_server
+    from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.event_push import EventJournal, EventPush
+    from kirabridge.kiros_workspace import cli_arguments
+    from kirabridge.session_identity import credential_path
+    from kirabridge.team_manager import debian_launch
+    from kirabridge.team_work_event_push import NAME
+
+    host_session = pytest.importorskip("kiros.host_session")
+    monkeypatch.setattr(return_channel, "system", lambda: "debian")
+    monkeypatch.setattr(debian_launch, "system", lambda: "debian")
+    setup(domain, tmp_path)
+    domain.store.db.execute("INSERT INTO team_members VALUES(?, 'chatgpt', 'worker', 1)", (TEAM,))
+    configured = domain.config.team.workers["codex"]
+    configured.execution_scope = "separate_managed_session"
+    profile = domain.config.agents["codex"]
+    profile.executable = sys.executable
+    profile.model = "fixed-approved-model"
+    profile.bridge_tools = True
+    monkeypatch.setattr(domain.config, "_source_path", str(tmp_path / "bridge.toml"))
+    worker = issue(domain.store, "codex", "codex")[0]
+    command = [
+        str(Path(sys.executable).resolve()),
+        *cli_arguments(
+            "codex",
+            profile.model,
+            str(credential_path(domain.config.data_dir, worker)),
+            bridge_server(domain.config._source_path, "codex"),
+        ),
+    ]
+    generation = {
+        "boot": "linux-boot-identity",
+        "pid": 901,
+        "birth": "12345",
+        "ppid": 900,
+        "tdev": 4,
+    }
+    origin = {
+        "source": "launch",
+        "team_id": "workspace",
+        "member_id": "slot",
+        "bridge_team_id": TEAM,
+        "generation": "901-launch",
+    }
+    record = dict(
+        id=worker,
+        bridge_session=worker,
+        owner="python",
+        state="running",
+        pid=901,
+        generation="901-launch",
+        cli="codex",
+        team_id="workspace",
+        member_id="slot",
+        origin=origin,
+        cwd=str(Path(configured.cwd).resolve()),
+        command=command,
+    )
+    rows = [record]
+    monkeypatch.setattr(host_session, "read_registry", lambda *, private: rows if private else [])
+
+    def status(session, request, *, timeout, max_response_bytes, owner_pid):
+        assert session == worker and request == {"action": "status"}
+        assert timeout <= 0.5 and max_response_bytes <= 32768 and owner_pid == 900
+        return record
+
+    monkeypatch.setattr(host_session, "client_request", status)
+    monkeypatch.setattr(
+        debian_launch, "process_generation", lambda pid: generation if pid == 901 else None
+    )
+    actual_arguments = list(command)
+    monkeypatch.setattr(debian_launch, "_running_arguments", lambda pid: actual_arguments)
+    request = work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
+    record["command"] = [command[0], "--model", "different-model", *command[3:]]
+    with pytest.raises(BridgeError, match="fixed worker profile"):
+        domain.delegate("chatgpt", request)
+    record["command"] = command
+    actual_arguments[2] = "model-overridden-by-wrapper"
+    with pytest.raises(BridgeError, match="fixed worker profile"):
+        domain.delegate("chatgpt", request)
+    actual_arguments[2] = profile.model
+    origin["bridge_team_id"] = "foreign-team"
+    with pytest.raises(BridgeError, match="fixed worker profile"):
+        domain.delegate("chatgpt", request)
+    origin["bridge_team_id"] = TEAM
+    item = domain.delegate("chatgpt", request)
+    reference = dict(team_id=TEAM, work_id=item["id"])
+    claim = TeamWorkClaim(**reference, idempotency_key="claim")
+
+    async def authorize(team, identifier):
+        value = domain.work_get("chatgpt", team, identifier)
+        return value if value.get("chatgpt_event_route_active") else None
+
+    events_path = tmp_path / "events"
+    journal = EventJournal(events_path)
+    monkeypatch.setenv("KIRABRIDGE_CHAT_EVENTS_STATE", str(events_path))
+    sender = SimulatedHost()
+    sender.key = SECRET
+    push = EventPush(
+        journal, domain.config.state_path / "bridge.sqlite3", "chatgpt", sender, None, authorize
+    )
+    try:
+        return_channel.sender_pulse(push)
+        sub = await push.subscribe(
+            NAME,
+            dict(team_id=TEAM, task_id=item["id"]),
+            dict(mode="webhook", url=URL, secret=SECRET),
+        )
+        generation["birth"] = "12346"
+        with pytest.raises(BridgeError, match="target does not match"):
+            domain.work_claim("codex", claim, session=worker)
+        generation["birth"] = "12345"
+        accepted = domain.work_claim("codex", claim, session=worker)
+        assert accepted["evidence"]["debian_launch_seal"]
+        domain.work_progress(
+            "codex",
+            TeamWorkProgress(**reference, summary="started", idempotency_key="p"),
+            session=worker,
+        )
+        domain.work_complete(
+            "codex",
+            TeamWorkComplete(**reference, result="done", idempotency_key="done"),
+            session=worker,
+        )
+        # The owner closes the worker after completion. Its earlier pending
+        # events must not inherit the authorization for the terminal report.
+        rows.clear()
+        end(domain.store, worker)
+        lookup = domain.work_get("chatgpt", TEAM, item["id"])
+        assert lookup["chatgpt_terminal_event"]["subscription_id"] == sub["id"]
+        assert await push.deliver_once()
+        assert await push.deliver_once()
+        assert await push.deliver_once()
+        assert not await push.deliver_once()
+        calls = [json.loads(body)["data"] for _, body, _ in sender.calls[1:]]
+        assert [(result["status"], result["event_seq"]) for result in calls] == [
+            ("completed", lookup["chatgpt_terminal_event"]["event_seq"])
+        ]
+    finally:
+        journal.db.close()

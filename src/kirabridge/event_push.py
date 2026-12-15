@@ -886,6 +886,20 @@ class EventPush:
                 authorized = (
                     work is not None and work["session_generation"] == data["session_generation"]
                 )
+                if authorized and (terminal := work.get("chatgpt_terminal_event")):
+                    authorized = terminal["subscription_id"] == sub["id"]
+                    if authorized and terminal["event_seq"] != data["event_seq"]:
+                        with self.journal.transaction():
+                            self.db.execute(
+                                "UPDATE deliveries SET state='rejected', "
+                                "reason='terminal_proof_only' "
+                                "WHERE event_id=? AND state='pending'",
+                                (row["event_id"],),
+                            )
+                            self.journal.observe(
+                                "event_rejected", sub["id"], row["event_id"], "terminal_proof_only"
+                            )
+                        return True
             else:
                 authorized = await self.authorize_task(sub["task_id"])
         except (EventError, httpx.HTTPError, TimeoutError):

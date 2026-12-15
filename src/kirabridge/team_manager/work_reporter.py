@@ -1,7 +1,8 @@
 """Authenticated Team Work reporter. Writers recheck authority inside the work transaction."""
 
 from kirabridge.bridge_core.models import BridgeError, digest
-from kirabridge.session_identity import reporter_identity
+from kirabridge.session_identity import completed_supervisor_identity, reporter_identity
+from kirabridge.team_manager import debian_launch
 
 
 def automatic_route(teams, principal):
@@ -60,26 +61,28 @@ _CLI_PROFILES = {
 }
 
 
-def _target_identity(teams, work, session, identity):
+def _target_identity(teams, work, session, identity, *, launch_seal=None):
     principal = work["assignee"]
     worker = teams.config.team.workers[principal]
     if not worker.agent:
         # Keep the original digest for existing manual inbox assignments.
-        return identity
+        return identity, None
     if principal not in _CLI_PROFILES or worker.agent != principal:
         raise BridgeError("invalid_request", "Target requires a matching Codex or Claude worker")
     teams._team(principal, work["team_id"], "team.read")
     teams._automatic(principal)
     teams._execution_allowed(work)
     profile = teams.config.agents[worker.agent]
+    debian = debian_launch.applies(worker, profile)
+    expected_kind, expected_scope = _CLI_PROFILES[principal]
     if (
-        (profile.kind, worker.execution_scope) != _CLI_PROFILES[principal]
+        profile.kind != expected_kind
+        or (not debian and (worker.execution_scope != expected_scope or profile.model is not None))
         or worker.routing is not None
         or worker.local_tools
         or worker.mcp_grants
         or worker.mcp_read_roots
         or worker.mcp_operations
-        or profile.model is not None
     ):
         raise BridgeError("team_worker_denied", "Worker requires its configured execution route")
     if not teams.store.db.execute(
@@ -89,14 +92,22 @@ def _target_identity(teams, work, session, identity):
         raise BridgeError("session_unauthorized", "Session does not belong to this CLI profile")
     # A switch to a manual inbox, a different executable, cwd or profile must
     # never turn this reservation into authority for a different worker.
-    return digest(["targeted-cli-v1", identity, worker.model_dump(), profile.model_dump()])
+    route = ["targeted-cli-v1", identity, worker.model_dump(), profile.model_dump()]
+    if debian:
+        launch_seal = launch_seal or debian_launch.seal(
+            teams.config, work, session, worker, profile
+        )
+        route.extend(("debian-kiros-launch-v1", launch_seal))
+    elif launch_seal is not None:
+        raise BridgeError("session_unauthorized", "The Debian worker route is no longer authorized")
+    return digest(route), launch_seal
 
 
 def reserve(teams, work_id, request, principal):
     work = {"team_id": request.team_id, "assignee": request.assignee, "assigned_by": principal}
     session = request.assignee_session
     identity = _identity(teams, work["assignee"], session)
-    target = _target_identity(teams, work, session, identity)
+    target, _ = _target_identity(teams, work, session, identity)
     generation = teams._generation(work["team_id"], work["assignee"])
     teams.store.db.execute(
         "INSERT INTO team_work_targets(work_id,session,generation,identity_hash) VALUES(?,?,?,?)",
@@ -104,14 +115,15 @@ def reserve(teams, work_id, request, principal):
     )
 
 
-def _check_target(teams, work, session, generation, identity):
-    target = _target_identity(teams, work, session, identity)
+def _check_target(teams, work, session, generation, identity, *, launch_seal=None):
+    target, seal = _target_identity(teams, work, session, identity, launch_seal=launch_seal)
     if not teams.store.db.execute(
         "SELECT 1 FROM team_work_targets WHERE work_id=? AND session=? "
         "AND generation=? AND identity_hash=?",
         (work["id"], session, generation, target),
     ).fetchone():
         raise BridgeError("session_unauthorized", "Manual assignment target does not match")
+    return seal
 
 
 def require_parent(teams, parent, session):
@@ -128,14 +140,18 @@ def require_parent(teams, parent, session):
 
 def bind(teams, work, session, generation, route=None):
     identity = _identity(teams, work["assignee"], session)
+    seal = None
     if work.get("assignee_session") is not None:
-        _check_target(teams, work, session, generation, identity)
+        seal = _check_target(teams, work, session, generation, identity)
     teams.store.db.execute(
         "INSERT INTO team_work_reporters(work_id,session,generation,identity_hash,route_hash) "
         "VALUES(?,?,?,?,?)",
         (work["id"], session, generation, identity, route),
     )
-    return {"worker_session": session, "session_generation": generation}
+    proof = {"worker_session": session, "session_generation": generation}
+    if seal:
+        proof["debian_launch_seal"] = seal
+    return proof
 
 
 def bind_automatic(teams, work, generation):
@@ -149,17 +165,29 @@ def bind_automatic(teams, work, generation):
         return {}
 
 
-def require(teams, work, session):
+def require(teams, work, session, *, recorded_launch=None):
     principal = work["assignee"]
     generation = teams._generation(work["team_id"], principal)
-    identity = _identity(teams, principal, session)
+    try:
+        identity = _identity(teams, principal, session)
+    except BridgeError:
+        if (
+            not recorded_launch
+            or work["state"] not in {"completed", "failed"}
+            or not work["finished"]
+        ):
+            raise
+        identity = completed_supervisor_identity(teams.store, principal, session, work["finished"])
     bound = teams.store.db.execute(
         "SELECT * FROM team_work_reporters WHERE work_id=?", (work["id"],)
     ).fetchone()
     worker = teams.config.team.workers[principal]
     targeted = work.get("assignee_session") is not None
+    seal = None
     if targeted:
-        _check_target(teams, work, session, generation, identity)
+        seal = _check_target(
+            teams, work, session, generation, identity, launch_seal=recorded_launch
+        )
     automatic = worker.agent and not targeted
     route = automatic_route(teams, principal) if automatic else None
     if (
@@ -174,4 +202,46 @@ def require(teams, work, session):
         raise BridgeError(
             "session_unauthorized", "Worker session or generation does not match the claim"
         )
-    return {"worker_session": session, "session_generation": generation}
+    proof = {"worker_session": session, "session_generation": generation}
+    if seal:
+        proof["debian_launch_seal"] = seal
+    return proof
+
+
+def terminal_chat_proof(teams, work, session):
+    """Authorize only the committed terminal report if its checked PTY has since exited."""
+    evidence = work["evidence"]
+    seal = evidence.get("debian_launch_seal")
+    if (
+        work["state"] not in {"completed", "failed"}
+        or not seal
+        or evidence.get("kind") != "assignee_report"
+    ):
+        return None
+    proof = require(teams, work, session, recorded_launch=seal)
+    generation = proof["session_generation"]
+    result_digest = digest(work["result"])
+    rows = teams.store.db.execute(
+        "SELECT seq,json_extract(metadata,'$.chat_subscription_id') AS subscription "
+        "FROM team_events WHERE team_id=? AND object_id=? AND principal=? "
+        "AND json_extract(metadata,'$.worker_session')=? "
+        "AND json_extract(metadata,'$.session_generation')=? "
+        "AND json_extract(metadata,'$.debian_launch_seal')=? "
+        "AND ((kind='team.work_received' "
+        "AND json_extract(metadata,'$.chat_subscription_id') IS NOT NULL) "
+        "OR (kind=? AND json_extract(metadata,'$.evidence')='assignee_report' "
+        "AND json_extract(metadata,'$.result_sha256')=?)) ORDER BY seq LIMIT 3",
+        (
+            work["team_id"],
+            work["id"],
+            work["assignee"],
+            session,
+            generation,
+            seal,
+            "team.work_" + work["state"],
+            result_digest,
+        ),
+    ).fetchall()
+    if len(rows) == 2 and rows[0]["subscription"] and not rows[1]["subscription"]:
+        return {"subscription_id": rows[0]["subscription"], "event_seq": rows[1]["seq"]}
+    return None
