@@ -444,14 +444,25 @@ struct SessionFixture {
         let menu = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
         let menuCursor = menu["next_cursor"] as! String
         let wrongModel = try command("codex#1", pidA, "bridge.input",
-                                     ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Previous"])
-        precondition(wrongModel["error"] as? String == "session_busy", "\(wrongModel)")
-        let rightModel = try command("codex#1", pidA, "bridge.input",
                                      ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Fixture"])
-        precondition(rightModel["return_sent"] as? Bool == true, "\(rightModel); frame: \(menu["text"] ?? "")")
+        precondition(wrongModel["error"] as? String == "session_busy", "\(wrongModel)")
+        let moved = try command("codex#1", pidA, "bridge.input",
+                                ["key": "up", "cursor": menuCursor, "model_label": "GPT-Fixture"])
+        precondition(moved["navigation_key_sent"] as? String == "up" && moved["return_sent"] as? Bool == false,
+                     "\(moved); frame: \(menu["text"] ?? "")")
+        precondition(awaitText("Ready choice.", in: a))
+        let highlighted = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        let highlightedCursor = highlighted["next_cursor"] as! String
+        let replayedArrow = try command("codex#1", pidA, "bridge.input",
+                                        ["key": "up", "cursor": menuCursor, "model_label": "GPT-Fixture"])
+        precondition(replayedArrow["error"] as? String == "visible_input_changed")
+        let rightModel = try command("codex#1", pidA, "bridge.input",
+                                     ["key": "enter", "cursor": highlightedCursor, "model_label": "GPT-Fixture"])
+        precondition(rightModel["return_sent"] as? Bool == true,
+                     "\(rightModel); frame: \(highlighted["text"] ?? "")")
         precondition(awaitText("fixture-model-confirmed", in: a))
         let replayedModel = try command("codex#1", pidA, "bridge.input",
-                                        ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Fixture"])
+                                        ["key": "enter", "cursor": highlightedCursor, "model_label": "GPT-Fixture"])
         precondition(replayedModel["error"] as? String == "visible_input_changed")
         let updatedMenu = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
         precondition((updatedMenu["text"] as? String)?.components(separatedBy: "fixture-model-confirmed").count == 2)

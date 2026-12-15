@@ -71,17 +71,26 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
         """#!/bin/sh
 [ -t 0 ] || exit 126
 printf 'owned-fixture: %s\\n' "$$"
-menu_open=false
 while IFS= read -r line; do
     if [ "$line" = model-menu ]; then
-        menu_open=true
+        saved_terminal=$(stty -g)
+        stty -icanon -echo min 1 time 0
         printf '%s\\n' 'Select Model and Effort' \
-            '› 1. GPT-Fixture  Free choice.' \
-            '  2. GPT-Previous (current)  Current choice.' \
+            '  1. GPT-Fixture  Free choice.' \
+            '› 2. GPT-Previous (current)  Current choice.' \
             'enter select · esc back'
-    elif [ "$menu_open" = true ] && [ -z "$line" ]; then
-        menu_open=false
-        printf 'fixture-model-confirmed\\n'
+        arrow=$(dd bs=1 count=3 2>/dev/null)
+        if [ "$arrow" = "$(printf '\\033[A')" ]; then
+            printf '%s\\n' 'Select Model and Effort' \
+                '› 1. GPT-Fixture  Ready choice.' \
+                '  2. GPT-Previous (current)  Current choice.' \
+                'enter select · esc back'
+            key=$(dd bs=1 count=1 2>/dev/null)
+            if [ -z "$key" ]; then
+                printf 'fixture-model-confirmed\\n'
+            fi
+        fi
+        stty "$saved_terminal"
     elif [ "$line" = size ]; then
         printf 'owned-size: %s\\n' "$(stty size)"
     else
