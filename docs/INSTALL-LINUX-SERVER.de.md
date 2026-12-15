@@ -79,6 +79,11 @@ Wenn dort schon eine eigene Datei oder ein Link liegt oder du nur
 `--prepare-only` verwendet hast, nutze `<install-dir>/.venv/bin/kiros --version`.
 In älteren Paketen kann KirOS fehlen.
 
+Die passende ChatGPT-Events-Fassade und der Sender liegen als Quellstand unter
+`<install-dir>/integrations/chat-events/` und verwenden den Core aus diesem
+Paket. Richte die vorhandenen Events-Dienste getrennt nach der enthaltenen
+README ein. Die Vorbereitung lässt bestehende Dienste weiterlaufen.
+
 Der Dienst ist die Benutzerunit `kirabridge.service`:
 
 ```sh

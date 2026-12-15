@@ -73,6 +73,11 @@ places the managed command in the same directory as `kirabridge`. If a
 separate file or link already occupies that path, or after `--prepare-only`,
 use `<install-dir>/.venv/bin/kiros --version`. Older packages may lack KirOS.
 
+The matched ChatGPT Events facade and sender source is under
+`<install-dir>/integrations/chat-events/`. It shares this package’s Core source.
+Configure the existing Events services separately as described in the included
+README. Preparation leaves existing service definitions and processes alone.
+
 The service is the user unit `kirabridge.service`:
 
 ```sh
