@@ -275,7 +275,11 @@ async def member_models(
             ):
                 return result
             engine = config.agents.get(lane.profile)
-            if engine is None or engine.kind != "openrouter_api":
+            policy = config.principals.get("kiros")
+            if (
+                engine is None or engine.kind != "openrouter_api"
+                or policy is None or lane.profile not in policy.agents
+            ):
                 return result
             from kirabridge.agent_manager.tollgate_gate import read_account_balance
 
@@ -293,9 +297,10 @@ async def member_models(
     codex_models = _codex_native_models() if cli == "codex" else ()
     if scoped is not None:
         reference, engine = scoped
+        selectable = kiros_launch_choices({lane.profile: engine})["model"][1:]
         routes = {
             model: model for model, route in (engine.openrouter_credential_routes or {}).items()
-            if any(source.reference == reference for source in route.sources)
+            if model in selectable and any(source.reference == reference for source in route.sources)
         }
     elif cli == "kiros":
         routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}

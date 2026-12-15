@@ -1058,6 +1058,11 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
         "workspace_id": team_id, "member_id": member_id,
         "load_workspace": lambda: {"teams": [{"id": str(team_id), "members": [member]}]},
     }
+    denied = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert denied["status"] == "unavailable" and "account_balance" not in denied
+    reader.read_provider.assert_not_awaited()
+    balance_reader.assert_not_called()
+    config.principals["kiros"].agents = ["routed"]
     result = await workspace.member_models("kiros", config, reader=reader, **scope)
     assert result["account_balance"] == {
         "account_id": "A", "status": "observed", "remaining_microusd": 9_000_000,
