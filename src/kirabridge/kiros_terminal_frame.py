@@ -44,10 +44,14 @@ def inspect_worker_input(cli, frame):
                 menu["highlighted"] = highlight
             return {"confirmed": True, "menu": menu}
         if cli == "claude":
-            from kirabridge.cli_adapters.claude import model_picker
+            from kirabridge.cli_adapters.claude import current_model_after_selection, model_picker
 
             menu = model_picker(before)
             if menu is None:
+                if frame.get("observe_model_menu") == "true" and "confirm_model_label" not in frame:
+                    label = current_model_after_selection(before, binding)
+                    if label is not None:
+                        return {"confirmed": False, "current_model_footer": {"label": label}}
                 return {"confirmed": False}
             if "confirm_model_label" not in frame:
                 return {"confirmed": True, "menu": menu}

@@ -118,6 +118,37 @@ def composer(text):
     return None
 
 
+def current_model_after_selection(raw, binding):
+    """Confirm a session-only model receipt against the live Claude banner."""
+    text, unknown = legacy.display_text(raw)
+    found = None if unknown else composer(text)
+    if found is None:
+        return None
+    above, input_rows, _ = found
+    if len(input_rows) != 1 or not re.fullmatch(binding.ready_pattern, input_rows[0].strip()):
+        return None
+    output = [row.strip() for row in above if row.strip()]
+    if len(output) < 4 or output[-2] != "❯ /model":
+        return None
+    receipt = re.fullmatch(
+        r"⎿\s+Set model to ((?:Opus|Fable|Sonnet|Haiku) [0-9]+\.[0-9]+) for this session only",
+        output[-1],
+    )
+    if receipt is None:
+        return None
+    label = receipt[1]
+    banners = [
+        output[index + 1] for index, row in enumerate(output[:-1])
+        if re.fullmatch(r"▐▛███▛█ +Claude Code v[0-9]+\.[0-9]+\.[0-9]+", row)
+    ]
+    if len(banners) != 1 or not re.fullmatch(
+        rf"▝▜██████▀ +{re.escape(label)} · (?:API Usage Billing|Claude (?:Pro|Max|Team|Enterprise))",
+        banners[0],
+    ):
+        return None
+    return label
+
+
 def typed(rows):
     """Input text without the prompt marker and continuation indentation."""
     first = rows[0].lstrip()[len(_PROMPT) :].lstrip("  ")

@@ -287,3 +287,35 @@ async def test_claude_model_status_keeps_paid_choices_read_only(monkeypatch):
     bridge.terminal_queries.execute.assert_awaited_once_with(
         "local", "session.read", {"pane_id": "kiros:claude#1", "expected_pid": 55},
     )
+
+
+def test_claude_reports_current_model_after_session_only_selection():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    before = "\n".join([
+        " ▐▛███▛█   Claude Code v2.1.347",
+        "▝▜██████▀  Haiku 5.5 · API Usage Billing",
+        " ▝▝   ▝▝   /test/project",
+        "❯ /model",
+        "  ⎿  Set model to Haiku 5.5 for this session only",
+        RULE,
+        "❯  ",
+        RULE,
+    ])
+    frame = {"before": before, "observe_model_menu": "true"}
+    assert inspect_worker_input("claude", frame) == {
+        "confirmed": False, "current_model_footer": {"label": "Haiku 5.5"},
+    }
+    for ambiguous in (
+        before.replace("Haiku 5.5 ·", "Sonnet 5.5 ·"),
+        before.replace("❯  ", "❯ another draft"),
+        before.replace("for this session only", "as the default"),
+        before.replace("❯ /model", "❯ tell me about /model"),
+        before.replace(RULE, "⏺ unrelated reply\n" + RULE, 1),
+    ):
+        assert inspect_worker_input("claude", {**frame, "before": ambiguous}) == {
+            "confirmed": False,
+        }
+    assert inspect_worker_input("claude", {
+        **frame, "confirm_model_label": "Haiku 5.5", "model_key": "session",
+    }) == {"confirmed": False}

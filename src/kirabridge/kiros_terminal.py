@@ -213,6 +213,8 @@ async def model_status(
             return {
                 "status": "observed", "session": row["id"], "generation": row["generation"],
                 "current_model": model,
+                **({"credential_status": options.get("credential_status", "unverified")}
+                   if cli == "claude" else {}),
                 **({"current_effort": footer["effort"]} if footer.get("effort") else {}),
                 **({"current_model_matches": model == expected_model} if expected_model is not None else {}),
             }
