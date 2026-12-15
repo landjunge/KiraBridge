@@ -2137,6 +2137,7 @@ private final class KirOSTeamEditor: NSWindowController {
 private final class KirOSMemberRow: NSStackView {
     let id: UUID
     let nameField = NSTextField(string: "")
+    private let original: KirOSMember
     private let cli = NSPopUpButton()
     private let model = NSComboBox()
     private let role = NSPopUpButton()
@@ -2148,6 +2149,7 @@ private final class KirOSMemberRow: NSStackView {
 
     init(member: KirOSMember, canRemove: Bool, readModels: KirOSTeamModelReader?) {
         id = member.id
+        original = member
         self.readModels = readModels
         super.init(frame: .zero)
         orientation = .horizontal
@@ -2233,9 +2235,12 @@ private final class KirOSMemberRow: NSStackView {
     var value: KirOSMember {
         let trim = CharacterSet.whitespacesAndNewlines
         let text = model.stringValue.trimmingCharacters(in: trim)
-        return KirOSMember(id: id, name: nameField.stringValue.trimmingCharacters(in: trim),
-                           cli: selectedCLI, model: text.isEmpty ? nil : text,
-                           role: role.indexOfSelectedItem == 1 ? .coordinator : .worker)
+        var member = original
+        member.name = nameField.stringValue.trimmingCharacters(in: trim)
+        member.cli = selectedCLI
+        member.model = text.isEmpty ? nil : text
+        member.role = role.indexOfSelectedItem == 1 ? .coordinator : .worker
+        return member
     }
 
     func setRole(_ value: KirOSRole) { role.selectItem(at: value == .coordinator ? 1 : 0) }

@@ -10,6 +10,10 @@ struct WorkspaceModelFixture {
         case "preserve-file": try preserveFile(store)
         case "stale-writers": try staleWriters(store)
         case "competing-writer": try competingWriter(store, name: CommandLine.arguments[3])
+        case "access-assignments": try accessAssignments(store)
+        case "verify-access-assignments":
+            let members = try store.load().teams[0].members
+            precondition(members.map { $0.accessReference?.accessID } == ["a", "a", "b", "b", "a"])
         default: fatalError("Unknown test")
         }
     }
@@ -126,5 +130,55 @@ struct WorkspaceModelFixture {
         } catch KirOSWorkspaceError.workspaceChanged {
             print("stale \(name)")
         }
+    }
+
+    static func accessAssignments(_ store: KirOSWorkspaceStore) throws {
+        let workers = (1...5).map { KirOSMember(name: "Worker \($0)", cli: .kiros, model: "model-a") }
+        var team = KirOSTeam(name: "Team", members: workers)
+        for worker in workers { team.layout.appendPane(memberID: worker.id) }
+        let outside = KirOSMember(name: "Worker 5", cli: .kiros, model: "model-a")
+        let otherTeam = KirOSTeam(name: "Other", members: [outside])
+        let initial = KirOSWorkspace(teams: [team, otherTeam], selectedTeamID: team.id)
+        try store.save(initial, expected: KirOSWorkspace())
+
+        let a = KirOSAccessReference(providerID: "openrouter", accessID: "a")
+        let b = KirOSAccessReference(providerID: "openrouter", accessID: "b")
+        let c = KirOSAccessReference(providerID: "openrouter", accessID: "c")
+        func choice(_ member: KirOSMember, _ ref: KirOSAccessReference) -> KirOSAccessChoice {
+            .init(memberID: member.id, cli: member.cli, model: member.model, reference: ref)
+        }
+        let initiallyApproved = zip(workers, [a, a, b, b, c]).map { choice($0.0, $0.1) }
+        let choices = Set(initiallyApproved + [choice(workers[4], a), choice(outside, a)])
+        let first = try store.saveAccessAssignments(
+            Dictionary(uniqueKeysWithValues: zip(workers.map(\.id), [a, a, b, b, c])),
+            for: team.id, approvedChoices: choices, expected: initial
+        )
+        precondition(first.teams[0].members.map(\.accessReference) == [a, a, b, b, c])
+        precondition(first.teams[0].layout == team.layout && first.teams[1] == otherTeam)
+
+        let second = try store.saveAccessAssignments([workers[4].id: a], for: team.id,
+                                                     approvedChoices: choices, expected: first)
+        precondition(second.teams[0].members.prefix(4) == first.teams[0].members.prefix(4))
+        precondition(second.teams[0].members[4].accessReference == a)
+        precondition(second.teams[0].layout == team.layout && second.teams[1] == otherTeam)
+        let saved = try Data(contentsOf: store.url)
+
+        func rejects(_ error: KirOSWorkspaceError, _ requested: [UUID: KirOSAccessReference],
+                     choices: Set<KirOSAccessChoice>, expected: KirOSWorkspace) throws {
+            do {
+                _ = try store.saveAccessAssignments(requested, for: team.id,
+                                                    approvedChoices: choices, expected: expected)
+                fatalError("Rejected assignment was saved")
+            } catch let found as KirOSWorkspaceError {
+                precondition(found == error)
+            }
+            let after = try Data(contentsOf: store.url)
+            precondition(after == saved)
+        }
+        try rejects(.missingMember, [outside.id: a], choices: choices, expected: second)
+        try rejects(.accessNotApproved, [workers[0].id: b, workers[4].id: c], choices: choices, expected: second)
+        let otherModel = KirOSAccessChoice(memberID: workers[4].id, cli: .kiros, model: "other-model", reference: c)
+        try rejects(.accessNotApproved, [workers[4].id: c], choices: [otherModel], expected: second)
+        try rejects(.workspaceChanged, [workers[4].id: c], choices: choices, expected: first)
     }
 }
