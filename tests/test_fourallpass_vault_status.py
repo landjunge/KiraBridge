@@ -71,3 +71,73 @@ def test_vault_items_cannot_impersonate_the_status(role, value_omitted):
         "secure_value_redacted": False, "value_omitted": value_omitted,
     }
     assert status._observed_status({"complete": True, "nodes": [node]}) == "unknown"
+
+
+@pytest.mark.parametrize("scenario", ["unlocked", "already-locked", "wrong-button", "lost-readback"])
+async def test_mcp_lock_uses_one_exact_button_and_never_replays(
+    http_bridge, monkeypatch, tmp_path, scenario,
+):
+    from conftest import request
+
+    bridge, endpoint = http_bridge
+    selected_path = str(tmp_path / "4AllPass.app")
+    monkeypatch.setattr(status, "_registered_app", lambda: selected_path)
+    application = {
+        "bundle_id": status.BUNDLE_ID, "app_path": selected_path, "pid": 42, "started_at": 123.0,
+    }
+    indicator = {
+        "identifier": status.STATUS_ELEMENT, "role": "AXGroup",
+        "description": "4AllPass · Locked" if scenario == "already-locked" else "4AllPass · Vault open",
+        "secure_value_redacted": False, "value_omitted": True,
+    }
+    button = {
+        "identifier": "fourallpass-vault-lock-action", "role": "AXButton",
+        "description": "4AllPass · Sign out" if scenario == "wrong-button" else "4AllPass · Lock",
+        "secure_value_redacted": False, "value_omitted": True, "enabled": True,
+        "actions": ["AXPress"], "element_token": "a" * 32, "revision": "b" * 64,
+    }
+    generation = "12345678-1234-1234-1234-123456789012"
+    actions = []
+
+    async def execute(operation, arguments, **options):
+        assert options["principal"] == "local"
+        if operation == "accessibility.press_metadata":
+            options["revalidate"]()
+            assert arguments == {
+                "pid": 42, "expected_started_at": 123.0, "element_token": "a" * 32,
+                "expected_revision": "b" * 64, "helper_pid": 84, "worker_generation": generation,
+            }
+            actions.append(operation)
+            if scenario != "lost-readback":
+                indicator["description"] = "4AllPass · Locked"
+            return {"effect": "accepted", "action_attempts": 1}
+        assert operation == "accessibility.inspect_metadata"
+        return {
+            "application": application, "helper_pid": 84, "worker_generation": generation,
+            "tree": {"complete": True, "nodes": [dict(indicator), dict(button)]},
+        }
+
+    monkeypatch.setattr(bridge.system_modules, "execute", execute)
+    lock = request("fourallpass.vault.lock", {"pid": 42, "expected_started_at": 123.0}, task_id="lock-vault")
+    async with MCPClientPool() as clients:
+        await clients.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        args = {"request": lock.model_dump()}
+        waiting = (await clients.call("local", "task_request", args)).structuredContent
+        assert waiting["state"] == "created" and waiting["approval_required"] is True
+        assert actions == []
+        await clients.call("local", "task_submit", {**args, "approval": bridge.security.grant("local", lock)})
+        result = await bridge.tasks.wait("local", lock.task_id, timeout=5)
+        if scenario in {"unlocked", "already-locked"}:
+            assert result["state"] == "completed", result
+            count = 1 if scenario == "unlocked" else 0
+            assert result["result"] == {"vault_status": "locked", "action_attempts": count}
+        elif scenario == "wrong-button":
+            assert result["state"] == "failed"
+            assert result["error"]["code"] == "fourallpass_lock_unavailable"
+            count = 0
+        else:
+            assert result["state"] == "unknown"
+            assert result["error"]["code"] == "fourallpass_lock_unknown"
+            count = 1
+        await clients.call("local", "task_request", args)
+        assert actions == ["accessibility.press_metadata"] * count

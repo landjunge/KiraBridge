@@ -124,6 +124,7 @@ for _name in (
     "overview.refresh",
     "tollgate.budget.set_policy",
     "tollgate.worker_budget.set_limit",
+    "fourallpass.vault.lock",
     "tollgate.admission.set_frozen",
     "admin.execute",
 ):

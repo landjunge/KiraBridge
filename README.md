@@ -380,6 +380,8 @@ For macOS navigation, `accessibility.inspect_metadata` reads control labels, rol
 
 The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.list`. It uses the registered 4AllPass installation and the existing automatic metadata-read permission. It returns `locked`, `unlocked` or `unknown` from the visible header indicator.
 
+To lock that vault, request `fourallpass.vault.lock` with the same PID and start time. The separately granted operation uses the current Lock button and reports success after observing the locked indicator. An uncertain reply does not trigger a repeat press.
+
 KirOS displays the last stored balance for the exact saved OpenRouter access under the model field. If TollGate cannot verify that account's snapshot, the display identifies that same account as unavailable.
 
 For one configured KirOS worker, call `tollgate.worker_budget.status` with its workspace and member IDs. The separately granted `tollgate.worker_budget.set_limit` takes the returned `binding` as `expected_binding` and an absolute limit in USD microdollars. TollGate retains the worker's existing spend and rejects increases unless `authorize_increase` is explicitly set. This sets a workflow budget without changing the provider's account balance.

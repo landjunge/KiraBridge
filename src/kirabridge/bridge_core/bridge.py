@@ -67,6 +67,7 @@ from kirabridge.permissions import (
     state_exclusions,
     visible_execution,
 )
+from kirabridge.platform_adapters.macos.control_models import ApplicationTargetInput
 from kirabridge.platform_adapters.macos.status import PlatformStatusInput
 from kirabridge.platform_adapters.macos.system_identity import installed_native_contract
 from kirabridge.platform_adapters.macos.system_models import SYSTEM_INPUTS
@@ -159,6 +160,7 @@ INPUTS = {
     "tollgate.budget.status": EmptyInput,
     "tollgate.budget.set_policy": TollGateBudgetPolicyInput,
     "tollgate.worker_budget.status": TollGateWorkerBudgetInput,
+    "fourallpass.vault.lock": ApplicationTargetInput,
     "tollgate.worker_budget.set_limit": TollGateWorkerBudgetSetInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
@@ -943,6 +945,10 @@ class Bridge:
             return await self.keyboard_profiles.execute(task, args, running)
         if operation in KEYBOARD_INPUTS:
             return await self.keyboard.execute(task, args, running, progress)
+        if operation == "fourallpass.vault.lock":
+            from kirabridge.fourallpass_status import lock_vault
+
+            return await lock_vault(self, principal, task["id"], args, running)
         if operation in SYSTEM_LEAVES:
             if operation == "apps.launch":
                 # Launching a bundle does not bypass the caller's filesystem roots.
