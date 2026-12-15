@@ -55,9 +55,9 @@ def _host():
     return host, KirosError
 
 
-def _linked_team(workspace, request, *, required):
-    linked = [row for row in workspace["teams"] if row.get("bridgeTeamID") == request.team_id]
-    target = str(request.workspace_id).upper()
+def _linked_team(workspace, team_id, workspace_id, *, required):
+    linked = [row for row in workspace["teams"] if row.get("bridgeTeamID") == team_id]
+    target = str(workspace_id).upper()
     if not linked and not required:
         if any(row["id"].upper() == target for row in workspace["teams"]):
             raise BridgeError("kiros_team_conflict", "Workspace ID is in use")
@@ -105,13 +105,23 @@ def _readback(team, selected_team_id, state):
     }
 
 
-def _current(request, *, required):
+def _read_workspace():
     host, kiros_error = _host()
     try:
-        workspace = host.load()
+        return host.load()
     except kiros_error as error:
         raise BridgeError("kiros_setup_unavailable", "Cannot read KirOS workspace") from error
-    return workspace, _linked_team(workspace, request, required=required)
+
+
+def linked_model_workspace(team_id, workspace_id):
+    workspace = _read_workspace()
+    team = _linked_team(workspace, team_id, workspace_id, required=True)
+    return {"teams": [team]}
+
+
+def _current(request, *, required):
+    workspace = _read_workspace()
+    return workspace, _linked_team(workspace, request.team_id, request.workspace_id, required=required)
 
 
 def read_existing(request):

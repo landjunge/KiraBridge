@@ -10,6 +10,7 @@ import traceback
 from collections.abc import Callable
 from functools import cache
 from typing import Any, Literal
+from uuid import UUID
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.utilities.func_metadata import FuncMetadata
@@ -25,7 +26,7 @@ from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
-from kirabridge.kiros_team_setup import KirosCLI, KirosTeamCreate, KirosTeamMemberAdd
+from kirabridge.kiros_team_setup import KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
 from kirabridge.roles import ProductID
@@ -2318,19 +2319,43 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         return await observe_kiros_team(identity(ctx), team_id)
 
     @server.tool(annotations=read)
-    async def team_kiros_models(team_id: str, cli: KirosCLI, ctx: Context) -> dict[str, Any]:
-        """Read the current TollGate choices for a CLI in the KirOS team setup."""
+    async def team_kiros_models(
+        team_id: str, cli: KirosCLI, ctx: Context,
+        workspace_id: KirosID | None = None, member_id: KirosID | None = None,
+    ) -> dict[str, Any]:
+        """Read CLI model choices, or as team owner read one linked worker's access."""
+        from kirabridge.kiros_team_setup import linked_model_workspace
         from kirabridge.kiros_workspace import member_models
 
         try:
             principal = identity(ctx)
-            bridge.teams._team(principal, team_id)
-            scope = bridge.security.principal(principal, "agent.inspect")
-            if cli not in scope.agents:
-                raise BridgeError(
-                    "kiros_model_unconfirmed", "This CLI is unavailable to the caller"
-                )
-            return await member_models(cli, bridge.config)
+
+            def authorize():
+                team = bridge.teams._team(principal, team_id)
+                scope = bridge.security.principal(principal, "agent.inspect")
+                if cli not in scope.agents:
+                    raise BridgeError(
+                        "kiros_model_unconfirmed", "This CLI is unavailable to the caller"
+                    )
+                return team
+
+            team = authorize()
+            if workspace_id is None and member_id is None:
+                return await member_models(cli, bridge.config)
+            if workspace_id is None or member_id is None:
+                raise BridgeError("invalid_arguments", "Provide both workspace_id and member_id")
+            if team["owner"] != principal:
+                raise BridgeError("team_role_denied", "Only the team owner may read a worker's named access")
+
+            saved = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
+            choices = await member_models(
+                cli, bridge.config, workspace_id=UUID(workspace_id), member_id=UUID(member_id),
+                load_workspace=lambda: saved,
+            )
+            current = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
+            if authorize()["owner"] != principal or current != saved:
+                raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
+            return choices
         except BridgeError as error:
             return {"error": {"code": error.code, "message": str(error)}}
         except Exception as error:

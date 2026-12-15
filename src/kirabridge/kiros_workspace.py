@@ -257,19 +257,19 @@ async def member_models(
             member = _saved_model_access(workspace_id, member_id, load_workspace)
         except Exception:
             return result
+        if member.get("cli") != cli:
+            return result
         if live_picker and (
-            member.get("cli") != cli or not isinstance(member.get("model"), str)
+            not isinstance(member.get("model"), str)
             or member["model"].partition("/")[0] != opencode_route
         ):
-            return result
-        if cli == "claude" and member.get("cli") != cli:
             return result
         access = member.get("accessReference")
         lane = config.workflow_control.openrouter_workers.get(member_id)
         if access is not None or lane is not None:
             account = access.get("accessID") if isinstance(access, dict) else None
             if (
-                cli != "kiros" or member.get("cli") != cli or not isinstance(account, str)
+                cli != "kiros" or not isinstance(account, str)
                 or access.get("providerID") != provider or lane is None
                 or lane.workspace_id != workspace_id or account not in lane.accounts
             ):

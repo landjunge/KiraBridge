@@ -1119,13 +1119,19 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
             "start_state": "not_requested",
         }
 
-    async def choices(cli, config):
+    scoped_reads = []
+
+    async def choices(cli, config, **options):
+        if options:
+            scoped_reads.append(options)
         return {"cli": cli, "models": ["catalogue-model"]}
 
     monkeypatch.setattr(kiros_workspace, "member_models", choices)
     monkeypatch.setattr(kiros_team_setup, "prepare", verify)
     monkeypatch.setattr(kiros_team_setup, "save", save)
-    workspace_id = str(uuid4())
+    workspace_id, member_id = str(uuid4()), str(uuid4())
+    linked = {"id": workspace_id, "bridgeTeamID": "gateway", "members": [{"id": member_id}]}
+    monkeypatch.setattr(kiros_team_setup, "_read_workspace", lambda: {"teams": [linked]})
     request = {
         "team_id": "gateway",
         "workspace_id": workspace_id,
@@ -1151,6 +1157,21 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
             "owner", "team_kiros_models", {"team_id": "gateway", "cli": "grok"}
         )
         assert unavailable.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+
+        named = {"team_id": "gateway", "cli": "codex", "workspace_id": workspace_id, "member_id": member_id}
+        peer = bridge.config.principals["other"]
+        peer.capabilities.append("agent.inspect")
+        peer.agents = ["codex"]
+        denied_read = await pool.call("peer", "team_kiros_models", named)
+        assert denied_read.structuredContent["error"]["code"] == "team_role_denied"
+        wrong_workspace = await pool.call("owner", "team_kiros_models", {**named, "workspace_id": str(uuid4())})
+        assert wrong_workspace.structuredContent["error"]["code"] == "kiros_team_conflict"
+        assert not scoped_reads
+        selected = await pool.call("owner", "team_kiros_models", named)
+        assert selected.structuredContent == {"cli": "codex", "models": ["catalogue-model"]}
+        read, = scoped_reads
+        assert str(read["workspace_id"]) == workspace_id and str(read["member_id"]) == member_id
+        assert read["load_workspace"]() == {"teams": [linked]}
 
         restricted = {
             **request,
