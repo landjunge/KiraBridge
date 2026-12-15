@@ -49,6 +49,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)? = nil
         var controlSocket: String? = nil
         var allowsModelPickerKeys = true
+        var allowsClaudeSessionModelKey = false
         var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)? = nil
         var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)? = nil
         var release: ((@escaping (Int32) -> Void) -> Void)? = nil
@@ -95,6 +96,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var outputInFlight = false
     private var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)?
     private var allowsModelPickerKeys = true
+    private var allowsClaudeSessionModelKey = false
     private var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)?
     private var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)?
     private var controlSocket: KirOSTerminalSocket?
@@ -321,6 +323,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         readInbox = prepared.readInbox
         inspectWorkerInput = prepared.inspectWorkerInput
         allowsModelPickerKeys = prepared.allowsModelPickerKeys
+        allowsClaudeSessionModelKey = prepared.allowsClaudeSessionModelKey
         claimWorkerTurn = prepared.claimWorkerTurn
         bridgeSessionID = prepared.bridgeSessionID
         session = owned
@@ -544,7 +547,10 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
         switch request["action"] as? String {
         case "bridge.model_capabilities":
-            reply(["model_picker_keys_available": allowed() && allowsModelPickerKeys])
+            reply([
+                "model_picker_keys_available": allowed() && allowsModelPickerKeys,
+                "claude_session_model_key_available": allowed() && allowsModelPickerKeys && allowsClaudeSessionModelKey,
+            ])
         case "bridge.read":
             guard let limit = request["tail"] as? Int, (1...65536).contains(limit) else {
                 reply(["error": "invalid_arguments"]); return
@@ -566,8 +572,10 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                     reply(["error": "session_unavailable"]); return
                 }
                 let modelEffort = request["model_effort"] as? String
+                let sessionModelKey = key == "session" && modelLabel != nil
+                    && (allowsClaudeSessionModelKey ? modelEffort == nil : modelEffort != nil)
                 guard key == "enter" || (modelLabel != nil && (key == "up" || key == "down"))
-                        || (modelLabel != nil && modelEffort != nil && key == "session") else {
+                        || sessionModelKey else {
                     reply(["error": "invalid_arguments"]); return
                 }
                 sendObservedKey(cursor, key: key, modelLabel: modelLabel, modelEffort: modelEffort, allowed, reply)

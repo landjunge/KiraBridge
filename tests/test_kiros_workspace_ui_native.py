@@ -94,6 +94,39 @@ def offline_opencode_fixture(tmp_path, binary):
     return fixture, root / "worker-state" / "opencode" / "model.json", other_peer
 
 
+def offline_claude_fixture(tmp_path, binary):
+    import json
+    import shlex
+
+    root = tmp_path.resolve()
+    config = root / "claude-config"
+    config.mkdir()
+    key = "synthetic-offline-fixture"
+    (config / ".claude.json").write_text(json.dumps({
+        "hasCompletedOnboarding": True, "theme": "dark",
+        "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+        "projects": {str(root): {"hasTrustDialogAccepted": True}},
+    }))
+    sandbox = root / "claude.sb"
+    sandbox.write_text(
+        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        f'(allow file-write* (subpath "{root}") (literal "/dev/tty") '
+        '(literal "/dev/null") (regex #"^/dev/ttys[0-9]+$"))'
+    )
+    fixture = root / "offline-claude"
+    arguments = [
+        "/usr/bin/env", "-i", f"HOME={root}", f"TMPDIR={root}", f"CLAUDE_CONFIG_DIR={config}",
+        "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "TERM=xterm-256color", "LANG=en_US.UTF-8",
+        f"ANTHROPIC_API_KEY={key}", "ANTHROPIC_BASE_URL=http://127.0.0.1:1",
+        "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+        "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false",
+        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--model", "sonnet",
+    ]
+    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.chmod(0o700)
+    return fixture, config / "settings.json"
+
+
 def compile_workspace_fixture(tmp_path):
     root = Path(__file__).resolve().parents[1]
     desktop = root / "integrations/desktop"
@@ -138,7 +171,8 @@ def compile_workspace_fixture(tmp_path):
             transport,
             "-o",
             binary,
-        ]
+        ],
+        timeout=240,
     )
     return binary, launcher, pty / "web/index.html"
 
@@ -146,12 +180,14 @@ def compile_workspace_fixture(tmp_path):
 @pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
 )
-@pytest.mark.parametrize("cli", ["shell", "codex", "opencode"])
+@pytest.mark.parametrize("cli", ["shell", "codex", "opencode", "claude"])
 def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, cli):
     if cli == "codex" and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
         pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
     if cli == "opencode" and not os.environ.get("KIROS_REAL_OPENCODE"):
         pytest.skip("Set the OpenCode binary for the isolated model picker")
+    if cli == "claude" and not os.environ.get("KIROS_REAL_CLAUDE"):
+        pytest.skip("Set the Claude Code 2.1.347 binary for the isolated model picker")
     binary, launcher, document = compile_workspace_fixture(tmp_path)
     root = Path(__file__).resolve().parents[1]
     fixture = tmp_path / "worker.sh"
@@ -203,6 +239,9 @@ done
     elif cli == "opencode":
         fixture, model_state, other_peer = offline_opencode_fixture(tmp_path, os.environ["KIROS_REAL_OPENCODE"])
         other_state = other_peer.read_bytes()
+    elif cli == "claude":
+        fixture, settings = offline_claude_fixture(tmp_path, os.environ["KIROS_REAL_CLAUDE"])
+        original_settings = settings.read_bytes() if settings.is_file() else None
     if cli != "shell":
         env["KIROS_REAL_MODEL_PROBE"] = cli
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
@@ -223,6 +262,10 @@ done
     if cli == "codex":
         assert "Real Codex changed model in the same native KirOS PTY without changing defaults" in output
         assert config.read_bytes() == original_config
+        return
+    if cli == "claude":
+        assert "Real Claude changed model in the same native KirOS PTY without changing defaults" in output
+        assert (settings.read_bytes() if settings.is_file() else None) == original_settings
         return
     if cli == "opencode":
         assert "Real OpenCode changed model in the same native KirOS PTY" in output

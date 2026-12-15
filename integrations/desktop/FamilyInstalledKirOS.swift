@@ -106,6 +106,7 @@ struct FamilyInstalledKirOS {
                 var terminal = FamilyTerminal.Prepared(command: command, bridgeSessionID: prepared.session)
                 terminal.allowsModelPickerKeys = member.cli != .opencode
                     || prepared.environment["XDG_STATE_HOME"] != nil
+                terminal.allowsClaudeSessionModelKey = member.cli == .claude
                 if let session = prepared.session {
                     terminal.controlSocket = prepared.control_socket
                     terminal.inspectWorkerInput = { frame, completed in

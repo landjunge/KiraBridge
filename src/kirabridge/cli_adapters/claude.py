@@ -3,7 +3,7 @@
 Claude wraps long input over continuation rows, so insertion is compared without
 whitespace. A collapsed paste ("[Pasted text #1 +k lines]") counts as the text only
 when the field was empty before and k matches the text's line count: no Return otherwise.
-No slash, menu, navigation or reply capability is claimed.
+The shared composer advertises literal text only. KirOS verifies its model picker separately.
 """
 
 import json
@@ -24,6 +24,11 @@ _MODEL_ROW = re.compile(
     r"(?:(❯) )?(\d{1,2})\. (Default \(recommended\)|Opus|Fable|Sonnet|Haiku)"
     r"( ✔)? {2,}(.+)"
 )
+_MODEL_PRICE_CONTINUATION = re.compile(
+    r"\$[0-9.]+/\$[0-9.]+ per Mtok(?: \(\$[0-9.]+/\$[0-9.]+ for prompts(?: over [0-9]+k\))?)?"
+    r"|\(\$[0-9.]+/\$[0-9.]+ for prompts over [0-9]+k\)"
+    r"|over [0-9]+k\)"
+)
 
 
 def model_picker(raw):
@@ -38,8 +43,8 @@ def model_picker(raw):
     labels = []
     current = highlighted = None
     for row in rows[heading + 2:-1]:
-        if re.fullmatch(r"\(\$[0-9.]+/\$[0-9.]+ for prompts over [0-9]+k\)", row):
-            if len(labels) < 2:
+        if _MODEL_PRICE_CONTINUATION.fullmatch(row):
+            if not labels:
                 return None
             continue
         if re.fullmatch(r"[◐○●] .+ effort(?: \(default\))? ←/→ to adjust", row):
@@ -139,7 +144,7 @@ def current_model_after_selection(raw, binding):
     label = receipt[1]
     banners = [
         output[index + 1] for index, row in enumerate(output[:-1])
-        if re.fullmatch(r"▐▛███▛█ +Claude Code v[0-9]+\.[0-9]+\.[0-9]+", row)
+        if re.fullmatch(r"▐[▛▂]███[▛▂]█ +Claude Code v[0-9]+\.[0-9]+\.[0-9]+", row)
     ]
     if len(banners) != 1 or not re.fullmatch(
         rf"▝▜██████▀ +{re.escape(label)} · (?:API Usage Billing|Claude (?:Pro|Max|Team|Enterprise))",

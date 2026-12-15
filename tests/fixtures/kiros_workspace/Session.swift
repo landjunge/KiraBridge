@@ -772,6 +772,7 @@ struct SessionFixture {
                 bridgeSessionID: route
             )
             prepared.controlSocket = socket
+            prepared.allowsClaudeSessionModelKey = cli == "claude"
             prepared.inspectWorkerInput = { frame, completed in
                 completed((try? inspectFrame(frame, cli: cli)["confirmed"] as? Bool) == true)
             }
@@ -803,6 +804,41 @@ struct SessionFixture {
             let result = try request("bridge.read", ["tail": 65536])
             precondition(result["next_cursor"] is String, "\(result)")
             return result
+        }
+        if cli == "claude" {
+            let readyBy = Date().addingTimeInterval(35)
+            while Date() < readyBy && !awaitText("Sonnet 5.5 · API Usage Billing", in: terminal) {}
+            precondition(awaitText("Sonnet 5.5 · API Usage Billing", in: terminal))
+            let capability = try request("bridge.model_capabilities", [:])
+            precondition(capability["claude_session_model_key_available"] as? Bool == true)
+            terminal.view.evaluateJavaScript("terminal.input('/model', true)")
+            precondition(awaitText("Switch model (currently Sonnet 5.5)", in: terminal))
+            terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
+            precondition(awaitText("s to use this session only", in: terminal))
+            let menu = try screen()
+            let moved = try request("bridge.input", [
+                "key": "down", "cursor": menu["next_cursor"]!, "model_label": "Haiku 5.5",
+            ])
+            precondition(moved["navigation_key_sent"] as? String == "down", "\(moved); \(menu)")
+            precondition(awaitText("❯ 5. Haiku", in: terminal))
+            let highlighted = try screen()
+            let requestFields: [String: Any] = [
+                "cursor": highlighted["next_cursor"]!, "model_label": "Haiku 5.5",
+            ]
+            let wrongScope = try request("bridge.input", requestFields.merging(["key": "enter"]) { _, rhs in rhs })
+            precondition(wrongScope["error"] as? String == "session_busy", "\(wrongScope)")
+            let selected = try request("bridge.input", requestFields.merging(["key": "session"]) { _, rhs in rhs })
+            precondition(selected["session_key_sent"] as? Bool == true, "\(selected)")
+            precondition(awaitText("Set model to Haiku 5.5 for this session only", in: terminal))
+            let result = try screen()
+            let observed = try inspectFrame([
+                "before": result["text"] as! String, "observe_model_menu": "true",
+            ], cli: cli)
+            precondition(observed["current_model_footer"] as? [String: String] == ["label": "Haiku 5.5"], "\(observed)")
+            precondition(terminal.processID == pid)
+            terminal.close()
+            print("Real Claude changed model in the same native KirOS PTY without changing defaults")
+            return
         }
         if cli == "opencode" {
             let initial = "Big Pickle OpenCode Zen"

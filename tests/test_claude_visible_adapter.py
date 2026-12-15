@@ -218,6 +218,13 @@ def test_claude_model_picker_confirms_only_exact_session_selection():
         "labels": [None, "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"],
         "highlighted": 5, "current": 4,
     }}
+    wrapped = before.replace(" · $2/$10 per Mtok", " ·\n                              $2/$10 per Mtok")
+    wrapped = wrapped.replace(
+        " · $0.10/$0.50 per Mtok\n                              ($0.50/$2.50 for prompts over 100k)",
+        " ·\n                              $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts"
+        "\n                              over 100k)",
+    )
+    assert inspect_worker_input("claude", {**frame, "before": wrapped}) == result
     for key, label, expected in (
         ("session", "Haiku 5.5", True),
         ("session", "Haiku", False),
