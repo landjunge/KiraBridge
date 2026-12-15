@@ -272,8 +272,13 @@ async def test_blocker_before_first_step_is_not_start(domain, tmp_path):
 
 
 @pytest.mark.parametrize("platform", ["macos", "debian"])
-@pytest.mark.parametrize("assigner", ["codex", "chatgpt"])
-async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform, assigner):
+@pytest.mark.parametrize(
+    ("assigner", "with_coordinator"),
+    [("codex", True), ("chatgpt", True), ("chatgpt", False)],
+)
+async def test_bound_chat_event_evidence(
+    domain, tmp_path, monkeypatch, platform, assigner, with_coordinator
+):
     import json
 
     from test_event_push import SECRET, URL, SimulatedHost
@@ -285,6 +290,13 @@ async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform
 
     monkeypatch.setattr(return_channel, "system", lambda: platform)
     dispatcher, coordinator, origin = setup(domain, tmp_path)
+    if not with_coordinator:
+        domain.store.db.execute("UPDATE teams SET coordinator='' WHERE id=?", (TEAM,))
+        domain.store.db.execute(
+            "UPDATE team_members SET role='worker' WHERE team_id=? AND principal='codex'", (TEAM,)
+        )
+        domain.store.db.execute("DELETE FROM team_coordinator_bindings WHERE team_id=?", (TEAM,))
+        assert domain.coordinator_roles.binding(TEAM) is None
     chat_role = "observer" if assigner == "codex" else "worker"
     domain.store.db.execute(
         "INSERT INTO team_members VALUES(?, 'chatgpt', ?, 1)", (TEAM, chat_role)
