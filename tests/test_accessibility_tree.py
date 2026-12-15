@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from kirabridge.platform_adapters.macos.control_models import AccessibilityInspectInput
+from kirabridge.platform_adapters.macos.control_models import AccessibilityInspectInput, AccessibilityMetadataInput
 
 APP = {"pid": 123, "expected_started_at": 123.0}
 TOKEN = {
@@ -290,3 +290,20 @@ def test_native_section_guard_matches_only_the_requested_existing_button(tree_ha
     result = observation(tree_harness, "fourallpass_section_guard")
     assert result["settings"] is True
     assert result["other"] is result["wrong_identifier"] is result["unlisted"] is False
+
+
+def test_fourallpass_controls_prune_the_vault_content_before_the_node_limit(tree_harness):
+    result = observation(tree_harness, "fourallpass_bounded_controls")
+    assert result["complete"] is True
+    assert result["visited"] == 5
+    assert result["controls"] == [
+        "fourallpass-active-section", "fourallpass-section-settings", "fourallpass-vault-lock-status",
+    ]
+
+
+def test_fourallpass_control_scope_requires_a_fresh_app_root():
+    assert AccessibilityMetadataInput(**APP, control_scope="fourallpass", max_depth=16).control_scope == "fourallpass"
+    with pytest.raises(ValidationError):
+        AccessibilityMetadataInput(**APP, control_scope="fourallpass")
+    with pytest.raises(ValidationError):
+        AccessibilityMetadataInput(**APP, **TOKEN, control_scope="fourallpass", max_depth=16)

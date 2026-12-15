@@ -8,6 +8,34 @@ import CoreGraphics
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario == "fourallpass_bounded_controls" {
+            let region = "fourallpass-active-section"
+            let button = "fourallpass-section-settings"
+            let indicator = "fourallpass-vault-lock-status"
+            let largeVault = (0..<2000).map { "fixture-entry-\($0)" }
+            let children = ["root": [indicator, "navigation", region], "navigation": [button], region: largeVault]
+            var visited: [String] = []
+            let snapshot = try! SystemControl.observedTree(
+                root: "root", maxDepth: 8, maxNodes: 16, maxBytes: 16384, budgetMS: 1500
+            ) { node, _ in
+                visited.append(node)
+                let marker = try SystemControl.fourAllPassControlIdentifier(native: nil, dom: node)
+                return SystemControl.TreeObservation(
+                    node: node, token: node,
+                    metadata: marker.map { ["identifier": $0] } ?? [:],
+                    children: SystemControl.fourAllPassDescends(into: marker) ? children[node] ?? [] : []
+                )
+            }
+            let nodes = snapshot.tree["nodes"] as! [[String: Any]]
+            let projection = nodes.compactMap { $0["identifier"] as? String }
+            let receipt: [String: Any] = [
+                "complete": snapshot.tree["complete"] as! Bool, "visited": visited.count,
+                "controls": projection.sorted(), "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
         if scenario == "fourallpass_section_guard" {
             let path = "/Applications/4AllPass.app"
             let bundle = "de.netzwerkpunkt.fourallpass"

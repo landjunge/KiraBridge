@@ -53,7 +53,7 @@ def _observed_status(tree):
         if not isinstance(node, dict):
             return "unknown"
         identifier = node.get("identifier")
-        if identifier not in ("", STATUS_ELEMENT):
+        if identifier != STATUS_ELEMENT:
             continue
         trusted_metadata = (
             node.get("role") in ("AXGroup", "AXStatus")
@@ -83,6 +83,7 @@ def _tree_arguments(pid, expected_started_at):
     return {
         "pid": pid, "expected_started_at": expected_started_at,
         "max_depth": 16, "max_nodes": 512, "tree_budget_ms": 4000,
+        "control_scope": "fourallpass",
     }
 
 
@@ -91,9 +92,7 @@ def _observed_section(tree):
         return "unknown"
     regions = []
     for node in tree["nodes"]:
-        if node.get("role") not in {"AXGroup", "AXLandmarkRegion"} or node.get("identifier") not in (
-            "", "fourallpass-active-section",
-        ) or node.get("value_omitted") is not True or node.get("secure_value_redacted") is not False:
+        if node.get("role") not in {"AXGroup", "AXLandmarkRegion"} or node.get("identifier") != "fourallpass-active-section" or node.get("value_omitted") is not True or node.get("secure_value_redacted") is not False:
             continue
         labels = (node.get("title"), node.get("description"))
         matches = [
@@ -109,7 +108,7 @@ def _observed_section(tree):
 def _control_button(tree, identifier, names):
     candidates = [
         node for node in tree["nodes"] if (
-            node.get("identifier") in ("", identifier)
+            node.get("identifier") == identifier
             and node.get("role") == "AXButton"
             and node.get("value_omitted") is True
             and node.get("secure_value_redacted") is False
@@ -134,7 +133,7 @@ async def vault_status(bridge, principal, *, pid, expected_started_at):
         _tree_arguments(pid, expected_started_at), max_bytes=300000,
     )
     result = observed.get("result") or {}
-    if not _matching_app(result, path, pid, expected_started_at) or (
+    if result.get("control_scope") != "fourallpass" or not _matching_app(result, path, pid, expected_started_at) or (
         await asyncio.to_thread(_registered_app) != path
     ):
         return {"vault_status": "unknown"}
@@ -173,6 +172,8 @@ async def operate_vault(bridge, principal, task_id, operation, target, running):
         initial = await read()
         if not _matching_app(initial, path, pid, started_at):
             raise BridgeError("fourallpass_target_unknown", "The registered 4AllPass process changed")
+        if initial.get("control_scope") != "fourallpass":
+            raise BridgeError(error_prefix + "_unavailable", "The native helper did not verify the control scope")
         tree = initial.get("tree") or {}
         unlocked = _observed_status(tree) == "unlocked"
         current = observe(tree) if section is None or unlocked else "unknown"
@@ -209,7 +210,8 @@ async def operate_vault(bridge, principal, task_id, operation, target, running):
             current = await read()
             current_tree = current.get("tree") or {}
             confirmed = (
-                _matching_app(current, path, pid, started_at)
+                current.get("control_scope") == "fourallpass"
+                and _matching_app(current, path, pid, started_at)
                 and (section is None or _observed_status(current_tree) == "unlocked")
                 and observe(current_tree) == desired
                 and await asyncio.to_thread(_registered_app) == path

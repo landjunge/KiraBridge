@@ -30,7 +30,9 @@ async def test_mcp_returns_only_registered_4allpass_indicator(http_bridge, monke
         "secure_value_redacted": False, "value_omitted": True,
     }
     tree = {"complete": True, "nodes": [node, {"role": "AXButton", "title": "Synthetic vault item"}]}
-    read = AsyncMock(return_value={"result": {"application": application, "tree": tree}})
+    read = AsyncMock(return_value={"result": {
+        "application": application, "tree": tree, "control_scope": "fourallpass",
+    }})
     monkeypatch.setattr(bridge.native_queries, "execute", read)
 
     async with MCPClientPool() as clients:
@@ -42,6 +44,10 @@ async def test_mcp_returns_only_registered_4allpass_indicator(http_bridge, monke
 
         assert await current() == {"vault_status": "locked"}
         assert read.await_args.args[:2] == ("local", "accessibility.inspect_metadata")
+        assert read.await_args.args[2]["control_scope"] == "fourallpass"
+        read.return_value["result"].pop("control_scope")
+        assert await current() == {"vault_status": "unknown"}
+        read.return_value["result"]["control_scope"] = "fourallpass"
         node["description"] = "4AllPass · Vault open"
         assert await current() == {"vault_status": "unlocked"}
         tree["nodes"].append(dict(node, description="4AllPass · Locked"))
@@ -131,6 +137,7 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         assert operation == "accessibility.inspect_metadata"
         return {
             "application": application, "helper_pid": 84, "worker_generation": generation,
+            "control_scope": "fourallpass",
             "control_contracts": [] if scenario == "old-helper" else [contract],
             "tree": {"complete": True, "nodes": [dict(indicator), dict(button), dict(region)]},
         }

@@ -158,7 +158,7 @@ enum SystemControl {
     // Cocoa text views can report .failure for these optional descriptive
     // fields. This is not a license to ignore transport or classification errors.
     static func unavailableOptionalMetadata(_ name: String, status: AXError) -> Bool {
-        status == .failure && [kAXDescriptionAttribute, kAXIdentifierAttribute].contains(name)
+        status == .failure && [kAXDescriptionAttribute, kAXIdentifierAttribute, "AXDOMIdentifier"].contains(name)
     }
     static func attribute(_ element: AXUIElement, _ name: String,
                           unavailableMetadata: (String) -> Void = { _ in }) -> CFTypeRef? {
@@ -731,6 +731,89 @@ enum SystemControl {
             "worker_generation": String(describing: SystemBridgeRuntime.generation),
             "tree": snapshot.tree, "effect": "none", "permission_requested": false]
     }
+    static let fourAllPassControlIdentifiers: Set<String> = [
+        "fourallpass-vault-lock-status", "fourallpass-vault-lock-action", "fourallpass-active-section",
+        "fourallpass-section-entries", "fourallpass-section-browser",
+        "fourallpass-section-access", "fourallpass-section-settings",
+    ]
+
+    static func fourAllPassControlIdentifier(native: String?, dom: String?) throws -> String? {
+        let identifiers = Set([native, dom].compactMap { $0 }.filter(fourAllPassControlIdentifiers.contains))
+        guard identifiers.count <= 1 else {
+            throw failure("macos_tree_changed", "4AllPass control identifiers disagree")
+        }
+        return identifiers.first
+    }
+
+    static func fourAllPassDescends(into identifier: String?) -> Bool {
+        identifier != "fourallpass-active-section"
+    }
+
+    static func inspectFourAllPassControls(_ args: [String: Any], app: NSRunningApplication,
+                                           root: AXUIElement) throws -> [String: Any] {
+        guard app.bundleIdentifier == "de.netzwerkpunkt.fourallpass",
+              args["element_token"] == nil else {
+            throw failure("macos_target_changed", "4AllPass control scope requires the exact app root")
+        }
+
+        func identifier(_ element: AXUIElement, deadline: Double) throws -> String? {
+            try prepareTreeElement(element, deadline: deadline)
+            return try fourAllPassControlIdentifier(
+                native: treeAttribute(element, kAXIdentifierAttribute, deadline: deadline) as? String,
+                dom: treeAttribute(element, "AXDOMIdentifier", deadline: deadline) as? String
+            )
+        }
+
+        let snapshot = try observedTree(root: TreeReference(element: root),
+            maxDepth: integer(args, "max_depth", 0), maxNodes: integer(args, "max_nodes", 256),
+            maxBytes: integer(args, "max_tree_bytes", 262144),
+            budgetMS: integer(args, "tree_budget_ms", 1500)
+        ) { reference, deadline in
+            let element = reference.element
+            try checkElementOwner(element, pid: app.processIdentifier)
+            let marker = try identifier(element, deadline: deadline)
+            let descend = fourAllPassDescends(into: marker)
+            let children = try descend
+                ? treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
+                : []
+            var metadata: [String: Any] = [:]
+            var token = UUID().uuidString
+            if let marker {
+                metadata = try treeSummary(element, deadline: deadline, metadataOnly: true)
+                let fresh = try treeSummary(element, deadline: deadline, metadataOnly: true)
+                guard fresh["revision"] as? String == metadata["revision"] as? String else {
+                    throw failure("macos_tree_changed", "4AllPass control changed during observation")
+                }
+                metadata["identifier"] = marker
+                token = try remember(element, app: app, messagingTimeout: 0.1)
+            }
+            let finalChildren = try descend
+                ? treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
+                : []
+            guard try identifier(element, deadline: deadline) == marker,
+                  sameElements(children, finalChildren) else {
+                throw failure("macos_tree_changed", "4AllPass control tree changed during observation")
+            }
+            return TreeObservation(node: reference, token: token, metadata: metadata,
+                children: children.map { TreeReference(element: $0) })
+        }
+        _ = try target(args)
+        try axGranted()
+        var tree = snapshot.tree
+        let rows = tree["nodes"] as? [[String: Any]] ?? []
+        let projected = rows.filter { $0["identifier"] != nil }.map { row in
+            row.filter { !["parent_token", "depth", "children_returned", "children_total",
+                          "children_truncated"].contains($0.key) }
+        }
+        tree["nodes"] = projected
+        tree["node_count"] = projected.count
+        tree.removeValue(forKey: "bytes")
+        return ["application": try appIdentity(app), "tree": tree, "control_scope": "fourallpass",
+                "helper_pid": Int(ProcessInfo.processInfo.processIdentifier),
+                "worker_generation": String(describing: SystemBridgeRuntime.generation),
+                "effect": "none", "permission_requested": false]
+    }
+
     static func inspect(_ args: [String: Any], metadataOnly: Bool = false) throws -> [String: Any] {
         guard !metadataOnly || integer(args, "value_offset", 0) == 0 else {
             throw failure("invalid_cursor", "Metadata reads do not support value pagination")
@@ -738,6 +821,9 @@ enum SystemControl {
         let app = try target(args)
         try axGranted()
         let root = args["element_token"] is String ? try element(args, app: app) : AXUIElementCreateApplication(app.processIdentifier)
+        if args["control_scope"] as? String == "fourallpass", metadataOnly {
+            return try inspectFourAllPassControls(args, app: app, root: root)
+        }
         if integer(args, "max_depth", 0) > 0 { return try inspectTree(args, app: app, root: root, metadataOnly: metadataOnly) }
         let metadata = try summary(root, metadataOnly: metadataOnly)
         let token = try remember(root, app: app)

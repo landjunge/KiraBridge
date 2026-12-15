@@ -378,7 +378,7 @@ The separately granted `tollgate.admission.status` and `tollgate.admission.set_f
 
 For macOS navigation, `accessibility.inspect_metadata` reads control labels, roles and actions without requesting AXValue. Pass the exact target, element token, worker identity and element revision to `accessibility.press_metadata` for one AXPress. Read the resulting view to verify the app acted. Labels and descriptions still come from the target app.
 
-The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.list`. It uses the registered 4AllPass installation and the existing automatic metadata-read permission. It returns `locked`, `unlocked` or `unknown` from the visible header indicator.
+The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.list`. It uses the registered 4AllPass installation and the existing automatic metadata-read permission. It returns `locked`, `unlocked` or `unknown` from the visible header indicator. The native read restricts the snapshot to the named header and navigation controls and skips the vault contents.
 
 To lock that vault, request `fourallpass.vault.lock` with the same PID and start time. The separately granted operation uses the current Lock button and reports success after observing the locked indicator. An uncertain reply does not trigger a repeat press. An older helper must be updated before it can verify this Lock control.
 

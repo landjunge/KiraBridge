@@ -394,7 +394,7 @@ Mit den getrennt berechtigten Operationen `tollgate.admission.status` und `tollg
 
 Für die macOS-Navigation liest `accessibility.inspect_metadata` Beschriftungen, Rollen und Aktionen, ohne AXValue abzufragen. `accessibility.press_metadata` verwendet das genaue Ziel, Element-Token, Worker-Identität und die Elementrevision für einen einzelnen AXPress. Ob die App reagiert hat, zeigt eine erneute Abfrage der Ansicht. Beschriftungen und Beschreibungen stammen weiterhin aus der Ziel-App.
 
-Die MCP-Abfrage `fourallpass_vault_status` verwendet PID und Startzeit aus `apps.list`. Sie nutzt die registrierte 4AllPass-Installation und das bestehende automatische Leserecht für Bedienmetadaten. Das Ergebnis aus der sichtbaren Kopfleiste lautet `locked`, `unlocked` oder `unknown`.
+Die MCP-Abfrage `fourallpass_vault_status` verwendet PID und Startzeit aus `apps.list`. Sie nutzt die registrierte 4AllPass-Installation und das bestehende automatische Leserecht für Bedienmetadaten. Das Ergebnis aus der sichtbaren Kopfleiste lautet `locked`, `unlocked` oder `unknown`. Die native Abfrage beschränkt sich auf die benannten Bedienelemente der Kopf- und Seitenleiste und lässt den Tresorinhalt aus.
 
 Zum Sperren dient `fourallpass.vault.lock` mit derselben PID und Startzeit. Der getrennt berechtigte Auftrag verwendet die aktuelle Sperrtaste. Erfolg setzt voraus, dass die Anzeige danach den gesperrten Tresor meldet. Bei unklarer Rückmeldung erfolgt kein weiterer Tastendruck. Für diese Prüfung muss der native Helfer die 4AllPass-Sperrtaste unterstützen.
 

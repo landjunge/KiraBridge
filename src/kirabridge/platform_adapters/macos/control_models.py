@@ -82,6 +82,13 @@ class AccessibilityInspectInput(ApplicationTargetInput):
 
 class AccessibilityMetadataInput(AccessibilityInspectInput):
     value_offset: Literal[0] = 0
+    control_scope: Literal["fourallpass"] | None = None
+
+    @model_validator(mode="after")
+    def fresh_control_scope(self):
+        if self.control_scope is not None and (not self.max_depth or self.element_token is not None):
+            raise ValueError("A control scope requires a fresh app-root tree")
+        return self
 
 
 class AccessibilityElementInput(ApplicationTargetInput):
