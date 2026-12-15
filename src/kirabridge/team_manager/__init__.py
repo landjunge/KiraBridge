@@ -13,6 +13,7 @@ import uuid
 from contextvars import ContextVar
 from pathlib import Path
 
+from kirabridge import team_work_event_push
 from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, canonical, digest
 from kirabridge.permissions import automatic_for
@@ -2042,9 +2043,14 @@ class TeamManager:
                     "assignee_availability": self._member_availability(member, targeted=targeted),
                 }
             if request.notify_chatgpt:
-                if not targeted or principal != "codex" or team["coordinator"] != principal:
+                if not targeted or (
+                    principal != "chatgpt"
+                    and (principal != "codex" or team["coordinator"] != principal)
+                ):
                     raise BridgeError(
-                        "team_role_denied", "Only the bound Codex coordinator may opt in"
+                        "team_role_denied",
+                        "Chat return requires a targeted assignment from the chat "
+                        "or its bound Codex coordinator",
                     )
                 self._team("chatgpt", request.team_id, "team.read")
             self.store.assert_accepting()
@@ -2102,6 +2108,7 @@ class TeamManager:
                 targeted_wake.enroll(self, work_id, principal, session)
                 if (
                     request.notify_chatgpt
+                    and principal == "codex"
                     and not self.store.db.execute(
                         "SELECT 1 FROM team_work_wakes WHERE work_id=?", (work_id,)
                     ).fetchone()
@@ -2132,17 +2139,20 @@ class TeamManager:
             "assignee_availability": self._member_availability(member, targeted=targeted),
         }
 
-    def work_get(self, principal, team_id, work_id):
-        result = self._checked_work(principal, team_id, work_id)
-        if (
-            principal == "chatgpt"
-            and self.store.db.execute(
+    def _chat_return_requested(self, work):
+        return (
+            self.store.db.execute(
                 "SELECT 1 FROM team_events WHERE team_id=? AND object_id=? "
                 "AND kind='team.work_created' AND principal=? "
                 "AND json_extract(metadata,'$.chatgpt_return')=1",
-                (team_id, work_id, result["assigned_by"]),
+                (work["team_id"], work["id"], work["assigned_by"]),
             ).fetchone()
-        ):
+            is not None
+        )
+
+    def work_get(self, principal, team_id, work_id):
+        result = self._checked_work(principal, team_id, work_id)
+        if principal == "chatgpt" and self._chat_return_requested(result):
             result["chatgpt_return"] = True
         if (
             principal == "chatgpt"
@@ -2150,7 +2160,9 @@ class TeamManager:
             and (target := result.get("assignee_session"))
         ):
             try:
-                if result.get("chatgpt_return") and not targeted_wake.origin_active(self, work_id):
+                if result["assigned_by"] != principal and not targeted_wake.origin_active(
+                    self, work_id
+                ):
                     raise BridgeError("coordinator_session_unavailable", "Coordinator changed")
                 if result["state"] == "queued_manual":
                     identity = work_reporter._identity(self, result["assignee"], target)
@@ -2320,6 +2332,19 @@ class TeamManager:
                 raise BridgeError("state_conflict", "Manual work is no longer awaiting receipt")
             generation = self._generation(request.team_id, principal)
             proof = work_reporter.bind(self, work, session, generation)
+            if work.get("assignee_session") and self._chat_return_requested(work):
+                route = self.work_get("chatgpt", request.team_id, request.work_id)
+                subscription = None
+                if route.get("chatgpt_event_route_active"):
+                    subscription = team_work_event_push.verified_chat_subscription(
+                        self.config, work
+                    )
+                if subscription is None:
+                    raise BridgeError(
+                        "team_chat_binding_unconfirmed",
+                        "Bind the exact target chat and worker session before accepting this work",
+                    )
+                proof["chat_subscription_id"] = subscription
             self.store.db.execute(
                 "UPDATE team_work SET state=?,claimed=?,session_generation=?,evidence=? WHERE id=?",
                 (

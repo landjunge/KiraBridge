@@ -576,6 +576,8 @@ class EventPush:
                 if not work:
                     raise EventError("team_work_subscription_denied")
                 if not binding:
+                    if work.get("chatgpt_return") is not True:
+                        raise EventError("team_work_subscription_requires_chat_return")
                     other = self.db.execute(
                         "SELECT 1 FROM subscriptions WHERE principal=? AND task_id=? "
                         "AND target LIKE 'team-push:%'",
@@ -605,7 +607,10 @@ class EventPush:
                 await self.verify_callback(sub_id, secret, url)
             if is_team:
                 work = await self._authorize_work_binding(binding)
-                if not work or (existing is None and work["state"] != "queued_manual"):
+                if not work or (
+                    existing is None
+                    and (work["state"] != "queued_manual" or work.get("chatgpt_return") is not True)
+                ):
                     raise EventError("team_work_subscription_denied")
             expires = now + (ttl_ms or 86400000) / 1000
             old = (

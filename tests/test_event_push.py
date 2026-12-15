@@ -600,6 +600,9 @@ async def test_exact_team_work_push_excludes_history_and_foreign_session(push, b
     add("team.work_progress")
     delivery = {"mode": "webhook", "url": URL, "secret": SECRET}
     args = {"team_id": team_id, "task_id": work_id}
+    with pytest.raises(EventError, match="requires_chat_return"):
+        await push.subscribe(NAME, args, delivery)
+    work["chatgpt_return"] = True
     sub = await push.subscribe(NAME, args, delivery)
     work["state"] = "accepted_manual"
     with pytest.raises(EventError, match="requires_unaccepted"):

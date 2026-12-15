@@ -3,7 +3,10 @@
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing
+
+from kirabridge import return_channel as channel
 
 NAME = "kirabridge.team.work"
 TARGET = "team-push:"
@@ -16,10 +19,49 @@ KINDS = {
 }
 
 
-def source(path):
-    connection = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
+def source(path, *, timeout=5):
+    connection = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=timeout)
     connection.row_factory = sqlite3.Row
     return closing(connection)
+
+
+def verified_chat_subscription(config, work) -> str | None:
+    """Read the exact active callback from the same private journal as the sender."""
+    host = channel.system()
+    if host not in {"macos", "debian"}:
+        return None
+    try:
+        path = channel.private_journal_path()
+        if path is None:
+            return None
+        identity = channel.identity(config.state_path / "bridge.sqlite3", host)
+        with source(path, timeout=1) as db:
+            db.execute("BEGIN")
+            pulse = channel.setting(db, channel.PULSE)
+            now = time.time()
+            if pulse.get("source") != identity or not 0 <= now - pulse["at"] < 20:
+                return None
+            rows = db.execute(
+                "SELECT id,target FROM subscriptions WHERE principal='chatgpt' AND task_id=? "
+                "AND target=?||id AND state='active' AND verified>0 AND verified<=? AND expires>? "
+                "LIMIT 2",
+                (work["id"], TARGET, now, now),
+            ).fetchall()
+            if len(rows) != 1:
+                return None
+            binding = channel.setting(db, rows[0]["target"])
+            expected = {
+                "host": host,
+                "source": identity,
+                "team_id": work["team_id"],
+                "work_id": work["id"],
+                "assignee": work["assignee"],
+                "session": work["assignee_session"],
+            }
+            if all(binding.get(key) == value for key, value in expected.items()):
+                return rows[0]["id"]
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def latest(path, work_id):

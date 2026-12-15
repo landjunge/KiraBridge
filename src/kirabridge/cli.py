@@ -647,6 +647,8 @@ async def execute(args) -> None:
         elif action == "assign":
             if args.assignee_session is not None:
                 arguments["assignee_session"] = args.assignee_session
+            if args.notify_chatgpt:
+                arguments["notify_chatgpt"] = True
             arguments.update(
                 assignee=args.assignee, title=args.title, body=args.text, parent_id=args.parent
             )
@@ -1397,6 +1399,9 @@ def main() -> None:
     assign.add_argument("--title", default="Teamauftrag")
     assign.add_argument("--parent")
     assign.add_argument("--assignee-session", help="Exact active Bridge session for manual work")
+    assign.add_argument(
+        "--notify-chatgpt", action="store_true", help="Require the exact chat binding before claim"
+    )
     for action in ("claim", "progress", "complete"):
         command = actions.add_parser(action)
         command.add_argument("team_id")

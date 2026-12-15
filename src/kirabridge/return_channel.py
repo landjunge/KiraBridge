@@ -255,24 +255,33 @@ def change(db, status, data):
     raise BridgeError("invalid_pairing", "Ziel, Zustimmung oder Empfang nicht bestätigt")
 
 
+def private_journal_path():
+    root = Path(os.environ.get("KIRABRIDGE_CHAT_EVENTS_STATE", ""))
+    if not root.is_absolute():
+        return None
+    path = root / "events.sqlite3"
+    if path.resolve(strict=True) != path or not path.is_file():
+        return None
+    for item in (root, path):
+        info = item.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            return None
+    return path
+
+
 def control(config, data=None):
     """Only attach to an explicitly configured, existing private sender database."""
     host = system()
     if host == "unsupported":
         return {"platform": host, "state": "unsupported"}
     unavailable = {"platform": host, "state": "unavailable"}
-    root = Path(os.environ.get("KIRABRIDGE_CHAT_EVENTS_STATE", ""))
     principal = config.principals.get("chatgpt")
-    if not root.is_absolute() or not principal or "task.read" not in principal.capabilities:
+    if not principal or "task.read" not in principal.capabilities:
         return unavailable
-    path = root / "events.sqlite3"
     try:
-        if path.resolve(strict=True) != path or not path.is_file():
+        path = private_journal_path()
+        if path is None:
             return unavailable
-        for item in (root, path):
-            info = item.stat()
-            if info.st_uid != os.getuid() or info.st_mode & 0o077:
-                return unavailable
         mode = "rw" if data is not None else "ro"
         with closing(sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=1)) as db:
             db.row_factory = sqlite3.Row

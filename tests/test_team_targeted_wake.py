@@ -272,22 +272,38 @@ async def test_blocker_before_first_step_is_not_start(domain, tmp_path):
 
 
 @pytest.mark.parametrize("platform", ["macos", "debian"])
-async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform):
+@pytest.mark.parametrize("assigner", ["codex", "chatgpt"])
+async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform, assigner):
     import json
 
     from test_event_push import SECRET, URL, SimulatedHost
 
     from kirabridge import return_channel
+    from kirabridge.bridge_core.models import BridgeError
     from kirabridge.event_push import EventError, EventJournal, EventPush
     from kirabridge.team_work_event_push import NAME
 
     monkeypatch.setattr(return_channel, "system", lambda: platform)
     dispatcher, coordinator, origin = setup(domain, tmp_path)
-    domain.store.db.execute("INSERT INTO team_members VALUES(?, 'chatgpt', 'observer', 1)", (TEAM,))
+    chat_role = "observer" if assigner == "codex" else "worker"
+    domain.store.db.execute(
+        "INSERT INTO team_members VALUES(?, 'chatgpt', ?, 1)", (TEAM, chat_role)
+    )
     worker = issue(domain.store, "codex", "codex")[0]
     request = work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
-    item = domain.delegate("codex", request, session=origin)
+    item = domain.delegate(assigner, request, session=origin if assigner == "codex" else None)
     ref = dict(team_id=TEAM, work_id=item["id"])
+    claim = TeamWorkClaim(**ref, idempotency_key="claim")
+
+    def assert_unconfirmed():
+        with pytest.raises(BridgeError) as error:
+            domain.work_claim("codex", claim, session=worker)
+        assert error.value.code == "team_chat_binding_unconfirmed"
+        assert domain._work(item["id"])["state"] == "queued_manual"
+        assert not domain.store.db.execute(
+            "SELECT 1 FROM team_work_reporters WHERE work_id=?", (item["id"],)
+        ).fetchone()
+        assert not any(kind == "team.work_received" for kind, _ in events(domain, item))
 
     async def authorize(team, identifier):
         value = domain.work_get("chatgpt", team, identifier)
@@ -295,11 +311,15 @@ async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform
 
     sender = SimulatedHost()
     sender.key = SECRET
-    journal = EventJournal(tmp_path / "events")
+    events_path = tmp_path / "events"
+    journal = EventJournal(events_path)
+    monkeypatch.setenv("KIRABRIDGE_CHAT_EVENTS_STATE", str(events_path))
     push = EventPush(
         journal, domain.config.state_path / "bridge.sqlite3", "chatgpt", sender, None, authorize
     )
     try:
+        return_channel.sender_pulse(push)
+        assert_unconfirmed()
         sub = await push.subscribe(
             NAME,
             dict(team_id=TEAM, task_id=item["id"]),
@@ -310,20 +330,38 @@ async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform
         assert before["subscription_state"] == "active" and not before["events"]
         assert before["worker_session"] == worker and before["work_id"] == item["id"]
         assert before["callback_verified_at"] < before["expires_at"]
-        domain.work_claim("codex", TeamWorkClaim(**ref, idempotency_key="claim"), session=worker)
+        target = "team-push:" + sid
+        binding = return_channel.setting(journal.db, target)
+        return_channel.save(journal.db, target, {**binding, "session": origin})
+        assert_unconfirmed()
+        return_channel.save(journal.db, target, binding)
+        journal.db.execute("UPDATE subscriptions SET expires=0 WHERE id=?", (sid,))
+        assert_unconfirmed()
+        journal.db.execute(
+            "UPDATE subscriptions SET expires=? WHERE id=?", (before["expires_at"], sid)
+        )
+        if assigner == "codex":
+            domain.store.db.execute("UPDATE teams SET revision=revision+1 WHERE id=?", (TEAM,))
+            assert_unconfirmed()
+            domain.store.db.execute("UPDATE teams SET revision=revision-1 WHERE id=?", (TEAM,))
+        accepted = domain.work_claim("codex", claim, session=worker)
+        assert accepted["state"] == "accepted_manual"
+        assert accepted["evidence"]["chat_subscription_id"] == sid
         assert not coordinator.deliveries
         for status in ("progress", "blocked"):
             report = TeamWorkProgress(**ref, status=status, summary="short", idempotency_key=status)
             domain.work_progress("codex", report, session=worker)
             domain.work_progress("codex", report, session=worker)
-            await dispatcher.ping_worker
+            if dispatcher.ping_worker is not None:
+                await dispatcher.ping_worker
         domain.work_complete(
             "codex",
             TeamWorkComplete(**ref, result="PRIVATE", idempotency_key="done"),
             session=worker,
         )
-        await dispatcher.ping_worker
-        assert len(coordinator.deliveries) == 3
+        if dispatcher.ping_worker is not None:
+            await dispatcher.ping_worker
+        assert len(coordinator.deliveries) == (3 if assigner == "codex" else 0)
         for index in range(4):
             sender.timeout = index == 1
             assert await push.deliver_once()
@@ -353,7 +391,7 @@ async def test_bound_chat_event_evidence(domain, tmp_path, monkeypatch, platform
         monkeypatch.setattr(return_channel, "system", lambda: platform)
         push.db.execute("UPDATE subscriptions SET expires=0 WHERE id=?", (sid,))
         assert (await push.work_status(sid))["subscription_state"] == "expired"
-        end(domain.store, origin)
+        end(domain.store, origin if assigner == "codex" else worker)
         with pytest.raises(EventError, match="subscription_denied"):
             await push.work_status(sid)
     finally:
