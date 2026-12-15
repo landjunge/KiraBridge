@@ -96,3 +96,7 @@ existing Codex inspection and terminal read grants. The response includes
 the session generation, priced matched rows and the confirmed current
 model when it can be matched. Terminal text, descriptions and unmatched
 labels are omitted. The call performs no selection.
+Pass `expected_generation` and `expected_model` together to compare
+against a previous observation of the same process. Only Codex's
+current marker can confirm a match. Moving the highlight never confirms
+a change.

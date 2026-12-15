@@ -337,13 +337,17 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert [r["action"] for r in requests] == ["bridge.read", "bridge.read", "bridge.input"]
         assert requests[-1]["text"] == "one exact notice"
 
+        include_second_model = False
+
         async def priced_models(cli, config, *, workspace_id, member_id):
             assert cli == "codex" and str(workspace_id) == registry.read_registry()[0]["team_id"]
             assert str(member_id) == registry.read_registry()[0]["member_id"]
-            return {
-                "native_model_labels": {"GPT-6.1-Sol": "priced-model"},
-                "pricing": {"priced-model": {"free": True, "input": "0", "output": "0"}},
-            }
+            labels = {"GPT-6.1-Sol": "priced-model"}
+            pricing = {"priced-model": {"free": True, "input": "0", "output": "0"}}
+            if include_second_model:
+                labels["GPT-6-Astra"] = "other-priced-model"
+                pricing["other-priced-model"] = {"free": False, "input": "2", "output": "4"}
+            return {"native_model_labels": labels, "pricing": pricing}
 
         monkeypatch.setattr("kirabridge.kiros_workspace.member_models", priced_models)
         screen = "synthetic history omitted\n\n" + MODEL_MENU
@@ -357,12 +361,28 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
                          "pricing": {"free": True, "input": "0", "output": "0"}}],
         }
         assert requests[-1]["action"] == "bridge.read"
+        include_second_model = True
+        compare = {"pane_id": pane, "expected_pid": pid, "expected_generation": generation,
+                   "expected_model": "other-priced-model"}
+        screen = MODEL_MENU.replace("› 1.", "  1.").replace("  2.", "› 2.")
+        highlighted = await pool.call("owner", "kiros_codex_model_status", compare)
+        assert highlighted.structuredContent["current_model_matches"] is False
+        screen = screen.replace("Sol (current)", "Sol").replace("Astra ", "Astra (current) ")
+        current = await pool.call("owner", "kiros_codex_model_status", compare)
+        assert current.structuredContent["current_model_matches"] is True
+        assert current.structuredContent["current_model"] == "other-priced-model"
+        saved_count = len(requests)
+        stale = await pool.call("owner", "kiros_codex_model_status", {
+            **compare, "expected_generation": "test:12345:old",
+        })
+        assert stale.structuredContent["error"]["code"] == "session_selection_changed"
+        assert len(requests) == saved_count
         policy.agents = [agent for agent in policy.agents if agent != "codex"]
         denied = await pool.call(
             "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
         )
         assert denied.structuredContent["error"]["code"] == "forbidden"
-        assert len(requests) == 4
+        assert len(requests) == saved_count
     finally:
         await pool.__aexit__(None, None, None)
 

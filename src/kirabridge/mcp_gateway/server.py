@@ -625,13 +625,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
-    async def kiros_codex_model_status(pane_id: str, expected_pid: int, ctx: Context) -> dict[str, Any]:
-        """Read only TollGate-priced choices from the current KirOS Codex picker."""
+    async def kiros_codex_model_status(
+        pane_id: str, expected_pid: int, ctx: Context,
+        expected_generation: str | None = None, expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read priced Codex choices or compare the current model in the same generation."""
         from kirabridge import kiros_terminal
 
         try:
             return await kiros_terminal.codex_model_status(
                 bridge, identity(ctx), pane_id, expected_pid,
+                expected_generation=expected_generation, expected_model=expected_model,
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}

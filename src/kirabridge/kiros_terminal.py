@@ -146,15 +146,21 @@ async def read(pane, pid, max_bytes):
     }
 
 
-async def codex_model_status(bridge, principal, pane, pid):
+async def codex_model_status(
+    bridge, principal, pane, pid, *, expected_generation=None, expected_model=None,
+):
     """Read only the priced model choices from the exact live Codex picker."""
     from uuid import UUID
 
     from kirabridge.kiros_terminal_frame import inspect_worker_input
-    from kirabridge.kiros_workspace import member_models
+    from kirabridge.kiros_workspace import MODEL, member_models
 
     if not pane.startswith(PREFIX):
         raise BridgeError("invalid_arguments", "A KirOS pane is required")
+    if expected_model is not None and (
+        expected_generation is None or MODEL.fullmatch(expected_model) is None
+    ):
+        raise BridgeError("invalid_arguments", "Model comparison requires a generation and exact model")
     policy = bridge.security.principal(principal, "agent.inspect")
     if "codex" not in policy.agents:
         raise BridgeError("forbidden", "Codex is not granted to this principal")
@@ -162,6 +168,8 @@ async def codex_model_status(bridge, principal, pane, pid):
     if bridge.security.authorize(principal, "session.read")["approval_required"]:
         raise BridgeError("approval_required", "Reading this terminal requires approval")
     _, row = await asyncio.to_thread(_select, pane, pid)
+    if expected_generation is not None and row["generation"] != expected_generation:
+        raise BridgeError("session_selection_changed", "Expected KirOS session generation changed")
     if row["cli"] != "codex":
         return {"status": "unavailable"}
     try:
@@ -198,6 +206,8 @@ async def codex_model_status(bridge, principal, pane, pid):
         "generation": row["generation"],
         "current_model": current,
         "choices": choices,
+        **({"current_model_matches": current == expected_model if current is not None else None}
+           if expected_model is not None else {}),
     }
 
 
