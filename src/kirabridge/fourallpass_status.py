@@ -221,3 +221,58 @@ async def operate_vault(bridge, principal, task_id, operation, target, running):
         if not confirmed:
             raise UncertainExecution(error_prefix + "_unknown", "4AllPass did not confirm the requested state")
         return {state_field: desired, "action_attempts": 1}
+
+
+async def show_app(bridge, principal, task_id, scope, running):
+    """Open the registered bundle once and confirm an on-screen app window."""
+    launch = "apps.launch"
+    windows = "windows.list"
+    bridge.security.authorize(principal, launch)
+    bridge.security.authorize(principal, windows)
+
+    async with bridge.desktop_input.transaction() as turn:
+        path = await asyncio.to_thread(_registered_app)
+        if path is None:
+            raise BridgeError("fourallpass_target_unknown", "4AllPass is not registered")
+
+        def revalidate():
+            for operation in ("fourallpass.show", launch, windows):
+                bridge.security.authorize(principal, operation)
+            if _registered_app() != path:
+                raise BridgeError("fourallpass_target_unknown", "The 4AllPass registration changed")
+            with scope.directory(path):
+                pass
+
+        revalidate()
+        await running({"evidence_type": "fourallpass_show", "automatic_retry": False})
+        turn.mark_attempted()
+        receipt = await bridge.system_modules.execute(
+            launch, {"app_path": path}, principal=principal, task_id=task_id, revalidate=revalidate,
+        )
+        app = receipt.get("application") or {}
+        pid, started_at = app.get("pid"), app.get("started_at")
+        if (
+            receipt.get("effect") != "accepted" or type(pid) is not int or pid <= 0
+            or type(started_at) not in (int, float) or not 0 < started_at < float("inf")
+            or not _matching_app(receipt, path, pid, started_at)
+        ):
+            raise UncertainExecution("fourallpass_show_unknown", "4AllPass launch identity was not confirmed")
+
+        generation = f"{started_at:.6f}"
+        try:
+            bridge.security.authorize(principal, windows)
+            current = await bridge.system_modules.execute(
+                windows, {"owner_pid": pid, "expected_start": generation, "include_titles": False},
+                principal=principal, task_id=task_id,
+            )
+            confirmed = any(
+                row.get("owner_pid") == pid and row.get("application_start") == generation
+                and type(row.get("layer")) is int and row["layer"] == 0
+                and row.get("on_screen") is True
+                for row in current.get("windows", ())
+            ) and await asyncio.to_thread(_registered_app) == path
+        except BridgeError:
+            confirmed = False
+        if not confirmed:
+            raise UncertainExecution("fourallpass_show_unknown", "An on-screen 4AllPass window was not confirmed")
+        return {"window_status": "visible", "action_attempts": 1}

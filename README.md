@@ -382,6 +382,8 @@ The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.
 
 To lock that vault, request `fourallpass.vault.lock` with the same PID and start time. The separately granted operation uses the current Lock button and reports success after observing the locked indicator. An uncertain reply does not trigger a repeat press. An older helper must be updated before it can verify this Lock control.
 
+To show the registered desktop app, request `fourallpass.show`. It submits one open request and confirms a window for the resulting process. An uncertain receipt never triggers another open.
+
 For navigation in an already unlocked vault, request `fourallpass.section.open` for `entries`, `browser`, `access` or `settings`. The receipt confirms which section opened. Choosing a section never triggers an action inside it.
 
 KirOS displays the last stored balance for the exact saved OpenRouter access under the model field. If TollGate cannot verify that account's snapshot, the display identifies that same account as unavailable.

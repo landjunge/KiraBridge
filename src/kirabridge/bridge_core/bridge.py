@@ -162,6 +162,7 @@ INPUTS = {
     "tollgate.worker_budget.status": TollGateWorkerBudgetInput,
     "fourallpass.vault.lock": ApplicationTargetInput,
     "fourallpass.section.open": FourAllPassSectionInput,
+    "fourallpass.show": EmptyInput,
     "tollgate.worker_budget.set_limit": TollGateWorkerBudgetSetInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
@@ -946,6 +947,10 @@ class Bridge:
             return await self.keyboard_profiles.execute(task, args, running)
         if operation in KEYBOARD_INPUTS:
             return await self.keyboard.execute(task, args, running, progress)
+        if operation == "fourallpass.show":
+            from kirabridge.fourallpass_status import show_app
+
+            return await show_app(self, principal, task["id"], scope, running)
         if operation in {"fourallpass.vault.lock", "fourallpass.section.open"}:
             from kirabridge.fourallpass_status import operate_vault
 

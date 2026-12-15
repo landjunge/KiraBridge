@@ -172,3 +172,49 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
             count = 1
         await clients.call("local", "task_request", args)
         assert actions == ["accessibility.press_metadata"] * count
+
+
+@pytest.mark.parametrize("layer,generation,expected", [
+    (0, "123.000000", "completed"),
+    (25, "123.000000", "unknown"),
+    (0, "122.000000", "unknown"),
+])
+async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatch, layer, generation, expected):
+    from conftest import request
+
+    bridge, endpoint = http_bridge
+    bundle = Path(bridge.config.principals["local"].roots[0]) / "4AllPass.app"
+    bundle.mkdir()
+    path = str(bundle.resolve())
+    monkeypatch.setattr(status, "_registered_app", lambda: path)
+    calls = []
+
+    async def execute(operation, arguments, **options):
+        calls.append(operation)
+        if operation == "apps.launch":
+            options["revalidate"]()
+            assert arguments == {"app_path": path}
+            return {"effect": "accepted", "application": {
+                "bundle_id": status.BUNDLE_ID, "app_path": path, "pid": 42, "started_at": 123.0,
+            }}
+        assert operation == "windows.list"
+        assert arguments == {"owner_pid": 42, "expected_start": "123.000000", "include_titles": False}
+        return {"windows": [{"owner_pid": 42, "application_start": generation, "layer": layer, "on_screen": True}]}
+
+    monkeypatch.setattr(bridge.system_modules, "execute", execute)
+    show = request("fourallpass.show", {}, task_id="show-vault")
+    args = {"request": show.model_dump()}
+    async with MCPClientPool() as clients:
+        await clients.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
+        waiting = (await clients.call("local", "task_request", args)).structuredContent
+        assert waiting["state"] == "created" and waiting["approval_required"] is True
+        assert calls == []
+        await clients.call("local", "task_submit", {**args, "approval": bridge.security.grant("local", show)})
+        result = await bridge.tasks.wait("local", show.task_id, timeout=5)
+        assert result["state"] == expected, result.get("error")
+        if expected == "completed":
+            assert result["result"] == {"window_status": "visible", "action_attempts": 1}
+        else:
+            assert result["error"]["code"] == "fourallpass_show_unknown"
+        await clients.call("local", "task_request", args)
+        assert calls == ["apps.launch", "windows.list"]
