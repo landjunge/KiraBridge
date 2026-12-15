@@ -1011,3 +1011,49 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     access["accessID"] = "foreign"
     assert (await workspace.member_models("kiros", config, reader=reader, **scope))["models"] == []
     assert reader.read_provider.await_count == 2
+
+
+async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_config, monkeypatch):
+    from kirabridge.bridge_core.config import OpenRouterWorkerBudget
+
+    config, executable, _ = launch_config
+    team, member = uuid4(), uuid4()
+    model = "deepseek/deepseek-v4.1-flash"
+    ref = "env:OPENROUTER_API_KEY_NAMED"
+    config.agents["named"] = AgentConfig(
+        kind="openrouter_api", model=model, openrouter_fallback_models=[],
+        openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
+        openrouter_allow_paid=True, openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=4096, openrouter_paid_max_cost_usd=Decimal("0.001"),
+    )
+    config.workflow_control.openrouter_workers[member] = OpenRouterWorkerBudget(
+        workspace_id=team, profile="named", project_id="project", workflow_id="existing",
+        consumer_id="worker-budget", accounts={"B": ref},
+    )
+    config.principals["kiros"].agents = ["kiros", "named"]
+    saved = {
+        "cli": "kiros", "model": model,
+        "accessReference": {"providerID": "openrouter", "accessID": "B"},
+    }
+    reader = Mock(return_value=saved)
+    monkeypatch.setattr(workspace, "_saved_model_access", reader)
+    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
+    session_id = "kiros#7"
+    session_file = str(credential_path(config.data_dir, session_id))
+    daemon = AsyncMock(return_value={"principal": "kiros", "session": session_id, "file": session_file})
+
+    result = await workspace.prepare(
+        "kiros", model, team, str(executable), config, member_id=str(member), call=daemon,
+    )
+    reader.assert_called_once_with(team, member)
+    assert result["arguments"] == ["--model", model, "--session-file", session_file, "--api", "named"]
+    assert ref not in repr(result)
+    daemon.assert_awaited_once()
+
+    saved["accessReference"]["accessID"] = "A"
+    daemon.reset_mock()
+    with pytest.raises(BridgeError, match="model and access could not be confirmed"):
+        await workspace.prepare(
+            "kiros", model, team, str(executable), config, member_id=str(member), call=daemon,
+        )
+    daemon.assert_not_awaited()

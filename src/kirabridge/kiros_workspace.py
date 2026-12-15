@@ -124,6 +124,36 @@ def _saved_model_access(workspace_id, member_id, load_workspace=None):
     return matches[0]
 
 
+def _launch_openrouter_profile(config, team, member_id, model):
+    if member_id is None or not config.workflow_control.openrouter_workers:
+        return None
+    try:
+        member_uuid = UUID(str(member_id))
+    except ValueError:
+        raise BridgeError("model_invalid", "Invalid KirOS member ID") from None
+    lane = config.workflow_control.openrouter_workers.get(member_uuid)
+    if lane is None:
+        return None
+    try:
+        member = _saved_model_access(team, member_uuid)
+        access = member["accessReference"]
+        profile = config.agents[lane.profile]
+        policy = config.principals["kiros"]
+        ref = lane.accounts[access["accessID"]]
+        routes = profile.openrouter_credential_routes or {}
+        if (
+            lane.workspace_id == team and member["cli"] == "kiros" and member["model"] == model
+            and access["providerID"] == "openrouter" and profile.kind == "openrouter_api"
+            and lane.profile in policy.agents and model in routes
+            and any(source.reference == ref for source in routes[model].sources)
+            and model in kiros_launch_choices({lane.profile: profile})["model"][1:]
+        ):
+            return lane.profile
+    except (ImportError, OSError, TypeError, ValueError, KeyError):
+        pass
+    raise BridgeError("model_invalid", "The saved KirOS model and access could not be confirmed")
+
+
 def _catalog_model_price(row):
     from kirabridge.model_router.router import _usd_per_mtok
 
@@ -599,7 +629,8 @@ async def prepare(
     if model is not None and not MODEL.fullmatch(model):
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
-    if model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
+    api_profile = _launch_openrouter_profile(config, team, member_id, model) if cli == "kiros" else None
+    if api_profile is None and model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
         raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
     bridge = None
     if cli in {"claude", "codex", "opencode"} and cli in config.principals and profile.bridge_tools:
@@ -675,9 +706,12 @@ async def prepare(
                     pass
                 else:
                     control_socket = str(path)
+        arguments = cli_arguments(cli, model, session_file, bridge)
+        if api_profile is not None:
+            arguments.extend(("--api", api_profile))
         return {
             "executable": str(executable),
-            "arguments": cli_arguments(cli, model, session_file, bridge),
+            "arguments": arguments,
             "directory": str(directory),
             "environment": overrides,
             "session": session_id,

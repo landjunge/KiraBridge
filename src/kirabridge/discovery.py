@@ -243,7 +243,11 @@ async def inventory(bridge, principal):
     result = bridge.agents.inventory(policy.agents)
     for agent in result["agents"]:
         if agent.get("kind") == "openrouter_api":
-            catalog = await bridge.agents.openrouter_model_catalog()
+            catalog = (
+                await bridge.agents.openrouter_model_catalog()
+                if agent["id"] == "openrouter"
+                else await bridge.agents.openrouter_model_catalog(agent["id"])
+            )
             _apply_tollgate_model_catalog(agent, catalog)
     observation = discovery["terminal_observation"]
     rows = observation.get("sessions", [])
