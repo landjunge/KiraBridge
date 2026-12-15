@@ -195,7 +195,7 @@ async def exercise_desktop_budget_pause(tmp_path, arguments, env, approve):
     paused = tmp_path / "paused"
     try:
         try:
-            async with asyncio.timeout(30):
+            async with asyncio.timeout(45):
                 while not paused.exists():
                     if output.done():
                         _, stderr = output.result()

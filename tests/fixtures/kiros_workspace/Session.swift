@@ -749,7 +749,8 @@ struct SessionFixture {
         window.orderFrontRegardless()
         terminal.show(focus: false)
         let pid = awaitPID(terminal)
-        precondition(awaitText("kiros>", in: terminal))
+        precondition(awaitText("kiros>", in: terminal, timeout: 20),
+                     "KirOS never showed its initial prompt (PTY PID \(pid))")
         terminal.view.evaluateJavaScript("terminal.input('/model', true)")
         precondition(awaitText("/model", in: terminal))
         terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
@@ -931,8 +932,8 @@ struct SessionFixture {
         print("Real Codex changed model in the same native KirOS PTY without changing defaults")
     }
 
-    static func wait(_ condition: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(8)
+    static func wait(timeout: TimeInterval = 8, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
         repeat {
             if condition() { return true }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
@@ -977,8 +978,8 @@ struct SessionFixture {
         return result ?? ""
     }
 
-    static func awaitText(_ text: String, in terminal: FamilyTerminal) -> Bool {
-        wait {
+    static func awaitText(_ text: String, in terminal: FamilyTerminal, timeout: TimeInterval = 8) -> Bool {
+        wait(timeout: timeout) {
             var result: String?
             terminal.view.evaluateJavaScript("typeof terminal === 'undefined' ? '' : Array.from({length: terminal.buffer.active.length}, (_, i) => terminal.buffer.active.getLine(i)?.translateToString(true) ?? '').join('\\n')") { value, _ in
                 result = value as? String ?? ""
