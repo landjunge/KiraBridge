@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import json
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from kirabridge.agent_manager.tollgate_gate import load_pinned_tollgate
@@ -42,6 +42,15 @@ def _verified_cost(raw, model):
     return _microusd(cost), digest({"provider": "openrouter", "id": response["id"]})
 
 
+class BudgetDenied(BridgeError):
+    """Private continuation receipt for the active adapter conversation."""
+
+    def __init__(self, call_id, receipt):
+        super().__init__("tollgate_budget_denied", "TollGate denied this paid call")
+        self.call_id = call_id
+        self.attempt_id = receipt["attempt_id"]
+
+
 class TollGateOpenRouterDispatcher:
     """Gate the existing async transport using TollGate's synchronous send barrier."""
 
@@ -51,7 +60,7 @@ class TollGateOpenRouterDispatcher:
 
     async def __call__(
         self, *, task, model, turn, quote_usd, request_hash, credential_identity,
-        selected_reference, send,
+        selected_reference, send, resume_after: BudgetDenied | None = None,
     ):
         try:
             grant = self.grant_for(task, model)
@@ -94,13 +103,19 @@ class TollGateOpenRouterDispatcher:
                     credential_ref_sha256=hashlib.sha256(grant.credential_ref.encode()).hexdigest(),
                 )
                 control = WorkflowControl(registered_quotes={quote.adapter_id: quote})
-                receipt = control.reserve(identity, quote)
+                if resume_after is None:
+                    receipt = control.reserve(identity, quote)
+                else:
+                    if resume_after.call_id != attempt_id:
+                        raise ValueError("Continuation belongs to a different subcall")
+                    previous = replace(identity, attempt_id=resume_after.attempt_id)
+                    identity, receipt = control.reserve_after_denial(previous, quote)
             except Exception:
                 raise BridgeError("tollgate_required", "TollGate could not reserve this paid call") from None
             if receipt.get("dispatch_started"):
                 raise UncertainExecution("provider_attempt_recorded", "Paid attempt already reached dispatch")
             if receipt["state"] != "RESERVED":
-                raise BridgeError("tollgate_budget_denied", "TollGate denied this paid call")
+                raise BudgetDenied(attempt_id, receipt)
 
             raw = None
 
@@ -116,7 +131,7 @@ class TollGateOpenRouterDispatcher:
                     return None
                 receipt = control.dispatch(identity, send_once)
                 if receipt["state"] == "CANCELLED_NO_SEND":
-                    raise BridgeError("tollgate_budget_denied", "TollGate revoked this paid call")
+                    raise BudgetDenied(attempt_id, receipt)
                 evidence = _verified_cost(raw, model) if raw is not None else None
                 if evidence is not None:
                     cost, evidence_id = evidence

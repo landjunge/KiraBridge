@@ -9,7 +9,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kirabridge.agent_manager.openrouter_budget import OpenRouterBudgetGrant, TollGateOpenRouterDispatcher
+from kirabridge.agent_manager.openrouter_budget import (
+    BudgetDenied,
+    OpenRouterBudgetGrant,
+    TollGateOpenRouterDispatcher,
+)
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.configured_workflow import package_fingerprint
 from kirabridge.agent_manager.openrouter import OpenRouterAdapter, ScopedCredentials
@@ -103,3 +107,40 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     assert sends == [f"Bearer synthetic-key-{winner}"]
     budget, = control.status(scope)["budgets"]
     assert budget["spent"] == 6 and budget["reserved"] == 0 and budget["available"] == 24
+
+    # The in-flight adapter may explicitly continue the exact unsent subcall.
+    # Prior turns remain in its context and need never be dispatched again.
+    control.configure_budget(scope, "agent", "agent-budget", 6)
+    paid_sends = []
+
+    async def paid_send(reference):
+        paid_sends.append(reference)
+        return b'{"model":"deepseek/deepseek-v4.1-flash","id":"continued","usage":{"cost":0.000004}}'
+
+    request = dict(
+        task={"id": denied, "principal": "local"},
+        model=model,
+        turn=2,
+        quote_usd=Decimal("0.000010"),
+        request_hash="a" * 64,
+        credential_identity=CredentialIdentity("agent", "session-" + denied),
+        selected_reference=refs[denied],
+        send=paid_send,
+    )
+
+    with pytest.raises(BudgetDenied) as paused:
+        await dispatch(**request)
+    assert not paid_sends
+    control.configure_budget(scope, "agent", "agent-budget", 30, authorize_increase=True)
+    for changes in ({"turn": 3}, {"request_hash": "b" * 64}):
+        with pytest.raises(BridgeError) as changed:
+            await dispatch(**{**request, **changes}, resume_after=paused.value)
+        assert changed.value.code == "tollgate_required"
+    assert not paid_sends
+
+    await dispatch(**request, resume_after=paused.value)
+    with pytest.raises(UncertainExecution, match="already reached dispatch"):
+        await dispatch(**request, resume_after=paused.value)
+    assert paid_sends == [refs[denied]]
+    budget, = control.status(scope)["budgets"]
+    assert (budget["spent"], budget["reserved"]) == (10, 0)
