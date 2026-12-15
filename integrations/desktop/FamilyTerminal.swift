@@ -549,10 +549,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "bridge.input":
             if let key = request["key"] as? String, let cursor = request["cursor"] as? String {
                 let modelLabel = request["model_label"] as? String
-                guard key == "enter" || (modelLabel != nil && (key == "up" || key == "down")) else {
+                let modelEffort = request["model_effort"] as? String
+                guard key == "enter" || (modelLabel != nil && (key == "up" || key == "down"))
+                        || (modelLabel != nil && modelEffort != nil && key == "session") else {
                     reply(["error": "invalid_arguments"]); return
                 }
-                sendObservedKey(cursor, key: key, modelLabel: modelLabel, allowed, reply)
+                sendObservedKey(cursor, key: key, modelLabel: modelLabel, modelEffort: modelEffort, allowed, reply)
                 return
             }
             guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 65536,
@@ -566,7 +568,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
     }
 
-    private func sendObservedKey(_ cursor: String, key: String, modelLabel: String?,
+    private func sendObservedKey(_ cursor: String, key: String, modelLabel: String?, modelEffort: String?,
                                  _ allowed: @escaping () -> Bool,
                                  _ reply: @escaping ([String: Any]) -> Void) {
         guard !handoffInFlight, input.isEmpty, let inspectWorkerInput else {
@@ -587,7 +589,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 finish(["error": "visible_input_changed"]); return
             }
             let prefix = observed.applicationCursorKeys ? "\u{1B}O" : "\u{1B}["
-            let bytes = key == "enter" ? "\r" : prefix + (key == "up" ? "A" : "B")
+            let bytes = ["enter": "\r", "session": "s"][key] ?? prefix + (key == "up" ? "A" : "B")
             let submit: (Bool) -> Void = { confirmed in
                 guard confirmed else { finish(["error": "session_busy"]); return }
                 self.workerScreen(allowed: allowed) { latest in
@@ -600,12 +602,15 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                     if modelLabel != nil { self.lastModelKeyOutputRevision = latest.revision }
                     guard written else { finish(["error": "kiros_input_unknown"]); return }
                     var result: [String: Any] = ["paste_event_sent": false, "return_sent": key == "enter"]
-                    if key != "enter" { result["navigation_key_sent"] = key }
+                    if key == "session" { result["session_key_sent"] = true }
+                    if key == "up" || key == "down" { result["navigation_key_sent"] = key }
                     finish(result)
                 }
             }
             if let modelLabel {
-                inspectWorkerInput(["before": observed.text, "confirm_model_label": modelLabel, "model_key": key], submit)
+                var frame = ["before": observed.text, "confirm_model_label": modelLabel, "model_key": key]
+                frame["confirm_model_effort"] = modelEffort
+                inspectWorkerInput(frame, submit)
             } else if self.lastVerifiedDraft == cursor {
                 submit(true)
             } else {

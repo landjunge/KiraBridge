@@ -188,17 +188,22 @@ async def codex_model_status(
     observation = inspect_worker_input("codex", {
         "before": frame["text"], "observe_model_menu": "true",
     })
+    priced = options.get("pricing", {})
     if not observation["confirmed"]:
-        pending_model = labels.get(observation.get("reasoning_model_label"))
+        reasoning = observation.get("reasoning_menu", {})
+        pending_model = labels.get(reasoning.get("model_label"))
         if pending_model is not None:
             return {
                 "status": "reasoning_selection_required",
                 "session": row["id"], "generation": row["generation"],
                 "pending_model": pending_model,
+                **({"session_effort": reasoning["session_effort"],
+                    "selection_cursor": frame["next_cursor"]}
+                   if reasoning.get("session_effort") and priced.get(pending_model, {}).get("free") is True
+                   else {}),
             }
         return {"status": "unavailable"}
     menu = observation["menu"]
-    priced = options.get("pricing", {})
     choices = [
         {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
         for index, label in enumerate(menu["labels"], menu.get("first_row", 1))
@@ -254,6 +259,8 @@ async def send(args, before_transport, *, config=None):
     values = {"text": args.text, "submit": args.submit, "key": args.key, "cursor": args.expected_cursor}
     if model_label is not None:
         values["model_label"] = model_label
+    if args.expected_effort is not None:
+        values["model_effort"] = args.expected_effort
     # The native endpoint checks its PID and generation again at the actual write.
     response = await asyncio.to_thread(
         _request,
@@ -267,6 +274,7 @@ async def send(args, before_transport, *, config=None):
         response.get("paste_event_sent") is not (args.key is None)
         or response.get("return_sent") is not args.submit
         or (args.key in {"up", "down"} and response.get("navigation_key_sent") != args.key)
+        or (args.key == "session" and response.get("session_key_sent") is not True)
     ):
         raise UncertainExecution("kiros_input_unknown", "KirOS input receipt is incomplete")
     return {

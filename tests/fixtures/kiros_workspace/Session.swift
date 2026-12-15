@@ -460,6 +460,22 @@ struct SessionFixture {
                                      ["key": "enter", "cursor": highlightedCursor, "model_label": "GPT-Fixture"])
         precondition(rightModel["return_sent"] as? Bool == true,
                      "\(rightModel); frame: \(highlighted["text"] ?? "")")
+        precondition(awaitText("enter default · s session · esc back", in: a))
+        let reasoning = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        let reasoningCursor = reasoning["next_cursor"] as! String
+        let wouldSetDefault = try command("codex#1", pidA, "bridge.input",
+                                          ["key": "enter", "cursor": reasoningCursor, "model_label": "GPT-Fixture"])
+        precondition(wouldSetDefault["error"] as? String == "session_busy")
+        let wrongEffort = try command("codex#1", pidA, "bridge.input",
+                                      ["key": "session", "cursor": reasoningCursor,
+                                       "model_label": "GPT-Fixture", "model_effort": "medium"])
+        precondition(wrongEffort["error"] as? String == "session_busy")
+        let sessionOnly = try command("codex#1", pidA, "bridge.input",
+                                       ["key": "session", "cursor": reasoningCursor,
+                                        "model_label": "GPT-Fixture", "model_effort": "low"])
+        precondition(sessionOnly["session_key_sent"] as? Bool == true
+                     && sessionOnly["return_sent"] as? Bool == false,
+                     "\(sessionOnly); frame: \(reasoning["text"] ?? "")")
         precondition(awaitText("fixture-model-confirmed", in: a))
         let replayedModel = try command("codex#1", pidA, "bridge.input",
                                         ["key": "enter", "cursor": highlightedCursor, "model_label": "GPT-Fixture"])

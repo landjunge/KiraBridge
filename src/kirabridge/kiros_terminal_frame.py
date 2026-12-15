@@ -27,10 +27,15 @@ def inspect_worker_input(cli, frame):
         observation = adapter.observe(before, binding)
         menu = observation.get("model_menu")
         if not menu:
-            reasoning_label = observation.get("reasoning_model_label")
-            if reasoning_label and frame.get("observe_model_menu") == "true":
-                return {"confirmed": False, "reasoning_model_label": reasoning_label}
-            return {"confirmed": False}
+            reasoning = observation.get("reasoning_menu")
+            if reasoning and frame.get("observe_model_menu") == "true":
+                return {"confirmed": False, "reasoning_menu": reasoning}
+            return {"confirmed": bool(
+                reasoning and frame.get("model_key") == "session"
+                and frame.get("confirm_model_label") == reasoning["model_label"]
+                and reasoning["session_effort"] is not None
+                and frame.get("confirm_model_effort") == reasoning["session_effort"]
+            )}
         if "confirm_model_label" in frame:
             offset = {"enter": 0, "up": -1, "down": 1}.get(frame.get("model_key", "enter"))
             if offset is None:

@@ -117,10 +117,14 @@ key. KirOS refuses a repeat while the renderer still shows the previous
 output revision.
 When Codex opens its model-specific reasoning dialog, the status can
 return `reasoning_selection_required` and the priced `pending_model`
-for the same session and generation. This phase offers no cursor for
-a model action and supplies no proof that the model changed.
+for the same session and generation. For a known highlighted effort on
+a free model with the observed `s session` footer, the response includes
+`session_effort` and a fresh `selection_cursor`. Use the same approved
+`session.input` intent with `key = session`, `submit = false` and
+`expected_effort` to apply the selected effort for that session only.
+KirOS checks the model, effort and footer again. The reasoning dialog's
+`enter default` action is unavailable through this contract.
+
 Codex 0.177.4 can show `↓` below the viewport. The match covers only the
 visible numbered rows. The current model may be unknown when its marker
-is outside that viewport. The observed reasoning footer distinguishes
-`enter default` from `s session`. A session-only change must leave the
-saved Codex configuration intact.
+is outside that viewport.

@@ -87,7 +87,13 @@ while IFS= read -r line; do
                 'enter select · esc back'
             key=$(dd bs=1 count=1 2>/dev/null)
             if [ -z "$key" ]; then
-                printf 'fixture-model-confirmed\\n'
+                printf '%s\\n' 'Select Reasoning Level for GPT-Fixture' \
+                    '› 1. Low (default)  Short.' '  2. Medium  Deeper.' \
+                    'enter default · s session · esc back'
+                apply=$(dd bs=1 count=1 2>/dev/null)
+                if [ "$apply" = s ]; then
+                    printf 'fixture-model-confirmed\\n'
+                fi
             fi
         fi
         stty "$saved_terminal"

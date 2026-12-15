@@ -302,7 +302,7 @@ def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
 
     assert inspect_worker_input("codex", {
         "before": REASONING_MENU, "observe_model_menu": "true",
-    }) == {"confirmed": False, "reasoning_model_label": "GPT-6-Astra"}
+    }) == {"confirmed": False, "reasoning_menu": {"model_label": "GPT-6-Astra", "session_effort": None}}
     for mode in (
         {"return": "true"},
         {"confirm_model_label": "GPT-6-Astra", "model_key": "enter"},
@@ -325,10 +325,17 @@ def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
     )
     assert inspect_worker_input("codex", {
         "before": observed_0177, "observe_model_menu": "true",
-    }) == {"confirmed": False, "reasoning_model_label": "GPT-6.2-Sol"}
+    }) == {"confirmed": False, "reasoning_menu": {"model_label": "GPT-6.2-Sol", "session_effort": "low"}}
     assert inspect_worker_input("codex", {
         "before": observed_0177, "return": "true",
     }) == {"confirmed": False}
+    for effort, key, expected in (
+        ("low", "session", True), ("high", "session", False), ("low", "enter", False),
+    ):
+        assert inspect_worker_input("codex", {
+            "before": observed_0177, "confirm_model_label": "GPT-6.2-Sol",
+            "model_key": key, "confirm_model_effort": effort,
+        }) == {"confirmed": expected}
 
 
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):

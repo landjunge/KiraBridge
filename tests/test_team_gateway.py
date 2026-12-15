@@ -288,6 +288,7 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         return {
             **identity, "paste_event_sent": key is None, "return_sent": body["submit"],
             **({"navigation_key_sent": key} if key in {"up", "down"} else {}),
+            **({"session_key_sent": True} if key == "session" else {}),
         }
 
     registry = SimpleNamespace(
@@ -377,13 +378,14 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         current = await pool.call("owner", "kiros_codex_model_status", compare)
         assert current.structuredContent["current_model_matches"] is True
         assert current.structuredContent["current_model"] == "other-priced-model"
-        async def submit_model(task_id, model, cursor, key="enter"):
+        async def submit_model(task_id, model, cursor, key="enter", effort=None):
             request = {
                 "task_id": task_id, "idempotency_key": task_id, "operation": "session.input",
                 "arguments": {
                     "pane_id": pane, "expected_pid": pid, "expected_agent_pid": pid,
                     "key": key, "submit": key == "enter", "intent": "codex_model", "expected_cursor": cursor,
                     "expected_model": model,
+                    **({"expected_effort": effort} if effort else {}),
                 },
             }
             await pool.call("owner", "task_submit", {"request": request})
@@ -414,6 +416,16 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
             "status": "reasoning_selection_required", "session": session, "generation": generation,
             "pending_model": "other-priced-model",
         }
+        screen = REASONING_MENU.replace("GPT-6-Astra", "GPT-6.1-Sol").replace(
+            "enter select · esc back", "enter default · s session · esc back",
+        )
+        session_choice = await pool.call("owner", "kiros_codex_model_status", compare)
+        cursor = session_choice.structuredContent.pop("selection_cursor")
+        assert session_choice.structuredContent["session_effort"] == "medium"
+        applied = await submit_model("model-this-session", "priced-model", cursor, "session", "medium")
+        assert applied["state"] == "completed", applied
+        assert applied["result"]["session_key_sent"] and not applied["result"]["return_sent"]
+        assert requests[-1]["model_effort"] == "medium" and requests[-1]["model_label"] == "GPT-6.1-Sol"
         assert not navigation["result"]["return_sent"]
         saved_count = len(requests)
         stale = await pool.call("owner", "kiros_codex_model_status", {

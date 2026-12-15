@@ -75,7 +75,13 @@ def reasoning_selector(text):
         or len({row[3] for row in rows}) != len(rows)
     ):
         return None
-    return title[1].rstrip()
+    effort = next(row[3].lower() for row in rows if row[1])
+    safe_efforts = {"low": "low", "medium": "medium", "high": "high", "extra high": "xhigh"}
+    return {
+        "model_label": title[1].rstrip(),
+        "session_effort": safe_efforts.get(effort)
+        if lines[-1] == "enter default · s session · esc back" else None,
+    }
 
 
 def resume_selector(text):
