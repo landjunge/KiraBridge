@@ -2502,6 +2502,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 "principal": actor,
                 "session": session_of(ctx, actor),
                 "team_expected_sender_v1": True,
+                "tollgate_budget_resume_v1": True,
             }
 
         return safe(whoami)
