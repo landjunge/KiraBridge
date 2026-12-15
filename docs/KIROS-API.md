@@ -138,3 +138,10 @@ session. It returns only exact model IDs that match the known picker
 labels and an independently priced zero-cost TollGate entry. The current
 and highlighted IDs can be unknown independently. An OpenCode Go profile
 does not inherit Zen choices.
+When a visible highlight is confirmed, the same response provides a cursor
+for an approved `session.input` with `intent = opencode_model`. An arrow
+moves only to the exact adjacent priced row. Enter confirms only the exact
+highlighted row. Follow up with the current Zen model read below the
+idle composer. An owned OpenCode worker launched with a valid member ID
+stores OpenCode state in a private directory for that member. The native
+terminal requires this isolation before accepting model-selection keys.

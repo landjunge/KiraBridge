@@ -212,15 +212,17 @@ async def model_status(
         if model in priced:
             return {
                 "status": "observed", "session": row["id"], "generation": row["generation"],
-                "current_model": model, "current_effort": footer["effort"],
+                "current_model": model,
+                **({"current_effort": footer["effort"]} if footer.get("effort") else {}),
                 **({"current_model_matches": model == expected_model} if expected_model is not None else {}),
             }
         return {"status": "unavailable"}
     menu = observation["menu"]
     if cli == "opencode":
         choices = [
-            {"model": labels[label], "pricing": priced[labels[label]]}
-            for label in menu["labels"] if label in labels and labels[label] in priced
+            {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
+            for index, label in enumerate(menu["labels"], 1)
+            if label in labels and labels[label] in priced
         ]
         if not choices:
             return {"status": "unavailable"}
@@ -229,6 +231,10 @@ async def model_status(
         return {
             "status": "observed", "session": row["id"], "generation": row["generation"],
             "current_model": current, "highlighted_model": highlighted, "choices": choices,
+            **({"highlighted_row": menu["labels"].index(menu["highlighted"]) + 1,
+                "selection_cursor": frame["next_cursor"]}
+               if menu.get("highlighted") and frame.get("model_picker_keys_available") is True
+               else {}),
             **({"current_model_matches": current == expected_model if current is not None else None}
                if expected_model is not None else {}),
         }
@@ -256,32 +262,40 @@ async def model_status(
 async def send(args, before_transport, *, config=None):
     registry, row = await asyncio.to_thread(_select, args.pane_id, args.expected_pid)
     if (
-        args.intent not in {"literal", "codex_model"}
+        args.intent not in {"literal", "codex_model", "opencode_model"}
         or args.key == "escape"
         or args.expected_agent_pid not in (None, args.expected_pid)
         or (args.text and any((ord(c) < 32 and c != "\n") or ord(c) == 127 for c in args.text))
     ):
         raise BridgeError("invalid_arguments", "KirOS terminal accepts text or a bound Return")
     model_label = None
-    if args.intent == "codex_model":
+    if args.intent in {"codex_model", "opencode_model"}:
         from uuid import UUID
 
         from kirabridge.kiros_workspace import member_models
 
-        if row["cli"] != "codex" or config is None:
-            raise BridgeError("invalid_arguments", "A live owned Codex session is required")
+        cli = args.intent.removesuffix("_model")
+        if row["cli"] != cli or config is None:
+            raise BridgeError("invalid_arguments", "A live owned session of the selected CLI is required")
         try:
             team, member = UUID(row["team_id"]), UUID(row["member_id"])
         except (ValueError, TypeError):
             raise BridgeError("session_selection_changed", "Invalid KirOS session binding") from None
-        options = await member_models("codex", config, workspace_id=team, member_id=member)
+        options = await member_models(
+            cli, config, workspace_id=team, member_id=member,
+            **({"live_picker": True} if cli == "opencode" else {}),
+        )
         price = options.get("pricing", {}).get(args.expected_model)
         labels = [
             label for label, model in options.get("native_model_labels", {}).items()
             if model == args.expected_model
         ]
         if len(labels) != 1 or not price or price.get("free") is not True:
-            raise BridgeError("model_unavailable", "The exact free Codex model could not be verified")
+            raise BridgeError("model_unavailable", "The exact free model could not be verified")
+        if cli == "opencode":
+            capability = await asyncio.to_thread(_request, registry, row, "bridge.model_capabilities", {})
+            if capability.get("model_picker_keys_available") is not True:
+                raise BridgeError("model_unavailable", "This OpenCode session has no isolated model controls")
         model_label = labels[0]
     args = await before_transport(row["cli"])
     values = {"text": args.text, "submit": args.submit, "key": args.key, "cursor": args.expected_cursor}

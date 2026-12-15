@@ -159,7 +159,7 @@ class SessionInput(SessionReference):
     text: str = Field(default="", max_length=16384)
     submit: bool = True
     require_idle: bool = False
-    intent: Literal["literal", "interim", "codex_model"] = "literal"
+    intent: Literal["literal", "interim", "codex_model", "opencode_model"] = "literal"
     key: Literal["enter", "escape", "up", "down", "session"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
@@ -179,17 +179,20 @@ class SessionInput(SessionReference):
 
     @model_validator(mode="after")
     def explicit_input_mode(self):
-        if self.intent == "codex_model":
+        if self.intent in {"codex_model", "opencode_model"}:
+            keys = {"enter", "up", "down"}
+            if self.intent == "codex_model":
+                keys.add("session")
             if (
-                not self.pane_id.startswith("kiros:") or self.key not in {"enter", "up", "down", "session"}
+                not self.pane_id.startswith("kiros:") or self.key not in keys
                 or self.text or self.submit != (self.key == "enter") or not self.expected_cursor
                 or self.expected_agent_pid != self.expected_pid or self.expected_model is None
                 or (self.expected_effort is not None) != (self.key == "session")
             ):
-                raise ValueError("Codex model confirmation requires the exact KirOS picker and model")
+                raise ValueError("Model confirmation requires the exact KirOS picker and model")
             return self
         if self.expected_model is not None or self.expected_effort is not None or self.key in {"up", "down", "session"}:
-            raise ValueError("An expected model requires Codex model confirmation")
+            raise ValueError("An expected model requires model confirmation")
         if self.intent == "interim":
             if (
                 self.key is not None

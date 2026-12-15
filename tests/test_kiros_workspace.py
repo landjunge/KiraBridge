@@ -1150,3 +1150,31 @@ async def test_live_opencode_picker_requires_exact_zen_prices(launch_config):
     reader.reset_mock()
     assert (await workspace.member_models("opencode", config, **options))["models"] == []
     reader.read_provider.assert_not_awaited()
+
+
+async def test_opencode_launch_keeps_model_state_per_member(launch_config, monkeypatch):
+    config, _, work = launch_config
+    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
+    team, first, second = uuid4(), uuid4(), uuid4()
+    session = "opencode#7"
+    ticket = AsyncMock(return_value={
+        "principal": "opencode", "session": session,
+        "file": str(credential_path(config.data_dir, session)),
+    })
+
+    async def state(member):
+        prepared = await workspace.prepare(
+            "opencode", "opencode/big-pickle", team, "/unused", config,
+            member_id=str(member), call=ticket,
+        )
+        return Path(prepared["environment"]["XDG_STATE_HOME"])
+
+    state_a = await state(first)
+    state_b = await state(second)
+    assert state_a == work / "kiros" / str(team) / "opencode-state" / str(first)
+    assert state_a != state_b
+    assert (await state(first)) == state_a
+    assert state_a.is_dir() and state_b.is_dir()
+    if sys.platform != "win32":
+        assert stat.S_IMODE(state_a.stat().st_mode) == 0o700
+        assert stat.S_IMODE(state_b.stat().st_mode) == 0o700

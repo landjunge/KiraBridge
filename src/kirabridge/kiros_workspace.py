@@ -739,6 +739,17 @@ async def prepare(
 
         # Inherit the app's normal user environment, removing any other session's identity.
         overrides = dict(getattr(adapter_for(cli), "launch_environment", {}))
+        if cli == "opencode" and session_file and member_id:
+            try:
+                profile_id = UUID(str(member_id))
+            except ValueError:
+                profile_id = None
+            if profile_id is not None:
+                isolated = directory / "opencode-state"
+                private_directory(isolated)
+                isolated = isolated / str(profile_id)
+                private_directory(isolated)
+                overrides["XDG_STATE_HOME"] = str(isolated)
         if session_file:
             overrides[ENVIRONMENT] = session_file
             if cli == "opencode" and bridge:

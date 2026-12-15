@@ -22,12 +22,25 @@ def inspect_worker_input(cli, frame):
     )
     before = frame["before"]
     if frame.get("observe_model_menu") == "true" or "confirm_model_label" in frame:
-        if cli == "opencode" and frame.get("observe_model_menu") == "true":
+        if cli == "opencode":
             menu = adapter.observe(before, binding).get("model_menu")
             if not menu:
+                if frame.get("observe_model_menu") == "true":
+                    current = adapter.current_zen_model(before, binding)
+                    if current:
+                        return {"confirmed": False, "current_model_footer": {"label": current}}
                 return {"confirmed": False}
+            labels = menu["labels"]
             highlight = frame.get("opencode_model_highlight")
-            if highlight in menu["labels"]:
+            if "confirm_model_label" in frame:
+                offset = {"enter": 0, "up": -1, "down": 1}.get(frame.get("model_key"))
+                if highlight not in labels or offset is None:
+                    return {"confirmed": False}
+                index = labels.index(highlight) + offset
+                return {"confirmed": (
+                    0 <= index < len(labels) and labels[index] == frame["confirm_model_label"]
+                )}
+            if highlight in labels:
                 menu["highlighted"] = highlight
             return {"confirmed": True, "menu": menu}
         if cli != "codex":

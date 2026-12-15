@@ -205,6 +205,20 @@ class OpenCodeAdapter:
             "allowed_actions": ["insert", "submit"] if result["state"] == "ready" else [],
         }
 
+    def current_zen_model(self, raw, binding):
+        """Read the exact currently displayed Zen model in an idle composer."""
+        if not self.observe(raw, binding)["ready"]:
+            return None
+        text, _ = legacy.display_text(raw)
+        found = composer(text)
+        if found is None:
+            return None
+        match = re.fullmatch(
+            r"(?:Build|Plan) {2,}([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) +OpenCode Zen",
+            found["footer"].strip(),
+        )
+        return match[1] if match else None
+
     def return_readiness(self, raw, binding, protocol=None):
         text, controls = legacy.display_text(raw)
         if not controls and model_picker(text) is not None:

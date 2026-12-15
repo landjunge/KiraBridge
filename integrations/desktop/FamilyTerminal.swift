@@ -48,6 +48,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         var reportStart: ((pid_t, UInt64, @escaping (Bool) -> Void) -> Void)? = nil
         var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)? = nil
         var controlSocket: String? = nil
+        var allowsModelPickerKeys = true
         var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)? = nil
         var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)? = nil
         var release: ((@escaping (Int32) -> Void) -> Void)? = nil
@@ -93,6 +94,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var closureStatus: Int32 = 0
     private var outputInFlight = false
     private var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)?
+    private var allowsModelPickerKeys = true
     private var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)?
     private var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)?
     private var controlSocket: KirOSTerminalSocket?
@@ -318,6 +320,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         release = prepared.release
         readInbox = prepared.readInbox
         inspectWorkerInput = prepared.inspectWorkerInput
+        allowsModelPickerKeys = prepared.allowsModelPickerKeys
         claimWorkerTurn = prepared.claimWorkerTurn
         bridgeSessionID = prepared.bridgeSessionID
         session = owned
@@ -540,6 +543,8 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             self.canControlTerminal && ProcessInfo.processInfo.systemUptime < transportDeadline - 0.05
         }
         switch request["action"] as? String {
+        case "bridge.model_capabilities":
+            reply(["model_picker_keys_available": allowed() && allowsModelPickerKeys])
         case "bridge.read":
             guard let limit = request["tail"] as? Int, (1...65536).contains(limit) else {
                 reply(["error": "invalid_arguments"]); return
@@ -551,11 +556,15 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 if let highlighted = frame.openCodeModelHighlight {
                     result["opencode_model_highlight"] = highlighted
                 }
+                result["model_picker_keys_available"] = self.allowsModelPickerKeys
                 reply(result)
             }
         case "bridge.input":
             if let key = request["key"] as? String, let cursor = request["cursor"] as? String {
                 let modelLabel = request["model_label"] as? String
+                if modelLabel != nil && !allowsModelPickerKeys {
+                    reply(["error": "session_unavailable"]); return
+                }
                 let modelEffort = request["model_effort"] as? String
                 guard key == "enter" || (modelLabel != nil && (key == "up" || key == "down"))
                         || (modelLabel != nil && modelEffort != nil && key == "session") else {
@@ -617,6 +626,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             if let modelLabel {
                 var frame = ["before": observed.text, "confirm_model_label": modelLabel, "model_key": key]
                 frame["confirm_model_effort"] = modelEffort
+                frame["opencode_model_highlight"] = observed.openCodeModelHighlight
                 inspectWorkerInput(frame, submit)
             } else if self.lastVerifiedDraft == cursor {
                 submit(true)
