@@ -1493,6 +1493,60 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             completion_target,
         )
 
+    logic_lock = asyncio.Lock()
+
+    async def logic_call(ctx, command, project=None, track=None, request_id=None,
+                         value=None, category="", effect="", format_name="", patch=""):
+        from kirabridge.logic_control import Halt, Logic
+
+        async def native_read(op, args):
+            reply = await read_query({"operation": "native.read", "native_operation": op,
+                                      "arguments": args, "max_bytes": 524288}, ctx)
+            if "result" not in reply:
+                raise Halt(reply)
+            return reply["result"]
+
+        async def submit(op, args, step):
+            return await task_request(TaskRequest(task_id=step, idempotency_key=step,
+                                                  operation=op, arguments=args), ctx)
+
+        async with logic_lock:
+            ui = Logic(native_read, None if command == "status" else submit,
+                       project, track, request_id)
+            try:
+                result = await ui.run(command, value, category, effect, format_name, patch)
+            except Halt as exc:
+                result = {"verified": False, "receipt": exc.args[0]}
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                result = {"verified": False, "error": str(exc)}
+            return {**result, "task_ids": ui.steps}
+
+    @server.tool(annotations=read)
+    async def logic_status(ctx: Context) -> dict[str, Any]:
+        """Read Logic project title, selected track, transport, mix and visible mixer slots.
+        Null means unavailable. No focus change. Use before logic_control.
+        """
+        return await logic_call(ctx, "status")
+
+    @server.tool(annotations=write)
+    async def logic_control(
+        ctx: Context,
+        command: Literal["play", "stop", "cycle", "mute", "solo", "volume", "pan",
+                         "insert", "load_patch"],
+        project: str, track: str, request_id: str,
+        value: bool | int | None = None,
+        category: str = "", effect: str = "", format_name: str = "", patch: str = "",
+    ) -> dict[str, Any]:
+        """Control foreground Logic using exact project and selected track from logic_status.
+        Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
+        integer raw volume 0..173 or pan 0..128. Insert requires exact stock menu path
+        category/effect/format_name. load_patch can replace the chain. Both require
+        visible mixer and stopped transport. Avoid mouse input during changes.
+        If unverified, observe task_ids and reread status. Never blindly replay.
+        """
+        return await logic_call(ctx, command, project, track, request_id, value,
+                                category, effect, format_name, patch)
+
     @server.tool(annotations=write)
     async def keyboard_sequence(
         request: KeyboardSequenceInput,
