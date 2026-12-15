@@ -193,6 +193,17 @@ class TollGateBudgetPolicyInput(Input):
     mode: Literal["warn", "hard"] = "warn"
 
 
+class TollGateWorkerBudgetInput(Input):
+    workspace_id: str = Field(pattern=r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    member_id: str = Field(pattern=r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+
+
+class TollGateWorkerBudgetSetInput(TollGateWorkerBudgetInput):
+    expected_binding: str = Field(pattern=r"^[0-9a-f]{64}$")
+    limit_microusd: int = Field(ge=0, le=10**15)
+    authorize_increase: bool = False
+
+
 class EmptyInput(Input):
     pass
 

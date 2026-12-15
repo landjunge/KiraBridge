@@ -22,6 +22,8 @@ from kirabridge.bridge_core.models import (
     EmptyInput,
     TollGateAdmissionInput,
     TollGateBudgetPolicyInput,
+    TollGateWorkerBudgetInput,
+    TollGateWorkerBudgetSetInput,
     HandoffAnswerInput,
     HandoffDecisionInput,
     HandoffInboxInput,
@@ -156,6 +158,8 @@ INPUTS = {
     "tollgate.admission.set_frozen": TollGateAdmissionInput,
     "tollgate.budget.status": EmptyInput,
     "tollgate.budget.set_policy": TollGateBudgetPolicyInput,
+    "tollgate.worker_budget.status": TollGateWorkerBudgetInput,
+    "tollgate.worker_budget.set_limit": TollGateWorkerBudgetSetInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
     "admin.execute": TerminalInput,
@@ -877,6 +881,11 @@ class Bridge:
             return await asyncio.to_thread(
                 write_budget_policy, self.config.workflow_control, args.model_dump()
             )
+        if operation in {"tollgate.worker_budget.status", "tollgate.worker_budget.set_limit"}:
+            from kirabridge.agent_manager.tollgate_gate import worker_budget
+
+            await running({"evidence_type": "tollgate_worker_budget", "operation": operation})
+            return await asyncio.to_thread(worker_budget, self.config, **args.model_dump())
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)

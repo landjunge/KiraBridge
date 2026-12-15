@@ -41,6 +41,7 @@ READ_OPERATIONS = frozenset(
         "threaddesk.read",
         "observations.read",
         "tollgate.budget.status",
+        "tollgate.worker_budget.status",
         "tollgate.admission.status",
     }
 )
@@ -122,6 +123,7 @@ for _name in (
     "threaddesk.knowledge",
     "overview.refresh",
     "tollgate.budget.set_policy",
+    "tollgate.worker_budget.set_limit",
     "tollgate.admission.set_frozen",
     "admin.execute",
 ):

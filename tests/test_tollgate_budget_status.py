@@ -117,3 +117,71 @@ def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypa
     assert tollgate_gate.admission_state(settings, frozen=False)["frozen"] is False
     assert tollgate_gate.read_budget_status(settings) == status
     assert control.status(scope) == worker_budget
+
+
+async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
+    bridge, monkeypatch, tmp_path,
+):
+    from pathlib import Path
+    from uuid import uuid4
+
+    from kirabridge.bridge_core.config import AgentConfig, OpenRouterWorkerBudget
+    from kirabridge.configured_workflow import package_fingerprint
+
+    tollgate = pytest.importorskip("tollgate")
+    from tollgate.workflow_control import WorkflowControl, WorkflowScope
+
+    monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
+    for key in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG"):
+        monkeypatch.delenv(key, raising=False)
+
+    workspace, member = uuid4(), uuid4()
+    settings = bridge.config.workflow_control
+    settings.source_package_sha256 = package_fingerprint(Path(tollgate.__file__).parent)
+    settings.openrouter_workers[member] = OpenRouterWorkerBudget(
+        workspace_id=workspace, profile="fixture-router", project_id="fixture-project",
+        workflow_id="existing-housekeeper-order", consumer_id="housekeeper-budget",
+        accounts={"B": "env:OPENROUTER_API_KEY_B"},
+    )
+    bridge.config.agents["fixture-router"] = AgentConfig(kind="openrouter_api")
+    ids = {"workspace_id": str(workspace), "member_id": str(member)}
+
+    async def evidence(_):
+        pass
+
+    async def operation(action, arguments, principal="local"):
+        return await bridge._execute_operation({
+            "operation": "tollgate.worker_budget." + action, "args": arguments,
+            "principal": principal,
+        }, evidence, evidence)
+
+    read = await operation("status", ids)
+    assert read["budget"] is None
+    assert "OPENROUTER_API_KEY" not in repr(read)
+    wanted = {**ids, "expected_binding": read["binding"], "limit_microusd": 10_000_000}
+    bridge.config.principals["other"].capabilities.remove("tollgate.worker_budget.set_limit")
+    with pytest.raises(BridgeError):
+        await operation("set_limit", wanted, "other")
+    with pytest.raises(BridgeError) as error:
+        await operation("set_limit", {**wanted, "workspace_id": str(uuid4())})
+    assert error.value.code == "tollgate_worker_budget_unbound"
+
+    settings.openrouter_workers[member].workflow_id = "other-workflow"
+    with pytest.raises(BridgeError) as error:
+        await operation("set_limit", wanted)
+    assert error.value.code == "tollgate_worker_budget_changed"
+    settings.openrouter_workers[member].workflow_id = "existing-housekeeper-order"
+    assert (await operation("status", ids))["budget"] is None
+
+    approved = await operation("set_limit", wanted)
+    assert approved["budget"]["limit"] == 10_000_000
+    assert approved["budget"]["reserved"] == approved["budget"]["spent"] == 0
+    assert approved["budget"]["actor_id"] == str(member)
+    assert await operation("status", ids) == approved
+    assert tollgate_gate.read_budget_status(settings) == {"initialized": False, "policies": []}
+    assert not WorkflowControl().status(WorkflowScope("fixture-project", "other-workflow"))["budgets"]
+
+    with pytest.raises(BridgeError) as error:
+        await operation("set_limit", {**wanted, "limit_microusd": 20_000_000})
+    assert error.value.code == "tollgate_worker_budget_refused"
+    assert await operation("status", ids) == approved
