@@ -1,5 +1,6 @@
 """Run with python3 tests/return_channel_browser_probe.py. Synthetic data, no server or login."""
 
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -55,9 +56,11 @@ def exercise(browser, platform, shell):
         page.goto(ORIGIN + "/" + shell)
         panel = page.locator("#return-controls")
         status = page.locator("#return-status")
-        connect = panel.get_by_role("button", name="ChatGPT verbinden")
+        connect = panel.get_by_role("button", name="Weckruf einrichten")
         connect.click()
-        expect(panel.locator("code")).to_contain_text("task_id=" + PAIR)
+        prompt = panel.get_by_role("textbox", name="Nachricht für den Zielchat")
+        expect(prompt).to_have_value(re.compile(r"kirabridge\.channel\.probe.*" + PAIR))
+        expect(prompt).not_to_be_editable()
         select = panel.locator("select")
         consent = panel.get_by_role("checkbox")
         send = panel.get_by_role("button", name="Empfangsprobe senden")

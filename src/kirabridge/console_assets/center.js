@@ -956,18 +956,39 @@ function renderChannel(data){
   b.type="button";b.addEventListener("click",click);controls.append(b);return b;
  }
  if(state==="idle"){
-  button(localized("ChatGPT verbinden","Connect ChatGPT"),()=>changeChannel({action:"connect"}));
+  button(localized("Weckruf einrichten","Set up notifications"),()=>changeChannel({action:"connect"}));
  }
  if(state==="pairing"&&pairing_id){
   const link=node("a",localized("ChatGPT öffnen","Open ChatGPT"));
   link.href="https://chatgpt.com";link.target="_blank";link.rel="noopener noreferrer";
   const tip=node("p");
-  tip.append(link,localized(", dort anmelden und im gewünschten Chat über den KiraBridge-Anschluss dieses Ereignis abonnieren lassen: ",", sign in and ask the intended chat to subscribe via the KiraBridge connector to "),node("code","kirabridge.channel.probe · task_id="+pairing_id));
-  controls.append(tip,node("p",localized(
-   "Lass dir die letzten zehn Zeichen der Abo-ID zeigen. ChatGPT muss das Abo erneuern, die Probe mit completion_chat_receipt quittieren und dir den Code anzeigen. Hier erscheinen nur geprüfte Abos. Chatnamen sind nicht verfügbar.",
-   "Ask for the last ten characters of the subscription ID. ChatGPT must renew the subscription, acknowledge the probe with completion_chat_receipt and display the code. Only verified subscriptions appear here. Chat names are unavailable."),"small"));
+  tip.append(localized("1. ", "1. "),link,localized(" und den Chat wählen, der dich später benachrichtigen soll.", " and choose the chat that should notify you."));
+  const prompt=node("textarea",undefined,"np-input");
+  prompt.readOnly=true;
+  prompt.rows=5;
+  prompt.setAttribute("aria-label",localized("Nachricht für den Zielchat","Message for the target chat"));
+  prompt.value=localized(
+   `Richte die KiraBridge-Empfangsprobe in diesem Chat ein. Nutze das verbundene KiraBridge-Plugin und abonniere das Ereignis kirabridge.channel.probe mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
+   `Set up the KiraBridge delivery test in this chat. Use the connected KiraBridge plugin to subscribe to kirabridge.channel.probe with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
+  const copyStatus=node("p",undefined,"small");
+  copyStatus.setAttribute("role","status");
+  controls.append(tip,node("p",localized("2. Nachricht kopieren, in den Zielchat einfügen und absenden.","2. Copy the message, paste it into the target chat, and send it.")),prompt);
+  button(localized("Chat-Nachricht kopieren","Copy chat message"),async ()=>{
+   try{
+    await navigator.clipboard.writeText(prompt.value);
+    copyStatus.textContent=localized("Kopiert.","Copied.");
+   }catch(_){
+    prompt.focus();
+    prompt.select();
+    copyStatus.textContent=localized("Text markiert. Drücke ⌘C oder Strg+C.","Text selected. Press Command+C or Ctrl+C.");
+   }
+  });
+  controls.append(copyStatus);
+  if(!targets.length)controls.append(node("p",localized(
+   "Warte, bis KiraBridge das Abo hier anzeigt. Falls der Chat das Ereignis nicht findet, aktualisiere die Werkzeuge des vorhandenen KiraBridge-Plugins in den ChatGPT-Einstellungen.",
+   "Wait for the subscription to appear here. If the chat cannot find the event, refresh the tools of the existing KiraBridge plugin in ChatGPT settings."),"small"));
   if(targets.length){
-   const label=node("label",localized("Zielchat","Target chat"));
+   const label=node("label",localized("3. Wähle die Endung, die dir der Chat zeigt.","3. Choose the suffix shown in the chat."));
    const select=node("select",undefined,"np-dropdown");
    select.append(new Option(localized("Bitte wählen","Choose a chat"),""));
    for(const id of targets)select.append(new Option("…"+id.slice(-10),id));
@@ -983,7 +1004,7 @@ function renderChannel(data){
   }
  }
  if(state==="awaiting_code"){
-  const label=node("label",localized("Achtstelliger Prüfcode","Eight-digit code"));
+  const label=node("label",localized("4. Achtstelligen Prüfcode aus dem Chat eingeben","4. Enter the eight-digit code from the chat"));
   const code=node("input");code.type="text";code.inputMode="numeric";code.maxLength=8;code.autocomplete="off";
   label.append(code);controls.append(label);
   const confirm=button(localized("Empfang bestätigen","Confirm receipt"),()=>changeChannel({action:"confirm",pairing_id,target,code:code.value}));
