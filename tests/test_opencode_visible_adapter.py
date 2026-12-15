@@ -122,6 +122,26 @@ def test_busy_status_row_blocks_an_empty_composer():
     assert result["state"] == "working" and not result["ready"]
 
 
+def test_opencode_model_picker_ignores_composer_outside_modal():
+    from kirabridge.cli_adapters.opencode import model_picker
+
+    before = "\n".join([
+        "           Select model                                     esc",
+        "           Search",
+        "┃        ● Big Pickle                                      Free",
+        "┃  Ask     MiniMax M2.5 Free                               Free",
+        "┃          Nemotron 3 Super Free                           Free",
+        "┃  Buil",
+        "╹▀▀▀▀▀▀    Popular providers                                       ▀▀▀▀",
+        "             View all providers ctrl+a",
+    ])
+    assert model_picker(before) == {
+        "labels": ["Big Pickle", "MiniMax M2.5 Free", "Nemotron 3 Super Free"],
+        "current": "Big Pickle",
+    }
+    assert model_picker(before.replace("Free\n┃  Buil", "$1\n┃  Buil")) is None
+
+
 def test_opencode_model_picker_reports_visible_labels_without_authorizing_input():
     from kirabridge.kiros_terminal_frame import inspect_worker_input
 

@@ -121,20 +121,25 @@ def model_picker(text):
     if not headings:
         return None
     start = headings[-1]
+    heading = lines[start].rstrip()
+    modal_left = max(0, heading.index("Select model") - 2)
+    modal_lines = [line[modal_left:len(heading)] for line in lines]
     end = next((
         i for i in range(start + 1, len(lines))
         if lines[i].strip() == "Popular providers"
+        or modal_lines[i].strip() == "Popular providers"
     ), None)
     if end is None or not any(
         re.fullmatch(r" +View all providers +ctrl\+a *", line) for line in lines[end + 1:]
     ):
         return None
-    rows = [line for line in lines[start + 1:end] if line.strip()]
-    if not 2 <= len(rows) <= 16 or rows[0].strip() != "Search":
+    rows = [i for i in range(start + 1, end) if modal_lines[i].strip()]
+    if not 2 <= len(rows) <= 16 or modal_lines[rows[0]].strip() != "Search":
         return None
+    free_row = re.compile(r" *(● )?([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) {2,}Free *")
     labels = [
-        re.fullmatch(r" +(● )?([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) {2,}Free *", row)
-        for row in rows[1:]
+        free_row.fullmatch(lines[i]) or free_row.fullmatch(modal_lines[i])
+        for i in rows[1:]
     ]
     if not all(labels) or sum(bool(row[1]) for row in labels) != 1:
         return None

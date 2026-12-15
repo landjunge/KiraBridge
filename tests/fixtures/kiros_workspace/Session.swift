@@ -22,8 +22,8 @@ struct SessionFixture {
                                     state: URL(fileURLWithPath: location))
             return
         }
-        if ProcessInfo.processInfo.environment["KIROS_REAL_CODEX_PROBE"] == "1" {
-            try testRealCodexPicker(launcher: launcher, document: document, executable: executable)
+        if let cli = ProcessInfo.processInfo.environment["KIROS_REAL_MODEL_PROBE"] {
+            try testRealModelPicker(launcher: launcher, document: document, executable: executable, cli: cli)
             return
         }
         let hidden = FamilyTerminal(document: document, verifyStart: { true }) { _ in
@@ -711,11 +711,11 @@ struct SessionFixture {
         controller.view.layoutSubtreeIfNeeded()
     }
 
-    static func inspectFrame(_ frame: [String: String]) throws -> [String: Any] {
+    static func inspectFrame(_ frame: [String: String], cli: String = "codex") throws -> [String: Any] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath:
             ProcessInfo.processInfo.environment["KIROS_FIXTURE_PYTHON"]!)
-        process.arguments = ["-B", "-m", "kirabridge.kiros_terminal_frame", "codex"]
+        process.arguments = ["-B", "-m", "kirabridge.kiros_terminal_frame", cli]
         let input = Pipe(), output = Pipe()
         process.standardInput = input
         process.standardOutput = output
@@ -759,10 +759,10 @@ struct SessionFixture {
         precondition(wait { absent(pid) })
     }
 
-    static func testRealCodexPicker(launcher: URL, document: URL, executable: URL) throws {
+    static func testRealModelPicker(launcher: URL, document: URL, executable: URL, cli: String) throws {
         let environment = ProcessInfo.processInfo.environment
-        let socket = environment["KIROS_FIXTURE_SOCKET_DIR"]! + "/real-codex.sock"
-        let route = "codex#1"
+        let socket = environment["KIROS_FIXTURE_SOCKET_DIR"]! + "/real-model.sock"
+        let route = "\(cli)#1"
         var birth: UInt64 = 0
         let terminal = FamilyTerminal(document: document, verifyStart: { true },
                                       startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor },
@@ -773,7 +773,7 @@ struct SessionFixture {
             )
             prepared.controlSocket = socket
             prepared.inspectWorkerInput = { frame, completed in
-                completed((try? inspectFrame(frame)["confirmed"] as? Bool) == true)
+                completed((try? inspectFrame(frame, cli: cli)["confirmed"] as? Bool) == true)
             }
             prepared.reportStart = { pid, started, done in
                 birth = started
@@ -788,7 +788,7 @@ struct SessionFixture {
         window.orderFrontRegardless()
         terminal.show(focus: false)
         precondition(wait { terminal.processID != nil },
-                     "Offline Codex did not start: \(terminal.exitMessage ?? "no terminal error")")
+                     "Offline CLI did not start: \(terminal.exitMessage ?? "no terminal error")")
         let pid = terminal.processID!
         precondition(wait { birth > 0 && terminal.processConfirmed })
         let generation = "fixture:\(pid):\(birth / 1_000_000)."
@@ -803,6 +803,46 @@ struct SessionFixture {
             let result = try request("bridge.read", ["tail": 65536])
             precondition(result["next_cursor"] is String, "\(result)")
             return result
+        }
+        if cli == "opencode" {
+            let initial = "Big Pickle OpenCode Zen"
+            let readyBy = Date().addingTimeInterval(35)
+            while Date() < readyBy && !awaitText(initial, in: terminal) {}
+            precondition(awaitText(initial, in: terminal))
+            terminal.view.evaluateJavaScript("terminal.input('/models', true)")
+            precondition(awaitText("/models", in: terminal))
+            terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
+            precondition(awaitText("Select model", in: terminal))
+            let picker = try screen()
+            precondition(picker["opencode_model_highlight"] as? String == "Big Pickle", "\(picker)")
+            let moved = try request("bridge.input", [
+                "key": "down", "cursor": picker["next_cursor"]!,
+                "model_label": "MiniMax M2.5 Free",
+            ])
+            precondition(moved["navigation_key_sent"] as? String == "down", "\(moved); \(picker["text"] ?? "")")
+            var highlighted = try screen()
+            precondition(wait {
+                if highlighted["opencode_model_highlight"] as? String == "MiniMax M2.5 Free" { return true }
+                if let frame = try? screen() { highlighted = frame }
+                return false
+            })
+            let selected = try request("bridge.input", [
+                "key": "enter", "cursor": highlighted["next_cursor"]!,
+                "model_label": "MiniMax M2.5 Free",
+            ])
+            precondition(selected["return_sent"] as? Bool == true, "\(selected)")
+            precondition(awaitText("MiniMax M2.5 Free OpenCode Zen", in: terminal))
+            let result = try screen()
+            let observed = try inspectFrame([
+                "before": result["text"] as! String, "observe_model_menu": "true",
+            ], cli: cli)
+            let footer = observed["current_model_footer"] as? [String: String]
+            precondition(footer == ["label": "MiniMax M2.5 Free"], "\(observed); \(result["text"] ?? "")")
+            precondition(terminal.processID == pid)
+            terminal.close()
+            precondition(wait { absent(pid) })
+            print("Real OpenCode changed model in the same native KirOS PTY")
+            return
         }
         let readyBy = Date().addingTimeInterval(35)
         while Date() < readyBy && !awaitText("GPT-6.3-Astra default", in: terminal) {}

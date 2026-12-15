@@ -55,6 +55,45 @@ def offline_codex_fixture(tmp_path, binary, catalogue):
     return fixture, config
 
 
+def offline_opencode_fixture(tmp_path, binary):
+    import shlex
+
+    root = tmp_path.resolve()
+    environment = {
+        "HOME": str(root), "TMPDIR": str(root / "tmp"),
+        "XDG_STATE_HOME": str(root / "worker-state"),
+        "XDG_CONFIG_HOME": str(root / "config"), "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CACHE_HOME": str(root / "cache"),
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "xterm-256color",
+        "LANG": "en_US.UTF-8", "OPENCODE_DISABLE_MODELS_FETCH": "true",
+        "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
+        "OPENCODE_CONFIG_CONTENT": '{"autoupdate":false,"share":"disabled"}',
+    }
+    for key in ("TMPDIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+        Path(environment[key]).mkdir()
+    other_peer = root / "other-worker-state" / "opencode" / "model.json"
+    other_peer.parent.mkdir(parents=True)
+    other_peer.write_text('{"recent":[]}\n')
+    sandbox = root / "opencode.sb"
+    sandbox.write_text(
+        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        '(allow network-bind (local ip "localhost:*"))'
+        '(allow network-inbound (local ip "localhost:*"))'
+        '(allow network-outbound (remote ip "localhost:*"))'
+        f'(allow file-write* (subpath "{root}") (literal "/dev/tty") '
+        '(literal "/dev/null") (regex #"^/dev/ttys[0-9]+$"))'
+    )
+    fixture = root / "offline-opencode"
+    arguments = [
+        "/usr/bin/env", "-i", *(f"{name}={value}" for name, value in environment.items()),
+        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--pure",
+        "--hostname", "127.0.0.1", "--port", "0", "--model", "opencode/big-pickle", str(root),
+    ]
+    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.chmod(0o700)
+    return fixture, root / "worker-state" / "opencode" / "model.json", other_peer
+
+
 def compile_workspace_fixture(tmp_path):
     root = Path(__file__).resolve().parents[1]
     desktop = root / "integrations/desktop"
@@ -107,10 +146,12 @@ def compile_workspace_fixture(tmp_path):
 @pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
 )
-@pytest.mark.parametrize("real_codex", [False, True])
-def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, real_codex):
-    if real_codex and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
+@pytest.mark.parametrize("cli", ["shell", "codex", "opencode"])
+def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, cli):
+    if cli == "codex" and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
         pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
+    if cli == "opencode" and not os.environ.get("KIROS_REAL_OPENCODE"):
+        pytest.skip("Set the OpenCode binary for the isolated model picker")
     binary, launcher, document = compile_workspace_fixture(tmp_path)
     root = Path(__file__).resolve().parents[1]
     fixture = tmp_path / "worker.sh"
@@ -154,12 +195,16 @@ done
     )
     fixture.chmod(0o700)
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(root / "src")}
-    if real_codex:
+    if cli == "codex":
         fixture, config = offline_codex_fixture(
             tmp_path, os.environ["KIROS_REAL_CODEX"], os.environ["KIROS_REAL_CODEX_CATALOG"],
         )
         original_config = config.read_bytes()
-        env["KIROS_REAL_CODEX_PROBE"] = "1"
+    elif cli == "opencode":
+        fixture, model_state, other_peer = offline_opencode_fixture(tmp_path, os.environ["KIROS_REAL_OPENCODE"])
+        other_state = other_peer.read_bytes()
+    if cli != "shell":
+        env["KIROS_REAL_MODEL_PROBE"] = cli
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
         env["KIROS_WORKSPACE_CAPTURE"] = capture_path
     with tempfile.TemporaryDirectory(prefix="kiros-pty-", dir="/tmp") as sockets:
@@ -175,9 +220,14 @@ done
             ],
             env=env,
         )
-    if real_codex:
+    if cli == "codex":
         assert "Real Codex changed model in the same native KirOS PTY without changing defaults" in output
         assert config.read_bytes() == original_config
+        return
+    if cli == "opencode":
+        assert "Real OpenCode changed model in the same native KirOS PTY" in output
+        assert "minimax-m2.5-free" in model_state.read_text()
+        assert other_peer.read_bytes() == other_state
         return
     assert "Solo shows Add worker, confirms the card, and offers a separate visible Start" in output
     assert "Exact visible worker received a direct inbox probe" in output
