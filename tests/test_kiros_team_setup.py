@@ -134,3 +134,25 @@ def test_member_ids_are_unique_across_swift_uuid_spellings(host):
     with pytest.raises(BridgeError, match="A profile ID exists in another team"):
         setup.save(request)
     assert len(host.load()["teams"]) == 1
+
+
+def test_later_access_metadata_does_not_invalidate_team_creation_receipt(host):
+    member = setup.KirosTeamMember(
+        member_id=str(uuid4()), cli="codex", role="worker", model="codex-model"
+    )
+    request = setup.KirosTeamCreate(
+        team_id="team",
+        workspace_id=str(uuid4()),
+        idempotency_key="create",
+        name="Team",
+        members=[member],
+    )
+    setup.save(request)
+    access = {"providerID": "openrouter", "accessID": "work"}
+    with host.edit() as native:
+        native["teams"][0]["members"][0]["accessReference"] = access
+    refreshed = setup.read_existing(request)
+    assert refreshed["state"] == "already_saved"
+    assert refreshed["members"] == [member.saved()]
+    assert setup.save(request)["state"] == "already_saved"
+    assert host.load()["teams"][0]["members"][0]["accessReference"] == access
