@@ -91,3 +91,25 @@ async def test_worker_budget_mcp_requires_approval_and_never_reapplies_the_write
         assert refused["error"]["code"] == "tollgate_worker_budget_changed"
         assert control.status(scope) == before_replay
         assert control.status(WorkflowScope("fixture-project", "reassigned-order"))["budgets"] == []
+
+        if binding_change == "account":
+            refresh = request("tollgate.worker_budget.status", ids, task_id="refresh-worker-budget")
+            await clients.call("local", "task_submit", {
+                "request": refresh.model_dump(), "approval": bridge.security.grant("local", refresh),
+            })
+            current = await bridge.tasks.wait("local", refresh.task_id, timeout=5)
+            assert current["state"] == "completed", current.get("error")
+            assert current["result"]["binding"] != binding
+            assert current["result"]["budget"] == before_replay["budgets"][0]
+
+            renewed = request("tollgate.worker_budget.set_limit", {
+                **ids, "expected_binding": current["result"]["binding"], "limit_microusd": 5_000_000,
+            }, task_id="renewed-worker-budget")
+            await clients.call("local", "task_submit", {
+                "request": renewed.model_dump(), "approval": bridge.security.grant("local", renewed),
+            })
+            changed = await bridge.tasks.wait("local", renewed.task_id, timeout=5)
+            assert changed["state"] == "completed", changed.get("error")
+            assert control.status(scope)["budgets"] == [
+                {**before_replay["budgets"][0], "limit": 5_000_000, "available": 5_000_000},
+            ]
