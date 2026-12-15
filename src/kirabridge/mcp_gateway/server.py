@@ -615,7 +615,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def session_read(
         pane_id: str, expected_pid: int, ctx: Context, since: str = ""
     ) -> dict[str, Any]:
-        """Read one terminal without focusing it. Pass since=next_cursor for newer output only."""
+        """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
+
+        For KirOS, use the exact pane_id and expected_pid from session_catalog(transport="kiros").
+        After staging text, read without since to obtain a fresh next_cursor for bound Enter.
+        """
         try:
             arguments = {"pane_id": pane_id, "expected_pid": expected_pid}
             if since:

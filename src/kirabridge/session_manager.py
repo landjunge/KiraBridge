@@ -152,16 +152,24 @@ class SessionClose(SessionSelect):
 class SessionInput(SessionReference):
     """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
 
+    For a kiros: pane, stage text and use a separate bound Enter after a fresh read.
     Interim messages preserve the current turn and require expected_agent_pid.
     """
 
     pane_id: str = Field(pattern=_CONTROLLED_PANE)
     text: str = Field(default="", max_length=16384)
-    submit: bool = True
+    submit: bool = Field(
+        default=True,
+        description="Use false when staging KirOS text and true only for the separate bound Enter.",
+    )
     require_idle: bool = False
     intent: Literal["literal", "interim"] = "literal"
     key: Literal["enter", "escape"] | None = None
-    expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
+    expected_cursor: str = Field(
+        default="",
+        pattern=r"^$|^[0-9a-f]{64}$",
+        description="For Enter, the next_cursor from a full read after staging in this exact pane.",
+    )
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
