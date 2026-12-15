@@ -772,9 +772,7 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
         {
             "id": f"workspace-{i}",
             "bridgeTeamID": "rollout",
-            "members": [
-                {"id": f"member-{index}", "model": f"model-{index}"} for index in (1, 2)
-            ],
+            "members": [{"id": f"member-{index}", "model": f"model-{index}"} for index in (1, 2)],
         }
         for i in range(linked)
     ]

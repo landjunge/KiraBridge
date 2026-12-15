@@ -633,8 +633,11 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
 
     def save(request):
         saved.append(request.workspace_id)
-        return {"workspace_id": str(request.workspace_id), "state": "saved",
-                "start_state": "not_requested"}
+        return {
+            "workspace_id": str(request.workspace_id),
+            "state": "saved",
+            "start_state": "not_requested",
+        }
 
     async def choices(cli, config):
         return {"cli": cli, "models": ["catalogue-model"]}
@@ -644,8 +647,11 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
     monkeypatch.setattr(kiros_team_setup, "save", save)
     workspace_id = str(uuid4())
     request = {
-        "team_id": "gateway", "workspace_id": workspace_id, "name": "KirOS",
-        "members": [], "idempotency_key": "kir-same-request",
+        "team_id": "gateway",
+        "workspace_id": workspace_id,
+        "name": "KirOS",
+        "members": [],
+        "idempotency_key": "kir-same-request",
     }
     try:
         # A team member may read but cannot change a different owner's roster.
@@ -684,7 +690,9 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
 
         done = await pool.call("owner", "team_kiros_create", {"request": request})
         assert done.structuredContent == {
-            "workspace_id": str(workspace_id), "state": "saved", "start_state": "not_requested",
+            "workspace_id": str(workspace_id),
+            "state": "saved",
+            "start_state": "not_requested",
         }
         assert prepared == saved == [workspace_id]
         from kirabridge.bridge_core.models import BridgeError
