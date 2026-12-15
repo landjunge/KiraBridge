@@ -42,3 +42,13 @@ def test_active_layout_resolves_new_dirs(tmp_path, monkeypatch):
     assert paths.data_dir() == root / "data"
     assert paths.relay_log_file() == root / "state/logs/kirabridge-remote-relay.log"
     assert paths.write_manifests("2")["layout_state"] == "active"
+
+
+def test_macos_family_app_paths_keep_documents_and_internal_data_separate(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(paths.sys, "platform", "darwin")
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+
+    assert paths.application_work_dir("KirOS") == tmp_path / "Documents/KiraBridge Family/KirOS"
+    assert paths.application_data_dir("KirOS") == tmp_path / "Library/Application Support/KiraBridge Family/KirOS"
+    assert list(tmp_path.iterdir()) == []

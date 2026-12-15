@@ -405,7 +405,11 @@ dem von `kirabridge paths` gemeldeten Family-Stamm vor. Standard ist
 und Daten bleiben erhalten.
 Beim Teamwechsel, Teilen, Größenändern und Auskoppeln läuft dieselbe Sitzung
 weiter. Links stehen Team und Verknüpfungen, rechts die Dateivorschau für den
-Arbeitsordner des Teams.
+Arbeitsordner des Teams. Neue KirOS-Arbeitsordner liegen unter macOS in
+`~/Documents/KiraBridge Family/KirOS/`. Der sitzungsgetrennte OpenCode-Status
+liegt in `~/Library/Application Support/KiraBridge Family/KirOS/`. Bestehende
+Ordner bleiben auf der Festplatte. Die Vorschau kann den bisherigen Ordner
+weiter anzeigen, bis ein neuer für das Team angelegt wurde.
 
 Im macOS-Entwicklungsstand ist **Codex-Original** in **Nebeneinander**
 und **Raster** verfügbar. Prüfe die angebotene Thread-ID und Sitzungs-ID

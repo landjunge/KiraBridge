@@ -365,7 +365,7 @@ async def member_models(
 
 
 def work_directory(team: UUID) -> Path:
-    return paths.work_dir() / "kiros" / str(team)
+    return paths.application_work_dir("KirOS") / str(team)
 
 
 def cli_arguments(cli, model, session_file, bridge):
@@ -780,9 +780,12 @@ async def prepare(
             except ValueError:
                 profile_id = None
             if profile_id is not None:
-                isolated = directory / "opencode-state"
-                private_directory(isolated)
-                isolated = isolated / str(profile_id)
+                state_root = (
+                    paths.application_data_dir("KirOS") / "opencode-state" / str(team)
+                    if sys.platform == "darwin" else directory / "opencode-state"
+                )
+                private_directory(state_root)
+                isolated = state_root / str(profile_id)
                 private_directory(isolated)
                 overrides["XDG_STATE_HOME"] = str(isolated)
         if session_file:

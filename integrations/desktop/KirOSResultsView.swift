@@ -28,6 +28,9 @@ enum KirOSWorkFolder {
 
     @MainActor static func url(team: UUID) -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser
+        let documents = home.appendingPathComponent("Documents/KiraBridge Family/KirOS", isDirectory: true)
+            .appendingPathComponent(team.uuidString.lowercased(), isDirectory: true)
+        if isDirectory(documents) { return documents }
         let legacy = home.appendingPathComponent(".config/kirabridge", isDirectory: true)
         let config = configDirectory
         let work = config.path == legacy.path

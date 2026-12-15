@@ -389,7 +389,11 @@ under the Family root reported by `kirabridge paths`. The default is
 and data remain in place.
 Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
-result sidebar previews files from the team's work folder.
+result sidebar previews files from the team's work folder. On macOS, new KirOS
+work folders are under `~/Documents/KiraBridge Family/KirOS/` and isolated
+OpenCode state is under `~/Library/Application Support/KiraBridge Family/KirOS/`.
+Existing folders stay on disk. The sidebar can still show the previous team
+folder until a new one has been created.
 
 In the macOS development version, **Codex original** is available in
 **Side by side** and **Grid**. Check both the thread and session IDs and

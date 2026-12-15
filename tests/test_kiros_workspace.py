@@ -43,6 +43,8 @@ def launch_config(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     work = root / "work"
     monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+    monkeypatch.setattr(workspace.paths, "application_work_dir", lambda app: work / app.lower())
+    monkeypatch.setattr(workspace.paths, "application_data_dir", lambda app: root / "internal" / app)
     read_saved_member = workspace._saved_model_access
     monkeypatch.setattr(
         workspace, "_saved_model_access",
@@ -1191,8 +1193,12 @@ async def test_opencode_launch_keeps_model_state_per_member(launch_config, monke
 
     state_a = await state(first)
     state_b = await state(second)
-    assert state_a == work / "kiros" / str(team) / "opencode-state" / str(first)
-    assert state_a != state_b
+    expected = (
+        work.parent / "internal" / "KirOS" / "opencode-state" / str(team)
+        if sys.platform == "darwin" else work / "kiros" / str(team) / "opencode-state"
+    )
+    assert state_a == expected / str(first)
+    assert state_b == expected / str(second)
     assert (await state(first)) == state_a
     assert state_a.is_dir() and state_b.is_dir()
     if sys.platform != "win32":

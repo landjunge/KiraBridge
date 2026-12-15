@@ -76,6 +76,18 @@ def work_dir() -> Path:
     return _pick("work", Path.home() / ".local/share/kirabridge/work")
 
 
+def application_work_dir(app_name: str) -> Path:
+    """User-facing files for a Family app. Internal state uses a different root."""
+    if sys.platform == "darwin":
+        return Path.home() / "Documents" / FAMILY_DIR / app_name
+    return work_dir() / app_name.lower()
+
+
+def application_data_dir(app_name: str) -> Path:
+    """Internal state for a Family app."""
+    return family_root() / app_name
+
+
 def log_dir() -> Path:
     if layout_active():
         return tool_root() / "state/logs"
