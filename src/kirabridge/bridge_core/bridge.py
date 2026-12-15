@@ -1070,7 +1070,7 @@ class Bridge:
                     authorize_kiros_input(cli)
                     return released
 
-                result = await kiros_terminal.send(args, mark_kiros_input)
+                result = await kiros_terminal.send(args, mark_kiros_input, config=self.config)
                 self.sessions.input_release.sent(principal, task["id"])
                 return {**result, "pane_id": args.pane_id, "agent_confirmed": False}
             if args.key is not None:

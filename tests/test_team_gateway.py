@@ -284,7 +284,7 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         if body["action"] == "bridge.read":
             return {**identity, "text": screen, "next_cursor": "a" * 64}
         assert body["action"] == "bridge.input"
-        return {**identity, "paste_event_sent": True, "return_sent": body["submit"]}
+        return {**identity, "paste_event_sent": body.get("key") is None, "return_sent": body["submit"]}
 
     registry = SimpleNamespace(
         read_registry=lambda: [
@@ -354,6 +354,8 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         result = await pool.call(
             "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
         )
+        selection_cursor = result.structuredContent.pop("selection_cursor")
+        assert len(selection_cursor) == 64
         assert result.structuredContent == {
             "status": "observed", "session": session, "generation": generation,
             "current_model": "priced-model",
@@ -371,6 +373,31 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         current = await pool.call("owner", "kiros_codex_model_status", compare)
         assert current.structuredContent["current_model_matches"] is True
         assert current.structuredContent["current_model"] == "other-priced-model"
+        async def submit_model(task_id, model, cursor):
+            request = {
+                "task_id": task_id, "idempotency_key": task_id, "operation": "session.input",
+                "arguments": {
+                    "pane_id": pane, "expected_pid": pid, "expected_agent_pid": pid,
+                    "key": "enter", "intent": "codex_model", "expected_cursor": cursor,
+                    "expected_model": model,
+                },
+            }
+            await pool.call("owner", "task_submit", {"request": request})
+            await bridge.tasks.wait("local", task_id)
+            value = await pool.call("owner", "task_get", {"task_id": task_id})
+            return value.structuredContent
+
+        before_confirm = len(requests)
+        paid = await submit_model("model-paid", "other-priced-model", selection_cursor)
+        assert paid["error"]["code"] == "model_unavailable"
+        assert len(requests) == before_confirm
+        selected = await submit_model("model-free", "priced-model", selection_cursor)
+        assert selected["state"] == "completed", selected
+        assert requests[-1]["model_label"] == "GPT-6.1-Sol" and requests[-1]["key"] == "enter"
+        repeated = await submit_model("model-reused-cursor", "priced-model", selection_cursor)
+        assert repeated["error"]["code"] == "visible_capture_unavailable"
+        assert len(requests) == before_confirm + 1
+
         saved_count = len(requests)
         stale = await pool.call("owner", "kiros_codex_model_status", {
             **compare, "expected_generation": "test:12345:old",

@@ -206,28 +206,53 @@ async def codex_model_status(
         "generation": row["generation"],
         "current_model": current,
         "choices": choices,
+        "selection_cursor": frame["next_cursor"],
         **({"current_model_matches": current == expected_model if current is not None else None}
            if expected_model is not None else {}),
     }
 
 
-async def send(args, before_transport):
+async def send(args, before_transport, *, config=None):
     registry, row = await asyncio.to_thread(_select, args.pane_id, args.expected_pid)
     if (
-        args.intent != "literal"
+        args.intent not in {"literal", "codex_model"}
         or args.key == "escape"
         or args.expected_agent_pid not in (None, args.expected_pid)
         or (args.text and any((ord(c) < 32 and c != "\n") or ord(c) == 127 for c in args.text))
     ):
         raise BridgeError("invalid_arguments", "KirOS terminal accepts text or a bound Return")
+    model_label = None
+    if args.intent == "codex_model":
+        from uuid import UUID
+
+        from kirabridge.kiros_workspace import member_models
+
+        if row["cli"] != "codex" or config is None:
+            raise BridgeError("invalid_arguments", "A live owned Codex session is required")
+        try:
+            team, member = UUID(row["team_id"]), UUID(row["member_id"])
+        except (ValueError, TypeError):
+            raise BridgeError("session_selection_changed", "Invalid KirOS session binding") from None
+        options = await member_models("codex", config, workspace_id=team, member_id=member)
+        price = options.get("pricing", {}).get(args.expected_model)
+        labels = [
+            label for label, model in options.get("native_model_labels", {}).items()
+            if model == args.expected_model
+        ]
+        if len(labels) != 1 or not price or price.get("free") is not True:
+            raise BridgeError("model_unavailable", "The exact free Codex model could not be verified")
+        model_label = labels[0]
     args = await before_transport(row["cli"])
+    values = {"text": args.text, "submit": args.submit, "key": args.key, "cursor": args.expected_cursor}
+    if model_label is not None:
+        values["model_label"] = model_label
     # The native endpoint checks its PID and generation again at the actual write.
     response = await asyncio.to_thread(
         _request,
         registry,
         row,
         "bridge.input",
-        {"text": args.text, "submit": args.submit, "key": args.key, "cursor": args.expected_cursor},
+        values,
         write=True,
     )
     if (

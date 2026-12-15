@@ -544,7 +544,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             }
         case "bridge.input":
             if request["key"] as? String == "enter", let cursor = request["cursor"] as? String {
-                sendObservedReturn(cursor, allowed, reply)
+                sendObservedReturn(cursor, modelLabel: request["model_label"] as? String, allowed, reply)
                 return
             }
             guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 65536,
@@ -558,7 +558,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
     }
 
-    private func sendObservedReturn(_ cursor: String, _ allowed: @escaping () -> Bool,
+    private func sendObservedReturn(_ cursor: String, modelLabel: String?, _ allowed: @escaping () -> Bool,
                                     _ reply: @escaping ([String: Any]) -> Void) {
         guard !handoffInFlight, input.isEmpty, let inspectWorkerInput else {
             reply(["error": "session_busy"]); return
@@ -587,8 +587,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                            : ["error": "kiros_input_unknown"])
                 }
             }
-            if self.lastVerifiedDraft == cursor { submit(true) }
-            else { inspectWorkerInput(["before": observed.text, "return": "true"], submit) }
+            if let modelLabel {
+                inspectWorkerInput(["before": observed.text, "confirm_model_label": modelLabel], submit)
+            } else if self.lastVerifiedDraft == cursor {
+                submit(true)
+            } else {
+                inspectWorkerInput(["before": observed.text, "return": "true"], submit)
+            }
         }
     }
 

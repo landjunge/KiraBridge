@@ -21,12 +21,16 @@ def inspect_worker_input(cli, frame):
         codex_rollout_path=None,
     )
     before = frame["before"]
-    if frame.get("observe_model_menu") == "true":
+    if frame.get("observe_model_menu") == "true" or "confirm_model_label" in frame:
         if cli != "codex":
             return {"confirmed": False}
         observation = adapter.observe(before, binding)
         menu = observation.get("model_menu")
-        return {"confirmed": True, "menu": menu} if menu else {"confirmed": False}
+        if not menu:
+            return {"confirmed": False}
+        if "confirm_model_label" in frame:
+            return {"confirmed": menu["labels"][menu["highlighted"] - 1] == frame["confirm_model_label"]}
+        return {"confirmed": True, "menu": menu}
     if frame.get("return") == "true":
         state = adapter.return_readiness(before, binding)
         return {"confirmed": state["ready"] and "return" in state.get("allowed_actions", ())}

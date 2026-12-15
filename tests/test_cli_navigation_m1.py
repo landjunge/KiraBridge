@@ -223,6 +223,12 @@ def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection()
     ):
         assert inspect_worker_input("codex", {**frame, "before": ambiguous}) == {"confirmed": False}
     assert inspect_worker_input("claude", frame) == {"confirmed": False}
+    assert inspect_worker_input("codex", {
+        "confirm_model_label": "GPT-6.1-Sol", "before": MODEL_MENU,
+    }) == {"confirmed": True}
+    assert inspect_worker_input("codex", {
+        "confirm_model_label": "GPT-6-Astra", "before": MODEL_MENU,
+    }) == {"confirmed": False}
 
 
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):

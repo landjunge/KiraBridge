@@ -100,3 +100,12 @@ Pass `expected_generation` and `expected_model` together to compare
 against a previous observation of the same process. Only Codex's
 current marker can confirm a match. Moving the highlight never confirms
 a change.
+
+Use the returned `selection_cursor` with an approved `session.input`
+task and `intent = codex_model` to confirm exactly one already highlighted
+free Codex model. The task must include the same pane, PID and agent PID,
+`key = enter`, and the exact TollGate model ID in `expected_model`. KiraBridge
+rechecks the zero price and model label. The native PTY writes Enter only
+while the cursor and highlighted row still match. The input receipt does
+not confirm the model changed. Use the same-generation model read to check
+the result. Paid external models have no reservation-backed selection path.

@@ -17,7 +17,7 @@ from itertools import count
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_serializer, model_validator
 
 from kirabridge.agent_manager.cli_versions import profiles_for_executable
 from kirabridge.bridge_core.config import VisibleTerminalBinding
@@ -159,13 +159,32 @@ class SessionInput(SessionReference):
     text: str = Field(default="", max_length=16384)
     submit: bool = True
     require_idle: bool = False
-    intent: Literal["literal", "interim"] = "literal"
+    intent: Literal["literal", "interim", "codex_model"] = "literal"
     key: Literal["enter", "escape"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
+    expected_model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
+
+    @model_serializer(mode="wrap")
+    def omit_unused_model(self, handler):
+        value = handler(self)
+        if self.expected_model is None:
+            value.pop("expected_model", None)
+        return value
+
     @model_validator(mode="after")
     def explicit_input_mode(self):
+        if self.intent == "codex_model":
+            if (
+                not self.pane_id.startswith("kiros:") or self.key != "enter"
+                or self.text or not self.submit or not self.expected_cursor
+                or self.expected_agent_pid != self.expected_pid or self.expected_model is None
+            ):
+                raise ValueError("Codex model confirmation requires the exact KirOS picker and model")
+            return self
+        if self.expected_model is not None:
+            raise ValueError("An expected model requires Codex model confirmation")
         if self.intent == "interim":
             if (
                 self.key is not None
