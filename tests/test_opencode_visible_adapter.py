@@ -167,3 +167,54 @@ def test_opencode_model_picker_reports_visible_labels_without_authorizing_input(
         assert inspect_worker_input("opencode", {**frame, "before": unexpected}) == {
             "confirmed": False,
         }
+
+
+async def test_kiros_opencode_status_returns_only_priced_choices(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from kirabridge import kiros_terminal
+
+    generation = "boot:55:100"
+    row = {
+        "id": "opencode#1", "generation": generation, "cli": "opencode",
+        "team_id": str(uuid4()), "member_id": str(uuid4()),
+    }
+    monkeypatch.setattr(kiros_terminal, "_select", lambda *args: (object(), row))
+    options = AsyncMock(return_value={
+        "native_model_labels": {"Big Pickle": "opencode/big-pickle"},
+        "pricing": {"opencode/big-pickle": {"free": True, "input": "0", "output": "0"}},
+    })
+    monkeypatch.setattr("kirabridge.kiros_workspace.member_models", options)
+    frame = (
+        "             Select model                    esc\n"
+        "             Search\n"
+        "           ● Big Pickle                           Free\n"
+        "             MiniMax M2.5 Free                    Free\n"
+        "             Nemotron 3 Super Free                Free\n"
+        "             Popular providers\n"
+        "           ✓ OpenCode Zen (Recommended)\n"
+        "             View all providers ctrl+a\n"
+    )
+    bridge = SimpleNamespace(
+        config=object(),
+        security=SimpleNamespace(
+            principal=lambda *_: SimpleNamespace(agents=["opencode"]),
+            authorize=lambda *_: {"approval_required": False},
+        ),
+        terminal_queries=SimpleNamespace(execute=AsyncMock(return_value={
+            "text": frame, "generation": generation, "opencode_model_highlight": "MiniMax M2.5 Free",
+        })),
+    )
+    result = await kiros_terminal.model_status(
+        bridge, "local", "kiros:opencode#1", 55, cli="opencode",
+        expected_generation=generation, expected_model="opencode/big-pickle",
+    )
+    assert result == {
+        "status": "observed", "session": "opencode#1", "generation": generation,
+        "current_model": "opencode/big-pickle", "highlighted_model": None,
+        "current_model_matches": True,
+        "choices": [{"model": "opencode/big-pickle", "pricing": {"free": True, "input": "0", "output": "0"}}],
+    }
+    assert options.await_args.kwargs["live_picker"] is True

@@ -131,3 +131,10 @@ KirOS checks the model, effort and footer again. The reasoning dialog's
 Codex 0.177.4 can show `↓` below the viewport. The match covers only the
 visible numbered rows. The current model may be unknown when its marker
 is outside that viewport.
+
+`kiros_opencode_model_status(pane_id, expected_pid)` projects the current
+and highlighted model from the OpenCode Zen picker in an owned KirOS
+session. It returns only exact model IDs that match the known picker
+labels and an independently priced zero-cost TollGate entry. The current
+and highlighted IDs can be unknown independently. An OpenCode Go profile
+does not inherit Zen choices.

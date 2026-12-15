@@ -146,10 +146,10 @@ async def read(pane, pid, max_bytes):
     }
 
 
-async def codex_model_status(
-    bridge, principal, pane, pid, *, expected_generation=None, expected_model=None,
+async def model_status(
+    bridge, principal, pane, pid, *, cli, expected_generation=None, expected_model=None,
 ):
-    """Read only the priced model choices from the exact live Codex picker."""
+    """Read priced choices from the exact live session picker."""
     from uuid import UUID
 
     from kirabridge.kiros_terminal_frame import inspect_worker_input
@@ -162,21 +162,24 @@ async def codex_model_status(
     ):
         raise BridgeError("invalid_arguments", "Model comparison requires a generation and exact model")
     policy = bridge.security.principal(principal, "agent.inspect")
-    if "codex" not in policy.agents:
-        raise BridgeError("forbidden", "Codex is not granted to this principal")
+    if cli not in policy.agents:
+        raise BridgeError("forbidden", "This CLI is not granted to this principal")
     bridge.security.principal(principal, "session.inspect")
     if bridge.security.authorize(principal, "session.read")["approval_required"]:
         raise BridgeError("approval_required", "Reading this terminal requires approval")
     _, row = await asyncio.to_thread(_select, pane, pid)
     if expected_generation is not None and row["generation"] != expected_generation:
         raise BridgeError("session_selection_changed", "Expected KirOS session generation changed")
-    if row["cli"] != "codex":
+    if row["cli"] != cli:
         return {"status": "unavailable"}
     try:
         team, member = UUID(row["team_id"]), UUID(row["member_id"])
     except (ValueError, TypeError):
         return {"status": "unavailable"}
-    options = await member_models("codex", bridge.config, workspace_id=team, member_id=member)
+    options = await member_models(
+        cli, bridge.config, workspace_id=team, member_id=member,
+        **({"live_picker": True} if cli == "opencode" else {}),
+    )
     labels = options.get("native_model_labels")
     if not labels:
         return {"status": "unavailable"}
@@ -185,8 +188,9 @@ async def codex_model_status(
     )
     if frame.get("generation") != row["generation"]:
         raise BridgeError("session_selection_changed", "Current KirOS session could not be verified")
-    observation = inspect_worker_input("codex", {
+    observation = inspect_worker_input(cli, {
         "before": frame["text"], "observe_model_menu": "true",
+        "opencode_model_highlight": frame.get("opencode_model_highlight"),
     })
     priced = options.get("pricing", {})
     if not observation["confirmed"]:
@@ -213,6 +217,21 @@ async def codex_model_status(
             }
         return {"status": "unavailable"}
     menu = observation["menu"]
+    if cli == "opencode":
+        choices = [
+            {"model": labels[label], "pricing": priced[labels[label]]}
+            for label in menu["labels"] if label in labels and labels[label] in priced
+        ]
+        if not choices:
+            return {"status": "unavailable"}
+        current = labels.get(menu["current"])
+        highlighted = labels.get(menu.get("highlighted"))
+        return {
+            "status": "observed", "session": row["id"], "generation": row["generation"],
+            "current_model": current, "highlighted_model": highlighted, "choices": choices,
+            **({"current_model_matches": current == expected_model if current is not None else None}
+               if expected_model is not None else {}),
+        }
     choices = [
         {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
         for index, label in enumerate(menu["labels"], menu.get("first_row", 1))

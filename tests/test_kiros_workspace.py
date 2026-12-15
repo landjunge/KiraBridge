@@ -1107,3 +1107,46 @@ openrouter_paid_max_cost_usd = "0.001"
     assert config.agents["named"].openrouter_paid_max_cost_usd == Decimal("0.001")
     assert config._effective_sha256 == digest(config.model_dump(mode="json"))
     assert load_config(str(path))._effective_sha256 == config._effective_sha256
+
+
+async def test_live_opencode_picker_requires_exact_zen_prices(launch_config):
+    config, _, _ = launch_config
+    config.agents["opencode"].model = "opencode/big-pickle"
+    team, member = uuid4(), uuid4()
+    native_member = {"id": str(member), "cli": "opencode", "model": "opencode/big-pickle"}
+    reader = Mock()
+
+    def model_row(model, price, provider="opencode_zen"):
+        return {
+            "provider": provider, "model": model, "capabilities": ["text"],
+            "prices": [
+                {"component": component, "amount": price, "currency": "USD",
+                 "unit": "1M_tokens", "status": "official"}
+                for component in ("input", "output")
+            ],
+        }
+
+    reader.read_provider = AsyncMock(return_value={
+        "status": "available", "catalog_revision": {"epoch": "catalog", "revision": 4},
+        "models": [
+            model_row("big-pickle", "0"),
+            model_row("minimax-m2.5-free", "0.01"),
+            model_row("nemotron-3-super-free", "0", "opencode_go"),
+        ],
+    })
+    options = {
+        "reader": reader, "workspace_id": team, "member_id": member, "live_picker": True,
+        "load_workspace": lambda: {"teams": [{"id": str(team), "members": [native_member]}]},
+    }
+    zen = await workspace.member_models("opencode", config, **options)
+    reader.read_provider.assert_awaited_once_with(
+        "opencode_zen", ["big-pickle", "minimax-m2.5-free", "nemotron-3-super-free"],
+    )
+    assert zen["native_model_labels"] == {"Big Pickle": "opencode/big-pickle"}
+    assert zen["models"] == ["opencode/big-pickle"]
+
+    config.agents["opencode"].model = "opencode-go/big-pickle"
+    native_member["model"] = "opencode-go/big-pickle"
+    reader.reset_mock()
+    assert (await workspace.member_models("opencode", config, **options))["models"] == []
+    reader.read_provider.assert_not_awaited()

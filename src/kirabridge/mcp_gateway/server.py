@@ -633,8 +633,24 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         from kirabridge import kiros_terminal
 
         try:
-            return await kiros_terminal.codex_model_status(
-                bridge, identity(ctx), pane_id, expected_pid,
+            return await kiros_terminal.model_status(
+                bridge, identity(ctx), pane_id, expected_pid, cli="codex",
+                expected_generation=expected_generation, expected_model=expected_model,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
+    async def kiros_opencode_model_status(
+        pane_id: str, expected_pid: int, ctx: Context,
+        expected_generation: str | None = None, expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read confirmed free OpenCode Zen choices, the active model and visible highlight."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.model_status(
+                bridge, identity(ctx), pane_id, expected_pid, cli="opencode",
                 expected_generation=expected_generation, expected_model=expected_model,
             )
         except BridgeError as exc:

@@ -49,6 +49,13 @@ TOLLGATE_CLI_PROVIDERS = {
     "opencode": "opencode_zen",
 }
 OPENCODE_CATALOG_PROVIDERS = {"opencode": "opencode_zen", "opencode-go": "opencode_go"}
+# Display labels from the OpenCode 1.4.4 offline Zen inventory. TollGate must
+# independently confirm each model and its price before these labels are exposed.
+OPENCODE_ZEN_PICKER_LABELS = {
+    "Big Pickle": "opencode/big-pickle",
+    "MiniMax M2.5 Free": "opencode/minimax-m2.5-free",
+    "Nemotron 3 Super Free": "opencode/nemotron-3-super-free",
+}
 
 
 def _native_model_document(path):
@@ -189,7 +196,8 @@ def _catalog_model_price(row):
 
 
 async def member_models(
-    cli, config, *, reader=None, workspace_id=None, member_id=None, load_workspace=None
+    cli, config, *, reader=None, workspace_id=None, member_id=None, load_workspace=None,
+    live_picker=False,
 ):
     """Offer only TollGate models that also have a configured launch route."""
     from kirabridge.agent_manager.tollgate_catalog import (
@@ -219,6 +227,11 @@ async def member_models(
             member = _saved_model_access(workspace_id, member_id, load_workspace)
         except Exception:
             return result
+        if live_picker and (
+            member.get("cli") != cli or not isinstance(member.get("model"), str)
+            or member["model"].partition("/")[0] != opencode_route
+        ):
+            return result
         access = member.get("accessReference")
         if access:
             lane = config.workflow_control.openrouter_workers.get(member_id)
@@ -233,6 +246,11 @@ async def member_models(
                 return result
             scoped = lane.accounts[access["accessID"]], engine
 
+    if live_picker and (
+        cli != "opencode" or opencode_route != "opencode"
+        or workspace_id is None or member_id is None
+    ):
+        return result
     codex_models = _codex_native_models() if cli == "codex" else ()
     if scoped is not None:
         reference, engine = scoped
@@ -257,6 +275,8 @@ async def member_models(
             else:
                 model_id = model
             routes[model_id] = model
+    if live_picker:
+        routes = {route.split("/", 1)[1]: route for route in OPENCODE_ZEN_PICKER_LABELS.values()}
     if not routes:
         return result
     if reader is None:
@@ -285,6 +305,8 @@ async def member_models(
             ):
                 continue
             price = _catalog_model_price(row)
+            if live_picker and (price is None or price["free"] is not True):
+                continue
             if scoped is not None and (
                 price is None or price["free"] != (row["model"] in OPENROUTER_FREE_MODELS)
                 or (not price["free"] and not scoped[1].openrouter_allow_paid)
@@ -293,7 +315,10 @@ async def member_models(
             if price is not None:
                 pricing[routes[row["model"]]] = price
             matches.add(row["model"])
-    labels = _codex_priced_labels(codex_models, pricing)
+    labels = (
+        {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}
+        if live_picker else _codex_priced_labels(codex_models, pricing)
+    )
     return {
         **result,
         "status": "available",
