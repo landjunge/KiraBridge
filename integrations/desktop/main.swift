@@ -382,9 +382,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 return terminal
             }
             if snapshot == nil {
-                workspace?.readTeamModels = { cli, done in
+                workspace?.readTeamModels = { query, done in
                     guard let installed = Self.installedKirOS() else { done(nil); return }
-                    installed.readTeamModels(cli, completion: done)
+                    installed.readTeamModels(query, completion: done)
                 }
                 workspace?.readOriginal = { arguments, done in
                     guard let installed = Self.installedKirOS() else { done(nil); return }

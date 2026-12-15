@@ -126,12 +126,16 @@ struct FamilyInstalledKirOS {
         }
     }
 
-    func readTeamModels(_ cli: KirOSCLI, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
+    func readTeamModels(_ query: KirOSTeamModelQuery, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
         guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
         let environment = ProcessInfo.processInfo.environment.filter {
             ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME"].contains($0.key)
         }
-        Self.run(interpreter, arguments: ["member-models", cli.rawValue], environment: environment) { data in
+        var arguments = ["member-models", query.cli.rawValue]
+        if let workspaceID = query.workspaceID, let memberID = query.memberID {
+            arguments += ["--workspace-id", workspaceID.uuidString, "--member-id", memberID.uuidString]
+        }
+        Self.run(interpreter, arguments: arguments, environment: environment) { data in
             guard self.resolve() == launch, let data else { completion(nil); return }
             completion(try? JSONDecoder().decode(KirOSTeamModelOptions.self, from: data))
         }

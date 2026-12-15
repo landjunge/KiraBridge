@@ -6,6 +6,7 @@ import sys
 import time
 import tomllib
 from contextvars import ContextVar
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
@@ -926,3 +927,71 @@ def test_native_model_metadata_uses_current_qwen_route_and_explicit_claude_setti
     )
     assert workspace._native_model_ids("qwen") == ("qwen-in-use",)
     assert workspace._native_model_ids("claude") == ("claude-explicit-model",)
+
+
+@pytest.mark.asyncio
+async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(launch_config):
+    from uuid import UUID
+
+    from kirabridge.bridge_core.config import WorkflowControlConfig
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+
+    config, _, _ = launch_config
+    team_id = UUID("8ac4bc59-67d1-4d4d-ab9a-c42067c56b7a")
+    member_id = UUID("7073634e-6b9d-4c33-9888-aa5171b69571")
+    paid = "deepseek/deepseek-v4.1-flash"
+    ref_a, ref_b = ("env:OPENROUTER_API_KEY_" + name for name in ("A", "B"))
+    config.agents["kiros"] = AgentConfig(kind="kiros")
+    config.agents["routed"] = AgentConfig(
+        kind="openrouter_api", model=paid, api_key_env="OPENROUTER_API_KEY",
+        openrouter_fallback_models=[], openrouter_credential_source="environment",
+        openrouter_allow_paid=True, openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=4096, openrouter_paid_max_cost_usd=Decimal("0.001"),
+        openrouter_credential_routes={
+            paid: {"sources": [{"reference": ref_a}]},
+            OPENROUTER_DEFAULT_MODEL: {"sources": [{"reference": ref_b}]},
+        },
+    )
+    config.workflow_control = WorkflowControlConfig.model_validate({
+        "openrouter_workers": {str(member_id): {
+            "workspace_id": str(team_id), "profile": "routed", "project_id": "project",
+            "workflow_id": "job", "consumer_id": "worker", "accounts": {"A": ref_a, "B": ref_b},
+        }}
+    })
+    access = {"providerID": "openrouter", "accessID": "A"}
+    member = {"id": str(member_id), "cli": "kiros", "accessReference": access}
+
+    async def read(provider, ids):
+        assert provider == "openrouter"
+        rows = []
+        for model in ids:
+            prices = ("0.05", "0.20") if model == paid else ("0", "0")
+            rows.append({
+                "provider": provider, "model": model, "capabilities": ["text"],
+                "prices": [
+                    {"component": component, "amount": amount, "currency": "USD",
+                     "unit": "1M_tokens", "status": "official"}
+                    for component, amount in zip(("input", "output"), prices)
+                ],
+            })
+        return {
+            "status": "available", "catalog_revision": {"epoch": "catalog", "revision": 4},
+            "sync": {"stale_warning": False}, "models": rows,
+        }
+
+    reader = Mock(read_provider=AsyncMock(side_effect=read))
+    scope = {
+        "workspace_id": team_id, "member_id": member_id,
+        "load_workspace": lambda: {"teams": [{"id": str(team_id), "members": [member]}]},
+    }
+    result = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert result["models"] == [paid]
+    assert result["pricing"][paid] == {"free": False, "input": "0.05", "output": "0.20"}
+    access["accessID"] = "B"
+    result = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert result["models"] == [OPENROUTER_DEFAULT_MODEL]
+    assert result["pricing"][OPENROUTER_DEFAULT_MODEL]["free"] is True
+    assert ref_a not in json.dumps(result) and ref_b not in json.dumps(result)
+    access["accessID"] = "foreign"
+    assert (await workspace.member_models("kiros", config, reader=reader, **scope))["models"] == []
+    assert reader.read_provider.await_count == 2

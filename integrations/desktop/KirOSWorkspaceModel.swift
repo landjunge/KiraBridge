@@ -12,6 +12,12 @@ enum KirOSLayoutMode: String, Codable, CaseIterable {
     case single, grid, horizontal, vertical, free
 }
 
+struct KirOSModelPrice: Decodable {
+    let free: Bool
+    let input: String
+    let output: String
+}
+
 struct KirOSAccessReference: Codable, Hashable {
     let providerID: String
     let accessID: String

@@ -103,12 +103,48 @@ def _native_model_ids(cli):
     return ()
 
 
-async def member_models(cli, config, *, reader=None):
+def _saved_model_access(workspace_id, member_id, load_workspace=None):
+    if load_workspace is None:
+        from kiros.host import load as load_workspace
+
+    workspace = load_workspace()
+    matches = [
+        member
+        for team in workspace["teams"] if UUID(team["id"]) == workspace_id
+        for member in team["members"] if UUID(member["id"]) == member_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("Unknown or ambiguous KirOS profile")
+    return matches[0]
+
+
+def _catalog_model_price(row):
+    from kirabridge.model_router.router import _usd_per_mtok
+
+    prices = row.get("prices") or []
+    inp, out = (_usd_per_mtok(prices, component) for component in ("input", "output"))
+    if inp is None or out is None:
+        return None
+    extras = {
+        price["component"] for price in prices
+        if price["component"] not in {"input", "output"}
+    }
+    if any(_usd_per_mtok(prices, component) != 0 for component in extras):
+        return None
+    return {"free": inp == out == 0, "input": str(inp), "output": str(out)}
+
+
+async def member_models(
+    cli, config, *, reader=None, workspace_id=None, member_id=None, load_workspace=None
+):
     """Offer only TollGate models that also have a configured launch route."""
     from kirabridge.agent_manager.tollgate_catalog import (
         MAX_MODEL_CANDIDATES,
         TollGateModelCatalogReader,
     )
+
+    from kirabridge.model_router.router import _RETIRED
+    from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS
 
     provider = TOLLGATE_CLI_PROVIDERS[cli]
     result = {"cli": cli, "status": "unavailable", "models": [], "credential_status": "unverified"}
@@ -117,7 +153,33 @@ async def member_models(cli, config, *, reader=None):
         return result
     if cli not in {"kiros", "grok"} and visible_cli_kind(cli, profile) != cli:
         return result
-    if cli == "kiros":
+    scoped = None
+    if workspace_id is not None or member_id is not None:
+        try:
+            member = _saved_model_access(workspace_id, member_id, load_workspace)
+        except Exception:
+            return result
+        access = member.get("accessReference")
+        if access:
+            lane = config.workflow_control.openrouter_workers.get(member_id)
+            if (
+                cli != "kiros" or member.get("cli") != cli or not isinstance(access, dict)
+                or access.get("providerID") != provider or lane is None
+                or lane.workspace_id != workspace_id or access.get("accessID") not in lane.accounts
+            ):
+                return result
+            engine = config.agents.get(lane.profile)
+            if engine is None or engine.kind != "openrouter_api":
+                return result
+            scoped = lane.accounts[access["accessID"]], engine
+
+    if scoped is not None:
+        reference, engine = scoped
+        routes = {
+            model: model for model, route in (engine.openrouter_credential_routes or {}).items()
+            if any(source.reference == reference for source in route.sources)
+        }
+    elif cli == "kiros":
         routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}
     else:
         candidates = ((profile.model,) if profile.model else ()) + _native_model_ids(cli)
@@ -139,6 +201,7 @@ async def member_models(cli, config, *, reader=None):
         reader = TollGateModelCatalogReader(config.workflow_control)
     ids = list(routes)
     matches = set()
+    pricing = {}
     revision = None
     for offset in range(0, len(ids), MAX_MODEL_CANDIDATES):
         catalog = await reader.read_provider(provider, ids[offset : offset + MAX_MODEL_CANDIDATES])
@@ -152,17 +215,28 @@ async def member_models(cli, config, *, reader=None):
         ):
             return result
         revision = current_revision
-        matches.update(
-            row["model"]
-            for row in catalog["models"]
-            if row["model"] in routes
-            and row.get("provider") == provider
-            and "text" in row.get("capabilities", [])
-        )
+        for row in catalog["models"]:
+            if (
+                row["model"] not in routes or row.get("provider") != provider
+                or "text" not in row.get("capabilities", [])
+                or str(row.get("lifecycle") or "").lower() in _RETIRED
+            ):
+                continue
+            price = _catalog_model_price(row)
+            if scoped is not None and (
+                price is None or price["free"] != (row["model"] in OPENROUTER_FREE_MODELS)
+                or (not price["free"] and not scoped[1].openrouter_allow_paid)
+            ):
+                continue
+            if price is not None:
+                pricing[routes[row["model"]]] = price
+            matches.add(row["model"])
     return {
         **result,
         "status": "available",
         "models": [routes[key] for key in ids if key in matches],
+        **({"pricing": pricing} if pricing else {}),
+        **({"credential_status": "configured_access"} if scoped is not None else {}),
     }
 
 
@@ -582,6 +656,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     models = sub.add_parser("member-models")
     models.add_argument("cli", choices=CLI_KINDS)
+    models.add_argument("--workspace-id", type=UUID)
+    models.add_argument("--member-id", type=UUID)
     start = sub.add_parser("prepare")
     start.add_argument("cli", choices=CLI_KINDS)
     start.add_argument("team", type=UUID)
@@ -609,7 +685,9 @@ def main(argv=None):
             return 0
         config = load_config()
         if args.action == "member-models":
-            result = asyncio.run(member_models(args.cli, config))
+            result = asyncio.run(member_models(
+                args.cli, config, workspace_id=args.workspace_id, member_id=args.member_id
+            ))
         elif args.action == "prepare":
             result = asyncio.run(
                 prepare(
