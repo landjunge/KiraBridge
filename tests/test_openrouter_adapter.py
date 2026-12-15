@@ -854,6 +854,7 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
         openrouter_paid_max_cost_usd=Decimal("0.001"),
     )
     reservations = []
+    quotes = []
 
     async def dispatch(
         *, task, model, turn, quote_usd, request_hash, credential_identity, selected_reference, send
@@ -864,6 +865,7 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
         assert credential_identity is selected_reference is None
         assert turn == len(api_calls)
         reservations.append(turn)
+        quotes.append(quote_usd)
         if turn >= authorized_turns:
             raise BridgeError("provider_paid_budget", "Synthetic TollGate denial")
         return await send("env:OPENROUTER_API_KEY")
@@ -902,6 +904,15 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
         body["provider"]["max_price"] == {"prompt": 0.04, "completion": 0.18}
         for body in api_calls
     )
+    for body, quote in zip(api_calls, quotes, strict=True):
+        request_bytes = len(json.dumps(
+            {"messages": body["messages"], "tools": body.get("tools", [])},
+            ensure_ascii=False, separators=(",", ":"),
+        ).encode())
+        assert quote == (
+            Decimal(request_bytes + 64) * Decimal("0.04")
+            + Decimal(body["max_tokens"]) * Decimal("0.18")
+        ) / Decimal(1_000_000)
     assert result["evidence"]["reported_cost_usd"] == "1E-7"
     assert result["evidence"]["paid_cost_upper_bound_usd"] is not None
     assert result["evidence"]["tollgate_catalog_revision"] == {
