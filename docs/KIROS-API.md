@@ -99,7 +99,10 @@ labels are omitted. The call performs no selection.
 Pass `expected_generation` and `expected_model` together to compare
 against a previous observation of the same process. Only Codex's
 current marker can confirm a match. Moving the highlight never confirms
-a change.
+a change. After a session-only change closes the picker, the same read
+can observe the current model and effort below a verified idle composer.
+This is a readback without a selection cursor. Workspace paths and
+historical footer text are excluded.
 
 Use the returned `selection_cursor` with an approved `session.input`
 task and `intent = codex_model` to confirm exactly one already highlighted

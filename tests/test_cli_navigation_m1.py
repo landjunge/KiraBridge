@@ -338,6 +338,30 @@ def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
         }) == {"confirmed": expected}
 
 
+def test_model_readback_uses_the_current_codex_footer_without_reopening_menu():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    before = (
+        "› Previous prompt\n  GPT-6.3-Astra default · ~\n\n"
+        "──────────────────────────────\n"
+        "› Ask Codex to do anything\n"
+        "──────────────────────────────\n"
+        "  GPT-6.2-Sol low · ~/private-directory\n"
+        "  ← for agents · ? for shortcuts\n"
+    )
+    frame = {"before": before, "observe_model_menu": "true"}
+    assert inspect_worker_input("codex", frame) == {
+        "confirmed": False, "current_model_footer": {"label": "GPT-6.2-Sol", "effort": "low"},
+    }
+    for replacement in ("» Ask Codex to do anything", "› unfinished draft"):
+        assert inspect_worker_input("codex", {
+            **frame, "before": before.replace("› Ask Codex to do anything", replacement),
+        }) == {"confirmed": False}
+    assert inspect_worker_input("codex", {
+        **frame, "before": before + "Waiting for startup  · esc cancel",
+    }) == {"confirmed": False}
+
+
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):
     bridge, transport, _, observed = key_visible
     args = await observed(MODEL_MENU)

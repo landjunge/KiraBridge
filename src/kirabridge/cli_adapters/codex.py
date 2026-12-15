@@ -163,6 +163,31 @@ class CodexAdapter:
             + (["interim_message"] if interim["ready"] else []),
         }
 
+    def current_model_footer(self, raw, binding):
+        """Read only the model and effort below the current idle composer."""
+        text, controls = legacy.display_text(raw)
+        if controls:
+            return None
+        view = self.input_view(text)
+        rows = view.splitlines(keepends=True)
+        if len(rows) > 1 and re.fullmatch(r"─{8,4096}", rows[1].strip()):
+            normalized = text[:len(text) - len(view)] + rows[0] + "".join(rows[2:])
+        else:
+            normalized = text
+        if not self.observe(normalized, binding)["ready"]:
+            return None
+        matched = [
+            match for row in rows[1:]
+            if (match := re.fullmatch(
+                r"(GPT-[A-Za-z0-9. -]{1,120}?|gpt-[a-z0-9.-]{1,120}) "
+                r"(default|minimal|low|medium|high|xhigh) · [~/][^\n]*",
+                row.strip(),
+            ))
+        ]
+        if len(matched) != 1:
+            return None
+        return {"label": matched[0][1], "effort": matched[0][2]}
+
     def interim_readiness(self, raw, binding, protocol=None, *, observed=None):
         """A working turn can accept text; an existing draft/dialog cannot."""
         from .codex_menus import unsupported_confirmation_frame

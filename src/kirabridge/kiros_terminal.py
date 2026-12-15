@@ -202,6 +202,15 @@ async def codex_model_status(
                    if reasoning.get("session_effort") and priced.get(pending_model, {}).get("free") is True
                    else {}),
             }
+        footer = observation.get("current_model_footer", {})
+        label = footer.get("label")
+        model = labels.get(label, label)
+        if model in priced:
+            return {
+                "status": "observed", "session": row["id"], "generation": row["generation"],
+                "current_model": model, "current_effort": footer["effort"],
+                **({"current_model_matches": model == expected_model} if expected_model is not None else {}),
+            }
         return {"status": "unavailable"}
     menu = observation["menu"]
     choices = [

@@ -30,6 +30,10 @@ def inspect_worker_input(cli, frame):
             reasoning = observation.get("reasoning_menu")
             if reasoning and frame.get("observe_model_menu") == "true":
                 return {"confirmed": False, "reasoning_menu": reasoning}
+            if frame.get("observe_model_menu") == "true":
+                model = adapter.current_model_footer(before, binding)
+                if model:
+                    return {"confirmed": False, "current_model_footer": model}
             return {"confirmed": bool(
                 reasoning and frame.get("model_key") == "session"
                 and frame.get("confirm_model_label") == reasoning["model_label"]

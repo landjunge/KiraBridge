@@ -426,6 +426,19 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert applied["state"] == "completed", applied
         assert applied["result"]["session_key_sent"] and not applied["result"]["return_sent"]
         assert requests[-1]["model_effort"] == "medium" and requests[-1]["model_label"] == "GPT-6.1-Sol"
+        screen = (
+            "› Ask Codex to do anything\n──────────────────────────────\n"
+            "  GPT-6.1-Sol medium · ~/synthetic-path\n"
+            "  ← for agents · ? for shortcuts"
+        )
+        applied_model = await pool.call("owner", "kiros_codex_model_status", {
+            **compare, "expected_model": "priced-model",
+        })
+        assert applied_model.structuredContent == {
+            "status": "observed", "session": session, "generation": generation,
+            "current_model": "priced-model", "current_effort": "medium",
+            "current_model_matches": True,
+        }
         assert not navigation["result"]["return_sent"]
         saved_count = len(requests)
         stale = await pool.call("owner", "kiros_codex_model_status", {
