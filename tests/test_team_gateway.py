@@ -1217,6 +1217,7 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
     from uuid import uuid4
 
     from kirabridge import kiros_team_setup, kiros_workspace
+    from kirabridge.mcp_gateway.proxy import DaemonConnection
 
     host = pytest.importorskip("kiros.host")
     monkeypatch.setenv("KIROS_WORKSPACE_FILE", str(tmp_path / "model-test-workspace.json"))
@@ -1272,29 +1273,38 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         }
 
     monkeypatch.setattr(kiros_workspace, "member_models", models)
-    bridge, _, pool = await setup_team(http_bridge)
+    bridge, endpoint, pool = await setup_team(http_bridge)
+    proxy = DaemonConnection(pool, Peer("owner", url=endpoint, token="local-test-" + "a" * 40))
     owner = bridge.config.principals["local"]
     owner.capabilities.append("agent.inspect")
     owner.agents = ["kiros"]
     try:
         scope = {"team_id": "gateway", "workspace_id": workspace_id, "member_id": member_id}
-        choice = await pool.call("owner", "team_kiros_models", {**scope, "cli": "kiros"})
+        tools = {tool.name: tool for tool in await proxy.list_tools()}
+        assert tools["team_kiros_models"].annotations.readOnlyHint is True
+        assert tools["team_kiros_set_model"].annotations.readOnlyHint is False
+        choice = await proxy.call_tool("team_kiros_models", {**scope, "cli": "kiros"})
         initial = host.load()
         change = {
             **scope, "model": "paid-model", "expected_revision": choice.structuredContent["workspace_revision"],
             "expected_access_binding": choice.structuredContent["access_binding"],
             "expected_pricing": {**price, "input": "0.01"},
         }
-        wrong = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        wrong = await proxy.call_tool("team_kiros_set_model", {"request": change})
         assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
         assert host.load() == initial
         change["expected_pricing"] = price
         access_binding = "b" * 64
-        remapped = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        remapped = await proxy.call_tool("team_kiros_set_model", {"request": change})
         assert remapped.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
         assert host.load() == initial
         change["expected_access_binding"] = access_binding
-        accepted = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        owner.approval_mode = "ask"
+        no_approval = await proxy.call_tool("team_kiros_set_model", {"request": change})
+        assert no_approval.structuredContent["error"]["code"] == "approval_required"
+        assert host.load() == initial
+        owner.approval_mode = "automatic"
+        accepted = await proxy.call_tool("team_kiros_set_model", {"request": change})
         assert accepted.structuredContent["state"] == "saved", accepted.structuredContent
         expected = initial["teams"][0]
         expected["members"][0]["model"] = "paid-model"
@@ -1307,7 +1317,7 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         rejected = await cli.execute_turn(session, "Lost binding", runtime)
         assert rejected.error == "model.workspace_unconfirmed" and len(sent) == 2
 
-        stale = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        stale = await proxy.call_tool("team_kiros_set_model", {"request": change})
         assert stale.structuredContent["error"]["code"] == "kiros_team_changed"
         assert host.load() == initial
     finally:
