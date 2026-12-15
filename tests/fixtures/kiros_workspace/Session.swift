@@ -245,8 +245,27 @@ struct SessionFixture {
         let startSession = controls(in: workspace.view, as: NSButton.self).first {
             $0.title == "New session" && !$0.isHiddenOrHasHiddenAncestor
         }!
+        let profileKey = team.id.uuidString.lowercased() + "." + worker.id.uuidString.lowercased()
+        precondition(currentRow.accessibilityIdentifier() == "kiros.profile." + profileKey)
+        precondition(startSession.accessibilityIdentifier() == "kiros.start." + profileKey)
         startSession.performClick(nil)
         precondition(workspace.selectedPane?.id == first && created.count == 1)
+
+        workspace.selectProfile(coordinator.id)
+        chooseProperties(2)
+        let coordinatorKey = team.id.uuidString.lowercased() + "." + coordinator.id.uuidString.lowercased()
+        let staleStart = controls(in: workspace.view, as: NSButton.self).first {
+            $0.accessibilityIdentifier() == "kiros.start." + coordinatorKey
+        }!
+        let previous = try store.load()
+        var edited = previous
+        let teamIndex = edited.teams.firstIndex { $0.id == team.id }!
+        let memberIndex = edited.teams[teamIndex].members.firstIndex { $0.id == coordinator.id }!
+        edited.teams[teamIndex].members[memberIndex].model = "fixture-fresh-model"
+        try store.save(edited, expected: previous)
+        staleStart.performClick(nil)
+        precondition(created.count == 1)
+        precondition(workspace.selectedProfile?.model == "fixture-fresh-model")
         let secondPane = workspace.addPane(for: coordinator.id)!
         precondition(secondPane != first && properties.isHiddenOrHasHiddenAncestor)
         let b = created[1]
@@ -322,7 +341,10 @@ struct SessionFixture {
 
         workspace.detachSelected()
         let floating = a.view.window!
-        precondition(currentRow.accessibilityValue() as? String ==
+        let visibleWorker = controls(in: sidebar.view, as: AgentRowView.self).first {
+            $0.accessibilityIdentifier() == "kiros.profile." + profileKey
+        }!
+        precondition(visibleWorker.accessibilityValue() as? String ==
                      "Process running separately · Work unverified")
         precondition(floating !== owner && a.processID == pidA && a.sessionID == uuidA)
         precondition(floating.contentView === a.view && floating.title.contains("codex#1"))

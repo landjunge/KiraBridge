@@ -309,6 +309,9 @@ private final class KirOSTeamSidebar: LayoutView {
             card.updateProcesses(processes[member.id] ?? [])
             let row = card.header
             row.identifier = NSUserInterfaceItemIdentifier(String(index))
+            if let team = team?.id.uuidString.lowercased() {
+                row.setAccessibilityIdentifier("kiros.profile.\(team).\(member.id.uuidString.lowercased())")
+            }
             row.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(memberClicked(_:))))
             row.onChoose = { [weak self] in self?.onMember?(member.id) }
             row.onKey = { [weak self] delta in self?.moveMemberFocus(from: index, by: delta) }

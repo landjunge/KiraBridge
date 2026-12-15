@@ -912,9 +912,19 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 self?.selectPane(pane.id)
             }, showsTitle: true))
         }
-        rows.append(action(workspaceText("Neue Sitzung", "New session"), "plus", { [weak self] in
-            self?.addPane(for: member.id)
-        }, showsTitle: true))
+        let start = action(workspaceText("Neue Sitzung", "New session"), "plus", { [weak self] in
+            guard let self, self.selectedTeam == team, self.selectedProfile == member,
+                  self.propertiesTab == .sessions else { return }
+            guard (try? self.store.load()) == self.workspace else {
+                self.reloadWorkspaceFromStore()
+                self.report(workspaceText("Das Team wurde geändert. Lies die aktuelle Zuordnung erneut.",
+                                          "The team changed. Read the current profile again."))
+                return
+            }
+            self.addPane(for: member.id)
+        }, showsTitle: true)
+        start.setAccessibilityIdentifier("kiros.start.\(team.id.uuidString.lowercased()).\(member.id.uuidString.lowercased())")
+        rows.append(start)
         return rows
     }
 

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import stat
+import sys
 from dataclasses import replace
 from pathlib import Path
 from uuid import UUID
@@ -284,6 +285,10 @@ def team_host_sessions(team_id, legacy_observer=None):
                 "work_state": "unknown",
             }
         )
+        if sys.platform == "darwin":
+            key = f"{team['id'].lower()}.{row['member_id'].lower()}"
+            profiles[-1]["profile_control_id"] = f"kiros.profile.{key}"
+            profiles[-1]["start_control_id"] = f"kiros.start.{key}"
         if (
             session
             and session["id"] in legacy
