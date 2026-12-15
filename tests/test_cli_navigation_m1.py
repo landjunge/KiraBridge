@@ -270,6 +270,21 @@ def test_codex_model_viewport_exposes_only_visible_rows():
         }) == {"confirmed": expected}
 
 
+def test_model_picker_accepts_only_description_aligned_continuations():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    row = "  2. GPT-6-Astra            Frontier intelligence"
+    wrapped = MODEL_MENU.replace(
+        "  2. GPT-6-Astra            Frontier intelligence for the most demanding work.",
+        row + "\n" + " " * row.index("Frontier") + "for the most demanding work.",
+    )
+    frame = {"before": wrapped, "observe_model_menu": "true"}
+    assert inspect_worker_input("codex", frame)["menu"]["labels"] == ["GPT-6.1-Sol", "GPT-6-Astra"]
+    assert inspect_worker_input("codex", {
+        **frame, "before": wrapped.replace(" for the most demanding work.", "for the most demanding work."),
+    }) == {"confirmed": False}
+
+
 def test_live_codex_startup_queue_cannot_confirm_or_repeat_a_model_command():
     from kirabridge.kiros_terminal_frame import inspect_worker_input
 

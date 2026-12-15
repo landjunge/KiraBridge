@@ -17,6 +17,10 @@ struct SessionFixture {
         let launcher = URL(fileURLWithPath: arguments[2])
         let document = URL(fileURLWithPath: arguments[3])
         let executable = URL(fileURLWithPath: arguments[4])
+        if ProcessInfo.processInfo.environment["KIROS_REAL_CODEX_PROBE"] == "1" {
+            try testRealCodexPicker(launcher: launcher, document: document, executable: executable)
+            return
+        }
         let hidden = FamilyTerminal(document: document, verifyStart: { true }) { _ in
             preconditionFailure("An offscreen terminal must not prepare a launch")
         }
@@ -72,22 +76,7 @@ struct SessionFixture {
                 }
                 prepared.inspectWorkerInput = { frame, completed in
                     if frame["confirm_model_label"] != nil {
-                        let probe = Process()
-                        probe.executableURL = URL(fileURLWithPath:
-                            ProcessInfo.processInfo.environment["KIROS_FIXTURE_PYTHON"]!)
-                        probe.arguments = ["-B", "-m", "kirabridge.kiros_terminal_frame", "codex"]
-                        let input = Pipe(), output = Pipe()
-                        probe.standardInput = input
-                        probe.standardOutput = output
-                        do {
-                            try probe.run()
-                            try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: frame))
-                            try input.fileHandleForWriting.close()
-                            let result = output.fileHandleForReading.readDataToEndOfFile()
-                            probe.waitUntilExit()
-                            let response = try JSONSerialization.jsonObject(with: result) as? [String: Bool]
-                            completed(probe.terminationStatus == 0 && response?["confirmed"] == true)
-                        } catch { completed(false) }
+                        completed((try? inspectFrame(frame)["confirmed"] as? Bool) == true)
                         return
                     }
                     let compact = { (value: String) in value.filter { !$0.isWhitespace } }
@@ -715,6 +704,108 @@ struct SessionFixture {
         controller.view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
         controller.view.layoutSubtreeIfNeeded()
+    }
+
+    static func inspectFrame(_ frame: [String: String]) throws -> [String: Any] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath:
+            ProcessInfo.processInfo.environment["KIROS_FIXTURE_PYTHON"]!)
+        process.arguments = ["-B", "-m", "kirabridge.kiros_terminal_frame", "codex"]
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: frame))
+        try input.fileHandleForWriting.close()
+        let result = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0)
+        return try JSONSerialization.jsonObject(with: result) as! [String: Any]
+    }
+
+    static func testRealCodexPicker(launcher: URL, document: URL, executable: URL) throws {
+        let environment = ProcessInfo.processInfo.environment
+        let socket = environment["KIROS_FIXTURE_SOCKET_DIR"]! + "/real-codex.sock"
+        let route = "codex#1"
+        var birth: UInt64 = 0
+        let terminal = FamilyTerminal(document: document, verifyStart: { true },
+                                      startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor },
+                                      allowsTerminalControl: { true }) { complete in
+            var prepared = FamilyTerminal.Prepared(
+                command: .init(launcher: launcher, executable: executable, arguments: [], environment: nil),
+                bridgeSessionID: route
+            )
+            prepared.controlSocket = socket
+            prepared.inspectWorkerInput = { frame, completed in
+                completed((try? inspectFrame(frame)["confirmed"] as? Bool) == true)
+            }
+            prepared.reportStart = { pid, started, done in
+                birth = started
+                done(pid > 1 && started > 0)
+            }
+            complete(.success(prepared))
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 680),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = terminal.view
+        window.orderFrontRegardless()
+        terminal.show(focus: false)
+        precondition(wait { terminal.processID != nil },
+                     "Offline Codex did not start: \(terminal.exitMessage ?? "no terminal error")")
+        let pid = terminal.processID!
+        precondition(wait { birth > 0 && terminal.processConfirmed })
+        let generation = "fixture:\(pid):\(birth / 1_000_000)."
+            + String(format: "%06llu", birth % 1_000_000)
+        func request(_ action: String, _ details: [String: Any]) throws -> [String: Any] {
+            let identity: [String: Any] = [
+                "session": route, "expected_pid": Int(pid), "generation": generation, "action": action,
+            ]
+            return try terminalRequest(socket, identity.merging(details) { _, rhs in rhs })
+        }
+        func screen() throws -> [String: Any] {
+            let result = try request("bridge.read", ["tail": 65536])
+            precondition(result["next_cursor"] is String, "\(result)")
+            return result
+        }
+        let readyBy = Date().addingTimeInterval(35)
+        while Date() < readyBy && !awaitText("GPT-6.3-Astra default", in: terminal) {}
+        precondition(awaitText("GPT-6.3-Astra default", in: terminal))
+        terminal.view.evaluateJavaScript("terminal.input('/model', true)")
+        precondition(awaitText("choose what model and reasoning effort to use", in: terminal))
+        terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
+        precondition(awaitText("Select Model and Effort", in: terminal))
+        let picker = try screen()
+        let moved = try request("bridge.input", [
+            "key": "down", "cursor": picker["next_cursor"]!,
+            "model_label": "GPT-6.2-Sol",
+        ])
+        precondition(moved["navigation_key_sent"] as? String == "down", "\(moved); \(picker["text"] ?? "")")
+        precondition(awaitText("› 2. GPT-6.2-Sol", in: terminal))
+        let highlighted = try screen()
+        let enter = try request("bridge.input", [
+            "key": "enter", "cursor": highlighted["next_cursor"]!,
+            "model_label": "GPT-6.2-Sol",
+        ])
+        precondition(enter["return_sent"] as? Bool == true, "\(enter)")
+        precondition(awaitText("enter default · s session · esc back", in: terminal))
+        let choices = try screen()
+        let selected = try request("bridge.input", [
+            "key": "session", "cursor": choices["next_cursor"]!,
+            "model_label": "GPT-6.2-Sol", "model_effort": "low",
+        ])
+        precondition(selected["session_key_sent"] as? Bool == true, "\(selected); \(choices["text"] ?? "")")
+        precondition(awaitText("Model changed to gpt-6.2-sol low for this session only", in: terminal))
+        let result = try screen()
+        let observed = try inspectFrame([
+            "before": result["text"] as! String, "observe_model_menu": "true",
+        ])
+        let footer = observed["current_model_footer"] as? [String: String]
+        precondition(footer == ["label": "GPT-6.2-Sol", "effort": "low"], "\(observed); \(result["text"] ?? "")")
+        precondition(terminal.processID == pid)
+        terminal.close()
+        precondition(wait { absent(pid) })
+        print("Real Codex changed model in the same native KirOS PTY without changing defaults")
     }
 
     static func wait(_ condition: () -> Bool) -> Bool {

@@ -17,10 +17,51 @@ def checked(args, timeout=100, **kwargs):
     return result.stdout
 
 
+def offline_codex_fixture(tmp_path, binary, catalogue):
+    import shlex
+
+    root = tmp_path.resolve()
+    codex_home, temp = root / "codex-home", root / "codex-tmp"
+    codex_home.mkdir()
+    temp.mkdir()
+    config = codex_home / "config.toml"
+    model_catalogue = root / "models.json"
+    shutil.copyfile(catalogue, model_catalogue)
+    config.write_text(
+        'check_for_update_on_startup = false\n'
+        'cli_auth_credentials_store = "file"\n'
+        'model = "gpt-6.3-astra"\n'
+        f'model_catalog_json = "{model_catalogue}"\n'
+        "[tui]\nscreen_reader_detection_done = true\n"
+    )
+    auth = codex_home / "auth.json"
+    auth.write_text('{"auth_mode":"apikey","OPENAI_API_KEY":"synthetic-offline-probe"}\n')
+    auth.chmod(0o600)
+    sandbox = root / "codex.sb"
+    sandbox.write_text(
+        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        f'(allow file-write* (subpath "{root}") (literal "/dev/tty") '
+        '(literal "/dev/null") (regex #"^/dev/ttys[0-9]+$"))'
+    )
+    fixture = root / "offline-codex"
+    arguments = [
+        "/usr/bin/env", "-i", f"HOME={root}", f"CODEX_HOME={codex_home}", f"TMPDIR={temp}",
+        "PATH=/usr/bin:/bin", "TERM=xterm-256color", "LANG=en_US.UTF-8",
+        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--no-daemon",
+        "--no-alt-screen", "--sandbox", "read-only", "--ask-for-approval", "never",
+    ]
+    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.chmod(0o700)
+    return fixture, config
+
+
 @pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
 )
-def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
+@pytest.mark.parametrize("real_codex", [False, True])
+def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, real_codex):
+    if real_codex and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
+        pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
     root = Path(__file__).resolve().parents[1]
     desktop = root / "integrations/desktop"
     pty = desktop / "pty"
@@ -107,6 +148,12 @@ done
     )
     fixture.chmod(0o700)
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(root / "src")}
+    if real_codex:
+        fixture, config = offline_codex_fixture(
+            tmp_path, os.environ["KIROS_REAL_CODEX"], os.environ["KIROS_REAL_CODEX_CATALOG"],
+        )
+        original_config = config.read_bytes()
+        env["KIROS_REAL_CODEX_PROBE"] = "1"
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
         env["KIROS_WORKSPACE_CAPTURE"] = capture_path
     with tempfile.TemporaryDirectory(prefix="kiros-pty-", dir="/tmp") as sockets:
@@ -122,6 +169,10 @@ done
             ],
             env=env,
         )
+    if real_codex:
+        assert "Real Codex changed model in the same native KirOS PTY without changing defaults" in output
+        assert config.read_bytes() == original_config
+        return
     assert "Solo shows Add worker, confirms the card, and offers a separate visible Start" in output
     assert "Exact visible worker received a direct inbox probe" in output
     assert "Command-V filled the visible terminal and waited for explicit Return" in output
