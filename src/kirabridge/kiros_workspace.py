@@ -332,7 +332,8 @@ async def member_models(
     pricing = {}
     revision = None
     for offset in range(0, len(ids), MAX_MODEL_CANDIDATES):
-        catalog = await reader.read_provider(provider, ids[offset : offset + MAX_MODEL_CANDIDATES])
+        page = ids[offset : offset + MAX_MODEL_CANDIDATES]
+        catalog = await reader.read_provider(provider, page)
         sync = catalog.get("sync") or {}
         current_revision = catalog.get("catalog_revision")
         if (
@@ -343,9 +344,17 @@ async def member_models(
         ):
             return result
         revision = current_revision
+        rows = {}
+        ambiguous = set()
         for row in catalog["models"]:
+            model = row["model"]
+            if model in page and row.get("provider") == provider:
+                if model in rows:
+                    ambiguous.add(model)
+                rows[model] = row
+        for model, row in rows.items():
             if (
-                row["model"] not in routes or row.get("provider") != provider
+                model in ambiguous
                 or "text" not in row.get("capabilities", [])
                 or str(row.get("lifecycle") or "").lower() in _RETIRED
             ):

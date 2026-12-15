@@ -888,6 +888,12 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
         "pricing": {model: {"free": False, "input": "0.05", "output": "0.20"}},
     }
 
+    rows = reader.read_provider.return_value["models"]
+    rows.append({**rows[0], "prices": []})
+    duplicate = await workspace.member_models(cli, config, reader=reader)
+    assert duplicate["models"] == [] and "pricing" not in duplicate
+    rows.pop()
+
     prices.clear()
     assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
 
