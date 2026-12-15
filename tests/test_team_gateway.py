@@ -1168,7 +1168,10 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
         assert wrong_workspace.structuredContent["error"]["code"] == "kiros_team_conflict"
         assert not scoped_reads
         selected = await pool.call("owner", "team_kiros_models", named)
-        assert selected.structuredContent == {"cli": "codex", "models": ["catalogue-model"]}
+        assert selected.structuredContent == {
+            "cli": "codex", "models": ["catalogue-model"],
+            "workspace_revision": kiros_team_setup.digest(linked),
+        }
         read, = scoped_reads
         assert str(read["workspace_id"]) == workspace_id and str(read["member_id"]) == member_id
         assert read["load_workspace"]() == {"teams": [linked]}
@@ -1205,5 +1208,60 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
         replay = await pool.call("owner", "team_kiros_create", {"request": request})
         assert replay.structuredContent["error"]["code"] == "kiros_save_unconfirmed"
         assert prepared == saved == [workspace_id]
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
+async def test_kiros_named_worker_switch_requires_current_price_and_revision(http_bridge, monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from kirabridge import kiros_team_setup, kiros_workspace
+
+    host = pytest.importorskip("kiros.host")
+    monkeypatch.setenv("KIROS_WORKSPACE_FILE", str(tmp_path / "model-test-workspace.json"))
+    monkeypatch.setattr(host, "team_role_profiles", lambda: None)
+    workspace_id, member_id = str(uuid4()).upper(), str(uuid4()).upper()
+    access = {"providerID": "openrouter", "accessID": "B"}
+    with host.edit() as workspace:
+        team = host.create_team(workspace, "Test", bridge_team_id="gateway", team_id=workspace_id)
+        host.add_member(team, "kiros", name="Worker", model="free-model", role="worker",
+                        member_id=member_id, create_pane=False)
+        team["members"][0]["accessReference"] = access
+
+    price = {"free": False, "input": "0.04", "output": "0.18"}
+
+    async def models(cli, config, **options):
+        assert cli == "kiros" and str(options["member_id"]).upper() == member_id
+        return {
+            "credential_status": "configured_access", "models": ["paid-model"],
+            "pricing": {"paid-model": price},
+        }
+
+    monkeypatch.setattr(kiros_workspace, "member_models", models)
+    bridge, _, pool = await setup_team(http_bridge)
+    owner = bridge.config.principals["local"]
+    owner.capabilities.append("agent.inspect")
+    owner.agents = ["kiros"]
+    try:
+        scope = {"team_id": "gateway", "workspace_id": workspace_id, "member_id": member_id}
+        choice = await pool.call("owner", "team_kiros_models", {**scope, "cli": "kiros"})
+        initial = host.load()
+        change = {
+            **scope, "model": "paid-model", "expected_revision": choice.structuredContent["workspace_revision"],
+            "expected_pricing": {**price, "input": "0.01"},
+        }
+        wrong = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+        assert host.load() == initial
+        change["expected_pricing"] = price
+        accepted = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        assert accepted.structuredContent["state"] == "saved", accepted.structuredContent
+        expected = initial["teams"][0]
+        expected["members"][0]["model"] = "paid-model"
+        assert host.load() == initial
+        assert accepted.structuredContent["workspace_revision"] == kiros_team_setup.digest(expected)
+        stale = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        assert stale.structuredContent["error"]["code"] == "kiros_team_changed"
+        assert host.load() == initial
     finally:
         await pool.__aexit__(None, None, None)

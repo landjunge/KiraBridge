@@ -26,7 +26,9 @@ from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
-from kirabridge.kiros_team_setup import KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd
+from kirabridge.kiros_team_setup import (
+    KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd, KirosWorkerModelSet,
+)
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
 from kirabridge.roles import ProductID
@@ -2324,6 +2326,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         workspace_id: KirosID | None = None, member_id: KirosID | None = None,
     ) -> dict[str, Any]:
         """Read CLI model choices, or as team owner read one linked worker's access."""
+        from kirabridge.bridge_core.models import digest
         from kirabridge.kiros_team_setup import linked_model_workspace
         from kirabridge.kiros_workspace import member_models
 
@@ -2355,7 +2358,46 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             current = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
             if authorize()["owner"] != principal or current != saved:
                 raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
-            return choices
+            return {**choices, "workspace_revision": digest(saved["teams"][0])}
+        except BridgeError as error:
+            return {"error": {"code": error.code, "message": str(error)}}
+        except Exception as error:
+            return _internal_error(error)
+
+    @server.tool(annotations=write)
+    async def team_kiros_set_model(request: KirosWorkerModelSet, ctx: Context) -> dict[str, Any]:
+        """Save a confirmed priced model for the same managed KirOS worker's next turn."""
+        from kirabridge.bridge_core.models import digest
+        from kirabridge.kiros_team_setup import linked_model_workspace, save_worker_model
+        from kirabridge.kiros_workspace import member_models
+
+        try:
+            principal = identity(ctx)
+
+            def authorize():
+                team = bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+                if team["owner"] != principal:
+                    raise BridgeError("team_role_denied", "Only the team owner may change this worker's model")
+                bridge.teams._automatic(principal, "team.manage")
+                if "kiros" not in bridge.security.principal(principal, "agent.inspect").agents:
+                    raise BridgeError("kiros_model_unconfirmed", "KirOS is unavailable to the caller")
+
+            authorize()
+            saved = await asyncio.to_thread(linked_model_workspace, request.team_id, request.workspace_id)
+            if digest(saved["teams"][0]) != request.expected_revision:
+                raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
+            choices = await member_models(
+                "kiros", bridge.config, workspace_id=UUID(request.workspace_id),
+                member_id=UUID(request.member_id), load_workspace=lambda: saved,
+            )
+            price = choices.get("pricing", {}).get(request.model)
+            if (choices.get("credential_status") != "configured_access"
+                or request.model not in choices.get("models", ())
+                or price != request.expected_pricing.model_dump()
+            ):
+                raise BridgeError("kiros_model_unconfirmed", "Read and confirm the worker's current TollGate price")
+            authorize()
+            return save_worker_model(request)
         except BridgeError as error:
             return {"error": {"code": error.code, "message": str(error)}}
         except Exception as error:

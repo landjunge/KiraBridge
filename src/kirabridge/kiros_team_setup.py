@@ -46,6 +46,21 @@ class KirosTeamMemberAdd(Input):
     member: KirosTeamMember
 
 
+class KirosModelPrice(Input):
+    free: bool = Field(strict=True)
+    input: str = Field(max_length=100)
+    output: str = Field(max_length=100)
+
+
+class KirosWorkerModelSet(Input):
+    team_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    workspace_id: KirosID
+    member_id: KirosID
+    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
+    expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_pricing: KirosModelPrice
+
+
 def _host():
     try:
         from kiros import host
@@ -117,6 +132,29 @@ def linked_model_workspace(team_id, workspace_id):
     workspace = _read_workspace()
     team = _linked_team(workspace, team_id, workspace_id, required=True)
     return {"teams": [team]}
+
+
+def save_worker_model(request):
+    """Update only the saved model under KirOS's existing workspace lock."""
+    host, kiros_error = _host()
+    try:
+        with host.edit() as workspace:
+            team = _linked_team(workspace, request.team_id, request.workspace_id, required=True)
+            if digest(team) != request.expected_revision:
+                raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
+            members = [
+                row for row in team["members"] if row["id"].lower() == request.member_id.lower()
+            ]
+            if len(members) != 1 or members[0]["cli"] != "kiros":
+                raise BridgeError("kiros_model_unconfirmed", "The managed KirOS worker is unavailable")
+            members[0]["model"] = request.model
+            result = {
+                "workspace_revision": digest(team), "member_id": members[0]["id"],
+                "model": request.model, "state": "saved",
+            }
+    except kiros_error as error:
+        raise BridgeError("kiros_setup_rejected", "KirOS rejected this model change") from error
+    return result
 
 
 def _current(request, *, required):
