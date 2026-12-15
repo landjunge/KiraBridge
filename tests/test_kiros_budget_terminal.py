@@ -156,6 +156,10 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         slave = None
         os.set_blocking(master, False)
         await expect(b"kiros> ")
+        os.write(master, b"/model\n")
+        await expect(b"KiraBridge access: openrouter")
+        await expect(b"paid, USD per 1M tokens: input 0.0498 / output 0.1992")
+        assert calls == []
         os.write(master, b"synthetic terminal turn\n")
         await expect(b"press Enter to continue")
         approve()
