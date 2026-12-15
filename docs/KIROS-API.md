@@ -38,7 +38,9 @@ OpenRouter- und Groq-Profile.
 
 Mit `--order-id ID --principal NAME` führt KirOS einen einzelnen Auftrag aus und
 liefert ein JSON-Ergebnis mit KiraBridge-Auftrags-ID und Zustand.
-`--instructions-file DATEI` übernimmt eine gespeicherte UTF-8-Anweisung.
+`--instructions-file DATEI` übernimmt eine gespeicherte UTF-8-Anweisung. Ein
+benanntes Profil wie `--order-profile hausmeister` liest die hinterlegte
+Anweisung und die ausdrücklich konfigurierten Operationen aus der KirOS-Konfiguration.
 `--allow-tool` gibt einzeln eine bereits für das Profil verfügbare Operation frei. Der
 gleiche Auftrag behält dieselbe Auftrags-ID.
 
