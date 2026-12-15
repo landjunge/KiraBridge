@@ -135,6 +135,9 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(tmp_path, mo
         "docs/INSTALL-MACOS.md": b"Fixture\n",
         f"docs/RELEASE-{VERSION}.md": b"Fixture\n",
     }
+    if host == "linux":
+        events = ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock")
+        inputs.update({f"integrations/chat-events/{name}": name.encode() for name in events})
     for name, data in inputs.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -224,6 +227,9 @@ def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, mon
         "docs/INSTALL-LINUX-SERVER.de.md": b"de\n",
         "docs/INSTALL-LINUX-SERVER.md": b"en\n",
     }
+    events = ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock")
+    inputs.update({f"integrations/chat-events/{name}": name.encode() for name in events})
+    inputs["integrations/chat-events/check_protocol.py"] = b"local test host"
     for name, data in inputs.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -275,6 +281,11 @@ def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, mon
     assert "action=prepare" in bootstrap
     assert pin["kiros"] == {"commit": module.KIROS, "wheel": wheel_name}
     assert pin["files"][wheel_name] == hashlib.sha256(b"headless").hexdigest()
+    for name in events:
+        member = f"payload/integrations/chat-events/{name}"
+        assert member in names
+        assert pin["files"][member] == hashlib.sha256(name.encode()).hexdigest()
+    assert "payload/integrations/chat-events/check_protocol.py" not in names
     assert [name for name in names if name.endswith(".whl")] == [wheel_name]
     assert not any(name.startswith(("native/", "tollgate/")) for name in names)
     assert pin["role"] == "linux-server"

@@ -306,6 +306,10 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
         if name.startswith(("src/", "docs/", "examples/"))
         or name in {"LICENSE", "pyproject.toml", "uv.lock"}
     }
+    # The existing optional Events sender and facade must share this Core source.
+    for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
+        path = f"integrations/chat-events/{name}"
+        linux_files[f"payload/{path}"] = git_blob(commit, path)
     linux_files.update(
         {
             name.removeprefix("payload/"): data
