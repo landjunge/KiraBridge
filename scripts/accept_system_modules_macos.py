@@ -40,6 +40,8 @@ ALLOWED = frozenset(
         "windows.inspect",
         "windows.focus",
         "accessibility.inspect",
+        "accessibility.inspect_metadata",
+        "accessibility.press_metadata",
         "accessibility.set",
         "accessibility.action",
         "capture.window",
@@ -283,6 +285,8 @@ def authorize_owned(operation, arguments, fixture, app):
         "apps.inspect",
         "apps.quit",
         "accessibility.inspect",
+        "accessibility.inspect_metadata",
+        "accessibility.press_metadata",
         "accessibility.set",
         "accessibility.action",
         "system.process",
@@ -507,9 +511,9 @@ class Harness:
                 queue.append(child["element_token"])
         require(set(found) == wanted, "Owned AX controls were not all discovered")
 
-        async def inspect(name):
+        async def inspect(name, operation="accessibility.inspect"):
             return await self.call(
-                "accessibility.inspect",
+                operation,
                 {
                     **base,
                     "element_token": found[f"fixture-{self.nonce}-{name}"],
@@ -556,7 +560,36 @@ class Harness:
             "Secure fixture field leaked a value",
         )
         require("synthetic-secret-" + self.nonce not in json.dumps(secure), "Secure marker leaked")
-        return {"text_readback_verified": True, "button_count": 1, "secure_redacted": True}
+        metadata = await inspect("text", "accessibility.inspect_metadata")
+        require(
+            metadata["element"].get("value_omitted") is True
+            and not {"value", "value_sha256", "value_characters"}.intersection(metadata["element"])
+            and "value" not in metadata
+            and changed not in json.dumps(metadata),
+            "Fixture text leaked during metadata inspection",
+        )
+        button = await inspect("button", "accessibility.inspect_metadata")
+        await self.call(
+            "accessibility.press_metadata",
+            {
+                **base,
+                "element_token": button["element_token"],
+                "helper_pid": button["helper_pid"],
+                "worker_generation": button["worker_generation"],
+                "expected_revision": button["element"]["revision"],
+            },
+        )
+        require(
+            (await inspect("counter")).get("value") == "owned-count-2",
+            "Metadata press readback differs",
+        )
+        return {
+            "text_readback_verified": True,
+            "button_count": 2,
+            "secure_redacted": True,
+            "metadata_value_omitted": True,
+            "metadata_press_readback_verified": True,
+        }
 
     async def capture(self, filename="fixture-window.png", max_side=1024):
         from kirabridge.image_manager import validate_png

@@ -53,6 +53,8 @@ def test_forbidden_effects_never_dispatch(harness_module, tmp_path, operation):
     [
         ("apps.quit", {"pid": 99}),
         ("accessibility.set", {"pid": 99}),
+        ("accessibility.inspect_metadata", {"pid": 99}),
+        ("accessibility.press_metadata", {"pid": 99}),
         ("capture.window", {"expected_pid": 99}),
         ("windows.list", {"owner_pid": 99}),
         ("preferences.write", {"key": "appearance"}),
