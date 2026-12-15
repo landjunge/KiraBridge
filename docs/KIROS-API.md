@@ -34,7 +34,9 @@ Im interaktiven Chat zeigt `/api` die verfügbaren API-Profile des angemeldeten
 Prinzipals. `/api PROFIL` wechselt das Profil für folgende Nachrichten. Der
 bisherige Gesprächsverlauf geht in den nächsten Auftrag ein. `--api PROFIL`
 wählt den Zugang beim Start. Der KirOS-Chat unterstützt Text über konfigurierte
-OpenRouter- und Groq-Profile.
+OpenRouter- und Groq-Profile. Mit `/chain` laufen mehrere ausdrücklich gewählte
+API-Schritte nacheinander. Antworten der fertigen Schritte stehen den folgenden
+Schritten als Gesprächskontext zur Verfügung.
 
 Mit `--order-id ID --principal NAME` führt KirOS einen einzelnen Auftrag aus und
 liefert ein JSON-Ergebnis mit KiraBridge-Auftrags-ID und Zustand.
