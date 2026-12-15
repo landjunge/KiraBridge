@@ -251,3 +251,27 @@ def test_malformed_or_excessive_native_arrays_do_not_claim_a_complete_tree(
     tree_harness, scenario, error
 ):
     assert observation(tree_harness, "decode_" + scenario)["error"] == error
+
+
+@pytest.mark.parametrize(
+    "scenario, error, reads",
+    [
+        ("foreign", "macos_target_changed", 0),
+        ("stale", "macos_element_changed", 1),
+        ("secure", "macos_element_changed", 1),
+        ("legacy", "macos_element_changed", 1),
+        ("unsupported", "macos_action_unsupported", 1),
+    ],
+)
+def test_metadata_press_rejects_changed_target_before_effect(tree_harness, scenario, error, reads):
+    result = observation(tree_harness, f"press_metadata_{scenario}")
+    assert result["error"] == error
+    assert result["reads"] == reads
+    assert result["attempts"] == 0
+
+
+@pytest.mark.parametrize("scenario, status", [("valid", 0), ("unknown", -25204)])
+def test_metadata_press_attempts_action_once(tree_harness, scenario, status):
+    result = observation(tree_harness, f"press_metadata_{scenario}")
+    assert result["status"] == status
+    assert result["attempts"] == 1

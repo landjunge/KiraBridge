@@ -8,6 +8,36 @@ import CoreGraphics
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario.hasPrefix("press_metadata_") {
+            var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
+            var attempts = 0, reads = 0
+            do {
+                let status = try SystemControl.performMetadataPress(expectedRevision: "observed",
+                    revalidate: {
+                        if scenario == "press_metadata_foreign" {
+                            throw SystemControl.failure("macos_target_changed", "Synthetic owner changed")
+                        }
+                    }, freshSummary: {
+                        reads += 1
+                        return [
+                            "revision": scenario == "press_metadata_stale" ? "changed" : "observed",
+                            "value_omitted": scenario != "press_metadata_legacy",
+                            "secure_value_redacted": scenario == "press_metadata_secure",
+                            "actions": scenario == "press_metadata_unsupported" ? [] : [kAXPressAction],
+                        ]
+                    }, perform: {
+                        attempts += 1
+                        return scenario == "press_metadata_unknown" ? .cannotComplete : .success
+                    })
+                result["status"] = status.rawValue
+            } catch let failure as SystemBridgeFailure { result["error"] = failure.code }
+            catch { result["error"] = "unexpected" }
+            result["attempts"] = attempts
+            result["reads"] = reads
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
         if scenario == "guarded_mouse_hit" {
             func row(_ id: Int, _ pid: Int, x: Double = 0, alpha: Double = 1) -> [String: Any] {
                 [kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid,

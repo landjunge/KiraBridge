@@ -798,6 +798,22 @@ enum SystemControl {
         }
         return result
     }
+    static func performMetadataPress(expectedRevision: String?, revalidate: () throws -> Void,
+                                     freshSummary: () throws -> [String: Any],
+                                     perform: () -> AXError) throws -> AXError {
+        try revalidate()
+        let current = try freshSummary()
+        guard let expectedRevision,
+              current["revision"] as? String == expectedRevision,
+              current["value_omitted"] as? Bool == true,
+              current["secure_value_redacted"] as? Bool == false else {
+            throw failure("macos_element_changed", "Secure or changed element cannot be pressed")
+        }
+        guard (current["actions"] as? [String] ?? []).contains(kAXPressAction) else {
+            throw failure("macos_action_unsupported", "Selected element does not expose AXPress")
+        }
+        return perform()
+    }
     static func mutate(_ operation: String, _ args: [String: Any]) throws -> [String: Any] {
         let app = try target(args, mutating: true)
         try axGranted()
@@ -810,11 +826,19 @@ enum SystemControl {
             throw failure("macos_element_changed", "Secure or changed element cannot be mutated")
         }
         let error: AXError
-        if operation == "accessibility.action" || metadataPress {
+        if metadataPress {
+            error = try performMetadataPress(expectedRevision: args["expected_revision"] as? String,
+                revalidate: {
+                    _ = try target(args, mutating: true)
+                    try axGranted()
+                    _ = try element(args, app: app)
+                }, freshSummary: { try summary(selected, metadataOnly: true) },
+                perform: { AXUIElementPerformAction(selected, kAXPressAction as CFString) })
+        } else if operation == "accessibility.action" {
             let actions = ["press": kAXPressAction, "confirm": kAXConfirmAction, "cancel": kAXCancelAction,
                            "raise": kAXRaiseAction, "increment": kAXIncrementAction, "decrement": kAXDecrementAction,
                            "show_menu": kAXShowMenuAction, "pick": kAXPickAction]
-            guard let action = actions[metadataPress ? "press" : (args["action"] as? String ?? "")],
+            guard let action = actions[args["action"] as? String ?? ""],
                   (before["actions"] as? [String] ?? []).contains(action) else {
                 throw failure("macos_action_unsupported", "Selected element does not expose this public action")
             }
