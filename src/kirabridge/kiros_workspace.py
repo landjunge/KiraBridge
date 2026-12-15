@@ -173,7 +173,10 @@ async def member_models(cli, config, *, reader=None):
 
 
 def work_directory(team: UUID) -> Path:
-    return paths.work_dir() / "kiros" / str(team)
+    legacy = paths.work_dir() / "kiros" / str(team)
+    if sys.platform != "darwin" or legacy.is_dir():
+        return legacy
+    return Path.home() / "Documents" / paths.FAMILY_DIR / "KirOS" / str(team)
 
 
 def cli_arguments(cli, model, session_file, bridge):

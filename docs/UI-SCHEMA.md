@@ -311,6 +311,11 @@ the same terminal again without `since`. To send the draft, use a separate
 Read back the resulting output to establish what the worker did. A changed
 process or composer requires a fresh observation.
 
+On macOS, a new KirOS workspace uses its own folder under
+`~/Documents/KiraBridge Family/KirOS/` when launching a worker. An existing
+workspace keeps its established working folder, and any running session keeps
+its current directory.
+
 The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
 
 KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions. On macOS, the linked-team read supplies stable Accessibility identifiers for the profile row, its session tab control and the existing start button when the profile has a saved model. The start identifier binds the selected CLI, role and model. A caller reads the selected workspace and exact member ID before opening the profile’s session controls. The authorized macOS Accessibility operation can press the matching control once. KirOS checks the saved profile again before proceeding and requires the visible terminal. Read the session ID back separately. If a save or start is uncertain, read the assigned IDs before any further action. A repeated save can confirm an unchanged object while it exists. An explicit deletion changes the scope and requires a new user request.

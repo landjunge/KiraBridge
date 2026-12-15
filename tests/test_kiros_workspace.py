@@ -37,11 +37,33 @@ def test_direct_worker_prompt_uses_existing_codex_readiness_and_echo_proof():
     )["confirmed"]
 
 
+def test_macos_work_directory_keeps_existing_workspace_and_uses_kiros_documents(
+    tmp_path, monkeypatch
+):
+    from uuid import uuid4
+
+    current, new = uuid4(), uuid4()
+    home = tmp_path / "home"
+    work = tmp_path / "work"
+    existing = work / "kiros" / str(current)
+    existing.mkdir(parents=True)
+    (existing / "result.txt").write_text("Existing result", encoding="utf-8")
+    monkeypatch.setattr(workspace.sys, "platform", "darwin")
+    monkeypatch.setattr(workspace.Path, "home", lambda: home)
+    monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+
+    assert workspace.work_directory(current) == existing
+    assert workspace.work_directory(new) == home / "Documents/KiraBridge Family/KirOS" / str(new)
+    assert (existing / "result.txt").read_text(encoding="utf-8") == "Existing result"
+    assert not home.exists()
+
+
 @pytest.fixture
 def launch_config(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     work = root / "work"
     monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+    monkeypatch.setattr(workspace.Path, "home", lambda: root)
     executable = root / "installed program"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o700)
@@ -90,7 +112,12 @@ async def test_linked_team_launch_and_release_use_the_exact_session(launch_confi
         cli, "chosen-model-v1", team, "/unused/kiros", config, team_id=bridge_team, call=daemon
     )
     assert prepared["executable"] == str(executable)
-    expected_directory = work / "kiros" / str(team)
+    work_root = (
+        work.parent / "Documents/KiraBridge Family/KirOS"
+        if sys.platform == "darwin"
+        else work / "kiros"
+    )
+    expected_directory = work_root / str(team)
     assert prepared["directory"] == str(expected_directory)
     assert expected_directory.is_dir()
     if sys.platform != "win32":
