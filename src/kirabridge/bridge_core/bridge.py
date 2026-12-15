@@ -1022,6 +1022,39 @@ class Bridge:
                 },
             }
         if operation == "session.input":
+            if args.pane_id.startswith("kiros:"):
+                from kirabridge import kiros_terminal
+
+                def authorize_kiros_input(cli):
+                    for capability in ("session.inspect", "session.input", "terminal.execute"):
+                        self.sessions.authorization.principal(principal, capability)
+                    policy = self.security.principal(principal, "agent.execute")
+                    if cli not in policy.agents:
+                        raise BridgeError("agent_denied", "KirOS terminal agent is not authorized")
+
+                async def mark_kiros_input(cli):
+                    authorize_kiros_input(cli)
+                    released = self.sessions.input_release.dispatch(principal, args, task["id"])
+                    if args.key is not None:
+                        cursor = self.sessions.consume_kiros_read_cursor(
+                            principal, args.pane_id, args.expected_pid, args.expected_cursor
+                        )
+                        released = released.model_copy(update={"expected_cursor": cursor})
+                    await running(
+                        {
+                            "evidence_type": "session_input_dispatch",
+                            "terminal_input_attempted": True,
+                            "pane_id": args.pane_id,
+                            "expected_pid": args.expected_pid,
+                            "automatic_retry": False,
+                        }
+                    )
+                    authorize_kiros_input(cli)
+                    return released
+
+                result = await kiros_terminal.send(args, mark_kiros_input)
+                self.sessions.input_release.sent(principal, task["id"])
+                return {**result, "pane_id": args.pane_id, "agent_confirmed": False}
             if args.key is not None:
                 from kirabridge.session_return import execute
 

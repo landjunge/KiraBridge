@@ -366,6 +366,22 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         return window === (session.window ?? view.window)
     }
 
+    func permitsTerminalControl(in paneID: UUID) -> Bool {
+        guard acceptsWork, let session = sessions[paneID], !session.closing, !session.cleanupUnverified,
+              let identity = session.lifetime.identity else { return false }
+        return session.terminal.processID == identity.pid &&
+            session.terminal.bridgeSessionID == identity.bridgeSessionID
+    }
+
+    func permitsWorkerInbox(in paneID: UUID, teamID: UUID, bridgeTeamID: String?) -> Bool {
+        guard acceptsWork, let session = sessions[paneID], !session.closing, !session.cleanupUnverified,
+              let team = workspace.teams.first(where: { $0.id == teamID }),
+              team.bridgeTeamID == bridgeTeamID,
+              team.members.contains(where: { $0.id == session.member.id && $0.role == .worker }),
+              let window = session.terminal.view.window else { return false }
+        return window === (session.window ?? view.window)
+    }
+
     func suspendPresentation() {
         discardOriginal()
         for session in sessions.values { session.window?.orderOut(nil) }

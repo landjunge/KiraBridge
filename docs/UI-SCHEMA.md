@@ -291,6 +291,22 @@ or inconsistent turn clears the frame and requires a fresh selection.
 
 ### KirOS team workspace
 
+Linked teams display directly addressed messages and their acknowledgement in
+the addressed worker terminal. For a fresh, authorized message, the existing
+team turn claim permits one submission to the current empty composer. KirOS
+checks the inserted draft before Return. The acknowledgement is written by the
+recipient session through the existing team channel.
+
+The KirOS transport in session_catalog lists each owned terminal's current
+pane ID and PID, including sessions in other teams. The normal session_read
+tool reads that exact terminal without changing focus. The normal
+session.input operation accepts literal text and supported CLI commands.
+Use submit=false to stage input, then read the current cursor and send a
+bound Return. A PTY write is an input receipt. Read the resulting terminal
+output to verify the command's effect. A replaced process or changed composer
+requires a new observation.
+
+
 The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
 
 KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions. On macOS, the linked-team read supplies stable Accessibility identifiers for the profile row, its session tab control and the existing start button when the profile has a saved model. The start identifier binds the selected CLI, role and model. A caller reads the selected workspace and exact member ID before opening the profile’s session controls. The authorized macOS Accessibility operation can press the matching control once. KirOS checks the saved profile again before proceeding and requires the visible terminal. Read the session ID back separately. If a save or start is uncertain, read the assigned IDs before any further action. A repeated save can confirm an unchanged object while it exists. An explicit deletion changes the scope and requires a new user request.

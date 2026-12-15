@@ -9,6 +9,7 @@ const SWIFT: &[&str] = &[
     "../ThreadDeskFamilyView.swift",
     "../FamilyInstalledKirOS.swift",
     "../FamilyTerminal.swift",
+    "../KirOSTerminalSocket.swift",
     "../FamilySwitchLogic.swift",
     "../FamilyWindowBroker.swift",
     "../FamilyWindowNative.swift",

@@ -114,6 +114,11 @@ final class KirOSTauriWorkspaceAdapter: NSObject, NSPopoverDelegate {
                 }, allowsInput: { [weak self, weak workspace] in
                     guard let self, let current = self.generation, self.permitsWork(current) else { return false }
                     return workspace?.permitsInput(in: pane.id) == true
+                }, allowsTerminalControl: { [weak workspace] in
+                    workspace?.permitsTerminalControl(in: pane.id) == true
+                }, allowsWorkerInbox: { [weak workspace] in
+                    workspace?.permitsWorkerInbox(in: pane.id, teamID: team.id,
+                                                  bridgeTeamID: team.bridgeTeamID) == true
                 }, trackUnknownPreparation: true)
         }
         controller.readTeamModels = { [weak self] cli, done in

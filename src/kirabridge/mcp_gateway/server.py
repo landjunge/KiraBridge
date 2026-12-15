@@ -44,6 +44,7 @@ from kirabridge.team_manager.models import (
     TeamWorkCreate,
     TeamWorkProgress,
     TeamWorkReprocess,
+    VisibleWorkerTurnClaim,
 )
 from kirabridge.visible_handoff import peer_route_status
 from kirabridge.whiteboard_read import WhiteboardActorType, WhiteboardEntryType
@@ -586,6 +587,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         ctx: Context, transport: SessionCatalogTransport | None = None, workers: bool = False
     ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
+
+        Use transport="kiros" for exact owned KirOS terminals and their current PIDs.
 
         Local owner only: workers=true with terminal_app returns card metadata only.
         Omit transport for the combined catalog or pass terminal_app, tmux, or
@@ -2291,14 +2294,23 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         body_chars: int = 1200,
         latest: int | None = None,
         to: list[str] | None = None,
+        session_inbox: bool = False,
     ) -> dict[str, Any]:
         """Read team and direct history without delivering or acknowledging anything."""
         from kirabridge.message_overview import inbox, team_read
 
+        if session_inbox and not team_id:
+            return {"error": {"code": "invalid_request", "message": "Team ID is required"}}
         if team_id:
             return safe(
                 lambda: team_read(
-                    bridge, identity(ctx), team_id, after, limit, session=session_of(ctx)
+                    bridge,
+                    identity(ctx),
+                    team_id,
+                    after,
+                    limit,
+                    session=session_of(ctx),
+                    session_inbox=session_inbox,
                 )
             )
         return safe(
@@ -2339,7 +2351,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     @server.tool(annotations=write.model_copy(update={"idempotentHint": False}))
-    def team_turn_claim(request: TeamTurnClaim, ctx: Context) -> dict[str, Any]:
+    def team_turn_claim(
+        request: TeamTurnClaim | VisibleWorkerTurnClaim, ctx: Context
+    ) -> dict[str, Any]:
         """Consume one fresh KirOS handoff on the addressed CLI session. Never retry or ACK."""
         from kirabridge.team_manager.turn_claim import consume
 
