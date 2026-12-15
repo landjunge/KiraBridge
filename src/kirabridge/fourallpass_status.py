@@ -259,20 +259,25 @@ async def show_app(bridge, principal, task_id, scope, running):
             raise UncertainExecution("fourallpass_show_unknown", "4AllPass launch identity was not confirmed")
 
         generation = f"{started_at:.6f}"
-        try:
-            bridge.security.authorize(principal, windows)
-            current = await bridge.system_modules.execute(
-                windows, {"owner_pid": pid, "expected_start": generation, "include_titles": False},
-                principal=principal, task_id=task_id,
-            )
-            confirmed = any(
+        # NSWorkspace can return before the app has published its first window.
+        arguments = {"owner_pid": pid, "expected_start": generation, "include_titles": False}
+        for delay in (0, 0.1, 0.25, 0.5):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                bridge.security.authorize(principal, windows)
+                if await asyncio.to_thread(_registered_app) != path:
+                    break
+                current = await bridge.system_modules.execute(
+                    windows, arguments, principal=principal, task_id=task_id,
+                )
+            except BridgeError:
+                break
+            if any(
                 row.get("owner_pid") == pid and row.get("application_start") == generation
                 and type(row.get("layer")) is int and row["layer"] == 0
                 and row.get("on_screen") is True
                 for row in current.get("windows", ())
-            ) and await asyncio.to_thread(_registered_app) == path
-        except BridgeError:
-            confirmed = False
-        if not confirmed:
-            raise UncertainExecution("fourallpass_show_unknown", "An on-screen 4AllPass window was not confirmed")
-        return {"window_status": "visible", "action_attempts": 1}
+            ) and await asyncio.to_thread(_registered_app) == path:
+                return {"window_status": "visible", "action_attempts": 1}
+        raise UncertainExecution("fourallpass_show_unknown", "An on-screen 4AllPass window was not confirmed")

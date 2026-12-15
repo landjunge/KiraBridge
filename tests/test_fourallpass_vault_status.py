@@ -174,12 +174,13 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         assert actions == ["accessibility.press_metadata"] * count
 
 
-@pytest.mark.parametrize("layer,generation,expected", [
-    (0, "123.000000", "completed"),
-    (25, "123.000000", "unknown"),
-    (0, "122.000000", "unknown"),
+@pytest.mark.parametrize("layer,generation,ready_after,expected", [
+    (0, "123.000000", 1, "completed"),
+    (0, "123.000000", 3, "completed"),
+    (25, "123.000000", 1, "unknown"),
+    (0, "122.000000", 1, "unknown"),
 ])
-async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatch, layer, generation, expected):
+async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatch, layer, generation, ready_after, expected):
     from conftest import request
 
     bridge, endpoint = http_bridge
@@ -199,6 +200,8 @@ async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatc
             }}
         assert operation == "windows.list"
         assert arguments == {"owner_pid": 42, "expected_start": "123.000000", "include_titles": False}
+        if calls.count("windows.list") < ready_after:
+            return {"windows": []}
         return {"windows": [{"owner_pid": 42, "application_start": generation, "layer": layer, "on_screen": True}]}
 
     monkeypatch.setattr(bridge.system_modules, "execute", execute)
@@ -217,4 +220,5 @@ async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatc
         else:
             assert result["error"]["code"] == "fourallpass_show_unknown"
         await clients.call("local", "task_request", args)
-        assert calls == ["apps.launch", "windows.list"]
+        reads = ready_after if expected == "completed" else 4
+        assert calls == ["apps.launch"] + ["windows.list"] * reads
