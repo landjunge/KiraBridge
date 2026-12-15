@@ -154,9 +154,15 @@ def _native_model_ids(cli):
 
 def _saved_model_access(workspace_id, member_id, load_workspace=None):
     if load_workspace is None:
-        from kiros.host import load as load_workspace
+        from kiros.errors import KirosError
+        from kiros.host import load
 
-    workspace = load_workspace()
+        try:
+            workspace = load()
+        except KirosError as error:
+            raise ValueError("KirOS workspace state could not be verified") from error
+    else:
+        workspace = load_workspace()
     matches = [
         member
         for team in workspace["teams"] if UUID(team["id"]) == workspace_id
@@ -167,25 +173,30 @@ def _saved_model_access(workspace_id, member_id, load_workspace=None):
     return matches[0]
 
 
-def _launch_openrouter_profile(config, team, member_id, model):
-    if member_id is None or not config.workflow_control.openrouter_workers:
+def _launch_access_profile(config, cli, team, member_id, model):
+    if member_id is None:
         return None
     try:
         member_uuid = UUID(str(member_id))
-    except ValueError:
-        raise BridgeError("model_invalid", "Invalid KirOS member ID") from None
-    lane = config.workflow_control.openrouter_workers.get(member_uuid)
-    if lane is None:
-        return None
-    try:
         member = _saved_model_access(team, member_uuid)
-        access = member["accessReference"]
+    except (ImportError, OSError, TypeError, ValueError, KeyError) as error:
+        raise BridgeError("model_invalid", "The saved KirOS member could not be verified") from error
+
+    lane = config.workflow_control.openrouter_workers.get(member_uuid)
+    access = member.get("accessReference")
+    if access is None and lane is None:
+        return None
+    if cli != "kiros":
+        raise BridgeError("model_invalid", "This CLI cannot launch with the saved TollGate access")
+    if lane is None:
+        raise BridgeError("model_invalid", "The saved KirOS model and access could not be confirmed")
+    try:
         profile = config.agents[lane.profile]
         policy = config.principals["kiros"]
         ref = lane.accounts[access["accessID"]]
         routes = profile.openrouter_credential_routes or {}
         if (
-            lane.workspace_id == team and member["cli"] == "kiros" and member["model"] == model
+            lane.workspace_id == team and member["cli"] == cli and member["model"] == model
             and access["providerID"] == "openrouter" and profile.kind == "openrouter_api"
             and lane.profile in policy.agents and model in routes
             and any(source.reference == ref for source in routes[model].sources)
@@ -706,7 +717,7 @@ async def prepare(
     if model is not None and not MODEL.fullmatch(model):
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
-    api_profile = _launch_openrouter_profile(config, team, member_id, model) if cli == "kiros" else None
+    api_profile = _launch_access_profile(config, cli, team, member_id, model)
     if api_profile is None and model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
         raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
     bridge = None

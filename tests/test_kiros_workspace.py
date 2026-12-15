@@ -43,6 +43,11 @@ def launch_config(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     work = root / "work"
     monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+    read_saved_member = workspace._saved_model_access
+    monkeypatch.setattr(
+        workspace, "_saved_model_access",
+        lambda team, member, load=None: read_saved_member(team, member, load) if load else {},
+    )
     executable = root / "installed program"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o700)
@@ -405,7 +410,7 @@ async def test_managed_claim_lost_releases_only_new_identity_once(
 
     with pytest.raises(BridgeError) as error:
         await workspace.prepare(
-            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=gateway
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id=str(uuid4()), call=gateway
         )
     assert error.value.code == expected
     assert calls == [
@@ -442,7 +447,7 @@ async def test_managed_own_reservation_leaves_cleanup_to_host(
     monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
     with pytest.raises(ValueError, match="launch failed"):
         await workspace.prepare(
-            "codex", None, uuid4(), "/unused", config, owner="python", member_id="m", call=daemon
+            "codex", None, uuid4(), "/unused", config, owner="python", member_id=str(uuid4()), call=daemon
         )
     assert attempt["record"]["id"] == "codex#4"
     assert attempt["issuing"] is True
@@ -504,7 +509,7 @@ async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake
         uuid4(),
         "/unused/kiros",
         config,
-        member_id="m1",
+        member_id=str(uuid4()),
         owner="python",
         call=daemon,
     )
@@ -565,7 +570,7 @@ async def test_launch_without_registry_is_unchanged(launch_config, monkeypatch):
         return {"principal": "codex", "session": session, "file": session_file}
 
     prepared = await workspace.prepare(
-        "codex", None, uuid4(), "/unused/kiros", config, member_id="m1", call=daemon
+        "codex", None, uuid4(), "/unused/kiros", config, member_id=str(uuid4()), call=daemon
     )
     assert prepared["session"] == session
 
@@ -577,7 +582,7 @@ async def test_cli_without_principal_shares_no_identity(launch_config, fake_regi
         pytest.fail("Unlinked CLI launch called the daemon")
 
     prepared = await workspace.prepare(
-        "qwen", None, uuid4(), "/unused/kiros", config, member_id="m1", call=unexpected
+        "qwen", None, uuid4(), "/unused/kiros", config, member_id=str(uuid4()), call=unexpected
     )
     assert prepared["session"] is None and fake_registry.registered == []
 
@@ -1203,3 +1208,22 @@ def test_claude_picker_labels_require_exact_priced_unambiguous_versions():
     ) == {"Sonnet 5.5": expected}
     assert workspace._claude_priced_labels([dated], {dated}) == {}
     assert workspace._claude_priced_labels([expected, dated], {expected}) == {}
+
+
+@pytest.mark.parametrize("cli", ["kiros", "claude", "codex", "opencode"])
+async def test_named_access_without_launch_binding_denies_before_any_effect(
+    launch_config, monkeypatch, cli,
+):
+    config, executable, work = launch_config
+    team, member = uuid4(), uuid4()
+    monkeypatch.setattr(workspace, "_saved_model_access", Mock(return_value={
+        "cli": cli, "accessReference": {"providerID": "openrouter", "accessID": "B"},
+    }))
+    daemon = AsyncMock()
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            cli, None, team, str(executable), config, member_id=str(member), call=daemon,
+        )
+    assert error.value.code == "model_invalid"
+    daemon.assert_not_awaited()
+    assert not work.exists()
