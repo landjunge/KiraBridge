@@ -225,26 +225,27 @@ def tool_guide(task, args, tool_names) -> str:
 
 
 def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
+    if not isinstance(catalog, dict):
+        raise BridgeError("provider_metadata", "TollGate model pricing is unavailable")
+    sync = catalog.get("sync")
+    revision = catalog.get("catalog_revision")
+    models = catalog.get("models")
     if (
-        not isinstance(catalog, dict)
-        or catalog.get("status") != "available"
-        or catalog.get("source") != "tollgate"
-        or not isinstance(catalog.get("sync"), dict)
-        or catalog["sync"].get("stale_warning") is not False
+        catalog.get("status") != "available" or catalog.get("source") != "tollgate"
+        or catalog.get("provider") != "openrouter"
+        or not isinstance(sync, dict) or sync.get("synced") is not True
+        or sync.get("stale_warning") is not False
+        or not isinstance(revision, dict) or type(revision.get("revision")) is not int
+        or revision["revision"] <= 0 or not isinstance(models, list)
     ):
         raise BridgeError("provider_metadata", "TollGate model pricing is unavailable or stale")
-    row = next(
-        (
-            item
-            for item in catalog.get("models", [])
-            if isinstance(item, dict)
-            and item.get("provider") == "openrouter"
-            and item.get("model") == model
-        ),
-        None,
-    )
-    if not isinstance(row, dict):
-        raise BridgeError("provider_metadata", "TollGate has no current record for this model")
+    matches = [
+        item for item in models if isinstance(item, dict)
+        and item.get("provider") == "openrouter" and item.get("model") == model
+    ]
+    if len(matches) != 1:
+        raise BridgeError("provider_metadata", "TollGate did not confirm one current record for this model")
+    row = matches[0]
     prices = row.get("prices")
     if not isinstance(prices, list):
         raise BridgeError("provider_metadata", "TollGate model pricing is unavailable")

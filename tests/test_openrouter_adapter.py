@@ -1222,14 +1222,27 @@ async def test_paid_request_fails_closed_when_tollgate_catalog_is_missing_or_sta
     with pytest.raises(BridgeError) as missing:
         await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
     assert missing.value.code == "provider_metadata"
-    with pytest.raises(BridgeError) as stale:
-        await OpenRouterAdapter(
-            model_catalog_reader=_tollgate_catalog_reader(
-                "deepseek/deepseek-v4.1-flash",
-                stale=True,
-            )
-        ).execute({}, _args(), config, [], _callback, _callback)
-    assert stale.value.code == "provider_metadata"
+    from types import SimpleNamespace
+
+    model = config.model
+    reader = _tollgate_catalog_reader(model)
+    good = await reader.read_openrouter([model])
+    corrupt_snapshots = (
+        {**good, "sync": {"synced": True, "stale_warning": True}},
+        {**good, "sync": {"synced": False, "stale_warning": False}},
+        {**good, "catalog_revision": {"epoch": "synthetic", "revision": 0}},
+        {**good, "models": good["models"] * 2},
+        {**good, "provider": "anthropic"},
+    )
+    for catalog in corrupt_snapshots:
+        async def read(_):
+            return catalog
+
+        with pytest.raises(BridgeError) as refused:
+            await OpenRouterAdapter(
+                model_catalog_reader=SimpleNamespace(read_openrouter=read),
+            ).execute({}, _args(), config, [], _callback, _callback)
+        assert refused.value.code == "provider_metadata"
     assert calls == []
 
 
