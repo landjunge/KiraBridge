@@ -23,6 +23,19 @@ struct SessionFixture {
         hidden.show(focus: false)
         precondition(wait { hidden.exitMessage == "family.kirosVisibleStartRequired" })
         precondition(hidden.processID == nil)
+        let legacyStore = KirOSWorkspaceStore(url: store.url.deletingLastPathComponent()
+            .appendingPathComponent("legacy-workspace.json"))
+        let legacyWorkspace = KirOSWorkspaceController(store: legacyStore) { _, _, _ in
+            preconditionFailure("A profile without a model must not prepare a terminal")
+        }
+        let legacyProfile = KirOSMember(cli: .codex)
+        let legacyTeam = KirOSTeam(name: "Legacy", members: [legacyProfile])
+        precondition(legacyWorkspace.saveTeam(legacyTeam, expectedOriginal: nil))
+        precondition(legacyWorkspace.addPane(for: legacyProfile.id) != nil)
+        precondition(legacyWorkspace.selectedTeam?.members.first?.model == nil)
+        precondition(controls(in: legacyWorkspace.view, as: NSTextField.self).contains {
+            !$0.isHidden && $0.stringValue == "Choose a model for this profile in the team editor."
+        })
         var created: [FamilyTerminal] = []
         var released: Set<String> = []
         let workspace = KirOSWorkspaceController(store: store) { _, _, _ in

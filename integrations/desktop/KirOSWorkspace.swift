@@ -500,6 +500,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             selectPane(existing.id)
             return
         }
+        guard let model = member.model, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            report(workspaceText("Wähle im Teamdialog ein Modell für dieses Profil.",
+                                 "Choose a model for this profile in the team editor."))
+            return
+        }
         selectPane(id, focus: false)
         guard selectedTeam?.id == team.id, selectedPane?.id == id else { return }
         guard let terminal = makeTerminal(member, team, pane) else {
