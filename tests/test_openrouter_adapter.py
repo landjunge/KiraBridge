@@ -791,7 +791,10 @@ async def test_openrouter_task_server_policy_binds_task_owner_args_cwd_and_read_
             pytest.fail("read-only task must not receive a write operation")
 
 
-async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(monkeypatch):
+@pytest.mark.parametrize("authorized_turns", [0, 1, 2])
+async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
+    monkeypatch, authorized_turns
+):
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
     api_calls = []
 
@@ -827,17 +830,42 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
         openrouter_paid_max_output_tokens=16,
         openrouter_paid_max_cost_usd=Decimal("0.001"),
     )
-    result = await OpenRouterAdapter(
-        bridge_config=object(),
-        model_catalog_reader=_tollgate_catalog_reader("deepseek/deepseek-v4.1-flash"),
-    ).execute(
-        {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
-        _args(local_tools=True, mcp_operations=["file.write"]),
-        config,
-        ["/tmp"],
-        _callback,
-        _callback,
-    )
+    reservations = []
+
+    async def dispatch(*, task, model, turn, quote_usd, send):
+        assert task["id"] == "task_1"
+        assert model == "deepseek/deepseek-v4.1-flash"
+        assert quote_usd > 0
+        assert turn == len(api_calls)
+        reservations.append(turn)
+        if turn >= authorized_turns:
+            raise BridgeError("provider_paid_budget", "Synthetic TollGate denial")
+        return await send()
+
+    async def execute():
+        return await OpenRouterAdapter(
+            bridge_config=object(),
+            model_catalog_reader=_tollgate_catalog_reader("deepseek/deepseek-v4.1-flash"),
+            paid_dispatcher=dispatch if authorized_turns else None,
+        ).execute(
+            {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
+            _args(local_tools=True, mcp_operations=["file.write"]),
+            config,
+            ["/tmp"],
+            _callback,
+            _callback,
+        )
+
+    if authorized_turns < 2:
+        with pytest.raises(BridgeError) as error:
+            await execute()
+        assert error.value.code == ("tollgate_required" if not authorized_turns else "provider_paid_budget")
+        assert len(api_calls) == authorized_turns
+        assert reservations == ([0, 1] if authorized_turns else [])
+        return
+
+    result = await execute()
+    assert reservations == [0, 1]
     assert result["success"]
     assert len(api_calls) == 2
     assert all(body["models"] == ["deepseek/deepseek-v4.1-flash"] for body in api_calls)

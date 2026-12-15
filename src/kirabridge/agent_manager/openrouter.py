@@ -217,12 +217,14 @@ class OpenRouterAdapter:
         pool_factory=None,
         model_catalog_reader=None,
         scoped_credentials: ScopedCredentials | None = None,
+        paid_dispatcher=None,
     ):
         self.bridge_config = bridge_config
         self.client_factory = client_factory or httpx.AsyncClient
         self.pool_factory = pool_factory or MCPClientPool
         self.model_catalog_reader = model_catalog_reader
         self.scoped_credentials = scoped_credentials
+        self.paid_dispatcher = paid_dispatcher
 
     async def execute(self, task, args, config, roots, running, progress) -> dict:
         try:
@@ -487,16 +489,28 @@ class OpenRouterAdapter:
                         "allow_fallbacks": False,
                         "max_price": {"prompt": 0, "completion": 0},
                     }
+                if not is_free and self.paid_dispatcher is None:
+                    raise BridgeError(
+                        "tollgate_required", "Paid OpenRouter calls require a TollGate reservation"
+                    )
                 request_count += 1
                 request_evidence = {
                     "agent": args.agent,
                     "adapter": "openrouter_api",
                     "model": model,
-                    "event": "provider_request_prepared" if get_key else "provider_request_sent",
+                    "event": "provider_request_prepared" if get_key or not is_free else "provider_request_sent",
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
-                raw = await self._post_chat(client, body, config, get_key=get_key)
+                if is_free:
+                    raw = await self._post_chat(client, body, config, get_key=get_key)
+                else:
+                    async def send():
+                        return await self._post_chat(client, body, config, get_key=get_key)
+
+                    raw = await self.paid_dispatcher(
+                        task=task, model=model, turn=turn, quote_usd=turn_bound, send=send
+                    )
                 final_result, choice, message = self._parse_completion(raw)
                 if final_result.get("model") != model:
                     # An upstream call may have happened. Never dispatch tools or retry.
