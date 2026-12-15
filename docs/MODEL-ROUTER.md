@@ -109,3 +109,9 @@ a live provider. A budget decision cannot establish vault access. Keep
 `credential_status` unverified until the receiver confirms the matching grant.
 Run the issuer and handoff tests with KIRABRIDGE_TEST_4ALLPASS_SOURCE pointing
 to the checkout containing protected_executor.
+
+The OpenRouter transport sends a zero input/output price ceiling for every
+free turn, including explicitly configured legacy routes. Provider switching
+is disabled on those requests. If OpenRouter still reports a charge,
+KiraBridge records the outcome as unconfirmed and stops before dispatching
+any tools from that response.

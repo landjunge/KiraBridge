@@ -143,6 +143,10 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
         OPENROUTER_DEFAULT_MODEL,
     ]
     assert observed["body"]["max_tokens"] == 1024
+    assert observed["body"]["provider"] == {
+        "allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0},
+    }
+    assert observed["body"]["usage"] == {"include": True}
     assert "tools" not in observed["body"]
     assert result["evidence"]["tools_enabled"] is False
     assert result["evidence"]["provider_request_count"] == 1
@@ -427,6 +431,25 @@ def _fake_task_proxy(monkeypatch, tool_result=None, error=None, *, tool_name="ta
     monkeypatch.setattr("kirabridge.agent_manager.openrouter.MCPClientPool", Pool)
     monkeypatch.setattr("kirabridge.agent_manager.openrouter.task_server", scope)
     return observed
+
+
+async def test_free_response_with_a_reported_charge_never_dispatches_tools(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-tool-key")
+    proxy = _fake_task_proxy(monkeypatch)
+    response = _function_response()
+    response["usage"]["cost"] = "0.001"
+    _mock_client(monkeypatch, lambda _: httpx.Response(200, json=response))
+    with pytest.raises(UncertainExecution) as refusal:
+        await OpenRouterAdapter(bridge_config=object()).execute(
+            {"id": "test", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
+            _args(local_tools=True, mcp_operations=["file.write"]),
+            _tool_enabled_config(),
+            ["/tmp"],
+            _callback,
+            _callback,
+        )
+    assert refusal.value.code == "provider_free_price_mismatch"
+    assert proxy["calls"] == [] and proxy["disconnected"]
 
 
 async def test_openrouter_tool_round_trip_uses_filtered_task_proxy(monkeypatch):

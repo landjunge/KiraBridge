@@ -582,17 +582,13 @@ class OpenRouterAdapter:
                 }
                 if definitions:
                     body.update(tools=definitions, tool_choice="auto", parallel_tool_calls=False)
-                if not is_free:
-                    body["usage"] = {"include": True}
-                    body["provider"] = {
-                        "allow_fallbacks": False,
-                        "max_price": OPENROUTER_DEEPSEEK_MAX_PRICE,
-                    }
-                elif get_key:
-                    body["provider"] = {
-                        "allow_fallbacks": False,
-                        "max_price": {"prompt": 0, "completion": 0},
-                    }
+                body["usage"] = {"include": True}
+                body["provider"] = {
+                    "allow_fallbacks": False,
+                    "max_price": (
+                        {"prompt": 0, "completion": 0} if is_free else OPENROUTER_DEEPSEEK_MAX_PRICE
+                    ),
+                }
                 if not is_free and self.paid_dispatcher is None:
                     raise BridgeError(
                         "tollgate_required", "Paid OpenRouter calls require a TollGate reservation"
@@ -644,6 +640,11 @@ class OpenRouterAdapter:
                 if isinstance(usage, dict):
                     call_cost = self._reported_cost(usage)
                     if call_cost is not None:
+                        if is_free and Decimal(call_cost) != 0:
+                            raise UncertainExecution(
+                                "provider_free_price_mismatch",
+                                "OpenRouter reported a charge for the zero-price route",
+                            )
                         reported_cost_total += Decimal(call_cost)
                         reported_cost_known = True
                 final_text = message.get("content") or ""
