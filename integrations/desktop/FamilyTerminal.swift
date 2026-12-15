@@ -100,6 +100,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var notifiedMessages: Set<String> = []
     private var lastVerifiedDraft: String?
     private var userInputRevision: UInt64 = 0
+    private var lastModelKeyOutputRevision: UInt64?
     private var outputRevision: UInt64 = 0
     private var inboxReadInFlight = false
     private var nextInboxRead: TimeInterval = 0
@@ -386,6 +387,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private struct WorkerScreen {
         let text: String
         let bracketedPaste: Bool
+        let applicationCursorKeys: Bool
         let revision: UInt64
     }
 
@@ -398,7 +400,9 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                   case .success(let value) = result, let frame = value as? [String: Any],
                   let text = frame["text"] as? String, let bracketed = frame["bracketedPaste"] as? Bool
             else { completed(nil); return }
-            completed(WorkerScreen(text: text, bracketedPaste: bracketed, revision: revision))
+            completed(WorkerScreen(text: text, bracketedPaste: bracketed,
+                                   applicationCursorKeys: frame["applicationCursorKeys"] as? Bool ?? false,
+                                   revision: revision))
         }
     }
 
@@ -511,7 +515,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     private func terminalCursor(_ screen: WorkerScreen) -> String {
         let binding = [bridgeSessionID ?? "", String(processID ?? 0), String(userInputRevision),
-                       String(screen.revision), screen.text]
+                       String(screen.revision), String(screen.applicationCursorKeys), screen.text]
         return SHA256.hash(data: Data(binding.joined(separator: "\0").utf8))
             .map { String(format: "%02x", $0) }.joined()
     }
@@ -543,8 +547,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 reply(["text": text, "next_cursor": self.terminalCursor(frame)])
             }
         case "bridge.input":
-            if request["key"] as? String == "enter", let cursor = request["cursor"] as? String {
-                sendObservedReturn(cursor, modelLabel: request["model_label"] as? String, allowed, reply)
+            if let key = request["key"] as? String, let cursor = request["cursor"] as? String {
+                let modelLabel = request["model_label"] as? String
+                guard key == "enter" || (modelLabel != nil && (key == "up" || key == "down")) else {
+                    reply(["error": "invalid_arguments"]); return
+                }
+                sendObservedKey(cursor, key: key, modelLabel: modelLabel, allowed, reply)
                 return
             }
             guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 65536,
@@ -558,10 +566,14 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
     }
 
-    private func sendObservedReturn(_ cursor: String, modelLabel: String?, _ allowed: @escaping () -> Bool,
-                                    _ reply: @escaping ([String: Any]) -> Void) {
+    private func sendObservedKey(_ cursor: String, key: String, modelLabel: String?,
+                                 _ allowed: @escaping () -> Bool,
+                                 _ reply: @escaping ([String: Any]) -> Void) {
         guard !handoffInFlight, input.isEmpty, let inspectWorkerInput else {
             reply(["error": "session_busy"]); return
+        }
+        if modelLabel != nil && lastModelKeyOutputRevision == outputRevision {
+            reply(["error": "visible_input_changed"]); return
         }
         handoffInFlight = true
         let userRevision = userInputRevision
@@ -574,21 +586,26 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             guard let observed, self.terminalCursor(observed) == cursor else {
                 finish(["error": "visible_input_changed"]); return
             }
+            let prefix = observed.applicationCursorKeys ? "\u{1B}O" : "\u{1B}["
+            let bytes = key == "enter" ? "\r" : prefix + (key == "up" ? "A" : "B")
             let submit: (Bool) -> Void = { confirmed in
                 guard confirmed else { finish(["error": "session_busy"]); return }
                 self.workerScreen(allowed: allowed) { latest in
                     guard let latest, self.terminalCursor(latest) == cursor,
                           self.mayWrite(latest, userRevision, deadline, allowed: allowed),
-                          let written = self.writeWorkerInput("\r") else {
+                          let written = self.writeWorkerInput(bytes) else {
                         finish(["error": "visible_input_changed"]); return
                     }
                     self.lastVerifiedDraft = nil
-                    finish(written ? ["paste_event_sent": false, "return_sent": true]
-                           : ["error": "kiros_input_unknown"])
+                    if modelLabel != nil { self.lastModelKeyOutputRevision = latest.revision }
+                    guard written else { finish(["error": "kiros_input_unknown"]); return }
+                    var result: [String: Any] = ["paste_event_sent": false, "return_sent": key == "enter"]
+                    if key != "enter" { result["navigation_key_sent"] = key }
+                    finish(result)
                 }
             }
             if let modelLabel {
-                inspectWorkerInput(["before": observed.text, "confirm_model_label": modelLabel], submit)
+                inspectWorkerInput(["before": observed.text, "confirm_model_label": modelLabel, "model_key": key], submit)
             } else if self.lastVerifiedDraft == cursor {
                 submit(true)
             } else {

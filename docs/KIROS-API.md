@@ -109,3 +109,9 @@ rechecks the zero price and model label. The native PTY writes Enter only
 while the cursor and highlighted row still match. The input receipt does
 not confirm the model changed. Use the same-generation model read to check
 the result. Paid external models have no reservation-backed selection path.
+The model read includes `highlighted_row`. The same intent accepts `up`
+or `down` with `submit = false` for one adjacent row. Its model must match
+`expected_model` and still have a confirmed zero price. A movement receipt
+does not confirm a model change. Read fresh output before sending another
+key. KirOS refuses a repeat while the renderer still shows the previous
+output revision.

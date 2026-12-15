@@ -34,7 +34,11 @@ window.workerScreen = () => {
          row < buffer.baseY + terminal.rows; row++) {
         rows.push(buffer.getLine(row)?.translateToString(true) ?? "");
     }
-    return {text: rows.join("\n").slice(-24000), bracketedPaste: terminal.modes.bracketedPasteMode};
+    return {
+        text: rows.join("\n").slice(-24000),
+        bracketedPaste: terminal.modes.bracketedPasteMode,
+        applicationCursorKeys: terminal.modes.applicationCursorKeysMode,
+    };
 };
 
 window.showWorkerInbox = (session, messages, title, confirmed, pending) => {

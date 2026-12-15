@@ -206,6 +206,7 @@ async def codex_model_status(
         "generation": row["generation"],
         "current_model": current,
         "choices": choices,
+        "highlighted_row": menu["highlighted"],
         "selection_cursor": frame["next_cursor"],
         **({"current_model_matches": current == expected_model if current is not None else None}
            if expected_model is not None else {}),
@@ -258,6 +259,7 @@ async def send(args, before_transport, *, config=None):
     if (
         response.get("paste_event_sent") is not (args.key is None)
         or response.get("return_sent") is not args.submit
+        or (args.key in {"up", "down"} and response.get("navigation_key_sent") != args.key)
     ):
         raise UncertainExecution("kiros_input_unknown", "KirOS input receipt is incomplete")
     return {

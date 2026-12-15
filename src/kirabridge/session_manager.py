@@ -160,7 +160,7 @@ class SessionInput(SessionReference):
     submit: bool = True
     require_idle: bool = False
     intent: Literal["literal", "interim", "codex_model"] = "literal"
-    key: Literal["enter", "escape"] | None = None
+    key: Literal["enter", "escape", "up", "down"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
@@ -177,13 +177,13 @@ class SessionInput(SessionReference):
     def explicit_input_mode(self):
         if self.intent == "codex_model":
             if (
-                not self.pane_id.startswith("kiros:") or self.key != "enter"
-                or self.text or not self.submit or not self.expected_cursor
+                not self.pane_id.startswith("kiros:") or self.key not in {"enter", "up", "down"}
+                or self.text or self.submit != (self.key == "enter") or not self.expected_cursor
                 or self.expected_agent_pid != self.expected_pid or self.expected_model is None
             ):
                 raise ValueError("Codex model confirmation requires the exact KirOS picker and model")
             return self
-        if self.expected_model is not None:
+        if self.expected_model is not None or self.key in {"up", "down"}:
             raise ValueError("An expected model requires Codex model confirmation")
         if self.intent == "interim":
             if (

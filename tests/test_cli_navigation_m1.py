@@ -222,6 +222,14 @@ def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection()
         MODEL_MENU.replace("enter select · esc back", "enter select"),
     ):
         assert inspect_worker_input("codex", {**frame, "before": ambiguous}) == {"confirmed": False}
+    for direction, label, expected in (
+        ("down", "GPT-6-Astra", True),
+        ("down", "GPT-6.1-Sol", False),
+        ("up", "GPT-6.1-Sol", False),
+    ):
+        assert inspect_worker_input("codex", {
+            "confirm_model_label": label, "before": MODEL_MENU, "model_key": direction,
+        }) == {"confirmed": expected}
     assert inspect_worker_input("claude", frame) == {"confirmed": False}
     assert inspect_worker_input("codex", {
         "confirm_model_label": "GPT-6.1-Sol", "before": MODEL_MENU,
