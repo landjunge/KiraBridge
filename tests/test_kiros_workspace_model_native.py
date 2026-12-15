@@ -102,3 +102,21 @@ def test_independent_processes_cannot_commit_against_the_same_snapshot(model_bin
     assert [team["name"] for team in json.loads(saved.read_text())["workspace"]["teams"]] == [
         outcome[0].split()[1]
     ]
+
+
+def test_five_access_assignments_are_atomic_and_compatible(model_binary, tmp_path):
+    saved = tmp_path / "workspace.json"
+    checked([model_binary, "access-assignments", saved])
+    members = json.loads(saved.read_text())["workspace"]["teams"][0]["members"]
+    assert [member["accessReference"] for member in members] == [
+        {"providerID": "openrouter", "accessID": access} for access in ["a", "a", "b", "b", "a"]
+    ]
+
+
+def test_python_workspace_edit_preserves_native_access_assignments(model_binary, tmp_path):
+    host = pytest.importorskip("kiros.host")
+    saved = tmp_path / "workspace.json"
+    checked([model_binary, "access-assignments", saved])
+    with host.edit(saved) as workspace:
+        workspace["teams"][0]["name"] = "Read and saved via KirOS"
+    checked([model_binary, "verify-access-assignments", saved])

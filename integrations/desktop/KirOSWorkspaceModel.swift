@@ -12,12 +12,32 @@ enum KirOSLayoutMode: String, Codable, CaseIterable {
     case single, grid, horizontal, vertical, free
 }
 
+struct KirOSAccessReference: Codable, Hashable {
+    let providerID: String
+    let accessID: String
+
+    fileprivate var isValid: Bool {
+        providerID.range(of: #"\A[a-z0-9][a-z0-9_.-]{0,63}\z"#, options: .regularExpression) != nil &&
+        accessID.range(of: #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z"#, options: .regularExpression) != nil
+    }
+}
+
+/// One compatible metadata choice for a particular worker and its current profile.
+/// The saved reference does not authorize an API call.
+struct KirOSAccessChoice: Hashable {
+    let memberID: UUID
+    let cli: KirOSCLI
+    let model: String?
+    let reference: KirOSAccessReference
+}
+
 struct KirOSMember: Codable, Equatable, Identifiable {
     let id: UUID
     var name: String
     var cli: KirOSCLI
     var model: String?
     var role: KirOSRole
+    fileprivate(set) var accessReference: KirOSAccessReference?
 
     init(id: UUID = UUID(), name: String = "", cli: KirOSCLI, model: String? = nil,
          role: KirOSRole = .worker) {
@@ -85,6 +105,10 @@ struct KirOSLayout: Codable, Equatable {
 
 /// A saved launch profile. An optional bridge team link addresses the existing Team service.
 struct KirOSTeam: Codable, Equatable, Identifiable {
+    // The local layout reuses saved panes and profiles. It has no Bridge team link.
+    static let soloID = UUID(uuidString: "00000000-0000-4000-8000-000000000156")!
+    var isSolo: Bool { id == Self.soloID }
+
     let id: UUID
     var name: String
     var threadID: String?
@@ -113,6 +137,7 @@ struct KirOSWorkspace: Codable, Equatable {
     }
 
     var teamChoices: [(id: UUID, title: String)] {
+        let teams = teams.filter { !$0.isSolo }
         let keys = teams.map { Self.teamNameKey($0.name) }
         let totals = Dictionary(grouping: keys, by: { $0 }).mapValues(\.count)
         var counts: [String: Int] = [:]
@@ -138,6 +163,10 @@ struct KirOSWorkspace: Codable, Equatable {
         }
 
         for team in teams {
+            if team.isSolo && (team.bridgeTeamID != nil || team.threadID != nil ||
+                               team.members.contains(where: { $0.role != .worker })) {
+                throw KirOSWorkspaceError.invalidFile
+            }
             guard !team.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw KirOSWorkspaceError.emptyTeamName
             }
@@ -149,6 +178,9 @@ struct KirOSWorkspace: Codable, Equatable {
                 throw KirOSWorkspaceError.multipleCoordinators
             }
 
+            guard team.members.allSatisfy({ $0.accessReference?.isValid != false }) else {
+                throw KirOSWorkspaceError.invalidAccessReference
+            }
             let memberIDs = Set(team.members.map(\.id))
             for pane in team.layout.panes {
                 guard memberIDs.contains(pane.memberID) else { throw KirOSWorkspaceError.missingMember }
@@ -173,6 +205,7 @@ enum KirOSWorkspaceError: Error, Equatable {
     case emptyTeamName, invalidBridgeTeamID, multipleCoordinators
     case duplicateID, missingTeam, missingMember, missingPane, invalidFrame, invalidWeight
     case invalidFile, unsupportedVersion(Int), workspaceChanged
+    case invalidAccessReference, accessNotApproved
 }
 
 struct KirOSWorkspaceStore {
@@ -232,6 +265,27 @@ struct KirOSWorkspaceStore {
         try file.synchronize()
         try file.close()
         guard rename(temporary.path, url.path) == 0 else { throw Self.ioError() }
+    }
+
+    func saveAccessAssignments(_ assignments: [UUID: KirOSAccessReference], for teamID: UUID,
+                               approvedChoices: Set<KirOSAccessChoice>,
+                               expected: KirOSWorkspace) throws -> KirOSWorkspace {
+        guard let teamIndex = expected.teams.firstIndex(where: { $0.id == teamID }) else {
+            throw KirOSWorkspaceError.missingTeam
+        }
+        var updated = expected
+        for (memberID, reference) in assignments {
+            guard let index = expected.teams[teamIndex].members.firstIndex(where: { $0.id == memberID }) else {
+                throw KirOSWorkspaceError.missingMember
+            }
+            let member = expected.teams[teamIndex].members[index]
+            let choice = KirOSAccessChoice(memberID: memberID, cli: member.cli, model: member.model,
+                                           reference: reference)
+            guard approvedChoices.contains(choice) else { throw KirOSWorkspaceError.accessNotApproved }
+            updated.teams[teamIndex].members[index].accessReference = reference
+        }
+        try save(updated, expected: expected)
+        return updated
     }
 
     private static let currentVersion = 1

@@ -1,11 +1,17 @@
 import asyncio
 from decimal import Decimal
 
+import pytest
+
 from kirabridge.model_router import (
     AUTO_FREE,
     FIXED,
     GROQ,
     OPENROUTER,
+    CredentialIdentity,
+    CredentialRoute,
+    CredentialSource,
+    CredentialStatus,
     Failure,
     ModelRouter,
     RouteRequest,
@@ -116,6 +122,121 @@ def test_missing_4allpass_credential_skips_provider_and_asks_only_for_presence()
     assert d.selected["provider"] == "groq"
     assert {"provider": "openrouter", "model": "a", "reason": "no_credential"} in d.rejected
     assert set(asked) <= {"4allpass:openrouter", "4allpass:groq"}
+
+
+@pytest.mark.parametrize(
+    ("status", "fallback_on", "selected"),
+    [
+        (CredentialStatus.AVAILABLE, frozenset(), "vault:team-a"),
+        (CredentialStatus.EXPIRED, frozenset({CredentialStatus.EXPIRED}), "service:team-b"),
+        (CredentialStatus.REVOKED, frozenset({CredentialStatus.EXPIRED}), None),
+        (CredentialStatus.REVOKED, frozenset({CredentialStatus.REVOKED}), "service:team-b"),
+        (CredentialStatus.DENIED, frozenset({CredentialStatus.REVOKED}), None),
+    ],
+)
+def test_fixed_route_credential_order_checks_exact_scope(status, fallback_on, selected):
+    observed = []
+    identity = CredentialIdentity("agent-1", "codex#13")
+    pinned = ("openrouter", "mine")
+    sources = CredentialRoute(
+        (CredentialSource("vault:team-a", fallback_on), CredentialSource("service:team-b"))
+    )
+
+    def check(reference, provider, model, target):
+        assert (provider, model, target) == (*pinned, identity)
+        observed.append(reference)
+        return status if reference == "vault:team-a" else CredentialStatus.AVAILABLE
+
+    catalogue = FakeCatalog(
+        {"openrouter": {"rows": [row("mine")]}, "groq": {"rows": [row("other")]}}
+    )
+    decision = route(
+        conns(openrouter=["mine"], groq=["other"]),
+        catalogue,
+        RouteRequest(mode=FIXED, pinned=pinned, credential_identity=identity),
+        credential_routes={pinned: sources},
+        credential_status=check,
+    )
+    assert catalogue.calls == [("openrouter", ("mine",))]
+    assert observed == (
+        ["vault:team-a", "service:team-b"] if selected == "service:team-b" else ["vault:team-a"]
+    )
+    if selected:
+        assert decision.selected["credential_ref"] == selected
+        assert (decision.selected["provider"], decision.selected["model"]) == pinned
+    else:
+        assert decision.selected is None
+        assert decision.rejected[0]["reason"] == f"credential_{status.value}"
+
+
+def test_scoped_route_never_uses_unconfigured_credentials_or_checks_unapproved_paid_model():
+    def unexpected_check(*_):
+        pytest.fail("Credentials must not be checked for an unapproved or unconfigured route")
+
+    decision = route(
+        conns(openrouter=["paid"], groq=["legacy-free"]),
+        FakeCatalog(
+            {"openrouter": {"rows": [row("paid", out="1")]}, "groq": {"rows": [row("legacy-free")]}}
+        ),
+        RouteRequest(credential_identity=CredentialIdentity("agent-1", "codex#13")),
+        credential_routes={
+            ("openrouter", "paid"): CredentialRoute((CredentialSource("service:team-a"),))
+        },
+        credential_status=unexpected_check,
+        credential_available=unexpected_check,
+    )
+    assert decision.selected is None
+    assert {item["reason"] for item in decision.rejected} == {
+        "credential_route_unconfigured",
+        "not_provably_free",
+    }
+
+
+def test_configured_route_with_unconfirmed_session_does_not_use_legacy_presence():
+    def unexpected_check(*_):
+        pytest.fail("The router must not check credentials without a session binding")
+
+    pinned = ("openrouter", "mine")
+    decision = route(
+        conns(openrouter=["mine"]),
+        FakeCatalog({"openrouter": {"rows": [row("mine")]}}),
+        RouteRequest(mode=FIXED, pinned=pinned),
+        credential_routes={pinned: CredentialRoute((CredentialSource("service:team-a"),))},
+        credential_status=unexpected_check,
+        credential_available=unexpected_check,
+    )
+    assert decision.selected is None
+    assert decision.rejected[0]["reason"] == "credential_scope_unconfirmed"
+
+
+def test_unknown_source_status_cannot_fallback_or_echo_checker_failure():
+    observed = []
+    pinned = ("openrouter", "mine")
+
+    def broken_check(reference, *_):
+        observed.append(reference)
+        raise ValueError("synthetic-secret-in-source-error")
+
+    decision = route(
+        conns(openrouter=["mine"]),
+        FakeCatalog({"openrouter": {"rows": [row("mine")]}}),
+        RouteRequest(
+            mode=FIXED, pinned=pinned, credential_identity=CredentialIdentity("agent-1", "codex#13")
+        ),
+        credential_routes={
+            pinned: CredentialRoute(
+                (
+                    CredentialSource("service:a", frozenset({CredentialStatus.UNAVAILABLE})),
+                    CredentialSource("service:b"),
+                )
+            )
+        },
+        credential_status=broken_check,
+    )
+    assert observed == ["service:a"]
+    assert decision.selected is None
+    assert decision.rejected[0]["reason"] == "credential_status_unknown"
+    assert "synthetic-secret" not in repr(decision)
 
 
 def test_unavailable_catalogue_is_explicit_and_other_provider_still_routes():

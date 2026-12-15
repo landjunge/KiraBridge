@@ -186,8 +186,7 @@ final class KirOSPreviewView: LayoutView {
         } else if hasTeam {
             help.stringValue = workspaceText("Füge im Teamdialog einen Worker hinzu.", "Add a worker in the team editor.")
         } else {
-            help.stringValue = workspaceText("Wähle oder erstelle ein Team, um anzufangen.",
-                                             "Choose or create a team to get started.")
+            help.stringValue = ""
         }
         heading.stringValue = L("kiros.results")
         finder.title = L("kiros.finder"); finder.toolTip = finder.title

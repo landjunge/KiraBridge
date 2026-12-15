@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import secrets
 import shlex
 import sys
 import time
@@ -75,7 +76,11 @@ def launch_command(principal, launched_agent, argv):
     return " ".join([*assignments, line])
 
 
-SessionCatalogTransport = Literal["terminal_app", "tmux", "linux"]
+SessionCatalogTransport = Literal["terminal_app", "tmux", "linux", "kiros"]
+_CONTROLLED_PANE = (
+    r"^(%[0-9]+|terminal:[0-9]+:ttys[0-9]+|linux:[1-9][0-9]*"
+    r"|kiros:[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6})$"
+)
 
 
 class SessionCatalog(Input):
@@ -88,6 +93,7 @@ class SessionReference(Input):
 
 
 class SessionRead(SessionReference):
+    pane_id: str = Field(pattern=_CONTROLLED_PANE)
     max_bytes: int = Field(default=65536, ge=1, le=65536)
     since: str = Field(default="", max_length=64, pattern=r"^$|[0-9a-f]{64}")
 
@@ -146,19 +152,32 @@ class SessionClose(SessionSelect):
 class SessionInput(SessionReference):
     """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
 
+    For a kiros: pane, stage text and use a separate bound Enter after a fresh read.
     Interim messages preserve the current turn and require expected_agent_pid.
     """
 
+    pane_id: str = Field(pattern=_CONTROLLED_PANE)
     text: str = Field(default="", max_length=16384)
-    submit: bool = True
+    submit: bool = Field(
+        default=True,
+        description="Use false when staging KirOS text and true only for the separate bound Enter.",
+    )
     require_idle: bool = False
     intent: Literal["literal", "interim"] = "literal"
     key: Literal["enter", "escape"] | None = None
-    expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
+    expected_cursor: str = Field(
+        default="",
+        pattern=r"^$|^[0-9a-f]{64}$",
+        description="For Enter, the next_cursor from a full read after staging in this exact pane.",
+    )
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def explicit_input_mode(self):
+        if self.pane_id.startswith("kiros:") and self.key is None and self.intent == "literal":
+            if self.submit and "submit" in self.model_fields_set:
+                raise ValueError("KirOS text must be staged before sending a bound Enter")
+            self.submit = False
         if self.intent == "interim":
             if (
                 self.key is not None
@@ -246,6 +265,7 @@ class SessionManager:
         self._input_snapshot = ContextVar("kirabridge_input_snapshot", default=None)
         self._selection = ContextVar("kirabridge_visible_selection", default=None)
         self._observation = ContextVar("kirabridge_terminal_observation", default=None)
+        self._kiros_read_cursors: dict[str, tuple[str, str, int, str, float]] = {}
         self._catalog_generations = count(1)
         self._latest_catalog: dict[str, tuple[int, str]] = {}
         self._last_complete_at: dict[str, str] = {}
@@ -340,6 +360,22 @@ class SessionManager:
     async def catalog(self, principal, *, transport: SessionCatalogTransport | None = None):
         """Observe an exact transport or discover all supported transports."""
         self.authorization.principal(principal, "session.inspect")
+        if transport == "kiros":
+            from kirabridge import kiros_terminal
+
+            rows = await asyncio.to_thread(kiros_terminal.catalog)
+            at = _catalog_timestamp()
+            return {
+                "sessions": rows,
+                "catalog_status": "complete",
+                "transport_observations": {
+                    "kiros": {
+                        "catalog_status": "complete",
+                        "observed_at": at,
+                        "last_complete_at": at,
+                    }
+                },
+            }
         if transport not in {None, "terminal_app", "tmux", "linux"}:
             raise BridgeError("invalid_arguments", "Unknown session catalog transport")
         if (
@@ -1352,7 +1388,54 @@ class SessionManager:
             )
         return process["name"]
 
+    def _kiros_read_cursor(self, principal, pane_id, expected_pid, cursor):
+        record = self._kiros_read_cursors.get(cursor)
+        if (
+            record
+            and record[:3] == (principal, pane_id, expected_pid)
+            and record[4] > time.monotonic()
+        ):
+            return record[3]
+        return None
+
+    def consume_kiros_read_cursor(self, principal, pane_id, expected_pid, cursor):
+        native = self._kiros_read_cursor(principal, pane_id, expected_pid, cursor)
+        if native is None:
+            raise BridgeError("visible_capture_unavailable", "Read the exact KirOS terminal again")
+        self._kiros_read_cursors.pop(cursor)
+        return native
+
     async def read_observed(self, principal, pane_id, expected_pid, *, max_bytes=65536, since=""):
+        if pane_id.startswith("kiros:"):
+            from kirabridge import kiros_terminal
+
+            self.authorization.principal(principal, "session.inspect")
+            self.authorization.principal(principal, "session.read")
+            result = await kiros_terminal.read(pane_id, expected_pid, max_bytes)
+            native_cursor = result["next_cursor"]
+            if since:
+                previous = self._kiros_read_cursor(principal, pane_id, expected_pid, since)
+                result["follow"] = "unchanged" if previous == native_cursor else "reset"
+                if result["follow"] == "unchanged":
+                    result["appended"] = ""
+            else:
+                result["follow"] = "full"
+            now = time.monotonic()
+            self._kiros_read_cursors = {
+                key: value for key, value in self._kiros_read_cursors.items() if value[4] > now
+            }
+            if len(self._kiros_read_cursors) >= 128:
+                self._kiros_read_cursors.pop(next(iter(self._kiros_read_cursors)))
+            cursor = secrets.token_hex(32)
+            self._kiros_read_cursors[cursor] = (
+                principal,
+                pane_id,
+                expected_pid,
+                native_cursor,
+                now + 30,
+            )
+            result["next_cursor"] = cursor
+            return self.audit.observe_terminal(principal, result)
         selected = await self.handoff_selected(principal, pane_id, expected_pid)
         with self.observation_scope(principal, selected):
 

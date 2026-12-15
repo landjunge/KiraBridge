@@ -47,6 +47,338 @@ async def setup_team(http_bridge, *, coordinator="local"):
     return bridge, endpoint, pool
 
 
+async def test_scoped_api_alias_uses_authenticated_session_and_exact_key(http_bridge, monkeypatch):
+    from pathlib import Path
+
+    import httpx
+    from test_openrouter_adapter import _config, _scoped_catalogue
+
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+
+    bridge, endpoint = http_bridge
+    adapter = bridge.agents.adapters["openrouter_api"]
+    adapter.model_catalog_reader = _scoped_catalogue()
+    root = bridge.config.principals["local"].roots[0]
+    policy = bridge.config.principals["local"]
+    policy.approval_mode = "automatic"
+    policy.capabilities += ["agent.execute"]
+    aliases = ("openrouter-test-a", "openrouter-test-b")
+    policy.agents = list(aliases)
+    from kirabridge.agent_manager import openrouter as openrouter_transport
+
+    expected = []
+    opened = []
+    resolve = openrouter_transport.exact_local_credential
+
+    def trace(reference):
+        opened.append(reference)
+        return resolve(reference)
+
+    monkeypatch.setattr(openrouter_transport, "exact_local_credential", trace)
+    absent = "env:OPENROUTER_API_KEY_ABSENT"
+    monkeypatch.delenv("OPENROUTER_API_KEY_ABSENT", raising=False)
+    for alias, suffix in zip(aliases, ("FIRST", "SECOND"), strict=True):
+        env = f"OPENROUTER_API_KEY_{suffix}"
+        key = f"synthetic-{suffix.lower()}-test"
+        expected.append(f"Bearer {key}")
+        monkeypatch.setenv(env, key)
+        sources = [{"reference": f"env:{env}"}]
+        if suffix == "FIRST":
+            sources[0]["fallback_on"] = ["unavailable"]
+            sources.append({"reference": "env:OPENROUTER_API_KEY_UNUSED"})
+        else:
+            sources.insert(0, {"reference": absent, "fallback_on": ["unavailable"]})
+        bridge.config.agents[alias] = _config(
+            openrouter_credential_routes={OPENROUTER_DEFAULT_MODEL: {"sources": sources}}
+        )
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-legacy-test")
+    called = []
+
+    def provider(request):
+        called.append(request.headers["Authorization"])
+        return httpx.Response(
+            200,
+            json={
+                "model": OPENROUTER_DEFAULT_MODEL,
+                "choices": [{"message": {"content": "fixture reply"}, "finish_reason": "stop"}],
+            },
+        )
+
+    monkeypatch.setattr(
+        adapter,
+        "client_factory",
+        lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(provider), **kwargs),
+    )
+    session, key = issue(bridge.store, "local", "kiros")
+    token = "local-test-" + "a" * 40
+    async with MCPClientPool() as pool:
+        await pool.connect(
+            Peer("with-session", url=endpoint, token=token, session=f"{session}:{key}")
+        )
+        await pool.connect(Peer("principal-only", url=endpoint, token=token))
+
+        async def submit(peer, alias, task_id):
+            request = {
+                "task_id": task_id,
+                "idempotency_key": task_id,
+                "operation": "agent.execute",
+                "arguments": {
+                    "agent": alias,
+                    "prompt": "Fixture",
+                    "cwd": str(Path(root)),
+                    "timeout": 10,
+                },
+            }
+            response = await pool.call(peer, "task_request", {"request": request})
+            result = response.structuredContent
+            assert result is not None, response.content
+            for _ in range(10):
+                if result.get("error") or result.get("state") in {
+                    "completed",
+                    "failed",
+                    "unknown",
+                    "rejected",
+                    "blocked",
+                }:
+                    break
+                await asyncio.sleep(0.1)
+                result = (await pool.call(peer, "task_get", {"task_id": task_id})).structuredContent
+            return result
+
+        for i, alias in enumerate(aliases):
+            result = await submit("with-session", alias, f"credential-route-{i}")
+            assert result["state"] == "completed", (
+                result.get("error"),
+                result.get("result"),
+                called,
+            )
+        denied = await submit("principal-only", aliases[0], "credential-no-session")
+        assert denied["error"]["code"] == "credential_scope_unconfirmed"
+        assert called == expected
+        assert absent in opened
+        assert "env:OPENROUTER_API_KEY_UNUSED" not in opened
+
+
+async def test_worker_inbox_is_exact_and_ack_is_explicit_without_coordinator(http_bridge):
+    from kirabridge.bridge_core.config import AgentConfig
+    from kirabridge.kiros_workspace import claim_worker_turn, worker_inbox
+    from kirabridge.session_identity import credential_path, write_file
+
+    bridge, endpoint, pool = await setup_team(http_bridge, coordinator=None)
+    bridge.config.agents["other"] = AgentConfig(kind="codex")
+    sender_policy = bridge.config.principals["local"]
+    worker_policy = bridge.config.principals["other"]
+    sender_policy.capabilities += [
+        "message.send",
+        "agent.execute",
+        "session.inspect",
+        "session.input",
+    ]
+    worker_policy.capabilities += ["message.read", "agent.execute"]
+    sender_policy.agents = worker_policy.agents = ["other"]
+    sender_policy.message_peers = ["other"]
+    worker_policy.message_peers = ["local"]
+    target, key = issue(bridge.store, "other", "other")
+    sibling, sibling_key = issue(bridge.store, "other", "other")
+    write_file(credential_path(bridge.config.data_dir, target), target, key)
+    write_file(credential_path(bridge.config.data_dir, sibling), sibling, sibling_key)
+    request = {
+        "team_id": "gateway",
+        "recipient": "other",
+        "recipient_session": target,
+        "body": "direct probe",
+        "kind": "note",
+        "idempotency_key": "worker-inbox-probe",
+    }
+    try:
+        sent = (
+            await pool.call("owner", "team_message_send", {"request": request})
+        ).structuredContent
+        assert sent["recipient_session"] == target
+        frame = await worker_inbox(bridge.config, "gateway", target)
+        assert frame == {
+            "session": target,
+            "messages": [
+                {
+                    "id": sent["id"],
+                    "body": "direct probe",
+                    "sender": "local",
+                    "acknowledged": False,
+                    "fresh": True,
+                }
+            ],
+        }
+        assert await worker_inbox(bridge.config, "gateway", sibling) == {
+            "session": sibling,
+            "messages": [],
+        }
+        read = await pool.call(
+            "peer", "team_messages", {"team_id": "gateway", "session_inbox": True}
+        )
+        assert read.structuredContent["error"]["code"] == "session_unauthorized"
+        await pool.connect(
+            Peer("worker", url=endpoint, token="other-test-" + "b" * 40, session=f"{target}:{key}")
+        )
+        nonce = "1" * 32
+        assert sent["wake_state"] == "offered"
+        assert not (await claim_worker_turn(bridge.config, "gateway", sibling, sent["id"], nonce))[
+            "confirmed"
+        ]
+        sender_policy.message_peers = []
+        assert not (await claim_worker_turn(bridge.config, "gateway", target, sent["id"], nonce))[
+            "confirmed"
+        ]
+        sender_policy.message_peers = ["other"]
+        assert (await claim_worker_turn(bridge.config, "gateway", target, sent["id"], nonce))[
+            "confirmed"
+        ]
+        assert not (
+            await claim_worker_turn(bridge.config, "gateway", target, sent["id"], "2" * 32)
+        )["confirmed"]
+        ack = await pool.call(
+            "worker", "team_message_ack", {"team_id": "gateway", "message_id": sent["id"]}
+        )
+        assert ack.structuredContent["acknowledged"]
+        row = (await worker_inbox(bridge.config, "gateway", target))["messages"][0]
+        assert row["acknowledged"] and not row["fresh"]
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize(("peer", "principal"), [("owner", "local"), ("connector", "chatgpt")])
+async def test_kiros_terminal_control_reuses_authenticated_session_operations(
+    http_bridge, monkeypatch, peer, principal
+):
+    from types import SimpleNamespace
+
+    from kirabridge import kiros_terminal
+
+    bridge, endpoint, pool = await setup_team(http_bridge, coordinator=None)
+    if principal == "chatgpt":
+        token = "chatgpt-test-" + "c" * 40
+        monkeypatch.setenv("CHATGPT_FIXTURE_TOKEN", token)
+        bridge.config.principals[principal] = bridge.config.principals["other"].model_copy(
+            deep=True, update={"token_env": "CHATGPT_FIXTURE_TOKEN"}
+        )
+        await pool.connect(Peer(peer, url=endpoint, token=token))
+    policy = bridge.config.principals[principal]
+    for capability in (
+        "session.catalog",
+        "session.inspect",
+        "session.read",
+        "session.input",
+        "terminal.execute",
+        "task.read",
+    ):
+        if capability not in policy.capabilities:
+            policy.capabilities.append(capability)
+
+    policy.capabilities.append("agent.execute")
+    policy.agents.append("codex")
+
+    pids = {"codex#42": 12345, "codex#43": 12346}
+    requests = []
+
+    def birth(pid):
+        return f"{pid}.000000"
+
+    def client_request(asked_session, body):
+        assert asked_session == body["session"]
+        assert body["expected_pid"] == pids[asked_session]
+        requests.append(body)
+        identity = {key: body[key] for key in ("session", "generation", "expected_pid")}
+        if body["action"] == "bridge.read":
+            return {**identity, "text": f"output from {asked_session}", "next_cursor": "a" * 64}
+        assert body["action"] == "bridge.input"
+        return {**identity, "paste_event_sent": bool(body["text"]), "return_sent": body["submit"]}
+
+    records = [
+        {
+            "id": session,
+            "pid": pid,
+            "generation": f"test:{pid}:{birth(pid)}",
+            "bridge_session": session,
+            "state": "running",
+            "owner": "swift",
+            "owner_confirmed": True,
+            "cli": "codex",
+            "team_id": "workspace",
+            "member_id": f"worker-{pid}",
+        }
+        for session, pid in pids.items()
+    ]
+    registry = SimpleNamespace(client_request=client_request)
+    monkeypatch.setattr(kiros_terminal, "_registry", lambda: (registry, lambda: records))
+    monkeypatch.setattr(kiros_terminal, "_socket_available", lambda *_: True)
+    monkeypatch.setattr(
+        kiros_terminal,
+        "process_generation",
+        lambda pid: {"boot": "test", "birth": birth(pid)} if pid in pids.values() else None,
+    )
+
+    async def submit(task_id, target, **arguments):
+        payload = {
+            "task_id": task_id,
+            "idempotency_key": task_id,
+            "operation": "session.input",
+            "arguments": {**target, **arguments},
+        }
+        queued = await pool.call(peer, "task_request", {"request": payload})
+        assert queued.structuredContent["id"] == task_id
+        await bridge.tasks.wait(principal, task_id)
+        return (await pool.call(peer, "task_get", {"task_id": task_id})).structuredContent
+
+    try:
+        catalog = await pool.call(peer, "session_catalog", {"transport": "kiros"})
+        assert {row["pane_id"] for row in catalog.structuredContent["sessions"]} == {
+            f"kiros:{session}" for session in pids
+        }
+        generic_catalog = await pool.call(
+            peer, "read_query", {"query": {"operation": "session.catalog", "transport": "kiros"}}
+        )
+        assert {row["pane_id"] for row in generic_catalog.structuredContent["sessions"]} == {
+            f"kiros:{session}" for session in pids
+        }
+        for session, pid in pids.items():
+            target = {"pane_id": f"kiros:{session}", "expected_pid": pid}
+            read = await pool.call(peer, "session_read", target)
+            assert read.structuredContent["text"] == f"output from {session}"
+            cursor = read.structuredContent["next_cursor"]
+            assert len(cursor) == 64 and cursor != "a" * 64
+            next_read = await pool.call(peer, "session_read", {**target, "since": cursor})
+            assert next_read.structuredContent["follow"] == "unchanged"
+            other_pid = next(value for value in pids.values() if value != pid)
+            stale = await pool.call(peer, "session_read", {**target, "expected_pid": other_pid})
+            assert stale.structuredContent["error"]["code"] == "session_selection_changed"
+
+            written = await submit(f"kiros-terminal-write-{pid}", target, text=f"notice {session}")
+            assert written["state"] == "completed", written
+            assert requests[-1]["text"] == f"notice {session}"
+            assert requests[-1]["submit"] is False
+            staged = await pool.call(peer, "session_read", target)
+            returned = await submit(
+                f"kiros-terminal-return-{pid}",
+                target,
+                submit=True,
+                key="enter",
+                expected_cursor=staged.structuredContent["next_cursor"],
+            )
+            assert returned["state"] == "completed", returned
+            assert requests[-1]["key"] == "enter"
+            assert requests[-1]["text"] == ""
+
+        assert [(request["session"], request["action"]) for request in requests] == [
+            (session, f"bridge.{action}")
+            for session in pids
+            for action in ("read", "read", "input", "read", "input")
+        ]
+        records.append(None)
+        unavailable = await pool.call(peer, "session_catalog", {"transport": "kiros"})
+        assert unavailable.structuredContent["error"]["code"] == "session_unavailable"
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
 async def test_authenticated_team_identity_roles_and_manual_work(http_bridge):
     bridge, _, pool = await setup_team(http_bridge)
     try:
@@ -615,6 +947,74 @@ async def test_kiros_host_sessions_checks_team_and_inspect_before_observing(
         assert profile["state"] == "unknown"
         assert profile["session"]["pid"] is None
         assert "legacy_process_observation" not in profile
+    finally:
+        await pool.__aexit__(None, None, None)
+
+
+async def test_coordinator_status_uses_selected_kiros_profile(http_bridge, monkeypatch):
+    from kirabridge import kiros_workspace
+
+    bridge, _, pool = await setup_team(http_bridge, coordinator="other")
+    target, _ = issue(bridge.store, "other", "other")
+    sibling, _ = issue(bridge.store, "other", "other")
+    running = True
+    selected = True
+    profiles = [
+        {
+            "role": "worker",
+            "state": "running",
+            "cli": "other",
+            "member_id": "sibling",
+            "session": {"id": sibling, "pid": 42, "generation": "sibling-generation"},
+        },
+        {
+            "role": "coordinator",
+            "state": "running",
+            "cli": "other",
+            "member_id": "target",
+            "session": {"id": target, "pid": 43, "generation": "target-generation"},
+        },
+    ]
+
+    def observe(team_id, legacy_observer):
+        assert team_id == "gateway"
+        return {
+            "source_status": "observed",
+            "workspace_selected": selected,
+            "workspace_id": "workspace",
+            "profiles": profiles if running else profiles[:1],
+        }
+
+    monkeypatch.setattr(kiros_workspace, "team_host_sessions", observe)
+    policy = bridge.config.principals["local"]
+    policy.capabilities = [value for value in policy.capabilities if value != "session.inspect"]
+
+    async def status(tool="team_coordinator_status"):
+        report = await pool.call("owner", tool, {"team_id": "gateway"})
+        return report.structuredContent
+
+    try:
+        assert "kiros_coordinator" not in await status()
+        policy.capabilities.append("session.inspect")
+        observed = await status("coordinator_status")
+        assert observed["coordinator"] == "other"
+        assert observed["session"] is None
+        assert observed["kiros_coordinator"] == {
+            "session_id": target,
+            "pid": 43,
+            "generation": "target-generation",
+            "workspace_id": "workspace",
+            "member_id": "target",
+            "addressing": "recipient_session",
+        }
+        selected = False
+        assert "kiros_coordinator" not in await status()
+        selected = True
+        running = False
+        assert "kiros_coordinator" not in await status()
+        running = True
+        assert end(bridge.store, target)
+        assert "kiros_coordinator" not in await status()
     finally:
         await pool.__aexit__(None, None, None)
 

@@ -1,9 +1,15 @@
 """Model router: ranks candidate models across separate provider connectors.
 
-TollGate supplies capabilities, prices and lifecycle (information only); 4AllPass
-owns credentials (the router holds only a reference name, never a secret).
+TollGate supplies capabilities, prices and lifecycle. Credential sources supply
+authorization metadata. The router holds reference names only.
 """
 
+from kirabridge.model_router.credentials import (
+    CredentialIdentity,
+    CredentialRoute,
+    CredentialSource,
+    CredentialStatus,
+)
 from kirabridge.model_router.failover import Failure, Outcome, next_route
 from kirabridge.model_router.providers import (
     GROQ,
@@ -22,6 +28,10 @@ from kirabridge.model_router.router import (
 __all__ = [
     "AUTO_FREE",
     "FIXED",
+    "CredentialIdentity",
+    "CredentialRoute",
+    "CredentialSource",
+    "CredentialStatus",
     "Failure",
     "Outcome",
     "next_route",

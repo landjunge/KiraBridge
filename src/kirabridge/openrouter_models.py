@@ -28,3 +28,5 @@ OPENROUTER_TOOL_MODELS = frozenset(
 OPENROUTER_DEEPSEEK_MAX_PRICE = {"prompt": 0.0498, "completion": 0.1992}
 
 OPENROUTER_CHAT_API = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_SPEECH_API = "https://openrouter.ai/api/v1/audio/speech"
+OPENROUTER_FREE_SPEECH_MODEL = "fish-audio/s3-pro:free"

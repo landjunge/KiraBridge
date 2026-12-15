@@ -3,23 +3,38 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import httpx
 
-from kirabridge.agent_manager.openrouter_credentials import keychain_or_opencode_credential
+from kirabridge.agent_manager.openrouter_credentials import (
+    exact_local_credential,
+    keychain_or_opencode_credential,
+)
 from kirabridge.agent_manager.qwen_mcp import task_server
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
+from kirabridge.model_router.credentials import (
+    CredentialCheck,
+    CredentialIdentity,
+    CredentialStatus,
+    select_credential,
+)
 from kirabridge.openrouter_models import (
     OPENROUTER_CHAT_API,
     OPENROUTER_DEEPSEEK_MAX_PRICE,
     OPENROUTER_FREE_MODELS,
+    OPENROUTER_FREE_SPEECH_MODEL,
     OPENROUTER_PAID_MODELS,
+    OPENROUTER_SPEECH_API,
     OPENROUTER_TOOL_MODELS,
 )
 from kirabridge.terminal_manager import minimal_environment
@@ -27,12 +42,19 @@ from kirabridge.terminal_manager import minimal_environment
 _MAX_RESPONSE_BYTES = 1048576
 _MAX_TOOL_CATALOG_BYTES = 65536
 _FREE_RATE = Decimal("0")
+_BEARER = re.compile(r"[A-Za-z0-9._~+/-]+=*")
 _SCOPED_READ_QUERY_DESCRIPTION = (
     "Read or list files granted to this task. Pass query.operation as file.read or file.list "
     "and query.path as an absolute path inside the task's authorized roots. "
     "For file.read, max_bytes is at most 65536. Use the returned next_offset to page "
     "and expected_identity to pin the original file. This tool performs no writes."
 )
+
+
+def _is_mp3(data: bytes) -> bool:
+    return len(data) >= 4 and (
+        data.startswith(b"ID3") or (data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+    )
 
 
 def _credential(config) -> str:
@@ -44,6 +66,116 @@ def _credential(config) -> str:
     if config.openrouter_credential_source == "macos_keychain":
         return keychain_or_opencode_credential()
     raise BridgeError("agent_auth", "OpenRouter credential source is unsupported")
+
+
+@dataclass(frozen=True)
+class ScopedCredentials:
+    """Authority injected by the trusted caller, independent of AgentInput."""
+
+    identity_for: Callable[[dict], CredentialIdentity | None]
+    status: CredentialCheck
+    material: Callable[[str, str, str, CredentialIdentity], Awaitable[str | None]] | None = None
+
+    probe_local_availability: bool = False
+
+    async def prepare(self, task, routes, identity):
+        if not self.probe_local_availability:
+            return self
+        availability = {}
+        local_status = {}
+        for model, route in routes.items():
+            for source in route.sources:
+                reference = source.reference
+                if self.identity_for(task) != identity:
+                    raise BridgeError(
+                        "credential_scope_unconfirmed", "OpenRouter credential session ended"
+                    )
+                status = self.status(reference, "openrouter", model, identity)
+                if status is CredentialStatus.AVAILABLE:
+                    if reference not in local_status:
+                        try:
+                            key = await self.material(reference, "openrouter", model, identity)
+                        except BridgeError:
+                            key = None
+                        local_status[reference] = (
+                            CredentialStatus.AVAILABLE
+                            if isinstance(key, str) and len(key) <= 4096 and _BEARER.fullmatch(key)
+                            else CredentialStatus.UNAVAILABLE
+                        )
+                    status = local_status[reference]
+                availability[reference, model] = status
+                if status not in source.fallback_on:
+                    break
+
+        def status(reference, provider, model, caller):
+            current = self.status(reference, provider, model, caller)
+            if self.identity_for(task) != identity or caller != identity:
+                return CredentialStatus.DENIED
+            if current is not CredentialStatus.AVAILABLE:
+                return current
+            return availability.get((reference, model), CredentialStatus.DENIED)
+
+        return ScopedCredentials(self.identity_for, status, self.material)
+
+    async def key_for(self, task, reference, model, identity):
+        def authorized():
+            return (
+                self.identity_for(task) == identity
+                and self.status(reference, "openrouter", model, identity)
+                is CredentialStatus.AVAILABLE
+            )
+
+        try:
+            if authorized():
+                key = (
+                    await self.material(reference, "openrouter", model, identity)
+                    if self.material is not None
+                    else await asyncio.to_thread(exact_local_credential, reference)
+                )
+                if (
+                    isinstance(key, str)
+                    and len(key) <= 4096
+                    and _BEARER.fullmatch(key)
+                    and authorized()
+                ):
+                    return key
+        except Exception:
+            pass
+        raise BridgeError(
+            "credential_scope_unconfirmed", "OpenRouter credential is no longer authorized"
+        ) from None
+
+
+def bridge_scoped_credentials(config, store, security):
+    from kirabridge.session_identity import reporter_identity
+
+    def identity_for(task):
+        agent, principal = task.get("agent"), task["principal"]
+        if not agent or agent not in security.principal(principal, "agent.execute").agents:
+            return None
+        row = store.db.execute(
+            "SELECT session_id FROM task_credential_sessions WHERE task_id=?", (task["id"],)
+        ).fetchone()
+        if row and reporter_identity(store, principal, row[0]):
+            return CredentialIdentity(agent, row[0])
+        return None
+
+    def status(reference, provider, model, identity):
+        agent = config.agents.get(identity.agent_id)
+        routes = agent.openrouter_credential_routes if agent else None
+        route = routes.get(model) if routes else None
+        if (
+            provider == "openrouter"
+            and route
+            and any(source.reference == reference for source in route.sources)
+        ):
+            return CredentialStatus.AVAILABLE
+        return CredentialStatus.DENIED
+
+    async def material(reference, provider, model, identity):
+        return await asyncio.to_thread(exact_local_credential, reference)
+
+    return ScopedCredentials(identity_for, status, material, probe_local_availability=True)
 
 
 async def _bounded_body(response: httpx.Response, limit: int) -> bytes:
@@ -168,11 +300,13 @@ class OpenRouterAdapter:
         client_factory=None,
         pool_factory=None,
         model_catalog_reader=None,
+        scoped_credentials: ScopedCredentials | None = None,
     ):
         self.bridge_config = bridge_config
         self.client_factory = client_factory or httpx.AsyncClient
         self.pool_factory = pool_factory or MCPClientPool
         self.model_catalog_reader = model_catalog_reader
+        self.scoped_credentials = scoped_credentials
 
     async def execute(self, task, args, config, roots, running, progress) -> dict:
         try:
@@ -184,10 +318,63 @@ class OpenRouterAdapter:
             ) from None
 
     async def _execute_bounded(self, task, args, config, roots, running, progress) -> dict:
+        if args.output == "speech":
+            return await self._speech(task, args, config, running)
         model = args.model or config.model
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         model_catalog_revision = None
-        if args.model is None and config.openrouter_auto_free:
+        get_key = None
+        if config.openrouter_credential_routes is not None:
+            from kirabridge.model_router import FIXED, OPENROUTER, ModelRouter, RouteRequest
+            from kirabridge.model_router.preview import auto_connector
+
+            access = self.scoped_credentials
+            try:
+                identity = access.identity_for(task) if access is not None else None
+            except Exception:
+                identity = None
+            if not isinstance(identity, CredentialIdentity):
+                raise BridgeError(
+                    "credential_scope_unconfirmed",
+                    "OpenRouter needs an authenticated agent and session for credential routes",
+                )
+            if self.model_catalog_reader is None:
+                raise BridgeError("provider_metadata", "No verified OpenRouter catalogue available")
+            auto = args.model is None and config.openrouter_auto_free
+            if not auto and model not in OPENROUTER_FREE_MODELS:
+                raise BridgeError(
+                    "tollgate_required", "Paid credential routes need an account-scoped budget"
+                )
+            routes = config.openrouter_credential_routes
+            if not auto:
+                routes = {model: routes[model]} if model in routes else {}
+            access = await access.prepare(task, routes, identity)
+            connector = auto_connector(config, has_tool_scope) if auto else OPENROUTER
+            router = ModelRouter(
+                {"openrouter": connector},
+                self.model_catalog_reader,
+                credential_routes={("openrouter", name): route for name, route in routes.items()},
+                credential_status=access.status,
+            )
+            request = RouteRequest(
+                **({} if auto else {"mode": FIXED, "pinned": ("openrouter", model)}),
+                need=("text", "tools") if has_tool_scope else ("text",),
+                credential_identity=identity,
+            )
+            decision = await router.route(request)
+            if not decision.selected or not decision.selected["free"]:
+                raise BridgeError(
+                    "credential_route_unavailable",
+                    "No authorized free OpenRouter route is available",
+                )
+            model = decision.selected["model"]
+            reference = decision.selected["credential_ref"]
+            model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
+
+            async def get_key():
+                return await access.key_for(task, reference, model, identity)
+
+        elif args.model is None and config.openrouter_auto_free:
             from kirabridge.model_router import ModelRouter, RouteRequest
             from kirabridge.model_router.preview import auto_connector
 
@@ -285,6 +472,7 @@ class OpenRouterAdapter:
                         running,
                         progress,
                         model_catalog_revision=model_catalog_revision,
+                        get_key=get_key,
                     )
                 with tool_context as spec:
                     return await self._conversation(
@@ -302,11 +490,94 @@ class OpenRouterAdapter:
                         running,
                         progress,
                         model_catalog_revision=model_catalog_revision,
+                        get_key=get_key,
                     )
         except (httpx.HTTPError, OSError):
             raise UncertainExecution(
                 "provider_disconnected", "OpenRouter response cannot be confirmed"
             ) from None
+
+    async def _speech(self, task, args, config, running):
+        model = config.openrouter_speech_model
+        if model != OPENROUTER_FREE_SPEECH_MODEL or args.model not in (None, model):
+            raise BridgeError(
+                "agent_output_unsupported", "Select an explicitly configured speech model"
+            )
+        if args.local_tools or args.mcp_grants or args.mcp_operations or args.mcp_read_roots:
+            raise BridgeError("agent_tools_denied", "Speech synthesis accepts text only")
+        if len(args.prompt.encode("utf-8")) > config.openrouter_max_prompt_bytes:
+            raise BridgeError(
+                "provider_input_limit", "OpenRouter prompt exceeds the configured limit"
+            )
+        body = {
+            "model": model,
+            "input": args.prompt,
+            "response_format": "mp3",
+            "provider": {"only": ["fish-audio"], "allow_fallbacks": False},
+        }
+        try:
+            async with self.client_factory(
+                timeout=httpx.Timeout(args.timeout), follow_redirects=False
+            ) as client:
+                await running(
+                    {
+                        "adapter": "openrouter_api",
+                        "model": model,
+                        "event": "provider_speech_request_prepared",
+                    }
+                )
+                key = await self._speech_key(task, config, model)
+                if key in args.prompt:
+                    raise BridgeError("agent_auth", "OpenRouter credential appears in the request")
+                async with client.stream(
+                    "POST",
+                    OPENROUTER_SPEECH_API,
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json=body,
+                ) as response:
+                    if response.status_code != 200:
+                        raise self._http_error(response.status_code)
+                    if response.headers.get("content-type", "").split(";", 1)[0] != "audio/mpeg":
+                        raise UncertainExecution("provider_protocol", "Expected an MP3 response")
+                    audio = await _bounded_body(response, 512 * 1024)
+        except (httpx.HTTPError, OSError):
+            raise UncertainExecution(
+                "provider_disconnected", "OpenRouter speech response cannot be confirmed"
+            ) from None
+        if not _is_mp3(audio) or key.encode() in audio:
+            raise UncertainExecution("provider_protocol", "OpenRouter returned invalid audio")
+        return {
+            "success": True,
+            "text": "Speech audio is available.",
+            "audio_b64": base64.b64encode(audio).decode("ascii"),
+            "evidence": {
+                "adapter": "openrouter_api",
+                "selected_model": model,
+                "output": "speech",
+                "mime_type": "audio/mpeg",
+                "audio_bytes": len(audio),
+                "audio_sha256": hashlib.sha256(audio).hexdigest(),
+                "provider_request_count": 1,
+            },
+        }
+
+    async def _speech_key(self, task, config, model):
+        routes = config.openrouter_credential_routes
+        if routes is None:
+            return _credential(config)
+        access = self.scoped_credentials
+        identity = access.identity_for(task) if access is not None else None
+        if identity is None or model not in routes:
+            raise BridgeError(
+                "credential_scope_unconfirmed", "Speech needs an authorized session and key route"
+            )
+        prepared = await access.prepare(task, {model: routes[model]}, identity)
+        ref, _ = select_credential(routes[model], "openrouter", model, identity, prepared.status)
+        if ref is None:
+            raise BridgeError(
+                "credential_route_unavailable", "No authorized speech key is available"
+            )
+        return await prepared.key_for(task, ref, model, identity)
 
     async def _conversation(
         self,
@@ -325,6 +596,7 @@ class OpenRouterAdapter:
         progress,
         *,
         model_catalog_revision=None,
+        get_key=None,
     ):
         pool = peer_id = None
         tool_catalog = []
@@ -379,16 +651,21 @@ class OpenRouterAdapter:
                         "allow_fallbacks": False,
                         "max_price": OPENROUTER_DEEPSEEK_MAX_PRICE,
                     }
+                elif get_key:
+                    body["provider"] = {
+                        "allow_fallbacks": False,
+                        "max_price": {"prompt": 0, "completion": 0},
+                    }
                 request_count += 1
                 request_evidence = {
                     "agent": args.agent,
                     "adapter": "openrouter_api",
                     "model": model,
-                    "event": "provider_request_sent",
+                    "event": "provider_request_prepared" if get_key else "provider_request_sent",
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
-                raw = await self._post_chat(client, body, config)
+                raw = await self._post_chat(client, body, config, get_key=get_key)
                 final_result, choice, message = self._parse_completion(raw)
                 if final_result.get("model") != model:
                     # An upstream call may have happened. Never dispatch tools or retry.
@@ -674,35 +951,47 @@ class OpenRouterAdapter:
     def _bounded_string(value, limit):
         return value[:limit] if isinstance(value, str) else None
 
-    async def _post_chat(self, client, body, config):
-        key = _credential(config)
+    @staticmethod
+    def _http_error(status):
+        error = (
+            UncertainExecution("provider_unknown", "OpenRouter request outcome is unknown")
+            if status >= 500 or status == 408
+            else BridgeError("provider_rejected", "OpenRouter rejected the request")
+        )
+        error.provider_error = {
+            "provider": "openrouter",
+            "source": "provider_http_status",
+            "http_status": status,
+            "category": {
+                401: "authentication",
+                403: "authentication",
+                402: "payment",
+                429: "rate_limit",
+            }.get(status, "provider"),
+        }
+        return error
+
+    async def _post_chat(self, client, body, config, *, get_key=None):
+        key = await get_key() if get_key else _credential(config)
+        if get_key and key in json.dumps(body, ensure_ascii=False):
+            raise BridgeError("agent_auth", "OpenRouter credential appears in the request body")
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-        del key
         try:
             async with client.stream(
                 "POST", OPENROUTER_CHAT_API, headers=headers, json=body
             ) as response:
                 if response.status_code != 200:
-                    status = response.status_code
-                    error = (
-                        UncertainExecution(
-                            "provider_unknown", "OpenRouter request outcome is unknown"
+                    raise self._http_error(response.status_code)
+                raw = await _bounded_body(response, _MAX_RESPONSE_BYTES)
+                if get_key:
+                    try:
+                        contains_credential = key in json.dumps(json.loads(raw), ensure_ascii=False)
+                    except (ValueError, RecursionError):
+                        contains_credential = False
+                    if contains_credential:
+                        raise UncertainExecution(
+                            "provider_protocol", "OpenRouter returned unsafe response data"
                         )
-                        if status >= 500 or status == 408
-                        else BridgeError("provider_rejected", "OpenRouter rejected the request")
-                    )
-                    error.provider_error = {
-                        "provider": "openrouter",
-                        "source": "provider_http_status",
-                        "http_status": status,
-                        "category": {
-                            401: "authentication",
-                            403: "authentication",
-                            402: "payment",
-                            429: "rate_limit",
-                        }.get(status, "provider"),
-                    }
-                    raise error
-                return await _bounded_body(response, _MAX_RESPONSE_BYTES)
+                return raw
         finally:
             headers.clear()

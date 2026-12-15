@@ -25,7 +25,8 @@ var created = 0
 var terminal: FamilyTerminal!
 let store = KirOSWorkspaceStore(url: home.appendingPathComponent("workspace.json"))
 let workspace = KirOSWorkspaceController(store: store) { member, team, _ in
-    guard let candidate = resolver.makeTerminal(member: member, team: team, localize: { L($0) }) else { return nil }
+    guard let candidate = resolver.makeTerminal(member: member, team: team, localize: { L($0) },
+        startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }) else { return nil }
     created += 1
     terminal = candidate
     return candidate
@@ -224,7 +225,7 @@ precondition(descendants(settings.view).compactMap { $0 as? NSTextField }.contai
 NSApp.sendAction(resetButton.action!, to: resetButton.target, from: resetButton)
 precondition(panelResets == 1)
 FamilyLocalization.choose("en")
-let member = KirOSMember(cli: .kiros)
+let member = KirOSMember(cli: .kiros, model: "fixture-model")
 let team = KirOSTeam(name: "Fixture", members: [member])
 names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
@@ -288,7 +289,7 @@ teamSelector.selectItem(withTitle: "Fixture")
 NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
 precondition(workspace.selectedTeam?.id == team.id && !split.main.terminalVisible && created == 1)
 let profile = descendants(split.sidebar.view).compactMap { $0 as? AgentRowView }.first {
-    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · Default model · Worker"
+    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · fixture-model · Worker"
 }!
 precondition(profile.accessibilityPerformPress())
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)

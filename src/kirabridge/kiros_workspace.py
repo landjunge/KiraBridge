@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import sys
+import time
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -23,7 +24,12 @@ from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.operator_control import kiros_launch_choices, visible_cli_kind
 from kirabridge.process_lifecycle import process_generation, same_generation
-from kirabridge.session_identity import ENVIRONMENT, SESSION_ID, credential_path
+from kirabridge.session_identity import (
+    ENVIRONMENT,
+    SESSION_ID,
+    credential_path,
+    header_from_environment,
+)
 
 CLI_KINDS = {
     "codex": {"codex"},
@@ -167,7 +173,10 @@ async def member_models(cli, config, *, reader=None):
 
 
 def work_directory(team: UUID) -> Path:
-    return paths.work_dir() / "kiros" / str(team)
+    legacy = paths.work_dir() / "kiros" / str(team)
+    if sys.platform != "darwin" or legacy.is_dir():
+        return legacy
+    return Path.home() / "Documents" / paths.FAMILY_DIR / "KirOS" / str(team)
 
 
 def cli_arguments(cli, model, session_file, bridge):
@@ -220,6 +229,68 @@ async def daemon(tool, arguments, config):
     if response.isError or not isinstance(result, dict) or result.get("error"):
         raise BridgeError("identity_unavailable", "KiraBridge could not manage this CLI identity")
     return result
+
+
+def _worker_peer(config, session_id):
+    if not SESSION_ID.fullmatch(session_id):
+        raise BridgeError("session_unauthorized", "Invalid worker session")
+    principal = session_id.split("#", 1)[0]
+    session_file = credential_path(config.data_dir, session_id)
+    header = header_from_environment({ENVIRONMENT: str(session_file)})
+    if not header or header.partition(":")[0] != session_id:
+        raise BridgeError("session_unauthorized", "Unexpected worker session credential")
+    return principal, replace(peer(config, principal), session=header)
+
+
+async def worker_inbox(config, team_id, session_id):
+    """Read the existing team channel with the same credential as the owned worker."""
+    principal, connection = _worker_peer(config, session_id)
+    async with MCPClientPool(call_timeout=6) as pool:
+        await pool.connect(connection)
+        response = await pool.call(
+            "daemon", "team_messages", {"team_id": team_id, "limit": 4, "session_inbox": True}
+        )
+    result = response.structuredContent
+    if response.isError or not isinstance(result, dict) or result.get("session") != session_id:
+        raise BridgeError("inbox_unavailable", "Worker inbox could not be read")
+    return {
+        "session": session_id,
+        "messages": [
+            {
+                "id": row["id"],
+                "sender": row["sender"],
+                "body": row["body"][:1200],
+                "acknowledged": row["acknowledged"] is not None,
+                "fresh": (
+                    row["acknowledged"] is None
+                    and row["worker_notice"] == 1
+                    and 0 <= time.time() - row["created"] < 30
+                ),
+            }
+            for row in result["messages"]
+            if row["team_id"] == team_id
+            and row["recipient"] == principal
+            and row["recipient_session"] == session_id
+        ],
+    }
+
+
+async def claim_worker_turn(config, team_id, session_id, message_id, nonce):
+    _, connection = _worker_peer(config, session_id)
+    request = {
+        "visible_worker": True,
+        "team_id": team_id,
+        "recipient_session": session_id,
+        "message_id": message_id,
+        "nonce": nonce,
+    }
+    async with MCPClientPool(call_timeout=6) as pool:
+        await pool.connect(connection)
+        response = await pool.call("daemon", "team_turn_claim", {"request": request})
+    return {
+        "confirmed": not response.isError
+        and response.structuredContent == {**request, "state": "newly_claimed"}
+    }
 
 
 def _host_registry():
@@ -523,12 +594,23 @@ async def prepare(
                 else:
                     native.pop("model", None)
                 overrides["OPENCODE_CONFIG_CONTENT"] = json.dumps(native)
+        control_socket = None
+        if session_id and owner == "swift" and registry and hasattr(registry, "socket_path"):
+            path = registry.socket_path(session_id)
+            if isinstance(path, Path) and len(os.fsencode(path)) < 104:
+                try:
+                    private_directory(path.parent)
+                except (BridgeError, OSError):
+                    pass
+                else:
+                    control_socket = str(path)
         return {
             "executable": str(executable),
             "arguments": cli_arguments(cli, model, session_file, bridge),
             "directory": str(directory),
             "environment": overrides,
             "session": session_id,
+            **({"control_socket": control_socket} if control_socket else {}),
             **(
                 {"reservation": _reservation(claimed)}
                 if owner == "swift" and claimed and claimed.get("state") == "starting"
@@ -597,6 +679,14 @@ def main(argv=None):
     report.add_argument("pid", type=int)
     report.add_argument("birth", type=int)
     report.add_argument("reservation")
+    inbox = sub.add_parser("worker-inbox")
+    inbox.add_argument("team_id")
+    inbox.add_argument("session")
+    claim = sub.add_parser("claim-worker-turn")
+    claim.add_argument("team_id")
+    claim.add_argument("session")
+    claim.add_argument("message_id")
+    claim.add_argument("nonce")
     close = sub.add_parser("end")
     close.add_argument("session")
     args = parser.parse_args(argv)
@@ -610,6 +700,12 @@ def main(argv=None):
         config = load_config()
         if args.action == "member-models":
             result = asyncio.run(member_models(args.cli, config))
+        elif args.action == "worker-inbox":
+            result = asyncio.run(worker_inbox(config, args.team_id, args.session))
+        elif args.action == "claim-worker-turn":
+            result = asyncio.run(
+                claim_worker_turn(config, args.team_id, args.session, args.message_id, args.nonce)
+            )
         elif args.action == "prepare":
             result = asyncio.run(
                 prepare(

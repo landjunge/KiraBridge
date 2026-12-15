@@ -11,6 +11,12 @@ import asyncio
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from kirabridge.model_router.credentials import (
+    CredentialCheck,
+    CredentialIdentity,
+    CredentialRoute,
+    select_credential,
+)
 from kirabridge.model_router.providers import ProviderConnector
 
 _RETIRED = {"retired", "shutdown", "deprecated_removed"}
@@ -36,6 +42,7 @@ class RouteRequest:
     allow_paid: bool = False
     max_usd_per_mtok_output: Decimal | None = None
     providers: tuple[str, ...] = ()  # empty = all connectors
+    credential_identity: CredentialIdentity | None = None
 
 
 @dataclass
@@ -86,12 +93,20 @@ class ModelRouter:
     """``catalog`` is any object with ``async read_provider(provider_id, models) -> dict``."""
 
     def __init__(
-        self, connectors: dict[str, ProviderConnector], catalog, credential_available=None
+        self,
+        connectors: dict[str, ProviderConnector],
+        catalog,
+        credential_available=None,
+        *,
+        credential_routes: dict[tuple[str, str], CredentialRoute] | None = None,
+        credential_status: CredentialCheck | None = None,
     ):
-        """``credential_available(ref)`` asks 4AllPass if a credential exists, never its value."""
+        """Scoped checks return authorization status only. Legacy checks report presence."""
         self.connectors = connectors
         self.catalog = catalog
         self.credential_available = credential_available
+        self.credential_routes = dict(credential_routes or {})
+        self.credential_status = credential_status
 
     def _plan(self, request):
         """Return ({provider: [models]}, early_rejections)."""
@@ -169,8 +184,22 @@ class ModelRouter:
                     why = "catalog_unverified"
                 elif row and row.get("provider") != connector.provider_id:
                     why = "provider_mismatch"
-                if not why and self.credential_available:
-                    if not self.credential_available(connector.credential_ref):
+                credential_ref = connector.credential_ref
+                if not why:
+                    route = self.credential_routes.get((connector.provider_id, model))
+                    if route is not None:
+                        credential_ref, why = select_credential(
+                            route,
+                            connector.provider_id,
+                            model,
+                            request.credential_identity,
+                            self.credential_status,
+                        )
+                    elif request.credential_identity is not None:
+                        why = "credential_route_unconfigured"
+                    elif self.credential_available and not self.credential_available(
+                        credential_ref
+                    ):
                         why = "no_credential"
                 if why:
                     decision.rejected.append(
@@ -183,7 +212,7 @@ class ModelRouter:
                     {
                         "provider": connector.provider_id,
                         "model": model,
-                        "credential_ref": connector.credential_ref,
+                        "credential_ref": credential_ref,
                         "endpoint": connector.endpoint,
                         "usd_per_mtok_output": None if out is None else str(out),
                         "usd_per_mtok_input": str(inp),

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import time
-from contextlib import contextmanager
+import tomllib
+from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,11 +16,12 @@ import pytest
 from pydantic import ValidationError
 
 from kirabridge.agent_manager import openrouter_credentials
-from kirabridge.agent_manager.openrouter import OpenRouterAdapter
+from kirabridge.agent_manager.openrouter import OpenRouterAdapter, ScopedCredentials
 from kirabridge.bridge_core.config import AgentConfig
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, UncertainExecution
 from kirabridge.mcp_gateway.agent_policy import AgentTaskPolicy
 from kirabridge.mcp_gateway.server import create_server
+from kirabridge.model_router import CredentialIdentity, CredentialStatus
 from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
 
 
@@ -146,6 +149,189 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
     assert result["evidence"]["reported_cost_usd"] == "0"
     assert secret not in json.dumps(result)
     assert secret not in json.dumps(events)
+
+
+def _named_routes():
+    return tomllib.loads(
+        f"""
+        [openrouter_credential_routes."{OPENROUTER_DEFAULT_MODEL}"]
+        sources = [
+            {{ reference = "4allpass:personal", fallback_on = ["revoked"] }},
+            {{ reference = "env:OPENROUTER_API_KEY_TEAM" }}
+        ]
+        """
+    )
+
+
+def _scoped_catalogue():
+    catalog = _tollgate_catalog_reader(OPENROUTER_DEFAULT_MODEL, input_price="0", output_price="0")
+
+    async def read_provider(provider, model_ids):
+        assert provider == "openrouter"
+        result = await catalog.read_openrouter(model_ids)
+        result["models"][0]["capabilities"] = ["text"]
+        return result
+
+    return SimpleNamespace(read_provider=read_provider)
+
+
+@pytest.mark.parametrize("echo", [False, True])
+async def test_named_route_uses_exact_fallback_at_openrouter_effect_point(monkeypatch, echo):
+    key = "synthetic-team-key"
+    monkeypatch.setenv("OPENROUTER_API_KEY_TEAM", key)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-legacy-key")
+    task = {"id": "test-authenticated-task"}
+    identity = CredentialIdentity("test-agent-1", "codex#13")
+    checks = []
+
+    def status(reference, provider, model, observed):
+        assert (provider, model, observed) == ("openrouter", OPENROUTER_DEFAULT_MODEL, identity)
+        checks.append(reference)
+        return (
+            CredentialStatus.REVOKED
+            if reference == "4allpass:personal"
+            else CredentialStatus.AVAILABLE
+        )
+
+    def handler(request):
+        assert request.headers["Authorization"] == f"Bearer {key}"
+        body = json.loads(request.content)
+        assert body["models"] == [OPENROUTER_DEFAULT_MODEL]
+        assert body["provider"] == {
+            "allow_fallbacks": False,
+            "max_price": {"prompt": 0, "completion": 0},
+        }
+        return httpx.Response(
+            200,
+            json={
+                "model": OPENROUTER_DEFAULT_MODEL,
+                "choices": [
+                    {
+                        "message": {"content": key if echo else "done"},
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+
+    _mock_client(monkeypatch, handler)
+    adapter = OpenRouterAdapter(
+        model_catalog_reader=_scoped_catalogue(),
+        scoped_credentials=ScopedCredentials(
+            lambda candidate: identity if candidate is task else None, status
+        ),
+    )
+    config = _config(**_named_routes())
+    events = []
+    if echo:
+        with pytest.raises(UncertainExecution, match="unsafe response"):
+            await adapter.execute(
+                task, _args(), config, [], lambda value: _record(events, value), _callback
+            )
+    else:
+        result = await adapter.execute(
+            task, _args(), config, [], lambda value: _record(events, value), _callback
+        )
+        assert result["text"] == "done"
+        assert key not in json.dumps(result)
+    assert checks == [
+        "4allpass:personal",
+        "env:OPENROUTER_API_KEY_TEAM",
+        "env:OPENROUTER_API_KEY_TEAM",
+        "env:OPENROUTER_API_KEY_TEAM",
+    ]
+    assert key not in json.dumps(events)
+
+
+async def test_configured_route_without_authoritative_identity_stops_before_transport(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-legacy-key")
+    _mock_client(monkeypatch, lambda _: pytest.fail("A scoped route fell back to the legacy key"))
+    adapter = OpenRouterAdapter(model_catalog_reader=_scoped_catalogue())
+    with pytest.raises(BridgeError) as error:
+        await adapter.execute(
+            {"agent_id": "untrusted", "session_id": "codex#13"},
+            _args(),
+            _config(**_named_routes()),
+            [],
+            _callback,
+            _callback,
+        )
+    assert error.value.code == "credential_scope_unconfirmed"
+
+
+@pytest.mark.parametrize("empty", [False, True])
+async def test_scope_revocation_never_uses_another_account_at_dispatch(monkeypatch, empty):
+    _mock_client(monkeypatch, lambda _: pytest.fail("A revoked route reached its provider"))
+    checks = []
+    identity = CredentialIdentity("test-agent-1", "codex#13")
+
+    def status(reference, *_):
+        checks.append(reference)
+        return CredentialStatus.AVAILABLE if len(checks) == 1 else CredentialStatus.REVOKED
+
+    config = _config(
+        openrouter_credential_routes={}
+        if empty
+        else _named_routes()["openrouter_credential_routes"]
+    )
+    adapter = OpenRouterAdapter(
+        model_catalog_reader=_scoped_catalogue(),
+        scoped_credentials=ScopedCredentials(lambda _: identity, status),
+    )
+    with pytest.raises(BridgeError) as error:
+        await adapter.execute({}, _args(), config, [], _callback, _callback)
+    assert error.value.code == (
+        "credential_route_unavailable" if empty else "credential_scope_unconfirmed"
+    )
+    assert checks == ([] if empty else ["4allpass:personal", "4allpass:personal"])
+
+
+async def test_scope_revocation_during_key_read_stops_before_transport(monkeypatch):
+    _mock_client(monkeypatch, lambda _: pytest.fail("A revoked route reached its provider"))
+    identity = CredentialIdentity("test-agent-1", "codex#13")
+
+    with closing(sqlite3.connect(":memory:")) as grants:
+        grants.execute("CREATE TABLE grant_state (active INTEGER)")
+        grants.execute("INSERT INTO grant_state VALUES (1)")
+        material_reads = []
+
+        async def material(reference, *_):
+            assert reference == "4allpass:personal"
+            material_reads.append(reference)
+            grants.execute("UPDATE grant_state SET active=0")
+            return "synthetic-vault-key"
+
+        def status(*_):
+            if grants.execute("SELECT active FROM grant_state").fetchone()[0]:
+                return CredentialStatus.AVAILABLE
+            return CredentialStatus.REVOKED
+
+        adapter = OpenRouterAdapter(
+            model_catalog_reader=_scoped_catalogue(),
+            scoped_credentials=ScopedCredentials(lambda _: identity, status, material),
+        )
+        with pytest.raises(BridgeError) as error:
+            await adapter.execute({}, _args(), _config(**_named_routes()), [], _callback, _callback)
+        assert error.value.code == "credential_scope_unconfirmed"
+        assert material_reads == ["4allpass:personal"]
+
+
+def test_exact_named_keychain_lookup_has_no_implicit_opencode_fallback(monkeypatch):
+    accounts = []
+
+    def missing(*, account):
+        accounts.append(account)
+        raise BridgeError("agent_auth", "Unavailable")
+
+    monkeypatch.setattr(openrouter_credentials, "keychain_credential", missing)
+    monkeypatch.setattr(
+        openrouter_credentials,
+        "opencode_credential",
+        lambda: pytest.fail("A named Keychain credential tried another store"),
+    )
+    with pytest.raises(BridgeError):
+        openrouter_credentials.exact_local_credential("macos_keychain:team-b")
+    assert accounts == ["team-b"]
 
 
 async def _record(events, value):
@@ -1164,3 +1350,71 @@ async def test_auto_free_filters_before_transport_and_pin_wins(monkeypatch):
     await adapter.execute({}, _args(model=other), config, [], _callback, _callback)
     assert seen == [[other], [other]]
     assert reader.read_provider.await_count == 2
+
+
+async def test_speech_uses_exact_free_endpoint_and_returns_bounded_mp3(monkeypatch):
+    from base64 import b64decode
+    from hashlib import sha256
+
+    from kirabridge.openrouter_models import OPENROUTER_FREE_SPEECH_MODEL, OPENROUTER_SPEECH_API
+
+    audio = b"ID3synthetic-mp3"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-speech-key")
+
+    def provider(request):
+        assert str(request.url) == OPENROUTER_SPEECH_API
+        assert request.headers["authorization"] == "Bearer synthetic-speech-key"
+        body = json.loads(request.content)
+        assert body["model"] == OPENROUTER_FREE_SPEECH_MODEL
+        assert body["response_format"] == "mp3"
+        assert body["provider"] == {"only": ["fish-audio"], "allow_fallbacks": False}
+        assert "messages" not in body
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=audio)
+
+    _mock_client(monkeypatch, provider)
+    result = await OpenRouterAdapter().execute(
+        {},
+        _args(output="speech"),
+        _config(openrouter_speech_model=OPENROUTER_FREE_SPEECH_MODEL),
+        [],
+        _callback,
+        _callback,
+    )
+    assert b64decode(result["audio_b64"], validate=True) == audio
+    assert result["evidence"]["audio_sha256"] == sha256(audio).hexdigest()
+
+
+async def test_speech_without_explicit_profile_stops_before_provider(monkeypatch):
+    _mock_client(monkeypatch, lambda _: pytest.fail("unconfigured speech reached the provider"))
+    with pytest.raises(BridgeError) as error:
+        await OpenRouterAdapter().execute(
+            {}, _args(output="speech"), _config(), [], _callback, _callback
+        )
+    assert error.value.code == "agent_output_unsupported"
+
+
+async def test_speech_preserves_scoped_key_choice(monkeypatch):
+    from kirabridge.openrouter_models import OPENROUTER_FREE_SPEECH_MODEL
+
+    model = OPENROUTER_FREE_SPEECH_MODEL
+    identity = CredentialIdentity("openrouter", "kiros#5")
+    reference = "env:OPENROUTER_API_KEY_SPEECH"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-fallback")
+    monkeypatch.setenv("OPENROUTER_API_KEY_SPEECH", "synthetic-scoped-speech")
+
+    def status(ref, provider, name, candidate):
+        assert (ref, provider, name, candidate) == (reference, "openrouter", model, identity)
+        return CredentialStatus.AVAILABLE
+
+    def provider(request):
+        assert request.headers["authorization"] == "Bearer synthetic-scoped-speech"
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=b"ID3voice")
+
+    _mock_client(monkeypatch, provider)
+    adapter = OpenRouterAdapter(scoped_credentials=ScopedCredentials(lambda _: identity, status))
+    config = _config(
+        openrouter_speech_model=model,
+        openrouter_credential_routes={model: {"sources": [{"reference": reference}]}},
+    )
+    result = await adapter.execute({}, _args(output="speech"), config, [], _callback, _callback)
+    assert result["evidence"]["selected_model"] == model

@@ -1,6 +1,22 @@
 import AppKit
+import CryptoKit
 import Darwin
 @preconcurrency import WebKit
+
+private final class FamilyTerminalWebView: WKWebView {
+    var pasteText: ((String) -> Void)?
+    var readClipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v",
+           let pasteText {
+            if let text = readClipboard() { pasteText(text) }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
 
 /// Owned by one retained Family center. WebKit never chooses the executable,
 /// environment, working directory, or process identity.
@@ -13,10 +29,27 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         var directory: URL? = nil
     }
 
+    struct InboxMessage: Codable, Equatable {
+        let id: String
+        let sender: String
+        let body: String
+        let acknowledged: Bool
+        let fresh: Bool
+    }
+
+    struct InboxFrame: Decodable {
+        let session: String
+        let messages: [InboxMessage]
+    }
+
     struct Prepared {
         let command: Command
         var bridgeSessionID: String? = nil
         var reportStart: ((pid_t, UInt64, @escaping (Bool) -> Void) -> Void)? = nil
+        var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)? = nil
+        var controlSocket: String? = nil
+        var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)? = nil
+        var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)? = nil
         var release: ((@escaping (Int32) -> Void) -> Void)? = nil
     }
 
@@ -46,6 +79,8 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private let verifyStart: () -> Bool
     private let startSurface: ((WKWebView) -> Bool)?
     private let allowsInput: () -> Bool
+    private let allowsTerminalControl: () -> Bool
+    private let allowsWorkerInbox: () -> Bool
     private let localize: (String) -> String
     private var session: OpaquePointer?
     private var release: ((@escaping (Int32) -> Void) -> Void)?
@@ -57,6 +92,18 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var onClosed: [(Int32) -> Void] = []
     private var closureStatus: Int32 = 0
     private var outputInFlight = false
+    private var readInbox: ((@escaping (InboxFrame?) -> Void) -> Void)?
+    private var inspectWorkerInput: (([String: String], @escaping (Bool) -> Void) -> Void)?
+    private var claimWorkerTurn: ((String, @escaping (Bool) -> Void) -> Void)?
+    private var controlSocket: KirOSTerminalSocket?
+    private var handoffInFlight = false
+    private var notifiedMessages: Set<String> = []
+    private var lastVerifiedDraft: String?
+    private var userInputRevision: UInt64 = 0
+    private var outputRevision: UInt64 = 0
+    private var inboxReadInFlight = false
+    private var nextInboxRead: TimeInterval = 0
+    private var renderedInbox: [InboxMessage] = []
     private var input = Data()
     private var columns: UInt16 = 80
     private var rows: UInt16 = 24
@@ -75,17 +122,25 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     init(document: URL, verifyStart: @escaping () -> Bool,
          allowsInput: @escaping () -> Bool = { true }, localize: @escaping (String) -> String = { $0 },
          startSurface: ((WKWebView) -> Bool)? = nil,
+         allowsWorkerInbox: @escaping () -> Bool = { false },
+         allowsTerminalControl: @escaping () -> Bool = { false },
+         readClipboard: (() -> String?)? = nil,
          prepare: @escaping (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void) {
         self.document = document.resolvingSymlinksInPath()
         self.prepare = prepare
         self.verifyStart = verifyStart
         self.startSurface = startSurface
         self.allowsInput = allowsInput
+        self.allowsWorkerInbox = allowsWorkerInbox
+        self.allowsTerminalControl = allowsTerminalControl
         self.localize = localize
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        view = WKWebView(frame: .zero, configuration: configuration)
+        let terminalView = FamilyTerminalWebView(frame: .zero, configuration: configuration)
+        view = terminalView
         super.init()
+        if let readClipboard { terminalView.readClipboard = readClipboard }
+        terminalView.pasteText = { [weak self] text in self?.pasteFromClipboard(text) }
         view.configuration.userContentController.add(Handler(owner: self), name: "familyTerminal")
         view.navigationDelegate = self
         view.setAccessibilityLabel("KirOS")
@@ -105,10 +160,18 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if focus { view.window?.makeFirstResponder(view) }
     }
 
+    private func pasteFromClipboard(_ text: String) {
+        guard !closed, session != nil, allowsInput(), text.utf8.count <= 65536 else { return }
+        view.callAsyncJavaScript("window.pasteTerminal(text);", arguments: ["text": text],
+                                 in: nil, in: .page, completionHandler: nil)
+    }
+
     // Transferring the retained view is independent of closing the owned child.
     func close(onClosed callback: ((Int32) -> Void)? = nil) {
         if let callback { onClosed.append(callback) }
         closed = true
+        controlSocket?.close()
+        controlSocket = nil
         timer?.invalidate()
         timer = nil
         if let session {
@@ -168,9 +231,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         } else if body.count == 1, let text = body["input"] as? String,
                   session != nil, allowsInput(), let data = text.data(using: .utf8), data.count <= 65536 {
             guard input.count <= 65536 - data.count else { return }
+            lastVerifiedDraft = nil
+            userInputRevision &+= 1
             input.append(data)
         } else if body.count == 2, let cols = body["cols"] as? Int, let rows = body["rows"] as? Int,
                   (2...1000).contains(cols), (2...1000).contains(rows) {
+            outputRevision &+= 1
             columns = UInt16(cols)
             self.rows = UInt16(rows)
             if let session { _ = family_pty_resize(session, columns, self.rows) }
@@ -249,6 +315,9 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             return
         }
         release = prepared.release
+        readInbox = prepared.readInbox
+        inspectWorkerInput = prepared.inspectWorkerInput
+        claimWorkerTurn = prepared.claimWorkerTurn
         bridgeSessionID = prepared.bridgeSessionID
         session = owned
         // Only this successful spawn may publish. Reattachment and redraw never retry.
@@ -259,6 +328,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                       self.bridgeSessionID == bridge, self.processID == pid,
                       family_pty_birth(current) == birth else { return }
                 self.confirmedBirth = birth
+                if let path = prepared.controlSocket {
+                    self.controlSocket = try? KirOSTerminalSocket(path: path) { [weak self] request, deadline, reply in
+                        guard let self else { reply(["error": "session_unavailable"]); return }
+                        self.handleTerminalRequest(request, deadline, reply)
+                    }
+                }
                 self.onProcessConfirmed?()
             }
         }
@@ -275,8 +350,261 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         return (values + [nil]).withUnsafeBufferPointer { use($0.baseAddress!) }
     }
 
+    private var canShowInbox: Bool {
+        guard !closed, allowsWorkerInbox(), processConfirmed, bridgeSessionID != nil,
+              let window = view.window, window.isVisible, !window.isMiniaturized else { return false }
+        return !view.isHiddenOrHasHiddenAncestor && view.visibleRect.width > 0 && view.visibleRect.height > 0
+    }
+
+    private func refreshInbox() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard canShowInbox, !inboxReadInFlight, now >= nextInboxRead,
+              let readInbox, let expectedSession = bridgeSessionID else { return }
+        inboxReadInFlight = true
+        readInbox { [weak self] frame in
+            guard let self else { return }
+            self.inboxReadInFlight = false
+            self.nextInboxRead = ProcessInfo.processInfo.systemUptime + 3
+            guard self.canShowInbox, self.bridgeSessionID == expectedSession, let frame,
+                  frame.session == expectedSession else { return }
+            self.notifyWorker(frame.messages)
+            guard frame.messages != self.renderedInbox,
+                  let bytes = try? JSONEncoder().encode(frame.messages),
+                  let messages = try? JSONSerialization.jsonObject(with: bytes) else { return }
+            self.view.callAsyncJavaScript(
+                "window.showWorkerInbox(session, messages, title, confirmed, pending);",
+                arguments: ["session": expectedSession, "messages": messages,
+                            "title": self.localize("family.kirosWorkerInbox"),
+                            "confirmed": self.localize("family.kirosWorkerInboxConfirmed"),
+                            "pending": self.localize("family.kirosWorkerInboxPending")],
+                in: nil, in: .page) { [weak self] result in
+                if case .success = result { self?.renderedInbox = frame.messages }
+            }
+        }
+    }
+
+    private struct WorkerScreen {
+        let text: String
+        let bracketedPaste: Bool
+        let revision: UInt64
+    }
+
+    private func workerScreen(allowed: () -> Bool, _ completed: @escaping (WorkerScreen?) -> Void) {
+        guard allowed(), !outputInFlight else { completed(nil); return }
+        let revision = outputRevision
+        view.callAsyncJavaScript("return window.workerScreen();", arguments: [:], in: nil, in: .page) {
+            [weak self] result in
+            guard let self, self.outputRevision == revision, !self.outputInFlight,
+                  case .success(let value) = result, let frame = value as? [String: Any],
+                  let text = frame["text"] as? String, let bracketed = frame["bracketedPaste"] as? Bool
+            else { completed(nil); return }
+            completed(WorkerScreen(text: text, bracketedPaste: bracketed, revision: revision))
+        }
+    }
+
+    private func notifyWorker(_ messages: [InboxMessage]) {
+        guard let claimWorkerTurn,
+              let message = messages.first(where: { $0.fresh && !notifiedMessages.contains($0.id) }),
+              message.id.range(of: "^tm-[a-f0-9]{32}$", options: .regularExpression) != nil
+        else { return }
+        let prompt = "Read and ACK KiraBridge " + message.id + "."
+        deliverInput(prompt, submit: true, timeout: 24, allowed: { self.canShowInbox },
+                     authorize: { claimWorkerTurn(message.id, $0) },
+                     attempted: { self.notifiedMessages.insert(message.id) }) { _ in }
+    }
+
+    private func deliverInput(
+        _ text: String, submit: Bool, timeout: TimeInterval = 8, allowed: @escaping () -> Bool,
+        authorize: @escaping (@escaping (Bool) -> Void) -> Void,
+        attempted: @escaping () -> Void = {},
+        completed: @escaping ([String: Any]) -> Void
+    ) {
+        guard !handoffInFlight, input.isEmpty, let inspectWorkerInput else {
+            completed(["error": "session_busy"]); return
+        }
+        let userRevision = userInputRevision
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        handoffInFlight = true
+        let finish: ([String: Any]) -> Void = { result in
+            self.handoffInFlight = false
+            completed(result)
+        }
+        workerScreen(allowed: allowed) { before in
+            guard let before else { finish(["error": "session_busy"]); return }
+            inspectWorkerInput(["before": before.text, "prompt": text]) { confirmed in
+                guard confirmed else { finish(["error": "session_busy"]); return }
+                self.workerScreen(allowed: allowed) { current in
+                    guard let current, current.text == before.text,
+                          self.mayWrite(current, userRevision, deadline, allowed: allowed),
+                          current.bracketedPaste || !text.contains("\n") else {
+                        finish(["error": "visible_input_changed"]); return
+                    }
+                    let paste = current.bracketedPaste ? "\u{1b}[200~" + text + "\u{1b}[201~" : text
+                    guard let written = self.writeWorkerInput(paste) else {
+                        finish(["error": "session_busy"]); return
+                    }
+                    self.lastVerifiedDraft = nil
+                    attempted()
+                    guard written else { finish(["error": "kiros_input_unknown"]); return }
+                    self.confirmDraft(before, text, submit, userRevision, deadline, allowed, authorize, finish)
+                }
+            }
+        }
+    }
+
+    private func confirmDraft(
+        _ before: WorkerScreen, _ text: String, _ submit: Bool, _ userRevision: UInt64,
+        _ deadline: TimeInterval, _ allowed: @escaping () -> Bool,
+        _ authorize: @escaping (@escaping (Bool) -> Void) -> Void,
+        _ complete: @escaping ([String: Any]) -> Void
+    ) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, allowed(), self.userInputRevision == userRevision,
+                  ProcessInfo.processInfo.systemUptime < deadline,
+                  let inspect = self.inspectWorkerInput else {
+                complete(["error": "kiros_input_unknown"]); return
+            }
+            let checkAgain = {
+                self.confirmDraft(before, text, submit, userRevision, deadline, allowed, authorize, complete)
+            }
+            self.workerScreen(allowed: allowed) { after in
+                guard let after, after.text != before.text else { checkAgain(); return }
+                inspect(["before": before.text, "after": after.text, "prompt": text,
+                         "columns": String(self.columns)]) { confirmed in
+                    guard confirmed else { checkAgain(); return }
+                    self.workerScreen(allowed: allowed) { current in
+                        guard let current, current.text == after.text,
+                              self.mayWrite(current, userRevision, deadline, allowed: allowed) else {
+                            checkAgain(); return
+                        }
+                        if !submit {
+                            self.lastVerifiedDraft = self.terminalCursor(current)
+                            complete(["paste_event_sent": true, "return_sent": false]); return
+                        }
+                        authorize { granted in
+                            guard granted else { complete(["error": "kiros_input_unknown"]); return }
+                            self.workerScreen(allowed: allowed) { latest in
+                                guard let latest, latest.text == after.text,
+                                      self.mayWrite(latest, userRevision, deadline, allowed: allowed),
+                                      self.writeWorkerInput("\r") == true else {
+                                    complete(["error": "kiros_input_unknown"]); return
+                                }
+                                complete(["paste_event_sent": true, "return_sent": true])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func mayWrite(_ screen: WorkerScreen, _ userRevision: UInt64, _ deadline: TimeInterval,
+                          allowed: () -> Bool) -> Bool {
+        allowed() && input.isEmpty && userInputRevision == userRevision &&
+            outputRevision == screen.revision && !outputInFlight &&
+            ProcessInfo.processInfo.systemUptime < deadline
+    }
+
+    private var canControlTerminal: Bool {
+        !closed && processConfirmed && allowsTerminalControl()
+    }
+
+    private func terminalCursor(_ screen: WorkerScreen) -> String {
+        let binding = [bridgeSessionID ?? "", String(processID ?? 0), String(userInputRevision),
+                       String(screen.revision), screen.text]
+        return SHA256.hash(data: Data(binding.joined(separator: "\0").utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func handleTerminalRequest(_ request: [String: Any], _ transportDeadline: TimeInterval,
+                                       _ respond: @escaping ([String: Any]) -> Void) {
+        guard let bridge = request["session"] as? String, let pid = request["expected_pid"] as? pid_t,
+              let generation = request["generation"] as? String else {
+            respond(["error": "invalid_arguments"]); return
+        }
+        let identity: [String: Any] = ["session": bridge, "expected_pid": Int(pid), "generation": generation]
+        let reply: ([String: Any]) -> Void = { respond(identity.merging($0) { old, _ in old }) }
+        guard canControlTerminal, bridge == bridgeSessionID, pid == processID, let birth = confirmedBirth,
+              generation.hasSuffix(":\(pid):\(birth / 1_000_000)."
+                                   + String(format: "%06llu", birth % 1_000_000)) else {
+            reply(["error": "session_selection_changed"]); return
+        }
+        let allowed = {
+            self.canControlTerminal && ProcessInfo.processInfo.systemUptime < transportDeadline - 0.05
+        }
+        switch request["action"] as? String {
+        case "bridge.read":
+            guard let limit = request["tail"] as? Int, (1...65536).contains(limit) else {
+                reply(["error": "invalid_arguments"]); return
+            }
+            workerScreen(allowed: allowed) { frame in
+                guard let frame else { reply(["error": "session_busy"]); return }
+                let text = String(decoding: Data(frame.text.utf8.suffix(limit)), as: UTF8.self)
+                reply(["text": text, "next_cursor": self.terminalCursor(frame)])
+            }
+        case "bridge.input":
+            if request["key"] as? String == "enter", let cursor = request["cursor"] as? String {
+                sendObservedReturn(cursor, allowed, reply)
+                return
+            }
+            guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 65536,
+                  text.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 || $0.value == 10 }),
+                  let submit = request["submit"] as? Bool else {
+                reply(["error": "invalid_arguments"]); return
+            }
+            deliverInput(text, submit: submit, allowed: allowed, authorize: { $0(true) }, completed: reply)
+        default:
+            reply(["error": "invalid_arguments"])
+        }
+    }
+
+    private func sendObservedReturn(_ cursor: String, _ allowed: @escaping () -> Bool,
+                                    _ reply: @escaping ([String: Any]) -> Void) {
+        guard !handoffInFlight, input.isEmpty, let inspectWorkerInput else {
+            reply(["error": "session_busy"]); return
+        }
+        handoffInFlight = true
+        let userRevision = userInputRevision
+        let deadline = ProcessInfo.processInfo.systemUptime + 4
+        let finish: ([String: Any]) -> Void = { result in
+            self.handoffInFlight = false
+            reply(result)
+        }
+        workerScreen(allowed: allowed) { observed in
+            guard let observed, self.terminalCursor(observed) == cursor else {
+                finish(["error": "visible_input_changed"]); return
+            }
+            let submit: (Bool) -> Void = { confirmed in
+                guard confirmed else { finish(["error": "session_busy"]); return }
+                self.workerScreen(allowed: allowed) { latest in
+                    guard let latest, self.terminalCursor(latest) == cursor,
+                          self.mayWrite(latest, userRevision, deadline, allowed: allowed),
+                          let written = self.writeWorkerInput("\r") else {
+                        finish(["error": "visible_input_changed"]); return
+                    }
+                    self.lastVerifiedDraft = nil
+                    finish(written ? ["paste_event_sent": false, "return_sent": true]
+                           : ["error": "kiros_input_unknown"])
+                }
+            }
+            if self.lastVerifiedDraft == cursor { submit(true) }
+            else { inspectWorkerInput(["before": observed.text, "return": "true"], submit) }
+        }
+    }
+
+    private func writeWorkerInput(_ text: String) -> Bool? {
+        guard let session, let pid = processID else { return nil }
+        let fd = family_pty_master(session)
+        guard tcgetpgrp(fd) == pid else { return nil }
+        var pending = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&pending, 1, 0) == 0 else { return nil }
+        let bytes = Data(text.utf8)
+        return bytes.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == bytes.count
+    }
+
     private func pump() {
         guard let session else { return }
+        refreshInbox()
         let fd = family_pty_master(session)
         if !allowsInput() { input.removeAll() }
         if !input.isEmpty {
@@ -288,6 +616,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         var buffer = [UInt8](repeating: 0, count: 16384)
         let count = read(fd, &buffer, buffer.count)
         if count > 0 {
+            outputRevision &+= 1
             outputInFlight = true
             view.callAsyncJavaScript("return await window.writeTerminal(bytes);",
                 arguments: ["bytes": Data(buffer.prefix(count)).base64EncodedString()],

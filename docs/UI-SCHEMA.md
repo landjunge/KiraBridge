@@ -292,6 +292,31 @@ or inconsistent turn clears the frame and requires a fresh selection.
 
 ### KirOS team workspace
 
+Linked teams display directly addressed messages and their acknowledgement in
+the addressed worker terminal. For a fresh, authorized message, the existing
+team turn claim permits one submission to the current empty composer. KirOS
+checks the inserted draft before Return. The acknowledgement is written by the
+recipient session through the existing team channel.
+
+Discover the owned KirOS terminals through `session_catalog` with
+`transport="kiros"`. Clients with a cached schema can use `read_query` with
+`operation="session.catalog"` and the same transport. Copy the target's
+`pane_id` and `expected_pid` from that observation and pass both to
+`session_read`. Reading leaves the focus unchanged.
+
+To stage a draft, send `session.input` through `task_request` with the pane ID,
+expected PID, literal `text`, and `submit=false`. After the task completes, read
+the same terminal again without `since`. To send the draft, use a separate
+`session.input` task with the same pane ID and PID, `key="enter"`,
+`submit=true`, and `expected_cursor` set to the last read's `next_cursor`.
+Read back the resulting output to establish what the worker did. A changed
+process or composer requires a fresh observation.
+
+On macOS, a new KirOS workspace uses its own folder under
+`~/Documents/KiraBridge Family/KirOS/` when launching a worker. An existing
+workspace keeps its established working folder, and any running session keeps
+its current directory.
+
 The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
 
 KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions. On macOS, the linked-team read supplies stable Accessibility identifiers for the profile row, its session tab control and the existing start button when the profile has a saved model. The start identifier binds the selected CLI, role and model. A caller reads the selected workspace and exact member ID before opening the profile’s session controls. The authorized macOS Accessibility operation can press the matching control once. KirOS checks the saved profile again before proceeding and requires the visible terminal. Read the session ID back separately. If a save or start is uncertain, read the assigned IDs before any further action. A repeated save can confirm an unchanged object while it exists. An explicit deletion changes the scope and requires a new user request.
@@ -315,6 +340,8 @@ KirOS bundle available with it.
 | Control | Behavior |
 | --- | --- |
 | Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Single-user mode | The left sidebar starts with **Add worker**. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
+| Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
 | Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request when its profile has an explicit model. A profile without a model prompts the user to select one in the team editor. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |

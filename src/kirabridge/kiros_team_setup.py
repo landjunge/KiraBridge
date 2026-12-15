@@ -68,7 +68,11 @@ def _linked_team(workspace, request, *, required):
 
 
 def _member_config(member):
-    return {**member, "id": member["id"].upper()}
+    # Access is assigned separately and cannot change whether creation already ran.
+    return {
+        **{key: value for key, value in member.items() if key != "accessReference"},
+        "id": member["id"].upper(),
+    }
 
 
 def _match(team, request):

@@ -22,7 +22,7 @@ THREAD = "11111111-1111-7111-8111-111111111111"
 PROVIDER = "22222222-2222-7222-8222-222222222222"
 
 
-def test_distinct_codex_identities_survive_completion_without_live_lookup(
+async def test_distinct_codex_identities_survive_completion_without_live_lookup(
     domain, tmp_path, monkeypatch
 ):
     setup_team(domain, coordinator="grok")
@@ -72,7 +72,7 @@ def test_distinct_codex_identities_survive_completion_without_live_lookup(
         )
     ]
     for name in ("team_coordinator_status", "coordinator_status"):
-        snapshot = server._tool_manager.get_tool(name).fn(TEAM, None)
+        snapshot = await server._tool_manager.get_tool(name).fn(TEAM, None)
         schema = Path(__file__).resolve().parents[1] / "docs/contracts/codex-threads.v1.schema.json"
         validate(snapshot["codex_threads"], json.loads(schema.read_text()))
         assert snapshot["codex_threads"] == expected

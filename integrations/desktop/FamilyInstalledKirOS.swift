@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import WebKit
 
 /// Uses the same installed launch authority before both preparing and spawning
 /// the original owned terminal.
@@ -30,6 +31,7 @@ struct FamilyInstalledKirOS {
         let environment: [String: String]
         let session: String?
         let reservation: String?
+        let control_socket: String?
     }
 
     private struct StartReceipt: Decodable {
@@ -55,6 +57,9 @@ struct FamilyInstalledKirOS {
                       localize: @escaping (String) -> String,
                       stillSelected: @escaping () -> Bool = { true },
                       allowsInput: @escaping () -> Bool = { true },
+                      allowsTerminalControl: @escaping () -> Bool = { false },
+                      allowsWorkerInbox: @escaping () -> Bool = { false },
+                      startSurface: ((WKWebView) -> Bool)? = nil,
                       trackUnknownPreparation: Bool = false) -> FamilyTerminal? {
         guard stillSelected(), let launch = resolve(), let interpreter = launch.interpreter else { return nil }
         var arguments = ["prepare", member.cli.rawValue, team.id.uuidString.lowercased(),
@@ -64,7 +69,9 @@ struct FamilyInstalledKirOS {
         if let bridgeTeamID = team.bridgeTeamID { arguments += ["--team-id=" + bridgeTeamID] }
         let environment = Self.environment()
         return FamilyTerminal(document: launch.document, verifyStart: { stillSelected() && resolve() == launch },
-                              allowsInput: allowsInput, localize: localize) { done in
+                              allowsInput: allowsInput, localize: localize,
+                              startSurface: startSurface, allowsWorkerInbox: allowsWorkerInbox,
+                              allowsTerminalControl: allowsTerminalControl) { done in
             Self.run(interpreter, arguments: arguments, environment: environment) { data in
                 guard let data, let prepared = try? JSONDecoder().decode(PreparedLaunch.self, from: data)
                 else {
@@ -100,6 +107,41 @@ struct FamilyInstalledKirOS {
                 )
                 var terminal = FamilyTerminal.Prepared(command: command, bridgeSessionID: prepared.session)
                 if let session = prepared.session {
+                    terminal.controlSocket = prepared.control_socket
+                    terminal.inspectWorkerInput = { frame, completed in
+                        guard let input = try? JSONSerialization.data(withJSONObject: frame) else {
+                            completed(false); return
+                        }
+                        Self.run(interpreter, arguments: [member.cli.rawValue], environment: environment,
+                                 module: "kirabridge.kiros_terminal_frame", input: input) { data in
+                            let proof = data.flatMap {
+                                (try? JSONSerialization.jsonObject(with: $0)) as? [String: Bool]
+                            }
+                            completed(proof?["confirmed"] == true)
+                        }
+                    }
+                    if member.role == .worker, let bridgeTeam = team.bridgeTeamID {
+                        terminal.claimWorkerTurn = { message, completed in
+                            let nonce = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
+                            Self.run(interpreter,
+                                     arguments: ["claim-worker-turn", bridgeTeam, session, message, nonce],
+                                     environment: environment) { data in
+                                let proof = data.flatMap {
+                                    (try? JSONSerialization.jsonObject(with: $0)) as? [String: Bool]
+                                }
+                                completed(proof?["confirmed"] == true)
+                            }
+                        }
+                        terminal.readInbox = { completed in
+                            Self.run(interpreter, arguments: ["worker-inbox", bridgeTeam, session],
+                                     environment: environment) { data in
+                                let frame = data.flatMap {
+                                    try? JSONDecoder().decode(FamilyTerminal.InboxFrame.self, from: $0)
+                                }
+                                completed(frame?.session == session ? frame : nil)
+                            }
+                        }
+                    }
                     if let reservation = prepared.reservation {
                         terminal.reportStart = { pid, birth, completed in
                             let report = ["started", team.id.uuidString.lowercased(),
@@ -168,12 +210,13 @@ struct FamilyInstalledKirOS {
     }
 
     private static func run(_ interpreter: URL, arguments: [String], environment: [String: String],
+                            module: String = "kirabridge.kiros_workspace", input: Data? = nil,
                             completion: @escaping (Data?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = try? DesktopBootstrap.runCapture(executable: interpreter,
-                arguments: ["-I", "-B", "-m", "kirabridge.kiros_workspace"] + arguments,
+                arguments: ["-I", "-B", "-m", module] + arguments,
                 environment: environment, timeout: 25, maxStdoutBytes: 64 * 1024,
-                maxStderrBytes: 16 * 1024).data
+                maxStderrBytes: 16 * 1024, input: input).data
             DispatchQueue.main.async { completion(result) }
         }
     }

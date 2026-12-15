@@ -747,6 +747,11 @@ class AgentManager:
                 {"id": model, "paid": model in paid, "tools": model in OPENROUTER_TOOL_MODELS}
                 for model in sorted(OPENROUTER_FREE_MODELS | paid)
             ],
+            **(
+                {"speech_model": config.openrouter_speech_model}
+                if config.openrouter_speech_model
+                else {}
+            ),
             "tool_operations": list(config.openrouter_mcp_operations)
             if config.bridge_tools
             else [],
@@ -846,6 +851,8 @@ class AgentManager:
         config = self.config.agents.get(args.agent)
         if config is None or config.kind not in self.adapters:
             raise BridgeError("agent_unavailable", "Agent adapter is not configured")
+        if args.output == "speech" and config.kind != "openrouter_api":
+            raise BridgeError("agent_output_unsupported", "This profile does not support speech")
         if args.model is not None and config.kind not in {"openrouter_api", "groq_api"}:
             raise BridgeError(
                 "agent_model_unsupported",
