@@ -155,3 +155,30 @@ async def test_expired_batch_never_starts_next_synchronous_read(bridge, monkeypa
         bridge, "local", ReadQueries(queries=[{"operation": "platform.status"}] * 2)
     )
     assert len(calls) == 1 and not result["complete"] and result["next_index"] == 1
+
+
+async def test_native_read_failure_preserves_bounded_worker_diagnostics(monkeypatch):
+    import kirabridge.read_queries as module
+    from kirabridge.bridge_core.models import BridgeError, NativeFailureEvidence
+
+    failure = NativeFailureEvidence(
+        operation="accessibility.inspect",
+        stage="accessibility_attribute_read",
+        backend_effect_unknown=False,
+        helper_pid=123,
+        helper_generation="aabbccdd-1122-3344-5566-aabbccddeeff",
+        helper_source_commit="a" * 40,
+        contract_binary_sha256="b" * 64,
+        request_id="c" * 32,
+    )
+    monkeypatch.setattr(module, "read_query_async", AsyncMock(side_effect=BridgeError(
+        "macos_accessibility_unavailable", "Native system operation refused or failed",
+        native_failure=failure,
+    )))
+    result = await read_queries(None, "local", ReadQueries(queries=[{"operation": "platform.status"}]))
+    error = result["results"][0]["result"]["error"]
+    assert error["code"] == "macos_accessibility_unavailable"
+    assert error["native_failure"] == {
+        "stage": failure.stage, "helper_pid": failure.helper_pid,
+        "helper_generation": failure.helper_generation,
+    }

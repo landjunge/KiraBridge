@@ -498,7 +498,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """
-        from kirabridge.read_query import ReadQuery, read_query_async
+        from kirabridge.read_query import ReadQuery, read_error, read_query_async
 
         try:
             if query.get("operation") == "tool.batch":
@@ -528,7 +528,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 )
             return await read_query_async(bridge, identity(ctx), ReadQuery.model_validate(query))
         except BridgeError as exc:
-            return {"error": {"code": exc.code, "message": str(exc)}}
+            return read_error(exc)
         except ValidationError:
             return {"error": {"code": "invalid_arguments", "message": "Invalid read query"}}
 
