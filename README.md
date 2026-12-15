@@ -374,6 +374,135 @@ KiraBridge uses the local TollGate budget gate and usage ledger. Both work witho
 
 An authorized ChatGPT connection can read the local accounting budget through KiraBridge. Submit `tollgate.budget.status` with empty arguments via `task_request`, then read the result with `task_get`. This requires the `tollgate.budget.status` capability and a compatible, fingerprint-approved TollGate package. The read does not create alerts. With the separate `tollgate.budget.set_policy` capability, submit a policy update for a global, provider, account or project scope. Limits are integer USD microdollars. Read the resulting policy through the status operation.
 
+The separately granted `tollgate.admission.status` and `tollgate.admission.set_frozen` operations read and change the local TollGate gateway admission setting. The write takes a boolean `frozen` and verifies the stored setting. An environment override takes precedence. The result describes the local runtime and does not attest traffic admission in another process with a different environment.
+
 For paid OpenRouter turns from a registered KirOS worker, the operator can map the existing worker ID under `workflow_control.openrouter_workers` to an existing TollGate project, workflow and consumer. Set the exact KirOS workspace and KiraBridge profile, plus allowed TollGate account IDs and their local environment references. The authenticated session, its process generation, the saved model and access, and the TollGate reservation must agree before sending. Set the budget in TollGate. Changing the saved model or access keeps the same budget lane. The managed KirOS launch passes the configured API profile explicitly and refuses a mismatch between the saved access and the model route.
 
 The Hausmeister review uses the existing ThreadDesk order ID and prompt. If ThreadDesk confirms that it could not book a job, KiraBridge returns those values for the explicit KirOS order. KiraBridge requires the exact operator-bound Hausmeister session and the same order ID at admission and execution.
+
+When KiraBridge records usage for a verified team assignment, it passes the work ID to a compatible TollGate recorder. Older recorders still receive one booking without the reference. The ID comes from the sealed assignment. Prompts and provider responses cannot supply it.
+
+The Agent Authority observation export includes the work ID for an owned task only when the sealed request still matches and the reader has team read access and active membership. The reference identifies the assignment. It does not authenticate the exported event or prove completion.
+
+Keep each returned `source_id` in a separate segment directory. Exports with visible team references use `kb-work-` and older projections use `kb-audit-`. If visibility changes, start a separate collection. A lost booking response is reported as unknown and never retried automatically.
+
+The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions.
+In the development source, the macOS installer prepares the KiraBridge folder
+under the Family root reported by `kirabridge paths`. The default is
+`~/Library/Application Support/KiraBridge Family/KiraBridge`; existing folders
+and data remain in place.
+Running terminals keep the same session through team switches, splits,
+resizing and detaching. The team sidebar shows the roster and links, and the
+result sidebar previews files from the team's work folder. On macOS, new KirOS
+work folders are under `~/Documents/KiraBridge Family/KirOS/` and isolated
+OpenCode state is under `~/Library/Application Support/KiraBridge Family/KirOS/`.
+Existing folders stay on disk. The sidebar can still show the previous team
+folder until a new one has been created.
+
+In the macOS development version, **Codex original** is available in
+**Side by side** and **Grid**. Check both the thread and session IDs and
+choose **Show original** only for your own session. Only then does the
+view read the latest turn and show public assistant progress and answers.
+With six terminals side by side, a separate row opens below them. Focus,
+order, column widths and dividers stay in place. Closing the view restores
+the full terminal height.
+
+The [selector](docs/UI-SCHEMA.md#kiros-original) uses the existing local
+`visible_handoffs.native_codex` binding. No extra JSON file is required.
+**Unknown** means the binding or current turn could not be verified.
+The view saves no transcript and starts no session.
+The read-only view accepts a turn up to 8 MiB. Larger responses leave the view in the unknown state.
+
+In KirOS and KiraBridge, each team profile shows the state of its sessions in
+this workspace. Multiple sessions are counted by process state. A saved layout
+alone shows no running process. **Work unverified** means the process status
+cannot tell you whether the model is working. The display reads no terminal
+input or output.
+[Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
+
+After a native terminal starts, KiraBridge reports its process ID and
+kernel-verified process generation to KirOS once. For a running session,
+`started` records the kernel process birth time and `reserved_at` keeps the
+original reservation time. A slow launch or delayed report therefore leaves
+the process age accurate. The report applies only
+to the reserved team, profile and Bridge session. If the binding changes or
+verification fails, the sidebar shows the process as unverified. Switching
+views never resends the report or starts another session.
+
+KiraBridge removes a session from the KirOS registry only when the daemon
+returns the exact session ID and `ended: true`. A timeout, a different ID or
+`ended: false` leaves the entry in place. If launch preparation fails after
+identity verification, only the responsible host requests cleanup, once.
+
+If another owner claims the team member between issuance and registration,
+KiraBridge requests release of only the newly issued ID. The other session
+stays registered. An unconfirmed release stops the launch without a retry.
+
+When a CLI process that KiraBridge started has already exited with code 0,
+KiraBridge checks its process session twice. Two complete checks that find
+no members let cleanup finish without a third scan. If a child appears
+between checks, KiraBridge verifies group ownership again before acting and
+checks the session afterward. Incomplete evidence leaves cleanup unconfirmed.
+The time limits stay the same.
+
+On macOS, KiraBridge uses libproc to list PIDs and checks session and group
+IDs for each process. It reads detailed identity data only for the caller,
+the target session and all members of its groups. This needs no extra
+privileges. Missing required data or an identity change leaves cleanup
+unconfirmed (`process_cleanup_unknown`). Other systems keep using `/bin/ps`.
+
+The macOS development source also provides a read-only **ThreadDesk** work area
+for marked threads, whiteboards and their visible dependencies. It requires a
+compatible ThreadDesk connection. The full ThreadDesk app remains available
+from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
+
+
+</details>
+
+<details>
+<summary>Download and setup details</summary>
+
+## Downloads
+
+- **macOS Intel:** Published desktop packages.
+- **Debian x86_64:** Separately published server packages.
+- **Windows:** Experimental packages with their own test evidence.
+- **macOS Apple Silicon and Linux Desktop:** Coming soon.
+
+[Releases and checksums](https://github.com/landjunge/KiraBridge/releases)
+
+## Getting started
+
+1. Install KiraBridge on your computer or server.
+2. Set up the connection to ChatGPT.
+3. Define the permissions you want to grant.
+4. Start with a small task, such as reading a file from an authorized folder.
+5. Expand your workspace with additional agents and tools.
+
+### Installation guides
+
+- [macOS](docs/INSTALL-EN.md)
+- [Debian Server](docs/INSTALL-LINUX-SERVER.md)
+- [Windows](docs/WINDOWS-SETUP.md)
+- [Connect ChatGPT](docs/CHATGPT.md)
+
+</details>
+
+## Technical documentation
+
+- [Technical reference and platform evidence](docs/README-REFERENCE.md)
+- [Terminal and desktop interface](docs/UI-SCHEMA.md)
+- [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
+- [Codex progress and final replies over MCP Events (experimental, isolated Debian test)](integrations/chat-events/README.md)
+- [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
+
+## License
+
+[Netzwerkpunkt Personal Use License 1.0](LICENSE)
+
+---
+
+**You bring the ideas. Your AI helps you turn them into reality.**
+
+KiraBridge – Your voice. Your knowledge. Your AI team.

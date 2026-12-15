@@ -20,6 +20,7 @@ from kirabridge.bridge_core.models import (
     ClipboardWrite,
     ConnectionCheckInput,
     EmptyInput,
+    TollGateAdmissionInput,
     TollGateBudgetPolicyInput,
     HandoffAnswerInput,
     HandoffDecisionInput,
@@ -151,6 +152,8 @@ INPUTS = {
     "overview.refresh": LiveOverviewInput,
     "workflow.stop": WorkflowStopInput,
     "agent.status": EmptyInput,
+    "tollgate.admission.status": EmptyInput,
+    "tollgate.admission.set_frozen": TollGateAdmissionInput,
     "tollgate.budget.status": EmptyInput,
     "tollgate.budget.set_policy": TollGateBudgetPolicyInput,
     "logs.live": LiveLogsInput,
@@ -854,6 +857,14 @@ class Bridge:
             return await self.windows_apps.execute(task, args, running, progress)
         if operation in WINDOWS_CONSOLE_INPUTS:
             return await self.windows_console.execute(task, args, running, progress)
+        if operation in {"tollgate.admission.status", "tollgate.admission.set_frozen"}:
+            from kirabridge.agent_manager.tollgate_gate import admission_state
+
+            requested = args.frozen if operation == "tollgate.admission.set_frozen" else None
+            await running({"evidence_type": "tollgate_admission", "operation": operation})
+            return await asyncio.to_thread(
+                admission_state, self.config.workflow_control, frozen=requested
+            )
         if operation == "tollgate.budget.status":
             from kirabridge.agent_manager.tollgate_gate import read_budget_status
 

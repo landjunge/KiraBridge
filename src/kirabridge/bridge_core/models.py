@@ -180,6 +180,10 @@ class ClipboardWrite(Input):
     text: str = Field(max_length=1048576)
 
 
+class TollGateAdmissionInput(Input):
+    frozen: bool
+
+
 class TollGateBudgetPolicyInput(Input):
     scope: Literal["global", "provider", "account", "project"]
     limit_microusd: int = Field(ge=0, le=2**63 - 1)

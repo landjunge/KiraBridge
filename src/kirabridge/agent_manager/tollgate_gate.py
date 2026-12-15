@@ -136,6 +136,49 @@ def write_budget_policy(settings, arguments):
         ) from None
 
 
+def admission_state(settings, *, frozen=None):
+    """Read or change TollGate gateway admission in the local runtime."""
+    from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+
+    try:
+        load_pinned_tollgate(settings)
+        from tollgate.freeze import freeze_status, set_frozen
+
+        status = freeze_status(create_missing=False)
+    except (ImportError, OSError, TypeError, ValueError):
+        raise BridgeError(
+            "tollgate_admission_unavailable", "Pinned TollGate admission state is unavailable"
+        ) from None
+
+    changed = False
+    if frozen is not None:
+        if status["source"] != "config" or status["config_corrupt"]:
+            raise BridgeError(
+                "tollgate_admission_not_writable",
+                "TollGate admission is controlled by an override or the configuration is corrupt",
+            )
+        if status["frozen"] is not frozen:
+            try:
+                set_frozen(frozen, reason="KiraBridge admission control", by="kirabridge")
+                status = freeze_status(create_missing=False)
+            except (OSError, ValueError):
+                raise UncertainExecution(
+                    "tollgate_admission_unknown", "TollGate did not confirm the admission change"
+                ) from None
+            if status["source"] != "config" or status["frozen"] is not frozen:
+                raise UncertainExecution(
+                    "tollgate_admission_unknown", "TollGate admission readback differs from request"
+                )
+            changed = True
+
+    return {
+        "frozen": status["frozen"],
+        "source": status["source"],
+        "allow_system_when_frozen": status["allow_system_when_frozen"],
+        "changed": changed,
+    }
+
+
 def _spend(evidence):
     """(usd, tokens_in, tokens_out) to book, or None when the run reported nothing.
 

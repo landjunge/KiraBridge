@@ -41,6 +41,7 @@ READ_OPERATIONS = frozenset(
         "threaddesk.read",
         "observations.read",
         "tollgate.budget.status",
+        "tollgate.admission.status",
     }
 )
 STOP_OPERATIONS = frozenset(
@@ -121,6 +122,7 @@ for _name in (
     "threaddesk.knowledge",
     "overview.refresh",
     "tollgate.budget.set_policy",
+    "tollgate.admission.set_frozen",
     "admin.execute",
 ):
     OPERATIONS[_name] = Operation(
