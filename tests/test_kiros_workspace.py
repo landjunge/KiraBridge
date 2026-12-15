@@ -1108,6 +1108,19 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     assert changed["status"] == "unavailable"
     assert changed["models"] == [] and "account_balance" not in changed
 
+    member["accessReference"] = {"providerID": "openrouter", "accessID": "A"}
+    reader.read_provider.reset_mock()
+
+    def revoked_balance(*_args):
+        config.principals["kiros"].agents = []
+        return {"account_id": "A", "status": "observed"}
+
+    balance_reader.side_effect = revoked_balance
+    revoked = await workspace.member_models("kiros", config, reader=reader, **scope)
+    assert revoked["status"] == "unavailable"
+    assert revoked["models"] == [] and "account_balance" not in revoked
+    reader.read_provider.assert_not_awaited()
+
 
 async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_config, monkeypatch):
     from kirabridge.bridge_core.config import OpenRouterWorkerBudget
