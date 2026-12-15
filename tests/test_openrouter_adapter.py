@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import time
 import tomllib
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -288,24 +289,31 @@ async def test_scope_revocation_never_uses_another_account_at_dispatch(monkeypat
 async def test_scope_revocation_during_key_read_stops_before_transport(monkeypatch):
     _mock_client(monkeypatch, lambda _: pytest.fail("A revoked route reached its provider"))
     identity = CredentialIdentity("test-agent-1", "codex#13")
-    revoked = False
 
-    def material(reference, *_):
-        nonlocal revoked
-        assert reference == "4allpass:personal"
-        revoked = True
-        return "synthetic-vault-key"
+    with closing(sqlite3.connect(":memory:")) as grants:
+        grants.execute("CREATE TABLE grant_state (active INTEGER)")
+        grants.execute("INSERT INTO grant_state VALUES (1)")
+        material_reads = []
 
-    def status(*_):
-        return CredentialStatus.REVOKED if revoked else CredentialStatus.AVAILABLE
+        async def material(reference, *_):
+            assert reference == "4allpass:personal"
+            material_reads.append(reference)
+            grants.execute("UPDATE grant_state SET active=0")
+            return "synthetic-vault-key"
 
-    adapter = OpenRouterAdapter(
-        model_catalog_reader=_scoped_catalogue(),
-        scoped_credentials=ScopedCredentials(lambda _: identity, status, material),
-    )
-    with pytest.raises(BridgeError) as error:
-        await adapter.execute({}, _args(), _config(**_named_routes()), [], _callback, _callback)
-    assert error.value.code == "credential_scope_unconfirmed"
+        def status(*_):
+            if grants.execute("SELECT active FROM grant_state").fetchone()[0]:
+                return CredentialStatus.AVAILABLE
+            return CredentialStatus.REVOKED
+
+        adapter = OpenRouterAdapter(
+            model_catalog_reader=_scoped_catalogue(),
+            scoped_credentials=ScopedCredentials(lambda _: identity, status, material),
+        )
+        with pytest.raises(BridgeError) as error:
+            await adapter.execute({}, _args(), _config(**_named_routes()), [], _callback, _callback)
+        assert error.value.code == "credential_scope_unconfirmed"
+        assert material_reads == ["4allpass:personal"]
 
 
 def test_exact_named_keychain_lookup_has_no_implicit_opencode_fallback(monkeypatch):
