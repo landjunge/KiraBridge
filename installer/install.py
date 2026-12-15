@@ -145,6 +145,14 @@ DOCTOR_KINDS = {"ok": "ok", "warn": "warn", "fail": "fail", "info": "note"}
 def final_check(args, release):
     """Read-only live doctor of the activated release; it never changes the result."""
     report("phase", "Abschlussprüfung")
+    if getattr(args, "test_label", None):
+        report(
+            "note",
+            "Host-wide checks skipped for the isolated service"
+            if getattr(args, "language", "de") == "en"
+            else "Hostweite Prüfungen beim isolierten Dienst ausgelassen",
+        )
+        return
     try:
         live = cli(release, args.config, "doctor", "--live", "--json", timeout=60)["live"]
         sections = live["sections"]

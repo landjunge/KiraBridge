@@ -2042,6 +2042,15 @@ def test_final_check_is_compact_and_never_fails_the_installation(installer, caps
     assert "-- Abschlussprüfung nicht möglich (daemon unreachable)" in capsys.readouterr().err
 
 
+def test_isolated_final_check_never_reads_hostwide_doctor(installer, capsys, monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("The isolated service already passed its exact readiness check")
+
+    monkeypatch.setattr(installer, "cli", unexpected_call)
+    installer.final_check(SimpleNamespace(config="c", test_label="com.kirabridge.test.isolated"), "r")
+    assert "Hostweite Prüfungen beim isolierten Dienst ausgelassen" in capsys.readouterr().err
+
+
 def _evidence_linked_job(installer, monkeypatch, tmp_path, *, extra_active=False):
     config, task_id = _idle_guard_fixture(tmp_path)
     db = sqlite3.connect(tmp_path / "state" / "bridge.sqlite3")
