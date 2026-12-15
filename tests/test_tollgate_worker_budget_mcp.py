@@ -13,8 +13,9 @@ from kirabridge.configured_workflow import package_fingerprint
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 
 
+@pytest.mark.parametrize("binding_change", ["workflow", "account"])
 async def test_worker_budget_mcp_requires_approval_and_never_reapplies_the_write(
-    http_bridge, monkeypatch, tmp_path,
+    http_bridge, monkeypatch, tmp_path, binding_change,
 ):
     tollgate = pytest.importorskip("tollgate")
     from tollgate.workflow_control import WorkflowControl, WorkflowScope
@@ -80,7 +81,10 @@ async def test_worker_budget_mcp_requires_approval_and_never_reapplies_the_write
         waiting = (await clients.call("local", "task_request", stale_request)).structuredContent
         assert waiting["state"] == "created"
         stale_token = bridge.security.grant("local", stale)
-        settings.openrouter_workers[member].workflow_id = "reassigned-order"
+        if binding_change == "workflow":
+            settings.openrouter_workers[member].workflow_id = "reassigned-order"
+        else:
+            settings.openrouter_workers[member].accounts["B"] = "env:OPENROUTER_API_KEY_C"
         await clients.call("local", "task_submit", {**stale_request, "approval": stale_token})
         refused = await bridge.tasks.wait("local", stale.task_id, timeout=5)
         assert refused["state"] == "failed"

@@ -172,7 +172,7 @@ def worker_budget(
         "project_id": lane.project_id, "workflow_id": lane.workflow_id,
         "consumer_id": lane.consumer_id,
     }
-    binding = digest({**selected, "profile": lane.profile})
+    binding = digest({**selected, "profile": lane.profile, "accounts": lane.accounts})
     if limit_microusd is not None and expected_binding != binding:
         raise BridgeError("tollgate_worker_budget_changed", "The worker budget binding changed")
 
