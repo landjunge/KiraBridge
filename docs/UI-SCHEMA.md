@@ -291,7 +291,7 @@ or inconsistent turn clears the frame and requires a fresh selection.
 
 ### KirOS team workspace
 
-The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
+The KirOS icon and name button focus the running standalone KirOS when present. Otherwise they open the standalone app from the active versioned release. Standalone KirOS has one owner per macOS user across release folders. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts. A worker start reuses its existing pane when possible. Before preparing and immediately before launching the CLI, the terminal must be visible in the foreground workspace.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
 The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.

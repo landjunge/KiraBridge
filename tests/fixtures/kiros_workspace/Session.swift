@@ -17,19 +17,30 @@ struct SessionFixture {
         let launcher = URL(fileURLWithPath: arguments[2])
         let document = URL(fileURLWithPath: arguments[3])
         let executable = URL(fileURLWithPath: arguments[4])
+        let hidden = FamilyTerminal(document: document, verifyStart: { true }) { _ in
+            preconditionFailure("An offscreen terminal must not prepare a launch")
+        }
+        hidden.show(focus: false)
+        precondition(wait { hidden.exitMessage == "family.kirosVisibleStartRequired" })
+        precondition(hidden.processID == nil)
         var created: [FamilyTerminal] = []
         var released: Set<String> = []
         let workspace = KirOSWorkspaceController(store: store) { _, _, _ in
             let route = "codex#\(created.count + 1)"
             let command = FamilyTerminal.Command(launcher: launcher, executable: executable,
                                                  arguments: [], environment: nil)
-            let result = FamilyTerminal(document: document, verifyStart: { true }, localize: { L($0) }) { complete in
-                complete(.success(.init(command: command, bridgeSessionID: route) { done in
+            let result = FamilyTerminal(document: document, verifyStart: { true }, localize: { L($0) },
+                                        startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }) { complete in
+                var prepared = FamilyTerminal.Prepared(command: command, bridgeSessionID: route) { done in
                     DispatchQueue.main.async {
                         released.insert(route)
                         done(0)
                     }
-                }))
+                }
+                prepared.reportStart = { pid, birth, done in
+                    DispatchQueue.main.async { done(pid > 1 && birth > 0) }
+                }
+                complete(.success(prepared))
             }
             created.append(result)
             return result
@@ -181,7 +192,7 @@ struct SessionFixture {
         let a = created[0]
         let pidA = awaitPID(a)
         let uuidA = a.sessionID
-        precondition(row.accessibilityValue() as? String == "Process running · Work unverified")
+        precondition(wait { row.accessibilityValue() as? String == "Process running · Work unverified" })
         precondition(coordinatorRow.accessibilityValue() as? String == "No local session · Work unverified")
         precondition(awaitText("owned-fixture: \(pidA)", in: a))
         precondition(row.accessibilityPerformPress() && properties.selectedSegment == 0)
@@ -223,11 +234,12 @@ struct SessionFixture {
             $0.title == "New session" && !$0.isHiddenOrHasHiddenAncestor
         }!
         startSession.performClick(nil)
-        let secondPane = workspace.selectedPane!.id
+        precondition(workspace.selectedPane?.id == first && created.count == 1)
+        let secondPane = workspace.addPane(for: coordinator.id)!
         precondition(secondPane != first && properties.isHiddenOrHasHiddenAncestor)
         let b = created[1]
         let pidB = awaitPID(b)
-        precondition(currentRow.accessibilityValue() as? String == "Sessions · 2 running · Work unverified")
+        precondition(wait { currentRow.accessibilityValue() as? String == "Process running · Work unverified" })
         precondition(pidB != pidA && b.sessionID != uuidA && b.view !== a.view)
         precondition(awaitText("owned-fixture: \(pidB)", in: b))
         precondition(a.view.window == nil && b.view.window === owner)
@@ -299,7 +311,7 @@ struct SessionFixture {
         workspace.detachSelected()
         let floating = a.view.window!
         precondition(currentRow.accessibilityValue() as? String ==
-                     "Sessions · 1 running · 1 running separately · Work unverified")
+                     "Process running separately · Work unverified")
         precondition(floating !== owner && a.processID == pidA && a.sessionID == uuidA)
         precondition(floating.contentView === a.view && floating.title.contains("codex#1"))
         a.view.evaluateJavaScript("terminal.paste('detached-state\\n');", completionHandler: nil)
@@ -349,7 +361,8 @@ struct SessionFixture {
         precondition(restored.layout.panes[0].frame == freeFrame)
         precondition(restored.layout.panes[0].horizontalWeight == horizontalWeight)
         precondition(reloaded.selectedTerminal == nil)
-        precondition(reloaded.profileProcesses[worker.id] == [.saved, .saved])
+        precondition(reloaded.profileProcesses[worker.id] == [.saved]
+                     && reloaded.profileProcesses[coordinator.id] == [.saved])
 
         workspace.editSelectedTeam()
         let staleSheet = owner.attachedSheet!

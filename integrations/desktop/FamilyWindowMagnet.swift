@@ -184,6 +184,52 @@ final class FamilyWindowMagnet {
         return (installedBundle, false)
     }
 
+    static func runningKirOS() -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIDs["kiros"]!)
+            .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+    }
+
+    /// The release-independent descriptor is held until the AppKit process exits.
+    /// A snapshot has no live workspace and does not participate.
+    static func claimKirOS(directory: URL) throws -> Int32? {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let path = directory.appendingPathComponent("owner.lock").path
+        let fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var keep = false
+        defer { if !keep { close(fd) } }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
+            throw POSIXError(.EACCES)
+        }
+        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            if errno == EWOULDBLOCK { return nil }
+            if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        keep = true
+        return fd
+    }
+
+    static let kirOSReopen = Notification.Name("de.netzwerkpunkt.kiros.reopen")
+
+    static func reopenKirOS(_ application: NSRunningApplication, completion: @escaping (Bool) -> Void) {
+        guard !application.isTerminated else { completion(false); return }
+        if application.isHidden { _ = application.unhide() }
+        let pid = application.processIdentifier
+        DistributedNotificationCenter.default().postNotificationName(
+            kirOSReopen, object: String(pid), userInfo: nil, deliverImmediately: true
+        )
+        guard application.isActive || application.activate(options: [.activateIgnoringOtherApps]) else {
+            completion(false)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            completion(!application.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+        }
+    }
+
     /// The user's native icon click uses Launch Services only for fixed Family bundle identities.
     /// The authenticated WebKit and MCP switch path retains its existing contract.
     static func focus(_ product: String, preferredBundle: URL? = nil,
@@ -192,6 +238,17 @@ final class FamilyWindowMagnet {
         let workspace = NSWorkspace.shared
         let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
             .filter { !$0.isTerminated && $0.bundleURL != nil }
+        if product == "kiros", !instances.isEmpty {
+            let peers = runningKirOS()
+            if NSRunningApplication.current.bundleIdentifier == id {
+                completion(peers.isEmpty && NSRunningApplication.current.isActive)
+            } else if peers.count == 1, let peer = peers.first {
+                reopenKirOS(peer, completion: completion)
+            } else {
+                completion(false)
+            }
+            return
+        }
         let target = launchTarget(
             preferredBundle: preferredBundle,
             runningBundles: instances.compactMap(\.bundleURL),

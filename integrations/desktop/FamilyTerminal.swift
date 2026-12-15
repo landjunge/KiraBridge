@@ -44,6 +44,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private let document: URL
     private let prepare: (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void
     private let verifyStart: () -> Bool
+    private let startSurface: ((WKWebView) -> Bool)?
     private let allowsInput: () -> Bool
     private let localize: (String) -> String
     private var session: OpaquePointer?
@@ -73,10 +74,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     init(document: URL, verifyStart: @escaping () -> Bool,
          allowsInput: @escaping () -> Bool = { true }, localize: @escaping (String) -> String = { $0 },
+         startSurface: ((WKWebView) -> Bool)? = nil,
          prepare: @escaping (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void) {
         self.document = document.resolvingSymlinksInPath()
         self.prepare = prepare
         self.verifyStart = verifyStart
+        self.startSurface = startSurface
         self.allowsInput = allowsInput
         self.localize = localize
         let configuration = WKWebViewConfiguration()
@@ -185,7 +188,16 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                  withError error: Error) { fail() }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
 
+    private var hasVisibleStartSurface: Bool {
+        if let startSurface { return startSurface(view) }
+        guard let window = view.window else { return false }
+        return NSApp.isActive && window.isKeyWindow && window.isOnActiveSpace
+            && window.isVisible && !window.isMiniaturized
+            && !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
+    }
+
     private func start() {
+        guard hasVisibleStartSurface else { finish("family.kirosVisibleStartRequired"); return }
         guard verifyStart() else { finish("family.kirosInstallUnavailable"); return }
         preparing = true
         prepare { [self] result in
@@ -193,6 +205,11 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             switch result {
             case .success(let prepared):
                 guard !closed else { cleanPrepared(prepared); return }
+                guard hasVisibleStartSurface else {
+                    cleanPrepared(prepared)
+                    finish("family.kirosVisibleStartRequired")
+                    return
+                }
                 guard verifyStart() else {
                     cleanPrepared(prepared)
                     finish("family.kirosInstallUnavailable")

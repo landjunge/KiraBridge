@@ -431,6 +431,16 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     func addPane(for memberID: UUID) -> UUID? {
         guard acceptsWork, let team = selectedTeam,
               team.members.contains(where: { $0.id == memberID }) else { return nil }
+        if let existing = team.layout.panes.first(where: {
+            $0.memberID == memberID && sessions[$0.id]?.ended == false
+        }) {
+            selectPane(existing.id)
+            return existing.id
+        }
+        if let saved = team.layout.panes.first(where: { $0.memberID == memberID }) {
+            startPane(saved.id)
+            return saved.id
+        }
         var layout = team.layout
         let pane = layout.appendPane(memberID: memberID)
         guard saveLayout(layout, for: team.id) else { return nil }
@@ -482,7 +492,13 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     func startPane(_ id: UUID) {
         guard acceptsWork, let team = selectedTeam, let pane = team.layout.panes.first(where: { $0.id == id }),
               let member = member(for: pane), sessions[id]?.ended != false else { return }
-        if selectedPane?.id != id { selectPane(id, focus: false) }
+        if let existing = team.layout.panes.first(where: {
+            $0.id != id && $0.memberID == member.id && sessions[$0.id]?.ended == false
+        }) {
+            selectPane(existing.id)
+            return
+        }
+        selectPane(id, focus: false)
         guard selectedTeam?.id == team.id, selectedPane?.id == id else { return }
         guard let terminal = makeTerminal(member, team, pane) else {
             report(launchError?() ?? workspaceText("Diese CLI ist gerade nicht verfügbar.",

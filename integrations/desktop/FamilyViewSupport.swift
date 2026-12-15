@@ -72,6 +72,7 @@ enum FamilyLocalization {
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
+        "family.kirosVisibleStartRequired": ("Terminalstart nicht bestätigt. Das KirOS-Terminal muss sichtbar sein.", "Terminal start unconfirmed. The KirOS terminal must be visible."),
         "family.kirosInstallUnavailable": ("KirOS · Passende aktive Desktop-Installation mit geprüftem Launcher erforderlich", "KirOS · A matching active desktop installation with a verified launcher is required"),
         "family.kirosExecFailed": ("CLI konnte nicht gestartet werden.", "The CLI could not start."),
         "family.kirosChildFailed": ("CLI mit Fehler beendet. Die Ausgabe steht oben.", "The CLI exited with an error. See the output above."),
