@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import re
+import stat
 from dataclasses import replace
 from pathlib import Path
 from uuid import UUID
@@ -41,6 +42,65 @@ TOLLGATE_CLI_PROVIDERS = {
 }
 
 
+def _native_model_document(path):
+    """Read model metadata created by the CLI without starting it or reading credentials."""
+    maximum = 2 * 1024 * 1024
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as source:
+            before = os.fstat(source.fileno())
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or before.st_uid != os.getuid()
+                or before.st_size > maximum
+            ):
+                return {}
+            raw = source.read(maximum + 1)
+            after = os.fstat(source.fileno())
+            if len(raw) != before.st_size or before.st_mtime_ns != after.st_mtime_ns:
+                return {}
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _native_model_ids(cli):
+    home = Path.home()
+    if cli == "codex":
+        codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser()
+        if not codex_home.is_absolute():
+            return ()
+        data = _native_model_document(codex_home / "models_cache.json")
+        rows = data.get("models")
+        return (
+            tuple(
+                row.get("slug")
+                for row in rows
+                if isinstance(row, dict) and row.get("visibility") == "list"
+            )
+            if isinstance(rows, list)
+            else ()
+        )
+    if cli == "claude":
+        data = _native_model_document(home / ".claude/settings.json").get("modelSettings")
+        return tuple(data) if isinstance(data, dict) else ()
+    if cli == "qwen":
+        data = _native_model_document(home / ".qwen/settings.json")
+        security, providers = data.get("security"), data.get("modelProviders")
+        if not isinstance(security, dict) or not isinstance(providers, dict):
+            return ()
+        auth = security.get("auth")
+        selected = auth.get("selectedType") if isinstance(auth, dict) else None
+        rows = providers.get(selected) if isinstance(selected, str) else None
+        return (
+            tuple(row.get("id") for row in rows if isinstance(row, dict))
+            if isinstance(rows, list)
+            else ()
+        )
+    return ()
+
+
 async def member_models(cli, config, *, reader=None):
     """Offer only TollGate models that also have a configured launch route."""
     from kirabridge.agent_manager.tollgate_catalog import (
@@ -58,17 +118,19 @@ async def member_models(cli, config, *, reader=None):
     if cli == "kiros":
         routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}
     else:
-        model = profile.model
-        if not model or MODEL.fullmatch(model) is None:
-            return result
-        if cli == "opencode":
-            # Use only the configured OpenCode provider-qualified route, never guess a prefix.
-            prefix, sep, model_id = model.partition("/")
-            if not sep or prefix not in {"opencode", "opencode-go"} or not model_id:
-                return result
-        else:
-            model_id = model
-        routes = {model_id: model}
+        candidates = ((profile.model,) if profile.model else ()) + _native_model_ids(cli)
+        routes = {}
+        for model in candidates:
+            if not isinstance(model, str) or MODEL.fullmatch(model) is None:
+                continue
+            if cli == "opencode":
+                # Preserve the configured provider-qualified route.
+                prefix, sep, model_id = model.partition("/")
+                if not sep or prefix not in {"opencode", "opencode-go"} or not model_id:
+                    continue
+            else:
+                model_id = model
+            routes[model_id] = model
     if not routes:
         return result
     if reader is None:
@@ -89,8 +151,10 @@ async def member_models(cli, config, *, reader=None):
             return result
         revision = current_revision
         matches.update(
-            row["model"] for row in catalog["models"]
-            if row["model"] in routes and row.get("provider") == provider
+            row["model"]
+            for row in catalog["models"]
+            if row["model"] in routes
+            and row.get("provider") == provider
             and "text" in row.get("capabilities", [])
         )
     return {

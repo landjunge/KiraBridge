@@ -806,6 +806,7 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     assert {row["work_state"] for row in result["profiles"]} == {"unknown"}
     assert all("binding" not in row["session"] for row in result["profiles"])
 
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("cli", "kind", "model", "provider", "catalog_id"),
@@ -815,25 +816,100 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     ],
 )
 async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
-    launch_config, cli, kind, model, provider, catalog_id
+    launch_config, cli, kind, model, provider, catalog_id, tmp_path, monkeypatch
 ):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
     config, _, _ = launch_config
     config.agents[cli] = AgentConfig(kind=kind, executable="/usr/local/bin/" + cli, model=model)
     reader = Mock()
-    reader.read_provider = AsyncMock(return_value={
-        "status": "available",
-        "catalog_revision": {"epoch": "catalog", "revision": 4},
-        "sync": {"stale_warning": False},
-        "models": [
-            {"provider": provider, "model": catalog_id, "capabilities": ["text"]},
-            {"provider": provider, "model": "unconfigured-model", "capabilities": ["text"]},
-        ],
-    })
+    reader.read_provider = AsyncMock(
+        return_value={
+            "status": "available",
+            "catalog_revision": {"epoch": "catalog", "revision": 4},
+            "sync": {"stale_warning": False},
+            "models": [
+                {"provider": provider, "model": catalog_id, "capabilities": ["text"]},
+                {"provider": provider, "model": "unconfigured-model", "capabilities": ["text"]},
+            ],
+        }
+    )
     result = await workspace.member_models(cli, config, reader=reader)
     reader.read_provider.assert_awaited_once_with(provider, [catalog_id])
     assert result == {
-        "cli": cli, "status": "available", "models": [model], "credential_status": "unverified"
+        "cli": cli,
+        "status": "available",
+        "models": [model],
+        "credential_status": "unverified",
     }
 
     reader.read_provider.return_value["sync"]["stale_warning"] = "stale"
     assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
+
+
+@pytest.mark.asyncio
+async def test_team_editor_combines_native_model_evidence_with_tollgate(
+    launch_config, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    native = tmp_path / ".codex"
+    native.mkdir()
+    (native / "models_cache.json").write_text(
+        json.dumps(
+            {
+                "models": [
+                    {"slug": "codex-visible", "visibility": "list"},
+                    {"slug": "codex-hidden", "visibility": "hide"},
+                    {"slug": "not-in-tollgate", "visibility": "list"},
+                ]
+            }
+        )
+    )
+    config, _, _ = launch_config
+    reader = Mock()
+    reader.read_provider = AsyncMock(
+        return_value={
+            "status": "available",
+            "catalog_revision": {"epoch": "catalog", "revision": 4},
+            "sync": {"stale_warning": False},
+            "models": [
+                {"provider": "codex", "model": model, "capabilities": ["text"]}
+                for model in ("codex-visible", "codex-hidden", "tollgate-only")
+            ],
+        }
+    )
+    result = await workspace.member_models("codex", config, reader=reader)
+    reader.read_provider.assert_awaited_once_with("codex", ["codex-visible", "not-in-tollgate"])
+    assert result["models"] == ["codex-visible"]
+
+
+def test_native_model_metadata_uses_current_qwen_route_and_explicit_claude_settings(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    qwen = tmp_path / ".qwen"
+    qwen.mkdir()
+    (qwen / "settings.json").write_text(
+        json.dumps(
+            {
+                "security": {"auth": {"selectedType": "qwen-subscription"}},
+                "modelProviders": {
+                    "qwen-subscription": [{"id": "qwen-in-use"}],
+                    "unused": [{"id": "qwen-other-account"}],
+                },
+            }
+        )
+    )
+    claude = tmp_path / ".claude"
+    claude.mkdir()
+    (claude / "settings.json").write_text(
+        json.dumps(
+            {
+                "model": "sonnet",
+                "modelSettings": {"claude-explicit-model": {}},
+            }
+        )
+    )
+    assert workspace._native_model_ids("qwen") == ("qwen-in-use",)
+    assert workspace._native_model_ids("claude") == ("claude-explicit-model",)

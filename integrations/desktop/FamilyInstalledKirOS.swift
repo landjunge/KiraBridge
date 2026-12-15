@@ -129,7 +129,7 @@ struct FamilyInstalledKirOS {
     func readTeamModels(_ cli: KirOSCLI, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
         guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
         let environment = ProcessInfo.processInfo.environment.filter {
-            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME"].contains($0.key)
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME"].contains($0.key)
         }
         Self.run(interpreter, arguments: ["member-models", cli.rawValue], environment: environment) { data in
             guard self.resolve() == launch, let data else { completion(nil); return }
