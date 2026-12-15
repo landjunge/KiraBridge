@@ -637,6 +637,15 @@ class TaskManager:
                 and native_failure.stage == "target_revalidation"
                 and not native_failure.backend_effect_unknown
             )
+            # These worker-budget errors are raised before TollGate commits a
+            # limit. A failed or conflicting readback has its own uncertain code.
+            if task["operation"] == "tollgate.worker_budget.set_limit" and code in {
+                "tollgate_worker_budget_unbound",
+                "tollgate_worker_budget_changed",
+                "tollgate_worker_budget_refused",
+                "tollgate_worker_budget_unavailable",
+            }:
+                rejected_before_action = True
             state = (
                 State.UNKNOWN
                 if isinstance(exc, UncertainExecution) or (observed_effect and not rejected_before_action)
