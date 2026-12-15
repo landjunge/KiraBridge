@@ -4,7 +4,7 @@ import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -147,6 +147,8 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         catalog=AsyncMock(side_effect=BridgeError("session_transport_unavailable", "no server"))
     )
     linux = SimpleNamespace(catalog=AsyncMock(return_value=[]))
+    kiros = Mock(return_value=[])
+    monkeypatch.setattr("kirabridge.kiros_terminal.catalog", kiros)
     monkeypatch.setattr(bridge.sessions, "terminal_app", native)
     monkeypatch.setattr(bridge.sessions, "tmux", tmux)
     monkeypatch.setattr(bridge.sessions, "linux", linux)
@@ -173,7 +175,7 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         for schema in (direct, queued):
             assert "transport" not in schema.get("required", [])
             typed = schema["properties"]["transport"]["anyOf"]
-            assert {"terminal_app", "tmux", "linux"} == set(
+            assert {"terminal_app", "tmux", "linux", "kiros"} == set(
                 next(x["enum"] for x in typed if "enum" in x)
             )
 
@@ -181,6 +183,17 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         assert combined["catalog_status"] == "incomplete"
         assert combined["transport_observations"]["tmux"]["catalog_status"] == "unavailable"
         assert tmux.catalog.await_count == 1
+
+        kiros.assert_not_called()
+        explicit_kiros = (
+            await clients.call("local", "session_catalog", {"transport": "kiros"})
+        ).structuredContent
+        assert explicit_kiros["catalog_status"] == "complete"
+        assert set(explicit_kiros["transport_observations"]) == {"kiros"}
+        kiros.assert_called_once_with()
+        assert native.catalog.await_count == 2
+        assert tmux.catalog.await_count == 1
+        linux.catalog.assert_not_awaited()
 
         explicit_linux = (
             await clients.call("local", "session_catalog", {"transport": "linux"})
