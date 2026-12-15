@@ -254,6 +254,8 @@ def team_host_sessions(team_id, legacy_observer=None):
         reason = "kiros_team_unlinked" if not teams else "kiros_team_ambiguous"
         return {"source_status": "unavailable", "reason": reason}
 
+    team = teams[0]
+    saved_models = {member["id"]: member.get("model") for member in team.get("members", [])}
     overview = host_overview.collect(workspace, teams)
     rows = overview["teams"][0]["profiles"]
     legacy_sessions = {
@@ -273,6 +275,7 @@ def team_host_sessions(team_id, legacy_observer=None):
                 **{
                     key: row[key] for key in ("member_id", "name", "cli", "role", "state", "reason")
                 },
+                "model": saved_models.get(row["member_id"]),
                 "session": (
                     {key: session[key] for key in ("id", "pid", "generation", "started")}
                     if session
@@ -295,7 +298,10 @@ def team_host_sessions(team_id, legacy_observer=None):
             }
     return {
         "source_status": ("observed" if overview["registry"] == "ok" else "unavailable"),
-        "workspace_id": teams[0]["id"],
+        "workspace_id": team["id"],
+        "workspace_revision": digest(team),
+        "workspace_name": team.get("name"),
+        "workspace_selected": workspace.get("selectedTeamID") == team["id"],
         "profiles": profiles,
     }
 

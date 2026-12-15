@@ -25,6 +25,7 @@ from kirabridge.image_manager import image_task_result
 from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
+from kirabridge.kiros_team_setup import KirosCLI, KirosTeamCreate, KirosTeamMemberAdd
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
 from kirabridge.roles import ProductID
@@ -2181,6 +2182,51 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "observed_at": time.time(),
             **result,
         }
+
+    @server.tool(annotations=read)
+    async def team_kiros_models(team_id: str, cli: KirosCLI, ctx: Context) -> dict[str, Any]:
+        """Read the current TollGate choices for a CLI in the KirOS team setup."""
+        from kirabridge.kiros_workspace import member_models
+
+        try:
+            principal = identity(ctx)
+            bridge.teams._team(principal, team_id)
+            scope = bridge.security.principal(principal, "agent.inspect")
+            if cli not in scope.agents:
+                raise BridgeError(
+                    "kiros_model_unconfirmed", "This CLI is unavailable to the caller"
+                )
+            return await member_models(cli, bridge.config)
+        except BridgeError as error:
+            return {"error": {"code": error.code, "message": str(error)}}
+        except Exception as error:
+            return _internal_error(error)
+
+    async def write_kiros_team(request, ctx):
+        from kirabridge import kiros_team_setup
+
+        try:
+            principal = identity(ctx)
+            bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+            already_saved = await kiros_team_setup.prepare(request, bridge.config)
+            bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+        except BridgeError as error:
+            return {"error": {"code": error.code, "message": str(error)}}
+        except Exception as error:
+            return _internal_error(error)
+        if already_saved is not None:
+            return already_saved
+        return safe(lambda: kiros_team_setup.save(request))
+
+    @server.tool(annotations=write)
+    async def team_kiros_create(request: KirosTeamCreate, ctx: Context) -> dict[str, Any]:
+        """Save an explicit roster in KirOS for a team you manage. This does not start profiles."""
+        return await write_kiros_team(request, ctx)
+
+    @server.tool(annotations=write)
+    async def team_kiros_member_add(request: KirosTeamMemberAdd, ctx: Context) -> dict[str, Any]:
+        """Add one profile by stable ID after reading the current KirOS workspace revision."""
+        return await write_kiros_team(request, ctx)
 
     @server.tool(annotations=write)
     def team_session_clear(request: TeamSessionClear, ctx: Context) -> dict[str, Any]:

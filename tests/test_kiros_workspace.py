@@ -768,8 +768,20 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     module = ModuleType("kiros")
     errors = ModuleType("kiros.errors")
     errors.KirosError = ValueError
-    teams = [{"id": f"workspace-{i}", "bridgeTeamID": "rollout"} for i in range(linked)]
-    snapshot = {"teams": [*teams, {"id": "other", "bridgeTeamID": "foreign"}]}
+    teams = [
+        {
+            "id": f"workspace-{i}",
+            "bridgeTeamID": "rollout",
+            "members": [
+                {"id": f"member-{index}", "model": f"model-{index}"} for index in (1, 2)
+            ],
+        }
+        for i in range(linked)
+    ]
+    snapshot = {
+        "selectedTeamID": "workspace-0",
+        "teams": [*teams, {"id": "other", "bridgeTeamID": "foreign"}],
+    }
     module.host = SimpleNamespace(load=lambda: snapshot)
     profiles = [
         {
@@ -802,6 +814,9 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
         return
     collect.assert_called_once_with(snapshot, teams)
     assert result["source_status"] == "observed"
+    assert result["workspace_revision"] == workspace.digest(teams[0])
+    assert result["workspace_selected"] is True
+    assert [row["model"] for row in result["profiles"]] == ["model-1", "model-2"]
     assert [row["session"]["id"] for row in result["profiles"]] == ["codex#1", "codex#2"]
     assert {row["work_state"] for row in result["profiles"]} == {"unknown"}
     assert all("binding" not in row["session"] for row in result["profiles"])

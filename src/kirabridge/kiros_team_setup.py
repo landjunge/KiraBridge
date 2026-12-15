@@ -1,0 +1,166 @@
+"""Owner-scoped metadata operations for the existing KirOS team workspace."""
+
+from typing import Literal
+from uuid import UUID
+
+from pydantic import Field
+
+from kirabridge.bridge_core.models import BridgeError, Input, digest
+from kirabridge.kiros_workspace import member_models
+
+KirosCLI = Literal["codex", "claude", "qwen", "grok", "kiros", "opencode"]
+
+
+class KirosTeamMember(Input):
+    member_id: UUID = Field(strict=False)
+    cli: KirosCLI
+    role: Literal["worker", "coordinator"]
+    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
+    name: str = Field(default="", max_length=120)
+
+    def saved(self):
+        return {
+            "id": str(self.member_id).upper(),
+            "name": self.name,
+            "cli": self.cli,
+            "role": self.role,
+            "model": self.model,
+        }
+
+
+class KirosTeamCreate(Input):
+    team_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    workspace_id: UUID = Field(strict=False)
+    name: str = Field(min_length=1, max_length=120)
+    members: list[KirosTeamMember]
+
+
+class KirosTeamMemberAdd(Input):
+    team_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    workspace_id: UUID = Field(strict=False)
+    expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    member: KirosTeamMember
+
+
+def _host():
+    try:
+        from kiros import host
+        from kiros.errors import KirosError
+    except ImportError as error:
+        raise BridgeError("kiros_setup_unavailable", "KirOS workspace is unavailable") from error
+    return host, KirosError
+
+
+def _linked_team(workspace, request, *, required):
+    linked = [row for row in workspace["teams"] if row.get("bridgeTeamID") == request.team_id]
+    target = str(request.workspace_id).upper()
+    if not linked and not required:
+        if any(row["id"].upper() == target for row in workspace["teams"]):
+            raise BridgeError("kiros_team_conflict", "Workspace ID is in use")
+        return None
+    if len(linked) != 1 or linked[0]["id"].upper() != target:
+        raise BridgeError("kiros_team_conflict", "Read the exact linked KirOS workspace first")
+    return linked[0]
+
+
+def _match(team, request):
+    if isinstance(request, KirosTeamCreate):
+        if team["name"] != request.name.strip() or team["members"] != [
+            member.saved() for member in request.members
+        ]:
+            raise BridgeError("kiros_team_conflict", "The linked team already exists")
+        return True
+    member = request.member.saved()
+    saved = next((row for row in team["members"] if row["id"].upper() == member["id"]), None)
+    if saved is not None and saved != member:
+        raise BridgeError("kiros_team_conflict", "The member ID already exists with other settings")
+    return saved is not None
+
+
+def _readback(team, selected_team_id, state):
+    return {
+        "team_id": team["bridgeTeamID"],
+        "workspace_id": team["id"],
+        "workspace_revision": digest(team),
+        "name": team["name"],
+        "selected": team["id"] == selected_team_id,
+        "members": [
+            {key: member.get(key) for key in ("id", "name", "cli", "role", "model")}
+            for member in team["members"]
+        ],
+        "state": state,
+        "start_state": "not_requested",
+    }
+
+
+async def prepare(request, config):
+    """Check current saved state and validate new selections before any write."""
+    host, kiros_error = _host()
+    try:
+        workspace = host.load()
+    except kiros_error as error:
+        raise BridgeError("kiros_setup_unavailable", "Cannot read KirOS workspace") from error
+    team = _linked_team(workspace, request, required=isinstance(request, KirosTeamMemberAdd))
+    if team is not None and _match(team, request):
+        return _readback(team, workspace.get("selectedTeamID"), "already_saved")
+    if isinstance(request, KirosTeamMemberAdd):
+        if digest(team) != request.expected_revision:
+            raise BridgeError("kiros_team_changed", "KirOS changed. Read the current team again")
+        members = [request.member]
+    else:
+        members = request.members
+    if sum(member.role == "coordinator" for member in members) > 1:
+        raise BridgeError("kiros_team_conflict", "Select at most one coordinator")
+    if len({member.member_id for member in members}) != len(members):
+        raise BridgeError("kiros_team_conflict", "Member IDs must be unique")
+    by_cli = {}
+    for member in members:
+        if member.cli not in by_cli:
+            by_cli[member.cli] = await member_models(member.cli, config)
+        if member.model not in by_cli[member.cli]["models"]:
+            raise BridgeError(
+                "kiros_model_unconfirmed", "Select a current TollGate model for the CLI"
+            )
+    return None
+
+
+def save(request):
+    """Use KirOS's own lock and edit operations. Saving never requests a launch."""
+    host, kiros_error = _host()
+    creating = isinstance(request, KirosTeamCreate)
+    try:
+        with host.edit() as workspace:
+            team = _linked_team(workspace, request, required=not creating)
+            if team is not None and _match(team, request):
+                return _readback(team, workspace.get("selectedTeamID"), "already_saved")
+            if creating:
+                team = host.create_team(
+                    workspace,
+                    request.name,
+                    bridge_team_id=request.team_id,
+                    team_id=str(request.workspace_id).upper(),
+                )
+                members = request.members
+            else:
+                if digest(team) != request.expected_revision:
+                    raise BridgeError(
+                        "kiros_team_changed", "KirOS changed. Read the current team again"
+                    )
+                members = [request.member]
+            for member in members:
+                host.add_member(
+                    team,
+                    member.cli,
+                    name=member.name,
+                    model=member.model,
+                    role=member.role,
+                    member_id=str(member.member_id).upper(),
+                    create_pane=False,
+                )
+        workspace = host.load()
+        team = _linked_team(workspace, request, required=True)
+        if not _match(team, request):
+            raise BridgeError("kiros_save_unconfirmed", "Read the current KirOS workspace again")
+        return _readback(team, workspace.get("selectedTeamID"), "saved")
+    except kiros_error as error:
+        raise BridgeError("kiros_setup_rejected", "KirOS rejected this team edit") from error

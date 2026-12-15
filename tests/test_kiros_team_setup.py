@@ -1,0 +1,90 @@
+from uuid import uuid4
+
+import pytest
+
+from kirabridge import kiros_team_setup as setup
+from kirabridge.bridge_core.models import BridgeError
+
+
+@pytest.fixture
+def host(tmp_path, monkeypatch):
+    host = pytest.importorskip("kiros.host")
+    monkeypatch.setenv("KIROS_WORKSPACE_FILE", str(tmp_path / "workspace.json"))
+    monkeypatch.setattr(host, "team_role_profiles", lambda: None)
+
+    async def models(cli, config):
+        return {"models": [f"{cli}-model"]}
+
+    monkeypatch.setattr(setup, "member_models", models)
+    return host
+
+
+@pytest.mark.asyncio
+async def test_reuses_team_workspace_and_requires_fresh_read_before_adding(host):
+    worker = setup.KirosTeamMember(
+        member_id=uuid4(), cli="codex", role="worker", model="codex-model"
+    )
+    request = setup.KirosTeamCreate(
+        team_id="team", workspace_id=uuid4(), name="Saved team", members=[worker]
+    )
+    assert await setup.prepare(request, None) is None
+    created = setup.save(request)
+    assert created["state"] == "saved" and created["start_state"] == "not_requested"
+    assert created["members"] == [worker.saved()]
+    assert host.load()["teams"][0]["layout"]["panes"] == []
+
+    document = host.workspace_path()
+    timestamp = document.stat().st_mtime_ns
+    repeat = await setup.prepare(request, None)
+    assert repeat["state"] == "already_saved"
+    assert setup.save(request)["state"] == "already_saved"
+    assert document.stat().st_mtime_ns == timestamp
+
+    coordinator = setup.KirosTeamMember(
+        member_id=uuid4(), cli="claude", role="coordinator", model="claude-model"
+    )
+    add = setup.KirosTeamMemberAdd(
+        team_id=request.team_id,
+        workspace_id=request.workspace_id,
+        expected_revision=created["workspace_revision"],
+        member=coordinator,
+    )
+    assert await setup.prepare(add, None) is None
+    with host.edit() as native:
+        native["teams"][0]["name"] = "Changed in KirOS"
+    with pytest.raises(BridgeError, match="Read the current team again"):
+        setup.save(add)
+    assert host.load()["teams"][0]["members"] == [worker.saved()]
+    fresh = add.model_copy(update={"expected_revision": setup.digest(host.load()["teams"][0])})
+    assert await setup.prepare(fresh, None) is None
+    saved = setup.save(fresh)
+    assert saved["members"] == [worker.saved(), coordinator.saved()]
+    assert host.load()["teams"][0]["layout"]["panes"] == []
+    assert (await setup.prepare(fresh, None))["state"] == "already_saved"
+
+
+@pytest.mark.asyncio
+async def test_does_not_save_unverified_models_or_replace_an_existing_coordinator(host):
+    member = setup.KirosTeamMember(
+        member_id=uuid4(), cli="codex", role="coordinator", model="not-listed"
+    )
+    request = setup.KirosTeamCreate(
+        team_id="team", workspace_id=uuid4(), name="Saved team", members=[member]
+    )
+    with pytest.raises(BridgeError, match="Select a current TollGate model"):
+        await setup.prepare(request, None)
+    assert not host.workspace_path().exists()
+    member = member.model_copy(update={"model": "codex-model"})
+    request = request.model_copy(update={"members": [member]})
+    assert await setup.prepare(request, None) is None
+    created = setup.save(request)
+    other = member.model_copy(update={"member_id": uuid4()})
+    add = setup.KirosTeamMemberAdd(
+        team_id=request.team_id,
+        workspace_id=request.workspace_id,
+        expected_revision=created["workspace_revision"],
+        member=other,
+    )
+    with pytest.raises(BridgeError, match="KirOS rejected"):
+        setup.save(add)
+    assert host.load()["teams"][0]["members"] == [member.saved()]

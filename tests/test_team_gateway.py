@@ -617,3 +617,58 @@ async def test_kiros_host_sessions_checks_team_and_inspect_before_observing(
         assert "legacy_process_observation" not in profile
     finally:
         await pool.__aexit__(None, None, None)
+
+
+async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
+    from uuid import uuid4
+
+    from kirabridge import kiros_team_setup, kiros_workspace
+
+    bridge, _, pool = await setup_team(http_bridge)
+    prepared = []
+    saved = []
+
+    async def verify(request, config):
+        prepared.append(request.workspace_id)
+
+    def save(request):
+        saved.append(request.workspace_id)
+        return {"workspace_id": str(request.workspace_id), "state": "saved",
+                "start_state": "not_requested"}
+
+    async def choices(cli, config):
+        return {"cli": cli, "models": ["catalogue-model"]}
+
+    monkeypatch.setattr(kiros_workspace, "member_models", choices)
+    monkeypatch.setattr(kiros_team_setup, "prepare", verify)
+    monkeypatch.setattr(kiros_team_setup, "save", save)
+    workspace_id = uuid4()
+    request = {
+        "team_id": "gateway", "workspace_id": str(workspace_id), "name": "KirOS", "members": [],
+    }
+    try:
+        # A team member may read but cannot change a different owner's roster.
+        denied = await pool.call("peer", "team_kiros_create", {"request": request})
+        assert denied.structuredContent is not None, denied.content
+        assert denied.structuredContent["error"]["code"] == "team_role_denied"
+        assert not prepared and not saved
+
+        owner = bridge.config.principals["local"]
+        owner.capabilities.append("agent.inspect")
+        owner.agents = ["codex"]
+        models = await pool.call(
+            "owner", "team_kiros_models", {"team_id": "gateway", "cli": "codex"}
+        )
+        assert models.structuredContent == {"cli": "codex", "models": ["catalogue-model"]}
+        unavailable = await pool.call(
+            "owner", "team_kiros_models", {"team_id": "gateway", "cli": "grok"}
+        )
+        assert unavailable.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+
+        done = await pool.call("owner", "team_kiros_create", {"request": request})
+        assert done.structuredContent == {
+            "workspace_id": str(workspace_id), "state": "saved", "start_state": "not_requested",
+        }
+        assert prepared == saved == [workspace_id]
+    finally:
+        await pool.__aexit__(None, None, None)

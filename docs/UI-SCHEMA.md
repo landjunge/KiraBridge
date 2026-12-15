@@ -293,6 +293,8 @@ or inconsistent turn clears the frame and requires a fresh selection.
 
 The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
 
+KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions.
+
 The KirOS icon and name button focus the running standalone KirOS when present. Otherwise they open the standalone app from the active versioned release. Standalone KirOS has one owner per macOS user across release folders. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts. A worker start reuses its existing pane when possible. Before preparing and immediately before launching the CLI, the terminal must be visible in the foreground workspace.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
