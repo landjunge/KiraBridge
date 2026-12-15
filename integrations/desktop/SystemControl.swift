@@ -1113,6 +1113,7 @@ enum SystemControl {
             }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
+            configuration.allowsRunningApplicationSubstitution = false
             let app: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
                 NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
                     if let app = app { continuation.resume(returning: app) }
