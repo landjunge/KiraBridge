@@ -29,6 +29,8 @@ struct SessionFixture {
             preconditionFailure("A profile without a model must not prepare a terminal")
         }
         let legacyProfile = KirOSMember(cli: .codex)
+        precondition(legacyProfile.profileDetail == "Codex · No model selected · Worker")
+        precondition(KirOSMember(cli: .codex, model: "  ").launchModelLabel == "No model selected")
         let legacyTeam = KirOSTeam(name: "Legacy", members: [legacyProfile])
         precondition(legacyWorkspace.saveTeam(legacyTeam, expectedOriginal: nil))
         precondition(legacyWorkspace.addPane(for: legacyProfile.id) != nil)
@@ -38,6 +40,7 @@ struct SessionFixture {
         })
         var created: [FamilyTerminal] = []
         var released: Set<String> = []
+        var confirmFirstStart: (() -> Void)?
         let workspace = KirOSWorkspaceController(store: store) { _, _, _ in
             let route = "codex#\(created.count + 1)"
             let command = FamilyTerminal.Command(launcher: launcher, executable: executable,
@@ -51,7 +54,12 @@ struct SessionFixture {
                     }
                 }
                 prepared.reportStart = { pid, birth, done in
-                    DispatchQueue.main.async { done(pid > 1 && birth > 0) }
+                    let confirm = { done(pid > 1 && birth > 0) }
+                    if route == "codex#1" {
+                        confirmFirstStart = confirm
+                    } else {
+                        DispatchQueue.main.async { confirm() }
+                    }
                 }
                 complete(.success(prepared))
             }
@@ -217,6 +225,13 @@ struct SessionFixture {
         let a = created[0]
         let pidA = awaitPID(a)
         let uuidA = a.sessionID
+        precondition(wait { row.accessibilityValue() as? String == "Process unverified · Work unverified" })
+        precondition(workspace.selectedTerminal === a && a.view.window === owner && !a.view.isHiddenOrHasHiddenAncestor)
+        precondition(workspace.addPane(for: worker.id) == first)
+        precondition(created.count == 1 && a.processID == pidA)
+        precondition(confirmFirstStart != nil)
+        confirmFirstStart?()
+        confirmFirstStart = nil
         precondition(wait { row.accessibilityValue() as? String == "Process running · Work unverified" })
         precondition(coordinatorRow.accessibilityValue() as? String == "No local session · Work unverified")
         precondition(awaitText("owned-fixture: \(pidA)", in: a))

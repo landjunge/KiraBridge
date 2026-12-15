@@ -19,8 +19,14 @@ extension KirOSMember {
     var roleTitle: String {
         role == .coordinator ? workspaceText("Koordinator", "Coordinator") : "Worker"
     }
+    fileprivate var hasLaunchModel: Bool {
+        model.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+    }
+    var launchModelLabel: String {
+        (hasLaunchModel ? model : nil) ?? workspaceText("Kein Modell gewählt", "No model selected")
+    }
     var profileDetail: String {
-        [cli.displayName, model ?? workspaceText("Standardmodell", "Default model"), roleTitle]
+        [cli.displayName, launchModelLabel, roleTitle]
             .joined(separator: " · ")
     }
 }
@@ -500,7 +506,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             selectPane(existing.id)
             return
         }
-        guard let model = member.model, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard member.hasLaunchModel else {
             report(workspaceText("Wähle im Teamdialog ein Modell für dieses Profil.",
                                  "Choose a model for this profile in the team editor."))
             return
@@ -857,9 +863,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         let rows: [NSView]
         switch tab {
         case .overview:
-            let model = member.model ?? workspaceText("Standardmodell", "Default model")
             rows = [propertiesText("CLI · \(member.cli.displayName)"),
-                    propertiesText(workspaceText("Startmodell · \(model)", "Launch model · \(model)")),
+                    propertiesText(workspaceText("Startmodell · \(member.launchModelLabel)",
+                                                 "Launch model · \(member.launchModelLabel)")),
                     propertiesText(workspaceText("Gespeicherte Teamrolle · \(member.roleTitle)",
                                                  "Saved team role · \(member.roleTitle)"))]
         case .configuration:
