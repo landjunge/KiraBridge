@@ -40,6 +40,7 @@ READ_OPERATIONS = frozenset(
         "handoff.inbox",
         "threaddesk.read",
         "observations.read",
+        "tollgate.budget.status",
     }
 )
 STOP_OPERATIONS = frozenset(

@@ -90,6 +90,27 @@ def load_pinned_usage_recorder(settings):
     return usage_ledger.record_usage
 
 
+def read_budget_status(settings):
+    """Read accounting through the fingerprint-checked TollGate package."""
+    import sqlite3
+
+    from kirabridge.bridge_core.models import BridgeError
+
+    try:
+        load_pinned_tollgate(settings)
+        from tollgate.mcp_accounting import budget_status
+    except (ImportError, OSError, ValueError):
+        raise BridgeError(
+            "tollgate_budget_unavailable", "Pinned TollGate budget support is unavailable"
+        ) from None
+    try:
+        return budget_status()
+    except (OSError, sqlite3.Error, ValueError):
+        raise BridgeError(
+            "tollgate_budget_unavailable", "TollGate accounting state could not be read"
+        ) from None
+
+
 def _spend(evidence):
     """(usd, tokens_in, tokens_out) to book, or None when the run reported nothing.
 

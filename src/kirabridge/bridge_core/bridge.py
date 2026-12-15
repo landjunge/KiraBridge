@@ -150,6 +150,7 @@ INPUTS = {
     "overview.refresh": LiveOverviewInput,
     "workflow.stop": WorkflowStopInput,
     "agent.status": EmptyInput,
+    "tollgate.budget.status": EmptyInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
     "admin.execute": TerminalInput,
@@ -851,6 +852,11 @@ class Bridge:
             return await self.windows_apps.execute(task, args, running, progress)
         if operation in WINDOWS_CONSOLE_INPUTS:
             return await self.windows_console.execute(task, args, running, progress)
+        if operation == "tollgate.budget.status":
+            from kirabridge.agent_manager.tollgate_gate import read_budget_status
+
+            await running({"evidence_type": "tollgate_budget_query"})
+            return await asyncio.to_thread(read_budget_status, self.config.workflow_control)
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)
