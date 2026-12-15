@@ -27,12 +27,29 @@ class CodexAdapter:
 
     def _special(self, raw, binding, protocol):
         text, controls = legacy.display_text(raw)
-        from .codex_menus import model_selector, unsupported_confirmation_frame
+        from .codex_menus import model_selector, reasoning_selector, unsupported_confirmation_frame
 
         if unsupported_confirmation_frame(text):
             return None
         if controls or (protocol is not None and protocol.get("state") != "idle"):
             return None
+        reasoning_model = reasoning_selector(text)
+        if reasoning_model is not None:
+            header = text.rfind("Select Reasoning Level for ")
+            previous = re.split(r"\n[ \t]*\n", text[:header].rstrip())[-1]
+            if re.search(r"esc to interrupt|tab to queue message|Approval required", previous):
+                return None
+            return {
+                "target": self.name,
+                "ready": False,
+                "state": "navigation_required",
+                "reason": "known_model_reasoning_selector",
+                "ui_state": "model_reasoning_menu",
+                "work_state": "idle" if protocol else "unknown",
+                "input_empty": False,
+                "allowed_actions": [],
+                "reasoning_model_label": reasoning_model,
+            }
         menu = model_selector(text)
         if menu is not None:
             header = text.rfind("Select Model and Effort")

@@ -36,6 +36,31 @@ def model_selector(text):
     }
 
 
+def reasoning_selector(text):
+    """Recognize the current model-specific reasoning dialog without permitting input."""
+    titles = list(re.finditer(
+        r"(?m)^[ \t]*Select Reasoning Level for (GPT-[A-Za-z0-9. -]{1,120})[ \t]*$", text,
+    ))
+    if not titles:
+        return None
+    title = titles[-1]
+    lines = [line.strip() for line in text[title.end():].splitlines() if line.strip()]
+    if not 3 <= len(lines) <= 10 or lines[-1] != "enter select · esc back":
+        return None
+    rows = [
+        re.fullmatch(r"(› )?([1-9][0-9]*)\. (Low|Medium|High|Extra High|Max|Ultra)(?: \(current\))?  +[^\n]+", line)
+        for line in lines[:-1]
+    ]
+    if (
+        not all(rows)
+        or [int(row[2]) for row in rows] != list(range(1, len(rows) + 1))
+        or sum(bool(row[1]) for row in rows) != 1
+        or len({row[3] for row in rows}) != len(rows)
+    ):
+        return None
+    return title[1].rstrip()
+
+
 def resume_selector(text):
     titles = list(re.finditer(r"(?m)^[ \t]*Resume a previous session[ \t]*$", text))
     if not titles:

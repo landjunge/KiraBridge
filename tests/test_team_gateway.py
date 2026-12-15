@@ -250,7 +250,7 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from test_cli_navigation_m1 import MODEL_MENU
+    from test_cli_navigation_m1 import MODEL_MENU, REASONING_MENU
 
     from kirabridge import kiros_terminal
 
@@ -407,8 +407,14 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         )
         assert navigation["state"] == "completed", navigation
         assert navigation["result"]["navigation_key_sent"] == "up"
-        assert not navigation["result"]["return_sent"]
         assert requests[-1]["model_label"] == "GPT-6.1-Sol"
+        screen = REASONING_MENU
+        reasoning = await pool.call("owner", "kiros_codex_model_status", compare)
+        assert reasoning.structuredContent == {
+            "status": "reasoning_selection_required", "session": session, "generation": generation,
+            "pending_model": "other-priced-model",
+        }
+        assert not navigation["result"]["return_sent"]
         saved_count = len(requests)
         stale = await pool.call("owner", "kiros_codex_model_status", {
             **compare, "expected_generation": "test:12345:old",

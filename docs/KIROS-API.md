@@ -115,3 +115,7 @@ or `down` with `submit = false` for one adjacent row. Its model must match
 does not confirm a model change. Read fresh output before sending another
 key. KirOS refuses a repeat while the renderer still shows the previous
 output revision.
+When Codex opens its model-specific reasoning dialog, the status can
+return `reasoning_selection_required` and the priced `pending_model`
+for the same session and generation. This phase offers no cursor for
+a model action and supplies no proof that the model changed.

@@ -189,6 +189,13 @@ async def codex_model_status(
         "before": frame["text"], "observe_model_menu": "true",
     })
     if not observation["confirmed"]:
+        pending_model = labels.get(observation.get("reasoning_model_label"))
+        if pending_model is not None:
+            return {
+                "status": "reasoning_selection_required",
+                "session": row["id"], "generation": row["generation"],
+                "pending_model": pending_model,
+            }
         return {"status": "unavailable"}
     menu = observation["menu"]
     priced = options.get("pricing", {})

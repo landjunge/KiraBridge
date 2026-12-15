@@ -239,6 +239,33 @@ def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection()
     }) == {"confirmed": False}
 
 
+REASONING_MENU = (
+    "Select Reasoning Level for GPT-6-Astra\n\n"
+    "› 1. Medium  Synthetic default.\n"
+    "  2. High    Synthetic alternative.\n\n"
+    "enter select · esc back\n"
+)
+
+
+def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    assert inspect_worker_input("codex", {
+        "before": REASONING_MENU, "observe_model_menu": "true",
+    }) == {"confirmed": False, "reasoning_model_label": "GPT-6-Astra"}
+    for mode in (
+        {"return": "true"},
+        {"confirm_model_label": "GPT-6-Astra", "model_key": "enter"},
+        {"confirm_model_label": "GPT-6-Astra", "model_key": "down"},
+    ):
+        assert inspect_worker_input("codex", {"before": REASONING_MENU, **mode}) == {
+            "confirmed": False
+        }
+    assert inspect_worker_input("codex", {
+        "before": REASONING_MENU + "Approval required", "observe_model_menu": "true",
+    }) == {"confirmed": False}
+
+
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):
     bridge, transport, _, observed = key_visible
     args = await observed(MODEL_MENU)

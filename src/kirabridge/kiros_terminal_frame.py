@@ -27,6 +27,9 @@ def inspect_worker_input(cli, frame):
         observation = adapter.observe(before, binding)
         menu = observation.get("model_menu")
         if not menu:
+            reasoning_label = observation.get("reasoning_model_label")
+            if reasoning_label and frame.get("observe_model_menu") == "true":
+                return {"confirmed": False, "reasoning_model_label": reasoning_label}
             return {"confirmed": False}
         if "confirm_model_label" in frame:
             offset = {"enter": 0, "up": -1, "down": 1}.get(frame.get("model_key", "enter"))
