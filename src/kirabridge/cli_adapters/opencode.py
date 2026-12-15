@@ -111,6 +111,39 @@ def _typed(found):
     return "\n".join(_content_rows(found))
 
 
+def model_picker(text):
+    """Recognize the free-model list rendered by OpenCode 1.4.4."""
+    lines = text.splitlines()
+    headings = [
+        index for index, line in enumerate(lines)
+        if re.fullmatch(r" +Select model {2,}esc *", line)
+    ]
+    if not headings:
+        return None
+    start = headings[-1]
+    end = next((
+        i for i in range(start + 1, len(lines))
+        if lines[i].strip() == "Popular providers"
+    ), None)
+    if end is None or not any(
+        re.fullmatch(r" +View all providers +ctrl\+a *", line) for line in lines[end + 1:]
+    ):
+        return None
+    rows = [line for line in lines[start + 1:end] if line.strip()]
+    if not 2 <= len(rows) <= 16 or rows[0].strip() != "Search":
+        return None
+    labels = [
+        re.fullmatch(r" +(● )?([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) {2,}Free *", row)
+        for row in rows[1:]
+    ]
+    if not all(labels) or sum(bool(row[1]) for row in labels) != 1:
+        return None
+    names = [row[2] for row in labels]
+    if len(set(names)) != len(names):
+        return None
+    return {"labels": names, "current": next(row[2] for row in labels if row[1])}
+
+
 class OpenCodeAdapter:
     name = "opencode"
     capabilities = Capabilities(text=True)
@@ -125,6 +158,13 @@ class OpenCodeAdapter:
 
     def observe(self, raw, binding, protocol=None):
         text, controls = legacy.display_text(raw)
+        menu = None if controls else model_picker(text)
+        if menu is not None:
+            return {
+                "target": self.name, "ready": False, "state": "navigation_required",
+                "reason": "observed_opencode_model_picker", "input_empty": False,
+                "ui_state": "model_menu", "model_menu": menu, "allowed_actions": [],
+            }
         found = None if controls else composer(text)
         result = {
             "target": self.name,
@@ -167,6 +207,11 @@ class OpenCodeAdapter:
 
     def return_readiness(self, raw, binding, protocol=None):
         text, controls = legacy.display_text(raw)
+        if not controls and model_picker(text) is not None:
+            return {
+                "target": self.name, "ready": False, "state": "navigation_required",
+                "reason": "observed_opencode_model_picker", "allowed_actions": [],
+            }
         found = None if controls else composer(text)
         if found is None:
             return {

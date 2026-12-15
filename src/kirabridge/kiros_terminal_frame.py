@@ -22,6 +22,9 @@ def inspect_worker_input(cli, frame):
     )
     before = frame["before"]
     if frame.get("observe_model_menu") == "true" or "confirm_model_label" in frame:
+        if cli == "opencode" and frame.get("observe_model_menu") == "true":
+            menu = adapter.observe(before, binding).get("model_menu")
+            return {"confirmed": True, "menu": menu} if menu else {"confirmed": False}
         if cli != "codex":
             return {"confirmed": False}
         observation = adapter.observe(before, binding)

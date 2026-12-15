@@ -120,3 +120,41 @@ def test_busy_status_row_blocks_an_empty_composer():
     )
     result = observe(raw)
     assert result["state"] == "working" and not result["ready"]
+
+
+def test_opencode_model_picker_reports_visible_labels_without_authorizing_input():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    before = (
+        "             Select model                    esc\n"
+        "             Search\n"
+        "           ● Big Pickle                           Free\n"
+        "             MiniMax M2.5 Free                    Free\n"
+        "             Nemotron 3 Super Free                Free\n"
+        "             Popular providers\n"
+        "           ✓ OpenCode Zen (Recommended)\n"
+        "             OpenCode Go Low cost subscription for everyone\n"
+        "             View all providers ctrl+a\n"
+    )
+    frame = {"before": before, "observe_model_menu": "true"}
+    assert inspect_worker_input("opencode", frame) == {
+        "confirmed": True,
+        "menu": {
+            "current": "Big Pickle",
+            "labels": ["Big Pickle", "MiniMax M2.5 Free", "Nemotron 3 Super Free"],
+        },
+    }
+    assert inspect_worker_input("opencode", {"before": before, "return": "true"}) == {
+        "confirmed": False,
+    }
+    assert inspect_worker_input("opencode", {
+        "before": before, "confirm_model_label": "Big Pickle", "model_key": "enter",
+    }) == {"confirmed": False}
+    for unexpected in (
+        before.replace("Search\n", "Search MiniMax\n"),
+        before.replace("  Free\n", "  Paid\n"),
+        before.replace("MiniMax M2.5 Free", "Big Pickle"),
+    ):
+        assert inspect_worker_input("opencode", {**frame, "before": unexpected}) == {
+            "confirmed": False,
+        }
