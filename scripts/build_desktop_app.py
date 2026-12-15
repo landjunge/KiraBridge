@@ -130,6 +130,7 @@ def build(destination=None, *, kiros_destination=None):
                 "-target",
                 f"{platform.machine()}-apple-macosx12.0",
                 "-O",
+                "-whole-module-optimization",
                 "-import-objc-header",
                 str(pty / "FamilyOwnedPTY.h"),
                 "-framework",
