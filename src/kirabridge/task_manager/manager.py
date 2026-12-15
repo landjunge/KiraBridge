@@ -625,14 +625,23 @@ class TaskManager:
             )
             raise
         except Exception as exc:
-            state = (
-                State.UNKNOWN
-                if observed_effect or isinstance(exc, UncertainExecution)
-                else State.FAILED
-            )
             # Exception text from subprocesses, HTTP and validation may include secrets.
             code = exc.code if isinstance(exc, BridgeError) else "execution_error"
             native_failure = getattr(exc, "native_failure", None)
+            # The worker maps this exact guard, before AXUIElementPerformAction.
+            # A sent IPC request is not evidence that the guarded click ran.
+            rejected_before_action = (
+                isinstance(native_failure, NativeFailureEvidence)
+                and task["operation"] == native_failure.operation == "accessibility.action"
+                and code == "macos_element_changed"
+                and native_failure.stage == "target_revalidation"
+                and not native_failure.backend_effect_unknown
+            )
+            state = (
+                State.UNKNOWN
+                if isinstance(exc, UncertainExecution) or (observed_effect and not rejected_before_action)
+                else State.FAILED
+            )
             self.store.transition(
                 task["id"],
                 state,

@@ -715,6 +715,13 @@ async def test_unbound_error_cannot_supply_trusted_failure_details(monkeypatch):
                 "key": {"key_code": 56},
             },
         ),
+        (
+            "accessibility.action", "macos_element_changed",
+            "Secure or changed element cannot be mutated", False,
+            {"pid": 321, "expected_started_at": 1.0, "element_token": "a" * 32,
+             "helper_pid": 123, "worker_generation": GENERATION,
+             "expected_revision": "b" * 64, "action": "press"},
+        ),
     ],
 )
 async def test_native_failure_survives_task_readback_without_reclassification_or_retry(
@@ -729,6 +736,7 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
         ),
     )
     bridge.config.principals["local"].capabilities.append("keyboard.execute")
+    bridge.config.principals["local"].capabilities.append("accessibility.action")
     bridge.tasks.preflight = None
 
     async def execute(task, running, progress):
@@ -744,8 +752,9 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
     try:
         await bridge.tasks._execute(task)
         observed = bridge.task("local", value.task_id)
-        assert observed["state"] == "unknown"
-        assert observed["finished"] is None
+        expected = "failed" if operation == "accessibility.action" else "unknown"
+        assert observed["state"] == expected
+        assert (observed["finished"] is None) is (expected == "unknown")
         assert observed["error"] == {"code": code}
         assert observed["evidence"]["native_failure"]["backend_effect_unknown"] is unknown
         assert observed["evidence"]["native_failure"]["helper_pid"] == child.pid
@@ -754,7 +763,7 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
         assert observed["evidence"]["last_observation"]["effect_attempted"] is True
         assert message not in json.dumps(observed)
         # Reusing the exact task/idem key only reads the original uncertainty.
-        assert bridge.tasks.enqueue("local", value, "")["state"] == "unknown"
+        assert bridge.tasks.enqueue("local", value, "")["state"] == expected
         with pytest.raises(BridgeError) as refused:
             bridge.tasks.retry("local", value.task_id, value, "")
         assert refused.value.code == "unsafe_retry"

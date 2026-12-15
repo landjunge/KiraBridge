@@ -167,6 +167,9 @@ def _failure_stage(operation, error):
             "Window activation outcome is unknown": "application_activation",
             "Application identity changed after window raise": "target_revalidation",
         },
+        ("accessibility.action", "macos_element_changed"): {
+            "Secure or changed element cannot be mutated": "target_revalidation",
+        },
         ("keyboard.inspect", "keyboard_unsupported"): keyboard_focus_stages,
         ("keyboard.key", "keyboard_unsupported"): keyboard_key_stages,
         ("keyboard.chord", "keyboard_unsupported"): keyboard_key_stages,
