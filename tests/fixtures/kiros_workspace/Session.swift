@@ -278,6 +278,19 @@ struct SessionFixture {
         precondition(wait { row.accessibilityValue() as? String == "Process running · Work unverified" })
         precondition(coordinatorRow.accessibilityValue() as? String == "No local session · Work unverified")
         precondition(awaitText("owned-fixture: \(pidA)", in: a))
+        workspace.editTeamMember(worker.id)
+        let activeSheet = owner.attachedSheet!
+        let runningModel = controls(in: activeSheet.contentView!, as: NSComboBox.self)
+            .first { $0.stringValue == "fixture-model" }!
+        precondition(!runningModel.isEnabled)
+        precondition(runningModel.toolTip == "This running CLI cannot change models here.")
+        button("Cancel", in: activeSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        let beforeModelEdit = workspace.selectedTeam!
+        var changedModel = beforeModelEdit
+        changedModel.members[0].model = "replacement-model"
+        precondition(!workspace.saveTeam(changedModel, expectedOriginal: beforeModelEdit))
+        precondition(workspace.selectedTeam == beforeModelEdit && a.processID == pidA)
         precondition(row.accessibilityPerformPress() && properties.selectedSegment == 0)
         chooseProperties(2)
         precondition(!button("Review · Running · codex#1", in: owner).isHiddenOrHasHiddenAncestor)

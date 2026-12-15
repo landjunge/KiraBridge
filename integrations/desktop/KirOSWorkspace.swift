@@ -443,6 +443,20 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                                  "Close the running sessions for these team members first."))
             return false
         }
+        let activeMembers = Set((current?.layout.panes ?? []).filter {
+            sessions[$0.id]?.ended == false
+        }.map(\.memberID))
+        if (current?.members ?? []).contains(where: { original in
+            guard activeMembers.contains(original.id),
+                  let updated = team.members.first(where: { $0.id == original.id }) else {
+                return false
+            }
+            return updated.cli != original.cli || (original.cli != .kiros && updated.model != original.model)
+        }) {
+            report(workspaceText("Die laufende Sitzung kann diesen CLI- oder Modellwechsel nicht übernehmen.",
+                                 "The running session cannot apply this CLI or model change."))
+            return false
+        }
         let switchingTeam = team.id != selectedTeam?.id
         guard commit({ draft in
             if let index = draft.teams.firstIndex(where: { $0.id == team.id }) {
@@ -2130,6 +2144,7 @@ private final class KirOSTeamEditor: NSWindowController {
             let row = KirOSMemberRow(member: member, canRemove: !running.contains(member.id),
                                     workspaceID: savedMembers[member.id] == nil ? nil : draft.id,
                                     singleWorker: singleWorker,
+                                    activeSession: running.contains(member.id),
                                     readModels: readModels == nil ? nil : modelsForMember)
             row.onRemove = { [weak self] in self?.removeMember(member.id) }
             row.onRoleChange = { [weak self] in self?.chooseCoordinator(member.id) }
@@ -2231,7 +2246,8 @@ private final class KirOSMemberRow: NSStackView {
     private var selectedModelID: String { modelByLabel[model.stringValue] ?? model.stringValue }
     private var requestID = UUID()
 
-    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, singleWorker: Bool = false, readModels: KirOSTeamModelReader?) {
+    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, singleWorker: Bool = false,
+         activeSession: Bool, readModels: KirOSTeamModelReader?) {
         id = member.id
         original = member
         self.workspaceID = workspaceID
@@ -2246,13 +2262,22 @@ private final class KirOSMemberRow: NSStackView {
         cli.addItems(withTitles: KirOSCLI.allCases.map(\.displayName))
         cli.selectItem(withTitle: member.cli.displayName)
         cli.setAccessibilityLabel("CLI")
+        cli.isEnabled = !activeSession
         cli.target = self
         cli.action = #selector(changeCLI)
         model.isEditable = readModels == nil
         model.completes = false
         model.stringValue = member.model ?? ""
         model.placeholderString = workspaceText("Modell auswählen", "Choose model")
-        updateModelChoices()
+        if activeSession && member.cli != .kiros {
+            model.isEnabled = false
+            let explanation = workspaceText("Diese laufende CLI unterstützt hier keinen Modellwechsel.",
+                                            "This running CLI cannot change models here.")
+            model.toolTip = explanation
+            model.setAccessibilityHelp(explanation)
+        } else {
+            updateModelChoices()
+        }
         model.setAccessibilityLabel(workspaceText("Modell", "Model"))
         role.addItems(withTitles: [workspaceText("Worker", "Worker"), workspaceText("Koordinator", "Coordinator")])
         setRole(member.role)
