@@ -1213,6 +1213,7 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
 
 
 async def test_kiros_named_worker_switch_requires_current_price_and_revision(http_bridge, monkeypatch, tmp_path):
+    import os
     from uuid import uuid4
 
     from kirabridge import kiros_team_setup, kiros_workspace
@@ -1227,6 +1228,37 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         host.add_member(team, "kiros", name="Worker", model="free-model", role="worker",
                         member_id=member_id, create_pane=False)
         team["members"][0]["accessReference"] = access
+
+    from kiros import cli, coordinator, host_session
+    from kiros.session import Session
+
+    credential = tmp_path / "synthetic-kiros-session.json"
+    credential.write_text('{"session":"kiros#7"}')
+    monkeypatch.setenv(coordinator.SESSION_ENVIRONMENT, str(credential))
+    registry = [{
+        "id": "kiros#7", "bridge_session": "kiros#7", "pid": os.getpid(),
+        "team_id": workspace_id, "member_id": member_id, "cli": "kiros", "state": "running",
+    }]
+    monkeypatch.setattr(host_session, "read_registry", lambda: registry)
+    sent = []
+
+    async def engine(**_):
+        model = host.load()["teams"][0]["members"][0]["model"]
+        return coordinator.Engine(
+            "route", model, (coordinator.Model(model, model == "paid-model", False),), (),
+        )
+
+    async def ask(agent, prompt, *, model, **_):
+        assert agent == "route"
+        sent.append((model, prompt))
+        return {"state": "completed", "result": {"text": "synthetic answer"}}
+
+    monkeypatch.setattr(coordinator, "engine", engine)
+    monkeypatch.setattr(coordinator, "ask", ask)
+    runtime, session = cli.Runtime({}, agent="route"), Session()
+    first = await cli.execute_turn(session, "Initial message", runtime)
+    assert first.success and sent == [("free-model", "Initial message")]
+    session.record("Initial message", first.answer, first.evidence)
 
     price = {"free": False, "input": "0.04", "output": "0.18"}
     access_binding = "a" * 64
@@ -1268,6 +1300,13 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         expected["members"][0]["model"] = "paid-model"
         assert host.load() == initial
         assert accepted.structuredContent["workspace_revision"] == kiros_team_setup.digest(expected)
+        following = await cli.execute_turn(session, "Next message", runtime)
+        assert following.success and [model for model, _ in sent] == ["free-model", "paid-model"]
+        assert all(text in sent[1][1] for text in ("Initial message", "synthetic answer", "Next message"))
+        registry.clear()
+        rejected = await cli.execute_turn(session, "Lost binding", runtime)
+        assert rejected.error == "model.workspace_unconfirmed" and len(sent) == 2
+
         stale = await pool.call("owner", "team_kiros_set_model", {"request": change})
         assert stale.structuredContent["error"]["code"] == "kiros_team_changed"
         assert host.load() == initial
