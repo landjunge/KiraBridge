@@ -25,7 +25,8 @@ class OpenRouterBudgetGrant:
 
 
 def _microusd(value):
-    return int((value * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
+    rounded = value.quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
+    return int(rounded * 1_000_000)
 
 
 def _unique_provider_object(pairs):

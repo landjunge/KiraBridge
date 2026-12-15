@@ -14,6 +14,7 @@ from kirabridge.agent_manager.openrouter_budget import (
     BudgetDenied,
     OpenRouterBudgetGrant,
     TollGateOpenRouterDispatcher,
+    _verified_cost,
 )
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.configured_workflow import package_fingerprint
@@ -313,3 +314,17 @@ async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypat
     assert sends == [ref]
     budget, = WorkflowControl().status(scope)["budgets"]
     assert (budget["spent"], budget["reserved"], budget["available"]) == (0, 10, 0)
+
+
+
+@pytest.mark.parametrize(("cost", "microusd"), [
+    ("0", 0),
+    ("0.000001", 1),
+    ("0.0000010000000000000000000000000000000001", 2),
+    ("1e-1000038", 1),
+])
+def test_provider_cost_rounds_up_before_scaling(cost, microusd):
+    model = "example/model"
+    body = json.dumps({"id": "test-provider-id", "model": model, "usage": {"cost": cost}})
+    amount, _ = _verified_cost(body, model)
+    assert amount == microusd
