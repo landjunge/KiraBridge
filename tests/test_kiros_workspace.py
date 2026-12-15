@@ -843,6 +843,7 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     [
         ("codex", "codex", "configured-model", "codex", "configured-model"),
         ("opencode", "opencode", "opencode/configured-model", "opencode_zen", "configured-model"),
+        ("opencode", "opencode", "opencode-go/configured-model", "opencode_go", "configured-model"),
     ],
 )
 async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
@@ -875,6 +876,14 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
 
     reader.read_provider.return_value["sync"]["stale_warning"] = "stale"
     assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
+    if provider == "opencode_go":
+        reader.read_provider.return_value["sync"]["stale_warning"] = False
+        for row in reader.read_provider.return_value["models"]:
+            row["provider"] = "opencode_zen"
+        reader.read_provider.reset_mock()
+        selection = await workspace.member_models(cli, config, reader=reader)
+        assert selection["models"] == []
+        reader.read_provider.assert_awaited_once_with("opencode_go", [catalog_id])
 
 
 @pytest.mark.asyncio

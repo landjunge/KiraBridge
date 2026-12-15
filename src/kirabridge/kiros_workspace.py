@@ -48,6 +48,7 @@ TOLLGATE_CLI_PROVIDERS = {
     "kiros": "openrouter",
     "opencode": "opencode_zen",
 }
+OPENCODE_CATALOG_PROVIDERS = {"opencode": "opencode_zen", "opencode-go": "opencode_go"}
 
 
 def _native_model_document(path):
@@ -206,6 +207,12 @@ async def member_models(
         return result
     if cli not in {"kiros", "grok"} and visible_cli_kind(cli, profile) != cli:
         return result
+    opencode_route = None
+    if cli == "opencode":
+        opencode_route, separator, _ = (profile.model or "").partition("/")
+        if not separator or opencode_route not in OPENCODE_CATALOG_PROVIDERS:
+            return result
+        provider = OPENCODE_CATALOG_PROVIDERS[opencode_route]
     scoped = None
     if workspace_id is not None or member_id is not None:
         try:
@@ -245,7 +252,7 @@ async def member_models(
             if cli == "opencode":
                 # Preserve the configured provider-qualified route.
                 prefix, sep, model_id = model.partition("/")
-                if not sep or prefix not in {"opencode", "opencode-go"} or not model_id:
+                if not sep or prefix != opencode_route or not model_id:
                     continue
             else:
                 model_id = model
