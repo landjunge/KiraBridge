@@ -14,9 +14,13 @@ PREFIX = "kiros:"
 
 def _registry():
     registry = _host_registry()
+    try:
+        from kiros.host_overview import read_registry_strict
+    except ImportError as cause:
+        raise BridgeError("session_unavailable", "KirOS session registry is unavailable") from cause
     if not registry or not hasattr(registry, "client_request"):
         raise BridgeError("session_unavailable", "KirOS session registry is unavailable")
-    return registry
+    return registry, read_registry_strict
 
 
 def _live(record):
@@ -41,9 +45,12 @@ def _live(record):
     return generation
 
 
-def _list_records(registry):
+def _list_records(read):
     try:
-        return registry.read_registry()
+        records = read()
+        if not all(isinstance(record, dict) for record in records):
+            raise ValueError("Invalid KirOS session record")
+        return records
     except Exception as cause:
         raise BridgeError(
             "session_unavailable", "KirOS session registry could not be read"
@@ -59,7 +66,7 @@ def _socket_available(registry, session):
 
 
 def catalog():
-    registry = _registry()
+    registry, read_records = _registry()
     return [
         {
             "pane_id": PREFIX + row["id"],
@@ -73,17 +80,17 @@ def catalog():
             "transport": "kiros",
             "control_available": _socket_available(registry, row["id"]),
         }
-        for row in _list_records(registry)
+        for row in _list_records(read_records)
         if _live(row)
     ]
 
 
 def _select(pane, pid):
-    registry = _registry()
+    registry, read_records = _registry()
     session = pane.removeprefix(PREFIX)
     matches = [
         row
-        for row in _list_records(registry)
+        for row in _list_records(read_records)
         if row.get("id") == session and row.get("pid") == pid and _live(row)
     ]
     if len(matches) != 1:

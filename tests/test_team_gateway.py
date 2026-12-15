@@ -292,25 +292,23 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert body["action"] == "bridge.input"
         return {**identity, "paste_event_sent": bool(body["text"]), "return_sent": body["submit"]}
 
-    registry = SimpleNamespace(
-        read_registry=lambda: [
-            {
-                "id": session,
-                "pid": pid,
-                "generation": f"test:{pid}:{birth(pid)}",
-                "bridge_session": session,
-                "state": "running",
-                "owner": "swift",
-                "owner_confirmed": True,
-                "cli": "codex",
-                "team_id": "workspace",
-                "member_id": f"worker-{pid}",
-            }
-            for session, pid in pids.items()
-        ],
-        client_request=client_request,
-    )
-    monkeypatch.setattr(kiros_terminal, "_registry", lambda: registry)
+    records = [
+        {
+            "id": session,
+            "pid": pid,
+            "generation": f"test:{pid}:{birth(pid)}",
+            "bridge_session": session,
+            "state": "running",
+            "owner": "swift",
+            "owner_confirmed": True,
+            "cli": "codex",
+            "team_id": "workspace",
+            "member_id": f"worker-{pid}",
+        }
+        for session, pid in pids.items()
+    ]
+    registry = SimpleNamespace(client_request=client_request)
+    monkeypatch.setattr(kiros_terminal, "_registry", lambda: (registry, lambda: records))
     monkeypatch.setattr(kiros_terminal, "_socket_available", lambda *_: True)
     monkeypatch.setattr(
         kiros_terminal,
@@ -374,6 +372,9 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
             for session in pids
             for action in ("read", "read", "input", "read", "input")
         ]
+        records.append(None)
+        unavailable = await pool.call(peer, "session_catalog", {"transport": "kiros"})
+        assert unavailable.structuredContent["error"]["code"] == "session_unavailable"
     finally:
         await pool.__aexit__(None, None, None)
 
