@@ -374,6 +374,8 @@ KiraBridge uses the local TollGate budget gate and usage ledger. Both work witho
 
 For paid OpenRouter turns from a registered KirOS worker, the operator can map the existing worker ID under `workflow_control.openrouter_workers` to an existing TollGate project, workflow and consumer. Set the exact KirOS workspace and KiraBridge profile, plus allowed TollGate account IDs and their local environment references. The authenticated session, its process generation, the saved model and access, and the TollGate reservation must agree before sending. Set the budget in TollGate. Changing the saved model or access keeps the same budget lane.
 
+The Hausmeister review uses the existing ThreadDesk order ID and prompt. If ThreadDesk confirms that it could not book a job, KiraBridge returns those values for the explicit KirOS order. KiraBridge requires the exact operator-bound Hausmeister session and the same order ID at admission and execution.
+
 When KiraBridge records usage for a verified team assignment, it passes the work ID to a compatible TollGate recorder. Older recorders still receive one booking without the reference. The ID comes from the sealed assignment. Prompts and provider responses cannot supply it.
 
 The Agent Authority observation export includes the work ID for an owned task only when the sealed request still matches and the reader has team read access and active membership. The reference identifies the assignment. It does not authenticate the exported event or prove completion.

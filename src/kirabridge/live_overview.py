@@ -497,6 +497,15 @@ async def ask_hausmeister(
             "job_id": None,
             "error": (result.get("error") or {}).get("code") or "enqueue_failed",
         }
+    if (
+        inner.get("ok") is False and inner.get("error") == "kiros_handoff_unavailable"
+        and "job" in inner and inner["job"] is None
+    ):
+        return {
+            "requested": False, "duplicate": bool(value.get("duplicate")),
+            "job_id": None, "error": "kiros_handoff_unavailable",
+            "handoff": {"order_id": operation, "order": order},
+        }
     return {
         "requested": bool(inner.get("ok")),
         "duplicate": bool(inner.get("duplicate") or value.get("duplicate")),

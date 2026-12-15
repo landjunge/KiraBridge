@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 import uuid
+from hashlib import sha256
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -80,6 +81,19 @@ class TaskManager:
         if named or bound is not None:
             if not named or bound is None or not self._credential_session_active(principal, bound[0]):
                 raise BridgeError("credential_session_conflict", "Original task session and route are required")
+        order = task["args"].get("housekeeper_order")
+        if order is not None:
+            self._authorize_housekeeper(principal, bound[0] if bound else None, order, task["id"], named)
+
+    def _authorize_housekeeper(self, principal, session, order_id, task_id, named):
+        from kirabridge.roles import housekeeper_assignment
+
+        stable_id = "kiros-order-" + sha256(f"{principal}\0{order_id}".encode()).hexdigest()
+        if (
+            not named or stable_id != task_id or not session
+            or housekeeper_assignment(self.config.roles, principal, session) is None
+        ):
+            raise BridgeError("housekeeper_order_denied", "The bound Hausmeister session and order are required")
 
     def _credential_session_active(self, principal: str, session: str) -> bool:
         from kirabridge.session_identity import reporter_identity
@@ -120,6 +134,7 @@ class TaskManager:
         if len(canonical(request.model_dump()).encode()) > self.config.max_task_bytes:
             raise BridgeError("payload_limit", "Task exceeds configured byte limit")
         requires_session = self.requires_credential_session(request.operation, request.arguments.get("agent"))
+        order = request.arguments.get("housekeeper_order") if request.operation == "agent.execute" else None
         with self.store.transaction():
             existing = self.store.db.execute(
                 "SELECT id,request_hash,state FROM tasks WHERE principal=? AND idem=?",
@@ -139,6 +154,8 @@ class TaskManager:
                         raise BridgeError(
                             "credential_session_conflict", "Original task session is required"
                         )
+                if order is not None:
+                    self._authorize_housekeeper(principal, bound[0] if bound else None, order, existing["id"], requires_session)
                 route = self.store.db.execute(
                     "SELECT target FROM completion_routes WHERE task_id=?", (existing["id"],)
                 ).fetchone()
@@ -168,6 +185,10 @@ class TaskManager:
                 or not self._credential_session_active(principal, credential_session)
             ):
                 raise BridgeError("credential_session_required", "An authenticated task session is required")
+            if order is not None:
+                self._authorize_housekeeper(principal, credential_session, order, request.task_id, requires_session)
+                if request.idempotency_key != request.task_id:
+                    raise BridgeError("housekeeper_order_denied", "Reuse the original Hausmeister order key")
             self.store.assert_accepting(
                 continuation_id=request.task_id,
                 principal=principal,

@@ -723,3 +723,20 @@ async def test_events_during_timer_schedule_one_followup(monkeypatch):
         await overview.maintain()
     await overview.inflight
     assert calls == ["timer", "event"]
+
+
+async def test_explicit_hausmeister_handoff_retains_order_id_and_prompt(monkeypatch):
+    async def unavailable(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        return {
+            "success": True,
+            "value": {"result": {"ok": False, "error": "kiros_handoff_unavailable", "job": None}},
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", unavailable)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+    first = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    second = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    assert first == second
+    assert first["requested"] is False and first["job_id"] is None
+    assert first["handoff"]["order"] == lo.hausmeister_order(document)
+    assert first["handoff"]["order_id"].startswith("overview-review-")

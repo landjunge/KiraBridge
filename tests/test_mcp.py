@@ -592,3 +592,52 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
             await bridge._execute_operation(stored, None, None)
         assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
         assert bridge.store.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
+
+
+async def test_housekeeper_order_requires_bound_session_and_stable_order_id(http_bridge):
+    from hashlib import sha256
+
+    from kirabridge.bridge_core.config import AgentConfig
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+    from kirabridge.roles import HousekeeperBinding
+    from kirabridge.session_identity import issue
+
+    bridge, endpoint = http_bridge
+    bridge.config.principals["local"].permission_level = "ask"
+    bridge.config.principals["local"].agents.append("routed")
+    bridge.config.agents["routed"] = AgentConfig(
+        kind="openrouter_api", model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY", openrouter_credential_routes={},
+    )
+    bound, key = issue(bridge.store, "local", "kiros")
+    sibling, sibling_key = issue(bridge.store, "local", "kiros")
+    bridge.config.roles.housekeeper = HousekeeperBinding(principal="local", session_id=bound)
+    order_id = "overview-review-synthetic"
+    task_id = "kiros-order-" + sha256(f"local\0{order_id}".encode()).hexdigest()
+    task = request("agent.execute", {
+        "agent": "routed", "prompt": "Existing synthetic review",
+        "cwd": bridge.config.principals["local"].roots[0], "housekeeper_order": order_id,
+    }, task_id=task_id)
+
+    async with MCPClientPool() as clients:
+        for name, session in (("bound", f"{bound}:{key}"), ("sibling", f"{sibling}:{sibling_key}")):
+            await clients.connect(Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session))
+
+        async def submit(name, body):
+            return (await clients.call(name, "task_request", {
+                "request": body,
+            })).structuredContent
+
+        serialized = task.model_dump()
+        assert (await submit("sibling", serialized))["error"]["code"] == "housekeeper_order_denied"
+        assert (await submit("bound", {**serialized, "task_id": "other"}))["error"]["code"] == "housekeeper_order_denied"
+        assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
+        assert (await submit("bound", serialized))["state"] == "created"
+        assert (await submit("bound", serialized))["id"] == task_id
+
+        stored = bridge.store.get(task_id, "local")
+        bridge.tasks.authorize_credential_session(stored)
+        bridge.config.roles.housekeeper = None
+        with pytest.raises(BridgeError, match="bound Hausmeister session"):
+            await bridge._execute_operation(stored, None, None)
+        assert bridge.store.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
