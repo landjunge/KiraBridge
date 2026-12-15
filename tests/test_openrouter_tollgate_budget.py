@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import json
 
 from contextlib import closing
 from decimal import Decimal
@@ -19,7 +20,14 @@ from kirabridge.configured_workflow import package_fingerprint
 from kirabridge.agent_manager.openrouter import OpenRouterAdapter, ScopedCredentials
 from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
 from kirabridge.bridge_core.config import AgentConfig
-from test_openrouter_adapter import _args, _callback, _tollgate_catalog_reader
+from test_openrouter_adapter import (
+    _args,
+    _callback,
+    _fake_task_proxy,
+    _function_response,
+    _tollgate_catalog_reader,
+    _tool_enabled_config,
+)
 
 
 async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
@@ -171,6 +179,77 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             adapter.resume_budget_pause(task_id, evidence["pause_id"])
         assert (await asyncio.wait_for(task, timeout=5))["success"]
         assert sends == [f"Bearer synthetic-key-{winner}", f"Bearer synthetic-key-{denied}"]
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    # Make the second request cost more than the first by retaining a large tool result.
+    tool_value = "prior-result-" + "x" * 8000
+    proxy = _fake_task_proxy(monkeypatch, tool_result=SimpleNamespace(
+        isError=False, structuredContent={"result": tool_value}, content=[],
+    ))
+    bodies = []
+
+    def tool_provider(request):
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            response = _function_response()
+        else:
+            assert len(bodies) == 2
+            response = {
+                "id": "tool-final", "choices": [
+                    {"message": {"content": "finished"}, "finish_reason": "stop"},
+                ],
+            }
+        response.update(model=model, usage={"cost": "0.000001"})
+        return httpx.Response(200, json=response)
+
+    async def read_tool_catalog(provider, model_ids):
+        result = await read_provider(provider, model_ids)
+        result["models"][0]["capabilities"].append("tools")
+        return result
+
+    tool_adapter = OpenRouterAdapter(
+        bridge_config=object(),
+        client_factory=lambda **kw: httpx.AsyncClient(
+            transport=httpx.MockTransport(tool_provider), **kw
+        ),
+        model_catalog_reader=SimpleNamespace(
+            read_provider=read_tool_catalog, read_openrouter=reader.read_openrouter,
+        ),
+        scoped_credentials=adapter.scoped_credentials,
+        paid_dispatcher=dispatch,
+    )
+    tool_task_id = "tool-task-with-existing-results"
+    grants[tool_task_id] = grants[denied]
+    tool_config = _tool_enabled_config(
+        model=model,
+        openrouter_fallback_models=[],
+        openrouter_credential_routes={model: {"sources": [{"reference": refs[denied]}]}},
+        openrouter_credential_source="environment",
+        openrouter_allow_paid=True,
+        openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=16000,
+        openrouter_max_tool_result_bytes=12000,
+        openrouter_paid_max_cost_usd=Decimal("0.001"),
+    )
+    control.configure_budget(scope, "agent", "agent-budget", 220, authorize_increase=True)
+    pause_ready.clear()
+    task = asyncio.create_task(tool_adapter.execute(
+        {"id": tool_task_id, "principal": "local"},
+        _args(local_tools=True, mcp_operations=["file.write"], pause_on_budget=True),
+        tool_config, ["/tmp"], _callback, observe,
+    ))
+    try:
+        await asyncio.wait_for(pause_ready.wait(), timeout=5)
+        assert len(bodies) == len(proxy["calls"]) == 1
+        control.configure_budget(scope, "agent", "agent-budget", 900, authorize_increase=True)
+        assert tool_adapter.resume_budget_pause(tool_task_id, evidence["pause_id"])["resumed"]
+        assert (await asyncio.wait_for(task, timeout=5))["success"]
+        tool_messages = [message for message in bodies[1]["messages"] if message["role"] == "tool"]
+        assert len(bodies) == 2 and len(proxy["calls"]) == len(tool_messages) == 1
+        assert tool_value in tool_messages[0]["content"]
     finally:
         if not task.done():
             task.cancel()
