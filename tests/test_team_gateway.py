@@ -245,21 +245,30 @@ async def test_worker_inbox_is_exact_and_ack_is_explicit_without_coordinator(htt
         await pool.__aexit__(None, None, None)
 
 
+@pytest.mark.parametrize(("peer", "principal"), [("owner", "local"), ("connector", "chatgpt")])
 async def test_kiros_terminal_control_reuses_authenticated_session_operations(
-    http_bridge, monkeypatch
+    http_bridge, monkeypatch, peer, principal
 ):
     from types import SimpleNamespace
 
     from kirabridge import kiros_terminal
 
-    bridge, _, pool = await setup_team(http_bridge, coordinator=None)
-    policy = bridge.config.principals["local"]
+    bridge, endpoint, pool = await setup_team(http_bridge, coordinator=None)
+    if principal == "chatgpt":
+        token = "chatgpt-test-" + "c" * 40
+        monkeypatch.setenv("CHATGPT_FIXTURE_TOKEN", token)
+        bridge.config.principals[principal] = bridge.config.principals["other"].model_copy(
+            deep=True, update={"token_env": "CHATGPT_FIXTURE_TOKEN"}
+        )
+        await pool.connect(Peer(peer, url=endpoint, token=token))
+    policy = bridge.config.principals[principal]
     for capability in (
         "session.catalog",
         "session.inspect",
         "session.read",
         "session.input",
         "terminal.execute",
+        "task.read",
     ):
         if capability not in policy.capabilities:
             policy.capabilities.append(capability)
@@ -316,33 +325,39 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
             "operation": "session.input",
             "arguments": {**target, **arguments},
         }
-        queued = await pool.call("owner", "task_submit", {"request": payload})
+        queued = await pool.call(peer, "task_request", {"request": payload})
         assert queued.structuredContent["id"] == task_id
-        await bridge.tasks.wait("local", task_id)
-        return (await pool.call("owner", "task_get", {"task_id": task_id})).structuredContent
+        await bridge.tasks.wait(principal, task_id)
+        return (await pool.call(peer, "task_get", {"task_id": task_id})).structuredContent
 
     try:
-        catalog = await pool.call("owner", "session_catalog", {"transport": "kiros"})
+        catalog = await pool.call(peer, "session_catalog", {"transport": "kiros"})
         assert {row["pane_id"] for row in catalog.structuredContent["sessions"]} == {
+            f"kiros:{session}" for session in pids
+        }
+        generic_catalog = await pool.call(
+            peer, "read_query", {"query": {"operation": "session.catalog", "transport": "kiros"}}
+        )
+        assert {row["pane_id"] for row in generic_catalog.structuredContent["sessions"]} == {
             f"kiros:{session}" for session in pids
         }
         for session, pid in pids.items():
             target = {"pane_id": f"kiros:{session}", "expected_pid": pid}
-            read = await pool.call("owner", "session_read", target)
+            read = await pool.call(peer, "session_read", target)
             assert read.structuredContent["text"] == f"output from {session}"
             cursor = read.structuredContent["next_cursor"]
             assert len(cursor) == 64 and cursor != "a" * 64
-            next_read = await pool.call("owner", "session_read", {**target, "since": cursor})
+            next_read = await pool.call(peer, "session_read", {**target, "since": cursor})
             assert next_read.structuredContent["follow"] == "unchanged"
             other_pid = next(value for value in pids.values() if value != pid)
-            stale = await pool.call("owner", "session_read", {**target, "expected_pid": other_pid})
+            stale = await pool.call(peer, "session_read", {**target, "expected_pid": other_pid})
             assert stale.structuredContent["error"]["code"] == "session_selection_changed"
 
             written = await submit(f"kiros-terminal-write-{pid}", target, text=f"notice {session}")
             assert written["state"] == "completed", written
             assert requests[-1]["text"] == f"notice {session}"
             assert requests[-1]["submit"] is False
-            staged = await pool.call("owner", "session_read", target)
+            staged = await pool.call(peer, "session_read", target)
             returned = await submit(
                 f"kiros-terminal-return-{pid}",
                 target,
