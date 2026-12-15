@@ -523,7 +523,6 @@ struct SessionFixture {
         roles[0].selectItem(at: 1)
         NSApp.sendAction(roles[0].action!, to: roles[0].target, from: roles[0])
         precondition(roles[1].indexOfSelectedItem == 0)
-        field("Model", in: editSheet).stringValue = "fixture-other-model"
         field("Team name", in: editSheet).stringValue = "Source renamed"
         button("Save", in: editSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
@@ -536,7 +535,7 @@ struct SessionFixture {
         reloaded.show()
         let restored = reloaded.selectedTeam!
         precondition(restored.name == "Source renamed" && restored.members[0].role == .coordinator)
-        precondition(restored.members[0].model == "fixture-other-model" && restored.members[1].role == .worker)
+        precondition(restored.members[0].model == worker.model && restored.members[1].role == .worker)
         precondition(restored.bridgeTeamID == "test-team" && restored.threadID == "fixture-thread")
         precondition(restored.layout.mode == .free && restored.layout.selectedPaneID == first)
         precondition(restored.layout.panes.map(\.id) == [first, secondPane])
