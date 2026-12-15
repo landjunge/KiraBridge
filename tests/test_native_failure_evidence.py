@@ -458,6 +458,18 @@ CASES = [
     ),
     (
         "accessibility.inspect",
+        "WebKit accessibility guest could not be attested",
+        False,
+        "accessibility_webkit_attestation",
+    ),
+    (
+        "accessibility.inspect",
+        "WebKit accessibility connector parent or window did not match",
+        False,
+        "accessibility_webkit_connector",
+    ),
+    (
+        "accessibility.inspect",
         "WebKit accessibility connector changed or crosses the target window",
         False,
         "accessibility_webkit_connector",
@@ -583,6 +595,7 @@ async def test_validated_failure_keeps_safe_stage_and_helper_binding(
                     "target_revalidation",
                     "accessibility_owner_check",
                     "accessibility_webkit_connector",
+                    "accessibility_webkit_attestation",
                 }
                 else "macos_resource_limit"
                 if stage == "accessibility_resource_limit"

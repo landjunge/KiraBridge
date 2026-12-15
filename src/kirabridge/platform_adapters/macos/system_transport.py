@@ -248,6 +248,10 @@ def _failure_stage(operation, error):
             ),
             "Accessibility child belongs to a different application": "accessibility_owner_check",
             "Accessibility element owner cannot be confirmed": "accessibility_owner_check",
+            "WebKit accessibility guest could not be attested": "accessibility_webkit_attestation",
+            "WebKit accessibility connector parent or window did not match": (
+                "accessibility_webkit_connector"
+            ),
             "WebKit accessibility connector changed or crosses the target window": (
                 "accessibility_webkit_connector"
             ),

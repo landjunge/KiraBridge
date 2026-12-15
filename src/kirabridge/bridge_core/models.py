@@ -40,6 +40,7 @@ class NativeFailureEvidence(BaseModel):
         "accessibility_batch_read",
         "accessibility_owner_check",
         "accessibility_webkit_connector",
+        "accessibility_webkit_attestation",
         "accessibility_resource_limit",
         "accessibility_tree_timeout",
         "accessibility_tree_changed",

@@ -326,12 +326,15 @@ enum SystemControl {
         pid: (Node) throws -> pid_t, role: (Node) throws -> String?,
         relation: (Node, String) throws -> Node?, children: (Node) throws -> [Node],
         attested: () throws -> Bool, stillAttested: () throws -> Bool) throws -> Node {
-        guard try attested(), try role(connector) == kAXGroupRole,
+        guard try attested() else {
+            throw failure("macos_target_changed", "WebKit accessibility guest could not be attested")
+        }
+        guard try role(connector) == kAXGroupRole,
               try relation(connector, kAXParentAttribute) == parent,
               let window = try relation(parent, kAXWindowAttribute), try pid(window) == owner,
               try role(window) == kAXWindowRole,
               try relation(connector, kAXWindowAttribute) == window else {
-            throw failure("macos_target_changed", "Accessibility child belongs to a different application")
+            throw failure("macos_target_changed", "WebKit accessibility connector parent or window did not match")
         }
         let presented = try children(connector)
         guard presented.count == 1, let scrollArea = presented.first, try pid(scrollArea) == owner,
