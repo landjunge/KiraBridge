@@ -1345,6 +1345,19 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 "automatic_retry": False,
             }
 
+    @server.tool(annotations=write)
+    async def task_resume_budget(task_id: str, pause_id: str, ctx: Context) -> dict[str, Any]:
+        """Resume one still-live OpenRouter budget pause from the original authenticated session."""
+        def resume():
+            principal = identity(ctx)
+            bridge.security.principal(principal, "agent.execute")
+            session = session_of(ctx, principal)
+            if session is None or session != bridge.tasks.credential_session(task_id, principal):
+                raise BridgeError("credential_session_conflict", "Original task session is required")
+            return bridge.agents.adapters["openrouter_api"].resume_budget_pause(task_id, pause_id)
+
+        return safe(resume)
+
     @server.tool(annotations=read)
     async def task_get(task_id: str, ctx: Context) -> dict[str, Any]:
         """Read own task and evidence; completed image/capture tasks include MCP images.

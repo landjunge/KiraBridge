@@ -49,6 +49,9 @@ class BudgetDenied(BridgeError):
         super().__init__("tollgate_budget_denied", "TollGate denied this paid call")
         self.call_id = call_id
         self.attempt_id = receipt["attempt_id"]
+        self.resumable = receipt["reason_code"] in {
+            "BUDGET_EXCEEDED", "ADMISSION_DENIED", "DAY_LIMIT_DENIED",
+        }
 
 
 class TollGateOpenRouterDispatcher:

@@ -57,7 +57,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     def send(request):
         sends.append(request.headers["Authorization"])
         return httpx.Response(200, json={
-            "model": model, "id": "test-gen", "usage": {"cost": "0.000006"},
+            "model": model, "id": f"test-gen-{len(sends)}", "usage": {"cost": "0.000006"},
             "choices": [{"message": {"content": "done"}, "finish_reason": "stop"}],
         })
 
@@ -76,7 +76,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
         paid_dispatcher=dispatch,
     )
 
-    def turn(name):
+    def turn(name, *, pause=False, progress=_callback):
         config = AgentConfig(
             kind="openrouter_api", model=model, openrouter_fallback_models=[],
             openrouter_credential_routes={model: {"sources": [{"reference": refs[name]}]}},
@@ -85,7 +85,9 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             openrouter_paid_max_cost_usd=Decimal("0.001"),
         )
         return adapter.execute(
-            {"id": name, "principal": "local"}, _args(), config, ["/tmp"], _callback, _callback
+            {"id": name, "principal": "local"},
+            _args(pause_on_budget=pause),
+            config, ["/tmp"], _callback, progress,
         )
 
     results = await asyncio.gather(turn("A"), turn("B"), return_exceptions=True)
@@ -144,3 +146,32 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     assert paid_sends == [refs[denied]]
     budget, = control.status(scope)["budgets"]
     assert (budget["spent"], budget["reserved"]) == (10, 0)
+
+    control.configure_budget(scope, "agent", "agent-budget", 10)
+    pause_ready = asyncio.Event()
+    evidence = {}
+
+    async def observe(event):
+        if event["event"] == "tollgate_budget_paused":
+            evidence.update(event)
+            pause_ready.set()
+
+    task_id = "paused-live-task"
+    refs[task_id] = refs[denied]
+    grants[task_id] = grants[denied]
+    task = asyncio.create_task(turn(task_id, pause=True, progress=observe))
+    try:
+        await asyncio.wait_for(pause_ready.wait(), timeout=5)
+        assert not task.done()
+        with pytest.raises(BridgeError, match="no longer available"):
+            adapter.resume_budget_pause(task_id, "stale")
+        control.configure_budget(scope, "agent", "agent-budget", 30, authorize_increase=True)
+        assert adapter.resume_budget_pause(task_id, evidence["pause_id"])["resumed"]
+        with pytest.raises(BridgeError, match="no longer available"):
+            adapter.resume_budget_pause(task_id, evidence["pause_id"])
+        assert (await asyncio.wait_for(task, timeout=5))["success"]
+        assert sends == [f"Bearer synthetic-key-{winner}", f"Bearer synthetic-key-{denied}"]
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)

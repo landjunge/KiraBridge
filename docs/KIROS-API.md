@@ -61,3 +61,12 @@ sources = [
   { reference = "env:OPENROUTER_API_KEY_PROJECT_FALLBACK" },
 ]
 ```
+
+An account-bound OpenRouter task may request `pause_on_budget: true` in its
+agent arguments. A confirmed pre-dispatch budget or admission denial then
+publishes `evidence.event = tollgate_budget_paused` and an opaque
+`evidence.pause_id` while the original task keeps its existing deadline.
+`task_resume_budget(task_id, pause_id)` requires the original authenticated
+session and consumes the pause once. It releases the live adapter to request
+a fresh TollGate reservation for the same unsent call. This does not grant
+budget or confirm dispatch, and a service restart or expiry ends the pause.

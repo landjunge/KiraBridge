@@ -142,6 +142,20 @@ async def test_scoped_api_alias_uses_authenticated_session_and_exact_key(http_br
             "SELECT 1 FROM tasks WHERE id=?", ("credential-no-session",)
         ).fetchone() is None
         assert called == expected
+        task_id = "credential-route-0"
+        pause = asyncio.get_running_loop().create_future()
+        adapter.budget_pauses[task_id] = ("exact-pause", pause)
+        try:
+            request = {"task_id": task_id, "pause_id": "exact-pause"}
+            denied = await pool.call("principal-only", "task_resume_budget", request)
+            assert denied.structuredContent["error"]["code"] == "credential_session_conflict"
+            assert not pause.done()
+            accepted = await pool.call("with-session", "task_resume_budget", request)
+            assert accepted.structuredContent == {"id": task_id, "resumed": True}
+            duplicate = await pool.call("with-session", "task_resume_budget", request)
+            assert duplicate.structuredContent["error"]["code"] == "budget_pause_unavailable"
+        finally:
+            adapter.budget_pauses.pop(task_id, None)
 
 
 async def test_worker_inbox_is_exact_and_ack_is_explicit_without_coordinator(http_bridge):

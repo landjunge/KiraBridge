@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from kirabridge.agent_manager.openrouter_budget import BudgetDenied
 from kirabridge.agent_manager.openrouter_credentials import (
     exact_local_credential,
     keychain_or_opencode_credential,
@@ -289,6 +291,25 @@ class OpenRouterAdapter:
         self.model_catalog_reader = model_catalog_reader
         self.scoped_credentials = scoped_credentials
         self.paid_dispatcher = paid_dispatcher
+        self.budget_pauses = {}
+
+    def resume_budget_pause(self, task_id: str, pause_id: str) -> dict:
+        pause = self.budget_pauses.get(task_id)
+        if pause is None or pause[0] != pause_id or pause[1].done():
+            raise BridgeError("budget_pause_unavailable", "This budget pause is no longer available")
+        pause[1].set_result(None)
+        return {"id": task_id, "resumed": True}
+
+    async def _wait_for_budget_resume(self, task_id, evidence, progress):
+        pause_id = uuid.uuid4().hex
+        future = asyncio.get_running_loop().create_future()
+        self.budget_pauses[task_id] = (pause_id, future)
+        try:
+            await progress({**evidence, "event": "tollgate_budget_paused", "pause_id": pause_id})
+            await future
+        finally:
+            self.budget_pauses.pop(task_id, None)
+        await progress({**evidence, "event": "provider_request_prepared"})
 
     async def execute(self, task, args, config, roots, running, progress) -> dict:
         try:
@@ -598,11 +619,20 @@ class OpenRouterAdapter:
                             )
                         return await self._post_chat(client, body, config, get_key=get_key)
 
-                    raw = await self.paid_dispatcher(
-                        task=task, model=model, turn=turn, quote_usd=turn_bound,
-                        request_hash=digest(body), credential_identity=credential_identity,
-                        selected_reference=selected_reference, send=send,
-                    )
+                    dispatch_args = {
+                        "task": task, "model": model, "turn": turn, "quote_usd": turn_bound,
+                        "request_hash": digest(body), "credential_identity": credential_identity,
+                        "selected_reference": selected_reference, "send": send,
+                    }
+                    while True:
+                        try:
+                            raw = await self.paid_dispatcher(**dispatch_args)
+                            break
+                        except BudgetDenied as denial:
+                            if not denial.resumable or not args.pause_on_budget or credential_identity is None:
+                                raise
+                            await self._wait_for_budget_resume(task["id"], request_evidence, progress)
+                            dispatch_args["resume_after"] = denial
                 final_result, choice, message = self._parse_completion(raw)
                 if final_result.get("model") != model:
                     # An upstream call may have happened. Never dispatch tools or retry.
