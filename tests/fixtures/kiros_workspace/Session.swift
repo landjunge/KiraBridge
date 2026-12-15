@@ -55,7 +55,8 @@ struct SessionFixture {
                                                  arguments: [], environment: nil)
             let result = FamilyTerminal(document: document, verifyStart: { true }, localize: { L($0) },
                                         startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor },
-                                        allowsWorkerInbox: { true }, allowsTerminalControl: { true }) { complete in
+                                        allowsWorkerInbox: { true }, allowsTerminalControl: { true },
+                                        readClipboard: { "clipboard-draft" }) { complete in
                 var prepared = FamilyTerminal.Prepared(command: command, bridgeSessionID: route) { done in
                     DispatchQueue.main.async {
                         released.insert(route)
@@ -125,6 +126,7 @@ struct SessionFixture {
         sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
         sidebar.onEditKirOSMember = { workspace.editTeamMember($0) }
         workspace.onContextChanged = { [weak workspace] team, member in
+            workspace?.showsTeamMenuInCenter = sidebar.view.isHidden || workspace?.isSolo == true
             sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
                               member: member?.id, visible: true,
                               processes: workspace?.profileProcesses ?? [:])
@@ -154,6 +156,8 @@ struct SessionFixture {
         let soloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
         precondition((soloCard.accessibilityValue() as? String)?.contains("Not started") == true)
         precondition(soloCard.accessibilityPerformPress() && created.isEmpty)
+        precondition(!button("Start", in: owner).isHiddenOrHasHiddenAncestor)
+        print("Solo shows Add worker, confirms the card, and offers a separate visible Start")
         workspace.createTeam()
         let createSheet = owner.attachedSheet!
         precondition(field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
@@ -400,6 +404,18 @@ struct SessionFixture {
         precondition((aAfter["text"] as? String)?.contains("second-only") == false)
         precondition((bAfter["text"] as? String)?.contains("first-only") == false)
         print("Both exact KirOS terminal endpoints respected process identity")
+        let paste = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                     timestamp: 0, windowNumber: owner.windowNumber, context: nil,
+                                     characters: "v", charactersIgnoringModifiers: "v",
+                                     isARepeat: false, keyCode: 9)!
+        precondition(b.view.performKeyEquivalent(with: paste))
+        precondition(awaitText("clipboard-draft", in: b))
+        let pasted = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((pasted["text"] as? String)?.contains("owned-echo: clipboard-draft") == false)
+        b.view.evaluateJavaScript("terminal.input('\\r', true)")
+        precondition(awaitText("owned-echo: clipboard-draft", in: b))
+        print("Command-V filled the visible terminal and waited for explicit Return")
+
         if let location = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"] {
             let directory = URL(fileURLWithPath: location, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -549,10 +565,23 @@ struct SessionFixture {
         precondition(workspace.selectedTeam?.name == "Edited after refresh")
         precondition(a.processID == pidA && b.processID == pidB)
 
+        workspace.selectTeam(nil)
+        precondition(workspace.isSolo && workspace.selectedTeam?.bridgeTeamID == nil)
+        let savedSoloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
+        precondition(savedSoloCard.accessibilityPerformPress() && created.count == 2)
+        button("Start", in: owner).performClick(nil)
+        precondition(created.count == 3)
+        let soloTerminal = created[2]
+        let soloPID = awaitPID(soloTerminal)
+        precondition(soloTerminal.view.window === owner && !soloTerminal.view.isHiddenOrHasHiddenAncestor)
+        precondition(awaitText("owned-fixture: \(soloPID)", in: soloTerminal))
+        precondition(a.processID == pidA && b.processID == pidB)
+        print("Explicit Start opened the solo worker terminal in the same workspace")
+
         var closed = false
         workspace.closeTerminals { closed = true }
-        precondition(wait { closed && absent(pidA) && absent(pidB) })
-        precondition(released == ["codex#1", "codex#2"])
+        precondition(wait { closed && absent(pidA) && absent(pidB) && absent(soloPID) })
+        precondition(released == ["codex#1", "codex#2", "codex#3"])
         owner.close()
         print("Two real PTYs retained across layouts, detach, reattach and team changes")
     }

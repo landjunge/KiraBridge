@@ -5,12 +5,13 @@ import Darwin
 
 private final class FamilyTerminalWebView: WKWebView {
     var pasteText: ((String) -> Void)?
+    var readClipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v",
            let pasteText {
-            if let text = NSPasteboard.general.string(forType: .string) { pasteText(text) }
+            if let text = readClipboard() { pasteText(text) }
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -123,6 +124,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
          startSurface: ((WKWebView) -> Bool)? = nil,
          allowsWorkerInbox: @escaping () -> Bool = { false },
          allowsTerminalControl: @escaping () -> Bool = { false },
+         readClipboard: (() -> String?)? = nil,
          prepare: @escaping (@escaping (Result<Prepared, LaunchFailure>) -> Void) -> Void) {
         self.document = document.resolvingSymlinksInPath()
         self.prepare = prepare
@@ -137,6 +139,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         let terminalView = FamilyTerminalWebView(frame: .zero, configuration: configuration)
         view = terminalView
         super.init()
+        if let readClipboard { terminalView.readClipboard = readClipboard }
         terminalView.pasteText = { [weak self] text in self?.pasteFromClipboard(text) }
         view.configuration.userContentController.add(Handler(owner: self), name: "familyTerminal")
         view.navigationDelegate = self

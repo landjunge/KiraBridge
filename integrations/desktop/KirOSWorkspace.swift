@@ -902,7 +902,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             properties.isHidden = true
             return
         }
-        let rows: [NSView]
+        var rows: [NSView]
         switch tab {
         case .overview:
             rows = [propertiesText("CLI · \(member.cli.displayName)"),
@@ -910,11 +910,19 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                                                  "Launch model · \(member.launchModelLabel)")),
                     propertiesText(workspaceText("Gespeicherte Teamrolle · \(member.roleTitle)",
                                                  "Saved team role · \(member.roleTitle)"))]
+            if team.isSolo {
+                rows.removeLast()
+                rows.append(profileStart(for: member, in: team))
+            }
         case .configuration:
-            let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
-                self?.editTeamMember(member.id)
-            }, showsTitle: true)
-            rows = [edit]
+            if team.isSolo {
+                rows = [propertiesText("\(member.cli.displayName) · \(member.launchModelLabel)")]
+            } else {
+                let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
+                    self?.editTeamMember(member.id)
+                }, showsTitle: true)
+                rows = [edit]
+            }
         case .sessions:
             rows = propertySessionRows(for: member, in: team)
         case .communication:
@@ -967,9 +975,17 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 self?.selectPane(pane.id)
             }, showsTitle: true))
         }
-        let start = action(workspaceText("Neue Sitzung", "New session"), "plus", { [weak self] in
+        rows.append(profileStart(for: member, in: team))
+        return rows
+    }
+
+    private func profileStart(for member: KirOSMember, in team: KirOSTeam) -> NSButton {
+        let title = team.isSolo ? workspaceText("Starten", "Start")
+                               : workspaceText("Neue Sitzung", "New session")
+        let start = action(title, "plus", { [weak self] in
             guard let self, self.selectedTeam == team, self.selectedProfile == member,
-                  self.propertiesTab == .sessions else { return }
+                  self.propertiesTab == .sessions || (team.isSolo && self.propertiesTab == .overview)
+            else { return }
             guard (try? self.store.load()) == self.workspace else {
                 self.reloadWorkspaceFromStore()
                 self.report(workspaceText("Das Team wurde geändert. Lies die aktuelle Zuordnung erneut.",
@@ -984,8 +1000,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
             start.setAccessibilityIdentifier("kiros.start.\(key).\(signature)")
         }
-        rows.append(start)
-        return rows
+        return start
     }
 
     private func action(_ title: String, _ symbol: String, _ handler: @escaping () -> Void,
@@ -1128,7 +1143,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             menu.addItem(item)
         }
         add(workspaceText("Neues Team", "New team"), #selector(createTeam))
-        if !isSolo { add(workspaceText("Team bearbeiten", "Edit team"), #selector(editSelectedTeam)) }
+        if isSolo {
+            add(workspaceText("Worker hinzufügen", "Add worker"), #selector(addSoloWorker))
+        } else {
+            add(workspaceText("Team bearbeiten", "Edit team"), #selector(editSelectedTeam))
+        }
         button.menu = menu
         return button
     }

@@ -224,7 +224,7 @@ precondition(descendants(settings.view).compactMap { $0 as? NSTextField }.contai
 NSApp.sendAction(resetButton.action!, to: resetButton.target, from: resetButton)
 precondition(panelResets == 1)
 FamilyLocalization.choose("en")
-let member = KirOSMember(cli: .kiros)
+let member = KirOSMember(cli: .kiros, model: "fixture-model")
 let team = KirOSTeam(name: "Fixture", members: [member])
 names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)

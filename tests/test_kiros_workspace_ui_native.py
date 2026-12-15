@@ -1,4 +1,4 @@
-"""Exercise the native KirOS workspace with two real, owned shell PTYs."""
+"""Exercise the native KirOS workspace with real, owned shell PTYs."""
 
 import os
 import platform
@@ -97,6 +97,9 @@ done
             ],
             env=env,
         )
+    assert "Solo shows Add worker, confirms the card, and offers a separate visible Start" in output
     assert "Exact visible worker received a direct inbox probe" in output
+    assert "Command-V filled the visible terminal and waited for explicit Return" in output
+    assert "Explicit Start opened the solo worker terminal in the same workspace" in output
     assert "Both exact KirOS terminal endpoints respected process identity" in output
     assert "Two real PTYs retained across layouts, detach, reattach and team changes" in output
