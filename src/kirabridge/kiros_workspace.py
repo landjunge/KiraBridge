@@ -113,6 +113,24 @@ def _codex_priced_labels(rows, priced_models):
     }
 
 
+def _claude_priced_labels(candidate_models, priced_models):
+    labels = {}
+    seen = set()
+    ambiguous = set()
+    for model in candidate_models:
+        match = re.fullmatch(r"claude-(opus|fable|sonnet|haiku)-(\d+)-(\d+)(-\d{8})?", model)
+        if match is None:
+            continue
+        family, major, minor, dated = match.groups()
+        label = f"{family.title()} {major}.{minor}"
+        if label in seen:
+            ambiguous.add(label)
+        seen.add(label)
+        if not dated and model in priced_models:
+            labels[label] = model
+    return {label: model for label, model in labels.items() if label not in ambiguous}
+
+
 def _native_model_ids(cli):
     home = Path.home()
     if cli == "claude":
@@ -222,6 +240,7 @@ async def member_models(
             return result
         provider = OPENCODE_CATALOG_PROVIDERS[opencode_route]
     scoped = None
+    member = None
     if workspace_id is not None or member_id is not None:
         try:
             member = _saved_model_access(workspace_id, member_id, load_workspace)
@@ -231,6 +250,8 @@ async def member_models(
             member.get("cli") != cli or not isinstance(member.get("model"), str)
             or member["model"].partition("/")[0] != opencode_route
         ):
+            return result
+        if cli == "claude" and member.get("cli") != cli:
             return result
         access = member.get("accessReference")
         if access:
@@ -263,6 +284,8 @@ async def member_models(
     else:
         native = tuple(row.get("slug") for row in codex_models) if cli == "codex" else _native_model_ids(cli)
         candidates = ((profile.model,) if profile.model else ()) + native
+        if cli == "claude" and member is not None:
+            candidates += (member.get("model"),)
         routes = {}
         for model in candidates:
             if not isinstance(model, str) or MODEL.fullmatch(model) is None:
@@ -318,6 +341,8 @@ async def member_models(
         {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}
         if live_picker else _codex_priced_labels(codex_models, pricing)
     )
+    if cli == "claude":
+        labels = _claude_priced_labels(routes.values(), pricing)
     return {
         **result,
         "status": "available",

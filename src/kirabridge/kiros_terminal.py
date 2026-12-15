@@ -253,7 +253,8 @@ async def model_status(
         "current_model": current,
         "choices": choices,
         "highlighted_row": menu["highlighted"],
-        "selection_cursor": frame["next_cursor"],
+        **({"credential_status": options.get("credential_status", "unverified")} if cli == "claude"
+           else {"selection_cursor": frame["next_cursor"]}),
         **({"current_model_matches": current == expected_model if current is not None else None}
            if expected_model is not None else {}),
     }

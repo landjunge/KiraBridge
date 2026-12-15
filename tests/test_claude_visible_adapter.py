@@ -236,3 +236,54 @@ def test_claude_model_picker_confirms_only_exact_session_selection():
         before.replace("    4. Sonnet", "  ❯ 4. Sonnet"),
     ):
         assert inspect_worker_input("claude", {**frame, "before": stale}) == {"confirmed": False}
+
+
+@pytest.mark.asyncio
+async def test_claude_model_status_keeps_paid_choices_read_only(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from kirabridge import kiros_terminal, kiros_workspace
+
+    generation = "test-generation"
+    monkeypatch.setattr(kiros_terminal, "_select", lambda *_: (None, {
+        "id": "claude#1", "cli": "claude", "generation": generation,
+        "team_id": str(uuid4()), "member_id": str(uuid4()),
+    }))
+    model = "claude-sonnet-5-5"
+    price = {"free": False, "input": "2", "output": "10"}
+    monkeypatch.setattr(kiros_workspace, "member_models", AsyncMock(return_value={
+        "native_model_labels": {"Sonnet 5.5": model}, "pricing": {model: price},
+    }))
+    frame = "\n".join([
+        "Select model",
+        "Your pick is the default for new sessions. For other models, use --model.",
+        "1. Default (recommended)  Use the default model (currently Sonnet 5.5) · $2/$10 per Mtok",
+        "❯ 2. Sonnet ✔  Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
+        "↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
+    ])
+    bridge = SimpleNamespace(
+        config=object(),
+        security=SimpleNamespace(
+            principal=lambda *_: SimpleNamespace(agents=["claude"]),
+            authorize=lambda *_: {"approval_required": False},
+        ),
+        terminal_queries=SimpleNamespace(execute=AsyncMock(return_value={
+            "text": frame, "generation": generation,
+            "next_cursor": "a" * 64, "model_picker_keys_available": True,
+        })),
+    )
+    result = await kiros_terminal.model_status(
+        bridge, "local", "kiros:claude#1", 55, cli="claude",
+        expected_generation=generation, expected_model=model,
+    )
+    assert result == {
+        "status": "observed", "session": "claude#1", "generation": generation,
+        "current_model": model, "current_model_matches": True, "highlighted_row": 2,
+        "credential_status": "unverified",
+        "choices": [{"row": 2, "model": model, "pricing": price}],
+    }
+    bridge.terminal_queries.execute.assert_awaited_once_with(
+        "local", "session.read", {"pane_id": "kiros:claude#1", "expected_pid": 55},
+    )

@@ -657,6 +657,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
+    async def kiros_claude_model_status(
+        pane_id: str, expected_pid: int, ctx: Context,
+        expected_generation: str | None = None, expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read exact priced model rows in one already-open KirOS Claude picker."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.model_status(
+                bridge, identity(ctx), pane_id, expected_pid, cli="claude",
+                expected_generation=expected_generation, expected_model=expected_model,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
     async def visible_handoff_status(handoff_id: str, ctx: Context) -> dict[str, Any]:
         """Reconcile delivery and bound local answers without sending terminal input."""
 

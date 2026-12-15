@@ -1193,3 +1193,13 @@ async def test_opencode_launch_keeps_model_state_per_member(launch_config, monke
     if sys.platform != "win32":
         assert stat.S_IMODE(state_a.stat().st_mode) == 0o700
         assert stat.S_IMODE(state_b.stat().st_mode) == 0o700
+
+
+def test_claude_picker_labels_require_exact_priced_unambiguous_versions():
+    expected = "claude-sonnet-5-5"
+    dated = "claude-sonnet-5-5-20261214"
+    assert workspace._claude_priced_labels(
+        [expected, "sonnet", "claude-haiku-5-5"], {expected},
+    ) == {"Sonnet 5.5": expected}
+    assert workspace._claude_priced_labels([dated], {dated}) == {}
+    assert workspace._claude_priced_labels([expected, dated], {expected}) == {}
