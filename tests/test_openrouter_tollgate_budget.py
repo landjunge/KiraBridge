@@ -254,3 +254,58 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
         if not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("reply", [None, b'{"id":"unknown-cost","model":"deepseek/deepseek-v4.1-flash"}'])
+async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypatch, tmp_path, reply):
+    tollgate = pytest.importorskip("tollgate")
+    from tollgate.accounting import accounts, db
+    from tollgate.workflow_control import WorkflowControl, WorkflowScope
+
+    monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
+    for name in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        importlib.import_module("tollgate.gateway.admit"),
+        "admit",
+        lambda *args, **kwargs: SimpleNamespace(allowed=True),
+    )
+    ref = "env:OPENROUTER_API_KEY_TEST"
+    with closing(db.connect()) as conn:
+        accounts.add_account(conn, "A", "openrouter", "api", credential_ref=ref)
+    scope = WorkflowScope("project", "unconfirmed-job")
+    control = WorkflowControl()
+    control.configure_budget(scope, "agent", "agent-budget", 10)
+    dispatch = TollGateOpenRouterDispatcher(
+        SimpleNamespace(source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent)),
+        lambda *_: OpenRouterBudgetGrant("project", "unconfirmed-job", "agent", "agent-budget", "A", ref),
+    )
+    sends = []
+
+    async def send(selected):
+        sends.append(selected)
+        if reply is None:
+            raise OSError("synthetic response lost")
+        return reply
+
+    request = {
+        "task": {"id": "test-task", "principal": "local"},
+        "model": "deepseek/deepseek-v4.1-flash",
+        "turn": 0,
+        "quote_usd": Decimal("0.000010"),
+        "request_hash": "a" * 64,
+        "credential_identity": CredentialIdentity("agent", "kiros#1"),
+        "selected_reference": ref,
+        "send": send,
+    }
+    with pytest.raises(UncertainExecution) as unknown:
+        await dispatch(**request)
+    assert unknown.value.code == "provider_cost_unconfirmed"
+    with pytest.raises(UncertainExecution) as duplicate:
+        await dispatch(**request)
+    assert duplicate.value.code == "provider_attempt_recorded"
+    with pytest.raises(BudgetDenied):
+        await dispatch(**{**request, "turn": 1})
+    assert sends == [ref]
+    budget, = WorkflowControl().status(scope)["budgets"]
+    assert (budget["spent"], budget["reserved"], budget["available"]) == (0, 10, 0)
