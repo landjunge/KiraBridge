@@ -815,7 +815,7 @@ async def test_openrouter_task_server_policy_binds_task_owner_args_cwd_and_read_
 
 
 @pytest.mark.parametrize("authorized_turns", [0, 1, 2])
-async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
+async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
     monkeypatch, authorized_turns
 ):
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
@@ -871,7 +871,9 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
     async def execute():
         return await OpenRouterAdapter(
             bridge_config=object(),
-            model_catalog_reader=_tollgate_catalog_reader("deepseek/deepseek-v4.1-flash"),
+            model_catalog_reader=_tollgate_catalog_reader(
+                "deepseek/deepseek-v4.1-flash", input_price="0.04", output_price="0.18",
+            ),
             paid_dispatcher=dispatch if authorized_turns else None,
         ).execute(
             {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
@@ -897,7 +899,7 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
     assert all(body["models"] == ["deepseek/deepseek-v4.1-flash"] for body in api_calls)
     assert all(body["provider"]["allow_fallbacks"] is False for body in api_calls)
     assert all(
-        body["provider"]["max_price"] == {"prompt": 0.0498, "completion": 0.1992}
+        body["provider"]["max_price"] == {"prompt": 0.04, "completion": 0.18}
         for body in api_calls
     )
     assert result["evidence"]["reported_cost_usd"] == "1E-7"

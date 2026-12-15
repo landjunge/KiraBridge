@@ -549,6 +549,11 @@ class OpenRouterAdapter:
             names = {getattr(tool, "name", None) for tool in tool_catalog}
             messages.insert(0, {"role": "system", "content": tool_guide(task, args, names)})
         models = [model]
+        million = Decimal(1_000_000)
+        max_price = (
+            {"prompt": 0, "completion": 0} if is_free else
+            {"prompt": float(input_rate * million), "completion": float(output_rate * million)}
+        )
         request_count = tool_call_count = 0
         spent_bound = Decimal(0)
         reported_cost_total = Decimal(0)
@@ -571,11 +576,10 @@ class OpenRouterAdapter:
                         "provider_input_limit", "OpenRouter context exceeds its limit"
                     )
                 if not is_free:
-                    ceiling = OPENROUTER_DEEPSEEK_MAX_PRICE
                     turn_bound = (
-                        Decimal(request_bytes + 64) * Decimal(str(ceiling["prompt"]))
-                        + Decimal(output_limit) * Decimal(str(ceiling["completion"]))
-                    ) / Decimal(1_000_000)
+                        Decimal(request_bytes + 64) * Decimal(str(max_price["prompt"]))
+                        + Decimal(output_limit) * Decimal(str(max_price["completion"]))
+                    ) / million
                     if spent_bound + turn_bound > config.openrouter_paid_max_cost_usd:
                         raise BridgeError(
                             "provider_paid_budget", "OpenRouter task exceeds its cost limit"
@@ -592,9 +596,7 @@ class OpenRouterAdapter:
                 body["usage"] = {"include": True}
                 body["provider"] = {
                     "allow_fallbacks": False,
-                    "max_price": (
-                        {"prompt": 0, "completion": 0} if is_free else OPENROUTER_DEEPSEEK_MAX_PRICE
-                    ),
+                    "max_price": max_price,
                 }
                 if not is_free and self.paid_dispatcher is None:
                     raise BridgeError(
