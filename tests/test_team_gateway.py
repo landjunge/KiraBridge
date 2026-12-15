@@ -64,16 +64,32 @@ async def test_scoped_api_alias_uses_authenticated_session_and_exact_key(http_br
     policy.capabilities += ["agent.execute"]
     aliases = ("openrouter-test-a", "openrouter-test-b")
     policy.agents = list(aliases)
+    from kirabridge.agent_manager import openrouter as openrouter_transport
+
     expected = []
+    opened = []
+    resolve = openrouter_transport.exact_local_credential
+
+    def trace(reference):
+        opened.append(reference)
+        return resolve(reference)
+
+    monkeypatch.setattr(openrouter_transport, "exact_local_credential", trace)
+    absent = "env:OPENROUTER_API_KEY_ABSENT"
+    monkeypatch.delenv("OPENROUTER_API_KEY_ABSENT", raising=False)
     for alias, suffix in zip(aliases, ("FIRST", "SECOND"), strict=True):
         env = f"OPENROUTER_API_KEY_{suffix}"
         key = f"synthetic-{suffix.lower()}-test"
         expected.append(f"Bearer {key}")
         monkeypatch.setenv(env, key)
+        sources = [{"reference": f"env:{env}"}]
+        if suffix == "FIRST":
+            sources[0]["fallback_on"] = ["unavailable"]
+            sources.append({"reference": "env:OPENROUTER_API_KEY_UNUSED"})
+        else:
+            sources.insert(0, {"reference": absent, "fallback_on": ["unavailable"]})
         bridge.config.agents[alias] = _config(
-            openrouter_credential_routes={
-                OPENROUTER_DEFAULT_MODEL: {"sources": [{"reference": f"env:{env}"}]},
-            }
+            openrouter_credential_routes={OPENROUTER_DEFAULT_MODEL: {"sources": sources}}
         )
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-legacy-test")
     called = []
@@ -139,6 +155,8 @@ async def test_scoped_api_alias_uses_authenticated_session_and_exact_key(http_br
         denied = await submit("principal-only", aliases[0], "credential-no-session")
         assert denied["error"]["code"] == "credential_scope_unconfirmed"
         assert called == expected
+        assert absent in opened
+        assert "env:OPENROUTER_API_KEY_UNUSED" not in opened
 
 
 async def test_worker_inbox_is_exact_and_ack_is_explicit_without_coordinator(http_bridge):

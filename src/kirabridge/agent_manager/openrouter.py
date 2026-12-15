@@ -71,21 +71,30 @@ class ScopedCredentials:
         if not self.probe_local_availability:
             return self
         availability = {}
+        local_status = {}
         for model, route in routes.items():
             for source in route.sources:
                 reference = source.reference
+                if self.identity_for(task) != identity:
+                    raise BridgeError(
+                        "credential_scope_unconfirmed", "OpenRouter credential session ended"
+                    )
                 status = self.status(reference, "openrouter", model, identity)
                 if status is CredentialStatus.AVAILABLE:
-                    try:
-                        key = await self.material(reference, "openrouter", model, identity)
-                    except BridgeError:
-                        key = None
-                    status = (
-                        CredentialStatus.AVAILABLE
-                        if isinstance(key, str) and len(key) <= 4096 and _BEARER.fullmatch(key)
-                        else CredentialStatus.UNAVAILABLE
-                    )
+                    if reference not in local_status:
+                        try:
+                            key = await self.material(reference, "openrouter", model, identity)
+                        except BridgeError:
+                            key = None
+                        local_status[reference] = (
+                            CredentialStatus.AVAILABLE
+                            if isinstance(key, str) and len(key) <= 4096 and _BEARER.fullmatch(key)
+                            else CredentialStatus.UNAVAILABLE
+                        )
+                    status = local_status[reference]
                 availability[reference, model] = status
+                if status not in source.fallback_on:
+                    break
 
         def status(reference, provider, model, caller):
             current = self.status(reference, provider, model, caller)
