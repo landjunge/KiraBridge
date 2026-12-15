@@ -305,15 +305,14 @@ async def member_models(
             ):
                 continue
             price = _catalog_model_price(row)
-            if live_picker and (price is None or price["free"] is not True):
+            if price is None or (live_picker and not price["free"]):
                 continue
             if scoped is not None and (
-                price is None or price["free"] != (row["model"] in OPENROUTER_FREE_MODELS)
+                price["free"] != (row["model"] in OPENROUTER_FREE_MODELS)
                 or (not price["free"] and not scoped[1].openrouter_allow_paid)
             ):
                 continue
-            if price is not None:
-                pricing[routes[row["model"]]] = price
+            pricing[routes[row["model"]]] = price
             matches.add(row["model"])
     labels = (
         {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}

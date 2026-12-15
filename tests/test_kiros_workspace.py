@@ -842,6 +842,7 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     ("cli", "kind", "model", "provider", "catalog_id"),
     [
         ("codex", "codex", "configured-model", "codex", "configured-model"),
+        ("claude", "claude_code", "configured-model", "claude", "configured-model"),
         ("opencode", "opencode", "opencode/configured-model", "opencode_zen", "configured-model"),
         ("opencode", "opencode", "opencode-go/configured-model", "opencode_go", "configured-model"),
     ],
@@ -853,6 +854,11 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
     monkeypatch.delenv("CODEX_HOME", raising=False)
     config, _, _ = launch_config
     config.agents[cli] = AgentConfig(kind=kind, executable="/usr/local/bin/" + cli, model=model)
+    prices = [
+        {"component": component, "amount": amount, "currency": "USD",
+         "unit": "1M_tokens", "status": "official"}
+        for component, amount in (("input", "0.05"), ("output", "0.20"))
+    ]
     reader = Mock()
     reader.read_provider = AsyncMock(
         return_value={
@@ -860,7 +866,7 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
             "catalog_revision": {"epoch": "catalog", "revision": 4},
             "sync": {"stale_warning": False},
             "models": [
-                {"provider": provider, "model": catalog_id, "capabilities": ["text"]},
+                {"provider": provider, "model": catalog_id, "capabilities": ["text"], "prices": prices},
                 {"provider": provider, "model": "unconfigured-model", "capabilities": ["text"]},
             ],
         }
@@ -872,12 +878,21 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
         "status": "available",
         "models": [model],
         "credential_status": "unverified",
+        "pricing": {model: {"free": False, "input": "0.05", "output": "0.20"}},
     }
+
+    prices.clear()
+    assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
 
     reader.read_provider.return_value["sync"]["stale_warning"] = "stale"
     assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
     if provider == "opencode_go":
         reader.read_provider.return_value["sync"]["stale_warning"] = False
+        prices.extend([
+            {"component": component, "amount": "0", "currency": "USD",
+             "unit": "1M_tokens", "status": "official"}
+            for component in ("input", "output")
+        ])
         for row in reader.read_provider.return_value["models"]:
             row["provider"] = "opencode_zen"
         reader.read_provider.reset_mock()
