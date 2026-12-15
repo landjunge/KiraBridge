@@ -251,6 +251,7 @@ async def member_models(
             return result
         provider = OPENCODE_CATALOG_PROVIDERS[opencode_route]
     scoped = None
+    access_binding = None
     member = None
     if workspace_id is not None or member_id is not None:
         try:
@@ -285,6 +286,7 @@ async def member_models(
 
             reference = lane.accounts[account]
             scoped = reference, engine
+            access_binding = digest({"account": account, "lane": lane.model_dump(mode="json")})
             result["account_balance"] = await asyncio.to_thread(
                 read_account_balance, config.workflow_control, account, reference,
             )
@@ -369,6 +371,13 @@ async def member_models(
                 continue
             pricing[routes[row["model"]]] = price
             matches.add(row["model"])
+    if scoped is not None:
+        current_lane = config.workflow_control.openrouter_workers.get(member_id)
+        if current_lane is None or digest({
+            "account": account, "lane": current_lane.model_dump(mode="json"),
+        }) != access_binding:
+            result.pop("account_balance", None)
+            return result
     labels = (
         {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}
         if live_picker else _codex_priced_labels(codex_models, pricing)
@@ -381,7 +390,7 @@ async def member_models(
         "models": [routes[key] for key in ids if key in matches],
         **({"native_model_labels": labels} if labels else {}),
         **({"pricing": pricing} if pricing else {}),
-        **({"credential_status": "configured_access"} if scoped is not None else {}),
+        **({"credential_status": "configured_access", "access_binding": access_binding} if scoped is not None else {}),
     }
 
 

@@ -2391,7 +2391,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 member_id=UUID(request.member_id), load_workspace=lambda: saved,
             )
             price = choices.get("pricing", {}).get(request.model)
-            if (choices.get("credential_status") != "configured_access"
+            if (
+                choices.get("credential_status") != "configured_access"
+                or choices.get("access_binding") != request.expected_access_binding
                 or request.model not in choices.get("models", ())
                 or price != request.expected_pricing.model_dump()
             ):

@@ -58,6 +58,7 @@ class KirosWorkerModelSet(Input):
     member_id: KirosID
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
     expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_access_binding: str = Field(pattern=r"^[0-9a-f]{64}$")
     expected_pricing: KirosModelPrice
 
 

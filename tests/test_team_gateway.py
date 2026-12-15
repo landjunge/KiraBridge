@@ -1229,11 +1229,13 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         team["members"][0]["accessReference"] = access
 
     price = {"free": False, "input": "0.04", "output": "0.18"}
+    access_binding = "a" * 64
 
     async def models(cli, config, **options):
         assert cli == "kiros" and str(options["member_id"]).upper() == member_id
         return {
-            "credential_status": "configured_access", "models": ["paid-model"],
+            "credential_status": "configured_access", "access_binding": access_binding,
+            "models": ["paid-model"],
             "pricing": {"paid-model": price},
         }
 
@@ -1248,12 +1250,18 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         initial = host.load()
         change = {
             **scope, "model": "paid-model", "expected_revision": choice.structuredContent["workspace_revision"],
+            "expected_access_binding": choice.structuredContent["access_binding"],
             "expected_pricing": {**price, "input": "0.01"},
         }
         wrong = await pool.call("owner", "team_kiros_set_model", {"request": change})
         assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
         assert host.load() == initial
         change["expected_pricing"] = price
+        access_binding = "b" * 64
+        remapped = await pool.call("owner", "team_kiros_set_model", {"request": change})
+        assert remapped.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+        assert host.load() == initial
+        change["expected_access_binding"] = access_binding
         accepted = await pool.call("owner", "team_kiros_set_model", {"request": change})
         assert accepted.structuredContent["state"] == "saved", accepted.structuredContent
         expected = initial["teams"][0]

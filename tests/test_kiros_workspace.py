@@ -1076,9 +1076,11 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     balance_reader.assert_called_once_with(config.workflow_control, "A", ref_a)
     assert result["models"] == [paid]
     assert result["pricing"][paid] == {"free": False, "input": "0.05", "output": "0.20"}
+    binding_a = result["access_binding"]
     access["accessID"] = "B"
     result = await workspace.member_models("kiros", config, reader=reader, **scope)
     assert result["account_balance"] == {"account_id": "B", "status": "unavailable"}
+    assert result["access_binding"] != binding_a
     balance_reader.assert_called_with(config.workflow_control, "B", ref_b)
     assert result["models"] == [OPENROUTER_DEFAULT_MODEL]
     assert result["pricing"][OPENROUTER_DEFAULT_MODEL]["free"] is True
