@@ -55,13 +55,7 @@ def offline_codex_fixture(tmp_path, binary, catalogue):
     return fixture, config
 
 
-@pytest.mark.skipif(
-    sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
-)
-@pytest.mark.parametrize("real_codex", [False, True])
-def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, real_codex):
-    if real_codex and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
-        pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
+def compile_workspace_fixture(tmp_path):
     root = Path(__file__).resolve().parents[1]
     desktop = root / "integrations/desktop"
     pty = desktop / "pty"
@@ -107,6 +101,18 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, real_co
             binary,
         ]
     )
+    return binary, launcher, pty / "web/index.html"
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
+)
+@pytest.mark.parametrize("real_codex", [False, True])
+def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, real_codex):
+    if real_codex and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
+        pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
+    binary, launcher, document = compile_workspace_fixture(tmp_path)
+    root = Path(__file__).resolve().parents[1]
     fixture = tmp_path / "worker.sh"
     fixture.write_text(
         """#!/bin/sh
@@ -164,7 +170,7 @@ done
                 binary,
                 tmp_path / "isolated-config" / "workspace.json",
                 launcher,
-                pty / "web/index.html",
+                document,
                 fixture,
             ],
             env=env,

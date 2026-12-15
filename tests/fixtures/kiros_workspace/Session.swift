@@ -17,6 +17,11 @@ struct SessionFixture {
         let launcher = URL(fileURLWithPath: arguments[2])
         let document = URL(fileURLWithPath: arguments[3])
         let executable = URL(fileURLWithPath: arguments[4])
+        if let location = ProcessInfo.processInfo.environment["KIROS_BUDGET_FIXTURE_STATE"] {
+            try testRealKirOSBudget(launcher: launcher, document: document, executable: executable,
+                                    state: URL(fileURLWithPath: location))
+            return
+        }
         if ProcessInfo.processInfo.environment["KIROS_REAL_CODEX_PROBE"] == "1" {
             try testRealCodexPicker(launcher: launcher, document: document, executable: executable)
             return
@@ -721,6 +726,37 @@ struct SessionFixture {
         process.waitUntilExit()
         precondition(process.terminationStatus == 0)
         return try JSONSerialization.jsonObject(with: result) as! [String: Any]
+    }
+
+    static func testRealKirOSBudget(launcher: URL, document: URL, executable: URL, state: URL) throws {
+        let terminal = FamilyTerminal(document: document, verifyStart: { true },
+                                      startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }) {
+            complete in
+            complete(.success(.init(command: .init(
+                launcher: launcher, executable: executable, arguments: [], environment: nil
+            ))))
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = terminal.view
+        window.orderFrontRegardless()
+        terminal.show(focus: false)
+        let pid = awaitPID(terminal)
+        precondition(awaitText("kiros>", in: terminal))
+        terminal.view.evaluateJavaScript("terminal.input('synthetic desktop turn', true)")
+        precondition(awaitText("synthetic desktop turn", in: terminal))
+        terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
+        precondition(awaitText("press Enter to continue", in: terminal))
+        try String(pid).write(to: state.appendingPathComponent("paused"), atomically: true, encoding: .utf8)
+        let allowed = state.appendingPathComponent("approved").path
+        precondition(wait { FileManager.default.fileExists(atPath: allowed) })
+        terminal.view.evaluateJavaScript("terminal.input('\\r', true)")
+        precondition(awaitText("Synthetic answer", in: terminal))
+        precondition(terminal.processID == pid)
+        try String(pid).write(to: state.appendingPathComponent("completed"), atomically: true, encoding: .utf8)
+        terminal.close()
+        precondition(wait { absent(pid) })
     }
 
     static func testRealCodexPicker(launcher: URL, document: URL, executable: URL) throws {

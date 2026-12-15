@@ -2,6 +2,7 @@
 import asyncio
 import importlib
 import os
+import shutil
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -20,9 +21,12 @@ from kirabridge.configured_workflow import package_fingerprint
 from kirabridge.session_identity import issue, write_file
 
 
-async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monkeypatch, tmp_path):
+@pytest.mark.parametrize("surface", ["pty", "desktop"])
+async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monkeypatch, tmp_path, surface):
     if not os.environ.get("KIROS_REPO"):
         pytest.skip("Set KIROS_REPO to the pinned KirOS checkout")
+    if surface == "desktop" and (sys.platform != "darwin" or not shutil.which("xcrun")):
+        pytest.skip("macOS native KirOS window fixture")
     pty = pytest.importorskip("pty")
     tollgate = pytest.importorskip("tollgate")
     from tollgate.accounting import accounts, db
@@ -108,6 +112,25 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
     root = Path(env["KIROS_REPO"])
     env["PYTHONPATH"] = os.pathsep.join((str(root / "src"), str(Path(__file__).resolve().parents[1] / "src")))
     env["HOME"] = str(tmp_path)
+    arguments = (
+        sys.executable, "-B", "-m", "kiros.cli", "--lang", "en", "--principal", "local",
+        "--api", actor, "--model", model, "--bridge-config", str(config_path),
+        "--session-file", str(session_file), "--workdir", str(policy.roots[0]),
+    )
+
+    def approve():
+        assert calls == []
+        budget, = control.status(scope)["budgets"]
+        assert budget["spent"] == budget["reserved"] == 0
+        control.configure_budget(scope, actor, consumer, 100, authorize_increase=True)
+
+    if surface == "desktop":
+        await exercise_desktop_budget_pause(tmp_path, arguments, env, approve)
+        assert calls == ["Bearer synthetic-pty-test-key"]
+        budget, = control.status(scope)["budgets"]
+        assert (budget["spent"], budget["reserved"]) == (6, 0)
+        return
+
     master, slave = pty.openpty()
     process = None
     output = bytearray()
@@ -127,10 +150,7 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
 
     try:
         process = await asyncio.create_subprocess_exec(
-            sys.executable, "-B", "-m", "kiros.cli", "--lang", "en", "--principal", "local",
-            "--api", actor, "--model", model, "--bridge-config", str(config_path),
-            "--session-file", str(session_file), "--workdir", str(policy.roots[0]),
-            stdin=slave, stdout=slave, stderr=slave, env=env,
+            *arguments, stdin=slave, stdout=slave, stderr=slave, env=env,
         )
         os.close(slave)
         slave = None
@@ -138,8 +158,7 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         await expect(b"kiros> ")
         os.write(master, b"synthetic terminal turn\n")
         await expect(b"press Enter to continue")
-        assert calls == []
-        control.configure_budget(scope, actor, consumer, 100, authorize_increase=True)
+        approve()
         os.write(master, b"\n")
         await expect(b"Synthetic answer")
         assert calls == ["Bearer synthetic-pty-test-key"]
@@ -152,3 +171,40 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         if process is not None and process.returncode is None:
             process.kill()
             await process.wait()
+
+async def exercise_desktop_budget_pause(tmp_path, arguments, env, approve):
+    import shlex
+
+    from test_kiros_workspace_ui_native import compile_workspace_fixture
+
+    binary, launcher, document = await asyncio.to_thread(compile_workspace_fixture, tmp_path)
+    entry = tmp_path / "kiros-test-cli"
+    entry.write_text("#!/bin/sh\nexec " + shlex.join(arguments) + "\n")
+    entry.chmod(0o700)
+    env = {**env, "KIROS_BUDGET_FIXTURE_STATE": str(tmp_path)}
+    process = await asyncio.create_subprocess_exec(
+        str(binary), str(tmp_path / "workspace.json"), str(launcher), str(document), str(entry),
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE, env=env,
+    )
+    output = asyncio.create_task(process.communicate())
+    paused = tmp_path / "paused"
+    try:
+        try:
+            async with asyncio.timeout(30):
+                while not paused.exists():
+                    if output.done():
+                        _, stderr = output.result()
+                        pytest.fail(stderr.decode(errors="replace"))
+                    await asyncio.sleep(0.03)
+        except TimeoutError:
+            pytest.fail("The native desktop did not render the budget pause")
+        approve()
+        (tmp_path / "approved").touch()
+        _, stderr = await asyncio.wait_for(asyncio.shield(output), 30)
+        assert process.returncode == 0, stderr.decode(errors="replace")
+        assert (tmp_path / "completed").read_text() == paused.read_text()
+    finally:
+        if process.returncode is None:
+            process.kill()
+        await output
