@@ -514,6 +514,9 @@ def builder_fixture(tmp_path, monkeypatch, host):
         "docs/INSTALL-MACOS.md": b"fixture install",
         f"docs/RELEASE-{VERSION}.md": b"fixture release",
     }
+    if host == "linux":
+        events = ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock")
+        inputs.update({f"integrations/chat-events/{name}": name.encode() for name in events})
     for name, data in inputs.items():
         put(tmp_path, name, data)
 
