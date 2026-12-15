@@ -410,6 +410,16 @@ async def test_hausmeister_gets_the_command_envelope(monkeypatch):
     assert seen["arguments"]["expected_revision"] == 9
     assert seen["arguments"]["operation_id"] == seen["operation_id"]
     assert out == {"requested": True, "duplicate": False, "job_id": "job-1", "error": None}
+    first = seen["arguments"]
+    assert first["arguments"]["task_id"] == first["operation_id"]
+    assert first["arguments"]["order"] == lo.hausmeister_order(document)
+
+    await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    assert seen["arguments"] == first
+    await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 10)
+    assert seen["arguments"]["operation_id"] != first["operation_id"]
+    assert seen["arguments"]["arguments"]["order"] == first["arguments"]["order"]
+
 
 
 async def test_a_transport_success_is_not_reported_as_a_booked_review(monkeypatch):

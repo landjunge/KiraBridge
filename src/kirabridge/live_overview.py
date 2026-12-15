@@ -460,15 +460,23 @@ async def ask_hausmeister(
     from kirabridge import threaddesk_dynamic
 
     order = hausmeister_order(document)
-    operation = f"overview-review-{document['sha256'][:16]}-{int(time.time() * 1000)}"
+    workspace = workspace_id(bridge)
+    # The reviewed ThreadDesk revision already identifies the published job input.
+    # A transport repeat keeps the exact order identity instead of minting another job.
+    operation = "overview-review-" + hashlib.sha256(
+        signature({
+            "workspace": workspace, "thread": thread_id, "revision": revision,
+            "document": document["sha256"], "order": order,
+        }).encode()
+    ).hexdigest()
     try:
         result = await threaddesk_dynamic.call(
             bridge,
             principal,
             "td_hausmeister__enqueue",
             {
-                "workspace_id": workspace_id(bridge),
-                "arguments": {"thread_id": thread_id, "order": order},
+                "workspace_id": workspace,
+                "arguments": {"thread_id": thread_id, "order": order, "task_id": operation},
                 "operation_id": operation,
                 "expected_revision": revision,
             },
