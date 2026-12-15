@@ -44,6 +44,7 @@ from kirabridge.team_manager.models import (
     TeamWorkCreate,
     TeamWorkProgress,
     TeamWorkReprocess,
+    VisibleWorkerTurnClaim,
 )
 from kirabridge.visible_handoff import peer_route_status
 from kirabridge.whiteboard_read import WhiteboardActorType, WhiteboardEntryType
@@ -586,6 +587,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         ctx: Context, transport: SessionCatalogTransport | None = None, workers: bool = False
     ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
+
+        Use transport="kiros" for exact owned KirOS terminals and their current PIDs.
 
         Local owner only: workers=true with terminal_app returns card metadata only.
         Omit transport for the combined catalog or pass terminal_app, tmux, or
@@ -1277,6 +1280,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 )
         return result
 
+    def credential_session_for(ctx, actor, request):
+        if bridge.tasks.requires_credential_session(
+            request.operation, request.arguments.get("agent")
+        ):
+            return session_of(ctx, actor)
+        return None
+
     @server.tool(annotations=write)
     async def task_submit(
         request: TaskRequest, ctx: Context, approval: str = "", completion_target: str | None = None
@@ -1305,7 +1315,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def submit_readable():
             bridge.security.principal(name, "task.read")
-            return bridge.submit(name, request, approval, completion_target=completion_target)
+            return bridge.submit(
+                name,
+                request,
+                approval,
+                completion_target=completion_target,
+                credential_session=credential_session_for(ctx, name, request),
+            )
 
         result = safe(submit_readable)
         try:
@@ -1405,15 +1421,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def prepare_readable():
             bridge.security.principal(principal, "task.read")
-            credential_session = (
-                session_of(ctx, principal)
-                if bridge.tasks.requires_credential_session(
-                    request.operation, request.arguments.get("agent")
-                ) else None
-            )
             return bridge.prepare(
-                principal, request, completion_target=completion_target,
-                credential_session=credential_session,
+                principal,
+                request,
+                completion_target=completion_target,
+                credential_session=credential_session_for(ctx, principal, request),
             )
 
         task = safe(prepare_readable)
@@ -2093,63 +2105,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             )
         )
 
-    @server.tool(annotations=read)
-    def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Read the coordinator, authorized candidates and pending handoff.
-
-        Owners and coordinators also see up to 20 historical codex_threads.
-        Session and thread IDs are distinct. Live state remains unknown.
-        """
-        return safe(lambda: bridge.teams.coordinator_status(identity(ctx), team_id))
-
-    # Publicly observed short name. Same function, identity, authorization and result;
-    # previously absent from the catalog (proxy: tool_unavailable).
-    server.add_tool(
-        team_coordinator_status,
-        name="coordinator_status",
-        annotations=read,
-        description="Alias of team_coordinator_status; identical authorization and result.",
-    )
-
-    @server.tool(annotations=write)
-    def team_coordinator_handoff(
-        request: TeamCoordinatorHandoff,
-        ctx: Context,
-        expected_sender: ExpectedSender | MISSING = MISSING,
-    ) -> dict[str, Any]:
-        """Offer a proven session the coordinator role, effective only after acceptance.
-
-        Optional expected_sender must match session_whoami on this call.
-        """
-        return team_write(
-            ctx, request, expected_sender, bridge.teams.request_coordinator_handoff, handoff=True
-        )
-
-    @server.tool(annotations=read)
-    def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Bounded current team context, recent results and this member's pending messages."""
-        return safe(lambda: bridge.teams.context(identity(ctx), team_id, session=session_of(ctx)))
-
-    @server.tool(annotations=read)
-    def team_session_get(team_id: str, ctx: Context, member: str | None = None) -> dict[str, Any]:
-        """Read the proven provider session bound to a team member; coordinators may inspect."""
-        return safe(
-            lambda: bridge.teams.session(
-                identity(ctx), TeamSessionGet(team_id=team_id, member=member)
-            )
-        )
-
-    @server.tool(annotations=read)
-    async def team_kiros_sessions(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Observe the KirOS-hosted sessions of an explicitly linked team on this host.
-
-        Requires active team membership and session.inspect. A running process
-        is not proof of accepted work. No input, terminal focus, or task creation.
-        """
+    async def observe_kiros_team(principal: str, team_id: str) -> dict[str, Any]:
         from kirabridge.kiros_legacy_observation import observe
         from kirabridge.kiros_workspace import team_host_sessions
-
-        principal = identity(ctx)
 
         def authorize():
             bridge.teams._team(principal, team_id)
@@ -2191,6 +2149,92 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "observed_at": time.time(),
             **result,
         }
+
+    @server.tool(annotations=read)
+    async def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Read the coordinator, authorized candidates and pending handoff.
+
+        Owners and coordinators also see up to 20 historical codex_threads.
+        Session and thread IDs are distinct. With session.inspect, a verified
+        selected KirOS coordinator is reported separately for direct addressing.
+        """
+        principal = identity(ctx)
+        status = safe(lambda: bridge.teams.coordinator_status(principal, team_id))
+        if "error" in status:
+            return status
+        observed = await observe_kiros_team(principal, team_id)
+        if observed.get("source_status") != "observed" or not observed.get("workspace_selected"):
+            return status
+        candidates = [
+            profile
+            for profile in observed["profiles"]
+            if profile.get("role") == "coordinator"
+            and profile.get("state") == "running"
+            and profile.get("cli") == status.get("coordinator")
+            and profile.get("session")
+        ]
+        if len(candidates) != 1:
+            return status
+        selected = candidates[0]
+        session = selected["session"]
+        if not bridge.store.db.execute(
+            "SELECT 1 FROM host_sessions WHERE id=? AND agent=? AND principal=? AND state='active'",
+            (session["id"], selected["cli"], selected["cli"]),
+        ).fetchone():
+            return status
+        return {
+            **status,
+            "kiros_coordinator": {
+                "session_id": session["id"],
+                "pid": session["pid"],
+                "generation": session["generation"],
+                "workspace_id": observed["workspace_id"],
+                "member_id": selected["member_id"],
+                "addressing": "recipient_session",
+            },
+        }
+
+    # Publicly observed short name. Same function, identity, authorization and result;
+    # previously absent from the catalog (proxy: tool_unavailable).
+    server.add_tool(
+        team_coordinator_status,
+        name="coordinator_status",
+        annotations=read,
+        description="Alias of team_coordinator_status; identical authorization and result.",
+    )
+
+    @server.tool(annotations=write)
+    def team_coordinator_handoff(
+        request: TeamCoordinatorHandoff,
+        ctx: Context,
+        expected_sender: ExpectedSender | MISSING = MISSING,
+    ) -> dict[str, Any]:
+        """Offer a proven session the coordinator role, effective only after acceptance.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(
+            ctx, request, expected_sender, bridge.teams.request_coordinator_handoff, handoff=True
+        )
+
+    @server.tool(annotations=read)
+    def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Bounded current team context, recent results and this member's pending messages."""
+        return safe(lambda: bridge.teams.context(identity(ctx), team_id, session=session_of(ctx)))
+
+    @server.tool(annotations=read)
+    def team_session_get(team_id: str, ctx: Context, member: str | None = None) -> dict[str, Any]:
+        """Read the proven provider session bound to a team member; coordinators may inspect."""
+        return safe(
+            lambda: bridge.teams.session(
+                identity(ctx), TeamSessionGet(team_id=team_id, member=member)
+            )
+        )
+
+    @server.tool(annotations=read)
+    async def team_kiros_sessions(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Observe the KirOS-hosted sessions of an explicitly linked team on this host."""
+        return await observe_kiros_team(identity(ctx), team_id)
 
     @server.tool(annotations=read)
     async def team_kiros_models(team_id: str, cli: KirosCLI, ctx: Context) -> dict[str, Any]:
@@ -2300,14 +2344,23 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         body_chars: int = 1200,
         latest: int | None = None,
         to: list[str] | None = None,
+        session_inbox: bool = False,
     ) -> dict[str, Any]:
         """Read team and direct history without delivering or acknowledging anything."""
         from kirabridge.message_overview import inbox, team_read
 
+        if session_inbox and not team_id:
+            return {"error": {"code": "invalid_request", "message": "Team ID is required"}}
         if team_id:
             return safe(
                 lambda: team_read(
-                    bridge, identity(ctx), team_id, after, limit, session=session_of(ctx)
+                    bridge,
+                    identity(ctx),
+                    team_id,
+                    after,
+                    limit,
+                    session=session_of(ctx),
+                    session_inbox=session_inbox,
                 )
             )
         return safe(
@@ -2348,7 +2401,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     @server.tool(annotations=write.model_copy(update={"idempotentHint": False}))
-    def team_turn_claim(request: TeamTurnClaim, ctx: Context) -> dict[str, Any]:
+    def team_turn_claim(
+        request: TeamTurnClaim | VisibleWorkerTurnClaim, ctx: Context
+    ) -> dict[str, Any]:
         """Consume one fresh KirOS handoff on the addressed CLI session. Never retry or ACK."""
         from kirabridge.team_manager.turn_claim import consume
 

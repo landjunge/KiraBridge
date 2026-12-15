@@ -1,10 +1,11 @@
-"""Exercise the native KirOS workspace with two real, owned shell PTYs."""
+"""Exercise the native KirOS workspace with real, owned shell PTYs."""
 
 import os
 import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,7 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
     binary = tmp_path / "workspace-fixture"
     names = (
         "FamilyTerminal.swift",
+        "KirOSTerminalSocket.swift",
         "KirOSWorkspaceModel.swift",
         "KirOSWorkspace.swift",
         "FamilySidebar.swift",
@@ -82,14 +84,22 @@ done
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
         env["KIROS_WORKSPACE_CAPTURE"] = capture_path
-    output = checked(
-        [
-            binary,
-            tmp_path / "isolated-config" / "workspace.json",
-            launcher,
-            pty / "web/index.html",
-            fixture,
-        ],
-        env=env,
-    )
+    with tempfile.TemporaryDirectory(prefix="kiros-pty-", dir="/tmp") as sockets:
+        env["KIROS_FIXTURE_SOCKET_DIR"] = sockets
+        env["KIROS_FIXTURE_PYTHON"] = sys.executable
+        output = checked(
+            [
+                binary,
+                tmp_path / "isolated-config" / "workspace.json",
+                launcher,
+                pty / "web/index.html",
+                fixture,
+            ],
+            env=env,
+        )
+    assert "Solo shows Add worker, confirms the card, and offers a separate visible Start" in output
+    assert "Exact visible worker received a direct inbox probe" in output
+    assert "Command-V filled the visible terminal and waited for explicit Return" in output
+    assert "Explicit Start opened the solo worker terminal in the same workspace" in output
+    assert "Both exact KirOS terminal endpoints respected process identity" in output
     assert "Two real PTYs retained across layouts, detach, reattach and team changes" in output

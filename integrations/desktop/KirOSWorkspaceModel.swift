@@ -111,6 +111,10 @@ struct KirOSLayout: Codable, Equatable {
 
 /// A saved launch profile. An optional bridge team link addresses the existing Team service.
 struct KirOSTeam: Codable, Equatable, Identifiable {
+    // The local layout reuses saved panes and profiles. It has no Bridge team link.
+    static let soloID = UUID(uuidString: "00000000-0000-4000-8000-000000000156")!
+    var isSolo: Bool { id == Self.soloID }
+
     let id: UUID
     var name: String
     var threadID: String?
@@ -139,6 +143,7 @@ struct KirOSWorkspace: Codable, Equatable {
     }
 
     var teamChoices: [(id: UUID, title: String)] {
+        let teams = teams.filter { !$0.isSolo }
         let keys = teams.map { Self.teamNameKey($0.name) }
         let totals = Dictionary(grouping: keys, by: { $0 }).mapValues(\.count)
         var counts: [String: Int] = [:]
@@ -164,6 +169,10 @@ struct KirOSWorkspace: Codable, Equatable {
         }
 
         for team in teams {
+            if team.isSolo && (team.bridgeTeamID != nil || team.threadID != nil ||
+                               team.members.contains(where: { $0.role != .worker })) {
+                throw KirOSWorkspaceError.invalidFile
+            }
             guard !team.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw KirOSWorkspaceError.emptyTeamName
             }

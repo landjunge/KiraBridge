@@ -207,7 +207,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     var editorParentWindow: (() -> NSWindow?)?
     var launchError: (() -> String?)?
     var checkInstalledLauncher: (() -> Void)?
-    var selectedTeam: KirOSTeam? { workspace.teams.first { $0.id == workspace.selectedTeamID } }
+    var selectedTeam: KirOSTeam? {
+        let id = workspace.selectedTeamID ?? KirOSTeam.soloID
+        return workspace.teams.first { $0.id == id }
+    }
+    var isSolo: Bool { selectedTeam?.isSolo != false }
+
     var selectedPane: KirOSPane? {
         selectedTeam?.layout.panes.first { $0.id == selectedTeam?.layout.selectedPaneID }
     }
@@ -322,10 +327,31 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     @objc func createTeam() { presentEditor(for: nil) }
-    @objc func editSelectedTeam() { if let selectedTeam { presentEditor(for: selectedTeam) } }
+    @objc func editSelectedTeam() {
+        if let selectedTeam, !selectedTeam.isSolo { presentEditor(for: selectedTeam) }
+    }
+    @objc func addSoloWorker() {
+        guard isSolo, acceptsWork, editor == nil, let window = view.window ?? editorParentWindow?() else { return }
+        let original = workspace.teams.first(where: \.isSolo)
+        let draft = KirOSTeam(id: KirOSTeam.soloID, name: "Solo", members: [KirOSMember(cli: .codex)])
+        let editor = KirOSTeamEditor(team: draft, running: [], focusedMember: draft.members.first?.id,
+                                     readModels: readTeamModels, singleWorker: true)
+        guard let sheet = editor.window else { return }
+        self.editor = editor
+        editor.onSave = { [weak self] edited in
+            guard let self, self.acceptsWork else {
+                return workspaceText("Worker konnte nicht gespeichert werden.", "Worker could not be saved.")
+            }
+            var solo = original ?? KirOSTeam(id: KirOSTeam.soloID, name: "Solo")
+            solo.members += edited.members
+            if self.saveTeam(solo, expectedOriginal: original) { return nil }
+            return self.alert ?? workspaceText("Worker konnte nicht gespeichert werden.", "Worker could not be saved.")
+        }
+        window.beginSheet(sheet) { [weak self] _ in self?.editor = nil }
+    }
 
     func editTeamMember(_ id: UUID) {
-        guard let team = selectedTeam, team.members.contains(where: { $0.id == id }) else { return }
+        guard let team = selectedTeam, !team.isSolo, team.members.contains(where: { $0.id == id }) else { return }
         presentEditor(for: team, focusedMember: id)
     }
 
@@ -366,6 +392,22 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         return window === (session.window ?? view.window)
     }
 
+    func permitsTerminalControl(in paneID: UUID) -> Bool {
+        guard acceptsWork, let session = sessions[paneID], !session.closing, !session.cleanupUnverified,
+              let identity = session.lifetime.identity else { return false }
+        return session.terminal.processID == identity.pid &&
+            session.terminal.bridgeSessionID == identity.bridgeSessionID
+    }
+
+    func permitsWorkerInbox(in paneID: UUID, teamID: UUID, bridgeTeamID: String?) -> Bool {
+        guard acceptsWork, let session = sessions[paneID], !session.closing, !session.cleanupUnverified,
+              let team = workspace.teams.first(where: { $0.id == teamID }),
+              team.bridgeTeamID == bridgeTeamID,
+              team.members.contains(where: { $0.id == session.member.id && $0.role == .worker }),
+              let window = session.terminal.view.window else { return false }
+        return window === (session.window ?? view.window)
+    }
+
     func suspendPresentation() {
         discardOriginal()
         for session in sessions.values { session.window?.orderOut(nil) }
@@ -401,14 +443,14 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                                  "Close the running sessions for these team members first."))
             return false
         }
-        let switchingTeam = team.id != workspace.selectedTeamID
+        let switchingTeam = team.id != selectedTeam?.id
         guard commit({ draft in
             if let index = draft.teams.firstIndex(where: { $0.id == team.id }) {
                 draft.teams[index] = team
             } else {
                 draft.teams.append(team)
             }
-            draft.selectedTeamID = team.id
+            draft.selectedTeamID = team.isSolo ? nil : team.id
         }) else { return false }
         if switchingTeam {
             selectedProfileID = nil
@@ -860,7 +902,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             properties.isHidden = true
             return
         }
-        let rows: [NSView]
+        var rows: [NSView]
         switch tab {
         case .overview:
             rows = [propertiesText("CLI · \(member.cli.displayName)"),
@@ -868,11 +910,19 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                                                  "Launch model · \(member.launchModelLabel)")),
                     propertiesText(workspaceText("Gespeicherte Teamrolle · \(member.roleTitle)",
                                                  "Saved team role · \(member.roleTitle)"))]
+            if team.isSolo {
+                rows.removeLast()
+                rows.append(profileStart(for: member, in: team))
+            }
         case .configuration:
-            let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
-                self?.editTeamMember(member.id)
-            }, showsTitle: true)
-            rows = [edit]
+            if team.isSolo {
+                rows = [propertiesText("\(member.cli.displayName) · \(member.launchModelLabel)")]
+            } else {
+                let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
+                    self?.editTeamMember(member.id)
+                }, showsTitle: true)
+                rows = [edit]
+            }
         case .sessions:
             rows = propertySessionRows(for: member, in: team)
         case .communication:
@@ -925,9 +975,17 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 self?.selectPane(pane.id)
             }, showsTitle: true))
         }
-        let start = action(workspaceText("Neue Sitzung", "New session"), "plus", { [weak self] in
+        rows.append(profileStart(for: member, in: team))
+        return rows
+    }
+
+    private func profileStart(for member: KirOSMember, in team: KirOSTeam) -> NSButton {
+        let title = team.isSolo ? workspaceText("Starten", "Start")
+                               : workspaceText("Neue Sitzung", "New session")
+        let start = action(title, "plus", { [weak self] in
             guard let self, self.selectedTeam == team, self.selectedProfile == member,
-                  self.propertiesTab == .sessions else { return }
+                  self.propertiesTab == .sessions || (team.isSolo && self.propertiesTab == .overview)
+            else { return }
             guard (try? self.store.load()) == self.workspace else {
                 self.reloadWorkspaceFromStore()
                 self.report(workspaceText("Das Team wurde geändert. Lies die aktuelle Zuordnung erneut.",
@@ -942,8 +1000,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
             start.setAccessibilityIdentifier("kiros.start.\(key).\(signature)")
         }
-        rows.append(start)
-        return rows
+        return start
     }
 
     private func action(_ title: String, _ symbol: String, _ handler: @escaping () -> Void,
@@ -1055,7 +1112,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     private func makeTeamPicker() -> NSButton {
-        let title = workspace.teamChoices.first { $0.id == selectedTeam?.id }?.title ?? "Team"
+        let title = workspace.teamChoices.first { $0.id == selectedTeam?.id }?.title
+            ?? workspaceText("Einzelmodus", "Single-user mode")
         let button = NSButton(title: title, target: self, action: #selector(showTeamMenu(_:)))
         button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
         button.imagePosition = .imageTrailing
@@ -1067,9 +1125,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         button.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
         button.heightAnchor.constraint(equalToConstant: 26).isActive = true
         let menu = NSMenu()
-        let noTeam = NSMenuItem(title: workspaceText("Kein Team", "No team"), action: #selector(chooseTeam(_:)), keyEquivalent: "")
+        let noTeam = NSMenuItem(title: workspaceText("Einzelmodus", "Single-user mode"), action: #selector(chooseTeam(_:)), keyEquivalent: "")
         noTeam.target = self
-        noTeam.state = selectedTeam == nil ? .on : .off
+        noTeam.state = isSolo ? .on : .off
         menu.addItem(noTeam)
         for choice in workspace.teamChoices {
             let item = NSMenuItem(title: choice.title, action: #selector(chooseTeam(_:)), keyEquivalent: "")
@@ -1085,7 +1143,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             menu.addItem(item)
         }
         add(workspaceText("Neues Team", "New team"), #selector(createTeam))
-        if selectedTeam != nil { add(workspaceText("Team bearbeiten", "Edit team"), #selector(editSelectedTeam)) }
+        if isSolo {
+            add(workspaceText("Worker hinzufügen", "Add worker"), #selector(addSoloWorker))
+        } else {
+            add(workspaceText("Team bearbeiten", "Edit team"), #selector(editSelectedTeam))
+        }
         button.menu = menu
         return button
     }
@@ -1929,21 +1991,25 @@ private final class KirOSTeamEditor: NSWindowController {
     private let members = NSStackView()
     private let feedback = NSTextField(wrappingLabelWithString: "")
     private var rows: [KirOSMemberRow] = []
+    private let singleWorker: Bool
     private let readModels: KirOSTeamModelReader?
     private var modelRequests: [KirOSTeamModelQuery: [(KirOSTeamModelOptions?) -> Void]] = [:]
     private var modelResults: [KirOSTeamModelQuery: KirOSTeamModelOptions] = [:]
     /// On failure, return the text to show in the open editor.
     var onSave: ((KirOSTeam) -> String?)?
 
-    init(team: KirOSTeam?, running: Set<UUID>, focusedMember: UUID?, readModels: KirOSTeamModelReader?) {
+    init(team: KirOSTeam?, running: Set<UUID>, focusedMember: UUID?, readModels: KirOSTeamModelReader?,
+         singleWorker: Bool = false) {
         draft = team ?? KirOSTeam(name: "")
         self.running = running
+        self.singleWorker = singleWorker
         self.savedMembers = Dictionary(uniqueKeysWithValues: (team?.members ?? []).map { ($0.id, $0) })
         self.readModels = readModels
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 650, height: 410),
                             styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = team == nil ? workspaceText("Neues Team", "New team")
-                                  : workspaceText("Team bearbeiten", "Edit team")
+        panel.title = singleWorker ? workspaceText("Worker hinzufügen", "Add worker")
+            : team == nil ? workspaceText("Neues Team", "New team")
+                          : workspaceText("Team bearbeiten", "Edit team")
         super.init(window: panel)
         let form = buildForm()
         panel.contentView = form
@@ -2000,7 +2066,9 @@ private final class KirOSTeamEditor: NSWindowController {
         memberControls.alignment = .centerY
         let cancel = NSButton(title: workspaceText("Abbrechen", "Cancel"), target: self, action: #selector(cancelSheet))
         cancel.keyEquivalent = "\u{1b}"
-        let save = NSButton(title: workspaceText("Speichern", "Save"), target: self, action: #selector(saveSheet))
+        let save = NSButton(title: singleWorker ? workspaceText("Auswahl bestätigen", "Confirm selection")
+                                              : workspaceText("Speichern", "Save"),
+                            target: self, action: #selector(saveSheet))
         save.keyEquivalent = "\r"
         let actions = NSStackView(views: [NSView(), cancel, save])
         actions.alignment = .centerY
@@ -2013,6 +2081,10 @@ private final class KirOSTeamEditor: NSWindowController {
         memberHint.font = .systemFont(ofSize: 12)
         memberHint.textColor = Palette.muted
         let stack = NSStackView(views: [form, memberControls, memberHint, scroller, linksToggle, links, feedback, actions])
+        if singleWorker {
+            for group in [form, memberControls, linksToggle, links!] as [NSView] { group.isHidden = true }
+            memberHint.stringValue = workspaceText("Wähle CLI und Modell.", "Choose a CLI and model.")
+        }
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -2057,6 +2129,7 @@ private final class KirOSTeamEditor: NSWindowController {
         rows = draft.members.map { member in
             let row = KirOSMemberRow(member: member, canRemove: !running.contains(member.id),
                                     workspaceID: savedMembers[member.id] == nil ? nil : draft.id,
+                                    singleWorker: singleWorker,
                                     readModels: readModels == nil ? nil : modelsForMember)
             row.onRemove = { [weak self] in self?.removeMember(member.id) }
             row.onRoleChange = { [weak self] in self?.chooseCoordinator(member.id) }
@@ -2158,7 +2231,7 @@ private final class KirOSMemberRow: NSStackView {
     private var selectedModelID: String { modelByLabel[model.stringValue] ?? model.stringValue }
     private var requestID = UUID()
 
-    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, readModels: KirOSTeamModelReader?) {
+    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, singleWorker: Bool = false, readModels: KirOSTeamModelReader?) {
         id = member.id
         original = member
         self.workspaceID = workspaceID
@@ -2198,7 +2271,12 @@ private final class KirOSMemberRow: NSStackView {
         nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
         cli.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
         model.widthAnchor.constraint(greaterThanOrEqualToConstant: 115).isActive = true
-        role.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        if singleWorker {
+            role.isHidden = true
+            remove.isHidden = true
+        } else {
+            role.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        }
     }
 
     required init?(coder: NSCoder) { nil }

@@ -291,6 +291,22 @@ or inconsistent turn clears the frame and requires a fresh selection.
 
 ### KirOS team workspace
 
+Linked teams display directly addressed messages and their acknowledgement in
+the addressed worker terminal. For a fresh, authorized message, the existing
+team turn claim permits one submission to the current empty composer. KirOS
+checks the inserted draft before Return. The acknowledgement is written by the
+recipient session through the existing team channel.
+
+The KirOS transport in session_catalog lists each owned terminal's current
+pane ID and PID, including sessions in other teams. The normal session_read
+tool reads that exact terminal without changing focus. The normal
+session.input operation accepts literal text and supported CLI commands.
+Use submit=false to stage input, then read the current cursor and send a
+bound Return. A PTY write is an input receipt. Read the resulting terminal
+output to verify the command's effect. A replaced process or changed composer
+requires a new observation.
+
+
 The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
 
 In the Team editor, a saved member’s model menu uses that workspace and member ID. A named OpenRouter access shows only the member’s permitted models with current TollGate pricing. Model labels include free or paid status and USD input/output prices per million tokens where available, while saves use the original model ID. Confirmed model changes apply to the next routed turn of the existing KirOS worker. For a native external CLI, the model menu describes its configured launch route. Applying a change inside an already running external CLI requires that CLI’s own session support.
@@ -316,6 +332,8 @@ KirOS bundle available with it.
 | Control | Behavior |
 | --- | --- |
 | Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Single-user mode | The left sidebar starts with **Add worker**. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
+| Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
 | Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request when its profile has an explicit model. A profile without a model prompts the user to select one in the team editor. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |

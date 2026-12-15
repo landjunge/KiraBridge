@@ -170,6 +170,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyViewSupport.swift",
             "FamilyCollectionBar.swift",
             "FamilyTerminal.swift",
+            "KirOSTerminalSocket.swift",
             "FamilyInstalledKirOS.swift",
             "FamilyKirOSLaunchAuthority.swift",
             "KirOSWorkspaceModel.swift",

@@ -80,6 +80,14 @@ class TeamTurnClaim(Input):
     nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
+class VisibleWorkerTurnClaim(Input):
+    visible_worker: Literal[True]
+    team_id: str = Field(min_length=1, max_length=128)
+    message_id: str = Field(pattern=r"^tm-[0-9a-f]{32}$")
+    recipient_session: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$")
+    nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
 class TeamWorkCreate(Input):
     # Preserve pre-session operation digests, including an explicit null parent_id.
     assignee_session: str | None = Field(

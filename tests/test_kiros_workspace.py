@@ -17,9 +17,25 @@ from test_mcp import http_bridge  # noqa: F401
 from kirabridge import kiros_workspace as workspace
 from kirabridge.bridge_core.config import AgentConfig, Config, PrincipalConfig
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.kiros_terminal_frame import inspect_worker_input
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.session_identity import ENVIRONMENT, credential_path
+
+
+def test_direct_worker_prompt_uses_existing_codex_readiness_and_echo_proof():
+    prompt = "Read and ACK KiraBridge tm-0123456789abcdef0123456789abcdef."
+    footer = "\n\n  GPT-6.1-Sol medium · ~\n  ← for agents · ? for shortcuts\n"
+    empty = "› Ask Codex to do anything" + footer
+    before = {"before": empty, "prompt": prompt}
+    assert inspect_worker_input("codex", before)["confirmed"]
+    assert inspect_worker_input("codex", {**before, "after": "› " + prompt + footer})["confirmed"]
+    assert not inspect_worker_input(
+        "codex", {**before, "after": "› " + prompt + " edited" + footer}
+    )["confirmed"]
+    assert not inspect_worker_input(
+        "codex", {**before, "before": "• Working (2s • esc to interrupt)\n\n" + empty}
+    )["confirmed"]
 
 
 @pytest.fixture

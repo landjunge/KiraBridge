@@ -165,6 +165,15 @@ class TaskManager:
                     raise BridgeError(
                         "completion_route_conflict", "Original return target is fixed"
                     )
+                if credential_session is not None:
+                    scope = self.store.db.execute(
+                        "SELECT session_id FROM task_credential_sessions WHERE task_id=?",
+                        (existing["id"],),
+                    ).fetchone()
+                    if scope is None or scope[0] != credential_session:
+                        raise BridgeError(
+                            "credential_session_conflict", "Original credential session is fixed"
+                        )
                 if approval and existing["state"] == State.CREATED:
                     self.store.assert_accepting()
                     if request.task_id != existing["id"]:
@@ -260,15 +269,15 @@ class TaskManager:
                     attempt,
                 ),
             )
-            if requires_session:
-                self.store.db.execute(
-                    "INSERT INTO task_credential_sessions(task_id,session_id) VALUES(?,?)",
-                    (request.task_id, credential_session),
-                )
             self.store.db.execute(
                 "INSERT INTO completion_routes(task_id,target) VALUES(?,?)",
                 (request.task_id, effective_target),
             )
+            if credential_session is not None:
+                self.store.db.execute(
+                    "INSERT INTO task_credential_sessions(task_id,session_id) VALUES(?,?)",
+                    (request.task_id, credential_session),
+                )
             for state in (State.CREATED,) if pending else (State.CREATED, State.QUEUED):
                 evidence = {"persisted": True}
                 if state == State.QUEUED and automatic:

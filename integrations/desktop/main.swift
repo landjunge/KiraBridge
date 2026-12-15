@@ -374,6 +374,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                         return (try? store.load()) == expected
                     }, allowsInput: { [weak workspace] in
                         workspace?.permitsInput(in: pane.id) == true
+                    }, allowsTerminalControl: { [weak workspace] in
+                        workspace?.permitsTerminalControl(in: pane.id) == true
+                    }, allowsWorkerInbox: { [weak workspace] in
+                        workspace?.permitsWorkerInbox(in: pane.id, teamID: team.id,
+                                                      bridgeTeamID: team.bridgeTeamID) == true
                     }, trackUnknownPreparation: true
                 )
                 terminal?.onCleanupFailure = { [weak self] in

@@ -41,19 +41,44 @@ struct SessionFixture {
         var created: [FamilyTerminal] = []
         var released: Set<String> = []
         var confirmFirstStart: (() -> Void)?
+        let inboxMessageID = "tm-0123456789abcdef0123456789abcdef"
+        var sendInboxProbe = false
+        var probeAcknowledged = false
+        let socketDirectory = ProcessInfo.processInfo.environment["KIROS_FIXTURE_SOCKET_DIR"]!
+        var births: [String: UInt64] = [:]
+        func controlPath(_ route: String) -> String {
+            socketDirectory + "/" + route.replacingOccurrences(of: "#", with: "-") + ".sock"
+        }
         let workspace = KirOSWorkspaceController(store: store) { _, _, _ in
             let route = "codex#\(created.count + 1)"
             let command = FamilyTerminal.Command(launcher: launcher, executable: executable,
                                                  arguments: [], environment: nil)
             let result = FamilyTerminal(document: document, verifyStart: { true }, localize: { L($0) },
-                                        startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }) { complete in
+                                        startSurface: { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor },
+                                        allowsWorkerInbox: { true }, allowsTerminalControl: { true },
+                                        readClipboard: { "clipboard-draft" }) { complete in
                 var prepared = FamilyTerminal.Prepared(command: command, bridgeSessionID: route) { done in
                     DispatchQueue.main.async {
                         released.insert(route)
                         done(0)
                     }
                 }
+                prepared.controlSocket = controlPath(route)
+                prepared.readInbox = { completed in
+                    let messages: [FamilyTerminal.InboxMessage] = route == "codex#1" && sendInboxProbe
+                        ? [.init(id: inboxMessageID, sender: "chatgpt", body: "Native direct probe",
+                                 acknowledged: probeAcknowledged, fresh: !probeAcknowledged)] : []
+                    completed(.init(session: route, messages: messages))
+                }
+                prepared.inspectWorkerInput = { frame, completed in
+                    let compact = { (value: String) in value.filter { !$0.isWhitespace } }
+                    completed(frame["after"].map { compact($0).contains(compact(frame["prompt"]!)) } ?? true)
+                }
+                prepared.claimWorkerTurn = { message, completed in
+                    completed(route == "codex#1" && message == inboxMessageID)
+                }
                 prepared.reportStart = { pid, birth, done in
+                    births[route] = birth
                     let confirm = { done(pid > 1 && birth > 0) }
                     if route == "codex#1" {
                         confirmFirstStart = confirm
@@ -83,7 +108,7 @@ struct SessionFixture {
             let right: CGFloat = showsInspector ? 225 : 0
             sidebar.view.isHidden = !showsSidebar
             sidebar.view.frame = NSRect(x: 0, y: 0, width: left, height: height)
-            workspace.showsTeamMenuInCenter = !showsSidebar
+            workspace.showsTeamMenuInCenter = !showsSidebar || workspace.isSolo
             workspace.view.frame = NSRect(x: left, y: 0, width: width - left - right, height: height)
             inspector.view.isHidden = !showsInspector
             inspector.view.frame = NSRect(x: width - right, y: 0, width: right, height: height)
@@ -95,11 +120,13 @@ struct SessionFixture {
         try "Fixture output\n".write(to: workFolder.appendingPathComponent("result.txt"),
                                      atomically: true, encoding: .utf8)
         sidebar.onCreateKirOSTeam = { workspace.createTeam() }
+        sidebar.onAddSoloWorker = { workspace.addSoloWorker() }
         sidebar.onSelectKirOSTeam = { workspace.selectTeam($0) }
         sidebar.onSelectKirOSMember = { workspace.selectProfile($0) }
         sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
         sidebar.onEditKirOSMember = { workspace.editTeamMember($0) }
         workspace.onContextChanged = { [weak workspace] team, member in
+            workspace?.showsTeamMenuInCenter = sidebar.view.isHidden || workspace?.isSolo == true
             sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
                               member: member?.id, visible: true,
                               processes: workspace?.profileProcesses ?? [:])
@@ -117,7 +144,21 @@ struct SessionFixture {
         workspace.readTeamModels = { cli, done in
             done(KirOSTeamModelOptions(cli: cli, status: "available", models: ["catalogue-model"]))
         }
-        button("New team", in: owner).performClick(nil)
+        precondition(workspace.isSolo && workspace.selectedTeam == nil)
+        precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
+        button("Add worker", in: owner).performClick(nil)
+        let soloSheet = owner.attachedSheet!
+        precondition(workspace.selectedTeam == nil && created.isEmpty)
+        controls(in: soloSheet.contentView!, as: NSComboBox.self).first!.selectItem(at: 0)
+        button("Confirm selection", in: soloSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        precondition(workspace.selectedTeam?.isSolo == true && workspace.workspace.teamChoices.isEmpty)
+        let soloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
+        precondition((soloCard.accessibilityValue() as? String)?.contains("Not started") == true)
+        precondition(soloCard.accessibilityPerformPress() && created.isEmpty)
+        precondition(!button("Start", in: owner).isHiddenOrHasHiddenAncestor)
+        print("Solo shows Add worker, confirms the card, and offers a separate visible Start")
+        workspace.createTeam()
         let createSheet = owner.attachedSheet!
         precondition(field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
         precondition(field("KiraBridge link", in: createSheet).isHiddenOrHasHiddenAncestor)
@@ -317,6 +358,64 @@ struct SessionFixture {
         precondition(a.view.window === owner && b.view.window === owner && aHost.frame.width > 150)
         precondition(aHost.frame.maxX < bHost.frame.minX)
         precondition(a.bridgeSessionID == "codex#1" && b.bridgeSessionID == "codex#2")
+        sendInboxProbe = true
+        precondition(wait { workerInboxText(a).contains("Native direct probe") }, "Missing worker inbox")
+        precondition(awaitText("owned-echo:", in: a), "The worker never received Return")
+        precondition(!workerInboxText(b).contains("Native direct probe"))
+        precondition(workerInboxText(a).contains("Awaiting acknowledgement"))
+        probeAcknowledged = true
+        precondition(wait { workerInboxText(a).contains("Acknowledged") })
+        print("Exact visible worker received a direct inbox probe and reflected its acknowledgement")
+
+        func command(_ route: String, _ pid: pid_t, _ action: String,
+                     _ args: [String: Any] = [:]) throws -> [String: Any] {
+            let birth = births[route]!
+            let request: [String: Any] = [
+                "session": route, "expected_pid": Int(pid), "action": action,
+                "generation": "fixture:\(pid):\(birth / 1_000_000)."
+                    + String(format: "%06llu", birth % 1_000_000),
+            ]
+            return try terminalRequest(controlPath(route), request.merging(args) { _, value in value })
+        }
+        let readA = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        let readB = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((readA["text"] as? String)?.contains("owned-fixture: \(pidA)") == true)
+        precondition((readB["text"] as? String)?.contains("owned-fixture: \(pidB)") == true)
+        let stale = try command("codex#1", pidA, "bridge.input",
+                                 ["expected_pid": Int(pidB), "text": "wrong-worker", "submit": true])
+        precondition(stale["error"] as? String == "session_selection_changed")
+        let sentA = try command("codex#1", pidA, "bridge.input", ["text": "first-only", "submit": true])
+        let stagedB = try command("codex#2", pidB, "bridge.input",
+                                  ["text": "second-only", "submit": false])
+        precondition(sentA["return_sent"] as? Bool == true, "\(sentA)")
+        precondition(stagedB["return_sent"] as? Bool == false, "\(stagedB)")
+        let draftB = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((draftB["text"] as? String)?.contains("owned-echo: second-only") == false)
+        let staleReturn = try command("codex#2", pidB, "bridge.input",
+                                      ["key": "enter", "cursor": String(repeating: "0", count: 64)])
+        precondition(staleReturn["error"] as? String == "visible_input_changed")
+        let sentB = try command("codex#2", pidB, "bridge.input",
+                                ["key": "enter", "cursor": draftB["next_cursor"] as! String])
+        precondition(sentB["return_sent"] as? Bool == true, "\(sentB)")
+        precondition(awaitText("owned-echo: first-only", in: a))
+        precondition(awaitText("owned-echo: second-only", in: b))
+        let aAfter = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        let bAfter = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((aAfter["text"] as? String)?.contains("second-only") == false)
+        precondition((bAfter["text"] as? String)?.contains("first-only") == false)
+        print("Both exact KirOS terminal endpoints respected process identity")
+        let paste = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                     timestamp: 0, windowNumber: owner.windowNumber, context: nil,
+                                     characters: "v", charactersIgnoringModifiers: "v",
+                                     isARepeat: false, keyCode: 9)!
+        precondition(b.view.performKeyEquivalent(with: paste))
+        precondition(awaitText("clipboard-draft", in: b))
+        let pasted = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((pasted["text"] as? String)?.contains("owned-echo: clipboard-draft") == false)
+        b.view.evaluateJavaScript("terminal.input('\\r', true)")
+        precondition(awaitText("owned-echo: clipboard-draft", in: b))
+        print("Command-V filled the visible terminal and waited for explicit Return")
+
         if let location = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"] {
             let directory = URL(fileURLWithPath: location, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -466,10 +565,23 @@ struct SessionFixture {
         precondition(workspace.selectedTeam?.name == "Edited after refresh")
         precondition(a.processID == pidA && b.processID == pidB)
 
+        workspace.selectTeam(nil)
+        precondition(workspace.isSolo && workspace.selectedTeam?.bridgeTeamID == nil)
+        let savedSoloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
+        precondition(savedSoloCard.accessibilityPerformPress() && created.count == 2)
+        button("Start", in: owner).performClick(nil)
+        precondition(created.count == 3)
+        let soloTerminal = created[2]
+        let soloPID = awaitPID(soloTerminal)
+        precondition(soloTerminal.view.window === owner && !soloTerminal.view.isHiddenOrHasHiddenAncestor)
+        precondition(awaitText("owned-fixture: \(soloPID)", in: soloTerminal))
+        precondition(a.processID == pidA && b.processID == pidB)
+        print("Explicit Start opened the solo worker terminal in the same workspace")
+
         var closed = false
         workspace.closeTerminals { closed = true }
-        precondition(wait { closed && absent(pidA) && absent(pidB) })
-        precondition(released == ["codex#1", "codex#2"])
+        precondition(wait { closed && absent(pidA) && absent(pidB) && absent(soloPID) })
+        precondition(released == ["codex#1", "codex#2", "codex#3"])
         owner.close()
         print("Two real PTYs retained across layouts, detach, reattach and team changes")
     }
@@ -541,6 +653,36 @@ struct SessionFixture {
     static func awaitPID(_ terminal: FamilyTerminal) -> pid_t {
         precondition(wait { terminal.processID != nil })
         return terminal.processID!
+    }
+
+    static func terminalRequest(_ path: String, _ request: [String: Any]) throws -> [String: Any] {
+        let bytes = try JSONSerialization.data(withJSONObject: request)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KIROS_FIXTURE_PYTHON"]!)
+        process.arguments = ["-c", """
+            import socket, sys
+            with socket.socket(socket.AF_UNIX) as connection:
+                connection.settimeout(10)
+                connection.connect(sys.argv[1])
+                connection.sendall(sys.argv[2].encode() + b'\\n')
+                print(connection.makefile().readline(), end='')
+            """, path, String(decoding: bytes, as: UTF8.self)]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        precondition(wait { !process.isRunning }, "KirOS socket request timed out")
+        let result = output.fileHandleForReading.readDataToEndOfFile()
+        return try JSONSerialization.jsonObject(with: result) as! [String: Any]
+    }
+
+    static func workerInboxText(_ terminal: FamilyTerminal) -> String {
+        var result: String?
+        terminal.view.evaluateJavaScript("document.getElementById('worker-inbox')?.textContent") { value, _ in
+            result = value as? String ?? ""
+        }
+        let end = Date().addingTimeInterval(0.5)
+        while result == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        return result ?? ""
     }
 
     static func awaitText(_ text: String, in terminal: FamilyTerminal) -> Bool {

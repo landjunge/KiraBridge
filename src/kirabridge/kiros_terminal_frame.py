@@ -1,0 +1,53 @@
+"""Interpret a KirOS-owned terminal frame using the existing CLI adapters."""
+
+import json
+import sys
+from types import SimpleNamespace
+
+from kirabridge.cli_adapters import adapter_for
+
+
+def inspect_worker_input(cli, frame):
+    """Reuse the terminal adapter for an empty composer and the exact inserted draft."""
+    adapter = adapter_for(cli)
+    binding = SimpleNamespace(
+        ready_pattern={
+            "codex": r"›(?: Ask Codex to do anything)?",
+            "claude": "❯",
+            "grok": r"│\s*❯\s*│",
+        }.get(cli, "(?!)"),
+        busy_pattern=r"\[stop\]|esc to interrupt|Thinking…",
+        codex_thread_id=None,
+        codex_rollout_path=None,
+    )
+    before = frame["before"]
+    if frame.get("return") == "true":
+        state = adapter.return_readiness(before, binding)
+        return {"confirmed": state["ready"] and "return" in state.get("allowed_actions", ())}
+    prompt = frame["prompt"]
+    if not adapter.allows_text(prompt, True):
+        return {"confirmed": False}
+    observed = adapter.observe(before, binding)
+    ready = bool(
+        observed["ready"]
+        and observed["input_empty"]
+        and "submit" in observed.get("allowed_actions", ())
+    )
+    return {
+        "confirmed": ready
+        and (
+            "after" not in frame
+            or adapter.insertion_observed(
+                frame["after"], prompt, before, columns=int(frame.get("columns", 0))
+            )
+        )
+    }
+
+
+def main():
+    frame = json.loads(sys.stdin.buffer.read(131073))
+    print(json.dumps(inspect_worker_input(sys.argv[1], frame)))
+
+
+if __name__ == "__main__":
+    main()

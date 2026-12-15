@@ -42,7 +42,8 @@ from kirabridge.team_manager.status_reporting import ChatGPTTeamStatus
 
 SCHEMA = """
 CREATE TEMP TABLE IF NOT EXISTS kiros_turn_grants (
- message_id TEXT PRIMARY KEY, revision TEXT NOT NULL, issued REAL NOT NULL
+ message_id TEXT PRIMARY KEY, revision TEXT NOT NULL, issued REAL NOT NULL,
+ visible_worker INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS kiros_turn_claims (
  message_id TEXT PRIMARY KEY, nonce TEXT NOT NULL UNIQUE
@@ -307,6 +308,11 @@ class TeamManager:
             for column in ("sender_session", "recipient_session"):
                 if column not in message_columns:
                     self.store.db.execute(f"ALTER TABLE team_messages ADD COLUMN {column} TEXT")
+            self.store.db.execute(
+                "CREATE INDEX IF NOT EXISTS team_session_inbox "
+                "ON team_messages(team_id,recipient,recipient_session,seq) "
+                "WHERE recipient_session IS NOT NULL"
+            )
         self.coordinator_roles = CoordinatorRoles(self)
         self.continuation = TeamContinuation(self)
         self.chatgpt_status = ChatGPTTeamStatus(self)
@@ -1514,8 +1520,9 @@ class TeamManager:
                 >= self.config.team.max_messages
             ):
                 notes.append("message_store_full")
+            new_message = message_id is None
             direct_request = (
-                message_id is None
+                new_message
                 and not history_only
                 and not request.reply_to
                 and request.recipient == "kiros"
@@ -1596,6 +1603,16 @@ class TeamManager:
             )
             if direct_request and turn_claim.offer(self, message_id, recipient_session):
                 wake = ("offered", "kiros_turn_claim")
+            elif (
+                new_message
+                and can_wake
+                and not addressed_role
+                and not request.reply_to
+                and recipient_session
+                and return_target is None
+            ):
+                if turn_claim.offer_worker(self, recipient, message_id, recipient_session):
+                    wake = ("offered", "kiros_worker_turn_claim")
             binding = self.coordinator_roles.binding(request.team_id)
             native_binding = self.config.visible_handoffs.native_codex
             if return_target or (
@@ -1860,17 +1877,47 @@ class TeamManager:
             return "no_visible_binding"
         return "no_wake_route"
 
-    def messages(self, principal, team_id, after=0, limit=50, *, session=None, latest=False):
-        """Team log page. Mail of this principal for another session stays hidden (in SQL,
-        before LIMIT). Select the newest page on request, keeping the response chronological."""
+    def messages(
+        self,
+        principal,
+        team_id,
+        after=0,
+        limit=50,
+        *,
+        session=None,
+        latest=False,
+        session_inbox=False,
+    ):
+        """Read a team log or the authenticated session's exact inbox."""
         self._team(principal, team_id)
         self._page(after, limit)
         order = "DESC" if latest else "ASC"
+        projection = "*"
+        if session_inbox:
+            if not session:
+                raise BridgeError("session_unauthorized", "An authenticated session is required")
+            restriction = "AND recipient=? AND recipient_session=?"
+            projection += (
+                ", EXISTS (SELECT 1 FROM temp.kiros_turn_grants g "
+                "WHERE g.message_id=team_messages.id AND g.visible_worker=1 "
+                "AND g.issued>?) AS worker_notice"
+            )
+        else:
+            restriction = (
+                "AND NOT (recipient=? AND recipient_session IS NOT NULL "
+                "AND recipient_session IS NOT ?)"
+            )
         rows = self.store.db.execute(
-            "SELECT * FROM team_messages WHERE team_id=? AND seq>? "
-            "AND NOT (recipient=? AND recipient_session IS NOT NULL "
-            f"AND recipient_session IS NOT ?) ORDER BY seq {order} LIMIT ?",
-            (team_id, after, principal, session, limit),
+            f"SELECT {projection} FROM team_messages WHERE team_id=? AND seq>? {restriction} "
+            f"ORDER BY seq {order} LIMIT ?",
+            (
+                *((time.monotonic() - turn_claim.WINDOW_SECONDS,) if session_inbox else ()),
+                team_id,
+                after,
+                principal,
+                session,
+                limit,
+            ),
         ).fetchall()
         if latest:
             rows.reverse()

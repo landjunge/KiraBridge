@@ -249,9 +249,28 @@ def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **argu
     return _history(bridge, result)
 
 
-def team_read(bridge, principal, team_id, after=0, limit=50, *, session=None):
+def team_read(
+    bridge,
+    principal,
+    team_id,
+    after=0,
+    limit=50,
+    *,
+    session=None,
+    session_inbox=False,
+):
     """Read a team log without generating receipts or acknowledging delivery tickets."""
-    result = bridge.teams.messages(principal, team_id, after, limit, session=session)
+    result = bridge.teams.messages(
+        principal,
+        team_id,
+        after,
+        limit,
+        session=session,
+        latest=session_inbox and not after,
+        session_inbox=session_inbox,
+    )
+    if session_inbox:
+        return {"session": session, "read_only": True, **result}
     result["total"] = _total(bridge.store.db, principal, session)
     return _history(bridge, result, team=True)
 

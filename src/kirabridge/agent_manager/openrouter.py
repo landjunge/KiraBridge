@@ -65,6 +65,38 @@ class ScopedCredentials:
     status: CredentialCheck
     material: Callable[[str, str, str, CredentialIdentity], Awaitable[str | None]] | None = None
 
+    probe_local_availability: bool = False
+
+    async def prepare(self, task, routes, identity):
+        if not self.probe_local_availability:
+            return self
+        availability = {}
+        for model, route in routes.items():
+            for source in route.sources:
+                reference = source.reference
+                status = self.status(reference, "openrouter", model, identity)
+                if status is CredentialStatus.AVAILABLE:
+                    try:
+                        key = await self.material(reference, "openrouter", model, identity)
+                    except BridgeError:
+                        key = None
+                    status = (
+                        CredentialStatus.AVAILABLE
+                        if isinstance(key, str) and len(key) <= 4096 and _BEARER.fullmatch(key)
+                        else CredentialStatus.UNAVAILABLE
+                    )
+                availability[reference, model] = status
+
+        def status(reference, provider, model, caller):
+            current = self.status(reference, provider, model, caller)
+            if self.identity_for(task) != identity or caller != identity:
+                return CredentialStatus.DENIED
+            if current is not CredentialStatus.AVAILABLE:
+                return current
+            return availability.get((reference, model), CredentialStatus.DENIED)
+
+        return ScopedCredentials(self.identity_for, status, self.material)
+
     async def key_for(self, task, reference, model, identity):
         def authorized():
             return (
@@ -92,6 +124,38 @@ class ScopedCredentials:
         raise BridgeError(
             "credential_scope_unconfirmed", "OpenRouter credential is no longer authorized"
         ) from None
+
+
+def bridge_scoped_credentials(config, store, security):
+    from kirabridge.session_identity import reporter_identity
+
+    def identity_for(task):
+        agent, principal = task.get("agent"), task["principal"]
+        if not agent or agent not in security.principal(principal, "agent.execute").agents:
+            return None
+        row = store.db.execute(
+            "SELECT session_id FROM task_credential_sessions WHERE task_id=?", (task["id"],)
+        ).fetchone()
+        if row and reporter_identity(store, principal, row[0]):
+            return CredentialIdentity(agent, row[0])
+        return None
+
+    def status(reference, provider, model, identity):
+        agent = config.agents.get(identity.agent_id)
+        routes = agent.openrouter_credential_routes if agent else None
+        route = routes.get(model) if routes else None
+        if (
+            provider == "openrouter"
+            and route
+            and any(source.reference == reference for source in route.sources)
+        ):
+            return CredentialStatus.AVAILABLE
+        return CredentialStatus.DENIED
+
+    async def material(reference, provider, model, identity):
+        return await asyncio.to_thread(exact_local_credential, reference)
+
+    return ScopedCredentials(identity_for, status, material, probe_local_availability=True)
 
 
 async def _bounded_body(response: httpx.Response, limit: int) -> bytes:
@@ -264,6 +328,10 @@ class OpenRouterAdapter:
                 raise BridgeError(
                     "tollgate_required", "Paid credential routes need an account-scoped budget"
                 )
+            routes = config.openrouter_credential_routes
+            if not auto:
+                routes = {model: routes[model]} if model in routes else {}
+            access = await access.prepare(task, routes, identity)
             connector = (
                 auto_connector(config, has_tool_scope)
                 if auto else OPENROUTER.with_models((), allow_paid=named_paid)
@@ -273,7 +341,7 @@ class OpenRouterAdapter:
                 self.model_catalog_reader,
                 credential_routes={
                     ("openrouter", name): route
-                    for name, route in config.openrouter_credential_routes.items()
+                    for name, route in routes.items()
                 },
                 credential_status=access.status,
             )
