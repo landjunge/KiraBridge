@@ -675,6 +675,20 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
+    async def fourallpass_vault_status(
+        pid: int, expected_started_at: float, ctx: Context,
+    ) -> dict[str, Any]:
+        """Read only the public lock indicator from the registered 4AllPass process."""
+        from kirabridge.fourallpass_status import vault_status
+
+        try:
+            return await vault_status(
+                bridge, identity(ctx), pid=pid, expected_started_at=expected_started_at,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
     async def visible_handoff_status(handoff_id: str, ctx: Context) -> dict[str, Any]:
         """Reconcile delivery and bound local answers without sending terminal input."""
 

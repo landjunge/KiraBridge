@@ -394,6 +394,8 @@ Mit den getrennt berechtigten Operationen `tollgate.admission.status` und `tollg
 
 Für die macOS-Navigation liest `accessibility.inspect_metadata` Beschriftungen, Rollen und Aktionen, ohne AXValue abzufragen. `accessibility.press_metadata` verwendet das genaue Ziel, Element-Token, Worker-Identität und die Elementrevision für einen einzelnen AXPress. Ob die App reagiert hat, zeigt eine erneute Abfrage der Ansicht. Beschriftungen und Beschreibungen stammen weiterhin aus der Ziel-App.
 
+Die MCP-Abfrage `fourallpass_vault_status` verwendet PID und Startzeit aus `apps.list`. Sie nutzt die registrierte 4AllPass-Installation und das bestehende automatische Leserecht für Bedienmetadaten. Das Ergebnis aus der sichtbaren Kopfleiste lautet `locked`, `unlocked` oder `unknown`.
+
 KirOS zeigt unter der Modellauswahl das zuletzt gespeicherte Guthaben für den gewählten OpenRouter-Zugang. Fehlt TollGate ein passender Guthabenbeleg, erscheint derselbe Zugang als nicht verfügbar.
 
 Für einen konfigurierten KirOS-Worker liefert `tollgate.worker_budget.status` anhand von Arbeitsflächen- und Mitglieds-ID das Budget. Der getrennt berechtigte Aufruf `tollgate.worker_budget.set_limit` erwartet die gelesene `binding` als `expected_binding` und ein absolutes Limit in USD-Mikrodollar. TollGate zählt den bisherigen Verbrauch weiter und verlangt für eine Erhöhung ausdrücklich `authorize_increase`. Der Aufruf setzt das Workflow-Budget. Das Anbieterguthaben bleibt unverändert.
