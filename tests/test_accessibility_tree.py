@@ -110,6 +110,13 @@ def observation(harness, scenario):
     return current
 
 
+def test_guarded_mouse_hit_rejects_occlusion_and_wrong_identity(tree_harness):
+    result = observation(tree_harness, "guarded_mouse_hit")
+    assert result["visible"] and result["transparent"]
+    for key in ("occluded", "same_app_overlay", "wrong_owner", "outside", "unobservable_overlay"):
+        assert result[key] is False
+
+
 def test_full_snapshot_covers_a_nested_workload_in_one_operation(tree_harness):
     result = observation(tree_harness, "full")
     tree = result["tree"]

@@ -83,6 +83,20 @@ enum SystemMouse {
         event.post(tap: .cghidEventTap)
         return evidence("mouse.move", events: 1, position: target)
     }
+    static func frontWindowMatches(_ visible: [[String: Any]], at point: CGPoint,
+                                   windowID: Int, pid: Int) -> Bool {
+        // Core Graphics returns front-to-back order. An overlapping window,
+        // including one without an observable owner, must not receive the click.
+        let top = visible.first { candidate in
+            if let alpha = candidate[kCGWindowAlpha as String] as? NSNumber, alpha.doubleValue == 0 { return false }
+            guard let bounds = candidate[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return true }
+            return rect.contains(point)
+        }
+        return (top?[kCGWindowNumber as String] as? NSNumber)?.intValue == windowID
+            && (top?[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == pid
+    }
+
     static func guardedClickPID(_ window: [String: Any], at point: CGPoint) throws -> pid_t {
         _ = try SystemBridge.text(window, "expected_revision")
         let identified = try SystemBridge.target(window)
@@ -99,17 +113,8 @@ enum SystemMouse {
                   kCGNullWindowID) as? [[String: Any]], visible.count <= 10000 else {
             throw failure("macos_target_changed", "Expected click window is no longer active and visible")
         }
-        // Core Graphics returns front-to-back order. An overlapping window,
-        // including one without an observable owner, must not receive the click.
-        let top = visible.first { candidate in
-            if let alpha = candidate[kCGWindowAlpha as String] as? NSNumber, alpha.doubleValue == 0 { return false }
-            guard let bounds = candidate[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return true }
-            return rect.contains(point)
-        }
-        guard (top?[kCGWindowNumber as String] as? NSNumber)?.intValue == expectedID,
-              (top?[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == Int(app.processIdentifier),
-              app.isActive else {
+        guard frontWindowMatches(visible, at: point, windowID: expectedID,
+                                 pid: Int(app.processIdentifier)), app.isActive else {
             throw failure("macos_target_changed", "Click point is not in the frontmost expected window")
         }
         return app.processIdentifier

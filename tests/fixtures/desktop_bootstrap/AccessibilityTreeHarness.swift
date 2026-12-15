@@ -1,5 +1,6 @@
 import Foundation
 import ApplicationServices
+import CoreGraphics
 
 /// Synthetic production traversal/summary calls only. Never creates a real AX
 /// element, inspects another application, asks for grants or posts UI effects.
@@ -7,6 +8,26 @@ import ApplicationServices
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario == "guarded_mouse_hit" {
+            func row(_ id: Int, _ pid: Int, x: Double = 0, alpha: Double = 1) -> [String: Any] {
+                [kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid,
+                 kCGWindowAlpha as String: alpha,
+                 kCGWindowBounds as String: ["X": x, "Y": 0, "Width": 100, "Height": 100]]
+            }
+            let target = row(10, 100)
+            func matches(_ rows: [[String: Any]]) -> Bool {
+                SystemMouse.frontWindowMatches(rows, at: CGPoint(x: 10, y: 10), windowID: 10, pid: 100)
+            }
+            let result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+                "visible": matches([target]), "occluded": matches([row(11, 200), target]),
+                "same_app_overlay": matches([row(11, 100), target]),
+                "wrong_owner": matches([row(10, 200)]), "outside": matches([row(10, 100, x: 200)]),
+                "unobservable_overlay": matches([[:], target]),
+                "transparent": matches([row(11, 200, alpha: 0), target])]
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
         if scenario.hasPrefix("retry_") {
             var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
             var calls = 0, clock = 0.0
