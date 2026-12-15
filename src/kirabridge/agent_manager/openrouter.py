@@ -18,7 +18,7 @@ from kirabridge.agent_manager.openrouter_credentials import (
     keychain_or_opencode_credential,
 )
 from kirabridge.agent_manager.qwen_mcp import task_server
-from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.model_router.credentials import (
     CredentialCheck,
@@ -240,6 +240,8 @@ class OpenRouterAdapter:
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         model_catalog_revision = None
         get_key = None
+        selected_reference = None
+        identity = None
         if config.openrouter_credential_routes is not None:
             from kirabridge.model_router import FIXED, OPENROUTER, ModelRouter, RouteRequest
             from kirabridge.model_router.preview import auto_connector
@@ -257,11 +259,15 @@ class OpenRouterAdapter:
             if self.model_catalog_reader is None:
                 raise BridgeError("provider_metadata", "No verified OpenRouter catalogue available")
             auto = args.model is None and config.openrouter_auto_free
-            if not auto and model not in OPENROUTER_FREE_MODELS:
+            named_paid = not auto and model not in OPENROUTER_FREE_MODELS
+            if named_paid and (not config.openrouter_allow_paid or self.paid_dispatcher is None):
                 raise BridgeError(
                     "tollgate_required", "Paid credential routes need an account-scoped budget"
                 )
-            connector = auto_connector(config, has_tool_scope) if auto else OPENROUTER
+            connector = (
+                auto_connector(config, has_tool_scope)
+                if auto else OPENROUTER.with_models((), allow_paid=named_paid)
+            )
             router = ModelRouter(
                 {"openrouter": connector},
                 self.model_catalog_reader,
@@ -275,19 +281,20 @@ class OpenRouterAdapter:
                 **({} if auto else {"mode": FIXED, "pinned": ("openrouter", model)}),
                 need=("text", "tools") if has_tool_scope else ("text",),
                 credential_identity=identity,
+                allow_paid=named_paid,
             )
             decision = await router.route(request)
-            if not decision.selected or not decision.selected["free"]:
+            if not decision.selected or decision.selected["free"] is named_paid:
                 raise BridgeError(
                     "credential_route_unavailable",
-                    "No authorized free OpenRouter route is available",
+                    "No authorized OpenRouter route is available",
                 )
             model = decision.selected["model"]
-            reference = decision.selected["credential_ref"]
+            selected_reference = decision.selected["credential_ref"]
             model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
 
             async def get_key():
-                return await access.key_for(task, reference, model, identity)
+                return await access.key_for(task, selected_reference, model, identity)
 
         elif args.model is None and config.openrouter_auto_free:
             from kirabridge.model_router import ModelRouter, RouteRequest
@@ -388,6 +395,8 @@ class OpenRouterAdapter:
                         progress,
                         model_catalog_revision=model_catalog_revision,
                         get_key=get_key,
+                        selected_reference=selected_reference,
+                        credential_identity=identity,
                     )
                 with tool_context as spec:
                     return await self._conversation(
@@ -406,6 +415,8 @@ class OpenRouterAdapter:
                         progress,
                         model_catalog_revision=model_catalog_revision,
                         get_key=get_key,
+                        selected_reference=selected_reference,
+                        credential_identity=identity,
                     )
         except (httpx.HTTPError, OSError):
             raise UncertainExecution(
@@ -430,6 +441,8 @@ class OpenRouterAdapter:
         *,
         model_catalog_revision=None,
         get_key=None,
+        selected_reference=None,
+        credential_identity=None,
     ):
         pool = peer_id = None
         tool_catalog = []
@@ -462,10 +475,11 @@ class OpenRouterAdapter:
                         "provider_input_limit", "OpenRouter context exceeds its limit"
                     )
                 if not is_free:
+                    ceiling = OPENROUTER_DEEPSEEK_MAX_PRICE
                     turn_bound = (
-                        Decimal(request_bytes + 64) * input_rate
-                        + Decimal(output_limit) * output_rate
-                    )
+                        Decimal(request_bytes + 64) * Decimal(str(ceiling["prompt"]))
+                        + Decimal(output_limit) * Decimal(str(ceiling["completion"]))
+                    ) / Decimal(1_000_000)
                     if spent_bound + turn_bound > config.openrouter_paid_max_cost_usd:
                         raise BridgeError(
                             "provider_paid_budget", "OpenRouter task exceeds its cost limit"
@@ -480,6 +494,7 @@ class OpenRouterAdapter:
                 if definitions:
                     body.update(tools=definitions, tool_choice="auto", parallel_tool_calls=False)
                 if not is_free:
+                    body["usage"] = {"include": True}
                     body["provider"] = {
                         "allow_fallbacks": False,
                         "max_price": OPENROUTER_DEEPSEEK_MAX_PRICE,
@@ -505,11 +520,20 @@ class OpenRouterAdapter:
                 if is_free:
                     raw = await self._post_chat(client, body, config, get_key=get_key)
                 else:
-                    async def send():
+                    async def send(credential_ref):
+                        expected = selected_reference
+                        if expected is None and config.openrouter_credential_source == "environment":
+                            expected = "env:" + config.api_key_env
+                        if credential_ref != expected:
+                            raise BridgeError(
+                                "tollgate_required", "Paid OpenRouter access differs from reservation"
+                            )
                         return await self._post_chat(client, body, config, get_key=get_key)
 
                     raw = await self.paid_dispatcher(
-                        task=task, model=model, turn=turn, quote_usd=turn_bound, send=send
+                        task=task, model=model, turn=turn, quote_usd=turn_bound,
+                        request_hash=digest(body), credential_identity=credential_identity,
+                        selected_reference=selected_reference, send=send,
                     )
                 final_result, choice, message = self._parse_completion(raw)
                 if final_result.get("model") != model:

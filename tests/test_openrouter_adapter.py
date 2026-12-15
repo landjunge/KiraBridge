@@ -832,15 +832,18 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
     )
     reservations = []
 
-    async def dispatch(*, task, model, turn, quote_usd, send):
+    async def dispatch(
+        *, task, model, turn, quote_usd, request_hash, credential_identity, selected_reference, send
+    ):
         assert task["id"] == "task_1"
         assert model == "deepseek/deepseek-v4.1-flash"
-        assert quote_usd > 0
+        assert quote_usd > 0 and len(request_hash) == 64
+        assert credential_identity is selected_reference is None
         assert turn == len(api_calls)
         reservations.append(turn)
         if turn >= authorized_turns:
             raise BridgeError("provider_paid_budget", "Synthetic TollGate denial")
-        return await send()
+        return await send("env:OPENROUTER_API_KEY")
 
     async def execute():
         return await OpenRouterAdapter(
