@@ -100,7 +100,7 @@ class TollGateOpenRouterDispatcher:
             if receipt.get("dispatch_started"):
                 raise UncertainExecution("provider_attempt_recorded", "Paid attempt already reached dispatch")
             if receipt["state"] != "RESERVED":
-                raise BridgeError("provider_paid_budget", "TollGate denied this paid call")
+                raise BridgeError("tollgate_budget_denied", "TollGate denied this paid call")
 
             raw = None
 
@@ -116,7 +116,7 @@ class TollGateOpenRouterDispatcher:
                     return None
                 receipt = control.dispatch(identity, send_once)
                 if receipt["state"] == "CANCELLED_NO_SEND":
-                    raise BridgeError("provider_paid_budget", "TollGate revoked this paid call")
+                    raise BridgeError("tollgate_budget_denied", "TollGate revoked this paid call")
                 evidence = _verified_cost(raw, model) if raw is not None else None
                 if evidence is not None:
                     cost, evidence_id = evidence
