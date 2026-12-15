@@ -344,7 +344,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             }
             var solo = original ?? KirOSTeam(id: KirOSTeam.soloID, name: "Solo")
             solo.members += edited.members
-            if self.saveTeam(solo, expectedOriginal: original) { return nil }
+            if self.saveTeam(solo, expectedOriginal: original) {
+                if let worker = edited.members.first { self.selectProfile(worker.id) }
+                return nil
+            }
             return self.alert ?? workspaceText("Worker konnte nicht gespeichert werden.", "Worker could not be saved.")
         }
         window.beginSheet(sheet) { [weak self] _ in self?.editor = nil }
@@ -1517,17 +1520,20 @@ extension KirOSWorkspaceController {
         for (id, host) in hosts where !displayed.contains(id) { host.removeFromSuperview() }
         canvasMessage?.removeFromSuperview()
         canvasMessage = nil
-        if selectedTeam == nil {
-            showEmpty(showsTeamMenuInCenter
-                ? workspaceText("Wähle oder erstelle ein Team.", "Choose or create a team.")
-                : workspaceText("Wähle oder erstelle links ein Team.", "Choose or create a team on the left."))
-        } else if panes.isEmpty && original == nil {
-            let noMembers = selectedTeam?.members.isEmpty == true
-            showEmpty(noMembers
-                ? workspaceText("Füge zuerst ein Teammitglied mit CLI, Modell und Rolle hinzu.",
-                                "First add a team member with a CLI, model and role.")
-                : workspaceText("Wähle unter „Neue Sitzung“ ein Teammitglied.",
-                                "Choose a team member under New session."))
+        if panes.isEmpty && original == nil {
+            if isSolo {
+                if selectedTeam?.members.isEmpty == false {
+                    showEmpty(workspaceText("Wähle einen Worker, um ihn zu starten.",
+                                            "Select a worker to start it."))
+                }
+            } else {
+                let noMembers = selectedTeam?.members.isEmpty == true
+                showEmpty(noMembers
+                    ? workspaceText("Füge zuerst ein Teammitglied mit CLI, Modell und Rolle hinzu.",
+                                    "First add a team member with a CLI, model and role.")
+                    : workspaceText("Wähle unter „Neue Sitzung“ ein Teammitglied.",
+                                    "Choose a team member under New session."))
+            }
         }
         if let original, original.host.superview !== canvas { canvas.addSubview(original.host) }
         for pane in panes {

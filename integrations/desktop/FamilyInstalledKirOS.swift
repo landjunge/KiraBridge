@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import WebKit
 
 /// Uses the same installed launch authority before both preparing and spawning
 /// the original owned terminal.
@@ -58,6 +59,7 @@ struct FamilyInstalledKirOS {
                       allowsInput: @escaping () -> Bool = { true },
                       allowsTerminalControl: @escaping () -> Bool = { false },
                       allowsWorkerInbox: @escaping () -> Bool = { false },
+                      startSurface: ((WKWebView) -> Bool)? = nil,
                       trackUnknownPreparation: Bool = false) -> FamilyTerminal? {
         guard stillSelected(), let launch = resolve(), let interpreter = launch.interpreter else { return nil }
         var arguments = ["prepare", member.cli.rawValue, team.id.uuidString.lowercased(),
@@ -68,7 +70,7 @@ struct FamilyInstalledKirOS {
         let environment = Self.environment()
         return FamilyTerminal(document: launch.document, verifyStart: { stillSelected() && resolve() == launch },
                               allowsInput: allowsInput, localize: localize,
-                              allowsWorkerInbox: allowsWorkerInbox,
+                              startSurface: startSurface, allowsWorkerInbox: allowsWorkerInbox,
                               allowsTerminalControl: allowsTerminalControl) { done in
             Self.run(interpreter, arguments: arguments, environment: environment) { data in
                 guard let data, let prepared = try? JSONDecoder().decode(PreparedLaunch.self, from: data)

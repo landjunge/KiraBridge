@@ -144,6 +144,12 @@ struct SessionFixture {
         workspace.readTeamModels = { cli, done in
             done(KirOSTeamModelOptions(cli: cli, status: "available", models: ["catalogue-model"]))
         }
+        let captureDirectory = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let captureDirectory {
+            try FileManager.default.createDirectory(at: captureDirectory, withIntermediateDirectories: true)
+            try capture(surface.view, terminals: [], to: captureDirectory.appendingPathComponent("solo-empty.png"))
+        }
         precondition(workspace.isSolo && workspace.selectedTeam == nil)
         precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
         button("Add worker", in: owner).performClick(nil)
@@ -155,6 +161,12 @@ struct SessionFixture {
         precondition(workspace.selectedTeam?.isSolo == true && workspace.workspace.teamChoices.isEmpty)
         let soloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
         precondition((soloCard.accessibilityValue() as? String)?.contains("Not started") == true)
+        precondition(workspace.selectedProfile?.id == workspace.selectedTeam?.members.first?.id)
+        precondition(!button("Start", in: owner).isHiddenOrHasHiddenAncestor && created.isEmpty)
+        if let captureDirectory {
+            try capture(surface.view, terminals: [], to: captureDirectory.appendingPathComponent("solo-confirmed.png"))
+        }
+
         precondition(soloCard.accessibilityPerformPress() && created.isEmpty)
         precondition(!button("Start", in: owner).isHiddenOrHasHiddenAncestor)
         print("Solo shows Add worker, confirms the card, and offers a separate visible Start")
@@ -577,6 +589,24 @@ struct SessionFixture {
         precondition(awaitText("owned-fixture: \(soloPID)", in: soloTerminal))
         precondition(a.processID == pidA && b.processID == pidB)
         print("Explicit Start opened the solo worker terminal in the same workspace")
+        precondition(wait { soloTerminal.processConfirmed })
+        let soloRoute = soloTerminal.bridgeSessionID!
+        let soloDraft = try command(soloRoute, soloPID, "bridge.input",
+                                    ["text": "solo-direct-receipt", "submit": false])
+        precondition(soloDraft["return_sent"] as? Bool == false)
+        let soloRead = try command(soloRoute, soloPID, "bridge.read", ["tail": 65536])
+        precondition((soloRead["text"] as? String)?.contains("owned-echo: solo-direct-receipt") == false)
+        let soloSent = try command(soloRoute, soloPID, "bridge.input",
+                                   ["key": "enter", "cursor": soloRead["next_cursor"] as! String])
+        precondition(soloSent["return_sent"] as? Bool == true)
+        precondition(awaitText("owned-echo: solo-direct-receipt", in: soloTerminal))
+        print("The solo worker echoed the message addressed to its exact session")
+        if let captureDirectory {
+            try capture(surface.view, terminals: [soloTerminal],
+                        to: captureDirectory.appendingPathComponent("solo-terminal-receipt.png"))
+        }
+
+
 
         var closed = false
         workspace.closeTerminals { closed = true }

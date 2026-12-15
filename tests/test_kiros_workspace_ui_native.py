@@ -101,5 +101,8 @@ done
     assert "Exact visible worker received a direct inbox probe" in output
     assert "Command-V filled the visible terminal and waited for explicit Return" in output
     assert "Explicit Start opened the solo worker terminal in the same workspace" in output
+    assert "The solo worker echoed the message addressed to its exact session" in output
     assert "Both exact KirOS terminal endpoints respected process identity" in output
     assert "Two real PTYs retained across layouts, detach, reattach and team changes" in output
+    if capture_path:
+        (Path(capture_path) / "native-terminal-transcript.txt").write_text(output, encoding="utf-8")
