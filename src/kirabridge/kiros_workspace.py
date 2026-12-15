@@ -31,6 +31,73 @@ CLI_KINDS = {
     "kiros": {"kiros"},
 }
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")
+TOLLGATE_CLI_PROVIDERS = {
+    "codex": "codex",
+    "claude": "claude",
+    "qwen": "qwen",
+    "grok": "grok",
+    "kiros": "openrouter",
+    "opencode": "opencode_zen",
+}
+
+
+async def member_models(cli, config, *, reader=None):
+    """Offer only TollGate models that also have a configured launch route."""
+    from kirabridge.agent_manager.tollgate_catalog import (
+        MAX_MODEL_CANDIDATES,
+        TollGateModelCatalogReader,
+    )
+
+    provider = TOLLGATE_CLI_PROVIDERS[cli]
+    result = {"cli": cli, "status": "unavailable", "models": [], "credential_status": "unverified"}
+    profile = config.agents.get(cli)
+    if profile is None or profile.kind not in CLI_KINDS[cli]:
+        return result
+    if cli not in {"kiros", "grok"} and visible_cli_kind(cli, profile) != cli:
+        return result
+    if cli == "kiros":
+        routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}
+    else:
+        model = profile.model
+        if not model or MODEL.fullmatch(model) is None:
+            return result
+        if cli == "opencode":
+            # Use only the configured OpenCode provider-qualified route, never guess a prefix.
+            prefix, sep, model_id = model.partition("/")
+            if not sep or prefix not in {"opencode", "opencode-go"} or not model_id:
+                return result
+        else:
+            model_id = model
+        routes = {model_id: model}
+    if not routes:
+        return result
+    if reader is None:
+        reader = TollGateModelCatalogReader(config.workflow_control)
+    ids = list(routes)
+    matches = set()
+    revision = None
+    for offset in range(0, len(ids), MAX_MODEL_CANDIDATES):
+        catalog = await reader.read_provider(provider, ids[offset : offset + MAX_MODEL_CANDIDATES])
+        sync = catalog.get("sync") or {}
+        current_revision = catalog.get("catalog_revision")
+        if (
+            catalog["status"] != "available"
+            or sync.get("stale_warning")
+            or not current_revision
+            or (revision is not None and revision != current_revision)
+        ):
+            return result
+        revision = current_revision
+        matches.update(
+            row["model"] for row in catalog["models"]
+            if row["model"] in routes and row.get("provider") == provider
+            and "text" in row.get("capabilities", [])
+        )
+    return {
+        **result,
+        "status": "available",
+        "models": [routes[key] for key in ids if key in matches],
+    }
 
 
 def work_directory(team: UUID) -> Path:
@@ -432,6 +499,8 @@ async def end(session, config, *, call=daemon):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
+    models = sub.add_parser("member-models")
+    models.add_argument("cli", choices=CLI_KINDS)
     start = sub.add_parser("prepare")
     start.add_argument("cli", choices=CLI_KINDS)
     start.add_argument("team", type=UUID)
@@ -458,7 +527,9 @@ def main(argv=None):
             print(json.dumps(result))
             return 0
         config = load_config()
-        if args.action == "prepare":
+        if args.action == "member-models":
+            result = asyncio.run(member_models(args.cli, config))
+        elif args.action == "prepare":
             result = asyncio.run(
                 prepare(
                     args.cli,

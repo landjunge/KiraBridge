@@ -116,6 +116,13 @@ final class KirOSTauriWorkspaceAdapter: NSObject, NSPopoverDelegate {
                     return workspace?.permitsInput(in: pane.id) == true
                 }, trackUnknownPreparation: true)
         }
+        controller.readTeamModels = { [weak self] cli, done in
+            guard let self, let generation = self.generation, self.permitsWork(generation),
+                  let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }
+            FamilyInstalledKirOS(authority: authority).readTeamModels(cli) { options in
+                done(self.permitsWork(generation) ? options : nil)
+            }
+        }
         controller.readOriginal = { [weak self] arguments, done in
             guard let self, let generation = self.generation, self.permitsWork(generation),
                   let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }

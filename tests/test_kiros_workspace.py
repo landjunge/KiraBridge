@@ -805,3 +805,35 @@ def test_team_host_sessions_uses_only_the_uniquely_linked_workspace(monkeypatch,
     assert [row["session"]["id"] for row in result["profiles"]] == ["codex#1", "codex#2"]
     assert {row["work_state"] for row in result["profiles"]} == {"unknown"}
     assert all("binding" not in row["session"] for row in result["profiles"])
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cli", "kind", "model", "provider", "catalog_id"),
+    [
+        ("codex", "codex", "configured-model", "codex", "configured-model"),
+        ("opencode", "opencode", "opencode/configured-model", "opencode_zen", "configured-model"),
+    ],
+)
+async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
+    launch_config, cli, kind, model, provider, catalog_id
+):
+    config, _, _ = launch_config
+    config.agents[cli] = AgentConfig(kind=kind, executable="/usr/local/bin/" + cli, model=model)
+    reader = Mock()
+    reader.read_provider = AsyncMock(return_value={
+        "status": "available",
+        "catalog_revision": {"epoch": "catalog", "revision": 4},
+        "sync": {"stale_warning": False},
+        "models": [
+            {"provider": provider, "model": catalog_id, "capabilities": ["text"]},
+            {"provider": provider, "model": "unconfigured-model", "capabilities": ["text"]},
+        ],
+    })
+    result = await workspace.member_models(cli, config, reader=reader)
+    reader.read_provider.assert_awaited_once_with(provider, [catalog_id])
+    assert result == {
+        "cli": cli, "status": "available", "models": [model], "credential_status": "unverified"
+    }
+
+    reader.read_provider.return_value["sync"]["stale_warning"] = "stale"
+    assert (await workspace.member_models(cli, config, reader=reader))["models"] == []

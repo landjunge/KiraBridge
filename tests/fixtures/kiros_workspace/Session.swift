@@ -93,6 +93,9 @@ struct SessionFixture {
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
+        workspace.readTeamModels = { cli, done in
+            done(KirOSTeamModelOptions(cli: cli, status: "available", models: ["catalogue-model"]))
+        }
         button("New team", in: owner).performClick(nil)
         let createSheet = owner.attachedSheet!
         precondition(field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
@@ -102,10 +105,19 @@ struct SessionFixture {
         button("Show optional links", in: createSheet).performClick(nil)
         field("Team name", in: createSheet).stringValue = "Other"
         button("Add worker", in: createSheet).performClick(nil)
+        let modelPicker = controls(in: createSheet.contentView!, as: NSComboBox.self).first!
+        precondition(!modelPicker.isEditable && modelPicker.numberOfItems == 1)
+        precondition(modelPicker.stringValue.isEmpty)
+        button("Save", in: createSheet).performClick(nil)
+        precondition(owner.attachedSheet === createSheet && created.isEmpty)
+        modelPicker.selectItem(at: 0)
         button("Save", in: createSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
         let second = workspace.selectedTeam!
         precondition(second.name == "Other" && second.members.count == 1)
+        precondition(second.members[0].model == "catalogue-model" && second.members[0].role == .worker)
+        precondition(created.isEmpty)
+        workspace.readTeamModels = nil
         precondition(workspace.saveTeam(team, expectedOriginal: nil))
         workspace.createTeam()
         let duplicateSheet = owner.attachedSheet!

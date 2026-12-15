@@ -126,6 +126,17 @@ struct FamilyInstalledKirOS {
         }
     }
 
+    func readTeamModels(_ cli: KirOSCLI, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
+        guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME"].contains($0.key)
+        }
+        Self.run(interpreter, arguments: ["member-models", cli.rawValue], environment: environment) { data in
+            guard self.resolve() == launch, let data else { completion(nil); return }
+            completion(try? JSONDecoder().decode(KirOSTeamModelOptions.self, from: data))
+        }
+    }
+
     /// Separate read-only helper in the verified active release. Never prepare a PTY.
     func readOriginal(_ arguments: [String], completion: @escaping (Data?) -> Void) {
         let environment = ProcessInfo.processInfo.environment.filter {
