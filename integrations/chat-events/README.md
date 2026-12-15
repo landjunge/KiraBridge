@@ -242,6 +242,14 @@ Annahme prüft die Bridge dasselbe private Events-Journal. Dazu verweist
 das Sender und Fassade mit `--state` verwenden. Fehlt dort eine aktive Bindung
 für genau diesen Auftrag, Host und Worker, bleibt der Auftrag zur Annahme offen.
 Die Annahme speichert die geprüfte `chat_subscription_id` als Beleg.
+Auf Debian kann ein von KirOS beaufsichtigter Worker mit festem Profilmodell
+angerufen werden. Die Bridge prüft die lokale Supervisor-Identität, den Prozess,
+das Team und den konkreten Modellstart. Verwaltete Provider-IDs eignen sich
+weiterhin für ihre bestehenden Workflows. Für einen Chat-Auftrag wird die
+kanonische Bridge-Sitzung des KirOS-Workers verwendet. Ein bereits bestätigter
+Abschluss kann nach dem Schließen des PTYs über sein gebundenes Abo zugestellt
+werden. Andere Ereignisse brauchen weiter den laufenden Worker. Der Modellbeleg
+gilt für die Startargumente.
 Der aktive Worker meldet über die vorhandenen Team-Werkzeuge Annahme, Fortschritt, Blocker
 und Abschluss. Jede Meldung muss zur bestätigten Sitzung und Generation passen.
 Die Nachricht enthält eine kurze Statusmeldung. Das Ergebnis lässt sich mit
