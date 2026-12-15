@@ -174,17 +174,21 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         assert actions == ["accessibility.press_metadata"] * count
 
 
-@pytest.mark.parametrize("layer,generation,ready_after,expected", [
-    (0, "123.000000", 1, "completed"),
-    (0, "123.000000", 3, "completed"),
-    (25, "123.000000", 1, "unknown"),
-    (0, "122.000000", 1, "unknown"),
+@pytest.mark.parametrize("layer,generation,ready_after,in_scope,expected", [
+    (0, "123.000000", 1, True, "completed"),
+    (0, "123.000000", 3, True, "completed"),
+    (25, "123.000000", 1, True, "unknown"),
+    (0, "122.000000", 1, True, "unknown"),
+    (0, "123.000000", 1, False, "failed"),
 ])
-async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatch, layer, generation, ready_after, expected):
+async def test_mcp_show_verifies_window_for_exact_launch(
+    http_bridge, monkeypatch, layer, generation, ready_after, in_scope, expected,
+):
     from conftest import request
 
     bridge, endpoint = http_bridge
-    bundle = Path(bridge.config.principals["local"].roots[0]) / "4AllPass.app"
+    root = Path(bridge.config.principals["local"].roots[0])
+    bundle = (root if in_scope else root.parent) / "4AllPass.app"
     bundle.mkdir()
     path = str(bundle.resolve())
     monkeypatch.setattr(status, "_registered_app", lambda: path)
@@ -217,8 +221,10 @@ async def test_mcp_show_verifies_window_for_exact_launch(http_bridge, monkeypatc
         assert result["state"] == expected, result.get("error")
         if expected == "completed":
             assert result["result"] == {"window_status": "visible", "action_attempts": 1}
-        else:
+        elif expected == "unknown":
             assert result["error"]["code"] == "fourallpass_show_unknown"
+        else:
+            assert result["error"]["code"] == "path_denied"
         await clients.call("local", "task_request", args)
         reads = ready_after if expected == "completed" else 4
-        assert calls == ["apps.launch"] + ["windows.list"] * reads
+        assert calls == (["apps.launch"] + ["windows.list"] * reads if in_scope else [])
