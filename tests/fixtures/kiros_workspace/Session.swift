@@ -396,13 +396,22 @@ struct SessionFixture {
         let stale = try command("codex#1", pidA, "bridge.input",
                                  ["expected_pid": Int(pidB), "text": "wrong-worker", "submit": true])
         precondition(stale["error"] as? String == "session_selection_changed")
-        let sentA = try command("codex#1", pidA, "bridge.input", ["text": "first-only", "submit": true])
+        let stagedA = try command("codex#1", pidA, "bridge.input",
+                                  ["text": "first-only", "submit": false])
         let stagedB = try command("codex#2", pidB, "bridge.input",
                                   ["text": "second-only", "submit": false])
-        precondition(sentA["return_sent"] as? Bool == true, "\(sentA)")
+        precondition(stagedA["return_sent"] as? Bool == false, "\(stagedA)")
         precondition(stagedB["return_sent"] as? Bool == false, "\(stagedB)")
+        let draftA = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
         let draftB = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
+        precondition((draftA["text"] as? String)?.contains("owned-echo: first-only") == false)
         precondition((draftB["text"] as? String)?.contains("owned-echo: second-only") == false)
+        let crossReturn = try command("codex#2", pidB, "bridge.input",
+                                      ["key": "enter", "cursor": draftA["next_cursor"] as! String])
+        precondition(crossReturn["error"] as? String == "visible_input_changed")
+        let sentA = try command("codex#1", pidA, "bridge.input",
+                                ["key": "enter", "cursor": draftA["next_cursor"] as! String])
+        precondition(sentA["return_sent"] as? Bool == true, "\(sentA)")
         let staleReturn = try command("codex#2", pidB, "bridge.input",
                                       ["key": "enter", "cursor": String(repeating: "0", count: 64)])
         precondition(staleReturn["error"] as? String == "visible_input_changed")
@@ -415,7 +424,7 @@ struct SessionFixture {
         let bAfter = try command("codex#2", pidB, "bridge.read", ["tail": 65536])
         precondition((aAfter["text"] as? String)?.contains("second-only") == false)
         precondition((bAfter["text"] as? String)?.contains("first-only") == false)
-        print("Both exact KirOS terminal endpoints respected process identity")
+        print("Both visible workers staged text and echoed only their own separately submitted input")
         let paste = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
                                      timestamp: 0, windowNumber: owner.windowNumber, context: nil,
                                      characters: "v", charactersIgnoringModifiers: "v",
