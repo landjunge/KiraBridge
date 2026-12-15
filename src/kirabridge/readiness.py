@@ -45,7 +45,7 @@ def runtime_snapshot(config: Config) -> dict:
         str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(root.rglob("*.py"))
     }
-    config._effective_sha256 = digest(config.model_dump())
+    config._effective_sha256 = digest(config.model_dump(mode="json"))
     return {
         "instance_id": uuid.uuid4().hex,
         "version": __version__,

@@ -1077,3 +1077,24 @@ async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_confi
             "kiros", model, team, str(executable), config, member_id=str(member), call=daemon,
         )
     daemon.assert_not_awaited()
+
+
+def test_paid_openrouter_bound_is_loadable_in_operator_configuration(tmp_path):
+    from kirabridge.bridge_core.config import load_config
+    from kirabridge.bridge_core.models import digest
+
+    path = tmp_path / "bridge.toml"
+    path.write_text("""
+[agents.named]
+kind = "openrouter_api"
+model = "deepseek/deepseek-v4.1-flash"
+openrouter_allow_paid = true
+openrouter_fallback_models = []
+openrouter_paid_max_output_tokens = 16
+openrouter_paid_max_prompt_bytes = 4096
+openrouter_paid_max_cost_usd = "0.001"
+""")
+    config = load_config(str(path))
+    assert config.agents["named"].openrouter_paid_max_cost_usd == Decimal("0.001")
+    assert config._effective_sha256 == digest(config.model_dump(mode="json"))
+    assert load_config(str(path))._effective_sha256 == config._effective_sha256

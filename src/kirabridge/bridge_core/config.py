@@ -1031,7 +1031,7 @@ def load_config(path: str | None = None) -> Config:
         config._source_sha256 = hashlib.sha256(raw).hexdigest()
         from kirabridge.bridge_core.models import digest
 
-        config._effective_sha256 = digest(config.model_dump())
+        config._effective_sha256 = digest(config.model_dump(mode="json"))
         return config
     return Config()
 
