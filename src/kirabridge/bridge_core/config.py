@@ -7,7 +7,8 @@ import sys
 import tomllib
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer, model_validator
@@ -599,6 +600,21 @@ class ThreadDeskConfig(BaseModel):
     route_technical_entries: bool = True
 
 
+class OpenRouterWorkerBudget(BaseModel):
+    """Operator-approved TollGate lane and access references for one KirOS member."""
+
+    model_config = ConfigDict(extra="forbid")
+    workspace_id: UUID
+    profile: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,80}$")
+    project_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    workflow_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    consumer_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    accounts: dict[
+        Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")],
+        Annotated[str, Field(pattern=r"^env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?$")],
+    ] = Field(min_length=1, max_length=32)
+
+
 class WorkflowControlConfig(BaseModel):
     """Explicit operator-owned CLI stop scope; never a hard money budget."""
 
@@ -613,6 +629,7 @@ class WorkflowControlConfig(BaseModel):
     source_package_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     # Read-only TollGate daily-budget check before each agent run (false = no call).
     budget: bool = Field(default=True, strict=True)
+    openrouter_workers: dict[UUID, OpenRouterWorkerBudget] = Field(default_factory=dict, max_length=128)
 
     @model_serializer(mode="wrap")
     def omit_default_budget(self, handler):
@@ -620,6 +637,13 @@ class WorkflowControlConfig(BaseModel):
         value = handler(self)
         if self.budget:
             value.pop("budget", None)
+        if self.openrouter_workers:
+            value["openrouter_workers"] = {
+                str(member): {**lane, "workspace_id": str(lane["workspace_id"])}
+                for member, lane in value["openrouter_workers"].items()
+            }
+        else:
+            value.pop("openrouter_workers", None)
         return value
 
 
