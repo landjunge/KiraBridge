@@ -34,8 +34,10 @@ component changes.
    `keyboard.control` for deliberate key events. Do not retain element tokens,
    revisions, or screen coordinates across reads.
 4. Use `mouse.click` screen coordinates only as a fallback, derived from a fresh
-   screenshot plus current display/window geometry. Its posting receipt does not
-   prove the app handled the click.
+   screenshot plus current display/window geometry. Supply `window` with the
+   captured `window_id`, `expected_pid`, `expected_start`, and `expected_revision`
+   to bind the click to the visible foreground window owner. Confirm the result
+   with a fresh observation after the posting receipt.
 5. After every state-changing action, use a fresh capture/tree or state readback.
    Do not replay an action whose outcome is unknown.
 6. Treat process start, session close, service restart, role/permission change,

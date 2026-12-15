@@ -121,8 +121,16 @@ class MouseMoveInput(Input):
     y: int | float = Field(ge=-100000, le=100000, allow_inf_nan=False)
 
 
+class MouseClickWindow(Input):
+    window_id: int = Field(gt=0, le=2**32 - 1)
+    expected_pid: int = Field(gt=0, le=2**31 - 1)
+    expected_start: str = Field(pattern=r"^[0-9]{1,12}\.[0-9]{6}$")
+    expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class MouseClickInput(MouseMoveInput):
     button: Literal["left", "right"] = "left"
+    window: MouseClickWindow | None = None
 
 
 class MouseScrollInput(Input):
