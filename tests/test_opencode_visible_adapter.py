@@ -144,6 +144,15 @@ def test_opencode_model_picker_reports_visible_labels_without_authorizing_input(
             "labels": ["Big Pickle", "MiniMax M2.5 Free", "Nemotron 3 Super Free"],
         },
     }
+    highlighted = inspect_worker_input("opencode", {
+        **frame, "opencode_model_highlight": "MiniMax M2.5 Free",
+    })
+    assert highlighted["menu"]["current"] == "Big Pickle"
+    assert highlighted["menu"]["highlighted"] == "MiniMax M2.5 Free"
+    unknown = inspect_worker_input("opencode", {
+        **frame, "opencode_model_highlight": "OpenCode Go",
+    })
+    assert "highlighted" not in unknown["menu"]
     assert inspect_worker_input("opencode", {"before": before, "return": "true"}) == {
         "confirmed": False,
     }

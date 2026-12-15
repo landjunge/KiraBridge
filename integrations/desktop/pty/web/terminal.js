@@ -27,19 +27,52 @@ window.finishTerminal = (message) => {
     terminal.writeln("\r\n" + message);
 };
 
+function openCodeModelHighlight(rows, buffer, firstRow) {
+    let title = rows.length - 1;
+    while (title >= 0 && !/^ +Select model {2,}esc *$/.test(rows[title])) title--;
+    if (title < 0) return null;
+    const provider = rows.findIndex((row, i) => i > title && row.trim() === "Popular providers");
+    if (provider < 0) return null;
+    const modelRows = rows.slice(title + 1, provider)
+        .map((text, index) => ({text, row: firstRow + title + 1 + index}))
+        .filter(row => row.text.trim());
+    if (modelRows.length < 4 || modelRows[0].text.trim() !== "Search") return null;
+    const labels = new Map();
+    for (const {text, row} of modelRows.slice(1)) {
+        const match = /^( +(?:● )?)([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) {2,}Free *$/.exec(text);
+        if (!match || labels.has(match[2])) return null;
+        const line = buffer.getLine(row);
+        const first = line?.getCell(match[1].length);
+        const last = line?.getCell(match[1].length + match[2].length - 1);
+        if (!first || !last || first.getBgColorMode() !== last.getBgColorMode()
+            || first.getBgColor() !== last.getBgColor() || first.isInverse() !== last.isInverse()) return null;
+        labels.set(match[2], [first.getBgColorMode(), first.getBgColor(), first.isInverse()].join("/"));
+    }
+    const styles = new Map();
+    for (const [label, style] of labels) {
+        if (!styles.has(style)) styles.set(style, []);
+        styles.get(style).push(label);
+    }
+    if (styles.size !== 2) return null;
+    const candidates = [...styles.values()].filter(group => group.length === 1);
+    return candidates.length === 1 ? candidates[0][0] : null;
+}
+
 window.workerScreen = () => {
     const buffer = terminal.buffer.active;
     const rows = [];
-    for (let row = Math.max(buffer.baseY, buffer.baseY + terminal.rows - 80);
-         row < buffer.baseY + terminal.rows; row++) {
+    const first = Math.max(buffer.baseY, buffer.baseY + terminal.rows - 80);
+    for (let row = first; row < buffer.baseY + terminal.rows; row++) {
         rows.push(buffer.getLine(row)?.translateToString(true) ?? "");
     }
     return {
         text: rows.join("\n").slice(-24000),
         bracketedPaste: terminal.modes.bracketedPasteMode,
         applicationCursorKeys: terminal.modes.applicationCursorKeysMode,
+        openCodeModelHighlight: openCodeModelHighlight(rows, buffer, first),
     };
 };
+
 
 window.showWorkerInbox = (session, messages, title, confirmed, pending) => {
     const inbox = document.getElementById("worker-inbox");

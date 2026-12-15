@@ -388,6 +388,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         let text: String
         let bracketedPaste: Bool
         let applicationCursorKeys: Bool
+        let openCodeModelHighlight: String?
         let revision: UInt64
     }
 
@@ -402,6 +403,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             else { completed(nil); return }
             completed(WorkerScreen(text: text, bracketedPaste: bracketed,
                                    applicationCursorKeys: frame["applicationCursorKeys"] as? Bool ?? false,
+                                   openCodeModelHighlight: frame["openCodeModelHighlight"] as? String,
                                    revision: revision))
         }
     }
@@ -515,7 +517,8 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     private func terminalCursor(_ screen: WorkerScreen) -> String {
         let binding = [bridgeSessionID ?? "", String(processID ?? 0), String(userInputRevision),
-                       String(screen.revision), String(screen.applicationCursorKeys), screen.text]
+                       String(screen.revision), String(screen.applicationCursorKeys),
+                       screen.openCodeModelHighlight ?? "", screen.text]
         return SHA256.hash(data: Data(binding.joined(separator: "\0").utf8))
             .map { String(format: "%02x", $0) }.joined()
     }
@@ -544,7 +547,11 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             workerScreen(allowed: allowed) { frame in
                 guard let frame else { reply(["error": "session_busy"]); return }
                 let text = String(decoding: Data(frame.text.utf8.suffix(limit)), as: UTF8.self)
-                reply(["text": text, "next_cursor": self.terminalCursor(frame)])
+                var result: [String: Any] = ["text": text, "next_cursor": self.terminalCursor(frame)]
+                if let highlighted = frame.openCodeModelHighlight {
+                    result["opencode_model_highlight"] = highlighted
+                }
+                reply(result)
             }
         case "bridge.input":
             if let key = request["key"] as? String, let cursor = request["cursor"] as? String {
