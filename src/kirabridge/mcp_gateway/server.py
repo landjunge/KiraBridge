@@ -2087,63 +2087,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             )
         )
 
-    @server.tool(annotations=read)
-    def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Read the coordinator, authorized candidates and pending handoff.
-
-        Owners and coordinators also see up to 20 historical codex_threads.
-        Session and thread IDs are distinct. Live state remains unknown.
-        """
-        return safe(lambda: bridge.teams.coordinator_status(identity(ctx), team_id))
-
-    # Publicly observed short name. Same function, identity, authorization and result;
-    # previously absent from the catalog (proxy: tool_unavailable).
-    server.add_tool(
-        team_coordinator_status,
-        name="coordinator_status",
-        annotations=read,
-        description="Alias of team_coordinator_status; identical authorization and result.",
-    )
-
-    @server.tool(annotations=write)
-    def team_coordinator_handoff(
-        request: TeamCoordinatorHandoff,
-        ctx: Context,
-        expected_sender: ExpectedSender | MISSING = MISSING,
-    ) -> dict[str, Any]:
-        """Offer a proven session the coordinator role, effective only after acceptance.
-
-        Optional expected_sender must match session_whoami on this call.
-        """
-        return team_write(
-            ctx, request, expected_sender, bridge.teams.request_coordinator_handoff, handoff=True
-        )
-
-    @server.tool(annotations=read)
-    def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Bounded current team context, recent results and this member's pending messages."""
-        return safe(lambda: bridge.teams.context(identity(ctx), team_id, session=session_of(ctx)))
-
-    @server.tool(annotations=read)
-    def team_session_get(team_id: str, ctx: Context, member: str | None = None) -> dict[str, Any]:
-        """Read the proven provider session bound to a team member; coordinators may inspect."""
-        return safe(
-            lambda: bridge.teams.session(
-                identity(ctx), TeamSessionGet(team_id=team_id, member=member)
-            )
-        )
-
-    @server.tool(annotations=read)
-    async def team_kiros_sessions(team_id: str, ctx: Context) -> dict[str, Any]:
-        """Observe the KirOS-hosted sessions of an explicitly linked team on this host.
-
-        Requires active team membership and session.inspect. A running process
-        is not proof of accepted work. No input, terminal focus, or task creation.
-        """
+    async def observe_kiros_team(principal: str, team_id: str) -> dict[str, Any]:
         from kirabridge.kiros_legacy_observation import observe
         from kirabridge.kiros_workspace import team_host_sessions
-
-        principal = identity(ctx)
 
         def authorize():
             bridge.teams._team(principal, team_id)
@@ -2185,6 +2131,90 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "observed_at": time.time(),
             **result,
         }
+
+    @server.tool(annotations=read)
+    async def team_coordinator_status(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Read the coordinator, authorized candidates and pending handoff.
+
+        Owners and coordinators also see up to 20 historical codex_threads.
+        Session and thread IDs are distinct. With session.inspect, a verified
+        selected KirOS coordinator is reported separately for direct addressing.
+        """
+        principal = identity(ctx)
+        status = safe(lambda: bridge.teams.coordinator_status(principal, team_id))
+        if "error" in status:
+            return status
+        observed = await observe_kiros_team(principal, team_id)
+        if observed.get("source_status") != "observed" or not observed.get("workspace_selected"):
+            return status
+        candidates = [
+            profile for profile in observed["profiles"]
+            if profile.get("role") == "coordinator" and profile.get("state") == "running"
+            and profile.get("cli") == status.get("coordinator") and profile.get("session")
+        ]
+        if len(candidates) != 1:
+            return status
+        selected = candidates[0]
+        session = selected["session"]
+        if not bridge.store.db.execute(
+            "SELECT 1 FROM host_sessions "
+            "WHERE id=? AND agent=? AND principal=? AND state='active'",
+            (session["id"], selected["cli"], selected["cli"]),
+        ).fetchone():
+            return status
+        return {
+            **status,
+            "kiros_coordinator": {
+                "session_id": session["id"],
+                "pid": session["pid"],
+                "generation": session["generation"],
+                "workspace_id": observed["workspace_id"],
+                "member_id": selected["member_id"],
+                "addressing": "recipient_session",
+            },
+        }
+
+    # Publicly observed short name. Same function, identity, authorization and result;
+    # previously absent from the catalog (proxy: tool_unavailable).
+    server.add_tool(
+        team_coordinator_status,
+        name="coordinator_status",
+        annotations=read,
+        description="Alias of team_coordinator_status; identical authorization and result.",
+    )
+
+    @server.tool(annotations=write)
+    def team_coordinator_handoff(
+        request: TeamCoordinatorHandoff,
+        ctx: Context,
+        expected_sender: ExpectedSender | MISSING = MISSING,
+    ) -> dict[str, Any]:
+        """Offer a proven session the coordinator role, effective only after acceptance.
+
+        Optional expected_sender must match session_whoami on this call.
+        """
+        return team_write(
+            ctx, request, expected_sender, bridge.teams.request_coordinator_handoff, handoff=True
+        )
+
+    @server.tool(annotations=read)
+    def team_context(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Bounded current team context, recent results and this member's pending messages."""
+        return safe(lambda: bridge.teams.context(identity(ctx), team_id, session=session_of(ctx)))
+
+    @server.tool(annotations=read)
+    def team_session_get(team_id: str, ctx: Context, member: str | None = None) -> dict[str, Any]:
+        """Read the proven provider session bound to a team member; coordinators may inspect."""
+        return safe(
+            lambda: bridge.teams.session(
+                identity(ctx), TeamSessionGet(team_id=team_id, member=member)
+            )
+        )
+
+    @server.tool(annotations=read)
+    async def team_kiros_sessions(team_id: str, ctx: Context) -> dict[str, Any]:
+        """Observe the KirOS-hosted sessions of an explicitly linked team on this host."""
+        return await observe_kiros_team(identity(ctx), team_id)
 
     @server.tool(annotations=read)
     async def team_kiros_models(team_id: str, cli: KirosCLI, ctx: Context) -> dict[str, Any]:

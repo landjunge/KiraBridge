@@ -330,6 +330,8 @@ KirOS bundle available with it.
 | Control | Behavior |
 | --- | --- |
 | Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Single-user mode | The left sidebar starts with **Add worker**. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
+| Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
 | Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request when its profile has an explicit model. A profile without a model prompts the user to select one in the team editor. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |

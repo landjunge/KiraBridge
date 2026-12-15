@@ -15,6 +15,13 @@ window.writeTerminal = (base64) => new Promise((resolve) => {
     terminal.write(bytes, resolve);
 });
 
+window.pasteTerminal = (text) => {
+    const draft = text.replace(/\r\n?/g, "\n");
+    if (!draft || /[\x00-\x08\x0b-\x1f\x7f]/.test(draft)) return;
+    if (draft.includes("\n") && !terminal.modes.bracketedPasteMode) return;
+    terminal.paste(draft);
+};
+
 window.finishTerminal = (message) => {
     terminal.options.disableStdin = true;
     terminal.writeln("\r\n" + message);

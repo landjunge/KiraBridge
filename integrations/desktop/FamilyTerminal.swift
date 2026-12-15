@@ -3,6 +3,20 @@ import CryptoKit
 import Darwin
 @preconcurrency import WebKit
 
+private final class FamilyTerminalWebView: WKWebView {
+    var pasteText: ((String) -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v",
+           let pasteText {
+            if let text = NSPasteboard.general.string(forType: .string) { pasteText(text) }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// Owned by one retained Family center. WebKit never chooses the executable,
 /// environment, working directory, or process identity.
 final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -120,8 +134,10 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         self.localize = localize
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        view = WKWebView(frame: .zero, configuration: configuration)
+        let terminalView = FamilyTerminalWebView(frame: .zero, configuration: configuration)
+        view = terminalView
         super.init()
+        terminalView.pasteText = { [weak self] text in self?.pasteFromClipboard(text) }
         view.configuration.userContentController.add(Handler(owner: self), name: "familyTerminal")
         view.navigationDelegate = self
         view.setAccessibilityLabel("KirOS")
@@ -139,6 +155,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             view.loadFileURL(document, allowingReadAccessTo: document.deletingLastPathComponent())
         }
         if focus { view.window?.makeFirstResponder(view) }
+    }
+
+    private func pasteFromClipboard(_ text: String) {
+        guard !closed, session != nil, allowsInput(), text.utf8.count <= 65536 else { return }
+        view.callAsyncJavaScript("window.pasteTerminal(text);", arguments: ["text": text],
+                                 in: nil, in: .page, completionHandler: nil)
     }
 
     // Transferring the retained view is independent of closing the owned child.

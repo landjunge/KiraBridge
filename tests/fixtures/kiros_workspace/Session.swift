@@ -107,7 +107,7 @@ struct SessionFixture {
             let right: CGFloat = showsInspector ? 225 : 0
             sidebar.view.isHidden = !showsSidebar
             sidebar.view.frame = NSRect(x: 0, y: 0, width: left, height: height)
-            workspace.showsTeamMenuInCenter = !showsSidebar
+            workspace.showsTeamMenuInCenter = !showsSidebar || workspace.isSolo
             workspace.view.frame = NSRect(x: left, y: 0, width: width - left - right, height: height)
             inspector.view.isHidden = !showsInspector
             inspector.view.frame = NSRect(x: width - right, y: 0, width: right, height: height)
@@ -119,6 +119,7 @@ struct SessionFixture {
         try "Fixture output\n".write(to: workFolder.appendingPathComponent("result.txt"),
                                      atomically: true, encoding: .utf8)
         sidebar.onCreateKirOSTeam = { workspace.createTeam() }
+        sidebar.onAddSoloWorker = { workspace.addSoloWorker() }
         sidebar.onSelectKirOSTeam = { workspace.selectTeam($0) }
         sidebar.onSelectKirOSMember = { workspace.selectProfile($0) }
         sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
@@ -141,7 +142,19 @@ struct SessionFixture {
         workspace.readTeamModels = { cli, done in
             done(KirOSTeamModelOptions(cli: cli, status: "available", models: ["catalogue-model"]))
         }
-        button("New team", in: owner).performClick(nil)
+        precondition(workspace.isSolo && workspace.selectedTeam == nil)
+        precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
+        button("Add worker", in: owner).performClick(nil)
+        let soloSheet = owner.attachedSheet!
+        precondition(workspace.selectedTeam == nil && created.isEmpty)
+        controls(in: soloSheet.contentView!, as: NSComboBox.self).first!.selectItem(at: 0)
+        button("Confirm selection", in: soloSheet).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        precondition(workspace.selectedTeam?.isSolo == true && workspace.workspace.teamChoices.isEmpty)
+        let soloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
+        precondition((soloCard.accessibilityValue() as? String)?.contains("Not started") == true)
+        precondition(soloCard.accessibilityPerformPress() && created.isEmpty)
+        workspace.createTeam()
         let createSheet = owner.attachedSheet!
         precondition(field("ThreadDesk link", in: createSheet).isHiddenOrHasHiddenAncestor)
         precondition(field("KiraBridge link", in: createSheet).isHiddenOrHasHiddenAncestor)
