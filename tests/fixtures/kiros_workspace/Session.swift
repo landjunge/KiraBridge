@@ -71,6 +71,25 @@ struct SessionFixture {
                     completed(.init(session: route, messages: messages))
                 }
                 prepared.inspectWorkerInput = { frame, completed in
+                    if frame["confirm_model_label"] != nil {
+                        let probe = Process()
+                        probe.executableURL = URL(fileURLWithPath:
+                            ProcessInfo.processInfo.environment["KIROS_FIXTURE_PYTHON"]!)
+                        probe.arguments = ["-B", "-m", "kirabridge.kiros_terminal_frame", "codex"]
+                        let input = Pipe(), output = Pipe()
+                        probe.standardInput = input
+                        probe.standardOutput = output
+                        do {
+                            try probe.run()
+                            try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: frame))
+                            try input.fileHandleForWriting.close()
+                            let result = output.fileHandleForReading.readDataToEndOfFile()
+                            probe.waitUntilExit()
+                            let response = try JSONSerialization.jsonObject(with: result) as? [String: Bool]
+                            completed(probe.terminationStatus == 0 && response?["confirmed"] == true)
+                        } catch { completed(false) }
+                        return
+                    }
                     let compact = { (value: String) in value.filter { !$0.isWhitespace } }
                     completed(frame["after"].map { compact($0).contains(compact(frame["prompt"]!)) } ?? true)
                 }
@@ -419,6 +438,24 @@ struct SessionFixture {
         precondition((aAfter["text"] as? String)?.contains("second-only") == false)
         precondition((bAfter["text"] as? String)?.contains("first-only") == false)
         print("Both exact KirOS terminal endpoints respected process identity")
+        let menuOpened = try command("codex#1", pidA, "bridge.input", ["text": "model-menu", "submit": true])
+        precondition(menuOpened["return_sent"] as? Bool == true)
+        precondition(awaitText("enter select · esc back", in: a))
+        let menu = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        let menuCursor = menu["next_cursor"] as! String
+        let wrongModel = try command("codex#1", pidA, "bridge.input",
+                                     ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Previous"])
+        precondition(wrongModel["error"] as? String == "session_busy", "\(wrongModel)")
+        let rightModel = try command("codex#1", pidA, "bridge.input",
+                                     ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Fixture"])
+        precondition(rightModel["return_sent"] as? Bool == true, "\(rightModel); frame: \(menu["text"] ?? "")")
+        precondition(awaitText("fixture-model-confirmed", in: a))
+        let replayedModel = try command("codex#1", pidA, "bridge.input",
+                                        ["key": "enter", "cursor": menuCursor, "model_label": "GPT-Fixture"])
+        precondition(replayedModel["error"] as? String == "visible_input_changed")
+        let updatedMenu = try command("codex#1", pidA, "bridge.read", ["tail": 65536])
+        precondition((updatedMenu["text"] as? String)?.components(separatedBy: "fixture-model-confirmed").count == 2)
+        print("Native model confirmation wrote Return once for the exact highlighted choice")
         let paste = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
                                      timestamp: 0, windowNumber: owner.windowNumber, context: nil,
                                      characters: "v", charactersIgnoringModifiers: "v",

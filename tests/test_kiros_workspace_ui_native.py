@@ -71,8 +71,18 @@ def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path):
         """#!/bin/sh
 [ -t 0 ] || exit 126
 printf 'owned-fixture: %s\\n' "$$"
+menu_open=false
 while IFS= read -r line; do
-    if [ "$line" = size ]; then
+    if [ "$line" = model-menu ]; then
+        menu_open=true
+        printf '%s\\n' 'Select Model and Effort' \
+            '› 1. GPT-Fixture  Free choice.' \
+            '  2. GPT-Previous (current)  Current choice.' \
+            'enter select · esc back'
+    elif [ "$menu_open" = true ] && [ -z "$line" ]; then
+        menu_open=false
+        printf 'fixture-model-confirmed\\n'
+    elif [ "$line" = size ]; then
         printf 'owned-size: %s\\n' "$(stty size)"
     else
         printf 'owned-echo: %s\\n' "$line"
@@ -81,7 +91,7 @@ done
 """
     )
     fixture.chmod(0o700)
-    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(root / "src")}
     if capture_path := os.environ.get("KIROS_WORKSPACE_CAPTURE"):
         env["KIROS_WORKSPACE_CAPTURE"] = capture_path
     with tempfile.TemporaryDirectory(prefix="kiros-pty-", dir="/tmp") as sockets:
@@ -102,4 +112,5 @@ done
     assert "Command-V filled the visible terminal and waited for explicit Return" in output
     assert "Explicit Start opened the solo worker terminal in the same workspace" in output
     assert "Both exact KirOS terminal endpoints respected process identity" in output
+    assert "Native model confirmation wrote Return once for the exact highlighted choice" in output
     assert "Two real PTYs retained across layouts, detach, reattach and team changes" in output
