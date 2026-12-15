@@ -544,7 +544,7 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
         kind="openrouter_api", model=OPENROUTER_DEFAULT_MODEL,
         api_key_env="OPENROUTER_API_KEY", openrouter_credential_routes={},
     )
-    bound, key = issue(bridge.store, "local", "kiros")
+    bound, key = issue(bridge.store, "local", "kiros", launch_task_id="synthetic-launch")
     sibling, sibling_key = issue(bridge.store, "local", "kiros")
     foreign, foreign_key = issue(bridge.store, "other", "kiros")
     task = request(
@@ -581,6 +581,11 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
             bridge.tasks.authorize_credential_session(stored)
         bridge.config.agents["routed"].openrouter_credential_routes = {}
 
+        with bridge.store.transaction() as db:
+            db.execute("UPDATE host_session_launches SET archived_at=1 WHERE session_id=?", (bound,))
+        assert bridge.tasks.credential_session(task.task_id, "local") is None
+        with bridge.store.transaction() as db:
+            db.execute("UPDATE host_session_launches SET archived_at=NULL WHERE session_id=?", (bound,))
         assert end(bridge.store, bound)
         assert bridge.tasks.credential_session(task.task_id, "local") is None
         with pytest.raises(BridgeError, match="Original task session and route"):

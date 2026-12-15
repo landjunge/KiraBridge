@@ -82,10 +82,12 @@ class TaskManager:
                 raise BridgeError("credential_session_conflict", "Original task session and route are required")
 
     def _credential_session_active(self, principal: str, session: str) -> bool:
-        return self.store.db.execute(
-            "SELECT 1 FROM host_sessions WHERE id=? AND principal=? AND state='active'",
-            (session, principal),
-        ).fetchone() is not None
+        from kirabridge.session_identity import reporter_identity
+
+        try:
+            return reporter_identity(self.store, principal, session) is not None
+        except BridgeError:
+            return False
 
     def enqueue(
         self,
