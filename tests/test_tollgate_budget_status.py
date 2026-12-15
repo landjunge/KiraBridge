@@ -79,3 +79,41 @@ async def test_budget_write_requires_separate_capability_and_strict_amount(bridg
             "mode": "warn",
         },
     )
+
+
+def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypatch, tmp_path):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from kirabridge.configured_workflow import package_fingerprint
+
+    tollgate = pytest.importorskip("tollgate")
+    from tollgate.app_config import load_config
+    from tollgate.workflow_control import WorkflowControl, WorkflowScope
+
+    monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
+    for key in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG", "TOLLGATE_FROZEN", "TOLLGATE_ADMISSION_FROZEN"):
+        monkeypatch.delenv(key, raising=False)
+    settings = SimpleNamespace(source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent))
+    assert tollgate_gate.read_budget_status(settings) == {"initialized": False, "policies": []}
+    assert not list(tmp_path.iterdir())
+
+    scope = WorkflowScope("fixture-project", "fixture-workflow")
+    control = WorkflowControl()
+    control.configure_budget(scope, "fixture-actor", "fixture-consumer", 25)
+    worker_budget = control.status(scope)
+    assert worker_budget["budgets"][0]["limit"] == 25
+    accounting = tollgate_gate.write_budget_policy(settings, {
+        "scope": "global", "limit_microusd": 1000,
+    })
+    status = tollgate_gate.read_budget_status(settings)
+    assert status["initialized"] is True
+    assert len(status["policies"]) == 1
+    assert accounting["limit_microusd"] == 1000
+
+    load_config()
+    assert tollgate_gate.admission_state(settings, frozen=True)["frozen"] is True
+    assert tollgate_gate.admission_state(settings)["frozen"] is True
+    assert tollgate_gate.admission_state(settings, frozen=False)["frozen"] is False
+    assert tollgate_gate.read_budget_status(settings) == status
+    assert control.status(scope) == worker_budget
