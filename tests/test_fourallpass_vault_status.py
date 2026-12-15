@@ -73,7 +73,10 @@ def test_vault_items_cannot_impersonate_the_status(role, value_omitted):
     assert status._observed_status({"complete": True, "nodes": [node]}) == "unknown"
 
 
-@pytest.mark.parametrize("scenario", ["unlocked", "already-locked", "wrong-button", "old-helper", "lost-readback"])
+@pytest.mark.parametrize("scenario", [
+    "unlocked", "already-locked", "wrong-button", "old-helper", "lost-readback",
+    "navigate", "already-there", "wrong-section",
+])
 async def test_mcp_lock_uses_one_exact_button_and_never_replays(
     http_bridge, monkeypatch, tmp_path, scenario,
 ):
@@ -90,12 +93,22 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         "description": "4AllPass · Locked" if scenario == "already-locked" else "4AllPass · Vault open",
         "secure_value_redacted": False, "value_omitted": True,
     }
+    navigation = scenario in {"navigate", "already-there", "wrong-section"}
+    contract = "fourallpass_section" if navigation else "fourallpass_lock"
+    region = {
+        "identifier": "fourallpass-active-section", "role": "AXGroup",
+        "description": "4AllPass · Active section · " + ("Settings" if scenario == "already-there" else "Vault"),
+        "secure_value_redacted": False, "value_omitted": True,
+    }
     button = {
         "identifier": "fourallpass-vault-lock-action", "role": "AXButton",
         "description": "4AllPass · Sign out" if scenario == "wrong-button" else "4AllPass · Lock",
         "secure_value_redacted": False, "value_omitted": True, "enabled": True,
         "actions": ["AXPress"], "element_token": "a" * 32, "revision": "b" * 64,
     }
+    if navigation:
+        button["identifier"] = "fourallpass-section-settings" if scenario != "wrong-section" else "fourallpass-section-browser"
+        button["description"] = "4AllPass · Settings"
     generation = "12345678-1234-1234-1234-123456789012"
     actions = []
 
@@ -105,22 +118,29 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
             options["revalidate"]()
             assert arguments == {
                 "pid": 42, "expected_started_at": 123.0, "element_token": "a" * 32,
-                "control_contract": "fourallpass_lock", "expected_app_path": selected_path,
+                "control_contract": contract, "expected_app_path": selected_path,
+                **({"expected_section": "settings"} if navigation else {}),
                 "expected_revision": "b" * 64, "helper_pid": 84, "worker_generation": generation,
             }
             actions.append(operation)
-            if scenario != "lost-readback":
+            if navigation:
+                region["description"] = "4AllPass · Active section · Settings"
+            elif scenario != "lost-readback":
                 indicator["description"] = "4AllPass · Locked"
             return {"effect": "accepted", "action_attempts": 1}
         assert operation == "accessibility.inspect_metadata"
         return {
             "application": application, "helper_pid": 84, "worker_generation": generation,
-            "control_contracts": [] if scenario == "old-helper" else ["fourallpass_lock"],
-            "tree": {"complete": True, "nodes": [dict(indicator), dict(button)]},
+            "control_contracts": [] if scenario == "old-helper" else [contract],
+            "tree": {"complete": True, "nodes": [dict(indicator), dict(button), dict(region)]},
         }
 
     monkeypatch.setattr(bridge.system_modules, "execute", execute)
-    lock = request("fourallpass.vault.lock", {"pid": 42, "expected_started_at": 123.0}, task_id="lock-vault")
+    operation = "fourallpass.section.open" if navigation else "fourallpass.vault.lock"
+    lock = request(operation, {
+        "pid": 42, "expected_started_at": 123.0,
+        **({"section": "settings"} if navigation else {}),
+    }, task_id="control-vault")
     async with MCPClientPool() as clients:
         await clients.connect(Peer("local", url=endpoint, token="local-test-" + "a" * 40))
         args = {"request": lock.model_dump()}
@@ -129,13 +149,15 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
         assert actions == []
         await clients.call("local", "task_submit", {**args, "approval": bridge.security.grant("local", lock)})
         result = await bridge.tasks.wait("local", lock.task_id, timeout=5)
-        if scenario in {"unlocked", "already-locked"}:
+        if scenario in {"unlocked", "already-locked", "navigate", "already-there"}:
             assert result["state"] == "completed", result
-            count = 1 if scenario == "unlocked" else 0
-            assert result["result"] == {"vault_status": "locked", "action_attempts": count}
-        elif scenario in {"wrong-button", "old-helper"}:
+            count = 1 if scenario in {"unlocked", "navigate"} else 0
+            expected = {"section": "settings"} if navigation else {"vault_status": "locked"}
+            assert result["result"] == {**expected, "action_attempts": count}
+        elif scenario in {"wrong-button", "old-helper", "wrong-section"}:
             assert result["state"] == "failed"
-            assert result["error"]["code"] == "fourallpass_lock_unavailable"
+            expected = "fourallpass_section_unavailable" if navigation else "fourallpass_lock_unavailable"
+            assert result["error"]["code"] == expected
             count = 0
         else:
             assert result["state"] == "unknown"

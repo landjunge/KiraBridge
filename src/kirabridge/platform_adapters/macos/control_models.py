@@ -91,12 +91,19 @@ class AccessibilityElementInput(ApplicationTargetInput):
     expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class FourAllPassSectionInput(ApplicationTargetInput):
+    section: Literal["entries", "browser", "access", "settings"]
+
+
 class AccessibilityMetadataPressInput(AccessibilityElementInput):
-    control_contract: Literal["fourallpass_lock"] | None = None
+    control_contract: Literal["fourallpass_lock", "fourallpass_section"] | None = None
+    expected_section: Literal["entries", "browser", "access", "settings"] | None = None
     expected_app_path: str | None = Field(default=None, min_length=6, max_length=4096)
 
     @model_validator(mode="after")
     def bound_control(self):
+        if (self.control_contract == "fourallpass_section") != (self.expected_section is not None):
+            raise ValueError("A section is required only for the 4AllPass navigation contract")
         if self.control_contract is None:
             if self.expected_app_path is not None:
                 raise ValueError("An app path requires a named control contract")

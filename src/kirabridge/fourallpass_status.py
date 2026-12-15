@@ -16,6 +16,14 @@ LABELS = {
 }
 
 
+SECTIONS = {
+    "entries": ("Vault", "Tresor"),
+    "browser": ("Browser", "Browser"),
+    "access": ("Access", "Zugriff"),
+    "settings": ("Settings", "Einstellungen"),
+}
+
+
 def _registered_app():
     try:
         registry = family_windows.read_registry()
@@ -78,11 +86,30 @@ def _tree_arguments(pid, expected_started_at):
     }
 
 
-def _lock_button(tree):
-    names = {"4AllPass · Lock", "4AllPass · Sperren"}
+def _observed_section(tree):
+    if tree.get("complete") is not True:
+        return "unknown"
+    regions = []
+    for node in tree["nodes"]:
+        if node.get("role") not in {"AXGroup", "AXLandmarkRegion"} or node.get("identifier") not in (
+            "", "fourallpass-active-section",
+        ) or node.get("value_omitted") is not True or node.get("secure_value_redacted") is not False:
+            continue
+        labels = (node.get("title"), node.get("description"))
+        matches = [
+            section for section, (en, de) in SECTIONS.items()
+            if "4AllPass · Active section · " + en in labels or "4AllPass · Aktiver Bereich · " + de in labels
+        ]
+        if len(matches) > 1 or (not matches and node.get("identifier") == "fourallpass-active-section"):
+            return "unknown"
+        regions.extend(matches)
+    return regions[0] if len(regions) == 1 else "unknown"
+
+
+def _control_button(tree, identifier, names):
     candidates = [
         node for node in tree["nodes"] if (
-            node.get("identifier") in ("", "fourallpass-vault-lock-action")
+            node.get("identifier") in ("", identifier)
             and node.get("role") == "AXButton"
             and node.get("value_omitted") is True
             and node.get("secure_value_redacted") is False
@@ -113,8 +140,19 @@ async def vault_status(bridge, principal, *, pid, expected_started_at):
         return {"vault_status": "unknown"}
     return {"vault_status": _observed_status(result.get("tree") or {})}
 
-async def lock_vault(bridge, principal, task_id, target, running):
-    """Press one current, labelled Lock button and reconcile the same app once."""
+async def operate_vault(bridge, principal, task_id, operation, target, running):
+    """Press one named control and verify the corresponding public state."""
+    section = getattr(target, "section", None)
+    if section is None:
+        contract, identifier = "fourallpass_lock", "fourallpass-vault-lock-action"
+        names = ("4AllPass · Lock", "4AllPass · Sperren")
+        state_field, desired, observe = "vault_status", "locked", _observed_status
+        error_prefix = "fourallpass_lock"
+    else:
+        contract, identifier = "fourallpass_section", f"fourallpass-section-{section}"
+        names = tuple("4AllPass · " + label for label in SECTIONS[section])
+        state_field, desired, observe = "section", section, _observed_section
+        error_prefix = "fourallpass_section"
     from kirabridge.platform_adapters.macos.control_models import AccessibilityMetadataPressInput
 
     inspect = "accessibility.inspect_metadata"
@@ -136,44 +174,48 @@ async def lock_vault(bridge, principal, task_id, target, running):
         if not _matching_app(initial, path, pid, started_at):
             raise BridgeError("fourallpass_target_unknown", "The registered 4AllPass process changed")
         tree = initial.get("tree") or {}
-        state = _observed_status(tree)
-        if state == "locked":
-            await running({"evidence_type": "fourallpass_already_locked", "effect_attempted": False})
-            return {"vault_status": "locked", "action_attempts": 0}
+        unlocked = _observed_status(tree) == "unlocked"
+        current = observe(tree) if section is None or unlocked else "unknown"
+        if current == desired:
+            await running({"evidence_type": "fourallpass_already_in_state", "effect_attempted": False})
+            return {state_field: desired, "action_attempts": 0}
         contracts = initial.get("control_contracts")
-        if not isinstance(contracts, list) or "fourallpass_lock" not in contracts:
-            raise BridgeError("fourallpass_lock_unavailable", "The native helper does not attest the lock guard")
-        button = _lock_button(tree) if state == "unlocked" else None
+        if not isinstance(contracts, list) or contract not in contracts:
+            raise BridgeError(error_prefix + "_unavailable", "The native helper does not attest the control guard")
+        can_observe_control = unlocked and (section is None or current != "unknown")
+        button = _control_button(tree, identifier, names) if can_observe_control else None
         if button is None:
-            raise BridgeError("fourallpass_lock_unavailable", "The exact 4AllPass Lock button is not verified")
+            raise BridgeError(error_prefix + "_unavailable", "The exact 4AllPass control is not verified")
         action = AccessibilityMetadataPressInput.model_validate({
-            **target.model_dump(), "element_token": button.get("element_token"),
-            "control_contract": "fourallpass_lock", "expected_app_path": path,
+            **target.model_dump(exclude={"section"}), "element_token": button.get("element_token"),
+            "control_contract": contract, "expected_app_path": path, "expected_section": section,
             "helper_pid": initial.get("helper_pid"), "worker_generation": initial.get("worker_generation"),
             "expected_revision": button.get("revision"),
         })
         def revalidate():
-            bridge.security.authorize(principal, "fourallpass.vault.lock")
+            bridge.security.authorize(principal, operation)
             if _registered_app() != path:
                 raise BridgeError("fourallpass_target_unknown", "The 4AllPass registration changed")
 
         revalidate()
-        await running({"evidence_type": "fourallpass_lock", "automatic_retry": False})
+        await running({"evidence_type": error_prefix, "automatic_retry": False})
         turn.mark_attempted()
         accepted = await bridge.system_modules.execute(
-            press, action.model_dump(), principal=principal, task_id=task_id, revalidate=revalidate,
+            press, action.model_dump(exclude_none=True), principal=principal, task_id=task_id, revalidate=revalidate,
         )
         if accepted.get("effect") != "accepted" or accepted.get("action_attempts") != 1:
-            raise UncertainExecution("fourallpass_lock_unknown", "4AllPass Lock receipt is incomplete")
+            raise UncertainExecution(error_prefix + "_unknown", "4AllPass control receipt is incomplete")
         try:
             current = await read()
-            locked = (
+            current_tree = current.get("tree") or {}
+            confirmed = (
                 _matching_app(current, path, pid, started_at)
-                and _observed_status(current.get("tree") or {}) == "locked"
+                and (section is None or _observed_status(current_tree) == "unlocked")
+                and observe(current_tree) == desired
                 and await asyncio.to_thread(_registered_app) == path
             )
         except BridgeError:
-            locked = False
-        if not locked:
-            raise UncertainExecution("fourallpass_lock_unknown", "4AllPass did not confirm the lock")
-        return {"vault_status": "locked", "action_attempts": 1}
+            confirmed = False
+        if not confirmed:
+            raise UncertainExecution(error_prefix + "_unknown", "4AllPass did not confirm the requested state")
+        return {state_field: desired, "action_attempts": 1}

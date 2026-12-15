@@ -284,3 +284,9 @@ def test_native_lock_guard_only_presses_the_named_control(tree_harness, scenario
     result = observation(tree_harness, "fourallpass_lock_" + scenario)
     assert result["confirmed"] is (scenario == "valid")
     assert result["attempts"] == int(scenario == "valid")
+
+
+def test_native_section_guard_matches_only_the_requested_existing_button(tree_harness):
+    result = observation(tree_harness, "fourallpass_section_guard")
+    assert result["settings"] is True
+    assert result["other"] is result["wrong_identifier"] is result["unlisted"] is False

@@ -398,6 +398,8 @@ Die MCP-Abfrage `fourallpass_vault_status` verwendet PID und Startzeit aus `apps
 
 Zum Sperren dient `fourallpass.vault.lock` mit derselben PID und Startzeit. Der getrennt berechtigte Auftrag verwendet die aktuelle Sperrtaste. Erfolg setzt voraus, dass die Anzeige danach den gesperrten Tresor meldet. Bei unklarer Rückmeldung erfolgt kein weiterer Tastendruck. Für diese Prüfung muss der native Helfer die 4AllPass-Sperrtaste unterstützen.
 
+Für die Navigation im geöffneten Tresor dient `fourallpass.section.open` mit `entries`, `browser`, `access` oder `settings`. Die Rückmeldung bestätigt den geöffneten Bereich. Die Auswahl löst darin keine weitere Aktion aus.
+
 KirOS zeigt unter der Modellauswahl das zuletzt gespeicherte Guthaben für den gewählten OpenRouter-Zugang. Fehlt TollGate ein passender Guthabenbeleg, erscheint derselbe Zugang als nicht verfügbar.
 
 Für einen konfigurierten KirOS-Worker liefert `tollgate.worker_budget.status` anhand von Arbeitsflächen- und Mitglieds-ID das Budget. Der getrennt berechtigte Aufruf `tollgate.worker_budget.set_limit` erwartet die gelesene `binding` als `expected_binding` und ein absolutes Limit in USD-Mikrodollar. TollGate zählt den bisherigen Verbrauch weiter und verlangt für eine Erhöhung ausdrücklich `authorize_increase`. Der Aufruf setzt das Workflow-Budget. Das Anbieterguthaben bleibt unverändert.

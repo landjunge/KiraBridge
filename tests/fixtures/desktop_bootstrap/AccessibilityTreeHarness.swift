@@ -8,6 +8,31 @@ import CoreGraphics
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario == "fourallpass_section_guard" {
+            let path = "/Applications/4AllPass.app"
+            let bundle = "de.netzwerkpunkt.fourallpass"
+            let metadata: [String: Any] = [
+                "value_omitted": true, "secure_value_redacted": false,
+                "role": kAXButtonRole, "identifier": "", "title": "4AllPass · Einstellungen",
+                "enabled": true,
+            ]
+            func matches(_ section: String, _ id: String) -> Bool {
+                SystemControl.matchesFourAllPassSection(
+                    section, bundle: bundle, appPath: path, expectedPath: path,
+                    domIdentifier: id, metadata: metadata
+                )
+            }
+            let receipt: [String: Any] = [
+                "settings": matches("settings", "fourallpass-section-settings"),
+                "other": matches("access", "fourallpass-section-settings"),
+                "wrong_identifier": matches("settings", "fourallpass-section-browser"),
+                "unlisted": matches("import", "fourallpass-section-import"),
+                "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
         if scenario.hasPrefix("fourallpass_lock_") {
             let path = "/Applications/4AllPass.app"
             let bundle = scenario == "fourallpass_lock_foreign_app"

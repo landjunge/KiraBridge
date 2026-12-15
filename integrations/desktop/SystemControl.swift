@@ -816,15 +816,41 @@ enum SystemControl {
     }
     static func matchesFourAllPassLock(bundle: String?, appPath: String?, expectedPath: String?,
                                       domIdentifier: String?, metadata: [String: Any]) -> Bool {
+        matchesFourAllPassControl(
+            bundle: bundle, appPath: appPath, expectedPath: expectedPath,
+            expectedIdentifier: "fourallpass-vault-lock-action", domIdentifier: domIdentifier,
+            labels: ["4AllPass · Lock", "4AllPass · Sperren"], metadata: metadata
+        )
+    }
+
+    static func matchesFourAllPassSection(_ section: String?, bundle: String?, appPath: String?,
+                                         expectedPath: String?, domIdentifier: String?,
+                                         metadata: [String: Any]) -> Bool {
+        let sections: [String: Set<String>] = [
+            "entries": ["4AllPass · Vault", "4AllPass · Tresor"],
+            "browser": ["4AllPass · Browser"],
+            "access": ["4AllPass · Access", "4AllPass · Zugriff"],
+            "settings": ["4AllPass · Settings", "4AllPass · Einstellungen"],
+        ]
+        guard let section, let labels = sections[section] else { return false }
+        return matchesFourAllPassControl(
+            bundle: bundle, appPath: appPath, expectedPath: expectedPath,
+            expectedIdentifier: "fourallpass-section-\(section)", domIdentifier: domIdentifier,
+            labels: labels, metadata: metadata
+        )
+    }
+
+    private static func matchesFourAllPassControl(bundle: String?, appPath: String?, expectedPath: String?,
+                                                  expectedIdentifier: String, domIdentifier: String?,
+                                                  labels: Set<String>, metadata: [String: Any]) -> Bool {
         guard bundle == "de.netzwerkpunkt.fourallpass", let appPath, let expectedPath,
               canonicalExecutablePath(appPath) == expectedPath,
               expectedPath.hasSuffix(".app"), metadata["role"] as? String == kAXButtonRole,
               metadata["enabled"] as? Bool == true,
               metadata["value_omitted"] as? Bool == true,
               metadata["secure_value_redacted"] as? Bool == false,
-              metadata["identifier"] as? String == "fourallpass-vault-lock-action"
-                || domIdentifier == "fourallpass-vault-lock-action" else { return false }
-        let labels: Set<String> = ["4AllPass · Lock", "4AllPass · Sperren"]
+              metadata["identifier"] as? String == expectedIdentifier
+                || domIdentifier == expectedIdentifier else { return false }
         return ["title", "description"].contains { key in
             (metadata[key] as? String).map { labels.contains($0) } ?? false
         }
@@ -851,13 +877,25 @@ enum SystemControl {
                 }, freshSummary: {
                     let fresh = try summary(selected, metadataOnly: true)
                     if let contract = args["control_contract"] as? String {
-                        guard contract == "fourallpass_lock",
-                              matchesFourAllPassLock(
+                        let expectedPath = args["expected_app_path"] as? String
+                        let identifier = attribute(selected, "AXDOMIdentifier") as? String
+                        let matched: Bool
+                        switch contract {
+                        case "fourallpass_lock":
+                            matched = matchesFourAllPassLock(
                                 bundle: app.bundleIdentifier, appPath: app.bundleURL?.path,
-                                expectedPath: args["expected_app_path"] as? String,
-                                domIdentifier: attribute(selected, "AXDOMIdentifier") as? String, metadata: fresh
-                              ) else {
-                            throw failure("macos_element_changed", "The registered 4AllPass Lock control changed")
+                                expectedPath: expectedPath, domIdentifier: identifier, metadata: fresh
+                            )
+                        case "fourallpass_section":
+                            matched = matchesFourAllPassSection(
+                                args["expected_section"] as? String, bundle: app.bundleIdentifier,
+                                appPath: app.bundleURL?.path, expectedPath: expectedPath,
+                                domIdentifier: identifier, metadata: fresh
+                            )
+                        default: matched = false
+                        }
+                        guard matched else {
+                            throw failure("macos_element_changed", "The registered 4AllPass control changed")
                         }
                     }
                     return fresh
@@ -998,7 +1036,7 @@ enum SystemControl {
         case "accessibility.inspect": return try inspect(args)
         case "accessibility.inspect_metadata":
             var result = try inspect(args, metadataOnly: true)
-            result["control_contracts"] = ["fourallpass_lock"]
+            result["control_contracts"] = ["fourallpass_lock", "fourallpass_section"]
             return result
         case "accessibility.action", "accessibility.set", "accessibility.press_metadata": return try mutate(operation, args)
         default: return try await SystemServices.handle(operation, arguments: args)
