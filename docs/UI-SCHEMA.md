@@ -254,6 +254,16 @@ KirOS bundle available with it.
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
 Family decision 09.12.2026 (work plan `7bb627e45ec3`, overall design ID `d08b73529010`, provisional pending visual acceptance): left and right sidebars share one fixed width across all six apps, set to the largest width an actual sidebar needs. The center keeps 670 points, so one sidebar fits from 962 points of window width and two from about 1254 points; narrower windows collapse the panels automatically. The two KiraBridge and KirOS sidebars have a fixed width of 292 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
+
+OpenRouter model choices use the KiraBridge route policy intersected with the
+read-only TollGate `tollgate.kiros.v1` capability catalogue when that pinned MCP
+peer is available. `agent_inventory` includes the source revision and freshness
+in `model_catalog`; missing or stale TollGate data is not reported as live
+availability. In that case the standalone local route-policy choices remain
+available and the catalogue status stays explicit. Paid OpenRouter execution
+uses TollGate's current official USD price rows; missing, stale, or unsupported
+price data is rejected before the provider request. CLI executable/ACP model
+availability and model-catalog metadata remain separate observations.
 KirOS uses its green product accent for active module and session tabs.
 
 The native collection bar supports K1, K2, and K3 for product views that provide
