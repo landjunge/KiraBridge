@@ -1405,7 +1405,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def prepare_readable():
             bridge.security.principal(principal, "task.read")
-            return bridge.prepare(principal, request, completion_target=completion_target)
+            credential_session = (
+                session_of(ctx, principal)
+                if bridge.tasks.requires_credential_session(
+                    request.operation, request.arguments.get("agent")
+                ) else None
+            )
+            return bridge.prepare(
+                principal, request, completion_target=completion_target,
+                credential_session=credential_session,
+            )
 
         task = safe(prepare_readable)
         try:

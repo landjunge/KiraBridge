@@ -463,12 +463,14 @@ class Bridge:
             raise
 
     def prepare(
-        self, principal: str, request: TaskRequest, *, completion_target: str | None = None
+        self, principal: str, request: TaskRequest, *,
+        completion_target: str | None = None, credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, "", pending=True, completion_target=completion_target
+                principal, request, "", pending=True, completion_target=completion_target,
+                credential_session=credential_session,
             )
         except BridgeError as exc:
             self.rejection(principal, request, exc)
@@ -1082,6 +1084,7 @@ class Bridge:
                 **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
+            self.tasks.authorize_credential_session(task)
             work_id = self.teams.authorize_execution(task)
             # Only a sealed team assignment may select its configured dedicated worker.
             work = self.store.db.execute(

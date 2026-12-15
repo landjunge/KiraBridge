@@ -530,3 +530,60 @@ def test_published_tool_schemas_carry_no_generated_titles():
         "properties": {"title": {"type": "string"}, "other": {"anyOf": [{"type": "null"}]}},
         "$defs": {"title": {"type": "object"}},
     }
+
+
+async def test_named_openrouter_task_admission_binds_verified_session(http_bridge):
+    from kirabridge.bridge_core.config import AgentConfig
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+    from kirabridge.session_identity import end, issue
+
+    bridge, endpoint = http_bridge
+    bridge.config.principals["local"].permission_level = "ask"
+    bridge.config.principals["local"].agents.append("routed")
+    bridge.config.agents["routed"] = AgentConfig(
+        kind="openrouter_api", model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY", openrouter_credential_routes={},
+    )
+    bound, key = issue(bridge.store, "local", "kiros")
+    sibling, sibling_key = issue(bridge.store, "local", "kiros")
+    foreign, foreign_key = issue(bridge.store, "other", "kiros")
+    task = request(
+        "agent.execute",
+        {"agent": "routed", "prompt": "synthetic", "cwd": bridge.config.principals["local"].roots[0]},
+    )
+    async with MCPClientPool() as clients:
+        for name, session in (
+            ("missing", None), ("bound", f"{bound}:{key}"),
+            ("sibling", f"{sibling}:{sibling_key}"), ("foreign", f"{foreign}:{foreign_key}"),
+        ):
+            await clients.connect(Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session))
+
+        async def submit(name):
+            result = await clients.call(name, "task_request", {"request": task.model_dump()})
+            return result.structuredContent
+
+        assert (await submit("missing"))["error"]["code"] == "credential_session_required"
+        assert (await submit("foreign"))["error"]["code"] == "session_unauthorized"
+        assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
+
+        created = await submit("bound")
+        assert created["id"] == task.task_id and created["state"] == "created"
+        assert (await submit("bound"))["id"] == task.task_id
+        assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
+        assert bridge.tasks.credential_session(task.task_id, "local") == bound
+        assert bridge.tasks.credential_session(task.task_id, "other") is None
+        assert bound not in json.dumps(created) and key not in json.dumps(created)
+
+        stored = bridge.store.get(task.task_id, "local")
+        bridge.tasks.authorize_credential_session(stored)
+        bridge.config.agents["routed"].openrouter_credential_routes = None
+        with pytest.raises(BridgeError, match="Original task session and route"):
+            bridge.tasks.authorize_credential_session(stored)
+        bridge.config.agents["routed"].openrouter_credential_routes = {}
+
+        assert end(bridge.store, bound)
+        assert bridge.tasks.credential_session(task.task_id, "local") is None
+        with pytest.raises(BridgeError, match="Original task session and route"):
+            await bridge._execute_operation(stored, None, None)
+        assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
+        assert bridge.store.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1

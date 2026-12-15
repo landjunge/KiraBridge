@@ -157,6 +157,11 @@ class Store:
                 from kirabridge.queue_management import install_schema
 
                 install_schema(self)
+                self.db.execute(
+                    "CREATE TABLE IF NOT EXISTS task_credential_sessions ("
+                    "task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,"
+                    "session_id TEXT NOT NULL)"
+                )
                 from kirabridge.completion_manager import SCHEMA as COMPLETION_SCHEMA
 
                 for statement in COMPLETION_SCHEMA:
