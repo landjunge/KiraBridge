@@ -66,6 +66,8 @@ SAMPLES = {
     "preferences.reset": {"key": "appearance", "expected_revision": REV},
     "accessibility.status": {},
     "accessibility.inspect": APP,
+    "accessibility.inspect_metadata": APP,
+    "accessibility.press_metadata": ELEMENT,
     "accessibility.action": {**ELEMENT, "action": "press"},
     "accessibility.set": {**ELEMENT, "attribute": "focused", "value": True},
     "mouse.move": {"x": 100, "y": 200},

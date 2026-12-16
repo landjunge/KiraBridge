@@ -367,7 +367,7 @@ class OperationsService:
             self.validate_principal_grant(config, candidate, principal_grant)
         target_sha, effective = (
             hashlib.sha256(text.encode()).hexdigest(),
-            digest(candidate.model_dump()),
+            digest(candidate.model_dump(mode="json")),
         )
         if candidate.state_path != self.state_path or config.state_path != self.state_path:
             raise BridgeError(
@@ -393,7 +393,9 @@ class OperationsService:
                     "principal_grant_source", "Permission-only activation requires the same source"
                 )
         previous_sha = hashlib.sha256(prior.encode()).hexdigest()
-        previous_effective = digest(Config.model_validate(tomllib.loads(prior)).model_dump())
+        previous_effective = digest(
+            Config.model_validate(tomllib.loads(prior)).model_dump(mode="json")
+        )
         if self.store.db.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
             raise BridgeError(
                 "activation_schema_plan_required",
