@@ -44,17 +44,21 @@ def test_launchd_listing_is_parsed_without_touching_services(monkeypatch):
     assert doctor.launchd_services(runner) == {}
 
 
-def test_relay_log_reports_the_newest_successful_request(tmp_path):
+def test_relay_log_preserves_the_latest_scoped_response_and_success(tmp_path):
     log = tmp_path / "relay.log"
+    relay_route = "https://td:8443/api/projects/a/handoff"
     log.write_text(
-        '2026-11-08 12:00:00,1 INFO HTTP Request: POST https://td/api/x "HTTP/1.1 200 OK"\n'
+        f'2026-11-08 12:00:00,1 INFO HTTP Request: POST {relay_route} "HTTP/1.1 200 OK"\n'
         "2026-11-08 12:05:00,1 WARNING round failed: offline\n"
-        '2026-11-08 12:01:30,9 INFO HTTP Request: POST https://td/api/y "HTTP/1.1 200 OK"\n'
-        '2026-11-08 12:06:00,1 INFO HTTP Request: POST https://td/api/z "HTTP/1.1 503 Bad"\n'
+        f'2026-11-08 12:01:30,9 INFO HTTP Request: POST {relay_route} "HTTP/1.1 200 OK"\n'
+        f'2026-11-08 12:06:00,1 INFO HTTP Request: POST {relay_route} "HTTP/1.1 503 Bad"\n'
+        '2026-11-08 12:07:00,1 INFO HTTP Request: POST http://127.0.0.1/mcp "HTTP/1.1 200 OK"\n'
     )
-    expected = datetime(2026, 11, 8, 12, 1, 30).timestamp()
-    assert doctor.last_relay_success(log) == expected
-    assert doctor.last_relay_success(tmp_path / "missing.log") is None
+    success = datetime(2026, 11, 8, 12, 1, 30).timestamp()
+    error = datetime(2026, 11, 8, 12, 6).timestamp()
+    scope = {"origin": "https://td:8443", "projects": {"a": {}}}
+    assert doctor.relay_log_observation(log, **scope) == ((503, error), success)
+    assert doctor.relay_log_observation(tmp_path / "missing.log", **scope) == (None, None)
 
 
 def test_kirabridge_section_compares_version_and_loaded_settings(tmp_path):
@@ -139,7 +143,10 @@ def relay_files(tmp_path, *, success_age):
     )
     log = tmp_path / "relay.log"
     when = datetime.fromtimestamp(time.time() - success_age).strftime("%Y-%m-%d %H:%M:%S")
-    log.write_text(f'{when},5 INFO HTTP Request: POST https://td/api "HTTP/1.1 200 OK"\n')
+    log.write_text(
+        f"{when},5 INFO HTTP Request: POST https://td.example:8443/api/projects/a/handoff "
+        '"HTTP/1.1 200 OK"\n'
+    )
     return relay, log
 
 
@@ -163,6 +170,78 @@ def test_threaddesk_is_detected_installed_and_connected(tmp_path):
     assert details[0] == "Quelle threaddesk-770bbc9"
     assert details[1] == "3 Werkzeuge erreichbar"
     assert details[2] == "td.example · 1 Projekte"  # host only, never the token or URL path
+
+
+@pytest.mark.parametrize("previous_success", [False, True])
+def test_threaddesk_shows_a_scoped_401_without_log_details(tmp_path, previous_success):
+    relay, log = relay_files(tmp_path, success_age=20)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    content = log.read_text() if previous_success else ""
+    log.write_text(
+        content + f"{now},1 INFO HTTP Request: POST https://td.example:8443/api/projects/a/handoff"
+        '?private=synthetic-secret "HTTP/1.1 401 Unauthorized"\n'
+        + f'{now},2 INFO HTTP Request: POST http://127.0.0.1/mcp "HTTP/1.1 200 OK"\n'
+    )
+    result = doctor.threaddesk_section(
+        threaddesk_config(tmp_path),
+        {"tools": []},
+        None,
+        services={doctor.RELAY_LABEL: (99, 0)},
+        relay_config=relay,
+        relay_log=log,
+    )
+    assert statuses(result)[-1] == ("warn", "Server-Relay: Anmeldung abgewiesen (HTTP 401)")
+    assert "synthetic-secret" not in str(result)
+    assert "/api/projects/" not in str(result)
+
+
+def test_threaddesk_fresh_scoped_success_clears_previous_auth_warning(tmp_path):
+    relay, log = relay_files(tmp_path, success_age=20)
+    success = log.read_text()
+    log.write_text(
+        "2026-11-08 12:00:00,1 INFO HTTP Request: POST "
+        'https://td.example:8443/api/projects/a/handoff "HTTP/1.1 401 Unauthorized"\n' + success
+    )
+    result = doctor.threaddesk_section(
+        threaddesk_config(tmp_path),
+        {"tools": []},
+        None,
+        services={doctor.RELAY_LABEL: (99, 0)},
+        relay_config=relay,
+        relay_log=log,
+    )
+    assert statuses(result)[-1] == ("ok", "Mit dem Server verbunden")
+
+
+@pytest.mark.parametrize(
+    "other_observation",
+    [
+        'INFO HTTP Request: POST https://td.example:8443/login "HTTP/1.1 401 Unauthorized"',
+        "INFO HTTP Request: GET https://td.example:8443/api/projects/a/handoff "
+        '"HTTP/1.1 401 Unauthorized"',
+        "INFO HTTP Request: POST https://elsewhere:8443/api/projects/a/handoff "
+        '"HTTP/1.1 401 Unauthorized"',
+        "INFO HTTP Request: POST https://td.example/api/projects/a/handoff "
+        '"HTTP/1.1 401 Unauthorized"',
+        "INFO HTTP Request: POST https://td.example:8443/api/projects/b/handoff "
+        '"HTTP/1.1 401 Unauthorized"',
+        "WARNING round failed: certificate verification failed in proxy process 401",
+    ],
+)
+def test_threaddesk_ignores_out_of_scope_auth_and_transport_noise(tmp_path, other_observation):
+    relay, log = relay_files(tmp_path, success_age=3600)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with log.open("a") as out:
+        out.write(f"{now},1 {other_observation}\n")
+    result = doctor.threaddesk_section(
+        threaddesk_config(tmp_path),
+        {"tools": []},
+        None,
+        services={doctor.RELAY_LABEL: (99, 0)},
+        relay_config=relay,
+        relay_log=log,
+    )
+    assert statuses(result)[-1] == ("warn", "Server zurzeit nicht erreichbar")
 
 
 def test_threaddesk_problems_are_hints_not_claimed_successes(tmp_path):

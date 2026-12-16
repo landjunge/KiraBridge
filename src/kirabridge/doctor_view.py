@@ -16,7 +16,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
@@ -37,8 +37,9 @@ AGENT_NAMES = {
 }
 CONSOLE_START = "In der Konsole unter Prozesse auf „Start“ klicken"
 CONSOLE_RESTART = "In der Konsole bei „KiraBridge“ auf „Neustart“ klicken"
-RELAY_SUCCESS = re.compile(
-    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ INFO HTTP Request: \S+ \S+ \"HTTP/1\.1 200"
+RELAY_RESPONSE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ INFO HTTP Request: POST "
+    r'(\S+) "HTTP/(?:1\.1|2) ([1-5]\d{2})(?:\s|")'
 )
 
 
@@ -82,19 +83,50 @@ def launchd_services(runner=subprocess.run):
     return services
 
 
-def last_relay_success(log, *, tail=262144):
-    """Timestamp of the newest successful server request in the relay log, if any."""
+def _relay_location(url):
+    try:
+        parsed = urlsplit(url)
+        default_ports = {"http": 80, "https": 443}
+        if parsed.scheme not in default_ports or not parsed.hostname:
+            return None, ""
+        port = parsed.port if parsed.port is not None else default_ports[parsed.scheme]
+        if parsed.username is not None or parsed.password is not None:
+            return None, ""
+        return (parsed.scheme, parsed.hostname, port), parsed.path
+    except ValueError:
+        return None, ""
+
+
+def relay_log_observation(log, *, origin, projects, tail=262144):
+    """Last scoped HTTP response and last HTTP 200 from the relay's bounded log tail."""
+    location, prefix = _relay_location(origin)
+    if location is None or not projects:
+        return None, None
+    endpoints = {f"{prefix.rstrip('/')}/api/projects/{project}/handoff" for project in projects}
     try:
         with open(log, "rb") as stream:
-            stream.seek(max(0, os.path.getsize(log) - tail))
-            lines = stream.read().decode("utf-8", "replace").splitlines()
+            stream.seek(max(0, os.fstat(stream.fileno()).st_size - tail))
+            lines = stream.read(tail).decode("utf-8", "replace").splitlines()
     except OSError:
-        return None
+        return None, None
+    latest = None
     for line in reversed(lines):
-        match = RELAY_SUCCESS.match(line)
-        if match:
-            return datetime.strptime(match.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
-    return None
+        match = RELAY_RESPONSE.match(line)
+        if not match:
+            continue
+        timestamp, url, status = match.groups()
+        logged_location, endpoint = _relay_location(url)
+        if logged_location != location or endpoint not in endpoints:
+            continue
+        try:
+            at = datetime.strptime(timestamp, "%Y-%m-%d %H:%M:%S").timestamp()
+        except ValueError:
+            continue
+        if latest is None:
+            latest = (int(status), at)
+        if status == "200":
+            return latest, at
+    return latest, None
 
 
 def kirabridge_section(health, error, *, release, config_path, audit):
@@ -226,13 +258,16 @@ def threaddesk_section(config, catalog, catalog_error, *, services, relay_config
     if not isinstance(relay, dict):
         items.append(item(INFO, "Kein Server-Relay eingerichtet"))
         return {"title": "ThreadDesk", "items": items}
-    host = urlparse(str(relay.get("server", ""))).hostname or "unbekannt"
-    projects = len(relay.get("projects") or {})
-    items.append(item(OK, "ThreadDesk-Server erkannt", f"{host} · {projects} Projekte"))
+    origin = str(relay.get("server", ""))
+    location, _ = _relay_location(origin)
+    host = location[1] if location else "unbekannt"
+    configured_projects = relay.get("projects")
+    projects = configured_projects if isinstance(configured_projects, dict) else {}
+    items.append(item(OK, "ThreadDesk-Server erkannt", f"{host} · {len(projects)} Projekte"))
     pid, status = services.get(RELAY_LABEL, (None, None)) if services else (None, None)
     poll = relay.get("poll_seconds", 60)
     poll = poll if isinstance(poll, int) and poll > 0 else 60
-    last = last_relay_success(relay_log)
+    latest, last = relay_log_observation(relay_log, origin=origin, projects=projects)
     if services and RELAY_LABEL in services and not pid:
         items.append(
             item(
@@ -240,6 +275,15 @@ def threaddesk_section(config, catalog, catalog_error, *, services, relay_config
                 "Relay läuft nicht",
                 f"zuletzt Exit-Code {status}" if status else "",
                 f"launchctl kickstart -k gui/{os.getuid()}/{RELAY_LABEL}",
+            )
+        )
+    elif latest and latest[0] == 401:
+        items.append(
+            item(
+                WARN,
+                "Server-Relay: Anmeldung abgewiesen (HTTP 401)",
+                f"{host} · letzte Relay-Antwort {ago(time.time() - latest[1])}",
+                "Relay-Zugang für den konfigurierten Server prüfen.",
             )
         )
     elif last is None:
