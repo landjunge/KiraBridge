@@ -34,8 +34,13 @@ let activeBundle = URL(fileURLWithPath: "/release/active/native/KirOS.app")
 let olderBundle = URL(fileURLWithPath: "/release/older/native/KirOS.app")
 let activeTarget = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [olderBundle], installedBundle: olderBundle)
-precondition(activeTarget.bundle == activeBundle)
-precondition(activeTarget.createsNewInstance)
+precondition(activeTarget.bundle == olderBundle && !activeTarget.createsNewInstance)
+let ambiguous = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [olderBundle, activeBundle], installedBundle: activeBundle)
+precondition(ambiguous.bundle == nil && !ambiguous.createsNewInstance)
+let fresh = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [], installedBundle: olderBundle)
+precondition(fresh.bundle == activeBundle && !fresh.createsNewInstance)
 let existingTarget = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [activeBundle], installedBundle: olderBundle)
 precondition(existingTarget.bundle == activeBundle && !existingTarget.createsNewInstance)

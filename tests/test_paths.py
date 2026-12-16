@@ -50,5 +50,70 @@ def test_macos_family_app_paths_keep_documents_and_internal_data_separate(tmp_pa
     monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
 
     assert paths.application_work_dir("KirOS") == tmp_path / "Documents/KiraBridge Family/KirOS"
-    assert paths.application_data_dir("KirOS") == tmp_path / "Library/Application Support/KiraBridge Family/KirOS"
+    assert (
+        paths.application_data_dir("KirOS")
+        == tmp_path / "Library/Application Support/KiraBridge Family/KirOS"
+    )
     assert list(tmp_path.iterdir()) == []
+
+
+def test_family_work_files_are_separate_for_each_platform(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "Data"))
+    monkeypatch.setitem(__import__("sys").modules, "winreg", None)
+    (tmp_path / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/Dokumente"\n')
+    for platform, docs, internal in (
+        ("win32", "Documents", "Local"),
+        ("linux", "Dokumente", "Data"),
+        ("darwin", "Documents", "Library/Application Support"),
+    ):
+        monkeypatch.setattr(paths.sys, "platform", platform)
+        for app in (
+            "KirOS",
+            "KiraBridge",
+            "4AllPass",
+            "ThreadDesk",
+            "Agent Authority",
+            "TollGate",
+            "BlockDesign",
+            "KirasShowbox",
+        ):
+            assert paths.application_work_dir(app) == tmp_path / docs / paths.FAMILY_DIR / app
+            assert paths.application_data_dir(app) == tmp_path / internal / paths.FAMILY_DIR / app
+        assert paths.work_dir() == paths.application_work_dir("KiraBridge")
+
+
+def test_family_rejects_non_component_names():
+    import pytest
+
+    for app in ("", ".", "..", "../test", "C:\\test", "/tmp"):
+        for resolver in (paths.application_work_dir, paths.application_data_dir):
+            with pytest.raises(ValueError):
+                resolver(app)
+
+
+def test_fresh_home_keeps_its_profile_through_manifest_update(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+    monkeypatch.setattr(paths.sys, "platform", "darwin")
+    assert paths.config_dir() == paths.tool_root() / "config"
+    assert paths.log_dir() == paths.tool_root() / "state/logs"
+    work = paths.work_dir() / "piece.md"
+    work.parent.mkdir(parents=True)
+    work.write_text("unchanged")
+    paths.write_manifests("1")
+    paths.write_manifests("2")
+    assert paths.layout_active()
+    assert paths.config_dir() == paths.tool_root() / "config"
+    assert work.read_text() == "unchanged"
+
+
+def test_existing_profile_is_not_split(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+    (tmp_path / ".local/state/kirabridge").mkdir(parents=True)
+    assert paths.config_dir() == tmp_path / ".config/kirabridge"
+    assert paths.write_manifests("1")["layout_state"] == "prepared"

@@ -275,14 +275,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let width = snapshot?.width ?? (storedWidth.isFinite && (FamilyLayout.minWindowWidth...4096).contains(storedWidth) ? storedWidth : 1440)
         let height = snapshot?.height ?? (storedHeight.isFinite && (620...4096).contains(storedHeight) ? storedHeight : 780)
         mainView = makeMainWindow(title: FamilyHostProduct.title, width: width, height: height)
-        if FamilyHostProduct.isKirOS {
-            familyContent?.selectModule(1)
-            if snapshot == nil {
-                DistributedNotificationCenter.default().addObserver(
-                    self, selector: #selector(reopenKirOS(_:)), name: FamilyWindowMagnet.kirOSReopen,
-                    object: String(getpid())
-                )
-            }
+        if FamilyHostProduct.isKirOS { familyContent?.selectModule(1) }
+        if snapshot == nil {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(reopenKirOS(_:)),
+                name: FamilyHostProduct.isKirOS ? FamilyWindowMagnet.kirOSReopen : FamilyWindowMagnet.bridgeReopen,
+                object: String(getpid())
+            )
         }
         if let snapshot {
             // The screenshot pass never bootstraps: no launcher run, no login load.
@@ -1013,7 +1012,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     @objc private func reopenKirOS(_ notification: Notification) {
-        guard FamilyHostProduct.isKirOS, snapshot == nil else { return }
+        guard snapshot == nil else { return }
         _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
     }
 
@@ -1157,7 +1156,7 @@ func redirectKirOSLaunch() -> Never {
     var requested = false
     var reopened: Bool?
     repeat {
-        let peers = FamilyWindowMagnet.runningKirOS()
+        let peers = FamilyWindowMagnet.runningOwners(FamilyHostProduct.isKirOS ? "kiros" : "kirabridge")
         if !requested, peers.count == 1, let owner = peers.first, owner.isFinishedLaunching {
             requested = true
             FamilyWindowMagnet.reopenKirOS(owner) { reopened = $0 }
@@ -1166,26 +1165,27 @@ func redirectKirOSLaunch() -> Never {
         if reopened == false { break }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
     } while ProcessInfo.processInfo.systemUptime < deadline
-    FileHandle.standardError.write(Data("KirOS: existing instance activation unconfirmed.\n".utf8))
+    FileHandle.standardError.write(Data("Family: existing instance activation unconfirmed.\n".utf8))
     exit(1)
 }
 
-if FamilyHostProduct.isKirOS, snapshotRequest == nil {
+if snapshotRequest == nil, Bundle.main.bundleIdentifier == FamilyWindowMagnet.bundleIDs[FamilyHostProduct.isKirOS ? "kiros" : "kirabridge"] {
     let directory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/KiraBridge Family/KirOS", isDirectory: true)
+        .appendingPathComponent("Library/Application Support/KiraBridge Family", isDirectory: true)
+        .appendingPathComponent(FamilyHostProduct.isKirOS ? "KirOS" : "KiraBridge", isDirectory: true)
     do {
         guard let ownerFD = try FamilyWindowMagnet.claimKirOS(directory: directory) else {
             redirectKirOSLaunch()
         }
         // Older installed versions had no owner descriptor. Respect a running peer
         // without ending or taking over its sessions.
-        if FamilyWindowMagnet.runningKirOS().contains(where: \.isFinishedLaunching) {
+        if FamilyWindowMagnet.runningOwners(FamilyHostProduct.isKirOS ? "kiros" : "kirabridge").contains(where: \.isFinishedLaunching) {
             close(ownerFD)
             redirectKirOSLaunch()
         }
         // The kernel releases this descriptor on process exit.
     } catch {
-        FileHandle.standardError.write(Data("KirOS: could not confirm instance ownership.\n".utf8))
+        FileHandle.standardError.write(Data("Family: could not confirm instance ownership.\n".utf8))
         exit(1)
     }
 }

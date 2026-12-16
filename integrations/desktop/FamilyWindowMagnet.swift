@@ -168,26 +168,17 @@ final class FamilyWindowMagnet {
         runningBundles: [URL],
         installedBundle: URL?
     ) -> (bundle: URL?, createsNewInstance: Bool) {
-        if let preferredBundle {
-            let preferredPath = preferredBundle.standardizedFileURL
-            let alreadyRunning = runningBundles.contains {
-                $0.standardizedFileURL == preferredPath
-            }
-            let otherInstanceRunning = runningBundles.contains {
-                $0.standardizedFileURL != preferredPath
-            }
-            return (preferredBundle, !alreadyRunning && otherInstanceRunning)
-        }
-        if runningBundles.count == 1 {
-            return (runningBundles[0], false)
-        }
-        return (installedBundle, false)
+        guard runningBundles.count <= 1 else { return (nil, false) }
+        return (runningBundles.first ?? preferredBundle ?? installedBundle, false)
     }
 
-    static func runningKirOS() -> [NSRunningApplication] {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIDs["kiros"]!)
+    static func runningOwners(_ product: String) -> [NSRunningApplication] {
+        guard let id = bundleIDs[product] else { return [] }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id)
             .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     }
+
+    static func runningKirOS() -> [NSRunningApplication] { runningOwners("kiros") }
 
     /// The release-independent descriptor is held until the AppKit process exits.
     /// A snapshot has no live workspace and does not participate.
@@ -214,12 +205,14 @@ final class FamilyWindowMagnet {
 
     static let kirOSReopen = Notification.Name("de.netzwerkpunkt.kiros.reopen")
 
+    static let bridgeReopen = Notification.Name("de.netzwerkpunkt.kirabridge.reopen")
+
     static func reopenKirOS(_ application: NSRunningApplication, completion: @escaping (Bool) -> Void) {
         guard !application.isTerminated else { completion(false); return }
         if application.isHidden { _ = application.unhide() }
         let pid = application.processIdentifier
         DistributedNotificationCenter.default().postNotificationName(
-            kirOSReopen, object: String(pid), userInfo: nil, deliverImmediately: true
+            application.bundleIdentifier == bundleIDs["kirabridge"] ? bridgeReopen : kirOSReopen, object: String(pid), userInfo: nil, deliverImmediately: true
         )
         guard application.isActive || application.activate(options: [.activateIgnoringOtherApps]) else {
             completion(false)
@@ -238,8 +231,8 @@ final class FamilyWindowMagnet {
         let workspace = NSWorkspace.shared
         let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
             .filter { !$0.isTerminated && $0.bundleURL != nil }
-        if product == "kiros", !instances.isEmpty {
-            let peers = runningKirOS()
+        if (product == "kiros" || product == "kirabridge"), !instances.isEmpty {
+            let peers = runningOwners(product)
             if NSRunningApplication.current.bundleIdentifier == id {
                 completion(peers.isEmpty && NSRunningApplication.current.isActive)
             } else if peers.count == 1, let peer = peers.first {
