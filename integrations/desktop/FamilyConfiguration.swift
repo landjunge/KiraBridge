@@ -14,7 +14,15 @@ enum FamilyConfiguration {
         let family = familyHome.flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
             ?? home + "/Library/Application Support/KiraBridge Family"
         let tool = URL(fileURLWithPath: family, isDirectory: true).appendingPathComponent("KiraBridge")
-        guard let data = try? read(tool.appendingPathComponent("tool.json").path),
+        let marker = tool.appendingPathComponent("tool.json").path
+        let current = tool.appendingPathComponent("config/family-windows.json").path
+        let candidates = [marker, home + "/.config/kirabridge",
+                          home + "/.local/share/kirabridge", home + "/.local/state/kirabridge"]
+        if (familyHome ?? "").isEmpty && candidates.allSatisfy({ path in
+            var info = stat()
+            return lstat(path, &info) == -1 && errno == ENOENT
+        }) { return current }
+        guard let data = try? read(marker),
               let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               manifest["layout_state"] as? String == "active" else { return legacy }
         return tool.appendingPathComponent("config/family-windows.json").path

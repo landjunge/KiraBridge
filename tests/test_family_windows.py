@@ -390,6 +390,8 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path, monkeypat
         if root == custom:
             arguments.append(str(root))
             monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(root))
+        native_path = subprocess.check_output(arguments, text=True, timeout=5).strip()
+        assert native_path == str(family.registry_path())
         marker = root / "KiraBridge/tool.json"
         marker.parent.mkdir(parents=True)
         for content in ("[]", '{"layout_state":"staged"}', "{invalid", '{"layout_state":"active"}'):

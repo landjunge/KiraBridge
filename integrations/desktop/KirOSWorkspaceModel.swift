@@ -216,8 +216,15 @@ enum KirOSWorkspaceError: Error, Equatable {
 
 struct KirOSWorkspaceStore {
     static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/kirabridge/kiros-workspace.json")
+        let home = FileManager.default.homeDirectoryForCurrentUser
+#if FAMILY_WINDOW_BROKER
+        let path = FamilyConfiguration.registrationPath(home: home.path,
+            familyHome: ProcessInfo.processInfo.environment["KIRABRIDGE_FAMILY_HOME"])
+        return URL(fileURLWithPath: path).deletingLastPathComponent()
+            .appendingPathComponent("kiros-workspace.json")
+#else
+        return home.appendingPathComponent(".config/kirabridge/kiros-workspace.json")
+#endif
     }
 
     let url: URL
