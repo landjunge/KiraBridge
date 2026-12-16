@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,6 +32,7 @@ from kirabridge.model_router.credentials import CredentialIdentity, CredentialSt
 
 async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     tollgate = pytest.importorskip("tollgate")
+    from tollgate.accounting import accounts, db
     from tollgate.workflow_control import WorkflowControl, WorkflowScope
 
     monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
@@ -44,6 +46,9 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     fingerprint = package_fingerprint(Path(tollgate.__file__).parent)
     settings = SimpleNamespace(source_package_sha256=fingerprint)
     refs = {name: "env:OPENROUTER_API_KEY_" + name for name in ("A", "B")}
+    with closing(db.connect()) as conn:
+        for name, ref in refs.items():
+            accounts.add_account(conn, name, "openrouter", "api", credential_ref=ref)
     scope = WorkflowScope("project", "existing-job")
     control = WorkflowControl()
     control.configure_budget(scope, "agent", "agent-budget", 12)
@@ -291,6 +296,7 @@ async def test_uncertain_paid_send_keeps_reservation_and_never_replays(
     monkeypatch, tmp_path, reply
 ):
     tollgate = pytest.importorskip("tollgate")
+    from tollgate.accounting import accounts, db
     from tollgate.workflow_control import WorkflowControl, WorkflowScope
 
     monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
@@ -302,6 +308,8 @@ async def test_uncertain_paid_send_keeps_reservation_and_never_replays(
         lambda *args, **kwargs: SimpleNamespace(allowed=True),
     )
     ref = "env:OPENROUTER_API_KEY_TEST"
+    with closing(db.connect()) as conn:
+        accounts.add_account(conn, "A", "openrouter", "api", credential_ref=ref)
     scope = WorkflowScope("project", "unconfirmed-job")
     control = WorkflowControl()
     control.configure_budget(scope, "agent", "agent-budget", 10)
