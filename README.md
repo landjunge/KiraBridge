@@ -226,6 +226,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Local hardware adapters and Soundcraft Ui24R controls](docs/HARDWARE-ADAPTERS.md) (development)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
 - [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
