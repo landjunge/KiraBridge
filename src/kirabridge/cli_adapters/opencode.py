@@ -115,32 +115,32 @@ def model_picker(text):
     """Recognize the free-model list rendered by OpenCode 1.4.4."""
     lines = text.splitlines()
     headings = [
-        index for index, line in enumerate(lines)
-        if re.fullmatch(r" +Select model {2,}esc *", line)
+        index for index, line in enumerate(lines) if re.fullmatch(r" +Select model {2,}esc *", line)
     ]
     if not headings:
         return None
     start = headings[-1]
     heading = lines[start].rstrip()
     modal_left = max(0, heading.index("Select model") - 2)
-    modal_lines = [line[modal_left:len(heading)] for line in lines]
-    end = next((
-        i for i in range(start + 1, len(lines))
-        if lines[i].strip() == "Popular providers"
-        or modal_lines[i].strip() == "Popular providers"
-    ), None)
+    modal_lines = [line[modal_left : len(heading)] for line in lines]
+    end = next(
+        (
+            i
+            for i in range(start + 1, len(lines))
+            if lines[i].strip() == "Popular providers"
+            or modal_lines[i].strip() == "Popular providers"
+        ),
+        None,
+    )
     if end is None or not any(
-        re.fullmatch(r" +View all providers +ctrl\+a *", line) for line in lines[end + 1:]
+        re.fullmatch(r" +View all providers +ctrl\+a *", line) for line in lines[end + 1 :]
     ):
         return None
     rows = [i for i in range(start + 1, end) if modal_lines[i].strip()]
     if not 2 <= len(rows) <= 16 or modal_lines[rows[0]].strip() != "Search":
         return None
     free_row = re.compile(r" *(● )?([A-Za-z0-9][A-Za-z0-9. -]{1,93}?) {2,}Free *")
-    labels = [
-        free_row.fullmatch(lines[i]) or free_row.fullmatch(modal_lines[i])
-        for i in rows[1:]
-    ]
+    labels = [free_row.fullmatch(lines[i]) or free_row.fullmatch(modal_lines[i]) for i in rows[1:]]
     if not all(labels) or sum(bool(row[1]) for row in labels) != 1:
         return None
     names = [row[2] for row in labels]
@@ -166,9 +166,14 @@ class OpenCodeAdapter:
         menu = None if controls else model_picker(text)
         if menu is not None:
             return {
-                "target": self.name, "ready": False, "state": "navigation_required",
-                "reason": "observed_opencode_model_picker", "input_empty": False,
-                "ui_state": "model_menu", "model_menu": menu, "allowed_actions": [],
+                "target": self.name,
+                "ready": False,
+                "state": "navigation_required",
+                "reason": "observed_opencode_model_picker",
+                "input_empty": False,
+                "ui_state": "model_menu",
+                "model_menu": menu,
+                "allowed_actions": [],
             }
         found = None if controls else composer(text)
         result = {
@@ -228,8 +233,11 @@ class OpenCodeAdapter:
         text, controls = legacy.display_text(raw)
         if not controls and model_picker(text) is not None:
             return {
-                "target": self.name, "ready": False, "state": "navigation_required",
-                "reason": "observed_opencode_model_picker", "allowed_actions": [],
+                "target": self.name,
+                "ready": False,
+                "state": "navigation_required",
+                "reason": "observed_opencode_model_picker",
+                "allowed_actions": [],
             }
         found = None if controls else composer(text)
         if found is None:

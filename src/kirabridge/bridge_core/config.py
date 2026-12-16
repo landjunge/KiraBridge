@@ -8,8 +8,8 @@ import tomllib
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -651,7 +651,9 @@ class WorkflowControlConfig(BaseModel):
     source_package_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     # Read-only TollGate daily-budget check before each agent run (false = no call).
     budget: bool = Field(default=True, strict=True)
-    openrouter_workers: dict[UUID, OpenRouterWorkerBudget] = Field(default_factory=dict, max_length=128)
+    openrouter_workers: dict[UUID, OpenRouterWorkerBudget] = Field(
+        default_factory=dict, max_length=128
+    )
 
     @model_serializer(mode="wrap")
     def omit_default_budget(self, handler):

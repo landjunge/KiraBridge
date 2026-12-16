@@ -138,9 +138,12 @@ async def test_scoped_api_alias_uses_authenticated_session_and_exact_key(http_br
             )
         denied = await submit("principal-only", aliases[0], "credential-no-session")
         assert denied["error"]["code"] == "credential_session_required"
-        assert bridge.store.db.execute(
-            "SELECT 1 FROM tasks WHERE id=?", ("credential-no-session",)
-        ).fetchone() is None
+        assert (
+            bridge.store.db.execute(
+                "SELECT 1 FROM tasks WHERE id=?", ("credential-no-session",)
+            ).fetchone()
+            is None
+        )
         assert called == expected
         task_id = "credential-route-0"
         pause = asyncio.get_running_loop().create_future()
@@ -286,7 +289,9 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert body["action"] == "bridge.input"
         key = body.get("key")
         return {
-            **identity, "paste_event_sent": key is None, "return_sent": body["submit"],
+            **identity,
+            "paste_event_sent": key is None,
+            "return_sent": body["submit"],
             **({"navigation_key_sent": key} if key in {"up", "down"} else {}),
             **({"session_key_sent": True} if key == "session" else {}),
         }
@@ -357,20 +362,34 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         monkeypatch.setattr("kirabridge.kiros_workspace.member_models", priced_models)
         screen = "synthetic history omitted\n\n" + MODEL_MENU
         result = await pool.call(
-            "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
+            "owner",
+            "kiros_codex_model_status",
+            {"pane_id": pane, "expected_pid": pid},
         )
         selection_cursor = result.structuredContent.pop("selection_cursor")
         assert len(selection_cursor) == 64
         assert result.structuredContent == {
-            "status": "observed", "session": session, "generation": generation,
-            "current_model": "priced-model", "highlighted_row": 1,
-            "choices": [{"row": 1, "model": "priced-model",
-                         "pricing": {"free": True, "input": "0", "output": "0"}}],
+            "status": "observed",
+            "session": session,
+            "generation": generation,
+            "current_model": "priced-model",
+            "highlighted_row": 1,
+            "choices": [
+                {
+                    "row": 1,
+                    "model": "priced-model",
+                    "pricing": {"free": True, "input": "0", "output": "0"},
+                }
+            ],
         }
         assert requests[-1]["action"] == "bridge.read"
         include_second_model = True
-        compare = {"pane_id": pane, "expected_pid": pid, "expected_generation": generation,
-                   "expected_model": "other-priced-model"}
+        compare = {
+            "pane_id": pane,
+            "expected_pid": pid,
+            "expected_generation": generation,
+            "expected_model": "other-priced-model",
+        }
         screen = MODEL_MENU.replace("› 1.", "  1.").replace("  2.", "› 2.")
         highlighted = await pool.call("owner", "kiros_codex_model_status", compare)
         assert highlighted.structuredContent["current_model_matches"] is False
@@ -378,12 +397,20 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         current = await pool.call("owner", "kiros_codex_model_status", compare)
         assert current.structuredContent["current_model_matches"] is True
         assert current.structuredContent["current_model"] == "other-priced-model"
+
         async def submit_model(task_id, model, cursor, key="enter", effort=None):
             request = {
-                "task_id": task_id, "idempotency_key": task_id, "operation": "session.input",
+                "task_id": task_id,
+                "idempotency_key": task_id,
+                "operation": "session.input",
                 "arguments": {
-                    "pane_id": pane, "expected_pid": pid, "expected_agent_pid": pid,
-                    "key": key, "submit": key == "enter", "intent": "codex_model", "expected_cursor": cursor,
+                    "pane_id": pane,
+                    "expected_pid": pid,
+                    "expected_agent_pid": pid,
+                    "key": key,
+                    "submit": key == "enter",
+                    "intent": "codex_model",
+                    "expected_cursor": cursor,
                     "expected_model": model,
                     **({"expected_effort": effort} if effort else {}),
                 },
@@ -405,7 +432,10 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         assert len(requests) == before_confirm + 1
 
         navigation = await submit_model(
-            "model-move-up", "priced-model", current.structuredContent["selection_cursor"], "up",
+            "model-move-up",
+            "priced-model",
+            current.structuredContent["selection_cursor"],
+            "up",
         )
         assert navigation["state"] == "completed", navigation
         assert navigation["result"]["navigation_key_sent"] == "up"
@@ -413,42 +443,65 @@ async def test_kiros_terminal_control_reuses_authenticated_session_operations(
         screen = REASONING_MENU
         reasoning = await pool.call("owner", "kiros_codex_model_status", compare)
         assert reasoning.structuredContent == {
-            "status": "reasoning_selection_required", "session": session, "generation": generation,
+            "status": "reasoning_selection_required",
+            "session": session,
+            "generation": generation,
             "pending_model": "other-priced-model",
         }
         screen = REASONING_MENU.replace("GPT-6-Astra", "GPT-6.1-Sol").replace(
-            "enter select · esc back", "enter default · s session · esc back",
+            "enter select · esc back",
+            "enter default · s session · esc back",
         )
         session_choice = await pool.call("owner", "kiros_codex_model_status", compare)
         cursor = session_choice.structuredContent.pop("selection_cursor")
         assert session_choice.structuredContent["session_effort"] == "medium"
-        applied = await submit_model("model-this-session", "priced-model", cursor, "session", "medium")
+        applied = await submit_model(
+            "model-this-session", "priced-model", cursor, "session", "medium"
+        )
         assert applied["state"] == "completed", applied
         assert applied["result"]["session_key_sent"] and not applied["result"]["return_sent"]
-        assert requests[-1]["model_effort"] == "medium" and requests[-1]["model_label"] == "GPT-6.1-Sol"
+        assert (
+            requests[-1]["model_effort"] == "medium"
+            and requests[-1]["model_label"] == "GPT-6.1-Sol"
+        )
         screen = (
             "› Ask Codex to do anything\n──────────────────────────────\n"
             "  GPT-6.1-Sol medium · ~/synthetic-path\n"
             "  ← for agents · ? for shortcuts"
         )
-        applied_model = await pool.call("owner", "kiros_codex_model_status", {
-            **compare, "expected_model": "priced-model",
-        })
+        applied_model = await pool.call(
+            "owner",
+            "kiros_codex_model_status",
+            {
+                **compare,
+                "expected_model": "priced-model",
+            },
+        )
         assert applied_model.structuredContent == {
-            "status": "observed", "session": session, "generation": generation,
-            "current_model": "priced-model", "current_effort": "medium",
+            "status": "observed",
+            "session": session,
+            "generation": generation,
+            "current_model": "priced-model",
+            "current_effort": "medium",
             "current_model_matches": True,
         }
         assert not navigation["result"]["return_sent"]
         saved_count = len(requests)
-        stale = await pool.call("owner", "kiros_codex_model_status", {
-            **compare, "expected_generation": "test:12345:old",
-        })
+        stale = await pool.call(
+            "owner",
+            "kiros_codex_model_status",
+            {
+                **compare,
+                "expected_generation": "test:12345:old",
+            },
+        )
         assert stale.structuredContent["error"]["code"] == "session_selection_changed"
         assert len(requests) == saved_count
         policy.agents = [agent for agent in policy.agents if agent != "codex"]
         denied = await pool.call(
-            "owner", "kiros_codex_model_status", {"pane_id": pane, "expected_pid": pid},
+            "owner",
+            "kiros_codex_model_status",
+            {"pane_id": pane, "expected_pid": pid},
         )
         assert denied.structuredContent["error"]["code"] == "forbidden"
         assert len(requests) == saved_count
@@ -1158,21 +1211,29 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
         )
         assert unavailable.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
 
-        named = {"team_id": "gateway", "cli": "codex", "workspace_id": workspace_id, "member_id": member_id}
+        named = {
+            "team_id": "gateway",
+            "cli": "codex",
+            "workspace_id": workspace_id,
+            "member_id": member_id,
+        }
         peer = bridge.config.principals["other"]
         peer.capabilities.append("agent.inspect")
         peer.agents = ["codex"]
         denied_read = await pool.call("peer", "team_kiros_models", named)
         assert denied_read.structuredContent["error"]["code"] == "team_role_denied"
-        wrong_workspace = await pool.call("owner", "team_kiros_models", {**named, "workspace_id": str(uuid4())})
+        wrong_workspace = await pool.call(
+            "owner", "team_kiros_models", {**named, "workspace_id": str(uuid4())}
+        )
         assert wrong_workspace.structuredContent["error"]["code"] == "kiros_team_conflict"
         assert not scoped_reads
         selected = await pool.call("owner", "team_kiros_models", named)
         assert selected.structuredContent == {
-            "cli": "codex", "models": ["catalogue-model"],
+            "cli": "codex",
+            "models": ["catalogue-model"],
             "workspace_revision": kiros_team_setup.digest(linked),
         }
-        read, = scoped_reads
+        (read,) = scoped_reads
         assert str(read["workspace_id"]) == workspace_id and str(read["member_id"]) == member_id
         assert read["load_workspace"]() == {"teams": [linked]}
 
@@ -1212,7 +1273,9 @@ async def test_kiros_team_setup_uses_team_authority(http_bridge, monkeypatch):
         await pool.__aexit__(None, None, None)
 
 
-async def test_kiros_named_worker_switch_requires_current_price_and_revision(http_bridge, monkeypatch, tmp_path):
+async def test_kiros_named_worker_switch_requires_current_price_and_revision(
+    http_bridge, monkeypatch, tmp_path
+):
     import os
     from uuid import uuid4
 
@@ -1226,8 +1289,15 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
     access = {"providerID": "openrouter", "accessID": "B"}
     with host.edit() as workspace:
         team = host.create_team(workspace, "Test", bridge_team_id="gateway", team_id=workspace_id)
-        host.add_member(team, "kiros", name="Worker", model="free-model", role="worker",
-                        member_id=member_id, create_pane=False)
+        host.add_member(
+            team,
+            "kiros",
+            name="Worker",
+            model="free-model",
+            role="worker",
+            member_id=member_id,
+            create_pane=False,
+        )
         team["members"][0]["accessReference"] = access
 
     from kiros import cli, coordinator, host_session
@@ -1236,17 +1306,27 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
     credential = tmp_path / "synthetic-kiros-session.json"
     credential.write_text('{"session":"kiros#7"}')
     monkeypatch.setenv(coordinator.SESSION_ENVIRONMENT, str(credential))
-    registry = [{
-        "id": "kiros#7", "bridge_session": "kiros#7", "pid": os.getpid(),
-        "team_id": workspace_id, "member_id": member_id, "cli": "kiros", "state": "running",
-    }]
+    registry = [
+        {
+            "id": "kiros#7",
+            "bridge_session": "kiros#7",
+            "pid": os.getpid(),
+            "team_id": workspace_id,
+            "member_id": member_id,
+            "cli": "kiros",
+            "state": "running",
+        }
+    ]
     monkeypatch.setattr(host_session, "read_registry", lambda: registry)
     sent = []
 
     async def engine(**_):
         model = host.load()["teams"][0]["members"][0]["model"]
         return coordinator.Engine(
-            "route", model, (coordinator.Model(model, model == "paid-model", False),), (),
+            "route",
+            model,
+            (coordinator.Model(model, model == "paid-model", False),),
+            (),
         )
 
     async def ask(agent, prompt, *, model, **_):
@@ -1267,7 +1347,8 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
     async def models(cli, config, **options):
         assert cli == "kiros" and str(options["member_id"]).upper() == member_id
         return {
-            "credential_status": "configured_access", "access_binding": access_binding,
+            "credential_status": "configured_access",
+            "access_binding": access_binding,
             "models": ["paid-model"],
             "pricing": {"paid-model": price},
         }
@@ -1286,7 +1367,9 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         choice = await proxy.call_tool("team_kiros_models", {**scope, "cli": "kiros"})
         initial = host.load()
         change = {
-            **scope, "model": "paid-model", "expected_revision": choice.structuredContent["workspace_revision"],
+            **scope,
+            "model": "paid-model",
+            "expected_revision": choice.structuredContent["workspace_revision"],
             "expected_access_binding": choice.structuredContent["access_binding"],
             "expected_pricing": {**price, "input": "0.01"},
         }
@@ -1312,7 +1395,9 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         assert accepted.structuredContent["workspace_revision"] == kiros_team_setup.digest(expected)
         following = await cli.execute_turn(session, "Next message", runtime)
         assert following.success and [model for model, _ in sent] == ["free-model", "paid-model"]
-        assert all(text in sent[1][1] for text in ("Initial message", "synthetic answer", "Next message"))
+        assert all(
+            text in sent[1][1] for text in ("Initial message", "synthetic answer", "Next message")
+        )
         registry.clear()
         rejected = await cli.execute_turn(session, "Lost binding", runtime)
         assert rejected.error == "model.workspace_unconfirmed" and len(sent) == 2
@@ -1324,7 +1409,9 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         await pool.__aexit__(None, None, None)
 
 
-async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(http_bridge, monkeypatch, tmp_path):
+async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
+    http_bridge, monkeypatch, tmp_path
+):
     from uuid import uuid4
 
     from test_openrouter_adapter import _config, _tollgate_catalog_reader
@@ -1346,17 +1433,28 @@ async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
         ref = "env:OPENROUTER_API_KEY_TEST_NAMED_SETUP"
         bridge.config.agents["kiros"] = AgentConfig(kind="kiros")
         bridge.config.agents["routed"] = _config(
-            model=model, openrouter_fallback_models=[], openrouter_allow_paid=True,
-            openrouter_paid_max_output_tokens=16, openrouter_paid_max_prompt_bytes=4096,
+            model=model,
+            openrouter_fallback_models=[],
+            openrouter_allow_paid=True,
+            openrouter_paid_max_output_tokens=16,
+            openrouter_paid_max_prompt_bytes=4096,
             openrouter_paid_max_cost_usd="0.001",
             openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
         )
-        bridge.config.workflow_control = WorkflowControlConfig.model_validate({
-            "openrouter_workers": {member_id: {
-                "workspace_id": workspace_id, "profile": "routed", "project_id": "test",
-                "workflow_id": "synthetic-job", "consumer_id": "synthetic-worker", "accounts": {"B": ref},
-            }},
-        })
+        bridge.config.workflow_control = WorkflowControlConfig.model_validate(
+            {
+                "openrouter_workers": {
+                    member_id: {
+                        "workspace_id": workspace_id,
+                        "profile": "routed",
+                        "project_id": "test",
+                        "workflow_id": "synthetic-job",
+                        "consumer_id": "synthetic-worker",
+                        "accounts": {"B": ref},
+                    }
+                },
+            }
+        )
         catalogue = _tollgate_catalog_reader(model)
         reads = []
 
@@ -1367,26 +1465,46 @@ async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
             return result
 
         monkeypatch.setattr(tollgate_catalog.TollGateModelCatalogReader, "read_provider", read)
-        monkeypatch.setattr(tollgate_gate, "read_account_balance", lambda *args: {"status": "unavailable"})
+        monkeypatch.setattr(
+            tollgate_gate, "read_account_balance", lambda *args: {"status": "unavailable"}
+        )
         member = {
-            "member_id": member_id, "cli": "kiros", "role": "worker", "model": model,
-            "named_access": {"account_id": "B", "expected_pricing": {
-                "free": False, "input": "0.0498", "output": "0.1992",
-            }},
+            "member_id": member_id,
+            "cli": "kiros",
+            "role": "worker",
+            "model": model,
+            "named_access": {
+                "account_id": "B",
+                "expected_pricing": {
+                    "free": False,
+                    "input": "0.0498",
+                    "output": "0.1992",
+                },
+            },
         }
         request = {
-            "team_id": "gateway", "workspace_id": workspace_id, "name": "KirOS",
-            "members": [member], "idempotency_key": "named-profile",
+            "team_id": "gateway",
+            "workspace_id": workspace_id,
+            "name": "KirOS",
+            "members": [member],
+            "idempotency_key": "named-profile",
         }
         denied = await pool.call("peer", "team_kiros_create", {"request": request})
         assert denied.structuredContent["error"]["code"] == "team_role_denied"
         wrong_member = {**member, "named_access": {**member["named_access"], "account_id": "A"}}
-        wrong = await pool.call("owner", "team_kiros_create", {"request": {**request, "members": [wrong_member]}})
+        wrong = await pool.call(
+            "owner", "team_kiros_create", {"request": {**request, "members": [wrong_member]}}
+        )
         assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
         assert not reads and not host.workspace_path().exists()
 
-        query = {"team_id": "gateway", "cli": "kiros", "workspace_id": workspace_id,
-                 "member_id": member_id, "account_id": "B"}
+        query = {
+            "team_id": "gateway",
+            "cli": "kiros",
+            "workspace_id": workspace_id,
+            "member_id": member_id,
+            "account_id": "B",
+        }
         denied_quote = await pool.call("peer", "team_kiros_models", query)
         assert denied_quote.structuredContent["error"]["code"] == "team_role_denied"
         wrong_quote = await pool.call("owner", "team_kiros_models", {**query, "account_id": "A"})
@@ -1404,13 +1522,18 @@ async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
         saved = await pool.call("owner", "team_kiros_create", {"request": request})
         assert saved.structuredContent["state"] == "saved", saved.structuredContent
         assert saved.structuredContent["start_state"] == "not_requested"
-        team, = host.load()["teams"]
-        assert team["members"][0]["accessReference"] == {"providerID": "openrouter", "accessID": "B"}
+        (team,) = host.load()["teams"]
+        assert team["members"][0]["accessReference"] == {
+            "providerID": "openrouter",
+            "accessID": "B",
+        }
         assert team["layout"]["panes"] == []
         before = host.workspace_path().read_bytes()
         replay = await pool.call("owner", "team_kiros_create", {"request": request})
         assert replay.structuredContent["state"] == "already_saved"
-        assert host.workspace_path().read_bytes() == before and reads == [("openrouter", [model])] * 2
+        assert (
+            host.workspace_path().read_bytes() == before and reads == [("openrouter", [model])] * 2
+        )
         used_id = await pool.call("owner", "team_kiros_models", query)
         assert used_id.structuredContent["error"]["code"] == "kiros_team_conflict"
     finally:

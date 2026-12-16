@@ -171,14 +171,24 @@ async def test_native_read_failure_preserves_bounded_worker_diagnostics(monkeypa
         contract_binary_sha256="b" * 64,
         request_id="c" * 32,
     )
-    monkeypatch.setattr(module, "read_query_async", AsyncMock(side_effect=BridgeError(
-        "macos_accessibility_unavailable", "Native system operation refused or failed",
-        native_failure=failure,
-    )))
-    result = await read_queries(None, "local", ReadQueries(queries=[{"operation": "platform.status"}]))
+    monkeypatch.setattr(
+        module,
+        "read_query_async",
+        AsyncMock(
+            side_effect=BridgeError(
+                "macos_accessibility_unavailable",
+                "Native system operation refused or failed",
+                native_failure=failure,
+            )
+        ),
+    )
+    result = await read_queries(
+        None, "local", ReadQueries(queries=[{"operation": "platform.status"}])
+    )
     error = result["results"][0]["result"]["error"]
     assert error["code"] == "macos_accessibility_unavailable"
     assert error["native_failure"] == {
-        "stage": failure.stage, "helper_pid": failure.helper_pid,
+        "stage": failure.stage,
+        "helper_pid": failure.helper_pid,
         "helper_generation": failure.helper_generation,
     }

@@ -92,9 +92,17 @@ def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypa
     from tollgate.workflow_control import WorkflowControl, WorkflowScope
 
     monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
-    for key in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG", "TOLLGATE_FROZEN", "TOLLGATE_ADMISSION_FROZEN"):
+    for key in (
+        "GNOM_WS",
+        "TOLLGATE_CONFIG",
+        "GNOM_KEYS_CONFIG",
+        "TOLLGATE_FROZEN",
+        "TOLLGATE_ADMISSION_FROZEN",
+    ):
         monkeypatch.delenv(key, raising=False)
-    settings = SimpleNamespace(source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent))
+    settings = SimpleNamespace(
+        source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent)
+    )
     assert tollgate_gate.read_budget_status(settings) == {"initialized": False, "policies": []}
     assert not list(tmp_path.iterdir())
 
@@ -103,9 +111,13 @@ def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypa
     control.configure_budget(scope, "fixture-actor", "fixture-consumer", 25)
     worker_budget = control.status(scope)
     assert worker_budget["budgets"][0]["limit"] == 25
-    accounting = tollgate_gate.write_budget_policy(settings, {
-        "scope": "global", "limit_microusd": 1000,
-    })
+    accounting = tollgate_gate.write_budget_policy(
+        settings,
+        {
+            "scope": "global",
+            "limit_microusd": 1000,
+        },
+    )
     status = tollgate_gate.read_budget_status(settings)
     assert status["initialized"] is True
     assert len(status["policies"]) == 1
@@ -120,7 +132,9 @@ def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypa
 
 
 async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
-    bridge, monkeypatch, tmp_path,
+    bridge,
+    monkeypatch,
+    tmp_path,
 ):
     from pathlib import Path
     from uuid import uuid4
@@ -139,8 +153,11 @@ async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
     settings = bridge.config.workflow_control
     settings.source_package_sha256 = package_fingerprint(Path(tollgate.__file__).parent)
     settings.openrouter_workers[member] = OpenRouterWorkerBudget(
-        workspace_id=workspace, profile="fixture-router", project_id="fixture-project",
-        workflow_id="existing-housekeeper-order", consumer_id="housekeeper-budget",
+        workspace_id=workspace,
+        profile="fixture-router",
+        project_id="fixture-project",
+        workflow_id="existing-housekeeper-order",
+        consumer_id="housekeeper-budget",
         accounts={"B": "env:OPENROUTER_API_KEY_B"},
     )
     bridge.config.agents["fixture-router"] = AgentConfig(kind="openrouter_api")
@@ -150,10 +167,15 @@ async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
         pass
 
     async def operation(action, arguments, principal="local"):
-        return await bridge._execute_operation({
-            "operation": "tollgate.worker_budget." + action, "args": arguments,
-            "principal": principal,
-        }, evidence, evidence)
+        return await bridge._execute_operation(
+            {
+                "operation": "tollgate.worker_budget." + action,
+                "args": arguments,
+                "principal": principal,
+            },
+            evidence,
+            evidence,
+        )
 
     read = await operation("status", ids)
     assert read["budget"] is None
@@ -179,7 +201,9 @@ async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
     assert approved["budget"]["actor_id"] == str(member)
     assert await operation("status", ids) == approved
     assert tollgate_gate.read_budget_status(settings) == {"initialized": False, "policies": []}
-    assert not WorkflowControl().status(WorkflowScope("fixture-project", "other-workflow"))["budgets"]
+    assert not WorkflowControl().status(WorkflowScope("fixture-project", "other-workflow"))[
+        "budgets"
+    ]
 
     with pytest.raises(BridgeError) as error:
         await operation("set_limit", {**wanted, "limit_microusd": 20_000_000})

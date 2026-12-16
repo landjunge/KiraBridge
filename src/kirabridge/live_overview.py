@@ -463,12 +463,20 @@ async def ask_hausmeister(
     workspace = workspace_id(bridge)
     # The reviewed ThreadDesk revision already identifies the published job input.
     # A transport repeat keeps the exact order identity instead of minting another job.
-    operation = "overview-review-" + hashlib.sha256(
-        signature({
-            "workspace": workspace, "thread": thread_id, "revision": revision,
-            "document": document["sha256"], "order": order,
-        }).encode()
-    ).hexdigest()
+    operation = (
+        "overview-review-"
+        + hashlib.sha256(
+            signature(
+                {
+                    "workspace": workspace,
+                    "thread": thread_id,
+                    "revision": revision,
+                    "document": document["sha256"],
+                    "order": order,
+                }
+            ).encode()
+        ).hexdigest()
+    )
     try:
         result = await threaddesk_dynamic.call(
             bridge,
@@ -498,12 +506,16 @@ async def ask_hausmeister(
             "error": (result.get("error") or {}).get("code") or "enqueue_failed",
         }
     if (
-        inner.get("ok") is False and inner.get("error") == "kiros_handoff_unavailable"
-        and "job" in inner and inner["job"] is None
+        inner.get("ok") is False
+        and inner.get("error") == "kiros_handoff_unavailable"
+        and "job" in inner
+        and inner["job"] is None
     ):
         return {
-            "requested": False, "duplicate": bool(value.get("duplicate")),
-            "job_id": None, "error": "kiros_handoff_unavailable",
+            "requested": False,
+            "duplicate": bool(value.get("duplicate")),
+            "job_id": None,
+            "error": "kiros_handoff_unavailable",
             "handoff": {"order_id": operation, "order": order},
         }
     return {

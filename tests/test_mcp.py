@@ -554,22 +554,32 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
     bridge.config.principals["local"].permission_level = "ask"
     bridge.config.principals["local"].agents.append("routed")
     bridge.config.agents["routed"] = AgentConfig(
-        kind="openrouter_api", model=OPENROUTER_DEFAULT_MODEL,
-        api_key_env="OPENROUTER_API_KEY", openrouter_credential_routes={},
+        kind="openrouter_api",
+        model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_credential_routes={},
     )
     bound, key = issue(bridge.store, "local", "kiros", launch_task_id="synthetic-launch")
     sibling, sibling_key = issue(bridge.store, "local", "kiros")
     foreign, foreign_key = issue(bridge.store, "other", "kiros")
     task = request(
         "agent.execute",
-        {"agent": "routed", "prompt": "synthetic", "cwd": bridge.config.principals["local"].roots[0]},
+        {
+            "agent": "routed",
+            "prompt": "synthetic",
+            "cwd": bridge.config.principals["local"].roots[0],
+        },
     )
     async with MCPClientPool() as clients:
         for name, session in (
-            ("missing", None), ("bound", f"{bound}:{key}"),
-            ("sibling", f"{sibling}:{sibling_key}"), ("foreign", f"{foreign}:{foreign_key}"),
+            ("missing", None),
+            ("bound", f"{bound}:{key}"),
+            ("sibling", f"{sibling}:{sibling_key}"),
+            ("foreign", f"{foreign}:{foreign_key}"),
         ):
-            await clients.connect(Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session))
+            await clients.connect(
+                Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session)
+            )
 
         async def submit(name):
             result = await clients.call(name, "task_request", {"request": task.model_dump()})
@@ -595,10 +605,14 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
         bridge.config.agents["routed"].openrouter_credential_routes = {}
 
         with bridge.store.transaction() as db:
-            db.execute("UPDATE host_session_launches SET archived_at=1 WHERE session_id=?", (bound,))
+            db.execute(
+                "UPDATE host_session_launches SET archived_at=1 WHERE session_id=?", (bound,)
+            )
         assert bridge.tasks.credential_session(task.task_id, "local") is None
         with bridge.store.transaction() as db:
-            db.execute("UPDATE host_session_launches SET archived_at=NULL WHERE session_id=?", (bound,))
+            db.execute(
+                "UPDATE host_session_launches SET archived_at=NULL WHERE session_id=?", (bound,)
+            )
         assert end(bridge.store, bound)
         assert bridge.tasks.credential_session(task.task_id, "local") is None
         with pytest.raises(BridgeError, match="Original task session and route"):
@@ -619,31 +633,49 @@ async def test_housekeeper_order_requires_bound_session_and_stable_order_id(http
     bridge.config.principals["local"].permission_level = "ask"
     bridge.config.principals["local"].agents.append("routed")
     bridge.config.agents["routed"] = AgentConfig(
-        kind="openrouter_api", model=OPENROUTER_DEFAULT_MODEL,
-        api_key_env="OPENROUTER_API_KEY", openrouter_credential_routes={},
+        kind="openrouter_api",
+        model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_credential_routes={},
     )
     bound, key = issue(bridge.store, "local", "kiros")
     sibling, sibling_key = issue(bridge.store, "local", "kiros")
     bridge.config.roles.housekeeper = HousekeeperBinding(principal="local", session_id=bound)
     order_id = "overview-review-synthetic"
     task_id = "kiros-order-" + sha256(f"local\0{order_id}".encode()).hexdigest()
-    task = request("agent.execute", {
-        "agent": "routed", "prompt": "Existing synthetic review",
-        "cwd": bridge.config.principals["local"].roots[0], "housekeeper_order": order_id,
-    }, task_id=task_id)
+    task = request(
+        "agent.execute",
+        {
+            "agent": "routed",
+            "prompt": "Existing synthetic review",
+            "cwd": bridge.config.principals["local"].roots[0],
+            "housekeeper_order": order_id,
+        },
+        task_id=task_id,
+    )
 
     async with MCPClientPool() as clients:
         for name, session in (("bound", f"{bound}:{key}"), ("sibling", f"{sibling}:{sibling_key}")):
-            await clients.connect(Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session))
+            await clients.connect(
+                Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session)
+            )
 
         async def submit(name, body):
-            return (await clients.call(name, "task_request", {
-                "request": body,
-            })).structuredContent
+            return (
+                await clients.call(
+                    name,
+                    "task_request",
+                    {
+                        "request": body,
+                    },
+                )
+            ).structuredContent
 
         serialized = task.model_dump()
         assert (await submit("sibling", serialized))["error"]["code"] == "housekeeper_order_denied"
-        assert (await submit("bound", {**serialized, "task_id": "other"}))["error"]["code"] == "housekeeper_order_denied"
+        assert (await submit("bound", {**serialized, "task_id": "other"}))["error"][
+            "code"
+        ] == "housekeeper_order_denied"
         assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
         assert (await submit("bound", serialized))["state"] == "created"
         assert (await submit("bound", serialized))["id"] == task_id

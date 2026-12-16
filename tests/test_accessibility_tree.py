@@ -10,7 +10,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from kirabridge.platform_adapters.macos.control_models import AccessibilityInspectInput, AccessibilityMetadataInput
+from kirabridge.platform_adapters.macos.control_models import (
+    AccessibilityInspectInput,
+    AccessibilityMetadataInput,
+)
 
 APP = {"pid": 123, "expected_started_at": 123.0}
 TOKEN = {
@@ -277,9 +280,17 @@ def test_metadata_press_attempts_action_once(tree_harness, scenario, status):
     assert result["attempts"] == 1
 
 
-@pytest.mark.parametrize("scenario", [
-    "valid", "wrong_id", "wrong_name", "wrong_path", "foreign_app", "disabled",
-])
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "valid",
+        "wrong_id",
+        "wrong_name",
+        "wrong_path",
+        "foreign_app",
+        "disabled",
+    ],
+)
 def test_native_lock_guard_only_presses_the_named_control(tree_harness, scenario):
     result = observation(tree_harness, "fourallpass_lock_" + scenario)
     assert result["confirmed"] is (scenario == "valid")
@@ -297,12 +308,17 @@ def test_fourallpass_controls_prune_the_vault_content_before_the_node_limit(tree
     assert result["complete"] is True
     assert result["visited"] == 5
     assert result["controls"] == [
-        "fourallpass-active-section", "fourallpass-section-settings", "fourallpass-vault-lock-status",
+        "fourallpass-active-section",
+        "fourallpass-section-settings",
+        "fourallpass-vault-lock-status",
     ]
 
 
 def test_fourallpass_control_scope_requires_a_fresh_app_root():
-    assert AccessibilityMetadataInput(**APP, control_scope="fourallpass", max_depth=16).control_scope == "fourallpass"
+    assert (
+        AccessibilityMetadataInput(**APP, control_scope="fourallpass", max_depth=16).control_scope
+        == "fourallpass"
+    )
     with pytest.raises(ValidationError):
         AccessibilityMetadataInput(**APP, control_scope="fourallpass")
     with pytest.raises(ValidationError):

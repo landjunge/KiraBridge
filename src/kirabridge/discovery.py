@@ -263,9 +263,13 @@ async def inventory(bridge, principal, *, session=None):
                 if authority.selectable_models(session, agent["id"]) != allowed:
                     allowed = set()
                     _apply_scoped_model_catalog(agent, allowed)
-                expected = {choice["id"]: not choice["paid"] for choice in agent["selectable_models"]}
+                expected = {
+                    choice["id"]: not choice["paid"] for choice in agent["selectable_models"]
+                }
                 rows = []
-                if catalog.get("status") == "available" and not (catalog.get("sync") or {}).get("stale_warning"):
+                if catalog.get("status") == "available" and not (catalog.get("sync") or {}).get(
+                    "stale_warning"
+                ):
                     for row in catalog.get("models", []):
                         model = row.get("model")
                         price = _catalog_model_price(row) if model in expected else None
@@ -274,8 +278,12 @@ async def inventory(bridge, principal, *, session=None):
                 catalog = {
                     **catalog,
                     "models": rows,
-                    "missing_model_ids": [model for model in catalog.get("missing_model_ids", []) if model in allowed],
-                    "unknown_model_ids": [model for model in catalog.get("unknown_model_ids", []) if model in allowed],
+                    "missing_model_ids": [
+                        model for model in catalog.get("missing_model_ids", []) if model in allowed
+                    ],
+                    "unknown_model_ids": [
+                        model for model in catalog.get("unknown_model_ids", []) if model in allowed
+                    ],
                 }
                 _apply_scoped_model_catalog(agent, {row["model"] for row in rows})
             _apply_tollgate_model_catalog(agent, catalog)
@@ -324,9 +332,7 @@ async def inventory(bridge, principal, *, session=None):
 
 
 def _apply_scoped_model_catalog(agent, allowed):
-    agent["selectable_models"] = [
-        row for row in agent["selectable_models"] if row["id"] in allowed
-    ]
+    agent["selectable_models"] = [row for row in agent["selectable_models"] if row["id"] in allowed]
     if agent["configured_model"] not in allowed:
         agent["configured_model"] = None
 

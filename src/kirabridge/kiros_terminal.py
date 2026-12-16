@@ -147,7 +147,14 @@ async def read(pane, pid, max_bytes):
 
 
 async def model_status(
-    bridge, principal, pane, pid, *, cli, expected_generation=None, expected_model=None,
+    bridge,
+    principal,
+    pane,
+    pid,
+    *,
+    cli,
+    expected_generation=None,
+    expected_model=None,
 ):
     """Read priced choices from the exact live session picker."""
     from uuid import UUID
@@ -160,7 +167,9 @@ async def model_status(
     if expected_model is not None and (
         expected_generation is None or MODEL.fullmatch(expected_model) is None
     ):
-        raise BridgeError("invalid_arguments", "Model comparison requires a generation and exact model")
+        raise BridgeError(
+            "invalid_arguments", "Model comparison requires a generation and exact model"
+        )
     policy = bridge.security.principal(principal, "agent.inspect")
     if cli not in policy.agents:
         raise BridgeError("forbidden", "This CLI is not granted to this principal")
@@ -177,21 +186,32 @@ async def model_status(
     except (ValueError, TypeError):
         return {"status": "unavailable"}
     options = await member_models(
-        cli, bridge.config, workspace_id=team, member_id=member,
+        cli,
+        bridge.config,
+        workspace_id=team,
+        member_id=member,
         **({"live_picker": True} if cli == "opencode" else {}),
     )
     labels = options.get("native_model_labels")
     if not labels:
         return {"status": "unavailable"}
     frame = await bridge.terminal_queries.execute(
-        principal, "session.read", {"pane_id": pane, "expected_pid": pid},
+        principal,
+        "session.read",
+        {"pane_id": pane, "expected_pid": pid},
     )
     if frame.get("generation") != row["generation"]:
-        raise BridgeError("session_selection_changed", "Current KirOS session could not be verified")
-    observation = inspect_worker_input(cli, {
-        "before": frame["text"], "observe_model_menu": "true",
-        "opencode_model_highlight": frame.get("opencode_model_highlight"),
-    })
+        raise BridgeError(
+            "session_selection_changed", "Current KirOS session could not be verified"
+        )
+    observation = inspect_worker_input(
+        cli,
+        {
+            "before": frame["text"],
+            "observe_model_menu": "true",
+            "opencode_model_highlight": frame.get("opencode_model_highlight"),
+        },
+    )
     priced = options.get("pricing", {})
     if not observation["confirmed"]:
         reasoning = observation.get("reasoning_menu", {})
@@ -199,24 +219,39 @@ async def model_status(
         if pending_model is not None:
             return {
                 "status": "reasoning_selection_required",
-                "session": row["id"], "generation": row["generation"],
+                "session": row["id"],
+                "generation": row["generation"],
                 "pending_model": pending_model,
-                **({"session_effort": reasoning["session_effort"],
-                    "selection_cursor": frame["next_cursor"]}
-                   if reasoning.get("session_effort") and priced.get(pending_model, {}).get("free") is True
-                   else {}),
+                **(
+                    {
+                        "session_effort": reasoning["session_effort"],
+                        "selection_cursor": frame["next_cursor"],
+                    }
+                    if reasoning.get("session_effort")
+                    and priced.get(pending_model, {}).get("free") is True
+                    else {}
+                ),
             }
         footer = observation.get("current_model_footer", {})
         label = footer.get("label")
         model = labels.get(label, label)
         if model in priced:
             return {
-                "status": "observed", "session": row["id"], "generation": row["generation"],
+                "status": "observed",
+                "session": row["id"],
+                "generation": row["generation"],
                 "current_model": model,
-                **({"credential_status": options.get("credential_status", "unverified")}
-                   if cli == "claude" else {}),
+                **(
+                    {"credential_status": options.get("credential_status", "unverified")}
+                    if cli == "claude"
+                    else {}
+                ),
                 **({"current_effort": footer["effort"]} if footer.get("effort") else {}),
-                **({"current_model_matches": model == expected_model} if expected_model is not None else {}),
+                **(
+                    {"current_model_matches": model == expected_model}
+                    if expected_model is not None
+                    else {}
+                ),
             }
         return {"status": "unavailable"}
     menu = observation["menu"]
@@ -231,14 +266,29 @@ async def model_status(
         current = labels.get(menu["current"])
         highlighted = labels.get(menu.get("highlighted"))
         return {
-            "status": "observed", "session": row["id"], "generation": row["generation"],
-            "current_model": current, "highlighted_model": highlighted, "choices": choices,
-            **({"highlighted_row": menu["labels"].index(menu["highlighted"]) + 1,
-                "selection_cursor": frame["next_cursor"]}
-               if menu.get("highlighted") and frame.get("model_picker_keys_available") is True
-               else {}),
-            **({"current_model_matches": current == expected_model if current is not None else None}
-               if expected_model is not None else {}),
+            "status": "observed",
+            "session": row["id"],
+            "generation": row["generation"],
+            "current_model": current,
+            "highlighted_model": highlighted,
+            "choices": choices,
+            **(
+                {
+                    "highlighted_row": menu["labels"].index(menu["highlighted"]) + 1,
+                    "selection_cursor": frame["next_cursor"],
+                }
+                if menu.get("highlighted") and frame.get("model_picker_keys_available") is True
+                else {}
+            ),
+            **(
+                {
+                    "current_model_matches": current == expected_model
+                    if current is not None
+                    else None
+                }
+                if expected_model is not None
+                else {}
+            ),
         }
     choices = [
         {"row": index, "model": labels[label], "pricing": priced[labels[label]]}
@@ -247,7 +297,9 @@ async def model_status(
     ]
     if not choices:
         return {"status": "unavailable"}
-    current = next((choice["model"] for choice in choices if choice["row"] == menu["current"]), None)
+    current = next(
+        (choice["model"] for choice in choices if choice["row"] == menu["current"]), None
+    )
     return {
         "status": "observed",
         "session": row["id"],
@@ -255,10 +307,16 @@ async def model_status(
         "current_model": current,
         "choices": choices,
         "highlighted_row": menu["highlighted"],
-        **({"credential_status": options.get("credential_status", "unverified")} if cli == "claude"
-           else {"selection_cursor": frame["next_cursor"]}),
-        **({"current_model_matches": current == expected_model if current is not None else None}
-           if expected_model is not None else {}),
+        **(
+            {"credential_status": options.get("credential_status", "unverified")}
+            if cli == "claude"
+            else {"selection_cursor": frame["next_cursor"]}
+        ),
+        **(
+            {"current_model_matches": current == expected_model if current is not None else None}
+            if expected_model is not None
+            else {}
+        ),
     }
 
 
@@ -279,29 +337,46 @@ async def send(args, before_transport, *, config=None):
 
         cli = args.intent.removesuffix("_model")
         if row["cli"] != cli or config is None:
-            raise BridgeError("invalid_arguments", "A live owned session of the selected CLI is required")
+            raise BridgeError(
+                "invalid_arguments", "A live owned session of the selected CLI is required"
+            )
         try:
             team, member = UUID(row["team_id"]), UUID(row["member_id"])
         except (ValueError, TypeError):
-            raise BridgeError("session_selection_changed", "Invalid KirOS session binding") from None
+            raise BridgeError(
+                "session_selection_changed", "Invalid KirOS session binding"
+            ) from None
         options = await member_models(
-            cli, config, workspace_id=team, member_id=member,
+            cli,
+            config,
+            workspace_id=team,
+            member_id=member,
             **({"live_picker": True} if cli == "opencode" else {}),
         )
         price = options.get("pricing", {}).get(args.expected_model)
         labels = [
-            label for label, model in options.get("native_model_labels", {}).items()
+            label
+            for label, model in options.get("native_model_labels", {}).items()
             if model == args.expected_model
         ]
         if len(labels) != 1 or not price or price.get("free") is not True:
             raise BridgeError("model_unavailable", "The exact free model could not be verified")
         if cli == "opencode":
-            capability = await asyncio.to_thread(_request, registry, row, "bridge.model_capabilities", {})
+            capability = await asyncio.to_thread(
+                _request, registry, row, "bridge.model_capabilities", {}
+            )
             if capability.get("model_picker_keys_available") is not True:
-                raise BridgeError("model_unavailable", "This OpenCode session has no isolated model controls")
+                raise BridgeError(
+                    "model_unavailable", "This OpenCode session has no isolated model controls"
+                )
         model_label = labels[0]
     args = await before_transport(row["cli"])
-    values = {"text": args.text, "submit": args.submit, "key": args.key, "cursor": args.expected_cursor}
+    values = {
+        "text": args.text,
+        "submit": args.submit,
+        "key": args.key,
+        "cursor": args.expected_cursor,
+    }
     if model_label is not None:
         values["model_label"] = model_label
     if args.expected_effort is not None:

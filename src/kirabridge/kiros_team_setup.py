@@ -32,7 +32,9 @@ class KirosTeamMember(Input):
     role: Literal["worker", "coordinator"]
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
     name: str = Field(default="", max_length=120)
-    named_access: KirosNamedAccess | None = Field(default=None, exclude_if=lambda value: value is None)
+    named_access: KirosNamedAccess | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     def access_reference(self):
         if self.named_access is not None:
@@ -110,13 +112,17 @@ def _match(team, request):
         if (
             team["name"] != request.name.strip()
             or len(team["members"]) != len(request.members)
-            or not all(_matching_member(saved, member)
-                       for saved, member in zip(team["members"], request.members))
+            or not all(
+                _matching_member(saved, member)
+                for saved, member in zip(team["members"], request.members, strict=True)
+            )
         ):
             raise BridgeError("kiros_team_conflict", "The linked team already exists")
         return True
     member = request.member
-    saved = next((row for row in team["members"] if row["id"].upper() == member.member_id.upper()), None)
+    saved = next(
+        (row for row in team["members"] if row["id"].upper() == member.member_id.upper()), None
+    )
     if saved is not None and not _matching_member(saved, member):
         raise BridgeError("kiros_team_conflict", "The member ID already exists with other settings")
     return saved is not None
@@ -157,11 +163,15 @@ def proposed_model_workspace(team_id, workspace_id, member_id, account_id):
     team = _linked_team(workspace, team_id, workspace_id, required=False)
     if any(
         UUID(member["id"]) == UUID(member_id)
-        for group in workspace["teams"] for member in group["members"]
+        for group in workspace["teams"]
+        for member in group["members"]
     ):
-        raise BridgeError("kiros_team_conflict", "This member ID already exists; read the saved worker")
+        raise BridgeError(
+            "kiros_team_conflict", "This member ID already exists; read the saved worker"
+        )
     proposed = {
-        "id": member_id, "cli": "kiros",
+        "id": member_id,
+        "cli": "kiros",
         "accessReference": {"providerID": "openrouter", "accessID": account_id},
     }
     return {"teams": [{"id": workspace_id, "members": [proposed]}]}, digest(team) if team else None
@@ -179,11 +189,15 @@ def save_worker_model(request):
                 row for row in team["members"] if row["id"].lower() == request.member_id.lower()
             ]
             if len(members) != 1 or members[0]["cli"] != "kiros":
-                raise BridgeError("kiros_model_unconfirmed", "The managed KirOS worker is unavailable")
+                raise BridgeError(
+                    "kiros_model_unconfirmed", "The managed KirOS worker is unavailable"
+                )
             members[0]["model"] = request.model
             result = {
-                "workspace_revision": digest(team), "member_id": members[0]["id"],
-                "model": request.model, "state": "saved",
+                "workspace_revision": digest(team),
+                "member_id": members[0]["id"],
+                "model": request.model,
+                "state": "saved",
             }
     except kiros_error as error:
         raise BridgeError("kiros_setup_rejected", "KirOS rejected this model change") from error
@@ -192,7 +206,9 @@ def save_worker_model(request):
 
 def _current(request, *, required):
     workspace = _read_workspace()
-    return workspace, _linked_team(workspace, request.team_id, request.workspace_id, required=required)
+    return workspace, _linked_team(
+        workspace, request.team_id, request.workspace_id, required=required
+    )
 
 
 def read_existing(request):
@@ -223,18 +239,29 @@ async def prepare(request, config):
         access = member.access_reference()
         if access is not None:
             if member.cli != "kiros":
-                raise BridgeError("kiros_model_unconfirmed", "This CLI cannot use a named TollGate access")
+                raise BridgeError(
+                    "kiros_model_unconfirmed", "This CLI cannot use a named TollGate access"
+                )
             proposed = {**member.saved(), "accessReference": access}
             choices = await member_models(
-                member.cli, config, workspace_id=UUID(request.workspace_id), member_id=UUID(member.member_id),
-                load_workspace=lambda: {"teams": [{"id": request.workspace_id, "members": [proposed]}]},
+                member.cli,
+                config,
+                workspace_id=UUID(request.workspace_id),
+                member_id=UUID(member.member_id),
+                load_workspace=lambda proposed=proposed: {
+                    "teams": [{"id": request.workspace_id, "members": [proposed]}]
+                },
             )
             if (
                 choices.get("credential_status") != "configured_access"
                 or member.model not in choices["models"]
-                or choices.get("pricing", {}).get(member.model) != member.named_access.expected_pricing.model_dump()
+                or choices.get("pricing", {}).get(member.model)
+                != member.named_access.expected_pricing.model_dump()
             ):
-                raise BridgeError("kiros_model_unconfirmed", "The named TollGate access or price was not confirmed")
+                raise BridgeError(
+                    "kiros_model_unconfirmed",
+                    "The named TollGate access or price was not confirmed",
+                )
             continue
         if member.cli not in by_cli:
             by_cli[member.cli] = await member_models(member.cli, config)

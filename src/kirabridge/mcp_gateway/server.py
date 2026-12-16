@@ -27,7 +27,12 @@ from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
 from kirabridge.kiros_team_setup import (
-    KirosAccountID, KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd, KirosWorkerModelSet,
+    KirosAccountID,
+    KirosCLI,
+    KirosID,
+    KirosTeamCreate,
+    KirosTeamMemberAdd,
+    KirosWorkerModelSet,
 )
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
@@ -631,62 +636,91 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def kiros_codex_model_status(
-        pane_id: str, expected_pid: int, ctx: Context,
-        expected_generation: str | None = None, expected_model: str | None = None,
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
     ) -> dict[str, Any]:
         """Read priced Codex choices or compare the current model in the same generation."""
         from kirabridge import kiros_terminal
 
         try:
             return await kiros_terminal.model_status(
-                bridge, identity(ctx), pane_id, expected_pid, cli="codex",
-                expected_generation=expected_generation, expected_model=expected_model,
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="codex",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
     async def kiros_opencode_model_status(
-        pane_id: str, expected_pid: int, ctx: Context,
-        expected_generation: str | None = None, expected_model: str | None = None,
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
     ) -> dict[str, Any]:
         """Read confirmed free OpenCode Zen choices, the active model and visible highlight."""
         from kirabridge import kiros_terminal
 
         try:
             return await kiros_terminal.model_status(
-                bridge, identity(ctx), pane_id, expected_pid, cli="opencode",
-                expected_generation=expected_generation, expected_model=expected_model,
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="opencode",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
     async def kiros_claude_model_status(
-        pane_id: str, expected_pid: int, ctx: Context,
-        expected_generation: str | None = None, expected_model: str | None = None,
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
     ) -> dict[str, Any]:
         """Read exact priced model rows in one already-open KirOS Claude picker."""
         from kirabridge import kiros_terminal
 
         try:
             return await kiros_terminal.model_status(
-                bridge, identity(ctx), pane_id, expected_pid, cli="claude",
-                expected_generation=expected_generation, expected_model=expected_model,
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="claude",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=read)
     async def fourallpass_vault_status(
-        pid: int, expected_started_at: float, ctx: Context,
+        pid: int,
+        expected_started_at: float,
+        ctx: Context,
     ) -> dict[str, Any]:
         """Read only the public lock indicator from the registered 4AllPass process."""
         from kirabridge.fourallpass_status import vault_status
 
         try:
             return await vault_status(
-                bridge, identity(ctx), pid=pid, expected_started_at=expected_started_at,
+                bridge,
+                identity(ctx),
+                pid=pid,
+                expected_started_at=expected_started_at,
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
@@ -1415,12 +1449,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     async def task_resume_budget(task_id: str, pause_id: str, ctx: Context) -> dict[str, Any]:
         """Resume one still-live OpenRouter budget pause from the original authenticated session."""
+
         def resume():
             principal = identity(ctx)
             bridge.security.principal(principal, "agent.execute")
             session = session_of(ctx, principal)
             if session is None or session != bridge.tasks.credential_session(task_id, principal):
-                raise BridgeError("credential_session_conflict", "Original task session is required")
+                raise BridgeError(
+                    "credential_session_conflict", "Original task session is required"
+                )
             return bridge.agents.adapters["openrouter_api"].resume_budget_pause(task_id, pause_id)
 
         return safe(resume)
@@ -1595,8 +1632,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     @server.tool(annotations=read)
-    async def logic_compose(ctx: Context, key: str = "C", mode: str = "minor",
-                            bpm: int = 108, bars: int = 32, seed: int = 1) -> dict[str, Any]:
+    async def logic_compose(
+        ctx: Context,
+        key: str = "C",
+        mode: str = "minor",
+        bpm: int = 108,
+        bars: int = 32,
+        seed: int = 1,
+    ) -> dict[str, Any]:
         """Generate original multitrack MIDI base64 in memory. No project changes.
         Use major/minor, 30-300 BPM and 1-128 bars. Includes arrangement and mix notes.
         """
@@ -1637,31 +1680,58 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     logic_lock = asyncio.Lock()
 
-    async def logic_call(ctx, command, project=None, track=None, request_id=None,
-                         value=None, category="", effect="", format_name="", patch="",
-                         editor="", parameter="", current=None):
+    async def logic_call(
+        ctx,
+        command,
+        project=None,
+        track=None,
+        request_id=None,
+        value=None,
+        category="",
+        effect="",
+        format_name="",
+        patch="",
+        editor="",
+        parameter="",
+        current=None,
+    ):
         from kirabridge.logic_control import Halt, Logic
 
         async def native_read(op, args):
-            reply = await read_query({"operation": "native.read", "native_operation": op,
-                                      "arguments": args, "max_bytes": 524288}, ctx)
+            reply = await read_query(
+                {
+                    "operation": "native.read",
+                    "native_operation": op,
+                    "arguments": args,
+                    "max_bytes": 524288,
+                },
+                ctx,
+            )
             if "result" not in reply:
                 raise Halt(reply)
             return reply["result"]
 
         async def submit(op, args, step):
-            return await task_request(TaskRequest(task_id=step, idempotency_key=step,
-                                                  operation=op, arguments=args), ctx)
+            return await task_request(
+                TaskRequest(task_id=step, idempotency_key=step, operation=op, arguments=args), ctx
+            )
 
         async with logic_lock:
-            ui = Logic(native_read, None if command in ("status", "editor") else submit,
-                       project, track, request_id)
+            ui = Logic(
+                native_read,
+                None if command in ("status", "editor") else submit,
+                project,
+                track,
+                request_id,
+            )
             try:
                 if command in ("editor", "parameter"):
                     import re
 
                     if command == "parameter" and (
-                        not project or not track or not editor
+                        not project
+                        or not track
+                        or not editor
                         or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", request_id)
                     ):
                         raise ValueError("Provide project, track, editor and request ID")
@@ -1690,12 +1760,30 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     async def logic_control(
         ctx: Context,
-        command: Literal["play", "stop", "cycle", "mute", "solo", "volume", "pan",
-                         "insert", "load_patch", "bypass", "parameter"],
-        project: str, track: str, request_id: str,
+        command: Literal[
+            "play",
+            "stop",
+            "cycle",
+            "mute",
+            "solo",
+            "volume",
+            "pan",
+            "insert",
+            "load_patch",
+            "bypass",
+            "parameter",
+        ],
+        project: str,
+        track: str,
+        request_id: str,
         value: bool | int | float | None = None,
-        editor: str = "", parameter: str = "", current: float | None = None,
-        category: str = "", effect: str = "", format_name: str = "", patch: str = "",
+        editor: str = "",
+        parameter: str = "",
+        current: float | None = None,
+        category: str = "",
+        effect: str = "",
+        format_name: str = "",
+        patch: str = "",
     ) -> dict[str, Any]:
         """Control foreground Logic using exact project and selected track from logic_status.
         Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
@@ -1707,8 +1795,21 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         visible mixer and stopped transport. Avoid mouse input during changes.
         If unverified, observe task_ids and reread status. Never blindly replay.
         """
-        return await logic_call(ctx, command, project, track, request_id, value,
-                                category, effect, format_name, patch, editor, parameter, current)
+        return await logic_call(
+            ctx,
+            command,
+            project,
+            track,
+            request_id,
+            value,
+            category,
+            effect,
+            format_name,
+            patch,
+            editor,
+            parameter,
+            current,
+        )
 
     @server.tool(annotations=write)
     async def keyboard_sequence(
@@ -2438,11 +2539,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def team_kiros_models(
-        team_id: str, cli: KirosCLI, ctx: Context,
-        workspace_id: KirosID | None = None, member_id: KirosID | None = None,
+        team_id: str,
+        cli: KirosCLI,
+        ctx: Context,
+        workspace_id: KirosID | None = None,
+        member_id: KirosID | None = None,
         account_id: KirosAccountID | None = None,
     ) -> dict[str, Any]:
-        """Read CLI choices, or as team owner quote a saved worker or proposed named KirOS access."""
+        """Read CLI choices or, as team owner, quote saved worker or proposed named access."""
         from kirabridge.bridge_core.models import digest
         from kirabridge.kiros_team_setup import linked_model_workspace, proposed_model_workspace
         from kirabridge.kiros_workspace import member_models
@@ -2465,25 +2569,37 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if workspace_id is None or member_id is None:
                 raise BridgeError("invalid_arguments", "Provide both workspace_id and member_id")
             if team["owner"] != principal:
-                raise BridgeError("team_role_denied", "Only the team owner may read a worker's named access")
+                raise BridgeError(
+                    "team_role_denied", "Only the team owner may read a worker's named access"
+                )
 
             if account_id is not None:
                 if cli != "kiros":
-                    raise BridgeError("kiros_model_unconfirmed", "This CLI cannot use a named TollGate access")
+                    raise BridgeError(
+                        "kiros_model_unconfirmed", "This CLI cannot use a named TollGate access"
+                    )
                 keys = (team_id, workspace_id, member_id, account_id)
                 proposed, revision = await asyncio.to_thread(proposed_model_workspace, *keys)
                 choices = await member_models(
-                    cli, bridge.config, workspace_id=UUID(workspace_id), member_id=UUID(member_id),
+                    cli,
+                    bridge.config,
+                    workspace_id=UUID(workspace_id),
+                    member_id=UUID(member_id),
                     load_workspace=lambda: proposed,
                 )
                 _, current_revision = await asyncio.to_thread(proposed_model_workspace, *keys)
                 if authorize()["owner"] != principal or current_revision != revision:
-                    raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
+                    raise BridgeError(
+                        "kiros_team_changed", "Read the current KirOS workspace again"
+                    )
                 return {**choices, "workspace_revision": revision}
 
             saved = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
             choices = await member_models(
-                cli, bridge.config, workspace_id=UUID(workspace_id), member_id=UUID(member_id),
+                cli,
+                bridge.config,
+                workspace_id=UUID(workspace_id),
+                member_id=UUID(member_id),
                 load_workspace=lambda: saved,
             )
             current = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
@@ -2506,20 +2622,31 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             principal = identity(ctx)
 
             def authorize():
-                team = bridge.teams._team(principal, request.team_id, "team.manage", manage=True, write=True)
+                team = bridge.teams._team(
+                    principal, request.team_id, "team.manage", manage=True, write=True
+                )
                 if team["owner"] != principal:
-                    raise BridgeError("team_role_denied", "Only the team owner may change this worker's model")
+                    raise BridgeError(
+                        "team_role_denied", "Only the team owner may change this worker's model"
+                    )
                 bridge.teams._automatic(principal, "team.manage")
                 if "kiros" not in bridge.security.principal(principal, "agent.inspect").agents:
-                    raise BridgeError("kiros_model_unconfirmed", "KirOS is unavailable to the caller")
+                    raise BridgeError(
+                        "kiros_model_unconfirmed", "KirOS is unavailable to the caller"
+                    )
 
             authorize()
-            saved = await asyncio.to_thread(linked_model_workspace, request.team_id, request.workspace_id)
+            saved = await asyncio.to_thread(
+                linked_model_workspace, request.team_id, request.workspace_id
+            )
             if digest(saved["teams"][0]) != request.expected_revision:
                 raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
             choices = await member_models(
-                "kiros", bridge.config, workspace_id=UUID(request.workspace_id),
-                member_id=UUID(request.member_id), load_workspace=lambda: saved,
+                "kiros",
+                bridge.config,
+                workspace_id=UUID(request.workspace_id),
+                member_id=UUID(request.member_id),
+                load_workspace=lambda: saved,
             )
             price = choices.get("pricing", {}).get(request.model)
             if (
@@ -2528,7 +2655,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 or request.model not in choices.get("models", ())
                 or price != request.expected_pricing.model_dump()
             ):
-                raise BridgeError("kiros_model_unconfirmed", "Read and confirm the worker's current TollGate price")
+                raise BridgeError(
+                    "kiros_model_unconfirmed",
+                    "Read and confirm the worker's current TollGate price",
+                )
             authorize()
             return save_worker_model(request)
         except BridgeError as error:
@@ -2547,8 +2677,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 team = bridge.teams._team(
                     principal, request.team_id, "team.manage", manage=True, write=True
                 )
-                if any(member.named_access is not None for member in members) and team["owner"] != principal:
-                    raise BridgeError("team_role_denied", "Only the team owner may select a worker's named access")
+                if (
+                    any(member.named_access is not None for member in members)
+                    and team["owner"] != principal
+                ):
+                    raise BridgeError(
+                        "team_role_denied", "Only the team owner may select a worker's named access"
+                    )
                 bridge.teams._automatic(principal, "team.manage")
                 if members:
                     scope = bridge.security.principal(principal, "agent.inspect")

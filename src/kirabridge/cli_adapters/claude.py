@@ -42,7 +42,7 @@ def model_picker(raw):
         return None
     labels = []
     current = highlighted = None
-    for row in rows[heading + 2:-1]:
+    for row in rows[heading + 2 : -1]:
         if _MODEL_PRICE_CONTINUATION.fullmatch(row):
             if not labels:
                 return None
@@ -143,11 +143,13 @@ def current_model_after_selection(raw, binding):
         return None
     label = receipt[1]
     banners = [
-        output[index + 1] for index, row in enumerate(output[:-1])
+        output[index + 1]
+        for index, row in enumerate(output[:-1])
         if re.fullmatch(r"▐[▛▂]███[▛▂]█ +Claude Code v[0-9]+\.[0-9]+\.[0-9]+", row)
     ]
     if len(banners) != 1 or not re.fullmatch(
-        rf"▝▜██████▀ +{re.escape(label)} · (?:API Usage Billing|Claude (?:Pro|Max|Team|Enterprise))",
+        rf"▝▜██████▀ +{re.escape(label)} · "
+        r"(?:API Usage Billing|Claude (?:Pro|Max|Team|Enterprise))",
         banners[0],
     ):
         return None

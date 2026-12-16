@@ -40,6 +40,8 @@ def policy(tmp_path, monkeypatch):
     for product, entry in profile["apps"].items():
         entry["path"] = str(apps / (product + ".app"))
     registry = family.registry_path()
+    # Keep the test registry anchored when individual cases simulate another OS.
+    monkeypatch.setattr(family, "registry_path", lambda: registry)
     registry.parent.mkdir(parents=True)
     registry.write_text(json.dumps(profile))
     registry.chmod(0o600)

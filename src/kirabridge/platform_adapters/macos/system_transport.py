@@ -717,7 +717,13 @@ class SystemModules:
         await self.transport.close()
 
     async def execute(
-        self, operation, arguments, *, principal="", task_id="", automatic_only=False,
+        self,
+        operation,
+        arguments,
+        *,
+        principal="",
+        task_id="",
+        automatic_only=False,
         revalidate=None,
     ):
         if automatic_only and (operation not in READ_OPERATIONS or self.authorize is None):
@@ -743,7 +749,7 @@ class SystemModules:
                     if automatic_only and decision["approval_required"]:
                         raise BridgeError(
                             "approval_required",
-                            "Native read requires approval; submit the operation using task_request",
+                            "Native read requires approval; submit it using task_request",
                         )
                 if revalidate is not None:
                     revalidate()

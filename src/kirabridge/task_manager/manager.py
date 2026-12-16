@@ -57,7 +57,8 @@ class TaskManager:
             return False
         config = self.config.agents.get(agent)
         return bool(
-            config and config.kind == "openrouter_api"
+            config
+            and config.kind == "openrouter_api"
             and config.openrouter_credential_routes is not None
         )
 
@@ -79,21 +80,33 @@ class TaskManager:
         principal = task["principal"]
         bound = self._bound_credential_session(task["id"], principal)
         if named or bound is not None:
-            if not named or bound is None or not self._credential_session_active(principal, bound[0]):
-                raise BridgeError("credential_session_conflict", "Original task session and route are required")
+            if (
+                not named
+                or bound is None
+                or not self._credential_session_active(principal, bound[0])
+            ):
+                raise BridgeError(
+                    "credential_session_conflict", "Original task session and route are required"
+                )
         order = task["args"].get("housekeeper_order")
         if order is not None:
-            self._authorize_housekeeper(principal, bound[0] if bound else None, order, task["id"], named)
+            self._authorize_housekeeper(
+                principal, bound[0] if bound else None, order, task["id"], named
+            )
 
     def _authorize_housekeeper(self, principal, session, order_id, task_id, named):
         from kirabridge.roles import housekeeper_assignment
 
         stable_id = "kiros-order-" + sha256(f"{principal}\0{order_id}".encode()).hexdigest()
         if (
-            not named or stable_id != task_id or not session
+            not named
+            or stable_id != task_id
+            or not session
             or housekeeper_assignment(self.config.roles, principal, session) is None
         ):
-            raise BridgeError("housekeeper_order_denied", "The bound Hausmeister session and order are required")
+            raise BridgeError(
+                "housekeeper_order_denied", "The bound Hausmeister session and order are required"
+            )
 
     def _credential_session_active(self, principal: str, session: str) -> bool:
         from kirabridge.session_identity import reporter_identity
@@ -133,8 +146,14 @@ class TaskManager:
             raise BridgeError("api_version", "Unsupported API version")
         if len(canonical(request.model_dump()).encode()) > self.config.max_task_bytes:
             raise BridgeError("payload_limit", "Task exceeds configured byte limit")
-        requires_session = self.requires_credential_session(request.operation, request.arguments.get("agent"))
-        order = request.arguments.get("housekeeper_order") if request.operation == "agent.execute" else None
+        requires_session = self.requires_credential_session(
+            request.operation, request.arguments.get("agent")
+        )
+        order = (
+            request.arguments.get("housekeeper_order")
+            if request.operation == "agent.execute"
+            else None
+        )
         with self.store.transaction():
             existing = self.store.db.execute(
                 "SELECT id,request_hash,state FROM tasks WHERE principal=? AND idem=?",
@@ -148,14 +167,21 @@ class TaskManager:
                 bound = self._bound_credential_session(existing["id"], principal)
                 if requires_session or bound is not None:
                     if (
-                        bound is None or not self._credential_session_active(principal, bound[0])
+                        bound is None
+                        or not self._credential_session_active(principal, bound[0])
                         or (not approval and credential_session != bound[0])
                     ):
                         raise BridgeError(
                             "credential_session_conflict", "Original task session is required"
                         )
                 if order is not None:
-                    self._authorize_housekeeper(principal, bound[0] if bound else None, order, existing["id"], requires_session)
+                    self._authorize_housekeeper(
+                        principal,
+                        bound[0] if bound else None,
+                        order,
+                        existing["id"],
+                        requires_session,
+                    )
                 route = self.store.db.execute(
                     "SELECT target FROM completion_routes WHERE task_id=?", (existing["id"],)
                 ).fetchone()
@@ -193,11 +219,17 @@ class TaskManager:
                 credential_session is None
                 or not self._credential_session_active(principal, credential_session)
             ):
-                raise BridgeError("credential_session_required", "An authenticated task session is required")
+                raise BridgeError(
+                    "credential_session_required", "An authenticated task session is required"
+                )
             if order is not None:
-                self._authorize_housekeeper(principal, credential_session, order, request.task_id, requires_session)
+                self._authorize_housekeeper(
+                    principal, credential_session, order, request.task_id, requires_session
+                )
                 if request.idempotency_key != request.task_id:
-                    raise BridgeError("housekeeper_order_denied", "Reuse the original Hausmeister order key")
+                    raise BridgeError(
+                        "housekeeper_order_denied", "Reuse the original Hausmeister order key"
+                    )
             self.store.assert_accepting(
                 continuation_id=request.task_id,
                 principal=principal,
@@ -648,7 +680,8 @@ class TaskManager:
                 rejected_before_action = True
             state = (
                 State.UNKNOWN
-                if isinstance(exc, UncertainExecution) or (observed_effect and not rejected_before_action)
+                if isinstance(exc, UncertainExecution)
+                or (observed_effect and not rejected_before_action)
                 else State.FAILED
             )
             self.store.transition(

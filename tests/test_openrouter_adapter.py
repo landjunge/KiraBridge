@@ -144,7 +144,8 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
     ]
     assert observed["body"]["max_tokens"] == 1024
     assert observed["body"]["provider"] == {
-        "allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0},
+        "allow_fallbacks": False,
+        "max_price": {"prompt": 0, "completion": 0},
     }
     assert observed["body"]["usage"] == {"include": True}
     assert "tools" not in observed["body"]
@@ -815,9 +816,7 @@ async def test_openrouter_task_server_policy_binds_task_owner_args_cwd_and_read_
 
 
 @pytest.mark.parametrize("authorized_turns", [0, 1, 2])
-async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
-    monkeypatch, authorized_turns
-):
+async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(monkeypatch, authorized_turns):
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
     api_calls = []
 
@@ -874,7 +873,9 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
         return await OpenRouterAdapter(
             bridge_config=object(),
             model_catalog_reader=_tollgate_catalog_reader(
-                "deepseek/deepseek-v4.1-flash", input_price="0.04", output_price="0.18",
+                "deepseek/deepseek-v4.1-flash",
+                input_price="0.04",
+                output_price="0.18",
             ),
             paid_dispatcher=dispatch if authorized_turns else None,
         ).execute(
@@ -889,7 +890,9 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
     if authorized_turns < 2:
         with pytest.raises(BridgeError) as error:
             await execute()
-        assert error.value.code == ("tollgate_required" if not authorized_turns else "provider_paid_budget")
+        assert error.value.code == (
+            "tollgate_required" if not authorized_turns else "provider_paid_budget"
+        )
         assert len(api_calls) == authorized_turns
         assert reservations == ([0, 1] if authorized_turns else [])
         return
@@ -901,14 +904,16 @@ async def test_paid_openrouter_loop_uses_tollgate_prices_each_turn(
     assert all(body["models"] == ["deepseek/deepseek-v4.1-flash"] for body in api_calls)
     assert all(body["provider"]["allow_fallbacks"] is False for body in api_calls)
     assert all(
-        body["provider"]["max_price"] == {"prompt": 0.04, "completion": 0.18}
-        for body in api_calls
+        body["provider"]["max_price"] == {"prompt": 0.04, "completion": 0.18} for body in api_calls
     )
     for body, quote in zip(api_calls, quotes, strict=True):
-        request_bytes = len(json.dumps(
-            {"messages": body["messages"], "tools": body.get("tools", [])},
-            ensure_ascii=False, separators=(",", ":"),
-        ).encode())
+        request_bytes = len(
+            json.dumps(
+                {"messages": body["messages"], "tools": body.get("tools", [])},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode()
+        )
         assert quote == (
             Decimal(request_bytes + 64) * Decimal("0.04")
             + Decimal(body["max_tokens"]) * Decimal("0.18")
@@ -1235,7 +1240,8 @@ async def test_paid_request_fails_closed_when_tollgate_catalog_is_missing_or_sta
         {**good, "provider": "anthropic"},
     )
     for catalog in corrupt_snapshots:
-        async def read(_):
+
+        async def read(_, catalog=catalog):
             return catalog
 
         with pytest.raises(BridgeError) as refused:

@@ -231,20 +231,29 @@ def _paid_prices(catalog: dict, model: str) -> tuple[Decimal, Decimal]:
     revision = catalog.get("catalog_revision")
     models = catalog.get("models")
     if (
-        catalog.get("status") != "available" or catalog.get("source") != "tollgate"
+        catalog.get("status") != "available"
+        or catalog.get("source") != "tollgate"
         or catalog.get("provider") != "openrouter"
-        or not isinstance(sync, dict) or sync.get("synced") is not True
+        or not isinstance(sync, dict)
+        or sync.get("synced") is not True
         or sync.get("stale_warning") is not False
-        or not isinstance(revision, dict) or type(revision.get("revision")) is not int
-        or revision["revision"] <= 0 or not isinstance(models, list)
+        or not isinstance(revision, dict)
+        or type(revision.get("revision")) is not int
+        or revision["revision"] <= 0
+        or not isinstance(models, list)
     ):
         raise BridgeError("provider_metadata", "TollGate model pricing is unavailable or stale")
     matches = [
-        item for item in models if isinstance(item, dict)
-        and item.get("provider") == "openrouter" and item.get("model") == model
+        item
+        for item in models
+        if isinstance(item, dict)
+        and item.get("provider") == "openrouter"
+        and item.get("model") == model
     ]
     if len(matches) != 1:
-        raise BridgeError("provider_metadata", "TollGate did not confirm one current record for this model")
+        raise BridgeError(
+            "provider_metadata", "TollGate did not confirm one current record for this model"
+        )
     row = matches[0]
     prices = row.get("prices")
     if not isinstance(prices, list):
@@ -297,7 +306,9 @@ class OpenRouterAdapter:
     def resume_budget_pause(self, task_id: str, pause_id: str) -> dict:
         pause = self.budget_pauses.get(task_id)
         if pause is None or pause[0] != pause_id or pause[1].done():
-            raise BridgeError("budget_pause_unavailable", "This budget pause is no longer available")
+            raise BridgeError(
+                "budget_pause_unavailable", "This budget pause is no longer available"
+            )
         pause[1].set_result(None)
         return {"id": task_id, "resumed": True}
 
@@ -357,15 +368,13 @@ class OpenRouterAdapter:
             access = await access.prepare(task, routes, identity)
             connector = (
                 auto_connector(config, has_tool_scope)
-                if auto else OPENROUTER.with_models((), allow_paid=named_paid)
+                if auto
+                else OPENROUTER.with_models((), allow_paid=named_paid)
             )
             router = ModelRouter(
                 {"openrouter": connector},
                 self.model_catalog_reader,
-                credential_routes={
-                    ("openrouter", name): route
-                    for name, route in routes.items()
-                },
+                credential_routes={("openrouter", name): route for name, route in routes.items()},
                 credential_status=access.status,
             )
             request = RouteRequest(
@@ -552,8 +561,9 @@ class OpenRouterAdapter:
         models = [model]
         million = Decimal(1_000_000)
         max_price = (
-            {"prompt": 0, "completion": 0} if is_free else
-            {"prompt": float(input_rate * million), "completion": float(output_rate * million)}
+            {"prompt": 0, "completion": 0}
+            if is_free
+            else {"prompt": float(input_rate * million), "completion": float(output_rate * million)}
         )
         request_count = tool_call_count = 0
         spent_bound = Decimal(0)
@@ -608,36 +618,54 @@ class OpenRouterAdapter:
                     "agent": args.agent,
                     "adapter": "openrouter_api",
                     "model": model,
-                    "event": "provider_request_prepared" if get_key or not is_free else "provider_request_sent",
+                    "event": "provider_request_prepared"
+                    if get_key or not is_free
+                    else "provider_request_sent",
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
                 if is_free:
                     raw = await self._post_chat(client, body, config, get_key=get_key)
                 else:
-                    async def send(credential_ref):
+
+                    async def send(credential_ref, *, body=body):
                         expected = selected_reference
-                        if expected is None and config.openrouter_credential_source == "environment":
+                        if (
+                            expected is None
+                            and config.openrouter_credential_source == "environment"
+                        ):
                             expected = "env:" + config.api_key_env
                         if credential_ref != expected:
                             raise BridgeError(
-                                "tollgate_required", "Paid OpenRouter access differs from reservation"
+                                "tollgate_required",
+                                "Paid OpenRouter access differs from reservation",
                             )
                         return await self._post_chat(client, body, config, get_key=get_key)
 
                     dispatch_args = {
-                        "task": task, "model": model, "turn": turn, "quote_usd": turn_bound,
-                        "request_hash": digest(body), "credential_identity": credential_identity,
-                        "selected_reference": selected_reference, "send": send,
+                        "task": task,
+                        "model": model,
+                        "turn": turn,
+                        "quote_usd": turn_bound,
+                        "request_hash": digest(body),
+                        "credential_identity": credential_identity,
+                        "selected_reference": selected_reference,
+                        "send": send,
                     }
                     while True:
                         try:
                             raw = await self.paid_dispatcher(**dispatch_args)
                             break
                         except BudgetDenied as denial:
-                            if not denial.resumable or not args.pause_on_budget or credential_identity is None:
+                            if (
+                                not denial.resumable
+                                or not args.pause_on_budget
+                                or credential_identity is None
+                            ):
                                 raise
-                            await self._wait_for_budget_resume(task["id"], request_evidence, progress)
+                            await self._wait_for_budget_resume(
+                                task["id"], request_evidence, progress
+                            )
                             dispatch_args["resume_after"] = denial
                 final_result, choice, message = self._parse_completion(raw)
                 if final_result.get("model") != model:

@@ -36,7 +36,8 @@ let activeTarget = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [olderBundle], installedBundle: olderBundle)
 precondition(activeTarget.bundle == olderBundle && !activeTarget.createsNewInstance)
 let ambiguous = FamilyWindowMagnet.launchTarget(
-    preferredBundle: activeBundle, runningBundles: [olderBundle, activeBundle], installedBundle: activeBundle)
+    preferredBundle: activeBundle, runningBundles: [olderBundle, activeBundle],
+    installedBundle: activeBundle)
 precondition(ambiguous.bundle == nil && !ambiguous.createsNewInstance)
 let fresh = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [], installedBundle: olderBundle)

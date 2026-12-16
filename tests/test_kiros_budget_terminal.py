@@ -1,4 +1,5 @@
 """Run KirOS in a fresh PTY against a loopback-only Bridge and simulated provider."""
+
 import asyncio
 import importlib
 import os
@@ -10,7 +11,6 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from test_mcp import http_bridge
 from test_openrouter_adapter import _config, _tollgate_catalog_reader
 
 from kirabridge.agent_manager.openrouter_budget import (
@@ -20,9 +20,13 @@ from kirabridge.agent_manager.openrouter_budget import (
 from kirabridge.configured_workflow import package_fingerprint
 from kirabridge.session_identity import issue, write_file
 
+pytest_plugins = ("test_mcp",)
+
 
 @pytest.mark.parametrize("surface", ["pty", "desktop"])
-async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monkeypatch, tmp_path, surface):
+async def test_real_kiros_terminal_continues_one_budget_pause(
+    http_bridge, monkeypatch, tmp_path, surface
+):
     if not os.environ.get("KIROS_REPO"):
         pytest.skip("Set KIROS_REPO to the pinned KirOS checkout")
     if surface == "desktop" and (sys.platform != "darwin" or not shutil.which("xcrun")):
@@ -37,7 +41,9 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
     for name in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(
-        importlib.import_module("tollgate.gateway.admit"), "admit", lambda *_a, **_kw: SimpleNamespace(allowed=True)
+        importlib.import_module("tollgate.gateway.admit"),
+        "admit",
+        lambda *_a, **_kw: SimpleNamespace(allowed=True),
     )
     model = "deepseek/deepseek-v4.1-flash"
     ref = "env:OPENROUTER_API_KEY_TEST_BUDGET_TERMINAL"
@@ -65,7 +71,9 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
     adapter = bridge.agents.adapters["openrouter_api"]
     adapter.paid_dispatcher = TollGateOpenRouterDispatcher(
         SimpleNamespace(source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent)),
-        lambda *_: OpenRouterBudgetGrant("project", "terminal-test", actor, consumer, "test-account", ref),
+        lambda *_: OpenRouterBudgetGrant(
+            "project", "terminal-test", actor, consumer, "test-account", ref
+        ),
     )
     catalogue = _tollgate_catalog_reader(model)
 
@@ -76,8 +84,10 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         return result
 
     adapter.model_catalog_reader = SimpleNamespace(
-        read_openrouter=catalogue.read_openrouter, read_provider=read_provider,
+        read_openrouter=catalogue.read_openrouter,
+        read_provider=read_provider,
     )
+
     async def inventory_catalog():
         return await read_provider("openrouter", [model])
 
@@ -90,10 +100,15 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
 
     def provider(request):
         calls.append(request.headers["Authorization"])
-        return httpx.Response(200, json={
-            "id": "synthetic-response", "model": model, "usage": {"cost": "0.000006"},
-            "choices": [{"message": {"content": "Synthetic answer"}, "finish_reason": "stop"}],
-        })
+        return httpx.Response(
+            200,
+            json={
+                "id": "synthetic-response",
+                "model": model,
+                "usage": {"cost": "0.000006"},
+                "choices": [{"message": {"content": "Synthetic answer"}, "finish_reason": "stop"}],
+            },
+        )
 
     adapter.client_factory = lambda **kw: httpx.AsyncClient(
         transport=httpx.MockTransport(provider), **kw
@@ -110,24 +125,41 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
     env = os.environ.copy()
     env.pop("KIRABRIDGE_SESSION_FILE", None)
     root = Path(env["KIROS_REPO"])
-    env["PYTHONPATH"] = os.pathsep.join((str(root / "src"), str(Path(__file__).resolve().parents[1] / "src")))
+    env["PYTHONPATH"] = os.pathsep.join(
+        (str(root / "src"), str(Path(__file__).resolve().parents[1] / "src"))
+    )
     env["HOME"] = str(tmp_path)
     arguments = (
-        sys.executable, "-B", "-m", "kiros.cli", "--lang", "en", "--principal", "local",
-        "--api", actor, "--model", model, "--bridge-config", str(config_path),
-        "--session-file", str(session_file), "--workdir", str(policy.roots[0]),
+        sys.executable,
+        "-B",
+        "-m",
+        "kiros.cli",
+        "--lang",
+        "en",
+        "--principal",
+        "local",
+        "--api",
+        actor,
+        "--model",
+        model,
+        "--bridge-config",
+        str(config_path),
+        "--session-file",
+        str(session_file),
+        "--workdir",
+        str(policy.roots[0]),
     )
 
     def approve():
         assert calls == []
-        budget, = control.status(scope)["budgets"]
+        (budget,) = control.status(scope)["budgets"]
         assert budget["spent"] == budget["reserved"] == 0
         control.configure_budget(scope, actor, consumer, 100, authorize_increase=True)
 
     if surface == "desktop":
         await exercise_desktop_budget_pause(tmp_path, arguments, env, approve)
         assert calls == ["Bearer synthetic-pty-test-key"]
-        budget, = control.status(scope)["budgets"]
+        (budget,) = control.status(scope)["budgets"]
         assert (budget["spent"], budget["reserved"]) == (6, 0)
         return
 
@@ -150,7 +182,11 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
 
     try:
         process = await asyncio.create_subprocess_exec(
-            *arguments, stdin=slave, stdout=slave, stderr=slave, env=env,
+            *arguments,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=env,
         )
         os.close(slave)
         slave = None
@@ -166,7 +202,7 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         os.write(master, b"\n")
         await expect(b"Synthetic answer")
         assert calls == ["Bearer synthetic-pty-test-key"]
-        del output[:output.index(b"Synthetic answer") + len(b"Synthetic answer")]
+        del output[: output.index(b"Synthetic answer") + len(b"Synthetic answer")]
         await expect(b"kiros> ")
     finally:
         if slave is not None:
@@ -175,6 +211,7 @@ async def test_real_kiros_terminal_continues_one_budget_pause(http_bridge, monke
         if process is not None and process.returncode is None:
             process.kill()
             await process.wait()
+
 
 async def exercise_desktop_budget_pause(tmp_path, arguments, env, approve):
     import shlex
@@ -187,9 +224,15 @@ async def exercise_desktop_budget_pause(tmp_path, arguments, env, approve):
     entry.chmod(0o700)
     env = {**env, "KIROS_BUDGET_FIXTURE_STATE": str(tmp_path)}
     process = await asyncio.create_subprocess_exec(
-        str(binary), str(tmp_path / "workspace.json"), str(launcher), str(document), str(entry),
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE, env=env,
+        str(binary),
+        str(tmp_path / "workspace.json"),
+        str(launcher),
+        str(document),
+        str(entry),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
     )
     output = asyncio.create_task(process.communicate())
     paused = tmp_path / "paused"

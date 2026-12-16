@@ -58,7 +58,9 @@ class BudgetDenied(BridgeError):
         self.call_id = call_id
         self.attempt_id = receipt["attempt_id"]
         self.resumable = receipt["reason_code"] in {
-            "BUDGET_EXCEEDED", "ADMISSION_DENIED", "DAY_LIMIT_DENIED",
+            "BUDGET_EXCEEDED",
+            "ADMISSION_DENIED",
+            "DAY_LIMIT_DENIED",
         }
 
 
@@ -70,8 +72,17 @@ class TollGateOpenRouterDispatcher:
         self.grant_for = grant_for
 
     async def __call__(
-        self, *, task, model, turn, quote_usd, request_hash, credential_identity,
-        selected_reference, send, resume_after: BudgetDenied | None = None,
+        self,
+        *,
+        task,
+        model,
+        turn,
+        quote_usd,
+        request_hash,
+        credential_identity,
+        selected_reference,
+        send,
+        resume_after: BudgetDenied | None = None,
     ):
         try:
             grant = self.grant_for(task, model)
@@ -83,7 +94,9 @@ class TollGateOpenRouterDispatcher:
             or credential_identity.agent_id != grant.actor_id
             or selected_reference != grant.credential_ref
         ):
-            raise BridgeError("tollgate_required", "Paid OpenRouter account or worker is unconfirmed")
+            raise BridgeError(
+                "tollgate_required", "Paid OpenRouter account or worker is unconfirmed"
+            )
 
         loop = asyncio.get_running_loop()
         guard = threading.Lock()
@@ -101,7 +114,12 @@ class TollGateOpenRouterDispatcher:
         def dispatch():
             try:
                 load_pinned_tollgate(self.settings)
-                from tollgate.workflow_control import AttemptIdentity, Quote, WorkflowControl, WorkflowScope
+                from tollgate.workflow_control import (
+                    AttemptIdentity,
+                    Quote,
+                    WorkflowControl,
+                    WorkflowScope,
+                )
 
                 scope = WorkflowScope(grant.project_id, grant.workflow_id)
                 attempt_id = digest({"task": task["id"], "turn": turn})
@@ -109,8 +127,12 @@ class TollGateOpenRouterDispatcher:
                     scope, task["id"], grant.actor_id, grant.consumer_id, attempt_id, request_hash
                 )
                 quote = Quote(
-                    "kirabridge-openrouter-text-v1", "openrouter", "chat",
-                    grant.account_id, _microusd(quote_usd), "provider-price-ceiling-v1",
+                    "kirabridge-openrouter-text-v1",
+                    "openrouter",
+                    "chat",
+                    grant.account_id,
+                    _microusd(quote_usd),
+                    "provider-price-ceiling-v1",
                     credential_ref_sha256=hashlib.sha256(grant.credential_ref.encode()).hexdigest(),
                 )
                 control = WorkflowControl(registered_quotes={quote.adapter_id: quote})
@@ -122,9 +144,13 @@ class TollGateOpenRouterDispatcher:
                     previous = replace(identity, attempt_id=resume_after.attempt_id)
                     identity, receipt = control.reserve_after_denial(previous, quote)
             except Exception:
-                raise BridgeError("tollgate_required", "TollGate could not reserve this paid call") from None
+                raise BridgeError(
+                    "tollgate_required", "TollGate could not reserve this paid call"
+                ) from None
             if receipt.get("dispatch_started"):
-                raise UncertainExecution("provider_attempt_recorded", "Paid attempt already reached dispatch")
+                raise UncertainExecution(
+                    "provider_attempt_recorded", "Paid attempt already reached dispatch"
+                )
             if receipt["state"] != "RESERVED":
                 raise BudgetDenied(attempt_id, receipt)
 
@@ -148,7 +174,9 @@ class TollGateOpenRouterDispatcher:
                     cost, evidence_id = evidence
                     settlement = control.settle(identity, cost, evidence_id, evidence_id)
                     if settlement["reason_code"] == "ACCOUNTING_MISMATCH":
-                        raise BridgeError("provider_paid_budget", "TollGate recorded a cost above the reservation")
+                        raise BridgeError(
+                            "provider_paid_budget", "TollGate recorded a cost above the reservation"
+                        )
                     return raw
             except BridgeError:
                 raise

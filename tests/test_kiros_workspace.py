@@ -44,10 +44,13 @@ def launch_config(tmp_path, monkeypatch):
     work = root / "work"
     monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
     monkeypatch.setattr(workspace.paths, "application_work_dir", lambda app: work / app.lower())
-    monkeypatch.setattr(workspace.paths, "application_data_dir", lambda app: root / "internal" / app)
+    monkeypatch.setattr(
+        workspace.paths, "application_data_dir", lambda app: root / "internal" / app
+    )
     read_saved_member = workspace._saved_model_access
     monkeypatch.setattr(
-        workspace, "_saved_model_access",
+        workspace,
+        "_saved_model_access",
         lambda team, member, load=None: read_saved_member(team, member, load) if load else {},
     )
     executable = root / "installed program"
@@ -412,7 +415,14 @@ async def test_managed_claim_lost_releases_only_new_identity_once(
 
     with pytest.raises(BridgeError) as error:
         await workspace.prepare(
-            "codex", None, uuid4(), "/unused", config, owner="python", member_id=str(uuid4()), call=gateway
+            "codex",
+            None,
+            uuid4(),
+            "/unused",
+            config,
+            owner="python",
+            member_id=str(uuid4()),
+            call=gateway,
         )
     assert error.value.code == expected
     assert calls == [
@@ -449,7 +459,14 @@ async def test_managed_own_reservation_leaves_cleanup_to_host(
     monkeypatch.setattr(workspace, "cli_arguments", Mock(side_effect=ValueError("launch failed")))
     with pytest.raises(ValueError, match="launch failed"):
         await workspace.prepare(
-            "codex", None, uuid4(), "/unused", config, owner="python", member_id=str(uuid4()), call=daemon
+            "codex",
+            None,
+            uuid4(),
+            "/unused",
+            config,
+            owner="python",
+            member_id=str(uuid4()),
+            call=daemon,
         )
     assert attempt["record"]["id"] == "codex#4"
     assert attempt["issuing"] is True
@@ -862,8 +879,13 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
     config, _, _ = launch_config
     config.agents[cli] = AgentConfig(kind=kind, executable="/usr/local/bin/" + cli, model=model)
     prices = [
-        {"component": component, "amount": amount, "currency": "USD",
-         "unit": "1M_tokens", "status": "official"}
+        {
+            "component": component,
+            "amount": amount,
+            "currency": "USD",
+            "unit": "1M_tokens",
+            "status": "official",
+        }
         for component, amount in (("input", "0.05"), ("output", "0.20"))
     ]
     reader = Mock()
@@ -873,7 +895,12 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
             "catalog_revision": {"epoch": "catalog", "revision": 4},
             "sync": {"stale_warning": False},
             "models": [
-                {"provider": provider, "model": catalog_id, "capabilities": ["text"], "prices": prices},
+                {
+                    "provider": provider,
+                    "model": catalog_id,
+                    "capabilities": ["text"],
+                    "prices": prices,
+                },
                 {"provider": provider, "model": "unconfigured-model", "capabilities": ["text"]},
             ],
         }
@@ -901,11 +928,18 @@ async def test_team_editor_offers_only_catalog_models_with_exact_cli_routes(
     assert (await workspace.member_models(cli, config, reader=reader))["models"] == []
     if provider == "opencode_go":
         reader.read_provider.return_value["sync"]["stale_warning"] = False
-        prices.extend([
-            {"component": component, "amount": "0", "currency": "USD",
-             "unit": "1M_tokens", "status": "official"}
-            for component in ("input", "output")
-        ])
+        prices.extend(
+            [
+                {
+                    "component": component,
+                    "amount": "0",
+                    "currency": "USD",
+                    "unit": "1M_tokens",
+                    "status": "official",
+                }
+                for component in ("input", "output")
+            ]
+        )
         for row in reader.read_provider.return_value["models"]:
             row["provider"] = "opencode_zen"
         reader.read_provider.reset_mock()
@@ -929,15 +963,24 @@ async def test_team_editor_combines_native_model_evidence_with_tollgate(
                 "models": [
                     {"slug": "codex-visible", "visibility": "list", "display_name": "GPT-Visible"},
                     {"slug": "codex-hidden", "visibility": "hide", "display_name": "GPT-Hidden"},
-                    {"slug": "not-in-tollgate", "visibility": "list", "display_name": "GPT-Unpriced"},
+                    {
+                        "slug": "not-in-tollgate",
+                        "visibility": "list",
+                        "display_name": "GPT-Unpriced",
+                    },
                 ]
             }
         )
     )
     config, _, _ = launch_config
     prices = [
-        {"component": component, "amount": "0", "currency": "USD",
-         "unit": "1M_tokens", "status": "official"}
+        {
+            "component": component,
+            "amount": "0",
+            "currency": "USD",
+            "unit": "1M_tokens",
+            "status": "official",
+        }
         for component in ("input", "output")
     ]
     reader = Mock()
@@ -1003,7 +1046,9 @@ def test_native_model_metadata_uses_current_qwen_route_and_explicit_claude_setti
 
 
 @pytest.mark.asyncio
-async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(launch_config, monkeypatch):
+async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(
+    launch_config, monkeypatch
+):
     from uuid import UUID
 
     from kirabridge.bridge_core.config import WorkflowControlConfig
@@ -1016,21 +1061,34 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     ref_a, ref_b = ("env:OPENROUTER_API_KEY_" + name for name in ("A", "B"))
     config.agents["kiros"] = AgentConfig(kind="kiros")
     config.agents["routed"] = AgentConfig(
-        kind="openrouter_api", model=paid, api_key_env="OPENROUTER_API_KEY",
-        openrouter_fallback_models=[], openrouter_credential_source="environment",
-        openrouter_allow_paid=True, openrouter_paid_max_output_tokens=16,
-        openrouter_paid_max_prompt_bytes=4096, openrouter_paid_max_cost_usd=Decimal("0.001"),
+        kind="openrouter_api",
+        model=paid,
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_fallback_models=[],
+        openrouter_credential_source="environment",
+        openrouter_allow_paid=True,
+        openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=4096,
+        openrouter_paid_max_cost_usd=Decimal("0.001"),
         openrouter_credential_routes={
             paid: {"sources": [{"reference": ref_a}]},
             OPENROUTER_DEFAULT_MODEL: {"sources": [{"reference": ref_b}]},
         },
     )
-    config.workflow_control = WorkflowControlConfig.model_validate({
-        "openrouter_workers": {str(member_id): {
-            "workspace_id": str(team_id), "profile": "routed", "project_id": "project",
-            "workflow_id": "job", "consumer_id": "worker", "accounts": {"A": ref_a, "B": ref_b},
-        }}
-    })
+    config.workflow_control = WorkflowControlConfig.model_validate(
+        {
+            "openrouter_workers": {
+                str(member_id): {
+                    "workspace_id": str(team_id),
+                    "profile": "routed",
+                    "project_id": "project",
+                    "workflow_id": "job",
+                    "consumer_id": "worker",
+                    "accounts": {"A": ref_a, "B": ref_b},
+                }
+            }
+        }
+    )
     access = {"providerID": "openrouter", "accessID": "A"}
     member = {"id": str(member_id), "cli": "kiros", "accessReference": access}
 
@@ -1039,29 +1097,43 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
         rows = []
         for model in ids:
             prices = ("0.05", "0.20") if model == paid else ("0", "0")
-            rows.append({
-                "provider": provider, "model": model, "capabilities": ["text"],
-                "prices": [
-                    {"component": component, "amount": amount, "currency": "USD",
-                     "unit": "1M_tokens", "status": "official"}
-                    for component, amount in zip(("input", "output"), prices)
-                ],
-            })
+            rows.append(
+                {
+                    "provider": provider,
+                    "model": model,
+                    "capabilities": ["text"],
+                    "prices": [
+                        {
+                            "component": component,
+                            "amount": amount,
+                            "currency": "USD",
+                            "unit": "1M_tokens",
+                            "status": "official",
+                        }
+                        for component, amount in zip(("input", "output"), prices, strict=True)
+                    ],
+                }
+            )
         return {
-            "status": "available", "catalog_revision": {"epoch": "catalog", "revision": 4},
-            "sync": {"stale_warning": False}, "models": rows,
+            "status": "available",
+            "catalog_revision": {"epoch": "catalog", "revision": 4},
+            "sync": {"stale_warning": False},
+            "models": rows,
         }
 
     from kirabridge.agent_manager import tollgate_gate
 
-    balance_reader = Mock(side_effect=[
-        {"account_id": "A", "status": "observed", "remaining_microusd": 9_000_000},
-        {"account_id": "B", "status": "unavailable"},
-    ])
+    balance_reader = Mock(
+        side_effect=[
+            {"account_id": "A", "status": "observed", "remaining_microusd": 9_000_000},
+            {"account_id": "B", "status": "unavailable"},
+        ]
+    )
     monkeypatch.setattr(tollgate_gate, "read_account_balance", balance_reader)
     reader = Mock(read_provider=AsyncMock(side_effect=read))
     scope = {
-        "workspace_id": team_id, "member_id": member_id,
+        "workspace_id": team_id,
+        "member_id": member_id,
         "load_workspace": lambda: {"teams": [{"id": str(team_id), "members": [member]}]},
     }
     denied = await workspace.member_models("kiros", config, reader=reader, **scope)
@@ -1071,7 +1143,9 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
     config.principals["kiros"].agents = ["routed"]
     result = await workspace.member_models("kiros", config, reader=reader, **scope)
     assert result["account_balance"] == {
-        "account_id": "A", "status": "observed", "remaining_microusd": 9_000_000,
+        "account_id": "A",
+        "status": "observed",
+        "remaining_microusd": 9_000_000,
     }
     balance_reader.assert_called_once_with(config.workflow_control, "A", ref_a)
     assert result["models"] == [paid]
@@ -1093,7 +1167,6 @@ async def test_named_model_choices_use_one_saved_worker_access_and_exact_price(l
         assert refused["status"] == "unavailable"
         assert refused["models"] == [] and "account_balance" not in refused
     assert reader.read_provider.await_count == balance_reader.call_count == 2
-
 
     member["accessReference"] = {"providerID": "openrouter", "accessID": "A"}
     balance_reader.side_effect = None
@@ -1130,18 +1203,27 @@ async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_confi
     model = "deepseek/deepseek-v4.1-flash"
     ref = "env:OPENROUTER_API_KEY_NAMED"
     config.agents["named"] = AgentConfig(
-        kind="openrouter_api", model=model, openrouter_fallback_models=[],
+        kind="openrouter_api",
+        model=model,
+        openrouter_fallback_models=[],
         openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
-        openrouter_allow_paid=True, openrouter_paid_max_output_tokens=16,
-        openrouter_paid_max_prompt_bytes=4096, openrouter_paid_max_cost_usd=Decimal("0.001"),
+        openrouter_allow_paid=True,
+        openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=4096,
+        openrouter_paid_max_cost_usd=Decimal("0.001"),
     )
     config.workflow_control.openrouter_workers[member] = OpenRouterWorkerBudget(
-        workspace_id=team, profile="named", project_id="project", workflow_id="existing",
-        consumer_id="worker-budget", accounts={"B": ref},
+        workspace_id=team,
+        profile="named",
+        project_id="project",
+        workflow_id="existing",
+        consumer_id="worker-budget",
+        accounts={"B": ref},
     )
     config.principals["kiros"].agents = ["kiros", "named"]
     saved = {
-        "cli": "kiros", "model": model,
+        "cli": "kiros",
+        "model": model,
         "accessReference": {"providerID": "openrouter", "accessID": "B"},
     }
     reader = Mock(return_value=saved)
@@ -1149,13 +1231,28 @@ async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_confi
     monkeypatch.setattr(workspace, "_host_registry", lambda: None)
     session_id = "kiros#7"
     session_file = str(credential_path(config.data_dir, session_id))
-    daemon = AsyncMock(return_value={"principal": "kiros", "session": session_id, "file": session_file})
+    daemon = AsyncMock(
+        return_value={"principal": "kiros", "session": session_id, "file": session_file}
+    )
 
     result = await workspace.prepare(
-        "kiros", model, team, str(executable), config, member_id=str(member), call=daemon,
+        "kiros",
+        model,
+        team,
+        str(executable),
+        config,
+        member_id=str(member),
+        call=daemon,
     )
     reader.assert_called_once_with(team, member)
-    assert result["arguments"] == ["--model", model, "--session-file", session_file, "--api", "named"]
+    assert result["arguments"] == [
+        "--model",
+        model,
+        "--session-file",
+        session_file,
+        "--api",
+        "named",
+    ]
     assert ref not in repr(result)
     daemon.assert_awaited_once()
 
@@ -1163,7 +1260,13 @@ async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_confi
     daemon.reset_mock()
     with pytest.raises(BridgeError, match="model and access could not be confirmed"):
         await workspace.prepare(
-            "kiros", model, team, str(executable), config, member_id=str(member), call=daemon,
+            "kiros",
+            model,
+            team,
+            str(executable),
+            config,
+            member_id=str(member),
+            call=daemon,
         )
     daemon.assert_not_awaited()
 
@@ -1198,29 +1301,43 @@ async def test_live_opencode_picker_requires_exact_zen_prices(launch_config):
 
     def model_row(model, price, provider="opencode_zen"):
         return {
-            "provider": provider, "model": model, "capabilities": ["text"],
+            "provider": provider,
+            "model": model,
+            "capabilities": ["text"],
             "prices": [
-                {"component": component, "amount": price, "currency": "USD",
-                 "unit": "1M_tokens", "status": "official"}
+                {
+                    "component": component,
+                    "amount": price,
+                    "currency": "USD",
+                    "unit": "1M_tokens",
+                    "status": "official",
+                }
                 for component in ("input", "output")
             ],
         }
 
-    reader.read_provider = AsyncMock(return_value={
-        "status": "available", "catalog_revision": {"epoch": "catalog", "revision": 4},
-        "models": [
-            model_row("big-pickle", "0"),
-            model_row("minimax-m2.5-free", "0.01"),
-            model_row("nemotron-3-super-free", "0", "opencode_go"),
-        ],
-    })
+    reader.read_provider = AsyncMock(
+        return_value={
+            "status": "available",
+            "catalog_revision": {"epoch": "catalog", "revision": 4},
+            "models": [
+                model_row("big-pickle", "0"),
+                model_row("minimax-m2.5-free", "0.01"),
+                model_row("nemotron-3-super-free", "0", "opencode_go"),
+            ],
+        }
+    )
     options = {
-        "reader": reader, "workspace_id": team, "member_id": member, "live_picker": True,
+        "reader": reader,
+        "workspace_id": team,
+        "member_id": member,
+        "live_picker": True,
         "load_workspace": lambda: {"teams": [{"id": str(team), "members": [native_member]}]},
     }
     zen = await workspace.member_models("opencode", config, **options)
     reader.read_provider.assert_awaited_once_with(
-        "opencode_zen", ["big-pickle", "minimax-m2.5-free", "nemotron-3-super-free"],
+        "opencode_zen",
+        ["big-pickle", "minimax-m2.5-free", "nemotron-3-super-free"],
     )
     assert zen["native_model_labels"] == {"Big Pickle": "opencode/big-pickle"}
     assert zen["models"] == ["opencode/big-pickle"]
@@ -1237,15 +1354,23 @@ async def test_opencode_launch_keeps_model_state_per_member(launch_config, monke
     monkeypatch.setattr(workspace, "_host_registry", lambda: None)
     team, first, second = uuid4(), uuid4(), uuid4()
     session = "opencode#7"
-    ticket = AsyncMock(return_value={
-        "principal": "opencode", "session": session,
-        "file": str(credential_path(config.data_dir, session)),
-    })
+    ticket = AsyncMock(
+        return_value={
+            "principal": "opencode",
+            "session": session,
+            "file": str(credential_path(config.data_dir, session)),
+        }
+    )
 
     async def state(member):
         prepared = await workspace.prepare(
-            "opencode", "opencode/big-pickle", team, "/unused", config,
-            member_id=str(member), call=ticket,
+            "opencode",
+            "opencode/big-pickle",
+            team,
+            "/unused",
+            config,
+            member_id=str(member),
+            call=ticket,
         )
         return Path(prepared["environment"]["XDG_STATE_HOME"])
 
@@ -1253,7 +1378,8 @@ async def test_opencode_launch_keeps_model_state_per_member(launch_config, monke
     state_b = await state(second)
     expected = (
         work.parent / "internal" / "KirOS" / "opencode-state" / str(team)
-        if sys.platform == "darwin" else work / "kiros" / str(team) / "opencode-state"
+        if sys.platform == "darwin"
+        else work / "kiros" / str(team) / "opencode-state"
     )
     assert state_a == expected / str(first)
     assert state_b == expected / str(second)
@@ -1268,7 +1394,8 @@ def test_claude_picker_labels_require_exact_priced_unambiguous_versions():
     expected = "claude-sonnet-5-5"
     dated = "claude-sonnet-5-5-20261214"
     assert workspace._claude_priced_labels(
-        [expected, "sonnet", "claude-haiku-5-5"], {expected},
+        [expected, "sonnet", "claude-haiku-5-5"],
+        {expected},
     ) == {"Sonnet 5.5": expected}
     assert workspace._claude_priced_labels([dated], {dated}) == {}
     assert workspace._claude_priced_labels([expected, dated], {expected}) == {}
@@ -1276,17 +1403,32 @@ def test_claude_picker_labels_require_exact_priced_unambiguous_versions():
 
 @pytest.mark.parametrize("cli", ["kiros", "claude", "codex", "opencode"])
 async def test_named_access_without_launch_binding_denies_before_any_effect(
-    launch_config, monkeypatch, cli,
+    launch_config,
+    monkeypatch,
+    cli,
 ):
     config, executable, work = launch_config
     team, member = uuid4(), uuid4()
-    monkeypatch.setattr(workspace, "_saved_model_access", Mock(return_value={
-        "cli": cli, "accessReference": {"providerID": "openrouter", "accessID": "B"},
-    }))
+    monkeypatch.setattr(
+        workspace,
+        "_saved_model_access",
+        Mock(
+            return_value={
+                "cli": cli,
+                "accessReference": {"providerID": "openrouter", "accessID": "B"},
+            }
+        ),
+    )
     daemon = AsyncMock()
     with pytest.raises(BridgeError) as error:
         await workspace.prepare(
-            cli, None, team, str(executable), config, member_id=str(member), call=daemon,
+            cli,
+            None,
+            team,
+            str(executable),
+            config,
+            member_id=str(member),
+            call=daemon,
         )
     assert error.value.code == "model_invalid"
     daemon.assert_not_awaited()
