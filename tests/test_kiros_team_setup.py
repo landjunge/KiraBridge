@@ -188,3 +188,60 @@ def test_later_access_metadata_does_not_invalidate_team_creation_receipt(host):
     assert refreshed["members"] == [member.saved()]
     assert setup.save(request)["state"] == "already_saved"
     assert host.load()["teams"][0]["members"][0]["accessReference"] == access
+
+
+@pytest.mark.asyncio
+async def test_named_access_requires_exact_scope_and_price_before_profile_is_saved(host, monkeypatch):
+    from uuid import UUID
+
+    member_id, workspace_id = uuid4(), uuid4()
+    price = {"free": False, "input": "1", "output": "2"}
+    member = setup.KirosTeamMember(
+        member_id=str(member_id), cli="kiros", role="worker", model="provider/model",
+        named_access=setup.KirosNamedAccess(
+            account_id="work", expected_pricing=setup.KirosModelPrice(**price),
+        ),
+    )
+    request = setup.KirosTeamCreate(
+        team_id="team", workspace_id=str(workspace_id), idempotency_key="named-create",
+        name="Saved team", members=[member],
+    )
+    reads = []
+
+    async def choices(cli, config, *, workspace_id, member_id, load_workspace):
+        proposed = load_workspace()["teams"][0]
+        scope = (workspace_id, member_id, proposed["members"][0]["accessReference"]["accessID"])
+        reads.append(scope)
+        assert cli == "kiros" and UUID(proposed["id"]) == workspace_id
+        if scope != (UUID(request.workspace_id), UUID(member.member_id), "work"):
+            return {"models": []}
+        return {
+            "models": [member.model], "pricing": {member.model: price},
+            "credential_status": "configured_access",
+        }
+
+    monkeypatch.setattr(setup, "member_models", choices)
+    for access in (
+        member.named_access.model_copy(update={"account_id": "wrong"}),
+        member.named_access.model_copy(update={
+            "expected_pricing": setup.KirosModelPrice(free=False, input="0", output="2"),
+        }),
+    ):
+        changed = request.model_copy(update={"members": [member.model_copy(update={"named_access": access})]})
+        with pytest.raises(BridgeError, match="named TollGate access or price was not confirmed"):
+            await setup.prepare(changed, None)
+        assert not host.workspace_path().exists()
+
+    assert await setup.prepare(request, None) is None
+    assert setup.save(request)["start_state"] == "not_requested"
+    team, = host.load()["teams"]
+    saved, = team["members"]
+    assert saved["accessReference"] == {"providerID": "openrouter", "accessID": "work"}
+    assert team["layout"]["panes"] == []
+    before = host.workspace_path().read_bytes()
+    assert (await setup.prepare(request, None))["state"] == "already_saved"
+    assert host.workspace_path().read_bytes() == before
+    assert len(reads) == 3
+
+    legacy = member.model_copy(update={"named_access": None})
+    assert "named_access" not in legacy.model_dump()

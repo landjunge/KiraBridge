@@ -1,6 +1,7 @@
 """Owner-scoped metadata operations for the existing KirOS team workspace."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field
 
@@ -13,12 +14,29 @@ KirosID = Annotated[
 ]
 
 
+class KirosModelPrice(Input):
+    free: bool = Field(strict=True)
+    input: str = Field(max_length=100)
+    output: str = Field(max_length=100)
+
+
+class KirosNamedAccess(Input):
+    account_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    expected_pricing: KirosModelPrice
+
+
 class KirosTeamMember(Input):
     member_id: KirosID
     cli: KirosCLI
     role: Literal["worker", "coordinator"]
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
     name: str = Field(default="", max_length=120)
+    named_access: KirosNamedAccess | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    def access_reference(self):
+        if self.named_access is not None:
+            return {"providerID": "openrouter", "accessID": self.named_access.account_id}
+        return None
 
     def saved(self):
         return {
@@ -44,12 +62,6 @@ class KirosTeamMemberAdd(Input):
     idempotency_key: str = Field(min_length=1, max_length=128)
     expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     member: KirosTeamMember
-
-
-class KirosModelPrice(Input):
-    free: bool = Field(strict=True)
-    input: str = Field(max_length=100)
-    output: str = Field(max_length=100)
 
 
 class KirosWorkerModelSet(Input):
@@ -83,24 +95,28 @@ def _linked_team(workspace, team_id, workspace_id, *, required):
     return linked[0]
 
 
-def _member_config(member):
-    # Access is assigned separately and cannot change whether creation already ran.
-    return {
-        **{key: value for key, value in member.items() if key != "accessReference"},
-        "id": member["id"].upper(),
-    }
+def _matching_member(saved, requested):
+    current = {key: value for key, value in saved.items() if key != "accessReference"}
+    current["id"] = current["id"].upper()
+    access = requested.access_reference()
+    return current == requested.saved() and (
+        access is None or saved.get("accessReference") == access
+    )
 
 
 def _match(team, request):
     if isinstance(request, KirosTeamCreate):
-        if team["name"] != request.name.strip() or [
-            _member_config(member) for member in team["members"]
-        ] != [member.saved() for member in request.members]:
+        if (
+            team["name"] != request.name.strip()
+            or len(team["members"]) != len(request.members)
+            or not all(_matching_member(saved, member)
+                       for saved, member in zip(team["members"], request.members))
+        ):
             raise BridgeError("kiros_team_conflict", "The linked team already exists")
         return True
-    member = request.member.saved()
-    saved = next((row for row in team["members"] if row["id"].upper() == member["id"]), None)
-    if saved is not None and _member_config(saved) != member:
+    member = request.member
+    saved = next((row for row in team["members"] if row["id"].upper() == member.member_id.upper()), None)
+    if saved is not None and not _matching_member(saved, member):
         raise BridgeError("kiros_team_conflict", "The member ID already exists with other settings")
     return saved is not None
 
@@ -188,6 +204,22 @@ async def prepare(request, config):
         raise BridgeError("kiros_team_conflict", "Member IDs must be unique")
     by_cli = {}
     for member in members:
+        access = member.access_reference()
+        if access is not None:
+            if member.cli != "kiros":
+                raise BridgeError("kiros_model_unconfirmed", "This CLI cannot use a named TollGate access")
+            proposed = {**member.saved(), "accessReference": access}
+            choices = await member_models(
+                member.cli, config, workspace_id=UUID(request.workspace_id), member_id=UUID(member.member_id),
+                load_workspace=lambda: {"teams": [{"id": request.workspace_id, "members": [proposed]}]},
+            )
+            if (
+                choices.get("credential_status") != "configured_access"
+                or member.model not in choices["models"]
+                or choices.get("pricing", {}).get(member.model) != member.named_access.expected_pricing.model_dump()
+            ):
+                raise BridgeError("kiros_model_unconfirmed", "The named TollGate access or price was not confirmed")
+            continue
         if member.cli not in by_cli:
             by_cli[member.cli] = await member_models(member.cli, config)
         choices = by_cli[member.cli]
@@ -236,7 +268,7 @@ def save(request):
             if any(member.saved()["id"] in registered for member in members):
                 raise BridgeError("kiros_team_conflict", "A profile ID exists in another team")
             for member in members:
-                host.add_member(
+                saved = host.add_member(
                     team,
                     member.cli,
                     name=member.name,
@@ -245,6 +277,9 @@ def save(request):
                     member_id=str(member.member_id).upper(),
                     create_pane=False,
                 )
+                access = member.access_reference()
+                if access is not None:
+                    saved["accessReference"] = access
         workspace = host.load()
         team = _linked_team(workspace, request.team_id, request.workspace_id, required=True)
         if not _match(team, request):

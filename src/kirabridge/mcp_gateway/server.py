@@ -2529,9 +2529,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             members = request.members if isinstance(request, KirosTeamCreate) else [request.member]
 
             def authorize():
-                bridge.teams._team(
+                team = bridge.teams._team(
                     principal, request.team_id, "team.manage", manage=True, write=True
                 )
+                if any(member.named_access is not None for member in members) and team["owner"] != principal:
+                    raise BridgeError("team_role_denied", "Only the team owner may select a worker's named access")
                 bridge.teams._automatic(principal, "team.manage")
                 if members:
                     scope = bridge.security.principal(principal, "agent.inspect")
