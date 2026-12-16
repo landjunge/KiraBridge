@@ -1385,6 +1385,22 @@ async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
         assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
         assert not reads and not host.workspace_path().exists()
 
+        query = {"team_id": "gateway", "cli": "kiros", "workspace_id": workspace_id,
+                 "member_id": member_id, "account_id": "B"}
+        denied_quote = await pool.call("peer", "team_kiros_models", query)
+        assert denied_quote.structuredContent["error"]["code"] == "team_role_denied"
+        wrong_quote = await pool.call("owner", "team_kiros_models", {**query, "account_id": "A"})
+        assert wrong_quote.structuredContent["status"] == "unavailable"
+        assert not reads
+
+        quote = await pool.call("owner", "team_kiros_models", query)
+        assert quote.structuredContent["credential_status"] == "configured_access"
+        assert quote.structuredContent["workspace_revision"] is None
+        assert quote.structuredContent["pricing"] == {
+            model: {"free": False, "input": "0.0498", "output": "0.1992"},
+        }
+        assert not host.workspace_path().exists()
+
         saved = await pool.call("owner", "team_kiros_create", {"request": request})
         assert saved.structuredContent["state"] == "saved", saved.structuredContent
         assert saved.structuredContent["start_state"] == "not_requested"
@@ -1394,6 +1410,8 @@ async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(
         before = host.workspace_path().read_bytes()
         replay = await pool.call("owner", "team_kiros_create", {"request": request})
         assert replay.structuredContent["state"] == "already_saved"
-        assert host.workspace_path().read_bytes() == before and reads == [("openrouter", [model])]
+        assert host.workspace_path().read_bytes() == before and reads == [("openrouter", [model])] * 2
+        used_id = await pool.call("owner", "team_kiros_models", query)
+        assert used_id.structuredContent["error"]["code"] == "kiros_team_conflict"
     finally:
         await pool.__aexit__(None, None, None)

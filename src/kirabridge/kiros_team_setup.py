@@ -12,6 +12,7 @@ KirosCLI = Literal["codex", "claude", "qwen", "grok", "kiros", "opencode"]
 KirosID = Annotated[
     str, Field(pattern=r"^(?:[0-9A-Fa-f]{8}-)(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$")
 ]
+KirosAccountID = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
 
 
 class KirosModelPrice(Input):
@@ -21,7 +22,7 @@ class KirosModelPrice(Input):
 
 
 class KirosNamedAccess(Input):
-    account_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    account_id: KirosAccountID
     expected_pricing: KirosModelPrice
 
 
@@ -149,6 +150,21 @@ def linked_model_workspace(team_id, workspace_id):
     workspace = _read_workspace()
     team = _linked_team(workspace, team_id, workspace_id, required=True)
     return {"teams": [team]}
+
+
+def proposed_model_workspace(team_id, workspace_id, member_id, account_id):
+    workspace = _read_workspace()
+    team = _linked_team(workspace, team_id, workspace_id, required=False)
+    if any(
+        UUID(member["id"]) == UUID(member_id)
+        for group in workspace["teams"] for member in group["members"]
+    ):
+        raise BridgeError("kiros_team_conflict", "This member ID already exists; read the saved worker")
+    proposed = {
+        "id": member_id, "cli": "kiros",
+        "accessReference": {"providerID": "openrouter", "accessID": account_id},
+    }
+    return {"teams": [{"id": workspace_id, "members": [proposed]}]}, digest(team) if team else None
 
 
 def save_worker_model(request):

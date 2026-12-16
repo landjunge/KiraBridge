@@ -27,7 +27,7 @@ from kirabridge.keyboard_control import KeyboardControlInput
 from kirabridge.keyboard_sequence import KeyboardSequenceInput
 from kirabridge.keyboard_system import KeyboardSystemKeyInput
 from kirabridge.kiros_team_setup import (
-    KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd, KirosWorkerModelSet,
+    KirosAccountID, KirosCLI, KirosID, KirosTeamCreate, KirosTeamMemberAdd, KirosWorkerModelSet,
 )
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
@@ -2440,10 +2440,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def team_kiros_models(
         team_id: str, cli: KirosCLI, ctx: Context,
         workspace_id: KirosID | None = None, member_id: KirosID | None = None,
+        account_id: KirosAccountID | None = None,
     ) -> dict[str, Any]:
-        """Read CLI model choices, or as team owner read one linked worker's access."""
+        """Read CLI choices, or as team owner quote a saved worker or proposed named KirOS access."""
         from kirabridge.bridge_core.models import digest
-        from kirabridge.kiros_team_setup import linked_model_workspace
+        from kirabridge.kiros_team_setup import linked_model_workspace, proposed_model_workspace
         from kirabridge.kiros_workspace import member_models
 
         try:
@@ -2459,12 +2460,26 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 return team
 
             team = authorize()
-            if workspace_id is None and member_id is None:
+            if workspace_id is None and member_id is None and account_id is None:
                 return await member_models(cli, bridge.config)
             if workspace_id is None or member_id is None:
                 raise BridgeError("invalid_arguments", "Provide both workspace_id and member_id")
             if team["owner"] != principal:
                 raise BridgeError("team_role_denied", "Only the team owner may read a worker's named access")
+
+            if account_id is not None:
+                if cli != "kiros":
+                    raise BridgeError("kiros_model_unconfirmed", "This CLI cannot use a named TollGate access")
+                keys = (team_id, workspace_id, member_id, account_id)
+                proposed, revision = await asyncio.to_thread(proposed_model_workspace, *keys)
+                choices = await member_models(
+                    cli, bridge.config, workspace_id=UUID(workspace_id), member_id=UUID(member_id),
+                    load_workspace=lambda: proposed,
+                )
+                _, current_revision = await asyncio.to_thread(proposed_model_workspace, *keys)
+                if authorize()["owner"] != principal or current_revision != revision:
+                    raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")
+                return {**choices, "workspace_revision": revision}
 
             saved = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
             choices = await member_models(
