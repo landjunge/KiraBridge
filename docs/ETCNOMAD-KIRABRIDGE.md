@@ -43,7 +43,9 @@ Sechs Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Ber
 
 Gezielte Prüfung: `ruff check` und Formatprüfung bestanden; ETCnomad- und Release-Paketvertragstests: **35 bestanden**. Der Live-Test bestätigte Status/Inventar, Auswahl und unabhängiges Rücklesen, idempotente Gruppenspeicherung sowie den Schutz gegen falsche Show und abweichendes Überschreiben. Der Kanaltest deckt zudem einen Showwechsel zwischen Steuerbefehl und Rücklesen ab; in diesem Fall wird keine Antwort aus der neuen Show als Bestätigung ausgegeben.
 
-Der vollständige lokale KiraBridge-Lauf wurde versehentlich parallel zu einem zweiten vollständigen Lauf gestartet und anschließend abgebrochen; er ist daher kein gültiger Gesamtnachweis. Ein dabei sichtbarer Fehler in `tests/test_acp_client.py::test_opencode_acp_adapter_wrong_session_is_unknown` ließ sich nach Beenden des konkurrierenden Laufs allein reproduziert bestehen. Der vollständige Suite-Lauf und die Release-Akzeptanz bleiben offen. Build/Installation der RC90 wurde nicht ausgeführt.
+Der vollständige lokale KiraBridge-Lauf wurde versehentlich parallel zu einem zweiten vollständigen Lauf gestartet und anschließend abgebrochen; er ist daher kein gültiger Gesamtnachweis. Der dabei sichtbare Fehler in `tests/test_acp_client.py::test_opencode_acp_adapter_wrong_session_is_unknown` ließ sich nach Beenden des konkurrierenden Laufs nicht reproduzieren; der Test bestand allein. Der vollständige Suite-Lauf und die Release-Akzeptanz bleiben offen.
+
+Der erste GitHub-Verify-Lauf endete vor den Tests bei repositoryweitem Ruff (`208` vorhandene Findings, überwiegend in unberührten Dateien des Release-Zweigs). Die neuen ETC-Dateien bestehen ihre gezielten Ruff-Prüfungen; auch der geänderte ETC-Abschnitt in `mcp_gateway/server.py` meldet keine Findings. Der Draft-PR zielt auf `release/family-20261216` und enthält nur die acht ETC-/Release-Dateien. Bis repositoryweite Pflichtprüfungen und Paketabnahme grün sind, wird RC90 nicht gebaut oder installiert.
 
 ## Quellen
 
