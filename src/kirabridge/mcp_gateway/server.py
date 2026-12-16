@@ -1812,6 +1812,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         write,
     )
 
+    from kirabridge.mcp_gateway.midi_tools import register_midi_tools
+
+    register_midi_tools(server, bridge, identity, task_request, safe, read)
+
     @server.tool(annotations=read)
     def task_events(task_id: str, ctx: Context, after: int = 0) -> dict[str, Any]:
         """Read up to 1000 task events after a cursor, only for your own task."""
