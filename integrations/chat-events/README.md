@@ -34,9 +34,10 @@ abweichender Plattform bzw. Bridge-Datenbank ist die Einrichtung nicht verfügba
 Die Konsole legt weder einen Tunnel noch das Journal oder Schlüssel an.
 Die Kopplung benötigt die Events-Fassade und den Sender mit Probe-Unterstützung.
 
-1. „ChatGPT verbinden“ erzeugt lokal eine zufällige Kopplungs-ID. Anmeldung
-   und Chatwahl erfolgen bei ChatGPT. Der Host muss im gewünschten Chat
-   `kirabridge.channel.probe` mit der angezeigten ID als `task_id` abonnieren.
+1. In der KiraBridge-Übersicht unter „ChatGPT-Rückkanal“ auf „Weckruf einrichten“
+   klicken. „Chat-Nachricht kopieren“ wählen und die Nachricht im gewünschten Chat
+   absenden. Sie enthält die Kopplungs-ID und bittet den Chat,
+   `kirabridge.channel.probe` mit der ID als `task_id` zu abonnieren.
    Dieser Filter enthält keine ausführbare Aufgabe. Die API hat kein Chatverzeichnis.
 2. Nach der signierten Callback-Prüfung die letzten zehn Zeichen der vom Host
    angezeigten Abo-ID vergleichen, Ziel auswählen und der Probe zustimmen.

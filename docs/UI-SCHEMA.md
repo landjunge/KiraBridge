@@ -38,7 +38,8 @@ confirmation and uses the existing restart path in each host.
 The authenticated overview in the embedded Mac console and standalone browser
 places the return channel below the voice cards. Its controls wrap at narrow widths.
 The platform label identifies the sender. Sign-in and subscription renewal belong
-to ChatGPT. The console lists verified subscription ID suffixes for the current
+to ChatGPT. The assistant provides a copyable, prefilled message for the intended
+chat, with a selectable text fallback when clipboard access fails. The console lists verified subscription ID suffixes for the current
 pairing because the host does not supply a chat directory. Choosing a different
 target clears consent. Sending a single probe requires explicit consent. After a
 bound payload receipt, the user confirms the eight-digit code shown in the chat.
