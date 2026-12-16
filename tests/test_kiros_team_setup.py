@@ -13,7 +13,13 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(host, "team_role_profiles", lambda: None)
 
     async def models(cli, config):
-        return {"models": [f"{cli}-model"]}
+        return {
+            "models": [f"{cli}-model", "catalogue-paid", "catalogue-unpriced"],
+            "pricing": {
+                f"{cli}-model": {"free": True, "input": "0", "output": "0"},
+                "catalogue-paid": {"free": False, "input": "1", "output": "2"},
+            },
+        }
 
     monkeypatch.setattr(setup, "member_models", models)
     return host
@@ -98,6 +104,32 @@ async def test_does_not_save_unverified_models_or_replace_an_existing_coordinato
     with pytest.raises(BridgeError, match="KirOS rejected"):
         setup.save(add)
     assert host.load()["teams"][0]["members"] == [member.saved()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["catalogue-paid", "catalogue-unpriced"])
+async def test_catalogue_entry_alone_cannot_create_or_add_an_unbound_profile(host, model):
+    worker = setup.KirosTeamMember(
+        member_id=str(uuid4()), cli="codex", role="worker", model=model,
+    )
+    create = setup.KirosTeamCreate(
+        team_id="team", workspace_id=str(uuid4()), idempotency_key="create",
+        name="Saved team", members=[worker],
+    )
+    with pytest.raises(BridgeError, match="confirmed free TollGate model"):
+        await setup.prepare(create, None)
+    assert not host.workspace_path().exists()
+
+    saved = setup.save(create.model_copy(update={"members": []}))
+    before = host.workspace_path().read_bytes()
+    add = setup.KirosTeamMemberAdd(
+        team_id=create.team_id, workspace_id=create.workspace_id,
+        expected_revision=saved["workspace_revision"],
+        idempotency_key="add", member=worker,
+    )
+    with pytest.raises(BridgeError, match="confirmed free TollGate model"):
+        await setup.prepare(add, None)
+    assert host.workspace_path().read_bytes() == before
 
 
 def test_workspace_uses_active_family_layout(host, tmp_path, monkeypatch):

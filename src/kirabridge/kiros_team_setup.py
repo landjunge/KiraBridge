@@ -190,9 +190,17 @@ async def prepare(request, config):
     for member in members:
         if member.cli not in by_cli:
             by_cli[member.cli] = await member_models(member.cli, config)
-        if member.model not in by_cli[member.cli]["models"]:
+        choices = by_cli[member.cli]
+        if member.model not in choices["models"]:
             raise BridgeError(
                 "kiros_model_unconfirmed", "Select a current TollGate model for the CLI"
+            )
+        price = choices.get("pricing", {}).get(member.model)
+        # New profiles in this request have no saved named access binding.
+        if price is None or price.get("free") is not True:
+            raise BridgeError(
+                "kiros_model_unconfirmed",
+                "New profiles without a named access require a confirmed free TollGate model",
             )
     return None
 
