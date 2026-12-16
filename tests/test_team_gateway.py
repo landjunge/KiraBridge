@@ -1322,3 +1322,78 @@ async def test_kiros_named_worker_switch_requires_current_price_and_revision(htt
         assert host.load() == initial
     finally:
         await pool.__aexit__(None, None, None)
+
+
+async def test_mcp_creates_named_kiros_profile_only_for_owner_and_exact_account(http_bridge, monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from test_openrouter_adapter import _config, _tollgate_catalog_reader
+
+    from kirabridge.agent_manager import tollgate_catalog, tollgate_gate
+    from kirabridge.bridge_core.config import AgentConfig, WorkflowControlConfig
+
+    host = pytest.importorskip("kiros.host")
+    monkeypatch.setenv("KIROS_WORKSPACE_FILE", str(tmp_path / "workspace.json"))
+    monkeypatch.setattr(host, "team_role_profiles", lambda: None)
+    bridge, _, pool = await setup_team(http_bridge, coordinator="other")
+    try:
+        for actor in ("local", "other", "kiros"):
+            policy = bridge.config.principals.setdefault(actor, PrincipalConfig())
+            policy.capabilities.append("agent.inspect")
+            policy.agents = ["kiros", "routed"]
+        workspace_id, member_id = str(uuid4()), str(uuid4())
+        model = "deepseek/deepseek-v4.1-flash"
+        ref = "env:OPENROUTER_API_KEY_TEST_NAMED_SETUP"
+        bridge.config.agents["kiros"] = AgentConfig(kind="kiros")
+        bridge.config.agents["routed"] = _config(
+            model=model, openrouter_fallback_models=[], openrouter_allow_paid=True,
+            openrouter_paid_max_output_tokens=16, openrouter_paid_max_prompt_bytes=4096,
+            openrouter_paid_max_cost_usd="0.001",
+            openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
+        )
+        bridge.config.workflow_control = WorkflowControlConfig.model_validate({
+            "openrouter_workers": {member_id: {
+                "workspace_id": workspace_id, "profile": "routed", "project_id": "test",
+                "workflow_id": "synthetic-job", "consumer_id": "synthetic-worker", "accounts": {"B": ref},
+            }},
+        })
+        catalogue = _tollgate_catalog_reader(model)
+        reads = []
+
+        async def read(_config, provider, ids):
+            reads.append((provider, ids))
+            result = await catalogue.read_openrouter(ids)
+            result["models"][0]["capabilities"] = ["text"]
+            return result
+
+        monkeypatch.setattr(tollgate_catalog.TollGateModelCatalogReader, "read_provider", read)
+        monkeypatch.setattr(tollgate_gate, "read_account_balance", lambda *args: {"status": "unavailable"})
+        member = {
+            "member_id": member_id, "cli": "kiros", "role": "worker", "model": model,
+            "named_access": {"account_id": "B", "expected_pricing": {
+                "free": False, "input": "0.0498", "output": "0.1992",
+            }},
+        }
+        request = {
+            "team_id": "gateway", "workspace_id": workspace_id, "name": "KirOS",
+            "members": [member], "idempotency_key": "named-profile",
+        }
+        denied = await pool.call("peer", "team_kiros_create", {"request": request})
+        assert denied.structuredContent["error"]["code"] == "team_role_denied"
+        wrong_member = {**member, "named_access": {**member["named_access"], "account_id": "A"}}
+        wrong = await pool.call("owner", "team_kiros_create", {"request": {**request, "members": [wrong_member]}})
+        assert wrong.structuredContent["error"]["code"] == "kiros_model_unconfirmed"
+        assert not reads and not host.workspace_path().exists()
+
+        saved = await pool.call("owner", "team_kiros_create", {"request": request})
+        assert saved.structuredContent["state"] == "saved", saved.structuredContent
+        assert saved.structuredContent["start_state"] == "not_requested"
+        team, = host.load()["teams"]
+        assert team["members"][0]["accessReference"] == {"providerID": "openrouter", "accessID": "B"}
+        assert team["layout"]["panes"] == []
+        before = host.workspace_path().read_bytes()
+        replay = await pool.call("owner", "team_kiros_create", {"request": request})
+        assert replay.structuredContent["state"] == "already_saved"
+        assert host.workspace_path().read_bytes() == before and reads == [("openrouter", [model])]
+    finally:
+        await pool.__aexit__(None, None, None)
