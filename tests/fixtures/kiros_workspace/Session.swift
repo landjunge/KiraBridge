@@ -155,8 +155,12 @@ struct SessionFixture {
                              members: [worker, coordinator])
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
         workspace.readTeamModels = { query, done in
-            done(KirOSTeamModelOptions(cli: query.cli, status: "available", models: ["catalogue-model"],
-                                       pricing: ["catalogue-model": KirOSModelPrice(free: true, input: "0", output: "0")],
+            done(KirOSTeamModelOptions(cli: query.cli, status: "available",
+                                       models: ["catalogue-model", "paid-model", "unpriced-model"],
+                                       pricing: [
+                                           "catalogue-model": KirOSModelPrice(free: true, input: "0", output: "0"),
+                                           "paid-model": KirOSModelPrice(free: false, input: "1", output: "2"),
+                                       ], credential_status: "unverified",
                                        account_balance: KirOSAccountBalance(
                                            account_id: "B", status: "unavailable",
                                            remaining_microusd: nil, as_of: nil, certain: nil)))

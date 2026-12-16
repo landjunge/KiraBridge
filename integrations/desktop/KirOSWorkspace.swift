@@ -2007,6 +2007,7 @@ struct KirOSTeamModelOptions: Decodable {
     let status: String
     let models: [String]
     let pricing: [String: KirOSModelPrice]?
+    let credential_status: String?
     let account_balance: KirOSAccountBalance?
 }
 
@@ -2370,34 +2371,38 @@ private final class KirOSMemberRow: NSStackView {
                 self.model.toolTip = workspaceText("TollGate-Katalog nicht verfügbar.", "TollGate catalogue unavailable.")
                 return
             }
-            self.confirmedModels = Set(options.models)
-            let labels = options.models.map { id in
-                let price = options.pricing?[id]
-                let suffix: String
-                if price?.free == true {
-                    suffix = workspaceText("kostenlos", "free")
-                } else if let price {
-                    suffix = workspaceText(
-                        "kostenpflichtig · USD \(price.input) Eingabe / \(price.output) Ausgabe je 1 Mio. Token",
-                        "paid · USD \(price.input) input / \(price.output) output per 1M tokens"
-                    )
-                } else {
-                    suffix = workspaceText("Preis unbekannt", "price unknown")
-                }
+            let selectable = options.models.filter { id in
+                guard let price = options.pricing?[id] else { return false }
+                return price.free || options.credential_status == "configured_access"
+            }
+            self.confirmedModels = Set(selectable)
+            let labels = selectable.compactMap { id -> String? in
+                guard let price = options.pricing?[id] else { return nil }
+                let suffix = price.free ? workspaceText("kostenlos", "free") : workspaceText(
+                    "kostenpflichtig · USD \(price.input) Eingabe / \(price.output) Ausgabe je 1 Mio. Token",
+                    "paid · USD \(price.input) input / \(price.output) output per 1M tokens"
+                )
                 return "\(id) — \(suffix)"
             }
-            self.modelByLabel = Dictionary(uniqueKeysWithValues: zip(labels, options.models))
+            self.modelByLabel = Dictionary(uniqueKeysWithValues: zip(labels, selectable))
             self.model.addItems(withObjectValues: labels)
-            if let index = options.models.firstIndex(of: saved) {
+            if let index = selectable.firstIndex(of: saved) {
                 self.model.selectItem(at: index)
                 self.model.stringValue = labels[index]
             } else {
                 self.model.stringValue = saved
             }
-            self.model.isEnabled = !options.models.isEmpty
-            self.model.toolTip = options.models.isEmpty
-                ? workspaceText("Kein bestätigtes Modell für diese CLI.", "No confirmed model for this CLI.")
-                : workspaceText("Modelle und Preise aus TollGate.", "Models and prices from TollGate.")
+            self.model.isEnabled = !selectable.isEmpty
+            if selectable.count < options.models.count {
+                self.model.toolTip = workspaceText(
+                    "Nur Modelle mit bestätigtem Preis. Kostenpflichtige Modelle brauchen einen freigegebenen Zugang.",
+                    "Models need a confirmed price. Paid models require an authorized access."
+                )
+            } else {
+                self.model.toolTip = selectable.isEmpty
+                    ? workspaceText("Kein bestätigtes Modell für diese CLI.", "No confirmed model for this CLI.")
+                    : workspaceText("Modelle und Preise aus TollGate.", "Models and prices from TollGate.")
+            }
         }
     }
 
