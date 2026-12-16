@@ -8,7 +8,7 @@ Die MCP-Funktion `etc_status` fragt `/eos/ping` und `/eos/get/version` ab und ze
 
 ## Stand auf diesem Mac
 
-Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC meldete Version `3.3.11.29`, Nutzer `1` und anschließend das sichtbar angelegte, leere Show `kirabridgeetctest`. Das Show läuft in `Offline w/viz`.
+Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC meldete Version `3.3.11.29`, Nutzer `1` und das separate Testshow `kirabridgeetctest`. Es läuft in `Offline w/viz`; es sind keine Fixtures gepatcht. Im Testshow liegen inzwischen vier Testgruppen und neun Cues. Das ist kein leeres Show mehr.
 
 ## Praktische Testfolge
 
@@ -26,7 +26,21 @@ Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC me
 | Wiederholung | Gruppe 2 nochmals mit denselben Kanälen speichern | Idempotent bestätigt (`created: false`); Mitglieder bleiben `1-2` | separater Gruppen-Readback nach Aufruf |
 | Transport | OSC-Antwort an jeder möglichen TCP-Bytegrenze aufteilen | Alle Teilungen werden korrekt gepuffert und dekodiert | automatisierter Split-Test über den vollständigen SLIP-Frame |
 
-Es wurden keine Intensität, Cue, Patch, Palette oder physische Ausgabe geändert. Die UI zeigte die Kanalwahl im leeren Testshow sichtbar. Die beiden Gruppen wurden ausschließlich in diesem Testshow gespeichert. Ein ETC-Dongle ist für diesen Offline-OSC-Test nicht nötig; reale Scheinwerferausgabe erfordert passende ETC-Hardware.
+## Cue-Probe auf dem Bildschirm
+
+Diese Cue-Probe wurde am 16. Dezember 2026 direkt per ETC-OSC-Kommandos im genannten Testshow ausgeführt. Sie ist **kein KiraBridge-MCP-Feature**; die sechs MCP-Werkzeuge oben steuern keine Intensität oder Cues. Vor jeder Änderung wurden Showtitel und Inventar gelesen. Die Probe stoppte, falls der Titel abwich, die Abfragen unvollständig waren oder ein gepatchter Kanal vorlag.
+
+| Cue | Label | Kanäle 1–3 | Status | unabhängige Prüfung |
+|---|---|---:|---|---|
+| 20 | `Glow 25%` | 25 % | Praktisch bestätigt | Blind-Display zeigt bei Cue 20 auf allen drei Kanälen `25`; OSC `/eos/get/cue/1/20` bestätigt das Label |
+| 21 | `Build 60%` | 60 % | Praktisch bestätigt | Blind-Display zeigt bei Cue 21 auf allen drei Kanälen `60`; OSC `/eos/get/cue/1/21` bestätigt das Label |
+| 22 | `Full 100%` | Full (100 %) | Praktisch bestätigt | Blind-Display zeigt bei Cue 22 auf allen drei Kanälen `FL`; OSC `/eos/get/cue/1/22` bestätigt das Label |
+
+Die Cue-Wechsel und gespeicherten Werte sind in Eos' Blind-Tabelle sichtbar. Die Testabfolge machte außerdem eine Rückmeldegrenze deutlich: `/eos/out/active/chan` zeigte nach Cue 21 weiterhin die manuell gesetzten 60-%-Livewerte, selbst nachdem in Blind Cue 20 ausgewählt war. Für diese Probe war daher das sichtbare Blind-Display die maßgebliche Prüfung der gespeicherten Cue-Werte; die Live-Kanalrückmeldung allein reicht dafür nicht.
+
+Ein Versuch, Cue-Only über die OSC-Kommandozeile als `Q Only` beziehungsweise als `/eos/key/CueOnly` auszulösen, endete in Eos mit `Syntax Error`. Das Schreiben und Zurücklesen der Labels funktioniert dagegen über dokumentierte OSC-Set/Get-Adressen. Cue-Only bleibt ungeklärt und wird nicht als unterstützt behauptet.
+
+Es gab keine gepatchten Fixtures und keine physische DMX-Ausgabe. Das Testshow wurde verändert; produktive Shows wurden nicht benutzt. Ein ETC-Dongle ist für den Offline-OSC-Test nicht nötig; reale Fixture-Ausgabe erfordert passende ETC-Hardware.
 
 ## Status und nächste Prüfung
 
@@ -35,9 +49,11 @@ Es wurden keine Intensität, Cue, Patch, Palette oder physische Ausgabe geänder
 | `etc_status` / `etc_show_inventory` | ETC-Status und Show-Inhalt lesen | Praktisch bestätigt; KiraBridge `bridge.health` |
 | `etc_select_channel` | Kanal selektieren, ohne Pegel/Cue zu schreiben; danach `/eos/get/chans` lesen | Praktisch bestätigt für Kanal 1 und 2; Schutzfälle bestätigt; KiraBridge `admin.execute` |
 | `etc_record_group` / `etc_read_group` / `etc_select_group` | Neue Gruppe speichern, Mitglieder lesen und Gruppe auswählen | Praktisch bestätigt; Schreibschutz bei abweichendem Zielinhalt; Auswahl unabhängig `1-2`; Schreiben/Auswahl `admin.execute` |
+| Cue-Werte im Testshow programmieren und abspielen | Drei Testlooks für Kanäle 1–3 anlegen | Praktisch per direktem ETC-OSC bestätigt; nicht durch KiraBridge bereitgestellt. Werte im Blind-Display geprüft. |
+| Cue-Only über OSC | Tracking-Änderungen an nachfolgenden Cues verhindern | Offen; der Text- und Key-Versuch ergab `Syntax Error` |
 | Live-Lichtausgabe | Scheinwerfer ansteuern | Offen; Hardware/Dongle und Netzwerk nötig |
 
-Sechs Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Berechtigungsprüfung sind bestanden. Die aktuell laufende installierte KiraBridge-Version lädt noch ihren eigenen Release-Checkout; sie wurde nicht neu gestartet und lädt diese lokalen Änderungen daher noch nicht. Vor Nutzung aus KiraBridge muss der Release-Kandidat gebaut und aktualisiert werden. Im Testshow sind Patch-, Cue-, Intensitäts- und Output-Steuerung weiterhin ungeprüft. OSC-Count-Felder werden gegen das laufende Eos-Handbuch abgefragt.
+Sechs Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Berechtigungsprüfung sind bestanden. Die installierte KiraBridge-Version lädt noch ihren eigenen Release-Checkout und wurde nicht neu gestartet. Vor Nutzung dieser Werkzeuge aus KiraBridge muss der Release-Kandidat gebaut und aktualisiert werden. Patch- und physische Output-Steuerung bleiben ungeprüft. OSC-Count-Felder werden gegen das laufende Eos-Handbuch abgefragt.
 
 ## Prüflauf und Release-Blocker
 
