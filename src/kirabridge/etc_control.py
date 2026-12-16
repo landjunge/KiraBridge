@@ -331,7 +331,25 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
         raise ConnectionError("ETCnomad did not answer OSC ping")
     if current["show"] != expected_show:
         raise ValueError("ETC show changed; inspect etc_status and retry deliberately")
-    existing = await request([OSCMessage(f"/eos/get/group/{group}")])
+    existing = await request(
+        [OSCMessage("/eos/get/group/count"), OSCMessage(f"/eos/get/group/{group}")]
+    )
+    old_count = next(
+        (
+            int(m.arguments[0])
+            for m in existing
+            if m.address == "/eos/out/get/group/count" and m.arguments
+        ),
+        None,
+    )
+    existing_metadata = next(
+        (
+            m
+            for m in existing
+            if m.address.startswith(f"/eos/out/get/group/{group}/list/") and m.arguments
+        ),
+        None,
+    )
     existing_data = next(
         (m for m in existing if m.address.startswith(f"/eos/out/get/group/{group}/channels/")), None
     )
@@ -348,6 +366,10 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
                 "group_readback": expression,
             }
         raise ValueError("target group already exists with different channels; refusing overwrite")
+    if existing_metadata is not None or existing_data is not None:
+        raise ValueError("target group already exists without verifiable matching channels")
+    if old_count is None:
+        raise ValueError("group inventory count was not confirmed; refusing to record")
     await _require_show(expected_show)
     chan_expression = " + ".join(str(c) for c in channels)
     command = f"Chan {chan_expression} Record Group {group} Enter"
@@ -362,7 +384,9 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
             "command_feedback": str(feedback.arguments[0]) if feedback else None,
         }
     await _require_show(expected_show)
-    after = await request([OSCMessage("/eos/get/group/count")])
+    after = await request(
+        [OSCMessage("/eos/get/group/count"), OSCMessage(f"/eos/get/group/{group}")]
+    )
     new_count = next(
         (
             int(m.arguments[0])
@@ -371,20 +395,30 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
         ),
         None,
     )
-    group_replies = await request([OSCMessage(f"/eos/get/group/{group}")])
     group_data = next(
-        (m for m in group_replies if m.address.startswith(f"/eos/out/get/group/{group}/channels/")),
+        (m for m in after if m.address.startswith(f"/eos/out/get/group/{group}/channels/")),
+        None,
+    )
+    group_metadata = next(
+        (
+            m
+            for m in after
+            if m.address.startswith(f"/eos/out/get/group/{group}/list/") and m.arguments
+        ),
         None,
     )
     readback = str(group_data.arguments[-1]) if group_data and group_data.arguments else None
     found = _channel_set(readback or "")
     members_verified = found == set(channels)
+    verified = new_count == old_count + 1 and group_metadata is not None and members_verified
     return {
-        "verified": new_count is not None and new_count > 0 and members_verified,
-        "created": True,
+        "verified": verified,
+        "created": verified,
+        "reason": None if verified else "group_creation_readback_incomplete",
         "show": expected_show,
         "group": group,
         "channels": channels,
+        "previous_group_count": old_count,
         "group_count": new_count,
         "group_readback": readback,
         "command_feedback": feedback.arguments[0],

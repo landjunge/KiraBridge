@@ -117,20 +117,22 @@ async def test_record_group_checks_command_and_separate_membership_readback(monk
 
     async def fake_request(messages, *, timeout=2.0):
         calls.append(messages)
-        address = messages[0].address
-        if address == "/eos/get/group/2":
+        addresses = {message.address for message in messages}
+        if "/eos/get/group/2" in addresses:
             if len(calls) == 1:
-                return [etc_control.OSCMessage("/eos/out/get/group/2", ())]
+                return [etc_control.OSCMessage("/eos/out/get/group/count", (1,))]
             return [
-                etc_control.OSCMessage("/eos/out/get/group/2/channels/list/0/3", (-1, "uid", "1-2"))
+                etc_control.OSCMessage("/eos/out/get/group/count", (2,)),
+                etc_control.OSCMessage("/eos/out/get/group/2/list/0/3", (1, "uid", "")),
+                etc_control.OSCMessage(
+                    "/eos/out/get/group/2/channels/list/0/3", (-1, "uid", "1-2")
+                ),
             ]
-        if address == "/eos/newcmd":
+        if "/eos/newcmd" in addresses:
             return [
                 etc_control.OSCMessage("/eos/out/cmd", ("LIVE: Chan 1 + 2 Record Group 2 #", 0))
             ]
-        if address == "/eos/get/group/count":
-            return [etc_control.OSCMessage("/eos/out/get/group/count", (2,))]
-        pytest.fail(f"unexpected request {address}")
+        pytest.fail(f"unexpected request {addresses}")
 
     monkeypatch.setattr(etc_control, "status", fake_status)
     monkeypatch.setattr(etc_control, "request", fake_request)
@@ -138,7 +140,82 @@ async def test_record_group_checks_command_and_separate_membership_readback(monk
 
     assert result["verified"] is True
     assert result["group_readback"] == "1-2"
-    assert len(calls) == 4
+    assert len(calls) == 3
+
+
+@pytest.mark.asyncio
+async def test_record_group_rejects_show_change_immediately_before_write(monkeypatch):
+    shows = iter(("kirabridgeetctest", "another-show"))
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": next(shows)}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages)
+        assert {message.address for message in messages} == {
+            "/eos/get/group/count",
+            "/eos/get/group/2",
+        }
+        return [etc_control.OSCMessage("/eos/out/get/group/count", (1,))]
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    with pytest.raises(ValueError, match="show changed"):
+        await etc_control.record_group([1, 2], 2, "kirabridgeetctest")
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_record_group_refuses_existing_empty_group(monkeypatch):
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages)
+        return [
+            etc_control.OSCMessage("/eos/out/get/group/count", (1,)),
+            etc_control.OSCMessage("/eos/out/get/group/2/list/0/3", (0, "uid", "Empty Group")),
+        ]
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    with pytest.raises(ValueError, match="already exists"):
+        await etc_control.record_group([1, 2], 2, "kirabridgeetctest")
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_record_group_does_not_confirm_creation_without_count_increase(monkeypatch):
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages)
+        addresses = {message.address for message in messages}
+        if "/eos/get/group/2" in addresses:
+            if len(calls) == 1:
+                return [etc_control.OSCMessage("/eos/out/get/group/count", (1,))]
+            return [
+                etc_control.OSCMessage("/eos/out/get/group/count", (1,)),
+                etc_control.OSCMessage("/eos/out/get/group/2/list/0/3", (0, "uid", "Group 2")),
+                etc_control.OSCMessage("/eos/out/get/group/2/channels/list/0/3", (0, "uid", "1-2")),
+            ]
+        if "/eos/newcmd" in addresses:
+            return [etc_control.OSCMessage("/eos/out/cmd", ("LIVE: Record Group 2 #", 0))]
+        pytest.fail(f"unexpected request {addresses}")
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    result = await etc_control.record_group([1, 2], 2, "kirabridgeetctest")
+
+    assert result["verified"] is False
+    assert result["created"] is False
+    assert result["reason"] == "group_creation_readback_incomplete"
 
 
 @pytest.mark.asyncio
@@ -171,7 +248,10 @@ async def test_record_group_refuses_to_overwrite_different_members(monkeypatch):
         return {"connected": True, "show": "kirabridgeetctest"}
 
     async def fake_request(messages, *, timeout=2.0):
-        assert messages[0].address == "/eos/get/group/2"
+        assert {message.address for message in messages} == {
+            "/eos/get/group/count",
+            "/eos/get/group/2",
+        }
         return [
             etc_control.OSCMessage("/eos/out/get/group/2/channels/list/0/3", (-1, "uid", "1-2"))
         ]
