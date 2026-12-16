@@ -6,6 +6,8 @@ KiraBridge spricht lokal mit ETCnomad über OSC 1.1/SLIP auf TCP `127.0.0.1:3037
 
 Die MCP-Funktion `etc_status` fragt `/eos/ping` und `/eos/get/version` ab und zeigt Version, Showtitel, Nutzer und Antwortzahl. `etc_select_channel` sendet nur `Chan <Nummer> Enter`, nachdem der verbundene Showtitel mit `expected_show` übereinstimmt. Anschließend fragt es `/eos/get/chans` ab und meldet, ob genau der gewünschte Kanal ausgewählt wurde. Der Auswahlbefehl ändert weder Intensität noch Cue, Palette oder Ausgang.
 
+`etc_read_cue` liest Cue-Metadaten (Label, Fadezeiten und weitere dokumentierte Felder) samt Cue-Parts. ETCs OSC-Get-Paket enthält keine gespeicherten Kanalpegel; die Funktion kennzeichnet diese ausdrücklich als nicht zurücklesbar. `etc_play_cue` feuert einen einzelnen Cue über den dokumentierten OSC-Weg, prüft vorab den exakten Showtitel und die Patch-Anzahl und verlangt bei einem gepatchten Show eine ausdrückliche `allow_physical_output=true`-Freigabe. Erfolg bedeutet, dass Eos ein Fire-Ereignis und den Cue als aktiv meldet; das bestätigt weder fertig ausgeblendete Kanalwerte noch physische Fixture-Ausgabe.
+
 ## Stand auf diesem Mac
 
 Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC meldete Version `3.3.11.29`, Nutzer `1` und das separate Testshow `kirabridgeetctest`. Es läuft in `Offline w/viz`; es sind keine Fixtures gepatcht. Im Testshow liegen inzwischen vier Testgruppen und neun Cues. Das ist kein leeres Show mehr.
@@ -25,10 +27,12 @@ Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC me
 | Schutz | Gruppe 2 mit anderen Mitgliedern erneut speichern | Abgewiesen; Inhalt `1-2` erhalten | keine Schreiboperation, danach unabhängiger Gruppen-Readback |
 | Wiederholung | Gruppe 2 nochmals mit denselben Kanälen speichern | Idempotent bestätigt (`created: false`); Mitglieder bleiben `1-2` | separater Gruppen-Readback nach Aufruf |
 | Transport | OSC-Antwort an jeder möglichen TCP-Bytegrenze aufteilen | Alle Teilungen werden korrekt gepuffert und dekodiert | automatisierter Split-Test über den vollständigen SLIP-Frame |
+| Cue-Metadaten | Cue 20 in Cue-Liste 1 lesen | Praktisch bestätigt: Label `Glow 25%`, Fadezeit und Metadaten gelesen | unabhängiges `/eos/get/cue/1/20`; Kanalpegel sind laut ETC-Datenformat nicht Teil dieses Pakets |
+| Cue-Wiedergabe | Cue 20 über `etc_play_cue` auslösen | Praktisch bestätigt: Eos-Event und aktiver Cue 20 zurückgemeldet; Patch-Anzahl 0 | OSC `/eos/cue/1/20/fire`, danach Event `/eos/out/event/cue/1/20/fire` und aktives Cue-Feedback |
 
 ## Cue-Probe auf dem Bildschirm
 
-Diese Cue-Probe wurde am 16. Dezember 2026 direkt per ETC-OSC-Kommandos im genannten Testshow ausgeführt. Sie ist **kein KiraBridge-MCP-Feature**; die sechs MCP-Werkzeuge oben steuern keine Intensität oder Cues. Vor jeder Änderung wurden Showtitel und Inventar gelesen. Die Probe stoppte, falls der Titel abwich, die Abfragen unvollständig waren oder ein gepatchter Kanal vorlag.
+Diese Cue-Probe wurde am 16. Dezember 2026 zunächst direkt per ETC-OSC-Kommandos im genannten Testshow ausgeführt. Inzwischen liest `etc_read_cue` Cue-Metadaten, und `etc_play_cue` löst Cues über KiraBridge aus. Vor jeder Wiedergabe werden Showtitel, Cue-Metadaten und Inventar geprüft. Die Probe stoppt, falls der Titel abweicht, die Abfragen unvollständig sind oder ein gepatchter Kanal ohne ausdrückliche Ausgabe-Freigabe vorliegt.
 
 | Cue | Label | Kanäle 1–3 | Status | unabhängige Prüfung |
 |---|---|---:|---|---|
@@ -49,15 +53,17 @@ Es gab keine gepatchten Fixtures und keine physische DMX-Ausgabe. Das Testshow w
 | `etc_status` / `etc_show_inventory` | ETC-Status und Show-Inhalt lesen | Praktisch bestätigt; KiraBridge `bridge.health` |
 | `etc_select_channel` | Kanal selektieren, ohne Pegel/Cue zu schreiben; danach `/eos/get/chans` lesen | Praktisch bestätigt für Kanal 1 und 2; Schutzfälle bestätigt; KiraBridge `admin.execute` |
 | `etc_record_group` / `etc_read_group` / `etc_select_group` | Neue Gruppe speichern, Mitglieder lesen und Gruppe auswählen | Praktisch bestätigt; Schreibschutz bei abweichendem Zielinhalt; Auswahl unabhängig `1-2`; Schreiben/Auswahl `admin.execute` |
-| Cue-Werte im Testshow programmieren und abspielen | Drei Testlooks für Kanäle 1–3 anlegen | Praktisch per direktem ETC-OSC bestätigt; nicht durch KiraBridge bereitgestellt. Werte im Blind-Display geprüft. |
+| `etc_read_cue` | Cue-Label, Zeiten und dokumentierte Cue-Metadaten lesen | Praktisch im KiraBridge-Modul live bestätigt; Gateway-Registrierung und Berechtigungen gezielt getestet; keine gespeicherten Kanalpegel im OSC-Datenpaket; `bridge.health` |
+| `etc_play_cue` | Einen Cue auf der exakten Show auslösen | Praktisch im KiraBridge-Modul live bestätigt: Eos-Fire-Event plus aktives Cue-Feedback. Gepatchte Shows verlangen `allow_physical_output=true`; `admin.execute` |
+| Cue-Werte im Testshow programmieren | Drei Testlooks für Kanäle 1–3 anlegen | Praktisch per direktem ETC-OSC bestätigt; Kanalpegel unabhängig im Blind-Display geprüft. KiraBridge kann die gespeicherten Kanalpegel noch nicht lesen oder schreiben. |
 | Cue-Only über OSC | Tracking-Änderungen an nachfolgenden Cues verhindern | Offen; der Text- und Key-Versuch ergab `Syntax Error` |
 | Live-Lichtausgabe | Scheinwerfer ansteuern | Offen; Hardware/Dongle und Netzwerk nötig |
 
-Sechs Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Berechtigungsprüfung sind bestanden. Die installierte KiraBridge-Version lädt noch ihren eigenen Release-Checkout und wurde nicht neu gestartet. Vor Nutzung dieser Werkzeuge aus KiraBridge muss der Release-Kandidat gebaut und aktualisiert werden. Patch- und physische Output-Steuerung bleiben ungeprüft. OSC-Count-Felder werden gegen das laufende Eos-Handbuch abgefragt.
+Acht Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Berechtigungsprüfung sind bestanden. `etc_play_cue` wurde auf dem lokalen Testshow direkt per Modulprobe und OSC-Feedback bestätigt; die installierte KiraBridge-Version lädt noch ihren eigenen Release-Checkout und wurde nicht neu gestartet. Vor Nutzung der neuen Werkzeuge aus KiraBridge muss der Release-Kandidat gebaut und aktualisiert werden. Patch- und physische Output-Steuerung bleiben ungeprüft. OSC-Count-Felder werden gegen das laufende Eos-Handbuch abgefragt.
 
 ## Prüflauf und Release-Blocker
 
-Gezielte Prüfung: `ruff check` und Formatprüfung bestanden; ETCnomad- und Release-Paketvertragstests: **35 bestanden**. Der Live-Test bestätigte Status/Inventar, Auswahl und unabhängiges Rücklesen, idempotente Gruppenspeicherung sowie den Schutz gegen falsche Show und abweichendes Überschreiben. Der Kanaltest deckt zudem einen Showwechsel zwischen Steuerbefehl und Rücklesen ab; in diesem Fall wird keine Antwort aus der neuen Show als Bestätigung ausgegeben.
+Gezielte Prüfung des bisherigen PR-Stands: 35 ETCnomad- und Release-Paketvertragstests bestanden. Für diese Erweiterung bestanden `pytest -q tests/test_etc_control.py tests/test_release_package_contract.py` mit **42 Tests** sowie gezieltes Ruff, Format- und Diff-Check. Live bestätigt: Cue-Metadaten lesen sowie Cue 21 und 22 mit Eos-Fire-Event und aktivem Cue-Readback auslösen; die Oberfläche zeigte Blind Cue 22. Die vollständige Suite und alle Release-Akzeptanzprüfungen wurden für diesen Delta-Stand noch nicht neu ausgeführt. Der Kanaltest deckt zudem einen Showwechsel zwischen Steuerbefehl und Rücklesen ab; in diesem Fall wird keine Antwort aus der neuen Show als Bestätigung ausgegeben.
 
 Der vollständige lokale KiraBridge-Lauf wurde versehentlich parallel zu einem zweiten vollständigen Lauf gestartet und anschließend abgebrochen; er ist daher kein gültiger Gesamtnachweis. Der dabei sichtbare Fehler in `tests/test_acp_client.py::test_opencode_acp_adapter_wrong_session_is_unknown` ließ sich nach Beenden des konkurrierenden Laufs nicht reproduzieren; der Test bestand allein. Der vollständige Suite-Lauf und die Release-Akzeptanz bleiben offen.
 
@@ -68,3 +74,5 @@ Der erste GitHub-Verify-Lauf endete vor den Tests bei repositoryweitem Ruff (`20
 - [ETC Eos OSC Setup](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/Eos_OSC_Setup.htm)
 - [ETC OSC Eos Control](https://www.etcconnect.com/webdocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/OSC_Eos_Control.htm)
 - [ETC OSC-Integration: Ping und Rückmeldung](https://raw.githubusercontent.com/ETCLabs/EosSyncLib/master/Eos%20Integration%20via%20OSC.pdf)
+- [ETC OSC Get: Cue-Metadaten und Cue-Parts](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/OSC_Third-Party_Integration/OSC_Get.htm)
+- [ETC OSC Eos Control: Cue-Auswahl und -Wiedergabe](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/OSC_Eos_Control.htm)

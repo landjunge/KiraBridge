@@ -464,3 +464,184 @@ async def select_group(group: int, expected_show: str) -> dict:
         "show": expected_show,
         "note": "Group selection only; no levels or cues were changed.",
     }
+
+
+def _validate_cue(cue_list: int, cue: int, expected_show: str) -> None:
+    if isinstance(cue_list, bool) or not isinstance(cue_list, int) or not 1 <= cue_list <= 999:
+        raise ValueError("cue list must be an integer between 1 and 999")
+    if isinstance(cue, bool) or not isinstance(cue, int) or not 1 <= cue <= 99999:
+        raise ValueError("cue must be an integer between 1 and 99999")
+    if not expected_show or len(expected_show) > 160:
+        raise ValueError("provide the exact current show name")
+
+
+def _cue_metadata(message: OSCMessage) -> dict[str, object] | None:
+    """Decode ETC's documented cue packet; cue channel levels are not in this packet."""
+    prefix = "/eos/out/get/cue/"
+    if not message.address.startswith(prefix) or "/list/" not in message.address:
+        return None
+    path = message.address[len(prefix) :].split("/")
+    if len(path) != 6 or path[3] != "list" or len(message.arguments) < 31:
+        return None
+    try:
+        cue_list, cue, part = map(int, path[:3])
+    except ValueError:
+        return None
+    args = message.arguments
+    return {
+        "cue_list": cue_list,
+        "cue": cue,
+        "part": part,
+        "uid": str(args[1]),
+        "label": str(args[2]),
+        "up_time_ms": args[3],
+        "up_delay_ms": args[4],
+        "down_time_ms": args[5],
+        "down_delay_ms": args[6],
+        "focus_time_ms": args[7],
+        "focus_delay_ms": args[8],
+        "color_time_ms": args[9],
+        "color_delay_ms": args[10],
+        "beam_time_ms": args[11],
+        "beam_delay_ms": args[12],
+        "preheat": args[13],
+        "curve": args[14],
+        "rate": args[15],
+        "mark": args[16],
+        "block": args[17],
+        "assert": args[18],
+        "link": args[19],
+        "follow_time_ms": args[20],
+        "hang_time_ms": args[21],
+        "all_fade": args[22],
+        "loop": args[23],
+        "solo": args[24],
+        "timecode": args[25],
+        "part_count": args[26],
+        "notes": args[27],
+        "scene": args[28],
+        "scene_end": args[29],
+    }
+
+
+async def read_cue(cue: int, expected_show: str, cue_list: int = 1) -> dict:
+    """Read documented cue metadata. ETC OSC does not include stored channel levels here."""
+    _validate_cue(cue_list, cue, expected_show)
+    await _require_show(expected_show)
+    replies = await request([OSCMessage(f"/eos/get/cue/{cue_list}/{cue}")])
+    await _require_show(expected_show)
+    parts = [item for message in replies if (item := _cue_metadata(message)) is not None]
+    parts.sort(key=lambda item: int(item["part"]))
+    if not parts or parts[0]["part"] != 0:
+        return {
+            "verified": False,
+            "show": expected_show,
+            "cue_list": cue_list,
+            "cue": cue,
+            "reason": "cue_metadata_readback_missing",
+        }
+    return {
+        "verified": True,
+        "show": expected_show,
+        "cue_list": cue_list,
+        "cue": cue,
+        "parts": parts,
+        "stored_channel_values_readable": False,
+        "note": (
+            "ETC OSC cue metadata readback; channel levels require another read path "
+            "such as the Eos Blind display."
+        ),
+    }
+
+
+async def play_cue(
+    cue: int,
+    expected_show: str,
+    cue_list: int = 1,
+    allow_physical_output: bool = False,
+) -> dict:
+    """Fire one cue through documented OSC; patched shows require explicit output consent."""
+    _validate_cue(cue_list, cue, expected_show)
+    if not isinstance(allow_physical_output, bool):
+        raise ValueError("allow_physical_output must be true or false")
+    await _require_show(expected_show)
+    inventory = await show_inventory(expected_show)
+    patch_count = inventory.get("counts", {}).get("patch")
+    if (
+        not inventory.get("verified")
+        or isinstance(patch_count, bool)
+        or not isinstance(patch_count, int)
+    ):
+        return {
+            "verified": False,
+            "show": expected_show,
+            "cue_list": cue_list,
+            "cue": cue,
+            "reason": "patch_count_unavailable",
+        }
+    if patch_count > 0 and not allow_physical_output:
+        return {
+            "verified": False,
+            "show": expected_show,
+            "cue_list": cue_list,
+            "cue": cue,
+            "patch_count": patch_count,
+            "reason": "physical_output_confirmation_required",
+        }
+    cue_state = await read_cue(cue, expected_show, cue_list)
+    if not cue_state["verified"]:
+        return {
+            "verified": False,
+            "show": expected_show,
+            "cue_list": cue_list,
+            "cue": cue,
+            "reason": "cue_not_found_or_unreadable",
+        }
+    await _require_show(expected_show)
+    replies = await request([OSCMessage(f"/eos/cue/{cue_list}/{cue}/fire")])
+    event_address = f"/eos/out/event/cue/{cue_list}/{cue}/fire"
+    event = next(
+        (message for message in reversed(replies) if message.address == event_address), None
+    )
+    if event is None:
+        return {
+            "verified": False,
+            "show": expected_show,
+            "cue_list": cue_list,
+            "cue": cue,
+            "patch_count": patch_count,
+            "reason": "cue_fire_feedback_missing",
+        }
+    await _require_show(expected_show)
+    feedback = await request([OSCMessage(f"/eos/get/cue/{cue_list}/{cue}")])
+    active_address = f"/eos/out/active/cue/{cue_list}/{cue}"
+    active = next(
+        (
+            message
+            for message in reversed(feedback)
+            if message.address == active_address and message.arguments
+        ),
+        None,
+    )
+    current_text = next(
+        (
+            str(message.arguments[0])
+            for message in reversed(feedback)
+            if message.address == "/eos/out/active/cue/text" and message.arguments
+        ),
+        None,
+    )
+    await _require_show(expected_show)
+    return {
+        "verified": active is not None,
+        "show": expected_show,
+        "cue_list": cue_list,
+        "cue": cue,
+        "label": str(event.arguments[0]) if event.arguments else cue_state["parts"][0]["label"],
+        "patch_count": patch_count,
+        "active_feedback": list(active.arguments) if active else None,
+        "active_cue_text": current_text,
+        "verification_scope": (
+            "Eos reports this cue active; not final channel levels or physical fixture output."
+        ),
+    }

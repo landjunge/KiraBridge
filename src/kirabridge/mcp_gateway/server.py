@@ -1826,6 +1826,40 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"verified": False, "error": str(exc)[:240]}
 
     @server.tool(annotations=read)
+    async def etc_read_cue(
+        cue: int, expected_show: str, ctx: Context, cue_list: int = 1
+    ) -> dict[str, Any]:
+        """Read cue metadata from the exact show; ETC OSC does not return stored channel levels."""
+        from kirabridge.etc_control import read_cue
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await read_cue(cue, expected_show, cue_list)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_play_cue(
+        cue: int,
+        expected_show: str,
+        ctx: Context,
+        cue_list: int = 1,
+        allow_physical_output: bool = False,
+    ) -> dict[str, Any]:
+        """Fire one cue in the exact show; patched shows require explicit output consent."""
+        from kirabridge.etc_control import play_cue
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await play_cue(cue, expected_show, cue_list, allow_physical_output)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
     async def logic_editor(ctx: Context) -> dict[str, Any]:
         """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
         return await logic_call(ctx, "editor")

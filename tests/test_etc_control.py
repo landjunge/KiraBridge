@@ -182,6 +182,208 @@ async def test_record_group_refuses_to_overwrite_different_members(monkeypatch):
         await etc_control.record_group([2], 2, "kirabridgeetctest")
 
 
+def _cue_packet(cue: int = 20, label: str = "Glow 25%") -> etc_control.OSCMessage:
+    args = [
+        0,
+        "test-uid",
+        label,
+        5000,
+        0,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        False,
+        "0",
+        100,
+        "",
+        "",
+        "",
+        0,
+        -1,
+        -1,
+        False,
+        -1,
+        False,
+        "",
+        0,
+        "",
+        "",
+        False,
+        -1,
+    ]
+    return etc_control.OSCMessage(f"/eos/out/get/cue/1/{cue}/0/list/0/31", tuple(args))
+
+
+@pytest.mark.asyncio
+async def test_read_cue_returns_documented_metadata_without_claiming_channel_levels(monkeypatch):
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages)
+        assert messages[0].address == "/eos/get/cue/1/20"
+        return [_cue_packet()]
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    result = await etc_control.read_cue(20, "kirabridgeetctest")
+
+    assert result["verified"] is True
+    assert result["parts"][0]["label"] == "Glow 25%"
+    assert result["parts"][0]["up_time_ms"] == 5000
+    assert result["stored_channel_values_readable"] is False
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_play_cue_fires_documented_address_and_requires_active_feedback(monkeypatch):
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 0}}
+
+    async def fake_read_cue(_cue, _show, _cue_list=1):
+        return {"verified": True, "parts": [{"label": "Glow 25%"}]}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages[0].address)
+        if messages[0].address == "/eos/cue/1/20/fire":
+            return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
+        if messages[0].address == "/eos/get/cue/1/20":
+            return [
+                etc_control.OSCMessage("/eos/out/active/cue/1/20", (1.0,)),
+                etc_control.OSCMessage("/eos/out/active/cue/text", ("1/20 Glow 25% 5.0 100%",)),
+            ]
+        pytest.fail(f"unexpected request {messages[0].address}")
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", fake_read_cue)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    result = await etc_control.play_cue(20, "kirabridgeetctest")
+
+    assert result["verified"] is True
+    assert result["active_cue_text"] == "1/20 Glow 25% 5.0 100%"
+    assert result["patch_count"] == 0
+    assert calls == ["/eos/cue/1/20/fire", "/eos/get/cue/1/20"]
+
+
+@pytest.mark.asyncio
+async def test_play_cue_blocks_patched_show_without_explicit_output_consent(monkeypatch):
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 2}}
+
+    async def forbidden_read_cue(*_args, **_kwargs):
+        pytest.fail("must block before cue read/fire when output consent is missing")
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", forbidden_read_cue)
+    result = await etc_control.play_cue(20, "kirabridgeetctest")
+
+    assert result["verified"] is False
+    assert result["reason"] == "physical_output_confirmation_required"
+
+
+@pytest.mark.asyncio
+async def test_play_cue_allows_patched_show_only_with_explicit_output_consent(monkeypatch):
+    calls = []
+
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 2}}
+
+    async def fake_read_cue(_cue, _show, _cue_list=1):
+        return {"verified": True, "parts": [{"label": "Glow 25%"}]}
+
+    async def fake_request(messages, *, timeout=2.0):
+        calls.append(messages[0].address)
+        if messages[0].address == "/eos/cue/1/20/fire":
+            return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
+        return [etc_control.OSCMessage("/eos/out/active/cue/1/20", (1.0,))]
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", fake_read_cue)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    result = await etc_control.play_cue(20, "kirabridgeetctest", allow_physical_output=True)
+
+    assert result["verified"] is True
+    assert result["patch_count"] == 2
+    assert calls == ["/eos/cue/1/20/fire", "/eos/get/cue/1/20"]
+
+
+@pytest.mark.asyncio
+async def test_play_cue_refuses_without_fire_event_feedback(monkeypatch):
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 0}}
+
+    async def fake_read_cue(_cue, _show, _cue_list=1):
+        return {"verified": True, "parts": [{"label": "Glow 25%"}]}
+
+    async def missing_feedback(_messages, *, timeout=2.0):
+        return []
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", fake_read_cue)
+    monkeypatch.setattr(etc_control, "request", missing_feedback)
+    result = await etc_control.play_cue(20, "kirabridgeetctest")
+    assert result["verified"] is False
+    assert result["reason"] == "cue_fire_feedback_missing"
+
+
+@pytest.mark.asyncio
+async def test_play_cue_rejects_show_change_before_final_readback(monkeypatch):
+    shows = iter(
+        (
+            "kirabridgeetctest",
+            "kirabridgeetctest",
+            "kirabridgeetctest",
+            "different-show",
+        )
+    )
+
+    async def fake_status():
+        return {"connected": True, "show": next(shows)}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 0}}
+
+    async def fake_read_cue(_cue, _show, _cue_list=1):
+        return {"verified": True, "parts": [{"label": "Glow 25%"}]}
+
+    async def fake_request(messages, *, timeout=2.0):
+        if messages[0].address == "/eos/cue/1/20/fire":
+            return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
+        return [etc_control.OSCMessage("/eos/out/active/cue/1/20", (1.0,))]
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", fake_read_cue)
+    monkeypatch.setattr(etc_control, "request", fake_request)
+    with pytest.raises(ValueError, match="show changed"):
+        await etc_control.play_cue(20, "kirabridgeetctest")
+
+
 @pytest.mark.asyncio
 async def test_mcp_gateway_exposes_etc_controls(request):
     domain = request.getfixturevalue("domain_fixture")
@@ -193,6 +395,8 @@ async def test_mcp_gateway_exposes_etc_controls(request):
         "etc_record_group",
         "etc_read_group",
         "etc_select_group",
+        "etc_read_cue",
+        "etc_play_cue",
     } <= tools
 
 
@@ -212,5 +416,25 @@ async def test_mcp_write_requires_admin_execute_before_osc(monkeypatch, request)
     server = create_server(domain.bridge)
     _, result = await server.call_tool(
         "etc_select_channel", {"channel": 1, "expected_show": "kirabridgeetctest"}
+    )
+    assert result["error"]["code"] == "forbidden"
+
+
+@pytest.mark.asyncio
+async def test_mcp_cue_play_requires_admin_execute_before_osc(monkeypatch, request):
+    domain = request.getfixturevalue("domain_fixture")
+    domain.bridge.config.principals["local"].capabilities = [
+        capability
+        for capability in domain.bridge.config.principals["local"].capabilities
+        if capability != "admin.execute"
+    ]
+
+    async def forbidden_play(*_args, **_kwargs):
+        pytest.fail("cue playback must not run without admin.execute")
+
+    monkeypatch.setattr(etc_control, "play_cue", forbidden_play)
+    server = create_server(domain.bridge)
+    _, result = await server.call_tool(
+        "etc_play_cue", {"cue": 20, "expected_show": "kirabridgeetctest"}
     )
     assert result["error"]["code"] == "forbidden"
