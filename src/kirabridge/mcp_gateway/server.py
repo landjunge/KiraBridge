@@ -1746,6 +1746,86 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {**result, "task_ids": ui.steps}
 
     @server.tool(annotations=read)
+    async def etc_status(ctx: Context) -> dict[str, Any]:
+        """Read local ETCnomad connection and show metadata through its OSC reply."""
+        from kirabridge.etc_control import status
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await status()
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"connected": False, "error": str(exc)[:240], "host": "127.0.0.1", "port": 3037}
+
+    @server.tool(annotations=read)
+    async def etc_show_inventory(expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Read counts of patched channels, groups, cues and palettes in the exact show."""
+        from kirabridge.etc_control import show_inventory
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await show_inventory(expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_select_channel(channel: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Select a channel in the exact current local ETC show; changes selection only."""
+        from kirabridge.etc_control import select_channel
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await select_channel(channel, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_record_group(
+        channels: list[int], group: int, expected_show: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Record a new channel group only when the exact show has no groups to overwrite."""
+        from kirabridge.etc_control import record_group
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await record_group(channels, group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_read_group(group: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Read the exact group's stored channels from the named ETC show."""
+        from kirabridge.etc_control import read_group
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await read_group(group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_select_group(group: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Select a stored group and independently confirm the selected channel set."""
+        from kirabridge.etc_control import select_group
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await select_group(group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
     async def logic_editor(ctx: Context) -> dict[str, Any]:
         """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
         return await logic_call(ctx, "editor")

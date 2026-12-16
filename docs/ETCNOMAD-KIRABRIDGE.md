@@ -1,0 +1,52 @@
+# ETCnomad-Steuerweg in KiraBridge
+
+## Erster Baustein
+
+KiraBridge spricht lokal mit ETCnomad über OSC 1.1/SLIP auf TCP `127.0.0.1:3037`. ETC dokumentiert Port 3037 als Third-Party-OSC-Port in Eos 3.3 und TCP als bevorzugten Transport. Der Client verwendet ausschließlich Loopback, begrenzt Pakete und Zeitüberschreitungen und verwendet die Python-Standardbibliothek. MCP-Lesen verlangt die KiraBridge-Berechtigung `bridge.health`; Auswahl und Show-Änderungen verlangen `admin.execute`.
+
+Die MCP-Funktion `etc_status` fragt `/eos/ping` und `/eos/get/version` ab und zeigt Version, Showtitel, Nutzer und Antwortzahl. `etc_select_channel` sendet nur `Chan <Nummer> Enter`, nachdem der verbundene Showtitel mit `expected_show` übereinstimmt. Anschließend fragt es `/eos/get/chans` ab und meldet, ob genau der gewünschte Kanal ausgewählt wurde. Der Auswahlbefehl ändert weder Intensität noch Cue, Palette oder Ausgang.
+
+## Stand auf diesem Mac
+
+Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC meldete Version `3.3.11.29`, Nutzer `1` und anschließend das sichtbar angelegte, leere Show `kirabridgeetctest`. Das Show läuft in `Offline w/viz`.
+
+## Praktische Testfolge
+
+| Stufe | Aktion | Ergebnis | Prüfung |
+|---|---|---|---|
+| Einfach | `etc_status` liest den ETCnomad-Status | Bestätigt: verbunden, 3.3.11.29, `kirabridgeetctest`, Nutzer 1 | `/eos/out/ping`, `/eos/out/get/version`, `/eos/out/show/name` |
+| Einfach | `etc_show_inventory` liest den Show-Inhalt | Bestätigt vor Gruppentests: 0 gepatchte Kanäle, 0 Gruppen, 0 Cues und 18 eingebaute Effekte; danach 2 Testgruppen | zehn dokumentierte OSC-Count-Abfragen; alles als Read-only |
+| Einfach | Kanal 1 auswählen | Bestätigt | Oberfläche zeigt Kanal 1; separate Anfrage `/eos/get/chans` antwortet `/eos/out/get/chans = "1"` |
+| Einfach | Kanal 2 auswählen | Bestätigt | separate OSC-Rückmeldung `"2"` |
+| Mittel | Gruppe 1 mit Kanälen 1–2 speichern | Bestätigt | `Record Group 1`; unabhängiges `/eos/get/group/1` liefert Kanalexpression `1-2` |
+| Mittel | Gruppe 2 auswählen | Bestätigt | Oberfläche/OSC melden Auswahl `1-2`; `/eos/get/chans` unabhängig ausgelesen |
+| Schutz | mit falscher Show-ID auswählen | Abgewiesen, kein OSC-Steuerbefehl gesendet | Guard vor Verbindung/Befehl |
+| Schutz | Kanalnummer 0 auswählen | Abgewiesen, kein OSC-Steuerbefehl gesendet | lokale Eingabeprüfung |
+| Schutz | Gruppe 2 mit anderen Mitgliedern erneut speichern | Abgewiesen; Inhalt `1-2` erhalten | keine Schreiboperation, danach unabhängiger Gruppen-Readback |
+| Wiederholung | Gruppe 2 nochmals mit denselben Kanälen speichern | Idempotent bestätigt (`created: false`); Mitglieder bleiben `1-2` | separater Gruppen-Readback nach Aufruf |
+| Transport | OSC-Antwort an jeder möglichen TCP-Bytegrenze aufteilen | Alle Teilungen werden korrekt gepuffert und dekodiert | automatisierter Split-Test über den vollständigen SLIP-Frame |
+
+Es wurden keine Intensität, Cue, Patch, Palette oder physische Ausgabe geändert. Die UI zeigte die Kanalwahl im leeren Testshow sichtbar. Die beiden Gruppen wurden ausschließlich in diesem Testshow gespeichert. Ein ETC-Dongle ist für diesen Offline-OSC-Test nicht nötig; reale Scheinwerferausgabe erfordert passende ETC-Hardware.
+
+## Status und nächste Prüfung
+
+| Funktion | Ziel | Zustand |
+|---|---|---|
+| `etc_status` / `etc_show_inventory` | ETC-Status und Show-Inhalt lesen | Praktisch bestätigt; KiraBridge `bridge.health` |
+| `etc_select_channel` | Kanal selektieren, ohne Pegel/Cue zu schreiben; danach `/eos/get/chans` lesen | Praktisch bestätigt für Kanal 1 und 2; Schutzfälle bestätigt; KiraBridge `admin.execute` |
+| `etc_record_group` / `etc_read_group` / `etc_select_group` | Neue Gruppe speichern, Mitglieder lesen und Gruppe auswählen | Praktisch bestätigt; Schreibschutz bei abweichendem Zielinhalt; Auswahl unabhängig `1-2`; Schreiben/Auswahl `admin.execute` |
+| Live-Lichtausgabe | Scheinwerfer ansteuern | Offen; Hardware/Dongle und Netzwerk nötig |
+
+Sechs Werkzeuge sind im KiraBridge-MCP-Gateway registriert; Gateway-Test und Berechtigungsprüfung sind bestanden. Die aktuell laufende installierte KiraBridge-Version lädt noch ihren eigenen Release-Checkout; sie wurde nicht neu gestartet und lädt diese lokalen Änderungen daher noch nicht. Vor Nutzung aus KiraBridge muss der Release-Kandidat gebaut und aktualisiert werden. Im Testshow sind Patch-, Cue-, Intensitäts- und Output-Steuerung weiterhin ungeprüft. OSC-Count-Felder werden gegen das laufende Eos-Handbuch abgefragt.
+
+## Prüflauf und Release-Blocker
+
+Gezielte Prüfung: `ruff check` und Formatprüfung bestanden; ETCnomad- und Release-Paketvertragstests: **35 bestanden**. Der Live-Test bestätigte Status/Inventar, Auswahl und unabhängiges Rücklesen, idempotente Gruppenspeicherung sowie den Schutz gegen falsche Show und abweichendes Überschreiben. Der Kanaltest deckt zudem einen Showwechsel zwischen Steuerbefehl und Rücklesen ab; in diesem Fall wird keine Antwort aus der neuen Show als Bestätigung ausgegeben.
+
+Der vollständige lokale KiraBridge-Lauf wurde versehentlich parallel zu einem zweiten vollständigen Lauf gestartet und anschließend abgebrochen; er ist daher kein gültiger Gesamtnachweis. Ein dabei sichtbarer Fehler in `tests/test_acp_client.py::test_opencode_acp_adapter_wrong_session_is_unknown` ließ sich nach Beenden des konkurrierenden Laufs allein reproduziert bestehen. Der vollständige Suite-Lauf und die Release-Akzeptanz bleiben offen. Build/Installation der RC90 wurde nicht ausgeführt.
+
+## Quellen
+
+- [ETC Eos OSC Setup](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/Eos_OSC_Setup.htm)
+- [ETC OSC Eos Control](https://www.etcconnect.com/webdocs/Controls/EosFamilyOnlineHelp/en/Content/22_Show_Control/08_OSC/Using_OSC_with_Eos/OSC_Eos_Control.htm)
+- [ETC OSC-Integration: Ping und Rückmeldung](https://raw.githubusercontent.com/ETCLabs/EosSyncLib/master/Eos%20Integration%20via%20OSC.pdf)
