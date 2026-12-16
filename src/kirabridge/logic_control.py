@@ -25,7 +25,8 @@ class Logic:
             apps = (await self.read("apps.list", {"limit": 1000}))["applications"]
             app = mixer._one([a for a in apps if a.get("bundle_id") == "com.apple.logic10"])
             self.target = {"pid": app["pid"], "expected_started_at": app["started_at"]}
-        root = await self.read("accessibility.inspect", {**self.target, "limit": 250})
+        process = {key: self.target[key] for key in ("pid", "expected_started_at")}
+        root = await self.read("accessibility.inspect", {**process, "limit": 250})
         if (self.submit and not root["application"]["active"]) or root.get("eof") is False:
             raise ValueError("Logic must be foreground with an unambiguous project")
         for key in ("helper_pid", "worker_generation"):
