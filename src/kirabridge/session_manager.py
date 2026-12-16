@@ -164,7 +164,9 @@ class SessionInput(SessionReference):
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
-    expected_model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
+    expected_model: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$"
+    )
 
     expected_effort: Literal["low", "medium", "high", "xhigh"] | None = None
 
@@ -184,14 +186,22 @@ class SessionInput(SessionReference):
             if self.intent == "codex_model":
                 keys.add("session")
             if (
-                not self.pane_id.startswith("kiros:") or self.key not in keys
-                or self.text or self.submit != (self.key == "enter") or not self.expected_cursor
-                or self.expected_agent_pid != self.expected_pid or self.expected_model is None
+                not self.pane_id.startswith("kiros:")
+                or self.key not in keys
+                or self.text
+                or self.submit != (self.key == "enter")
+                or not self.expected_cursor
+                or self.expected_agent_pid != self.expected_pid
+                or self.expected_model is None
                 or (self.expected_effort is not None) != (self.key == "session")
             ):
                 raise ValueError("Model confirmation requires the exact KirOS picker and model")
             return self
-        if self.expected_model is not None or self.expected_effort is not None or self.key in {"up", "down", "session"}:
+        if (
+            self.expected_model is not None
+            or self.expected_effort is not None
+            or self.key in {"up", "down", "session"}
+        ):
             raise ValueError("An expected model requires model confirmation")
         if self.intent == "interim":
             if (

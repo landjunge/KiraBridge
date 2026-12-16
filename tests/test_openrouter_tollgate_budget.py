@@ -1,7 +1,6 @@
 import asyncio
 import importlib
 import json
-
 from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
@@ -9,18 +8,6 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-
-from kirabridge.agent_manager.openrouter_budget import (
-    BudgetDenied,
-    OpenRouterBudgetGrant,
-    TollGateOpenRouterDispatcher,
-    _verified_cost,
-)
-from kirabridge.bridge_core.models import BridgeError, UncertainExecution
-from kirabridge.configured_workflow import package_fingerprint
-from kirabridge.agent_manager.openrouter import OpenRouterAdapter, ScopedCredentials
-from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
-from kirabridge.bridge_core.config import AgentConfig
 from test_openrouter_adapter import (
     _args,
     _callback,
@@ -29,6 +16,18 @@ from test_openrouter_adapter import (
     _tollgate_catalog_reader,
     _tool_enabled_config,
 )
+
+from kirabridge.agent_manager.openrouter import OpenRouterAdapter, ScopedCredentials
+from kirabridge.agent_manager.openrouter_budget import (
+    BudgetDenied,
+    OpenRouterBudgetGrant,
+    TollGateOpenRouterDispatcher,
+    _verified_cost,
+)
+from kirabridge.bridge_core.config import AgentConfig
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+from kirabridge.configured_workflow import package_fingerprint
+from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
 
 
 async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
@@ -65,10 +64,15 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
 
     def send(request):
         sends.append(request.headers["Authorization"])
-        return httpx.Response(200, json={
-            "model": model, "id": f"test-gen-{len(sends)}", "usage": {"cost": "0.000006"},
-            "choices": [{"message": {"content": "done"}, "finish_reason": "stop"}],
-        })
+        return httpx.Response(
+            200,
+            json={
+                "model": model,
+                "id": f"test-gen-{len(sends)}",
+                "usage": {"cost": "0.000006"},
+                "choices": [{"message": {"content": "done"}, "finish_reason": "stop"}],
+            },
+        )
 
     reader = _tollgate_catalog_reader(model)
 
@@ -81,29 +85,39 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     adapter = OpenRouterAdapter(
         client_factory=lambda **kw: httpx.AsyncClient(transport=httpx.MockTransport(send), **kw),
         model_catalog_reader=SimpleNamespace(read_provider=read_provider),
-        scoped_credentials=ScopedCredentials(lambda task: CredentialIdentity("agent", "session-" + task["id"]), lambda *_: CredentialStatus.AVAILABLE),
+        scoped_credentials=ScopedCredentials(
+            lambda task: CredentialIdentity("agent", "session-" + task["id"]),
+            lambda *_: CredentialStatus.AVAILABLE,
+        ),
         paid_dispatcher=dispatch,
     )
 
     def turn(name, *, pause=False, progress=_callback):
         config = AgentConfig(
-            kind="openrouter_api", model=model, openrouter_fallback_models=[],
+            kind="openrouter_api",
+            model=model,
+            openrouter_fallback_models=[],
             openrouter_credential_routes={model: {"sources": [{"reference": refs[name]}]}},
-            openrouter_credential_source="environment", openrouter_allow_paid=True,
-            openrouter_paid_max_output_tokens=16, openrouter_paid_max_prompt_bytes=4096,
+            openrouter_credential_source="environment",
+            openrouter_allow_paid=True,
+            openrouter_paid_max_output_tokens=16,
+            openrouter_paid_max_prompt_bytes=4096,
             openrouter_paid_max_cost_usd=Decimal("0.001"),
         )
         return adapter.execute(
             {"id": name, "principal": "local"},
             _args(pause_on_budget=pause),
-            config, ["/tmp"], _callback, progress,
+            config,
+            ["/tmp"],
+            _callback,
+            progress,
         )
 
     results = await asyncio.gather(turn("A"), turn("B"), return_exceptions=True)
     assert sends in (["Bearer synthetic-key-A"], ["Bearer synthetic-key-B"])
     assert sum(isinstance(result, dict) and result["success"] for result in results) == 1
     assert [r.code for r in results if isinstance(r, BridgeError)] == ["tollgate_budget_denied"]
-    budget, = control.status(scope)["budgets"]
+    (budget,) = control.status(scope)["budgets"]
     assert budget["spent"] == 6 and budget["reserved"] == 0 and budget["available"] == 6
 
     winner = "A" if sends[0].endswith("-A") else "B"
@@ -116,7 +130,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     with pytest.raises(UncertainExecution, match="already reached dispatch"):
         await turn(winner)
     assert sends == [f"Bearer synthetic-key-{winner}"]
-    budget, = control.status(scope)["budgets"]
+    (budget,) = control.status(scope)["budgets"]
     assert budget["spent"] == 6 and budget["reserved"] == 0 and budget["available"] == 24
 
     # The in-flight adapter may explicitly continue the exact unsent subcall.
@@ -126,7 +140,9 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
 
     async def paid_send(reference):
         paid_sends.append(reference)
-        return b'{"model":"deepseek/deepseek-v4.1-flash","id":"continued","usage":{"cost":0.000004}}'
+        return (
+            b'{"model":"deepseek/deepseek-v4.1-flash","id":"continued","usage":{"cost":0.000004}}'
+        )
 
     request = dict(
         task={"id": denied, "principal": "local"},
@@ -153,7 +169,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     with pytest.raises(UncertainExecution, match="already reached dispatch"):
         await dispatch(**request, resume_after=paused.value)
     assert paid_sends == [refs[denied]]
-    budget, = control.status(scope)["budgets"]
+    (budget,) = control.status(scope)["budgets"]
     assert (budget["spent"], budget["reserved"]) == (10, 0)
 
     control.configure_budget(scope, "agent", "agent-budget", 10)
@@ -187,9 +203,14 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
 
     # Make the second request cost more than the first by retaining a large tool result.
     tool_value = "prior-result-" + "x" * 8000
-    proxy = _fake_task_proxy(monkeypatch, tool_result=SimpleNamespace(
-        isError=False, structuredContent={"result": tool_value}, content=[],
-    ))
+    proxy = _fake_task_proxy(
+        monkeypatch,
+        tool_result=SimpleNamespace(
+            isError=False,
+            structuredContent={"result": tool_value},
+            content=[],
+        ),
+    )
     bodies = []
 
     def tool_provider(request):
@@ -199,7 +220,8 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
         else:
             assert len(bodies) == 2
             response = {
-                "id": "tool-final", "choices": [
+                "id": "tool-final",
+                "choices": [
                     {"message": {"content": "finished"}, "finish_reason": "stop"},
                 ],
             }
@@ -237,11 +259,16 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
     )
     control.configure_budget(scope, "agent", "agent-budget", 220, authorize_increase=True)
     pause_ready.clear()
-    task = asyncio.create_task(tool_adapter.execute(
-        {"id": tool_task_id, "principal": "local"},
-        _args(local_tools=True, mcp_operations=["file.write"], pause_on_budget=True),
-        tool_config, ["/tmp"], _callback, observe,
-    ))
+    task = asyncio.create_task(
+        tool_adapter.execute(
+            {"id": tool_task_id, "principal": "local"},
+            _args(local_tools=True, mcp_operations=["file.write"], pause_on_budget=True),
+            tool_config,
+            ["/tmp"],
+            _callback,
+            observe,
+        )
+    )
     try:
         await asyncio.wait_for(pause_ready.wait(), timeout=5)
         assert len(bodies) == len(proxy["calls"]) == 1
@@ -257,12 +284,17 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             await asyncio.gather(task, return_exceptions=True)
 
 
-@pytest.mark.parametrize("reply", [
-    None,
-    b'{"id":"unknown-cost","model":"deepseek/deepseek-v4.1-flash"}',
-    b'{"id":"ambiguous-cost","model":"deepseek/deepseek-v4.1-flash","usage":{"cost":0.000006,"cost":0}}',
-])
-async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypatch, tmp_path, reply):
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        b'{"id":"unknown-cost","model":"deepseek/deepseek-v4.1-flash"}',
+        b'{"id":"ambiguous-cost","model":"deepseek/deepseek-v4.1-flash","usage":{"cost":0.000006,"cost":0}}',
+    ],
+)
+async def test_uncertain_paid_send_keeps_reservation_and_never_replays(
+    monkeypatch, tmp_path, reply
+):
     tollgate = pytest.importorskip("tollgate")
     from tollgate.accounting import accounts, db
     from tollgate.workflow_control import WorkflowControl, WorkflowScope
@@ -283,7 +315,9 @@ async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypat
     control.configure_budget(scope, "agent", "agent-budget", 10)
     dispatch = TollGateOpenRouterDispatcher(
         SimpleNamespace(source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent)),
-        lambda *_: OpenRouterBudgetGrant("project", "unconfirmed-job", "agent", "agent-budget", "A", ref),
+        lambda *_: OpenRouterBudgetGrant(
+            "project", "unconfirmed-job", "agent", "agent-budget", "A", ref
+        ),
     )
     sends = []
 
@@ -312,17 +346,19 @@ async def test_uncertain_paid_send_keeps_reservation_and_never_replays(monkeypat
     with pytest.raises(BudgetDenied):
         await dispatch(**{**request, "turn": 1})
     assert sends == [ref]
-    budget, = WorkflowControl().status(scope)["budgets"]
+    (budget,) = WorkflowControl().status(scope)["budgets"]
     assert (budget["spent"], budget["reserved"], budget["available"]) == (0, 10, 0)
 
 
-
-@pytest.mark.parametrize(("cost", "microusd"), [
-    ("0", 0),
-    ("0.000001", 1),
-    ("0.0000010000000000000000000000000000000001", 2),
-    ("1e-1000038", 1),
-])
+@pytest.mark.parametrize(
+    ("cost", "microusd"),
+    [
+        ("0", 0),
+        ("0.000001", 1),
+        ("0.0000010000000000000000000000000000000001", 2),
+        ("1e-1000038", 1),
+    ],
+)
 def test_provider_cost_rounds_up_before_scaling(cost, microusd):
     model = "example/model"
     body = json.dumps({"id": "test-provider-id", "model": model, "usage": {"cost": cost}})

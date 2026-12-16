@@ -37,9 +37,11 @@ def inspect_worker_input(cli, frame):
                 if highlight not in labels or offset is None:
                     return {"confirmed": False}
                 index = labels.index(highlight) + offset
-                return {"confirmed": (
-                    0 <= index < len(labels) and labels[index] == frame["confirm_model_label"]
-                )}
+                return {
+                    "confirmed": (
+                        0 <= index < len(labels) and labels[index] == frame["confirm_model_label"]
+                    )
+                }
             if highlight in labels:
                 menu["highlighted"] = highlight
             return {"confirmed": True, "menu": menu}
@@ -60,10 +62,13 @@ def inspect_worker_input(cli, frame):
                 return {"confirmed": False}
             index = menu["highlighted"] - 1 + offset
             labels = menu["labels"]
-            return {"confirmed": (
-                0 <= index < len(labels) and labels[index] is not None
-                and labels[index] == frame["confirm_model_label"]
-            )}
+            return {
+                "confirmed": (
+                    0 <= index < len(labels)
+                    and labels[index] is not None
+                    and labels[index] == frame["confirm_model_label"]
+                )
+            }
         if cli != "codex":
             return {"confirmed": False}
         observation = adapter.observe(before, binding)
@@ -76,21 +81,26 @@ def inspect_worker_input(cli, frame):
                 model = adapter.current_model_footer(before, binding)
                 if model:
                     return {"confirmed": False, "current_model_footer": model}
-            return {"confirmed": bool(
-                reasoning and frame.get("model_key") == "session"
-                and frame.get("confirm_model_label") == reasoning["model_label"]
-                and reasoning["session_effort"] is not None
-                and frame.get("confirm_model_effort") == reasoning["session_effort"]
-            )}
+            return {
+                "confirmed": bool(
+                    reasoning
+                    and frame.get("model_key") == "session"
+                    and frame.get("confirm_model_label") == reasoning["model_label"]
+                    and reasoning["session_effort"] is not None
+                    and frame.get("confirm_model_effort") == reasoning["session_effort"]
+                )
+            }
         if "confirm_model_label" in frame:
             offset = {"enter": 0, "up": -1, "down": 1}.get(frame.get("model_key", "enter"))
             if offset is None:
                 return {"confirmed": False}
             index = menu["highlighted"] - menu.get("first_row", 1) + offset
-            return {"confirmed": (
-                0 <= index < len(menu["labels"])
-                and menu["labels"][index] == frame["confirm_model_label"]
-            )}
+            return {
+                "confirmed": (
+                    0 <= index < len(menu["labels"])
+                    and menu["labels"][index] == frame["confirm_model_label"]
+                )
+            }
         return {"confirmed": True, "menu": menu}
     if frame.get("return") == "true":
         state = adapter.return_readiness(before, binding)

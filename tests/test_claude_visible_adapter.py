@@ -200,27 +200,47 @@ def test_local_alias_resolves_to_claude_adapter_everywhere():
 def test_claude_model_picker_confirms_only_exact_session_selection():
     from kirabridge.kiros_terminal_frame import inspect_worker_input
 
-    before = "\n".join([
-        "  Select model",
-        "  Your pick is the default for new sessions. For other models, use --model.",
-        "    1. Default (recommended)  Use the default model (currently Opus 5.5) · $4/$20 per Mtok",
-        "    2. Opus                   Opus 5.5 · For complex work · $4/$20 per Mtok",
-        "    3. Fable                  Fable 5.2 · For your toughest challenges · $8/$40 per Mtok",
-        "    4. Sonnet ✔               Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
-        "  ❯ 5. Haiku                  Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok",
-        "                              ($0.50/$2.50 for prompts over 100k)",
-        "  ◐ Medium effort (default) ←/→ to adjust",
-        "  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
-    ])
+    before = "\n".join(
+        [
+            "  Select model",
+            "  Your pick is the default for new sessions. For other models, use --model.",
+            (
+                "    1. Default (recommended)  Use the default model (currently Opus 5.5) "
+                "· $4/$20 per Mtok"
+            ),
+            "    2. Opus                   Opus 5.5 · For complex work · $4/$20 per Mtok",
+            (
+                "    3. Fable                  Fable 5.2 · For your toughest challenges "
+                "· $8/$40 per Mtok"
+            ),
+            "    4. Sonnet ✔               Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
+            (
+                "  ❯ 5. Haiku                  Haiku 5.5 · Fastest for quick answers "
+                "· $0.10/$0.50 per Mtok"
+            ),
+            "                              ($0.50/$2.50 for prompts over 100k)",
+            "  ◐ Medium effort (default) ←/→ to adjust",
+            "  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
+        ]
+    )
     frame = {"before": before, "observe_model_menu": "true"}
     result = inspect_worker_input("claude", frame)
-    assert result == {"confirmed": True, "menu": {
-        "labels": [None, "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"],
-        "highlighted": 5, "current": 4,
-    }}
-    wrapped = before.replace(" · $2/$10 per Mtok", " ·\n                              $2/$10 per Mtok")
+    assert result == {
+        "confirmed": True,
+        "menu": {
+            "labels": [None, "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"],
+            "highlighted": 5,
+            "current": 4,
+        },
+    }
+    wrapped = before.replace(
+        " · $2/$10 per Mtok", " ·\n                              $2/$10 per Mtok"
+    )
     wrapped = wrapped.replace(
-        " · $0.10/$0.50 per Mtok\n                              ($0.50/$2.50 for prompts over 100k)",
+        (
+            " · $0.10/$0.50 per Mtok\n"
+            "                              ($0.50/$2.50 for prompts over 100k)"
+        ),
         " ·\n                              $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts"
         "\n                              over 100k)",
     )
@@ -233,9 +253,14 @@ def test_claude_model_picker_confirms_only_exact_session_selection():
         ("up", "Sonnet 5.5", True),
         ("down", "Haiku 5.5", False),
     ):
-        result = inspect_worker_input("claude", {
-            **frame, "confirm_model_label": label, "model_key": key,
-        })
+        result = inspect_worker_input(
+            "claude",
+            {
+                **frame,
+                "confirm_model_label": label,
+                "model_key": key,
+            },
+        )
         assert result == {"confirmed": expected}
     for stale in (
         before + "\n  ❯ a new draft",
@@ -254,64 +279,106 @@ async def test_claude_model_status_keeps_paid_choices_read_only(monkeypatch):
     from kirabridge import kiros_terminal, kiros_workspace
 
     generation = "test-generation"
-    monkeypatch.setattr(kiros_terminal, "_select", lambda *_: (None, {
-        "id": "claude#1", "cli": "claude", "generation": generation,
-        "team_id": str(uuid4()), "member_id": str(uuid4()),
-    }))
+    monkeypatch.setattr(
+        kiros_terminal,
+        "_select",
+        lambda *_: (
+            None,
+            {
+                "id": "claude#1",
+                "cli": "claude",
+                "generation": generation,
+                "team_id": str(uuid4()),
+                "member_id": str(uuid4()),
+            },
+        ),
+    )
     model = "claude-sonnet-5-5"
     price = {"free": False, "input": "2", "output": "10"}
-    monkeypatch.setattr(kiros_workspace, "member_models", AsyncMock(return_value={
-        "native_model_labels": {"Sonnet 5.5": model}, "pricing": {model: price},
-    }))
-    frame = "\n".join([
-        "Select model",
-        "Your pick is the default for new sessions. For other models, use --model.",
-        "1. Default (recommended)  Use the default model (currently Sonnet 5.5) · $2/$10 per Mtok",
-        "❯ 2. Sonnet ✔  Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
-        "↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
-    ])
+    monkeypatch.setattr(
+        kiros_workspace,
+        "member_models",
+        AsyncMock(
+            return_value={
+                "native_model_labels": {"Sonnet 5.5": model},
+                "pricing": {model: price},
+            }
+        ),
+    )
+    frame = "\n".join(
+        [
+            "Select model",
+            "Your pick is the default for new sessions. For other models, use --model.",
+            (
+                "1. Default (recommended)  Use the default model (currently Sonnet 5.5) "
+                "· $2/$10 per Mtok"
+            ),
+            "❯ 2. Sonnet ✔  Sonnet 5.5 · Most efficient · $2/$10 per Mtok",
+            "↑/↓ to navigate · s to use this session only · enter to save · esc to cancel",
+        ]
+    )
     bridge = SimpleNamespace(
         config=object(),
         security=SimpleNamespace(
             principal=lambda *_: SimpleNamespace(agents=["claude"]),
             authorize=lambda *_: {"approval_required": False},
         ),
-        terminal_queries=SimpleNamespace(execute=AsyncMock(return_value={
-            "text": frame, "generation": generation,
-            "next_cursor": "a" * 64, "model_picker_keys_available": True,
-        })),
+        terminal_queries=SimpleNamespace(
+            execute=AsyncMock(
+                return_value={
+                    "text": frame,
+                    "generation": generation,
+                    "next_cursor": "a" * 64,
+                    "model_picker_keys_available": True,
+                }
+            )
+        ),
     )
     result = await kiros_terminal.model_status(
-        bridge, "local", "kiros:claude#1", 55, cli="claude",
-        expected_generation=generation, expected_model=model,
+        bridge,
+        "local",
+        "kiros:claude#1",
+        55,
+        cli="claude",
+        expected_generation=generation,
+        expected_model=model,
     )
     assert result == {
-        "status": "observed", "session": "claude#1", "generation": generation,
-        "current_model": model, "current_model_matches": True, "highlighted_row": 2,
+        "status": "observed",
+        "session": "claude#1",
+        "generation": generation,
+        "current_model": model,
+        "current_model_matches": True,
+        "highlighted_row": 2,
         "credential_status": "unverified",
         "choices": [{"row": 2, "model": model, "pricing": price}],
     }
     bridge.terminal_queries.execute.assert_awaited_once_with(
-        "local", "session.read", {"pane_id": "kiros:claude#1", "expected_pid": 55},
+        "local",
+        "session.read",
+        {"pane_id": "kiros:claude#1", "expected_pid": 55},
     )
 
 
 def test_claude_reports_current_model_after_session_only_selection():
     from kirabridge.kiros_terminal_frame import inspect_worker_input
 
-    before = "\n".join([
-        " ▐▛███▛█   Claude Code v2.1.347",
-        "▝▜██████▀  Haiku 5.5 · API Usage Billing",
-        " ▝▝   ▝▝   /test/project",
-        "❯ /model",
-        "  ⎿  Set model to Haiku 5.5 for this session only",
-        RULE,
-        "❯  ",
-        RULE,
-    ])
+    before = "\n".join(
+        [
+            " ▐▛███▛█   Claude Code v2.1.347",
+            "▝▜██████▀  Haiku 5.5 · API Usage Billing",
+            " ▝▝   ▝▝   /test/project",
+            "❯ /model",
+            "  ⎿  Set model to Haiku 5.5 for this session only",
+            RULE,
+            "❯  ",
+            RULE,
+        ]
+    )
     frame = {"before": before, "observe_model_menu": "true"}
     assert inspect_worker_input("claude", frame) == {
-        "confirmed": False, "current_model_footer": {"label": "Haiku 5.5"},
+        "confirmed": False,
+        "current_model_footer": {"label": "Haiku 5.5"},
     }
     for ambiguous in (
         before.replace("Haiku 5.5 ·", "Sonnet 5.5 ·"),
@@ -323,6 +390,11 @@ def test_claude_reports_current_model_after_session_only_selection():
         assert inspect_worker_input("claude", {**frame, "before": ambiguous}) == {
             "confirmed": False,
         }
-    assert inspect_worker_input("claude", {
-        **frame, "confirm_model_label": "Haiku 5.5", "model_key": "session",
-    }) == {"confirmed": False}
+    assert inspect_worker_input(
+        "claude",
+        {
+            **frame,
+            "confirm_model_label": "Haiku 5.5",
+            "model_key": "session",
+        },
+    ) == {"confirmed": False}

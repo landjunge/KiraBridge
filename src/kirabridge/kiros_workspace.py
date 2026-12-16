@@ -87,10 +87,11 @@ def _codex_native_models():
     if not codex_home.is_absolute():
         return ()
     rows = _native_model_document(codex_home / "models_cache.json").get("models")
-    return tuple(
-        row for row in rows
-        if isinstance(row, dict) and row.get("visibility") == "list"
-    ) if isinstance(rows, list) else ()
+    return (
+        tuple(row for row in rows if isinstance(row, dict) and row.get("visibility") == "list")
+        if isinstance(rows, list)
+        else ()
+    )
 
 
 def _codex_priced_labels(rows, priced_models):
@@ -101,14 +102,18 @@ def _codex_priced_labels(rows, priced_models):
         model, label = row.get("slug"), row.get("display_name")
         if not isinstance(model, str) or not isinstance(label, str):
             continue
-        if MODEL.fullmatch(model) is None or re.fullmatch(r"GPT-[A-Za-z0-9. -]{1,120}", label) is None:
+        if (
+            MODEL.fullmatch(model) is None
+            or re.fullmatch(r"GPT-[A-Za-z0-9. -]{1,120}", label) is None
+        ):
             continue
         if label in labels or model in seen_models:
             duplicates.update((model, labels.get(label)))
         labels[label] = model
         seen_models.add(model)
     return {
-        label: model for label, model in labels.items()
+        label: model
+        for label, model in labels.items()
         if model in priced_models and model not in duplicates
     }
 
@@ -165,8 +170,10 @@ def _saved_model_access(workspace_id, member_id, load_workspace=None):
         workspace = load_workspace()
     matches = [
         member
-        for team in workspace["teams"] if UUID(team["id"]) == workspace_id
-        for member in team["members"] if UUID(member["id"]) == member_id
+        for team in workspace["teams"]
+        if UUID(team["id"]) == workspace_id
+        for member in team["members"]
+        if UUID(member["id"]) == member_id
     ]
     if len(matches) != 1:
         raise ValueError("Unknown or ambiguous KirOS profile")
@@ -180,7 +187,9 @@ def _launch_access_profile(config, cli, team, member_id, model):
         member_uuid = UUID(str(member_id))
         member = _saved_model_access(team, member_uuid)
     except (ImportError, OSError, TypeError, ValueError, KeyError) as error:
-        raise BridgeError("model_invalid", "The saved KirOS member could not be verified") from error
+        raise BridgeError(
+            "model_invalid", "The saved KirOS member could not be verified"
+        ) from error
 
     lane = config.workflow_control.openrouter_workers.get(member_uuid)
     access = member.get("accessReference")
@@ -189,16 +198,22 @@ def _launch_access_profile(config, cli, team, member_id, model):
     if cli != "kiros":
         raise BridgeError("model_invalid", "This CLI cannot launch with the saved TollGate access")
     if lane is None:
-        raise BridgeError("model_invalid", "The saved KirOS model and access could not be confirmed")
+        raise BridgeError(
+            "model_invalid", "The saved KirOS model and access could not be confirmed"
+        )
     try:
         profile = config.agents[lane.profile]
         policy = config.principals["kiros"]
         ref = lane.accounts[access["accessID"]]
         routes = profile.openrouter_credential_routes or {}
         if (
-            lane.workspace_id == team and member["cli"] == cli and member["model"] == model
-            and access["providerID"] == "openrouter" and profile.kind == "openrouter_api"
-            and lane.profile in policy.agents and model in routes
+            lane.workspace_id == team
+            and member["cli"] == cli
+            and member["model"] == model
+            and access["providerID"] == "openrouter"
+            and profile.kind == "openrouter_api"
+            and lane.profile in policy.agents
+            and model in routes
             and any(source.reference == ref for source in routes[model].sources)
             and model in kiros_launch_choices({lane.profile: profile})["model"][1:]
         ):
@@ -216,15 +231,16 @@ def _catalog_model_price(row):
     if inp is None or out is None:
         return None
     extras = {
-        price["component"] for price in prices
-        if price["component"] not in {"input", "output"}
+        price["component"] for price in prices if price["component"] not in {"input", "output"}
     }
     if any(_usd_per_mtok(prices, component) != 0 for component in extras):
         return None
     return {"free": inp == out == 0, "input": str(inp), "output": str(out)}
 
 
-def _model_access_is_current(config, workspace_id, member_id, load_workspace, provider, account, binding):
+def _model_access_is_current(
+    config, workspace_id, member_id, load_workspace, provider, account, binding
+):
     try:
         member = _saved_model_access(workspace_id, member_id, load_workspace)
     except (ImportError, OSError, TypeError, ValueError, KeyError):
@@ -234,13 +250,21 @@ def _model_access_is_current(config, workspace_id, member_id, load_workspace, pr
     return (
         member.get("cli") == "kiros"
         and member.get("accessReference") == {"providerID": provider, "accessID": account}
-        and lane is not None and policy is not None and lane.profile in policy.agents
+        and lane is not None
+        and policy is not None
+        and lane.profile in policy.agents
         and digest({"account": account, "lane": lane.model_dump(mode="json")}) == binding
     )
 
 
 async def member_models(
-    cli, config, *, reader=None, workspace_id=None, member_id=None, load_workspace=None,
+    cli,
+    config,
+    *,
+    reader=None,
+    workspace_id=None,
+    member_id=None,
+    load_workspace=None,
     live_picker=False,
 ):
     """Offer only TollGate models that also have a configured launch route."""
@@ -248,7 +272,6 @@ async def member_models(
         MAX_MODEL_CANDIDATES,
         TollGateModelCatalogReader,
     )
-
     from kirabridge.model_router.router import _RETIRED
     from kirabridge.openrouter_models import OPENROUTER_FREE_MODELS
 
@@ -285,16 +308,21 @@ async def member_models(
         if access is not None or lane is not None:
             account = access.get("accessID") if isinstance(access, dict) else None
             if (
-                cli != "kiros" or not isinstance(account, str)
-                or access.get("providerID") != provider or lane is None
-                or lane.workspace_id != workspace_id or account not in lane.accounts
+                cli != "kiros"
+                or not isinstance(account, str)
+                or access.get("providerID") != provider
+                or lane is None
+                or lane.workspace_id != workspace_id
+                or account not in lane.accounts
             ):
                 return result
             engine = config.agents.get(lane.profile)
             policy = config.principals.get("kiros")
             if (
-                engine is None or engine.kind != "openrouter_api"
-                or policy is None or lane.profile not in policy.agents
+                engine is None
+                or engine.kind != "openrouter_api"
+                or policy is None
+                or lane.profile not in policy.agents
             ):
                 return result
             from kirabridge.agent_manager.tollgate_gate import read_account_balance
@@ -303,16 +331,22 @@ async def member_models(
             scoped = reference, engine
             access_binding = digest({"account": account, "lane": lane.model_dump(mode="json")})
             result["account_balance"] = await asyncio.to_thread(
-                read_account_balance, config.workflow_control, account, reference,
+                read_account_balance,
+                config.workflow_control,
+                account,
+                reference,
             )
-            if not _model_access_is_current(config, workspace_id, member_id, load_workspace,
-                                            provider, account, access_binding):
+            if not _model_access_is_current(
+                config, workspace_id, member_id, load_workspace, provider, account, access_binding
+            ):
                 result.pop("account_balance", None)
                 return result
 
     if live_picker and (
-        cli != "opencode" or opencode_route != "opencode"
-        or workspace_id is None or member_id is None
+        cli != "opencode"
+        or opencode_route != "opencode"
+        or workspace_id is None
+        or member_id is None
     ):
         return result
     codex_models = _codex_native_models() if cli == "codex" else ()
@@ -320,13 +354,19 @@ async def member_models(
         reference, engine = scoped
         selectable = kiros_launch_choices({lane.profile: engine})["model"][1:]
         routes = {
-            model: model for model, route in (engine.openrouter_credential_routes or {}).items()
-            if model in selectable and any(source.reference == reference for source in route.sources)
+            model: model
+            for model, route in (engine.openrouter_credential_routes or {}).items()
+            if model in selectable
+            and any(source.reference == reference for source in route.sources)
         }
     elif cli == "kiros":
         routes = {model: model for model in kiros_launch_choices(config.agents)["model"][1:]}
     else:
-        native = tuple(row.get("slug") for row in codex_models) if cli == "codex" else _native_model_ids(cli)
+        native = (
+            tuple(row.get("slug") for row in codex_models)
+            if cli == "codex"
+            else _native_model_ids(cli)
+        )
         candidates = ((profile.model,) if profile.model else ()) + native
         if cli == "claude" and member is not None:
             candidates += (member.get("model"),)
@@ -356,7 +396,13 @@ async def member_models(
         page = ids[offset : offset + MAX_MODEL_CANDIDATES]
         catalog = await reader.read_provider(provider, page)
         if scoped is not None and not _model_access_is_current(
-            config, workspace_id, member_id, load_workspace, provider, account, access_binding,
+            config,
+            workspace_id,
+            member_id,
+            load_workspace,
+            provider,
+            account,
+            access_binding,
         ):
             result.pop("account_balance", None)
             return result
@@ -397,7 +443,8 @@ async def member_models(
             matches.add(row["model"])
     labels = (
         {label: model for label, model in OPENCODE_ZEN_PICKER_LABELS.items() if model in pricing}
-        if live_picker else _codex_priced_labels(codex_models, pricing)
+        if live_picker
+        else _codex_priced_labels(codex_models, pricing)
     )
     if cli == "claude":
         labels = _claude_priced_labels(routes.values(), pricing)
@@ -407,7 +454,11 @@ async def member_models(
         "models": [routes[key] for key in ids if key in matches],
         **({"native_model_labels": labels} if labels else {}),
         **({"pricing": pricing} if pricing else {}),
-        **({"credential_status": "configured_access", "access_binding": access_binding} if scoped is not None else {}),
+        **(
+            {"credential_status": "configured_access", "access_binding": access_binding}
+            if scoped is not None
+            else {}
+        ),
     }
 
 
@@ -765,7 +816,12 @@ async def prepare(
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
     api_profile = _launch_access_profile(config, cli, team, member_id, model)
-    if api_profile is None and model and cli == "kiros" and model not in kiros_launch_choices(config.agents)["model"][1:]:
+    if (
+        api_profile is None
+        and model
+        and cli == "kiros"
+        and model not in kiros_launch_choices(config.agents)["model"][1:]
+    ):
         raise BridgeError("model_invalid", "Model is outside the configured KirOS inventory")
     bridge = None
     if cli in {"claude", "codex", "opencode"} and cli in config.principals and profile.bridge_tools:
@@ -829,7 +885,8 @@ async def prepare(
             if profile_id is not None:
                 state_root = (
                     paths.application_data_dir("KirOS") / "opencode-state" / str(team)
-                    if sys.platform == "darwin" else directory / "opencode-state"
+                    if sys.platform == "darwin"
+                    else directory / "opencode-state"
                 )
                 private_directory(state_root)
                 isolated = state_root / str(profile_id)
@@ -955,9 +1012,11 @@ def main(argv=None):
             return 0
         config = load_config()
         if args.action == "member-models":
-            result = asyncio.run(member_models(
-                args.cli, config, workspace_id=args.workspace_id, member_id=args.member_id
-            ))
+            result = asyncio.run(
+                member_models(
+                    args.cli, config, workspace_id=args.workspace_id, member_id=args.member_id
+                )
+            )
         elif args.action == "worker-inbox":
             result = asyncio.run(worker_inbox(config, args.team_id, args.session))
         elif args.action == "claim-worker-turn":

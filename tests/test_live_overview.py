@@ -421,7 +421,6 @@ async def test_hausmeister_gets_the_command_envelope(monkeypatch):
     assert seen["arguments"]["arguments"]["order"] == first["arguments"]["order"]
 
 
-
 async def test_a_transport_success_is_not_reported_as_a_booked_review(monkeypatch):
     # Live answer from a workspace with the Hausmeister module switched off:
     # success=true around {"ok": false, "error": "module_disabled", "job": null}.

@@ -28,7 +28,7 @@ def offline_codex_fixture(tmp_path, binary, catalogue):
     model_catalogue = root / "models.json"
     shutil.copyfile(catalogue, model_catalogue)
     config.write_text(
-        'check_for_update_on_startup = false\n'
+        "check_for_update_on_startup = false\n"
         'cli_auth_credentials_store = "file"\n'
         'model = "gpt-6.3-astra"\n'
         f'model_catalog_json = "{model_catalogue}"\n'
@@ -39,18 +39,34 @@ def offline_codex_fixture(tmp_path, binary, catalogue):
     auth.chmod(0o600)
     sandbox = root / "codex.sb"
     sandbox.write_text(
-        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        "(version 1)(allow default)(deny network*)(deny file-write*)"
         f'(allow file-write* (subpath "{root}") (literal "/dev/tty") '
         '(literal "/dev/null") (regex #"^/dev/ttys[0-9]+$"))'
     )
     fixture = root / "offline-codex"
     arguments = [
-        "/usr/bin/env", "-i", f"HOME={root}", f"CODEX_HOME={codex_home}", f"TMPDIR={temp}",
-        "PATH=/usr/bin:/bin", "TERM=xterm-256color", "LANG=en_US.UTF-8",
-        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--no-daemon",
-        "--no-alt-screen", "--sandbox", "read-only", "--ask-for-approval", "never",
+        "/usr/bin/env",
+        "-i",
+        f"HOME={root}",
+        f"CODEX_HOME={codex_home}",
+        f"TMPDIR={temp}",
+        "PATH=/usr/bin:/bin",
+        "TERM=xterm-256color",
+        "LANG=en_US.UTF-8",
+        "/usr/bin/sandbox-exec",
+        "-f",
+        str(sandbox),
+        str(Path(binary).resolve()),
+        "--no-daemon",
+        "--no-alt-screen",
+        "--sandbox",
+        "read-only",
+        "--ask-for-approval",
+        "never",
     ]
-    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.write_text(
+        f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n"
+    )
     fixture.chmod(0o700)
     return fixture, config
 
@@ -60,13 +76,18 @@ def offline_opencode_fixture(tmp_path, binary):
 
     root = tmp_path.resolve()
     environment = {
-        "HOME": str(root), "TMPDIR": str(root / "tmp"),
+        "HOME": str(root),
+        "TMPDIR": str(root / "tmp"),
         "XDG_STATE_HOME": str(root / "worker-state"),
-        "XDG_CONFIG_HOME": str(root / "config"), "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CONFIG_HOME": str(root / "config"),
+        "XDG_DATA_HOME": str(root / "data"),
         "XDG_CACHE_HOME": str(root / "cache"),
-        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "xterm-256color",
-        "LANG": "en_US.UTF-8", "OPENCODE_DISABLE_MODELS_FETCH": "true",
-        "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "TERM": "xterm-256color",
+        "LANG": "en_US.UTF-8",
+        "OPENCODE_DISABLE_MODELS_FETCH": "true",
+        "OPENCODE_DISABLE_AUTOUPDATE": "true",
+        "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
         "OPENCODE_CONFIG_CONTENT": '{"autoupdate":false,"share":"disabled"}',
     }
     for key in ("TMPDIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
@@ -76,7 +97,7 @@ def offline_opencode_fixture(tmp_path, binary):
     other_peer.write_text('{"recent":[]}\n')
     sandbox = root / "opencode.sb"
     sandbox.write_text(
-        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        "(version 1)(allow default)(deny network*)(deny file-write*)"
         '(allow network-bind (local ip "localhost:*"))'
         '(allow network-inbound (local ip "localhost:*"))'
         '(allow network-outbound (remote ip "localhost:*"))'
@@ -85,11 +106,25 @@ def offline_opencode_fixture(tmp_path, binary):
     )
     fixture = root / "offline-opencode"
     arguments = [
-        "/usr/bin/env", "-i", *(f"{name}={value}" for name, value in environment.items()),
-        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--pure",
-        "--hostname", "127.0.0.1", "--port", "0", "--model", "opencode/big-pickle", str(root),
+        "/usr/bin/env",
+        "-i",
+        *(f"{name}={value}" for name, value in environment.items()),
+        "/usr/bin/sandbox-exec",
+        "-f",
+        str(sandbox),
+        str(Path(binary).resolve()),
+        "--pure",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        "0",
+        "--model",
+        "opencode/big-pickle",
+        str(root),
     ]
-    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.write_text(
+        f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n"
+    )
     fixture.chmod(0o700)
     return fixture, root / "worker-state" / "opencode" / "model.json", other_peer
 
@@ -102,27 +137,47 @@ def offline_claude_fixture(tmp_path, binary):
     config = root / "claude-config"
     config.mkdir()
     key = "synthetic-offline-fixture"
-    (config / ".claude.json").write_text(json.dumps({
-        "hasCompletedOnboarding": True, "theme": "dark",
-        "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
-        "projects": {str(root): {"hasTrustDialogAccepted": True}},
-    }))
+    (config / ".claude.json").write_text(
+        json.dumps(
+            {
+                "hasCompletedOnboarding": True,
+                "theme": "dark",
+                "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+                "projects": {str(root): {"hasTrustDialogAccepted": True}},
+            }
+        )
+    )
     sandbox = root / "claude.sb"
     sandbox.write_text(
-        '(version 1)(allow default)(deny network*)(deny file-write*)'
+        "(version 1)(allow default)(deny network*)(deny file-write*)"
         f'(allow file-write* (subpath "{root}") (literal "/dev/tty") '
         '(literal "/dev/null") (regex #"^/dev/ttys[0-9]+$"))'
     )
     fixture = root / "offline-claude"
     arguments = [
-        "/usr/bin/env", "-i", f"HOME={root}", f"TMPDIR={root}", f"CLAUDE_CONFIG_DIR={config}",
-        "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "TERM=xterm-256color", "LANG=en_US.UTF-8",
-        f"ANTHROPIC_API_KEY={key}", "ANTHROPIC_BASE_URL=http://127.0.0.1:1",
-        "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+        "/usr/bin/env",
+        "-i",
+        f"HOME={root}",
+        f"TMPDIR={root}",
+        f"CLAUDE_CONFIG_DIR={config}",
+        "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+        "TERM=xterm-256color",
+        "LANG=en_US.UTF-8",
+        f"ANTHROPIC_API_KEY={key}",
+        "ANTHROPIC_BASE_URL=http://127.0.0.1:1",
+        "DISABLE_AUTOUPDATER=1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
         "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false",
-        "/usr/bin/sandbox-exec", "-f", str(sandbox), str(Path(binary).resolve()), "--model", "sonnet",
+        "/usr/bin/sandbox-exec",
+        "-f",
+        str(sandbox),
+        str(Path(binary).resolve()),
+        "--model",
+        "sonnet",
     ]
-    fixture.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n")
+    fixture.write_text(
+        f"#!/bin/sh\ncd {shlex.quote(str(root))} || exit 1\nexec {shlex.join(arguments)}\n"
+    )
     fixture.chmod(0o700)
     return fixture, config / "settings.json"
 
@@ -182,7 +237,9 @@ def compile_workspace_fixture(tmp_path):
 )
 @pytest.mark.parametrize("cli", ["shell", "codex", "opencode", "claude"])
 def test_kiros_workspace_keeps_pty_and_renderer_across_layouts(tmp_path, cli):
-    if cli == "codex" and not (os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")):
+    if cli == "codex" and not (
+        os.environ.get("KIROS_REAL_CODEX") and os.environ.get("KIROS_REAL_CODEX_CATALOG")
+    ):
         pytest.skip("Set the isolated Codex binary and its embedded test model catalogue")
     if cli == "opencode" and not os.environ.get("KIROS_REAL_OPENCODE"):
         pytest.skip("Set the OpenCode binary for the isolated model picker")
@@ -233,11 +290,15 @@ done
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(root / "src")}
     if cli == "codex":
         fixture, config = offline_codex_fixture(
-            tmp_path, os.environ["KIROS_REAL_CODEX"], os.environ["KIROS_REAL_CODEX_CATALOG"],
+            tmp_path,
+            os.environ["KIROS_REAL_CODEX"],
+            os.environ["KIROS_REAL_CODEX_CATALOG"],
         )
         original_config = config.read_bytes()
     elif cli == "opencode":
-        fixture, model_state, other_peer = offline_opencode_fixture(tmp_path, os.environ["KIROS_REAL_OPENCODE"])
+        fixture, model_state, other_peer = offline_opencode_fixture(
+            tmp_path, os.environ["KIROS_REAL_OPENCODE"]
+        )
         other_state = other_peer.read_bytes()
     elif cli == "claude":
         fixture, settings = offline_claude_fixture(tmp_path, os.environ["KIROS_REAL_CLAUDE"])
@@ -260,11 +321,17 @@ done
             env=env,
         )
     if cli == "codex":
-        assert "Real Codex changed model in the same native KirOS PTY without changing defaults" in output
+        assert (
+            "Real Codex changed model in the same native KirOS PTY without changing defaults"
+            in output
+        )
         assert config.read_bytes() == original_config
         return
     if cli == "claude":
-        assert "Real Claude changed model in the same native KirOS PTY without changing defaults" in output
+        assert (
+            "Real Claude changed model in the same native KirOS PTY without changing defaults"
+            in output
+        )
         assert (settings.read_bytes() if settings.is_file() else None) == original_settings
         return
     if cli == "opencode":

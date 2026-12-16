@@ -38,11 +38,14 @@ def model_selector(text):
     visible = lines[1:-1]
     clipped_above = visible[0].strip() == "↑"
     clipped_below = visible[-1].strip() == "↓"
-    visible = visible[int(clipped_above):len(visible) - int(clipped_below)]
-    rows = _picker_rows(visible, re.compile(
-        r" *(› )?([1-9][0-9]*)\. (GPT-[A-Za-z0-9. -]{1,120}?)( \(current\))?"
-        r" {2,}(?P<description>\S[^\n]*)"
-    ))
+    visible = visible[int(clipped_above) : len(visible) - int(clipped_below)]
+    rows = _picker_rows(
+        visible,
+        re.compile(
+            r" *(› )?([1-9][0-9]*)\. (GPT-[A-Za-z0-9. -]{1,120}?)( \(current\))?"
+            r" {2,}(?P<description>\S[^\n]*)"
+        ),
+    )
     if len(rows) < 2 or not all(rows):
         return None
     first = int(rows[0][2])
@@ -66,23 +69,30 @@ def model_selector(text):
 
 def reasoning_selector(text):
     """Recognize the current model-specific reasoning dialog without permitting input."""
-    titles = list(re.finditer(
-        r"(?m)^[ \t]*Select Reasoning Level for (GPT-[A-Za-z0-9. -]{1,120})[ \t]*$", text,
-    ))
+    titles = list(
+        re.finditer(
+            r"(?m)^[ \t]*Select Reasoning Level for (GPT-[A-Za-z0-9. -]{1,120})[ \t]*$",
+            text,
+        )
+    )
     if not titles:
         return None
     title = titles[-1]
-    lines = [line.rstrip() for line in text[title.end():].splitlines() if line.strip()]
+    lines = [line.rstrip() for line in text[title.end() :].splitlines() if line.strip()]
     footer = lines[-1].strip() if lines else ""
     if not 3 <= len(lines) <= 20 or footer not in {
-        "enter select · esc back", "enter default · s session · esc back",
+        "enter select · esc back",
+        "enter default · s session · esc back",
     }:
         return None
-    rows = _picker_rows(lines[:-1], re.compile(
-        r" *(› )?([1-9][0-9]*)\. "
-        r"(Low|Medium|High|Extra [Hh]igh|Max|Ultra|More reasoning…)"
-        r"(?: \((?:current|default)\))? {2,}(?P<description>\S[^\n]*)"
-    ))
+    rows = _picker_rows(
+        lines[:-1],
+        re.compile(
+            r" *(› )?([1-9][0-9]*)\. "
+            r"(Low|Medium|High|Extra [Hh]igh|Max|Ultra|More reasoning…)"
+            r"(?: \((?:current|default)\))? {2,}(?P<description>\S[^\n]*)"
+        ),
+    )
     if (
         len(rows) < 2
         or [int(row[2]) for row in rows] != list(range(1, len(rows) + 1))
@@ -95,7 +105,8 @@ def reasoning_selector(text):
     return {
         "model_label": title[1].rstrip(),
         "session_effort": safe_efforts.get(effort)
-        if footer == "enter default · s session · esc back" else None,
+        if footer == "enter default · s session · esc back"
+        else None,
     }
 
 

@@ -20,10 +20,6 @@ from kirabridge.bridge_core.models import (
     ClipboardWrite,
     ConnectionCheckInput,
     EmptyInput,
-    TollGateAdmissionInput,
-    TollGateBudgetPolicyInput,
-    TollGateWorkerBudgetInput,
-    TollGateWorkerBudgetSetInput,
     HandoffAnswerInput,
     HandoffDecisionInput,
     HandoffInboxInput,
@@ -44,6 +40,10 @@ from kirabridge.bridge_core.models import (
     ThreadDeskKnowledgeInput,
     ThreadDeskManageInput,
     ThreadDeskReadInput,
+    TollGateAdmissionInput,
+    TollGateBudgetPolicyInput,
+    TollGateWorkerBudgetInput,
+    TollGateWorkerBudgetSetInput,
     WorkflowStopInput,
     WriteInput,
 )
@@ -67,7 +67,10 @@ from kirabridge.permissions import (
     state_exclusions,
     visible_execution,
 )
-from kirabridge.platform_adapters.macos.control_models import ApplicationTargetInput, FourAllPassSectionInput
+from kirabridge.platform_adapters.macos.control_models import (
+    ApplicationTargetInput,
+    FourAllPassSectionInput,
+)
 from kirabridge.platform_adapters.macos.status import PlatformStatusInput
 from kirabridge.platform_adapters.macos.system_identity import installed_native_contract
 from kirabridge.platform_adapters.macos.system_models import SYSTEM_INPUTS
@@ -493,13 +496,21 @@ class Bridge:
             raise
 
     def prepare(
-        self, principal: str, request: TaskRequest, *,
-        completion_target: str | None = None, credential_session: str | None = None,
+        self,
+        principal: str,
+        request: TaskRequest,
+        *,
+        completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, "", pending=True, completion_target=completion_target,
+                principal,
+                request,
+                "",
+                pending=True,
+                completion_target=completion_target,
                 credential_session=credential_session,
             )
         except BridgeError as exc:

@@ -3,7 +3,10 @@
 from uuid import UUID
 
 from kirabridge.agent_manager.openrouter import ScopedCredentials
-from kirabridge.agent_manager.openrouter_budget import OpenRouterBudgetGrant, TollGateOpenRouterDispatcher
+from kirabridge.agent_manager.openrouter_budget import (
+    OpenRouterBudgetGrant,
+    TollGateOpenRouterDispatcher,
+)
 from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
 from kirabridge.process_lifecycle import process_generation
 
@@ -29,8 +32,10 @@ class KirosOpenRouterAuthority:
             return None
         row = matches[0]
         if (
-            row.get("id") != session or row.get("bridge_session") != session
-            or row.get("state") != "running" or row.get("owner_confirmed") is not True
+            row.get("id") != session
+            or row.get("bridge_session") != session
+            or row.get("state") != "running"
+            or row.get("owner_confirmed") is not True
             or row.get("ended") is not None
         ):
             return None
@@ -39,7 +44,8 @@ class KirosOpenRouterAuthority:
         if lane is None or lane.workspace_id != workspace_id:
             return None
         if any(
-            other is not row and other.get("state") != "ended"
+            other is not row
+            and other.get("state") != "ended"
             and str(other.get("team_id")).lower() == str(workspace_id)
             and str(other.get("member_id")).lower() == str(member_id)
             for other in registry
@@ -73,7 +79,8 @@ class KirosOpenRouterAuthority:
                 reference = member[3]
                 config = self.bridge.config.agents[profile]
                 return {
-                    model for model, route in (config.openrouter_credential_routes or {}).items()
+                    model
+                    for model, route in (config.openrouter_credential_routes or {}).items()
                     if any(source.reference == reference for source in route.sources)
                 }
         except Exception:
@@ -111,7 +118,12 @@ class KirosOpenRouterAuthority:
         if resolved:
             _, (member_id, lane, account, reference) = resolved
             return OpenRouterBudgetGrant(
-                lane.project_id, lane.workflow_id, str(member_id), lane.consumer_id, account, reference
+                lane.project_id,
+                lane.workflow_id,
+                str(member_id),
+                lane.consumer_id,
+                account,
+                reference,
             )
         return None
 

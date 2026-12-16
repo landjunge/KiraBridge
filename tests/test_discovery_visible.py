@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from conftest import request
-from test_mcp import http_bridge  # noqa: F401 -- shared real HTTP fixture
 
 from kirabridge import __version__
 from kirabridge.agent_manager import cli_versions
@@ -16,6 +15,8 @@ from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.permissions import decision
 from kirabridge.session_manager import SessionOpen
 from kirabridge.visible_terminal import VisibleTerminalInput, empty_shell_prompt
+
+pytest_plugins = ("test_mcp",)
 
 
 async def test_real_http_initialization_and_fresh_catalog_agree_with_grants(
@@ -550,11 +551,12 @@ async def test_explicit_discovery_preserves_current_denial_without_stale_session
 async def test_named_model_inventory_tracks_only_the_authenticated_access(http_bridge, monkeypatch):
     from uuid import uuid4
 
+    from test_openrouter_adapter import _tollgate_catalog_reader
+
     from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
     from kirabridge.bridge_core.config import AgentConfig, OpenRouterWorkerBudget
     from kirabridge.openrouter_models import OPENROUTER_DEFAULT_FALLBACKS, OPENROUTER_DEFAULT_MODEL
     from kirabridge.session_identity import issue
-    from test_openrouter_adapter import _tollgate_catalog_reader
 
     bridge, endpoint = http_bridge
     config = bridge.config
@@ -563,7 +565,9 @@ async def test_named_model_inventory_tracks_only_the_authenticated_access(http_b
     policy = config.principals["local"]
     policy.agents = ["named"]
     config.agents["named"] = AgentConfig(
-        kind="openrouter_api", model=first, openrouter_fallback_models=[],
+        kind="openrouter_api",
+        model=first,
+        openrouter_fallback_models=[],
         openrouter_credential_routes={
             model: {"sources": [{"reference": ref}]}
             for model, ref in zip((first, second), references.values(), strict=True)
@@ -571,35 +575,57 @@ async def test_named_model_inventory_tracks_only_the_authenticated_access(http_b
     )
     team, member = uuid4(), uuid4()
     config.workflow_control.openrouter_workers[member] = OpenRouterWorkerBudget(
-        workspace_id=team, profile="named", project_id="project", workflow_id="workflow",
-        consumer_id="consumer", accounts=references,
+        workspace_id=team,
+        profile="named",
+        project_id="project",
+        workflow_id="workflow",
+        consumer_id="consumer",
+        accounts=references,
     )
     session, key = issue(bridge.store, "local", "kiros")
     member_row = {
-        "id": str(member), "cli": "kiros", "model": first,
+        "id": str(member),
+        "cli": "kiros",
+        "model": first,
         "accessReference": {"providerID": "openrouter", "accessID": "A"},
     }
-    registry = [{
-        "id": session, "bridge_session": session, "state": "running", "owner_confirmed": True,
-        "team_id": str(team), "member_id": str(member), "cli": "kiros",
-        "pid": 555, "generation": "boot:555:100",
-    }]
+    registry = [
+        {
+            "id": session,
+            "bridge_session": session,
+            "state": "running",
+            "owner_confirmed": True,
+            "team_id": str(team),
+            "member_id": str(member),
+            "cli": "kiros",
+            "pid": 555,
+            "generation": "boot:555:100",
+        }
+    ]
     generation = {"boot": "boot", "pid": 555, "birth": "100"}
-    monkeypatch.setattr("kirabridge.agent_manager.kiros_openrouter.process_generation", lambda _: generation)
+    monkeypatch.setattr(
+        "kirabridge.agent_manager.kiros_openrouter.process_generation", lambda _: generation
+    )
     bridge.kiros_openrouter_authority = KirosOpenRouterAuthority(
-        bridge, read_identity=lambda: ({"teams": [{"id": str(team), "members": [member_row]}]}, registry)
+        bridge,
+        read_identity=lambda: ({"teams": [{"id": str(team), "members": [member_row]}]}, registry),
     )
     prices = []
     for model in (first, second):
         reader = _tollgate_catalog_reader(model, input_price="0", output_price="0")
-        row, = (await reader.read_openrouter([model]))["models"]
+        (row,) = (await reader.read_openrouter([model]))["models"]
         prices.append({**row, "capabilities": ["text"]})
     read_catalog = AsyncMock(return_value={"status": "available", "models": prices})
     monkeypatch.setattr(bridge.agents, "openrouter_model_catalog", read_catalog)
     monkeypatch.setattr(cli_versions, "inventory", AsyncMock(return_value=[]))
-    monkeypatch.setattr("kirabridge.discovery.live", AsyncMock(return_value={
-        "terminal_observation": {"status": "not_authorized"},
-    }))
+    monkeypatch.setattr(
+        "kirabridge.discovery.live",
+        AsyncMock(
+            return_value={
+                "terminal_observation": {"status": "not_authorized"},
+            }
+        ),
+    )
 
     token = "local-test-" + "a" * 40
     async with MCPClientPool() as clients:

@@ -2047,7 +2047,9 @@ def test_isolated_final_check_never_reads_hostwide_doctor(installer, capsys, mon
         pytest.fail("The isolated service already passed its exact readiness check")
 
     monkeypatch.setattr(installer, "cli", unexpected_call)
-    installer.final_check(SimpleNamespace(config="c", test_label="com.kirabridge.test.isolated"), "r")
+    installer.final_check(
+        SimpleNamespace(config="c", test_label="com.kirabridge.test.isolated"), "r"
+    )
     assert "Hostweite Prüfungen beim isolierten Dienst ausgelassen" in capsys.readouterr().err
 
 

@@ -171,18 +171,21 @@ class CodexAdapter:
         view = self.input_view(text)
         rows = view.splitlines(keepends=True)
         if len(rows) > 1 and re.fullmatch(r"─{8,4096}", rows[1].strip()):
-            normalized = text[:len(text) - len(view)] + rows[0] + "".join(rows[2:])
+            normalized = text[: len(text) - len(view)] + rows[0] + "".join(rows[2:])
         else:
             normalized = text
         if not self.observe(normalized, binding)["ready"]:
             return None
         matched = [
-            match for row in rows[1:]
-            if (match := re.fullmatch(
-                r"(GPT-[A-Za-z0-9. -]{1,120}?|gpt-[a-z0-9.-]{1,120}) "
-                r"(default|minimal|low|medium|high|xhigh) · [~/][^\n]*",
-                row.strip(),
-            ))
+            match
+            for row in rows[1:]
+            if (
+                match := re.fullmatch(
+                    r"(GPT-[A-Za-z0-9. -]{1,120}?|gpt-[a-z0-9.-]{1,120}) "
+                    r"(default|minimal|low|medium|high|xhigh) · [~/][^\n]*",
+                    row.strip(),
+                )
+            )
         ]
         if len(matched) != 1:
             return None

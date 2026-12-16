@@ -150,7 +150,12 @@ def read_account_balance(settings, account_id, credential_ref):
 
 
 def worker_budget(
-    config, *, workspace_id, member_id, expected_binding=None, limit_microusd=None,
+    config,
+    *,
+    workspace_id,
+    member_id,
+    expected_binding=None,
+    limit_microusd=None,
     authorize_increase=False,
 ):
     """Use only the operator-configured lane that also scopes paid worker dispatch."""
@@ -163,13 +168,17 @@ def worker_budget(
     settings = config.workflow_control
     lane = settings.openrouter_workers.get(member)
     if lane is None or lane.workspace_id != workspace:
-        raise BridgeError("tollgate_worker_budget_unbound", "No TollGate budget is bound to this worker")
+        raise BridgeError(
+            "tollgate_worker_budget_unbound", "No TollGate budget is bound to this worker"
+        )
     profile = config.agents.get(lane.profile)
     if profile is None or profile.kind != "openrouter_api":
         raise BridgeError("tollgate_worker_budget_unbound", "The worker API profile is unavailable")
     selected = {
-        "workspace_id": str(workspace), "member_id": str(member),
-        "project_id": lane.project_id, "workflow_id": lane.workflow_id,
+        "workspace_id": str(workspace),
+        "member_id": str(member),
+        "project_id": lane.project_id,
+        "workflow_id": lane.workflow_id,
         "consumer_id": lane.consumer_id,
     }
     binding = digest({**selected, "profile": lane.profile, "accounts": lane.accounts})
@@ -184,22 +193,28 @@ def worker_budget(
         scope = WorkflowScope(lane.project_id, lane.workflow_id)
     except (ImportError, OSError, ValueError):
         raise BridgeError(
-            "tollgate_worker_budget_unavailable", "Pinned TollGate worker budget support is unavailable",
+            "tollgate_worker_budget_unavailable",
+            "Pinned TollGate worker budget support is unavailable",
         ) from None
 
     if limit_microusd is not None:
         try:
             control.configure_budget(
-                scope, str(member), lane.consumer_id, limit_microusd,
+                scope,
+                str(member),
+                lane.consumer_id,
+                limit_microusd,
                 authorize_increase=authorize_increase,
             )
         except ControlError:
             raise BridgeError(
-                "tollgate_worker_budget_refused", "TollGate refused the worker budget update",
+                "tollgate_worker_budget_refused",
+                "TollGate refused the worker budget update",
             ) from None
         except (OSError, ValueError):
             raise UncertainExecution(
-                "tollgate_worker_budget_unknown", "TollGate did not confirm the worker budget update",
+                "tollgate_worker_budget_unknown",
+                "TollGate did not confirm the worker budget update",
             ) from None
     try:
         status = control.status(scope)
@@ -207,20 +222,27 @@ def worker_budget(
     except (ControlError, OSError, ValueError):
         if limit_microusd is not None:
             raise UncertainExecution(
-                "tollgate_worker_budget_unknown", "TollGate worker budget readback failed",
+                "tollgate_worker_budget_unknown",
+                "TollGate worker budget readback failed",
             ) from None
         raise BridgeError(
-            "tollgate_worker_budget_unavailable", "TollGate worker budget could not be read",
+            "tollgate_worker_budget_unavailable",
+            "TollGate worker budget could not be read",
         ) from None
 
     if limit_microusd is not None and (
-        budget is None or budget["consumer_id"] != lane.consumer_id or budget["limit"] != limit_microusd
+        budget is None
+        or budget["consumer_id"] != lane.consumer_id
+        or budget["limit"] != limit_microusd
     ):
         raise UncertainExecution(
-            "tollgate_worker_budget_unknown", "TollGate worker budget readback differs from request",
+            "tollgate_worker_budget_unknown",
+            "TollGate worker budget readback differs from request",
         )
     if budget is not None and budget["consumer_id"] != lane.consumer_id:
-        raise BridgeError("tollgate_worker_budget_changed", "The ledger belongs to a different consumer")
+        raise BridgeError(
+            "tollgate_worker_budget_changed", "The ledger belongs to a different consumer"
+        )
     return {**selected, "binding": binding, "stopped": status["stopped"], "budget": budget}
 
 

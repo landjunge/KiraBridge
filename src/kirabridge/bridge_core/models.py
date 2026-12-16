@@ -229,7 +229,9 @@ class MacCodexSession(Input):
 class AgentInput(Input):
     pause_on_budget: bool = False
     mac_codex_session: MacCodexSession | None = None
-    housekeeper_order: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+    housekeeper_order: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    )
     mcp_grants: list[AgentToolGrant] = Field(default_factory=list, max_length=256)
     mcp_read_roots: list[str] = Field(default_factory=list, max_length=512)
     mcp_operations: list[str] = Field(default_factory=list, max_length=32)
@@ -238,8 +240,13 @@ class AgentInput(Input):
     def omit_unused_mcp(self, handler):
         value = handler(self)
         for key in (
-            "mcp_grants", "mcp_operations", "mcp_read_roots", "model", "mac_codex_session",
-            "housekeeper_order", "pause_on_budget",
+            "mcp_grants",
+            "mcp_operations",
+            "mcp_read_roots",
+            "model",
+            "mac_codex_session",
+            "housekeeper_order",
+            "pause_on_budget",
         ):
             if not getattr(self, key):
                 value.pop(key, None)
