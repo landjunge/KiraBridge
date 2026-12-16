@@ -1,0 +1,166 @@
+"""Logic track header controls and optional mixer readback for German and English Logic."""
+
+import asyncio
+import re
+
+
+def _label(node):
+    return node.get("description") or node.get("title") or ""
+
+
+def _one(nodes):
+    if len(nodes) != 1:
+        raise ValueError("Missing or ambiguous Logic element")
+    return nodes[0]
+
+
+async def selected(ui):
+    # The track rail is inside two nested split groups. Ignore the timeline and
+    # region backgrounds, which can carry the same track description.
+    groups = await ui.children(ui.window)
+    tracks = _one([g for g in groups if _label(g) in ("Spuren", "Tracks")])
+    level = [tracks]
+    rails = []
+    for _ in range(6):
+        following = []
+        for parent in level:
+            for child in await ui.children(parent):
+                role = child.get("role")
+                if _label(child) in ("Spuren Titel", "Tracks Headers", "Track Headers"):
+                    rails.append(child)
+                elif role in ("AXGroup", "AXScrollArea", "AXSplitGroup"):
+                    following.append(child)
+        if rails:
+            break
+        level = following
+    headers = await ui.children(_one(rails))
+    selected = _one([h for h in headers if h.get("selected") is True])
+    match = re.fullmatch(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"]', _label(selected))
+    if not match or selected.get("description_truncated"):
+        raise ValueError("Unreadable selected Logic track")
+    number, name = match.groups()
+    if ui.track:
+        if (
+            name != ui.track
+            or sum(_label(h).endswith((f"„{name}“", f"“{name}”", f'"{name}"')) for h in headers)
+            != 1
+        ):
+            raise ValueError("Selected track changed or name is ambiguous")
+    return int(number), name, selected
+
+
+async def _header(ui):
+    number, name, header = await selected(ui)
+    controls = await ui.children(header)
+    result = {"track": name, "number": int(number)}
+    elements = {}
+    for key, role, labels in (
+        ("mute", "AXCheckBox", ("Mute", "Stumm")),
+        ("solo", "AXCheckBox", ("Solo",)),
+        ("volume", "AXSlider", ("Volume", "Lautstärke")),
+        ("pan", "AXSlider", ("Pan", "Balance", "Pan/Balance", "")),
+    ):
+        matches = [c for c in controls if c["role"] == role and _label(c) in labels]
+        result[key] = None
+        if len(matches) == 1:
+            node = matches[0]
+            raw = node.get("value")
+            if role == "AXCheckBox" and raw in (0, 1):
+                result[key] = bool(raw)
+            elif role == "AXSlider" and type(raw) in (int, float):
+                result[key] = raw
+            elements[key] = node
+    return result, elements
+
+
+async def _slots(ui, name):
+    mixers = [g for g in await ui.children(ui.window) if _label(g) == "Mixer"]
+    if len(mixers) != 1:
+        return None
+    layouts = [g for g in await ui.children(mixers[0]) if g["role"] == "AXLayoutArea"]
+    if len(layouts) != 1:
+        return None
+    strips = [g for g in await ui.children(layouts[0]) if _label(g) == name]
+    if len(strips) != 1:
+        return None
+    slots = []
+    for item in await ui.children(strips[0]):
+        if item["role"] != "AXGroup":
+            continue
+        buttons = await ui.children(item)
+        bypass = [b for b in buttons if _label(b) in ("Umgehen", "Bypass")]
+        if len(bypass) == 1:
+            data = {"name": _label(item), "bypass": bypass[0].get("value")}
+            slots.append((item["position"][1], data))
+    return [slot for _, slot in sorted(slots, key=lambda pair: pair[0])]
+
+
+async def snapshot(ui):
+    """Occupied plug-ins in visual order. None means no unique visible mixer strip."""
+    result, _ = await _header(ui)
+    result["slots"] = await _slots(ui, result["track"])
+    return result
+
+
+async def set_mix(ui, control, value):
+    """Set one raw track value, with no second press on uncertain readback."""
+    if not ui.track:
+        raise ValueError("An exact track name is required")
+    toggle = control in ("mute", "solo")
+    if toggle:
+        if type(value) is not bool:
+            raise ValueError("Expected Boolean mute or solo")
+    elif control not in ("volume", "pan") or type(value) is not int:
+        raise ValueError("Expected integer volume or pan")
+    elif not 0 <= value <= {"volume": 173, "pan": 128}[control]:
+        raise ValueError("Raw Logic value outside supported range")
+    await ui.check()
+    before, elements = await _header(ui)
+    if before[control] is None:
+        raise ValueError("Cannot observe requested track control")
+    if before[control] != value:
+        target = elements[control]
+        await ui.check()
+        if toggle:
+            await ui.press(target)
+        else:
+            await ui.set_value(target, value)
+    for _ in range(4):
+        await ui.check()
+        after = await snapshot(ui)
+        if after["number"] != before["number"]:
+            raise ValueError("Track changed during mixer operation")
+        if after[control] == value:
+            return after
+        await asyncio.sleep(0.1)
+    raise ValueError("Mixer outcome uncertain. Read state before retrying.")
+
+
+async def bypass(ui, effect, value):
+    if not effect or type(value) is not bool:
+        raise ValueError("Provide exact unique plug-in name and boolean bypass")
+    strip = await ui.strip()
+    group = _one(
+        [c for c in await ui.children(strip) if c["role"] == "AXGroup" and _label(c) == effect]
+    )
+    button = _one(
+        [
+            c
+            for c in await ui.children(group)
+            if c["role"] == "AXCheckBox" and _label(c) in ("Umgehen", "Bypass")
+        ]
+    )
+    before = button.get("value")
+    if before not in (0, 1):
+        raise ValueError("No readable bypass")
+    if before != value:
+        await ui.press(button)
+    for _ in range(4):
+        await ui.check()
+        await selected(ui)
+        slots = await _slots(ui, ui.track)
+        observed = _one([s for s in slots or [] if s["name"] == effect])["bypass"]
+        if observed == value:
+            return {"verified": True, "before": before, "after": observed, "effect": effect}
+        await asyncio.sleep(0.15)
+    return {"verified": False, "before": before, "after": observed}
