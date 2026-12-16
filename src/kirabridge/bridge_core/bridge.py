@@ -56,6 +56,7 @@ from kirabridge.keyboard_sequence import SEQUENCE_INPUTS, KeyboardSequence
 from kirabridge.live_logs import LiveLogHub, LiveLogsInput
 from kirabridge.message_manager import MessageManager
 from kirabridge.message_manager.receiver import MessageReceiver
+from kirabridge.midi_operations import MIDI_INPUTS, MidiOperations
 from kirabridge.permissions import (
     LEVELS,
     direct_terminal_required,
@@ -97,6 +98,7 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
     **SEQUENCE_INPUTS,
@@ -214,6 +216,7 @@ class Bridge:
         self.filesystem = FilesystemManager()
         self.images = ImageManager()
         self.clipboard = ClipboardManager()
+        self.midi = MidiOperations()
         self.processes = ProcessManager(self.terminal)
         if config.team.routing is not None:
             from kirabridge.capability_routing.native import native_routed_manager
@@ -836,6 +839,11 @@ class Bridge:
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)
+        if operation == "midi.ports":
+            await running({"evidence_type": "midi_ports_query"})
+            return await asyncio.to_thread(self.midi.ports)
+        if operation == "midi.send":
+            return await self.midi.send(task, args, running)
         if operation == "system.report":
             self.macos.require(operation)
             roots = policy.terminal_roots or policy.roots
