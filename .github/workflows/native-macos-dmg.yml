@@ -1,6 +1,16 @@
 name: Native macOS DMG installers
 on:
   workflow_dispatch:
+    inputs:
+      architecture:
+        description: Target for a manual installer acceptance run
+        required: true
+        type: choice
+        default: configured
+        options:
+          - configured
+          - arm64
+          - x86_64
   release:
     types: [published]
   push:
@@ -14,21 +24,35 @@ jobs:
     # Linux server releases carry their own archive and checksums.
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     # Apple Silicon runners are billed; that leg is only planned when the
-    # repository variable BUILD_APPLE_SILICON is 'true'. The Intel installer is
-    # always built and attached.
+    # repository variable BUILD_APPLE_SILICON is 'true'. Single-architecture
+    # selections apply only to manual runs and never attach release assets.
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     env:
+      TARGET_ARCH: ${{ inputs.architecture }}
       BUILD_APPLE_SILICON: ${{ vars.BUILD_APPLE_SILICON }}
     steps:
       - id: matrix
         run: |
           set -euo pipefail
-          include='{"runner":"macos-15-intel","arch":"x86_64","suffix":"Intel"}'
-          if [ "$BUILD_APPLE_SILICON" = "true" ]; then
-            include="$include"',{"runner":"macos-15","arch":"arm64","suffix":"AppleSilicon"}'
-          fi
+          intel='{"runner":"macos-15-intel","arch":"x86_64","suffix":"Intel"}'
+          arm='{"runner":"macos-15","arch":"arm64","suffix":"AppleSilicon"}'
+          case "${TARGET_ARCH:-configured}" in
+            configured)
+              include="$intel"
+              if [ "$BUILD_APPLE_SILICON" = "true" ]; then
+                include="$intel,$arm"
+              fi ;;
+            arm64)
+              if [ "$BUILD_APPLE_SILICON" != "true" ]; then
+                echo "::error::Apple Silicon runners are disabled for this repository"
+                exit 1
+              fi
+              include="$arm" ;;
+            x86_64) include="$intel" ;;
+            *) exit 2 ;;
+          esac
           echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
   dmg:
     needs: plan
