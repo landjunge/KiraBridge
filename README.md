@@ -382,7 +382,7 @@ The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.
 
 To lock that vault, request `fourallpass.vault.lock` with the same PID and start time. The separately granted operation uses the current Lock button and reports success after observing the locked indicator. An uncertain reply does not trigger a repeat press. An older helper must be updated before it can verify this Lock control.
 
-To show the registered desktop app, request `fourallpass.show`. It submits one open request and confirms a window for the resulting process. An uncertain receipt never triggers another open. The caller needs the capabilities for `fourallpass.show`, `apps.launch` and `windows.list`, and its allowed filesystem roots must include the registered app bundle. An existing scoped installation keeps its configured rights on update.
+To show the registered desktop app, request `fourallpass.show`. It submits one open request and gives the desktop time to start its local core before confirming a window for the same process. An uncertain receipt never triggers another open. The caller needs the capabilities for `fourallpass.show`, `apps.launch` and `windows.list`, and its allowed filesystem roots must include the registered app bundle. An existing scoped installation keeps its configured rights on update.
 
 For navigation in an already unlocked vault, request `fourallpass.section.open` for `entries`, `browser`, `access` or `settings`. The receipt confirms which section opened. Choosing a section never triggers an action inside it.
 

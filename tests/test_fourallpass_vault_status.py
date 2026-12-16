@@ -177,6 +177,7 @@ async def test_mcp_lock_uses_one_exact_button_and_never_replays(
 @pytest.mark.parametrize("layer,generation,ready_after,in_scope,expected", [
     (0, "123.000000", 1, True, "completed"),
     (0, "123.000000", 3, True, "completed"),
+    (0, "123.000000", 6, True, "completed"),
     (25, "123.000000", 1, True, "unknown"),
     (0, "122.000000", 1, True, "unknown"),
     (0, "123.000000", 1, False, "failed"),
@@ -192,17 +193,20 @@ async def test_mcp_show_verifies_window_for_exact_launch(
     bundle.mkdir()
     path = str(bundle.resolve())
     monkeypatch.setattr(status, "_registered_app", lambda: path)
+    monkeypatch.setattr(status, "_WINDOW_READ_DELAYS", (0,) * 6)
     calls = []
 
     async def execute(operation, arguments, **options):
         calls.append(operation)
         if operation == "apps.launch":
+            assert bridge.desktop_input.lock.locked()
             options["revalidate"]()
             assert arguments == {"app_path": path}
             return {"effect": "accepted", "application": {
                 "bundle_id": status.BUNDLE_ID, "app_path": path, "pid": 42, "started_at": 123.0,
             }}
         assert operation == "windows.list"
+        assert not bridge.desktop_input.lock.locked()
         assert arguments == {"owner_pid": 42, "expected_start": "123.000000", "include_titles": False}
         if calls.count("windows.list") < ready_after:
             return {"windows": []}
@@ -226,5 +230,5 @@ async def test_mcp_show_verifies_window_for_exact_launch(
         else:
             assert result["error"]["code"] == "path_denied"
         await clients.call("local", "task_request", args)
-        reads = ready_after if expected == "completed" else 4
+        reads = ready_after if expected == "completed" else 6
         assert calls == (["apps.launch"] + ["windows.list"] * reads if in_scope else [])

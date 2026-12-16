@@ -8,6 +8,9 @@ from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 
 BUNDLE_ID = family_windows.PRODUCTS["4allpass"][1]
 STATUS_ELEMENT = "fourallpass-vault-lock-status"
+# The desktop allows its private core 45 seconds before it creates the main window.
+_WINDOW_READ_DELAYS = (0, 0.1, 0.25, 0.5, 1, 2, 4, 8, 8, 8, 8, 8)
+_WINDOW_CONFIRMATION_SECONDS = 50
 LABELS = {
     "4AllPass · Locked": "locked",
     "4AllPass · Gesperrt": "locked",
@@ -258,26 +261,30 @@ async def show_app(bridge, principal, task_id, scope, running):
         ):
             raise UncertainExecution("fourallpass_show_unknown", "4AllPass launch identity was not confirmed")
 
-        generation = f"{started_at:.6f}"
-        # NSWorkspace can return before the app has published its first window.
-        arguments = {"owner_pid": pid, "expected_start": generation, "include_titles": False}
-        for delay in (0, 0.1, 0.25, 0.5):
-            if delay:
-                await asyncio.sleep(delay)
-            try:
-                bridge.security.authorize(principal, windows)
-                if await asyncio.to_thread(_registered_app) != path:
+    generation = f"{started_at:.6f}"
+    # NSWorkspace can return before the app has published its first window.
+    arguments = {"owner_pid": pid, "expected_start": generation, "include_titles": False}
+    try:
+        async with asyncio.timeout(_WINDOW_CONFIRMATION_SECONDS):
+            for delay in _WINDOW_READ_DELAYS:
+                if delay:
+                    await asyncio.sleep(delay)
+                try:
+                    bridge.security.authorize(principal, windows)
+                    if await asyncio.to_thread(_registered_app) != path:
+                        break
+                    current = await bridge.system_modules.execute(
+                        windows, arguments, principal=principal, task_id=task_id,
+                    )
+                except BridgeError:
                     break
-                current = await bridge.system_modules.execute(
-                    windows, arguments, principal=principal, task_id=task_id,
-                )
-            except BridgeError:
-                break
-            if any(
-                row.get("owner_pid") == pid and row.get("application_start") == generation
-                and type(row.get("layer")) is int and row["layer"] == 0
-                and row.get("on_screen") is True
-                for row in current.get("windows", ())
-            ) and await asyncio.to_thread(_registered_app) == path:
-                return {"window_status": "visible", "action_attempts": 1}
-        raise UncertainExecution("fourallpass_show_unknown", "An on-screen 4AllPass window was not confirmed")
+                if any(
+                    row.get("owner_pid") == pid and row.get("application_start") == generation
+                    and type(row.get("layer")) is int and row["layer"] == 0
+                    and row.get("on_screen") is True
+                    for row in current.get("windows", ())
+                ) and await asyncio.to_thread(_registered_app) == path:
+                    return {"window_status": "visible", "action_attempts": 1}
+    except TimeoutError:
+        pass
+    raise UncertainExecution("fourallpass_show_unknown", "An on-screen 4AllPass window was not confirmed")

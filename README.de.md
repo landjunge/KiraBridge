@@ -398,7 +398,7 @@ Die MCP-Abfrage `fourallpass_vault_status` verwendet PID und Startzeit aus `apps
 
 Zum Sperren dient `fourallpass.vault.lock` mit derselben PID und Startzeit. Der getrennt berechtigte Auftrag verwendet die aktuelle Sperrtaste. Erfolg setzt voraus, dass die Anzeige danach den gesperrten Tresor meldet. Bei unklarer Rückmeldung erfolgt kein weiterer Tastendruck. Für diese Prüfung muss der native Helfer die 4AllPass-Sperrtaste unterstützen.
 
-Der Auftrag `fourallpass.show` öffnet die registrierte Desktop-App einmal und bestätigt ein sichtbares Fenster des ermittelten Prozesses. Bei unklarer Rückmeldung erfolgt kein weiterer Öffnungsversuch. Der Aufrufer benötigt die Rechte für `fourallpass.show`, `apps.launch` und `windows.list`. Seine erlaubten Dateisystempfade müssen das registrierte App-Bundle einschließen. Eine bestehende Installation behält ihre konfigurierten Rechte beim Update.
+Der Auftrag `fourallpass.show` öffnet die registrierte Desktop-App einmal und berücksichtigt die Startzeit des lokalen Core, bevor er ein sichtbares Fenster desselben Prozesses bestätigt. Bei unklarer Rückmeldung erfolgt kein weiterer Öffnungsversuch. Der Aufrufer benötigt die Rechte für `fourallpass.show`, `apps.launch` und `windows.list`. Seine erlaubten Dateisystempfade müssen das registrierte App-Bundle einschließen. Eine bestehende Installation behält ihre konfigurierten Rechte beim Update.
 
 Für die Navigation im geöffneten Tresor dient `fourallpass.section.open` mit `entries`, `browser`, `access` oder `settings`. Die Rückmeldung bestätigt den geöffneten Bereich. Die Auswahl löst darin keine weitere Aktion aus.
 
