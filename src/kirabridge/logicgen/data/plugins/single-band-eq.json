@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:single-band-eq",
+ "name_en": "Single Band EQ",
+ "name_de": "Single Band EQ",
+ "kind": "audio_fx",
+ "category_en": "EQ",
+ "category_de": "Equalizer",
+ "menu_path_en": "Audio FX > EQ > Single Band EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 311,
+  "sub": 0
+ },
+ "presets_factory": 12,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edd13d/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Single Band EQ/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Single Band EQ",
+   "DefaultPluginMapping.plist: EMAG|0311|0000 = 'Single Band EQ'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": null
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"eq_mode","param_id":0,"name_en":"EQ Mode","name_de":"EQ Mode","name_source":"CSParameterOrder","type":"unknown","observed":{"min":0.0,"max":4.0,"presets":12,"distinct":[0.0,1.0,2.0,3.0,4.0]},"quickhelp":{"key":"311_0_1_val0","title_en":"Low Cut","title_de":"Low Cut"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_1_val0,311_0_1_val1,311_0_1_val2,311_0_1_val3","pst:12"]},"status":"ok"},
+  {"key":"frequency","param_id":1,"name_en":"Frequency","name_de":"Frequency","name_source":"CSParameterOrder","type":"knob","observed":{"min":100.0,"max":15000.0,"presets":12,"distinct":[100.0,200.0,1000.0,4000.0,7000.0,7800.0,10000.0,15000.0]},"quickhelp":{"key":"311_0_2","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_2","pst:12"]},"status":"ok"},
+  {"key":"slope","param_id":2,"name_en":"Slope","name_de":"Slope","name_source":"CSParameterOrder","type":"knob","observed":{"min":1.0,"max":4.0,"presets":12,"distinct":[1.0,4.0]},"quickhelp":{"key":"311_0_3","title_en":"Slope knob and field","title_de":"Drehregler und Feld „Slope“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_3","pst:12"]},"status":"ok"},
+  {"key":"gain","param_id":3,"name_en":"Gain","name_de":"Gain","name_source":"CSParameterOrder","type":"knob","observed":{"min":-6.0,"max":6.0,"presets":12},"quickhelp":{"key":"311_0_4","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_4","pst:12"]},"status":"ok"},
+  {"key":"q_factor","param_id":4,"name_en":"Q-Factor","name_de":"Q-Factor","name_source":"CSParameterOrder","type":"knob","observed":{"min":0.71,"max":0.71,"presets":12,"distinct":[0.71]},"quickhelp":{"key":"311_0_5","title_en":"Q Factor knob and field","title_de":"Drehregler und Feld „Q Factor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_5","pst:12"]},"status":"ok"},
+  {"key":"q_factor_5","param_id":5,"name_en":"Q-Factor","name_de":"Q-Factor","name_source":"CSParameterOrder","type":"knob","observed":{"min":0.71,"max":0.71,"presets":12,"distinct":[0.71]},"quickhelp":{"key":"311_0_6","title_en":"Q Factor knob and field","title_de":"Drehregler und Feld „Q Factor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:311_0_6","pst:12"]},"status":"ok"}
+ ]
+}

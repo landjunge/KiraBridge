@@ -1,0 +1,63 @@
+{
+ "plugin_id": "logic:vintage-mellotron",
+ "name_en": "Vintage Mellotron",
+ "name_de": "Vintage Mellotron",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > Vintage Mellotron",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 312,
+  "sub": 2
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcpe9a914b0/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcp0c924fa6/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Vintage Mellotron/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Vintage Mellotron",
+   "DefaultPluginMapping.plist: EMAG|0312|0002 = 'Vintage Mellotron'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"layer_1","param_id":19,"name_en":"Layer 1","name_de":"Layer 1","name_source":"CSParameterOrder","type":"menu","smart_control_label":"Sound 1","quickhelp":{"key":"312_2_20","title_en":"Sound A/B pop-up menus","title_de":"Einblendmenüs „Sound A/B“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_20"]},"status":"ok"},
+  {"key":"layer_2","param_id":20,"name_en":"Layer 2","name_de":"Layer 2","name_source":"CSParameterOrder","type":"menu","smart_control_label":"Sound 2","quickhelp":{"key":"312_2_21","title_en":"Sound A/B pop-up menus","title_de":"Einblendmenüs „Sound A/B“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_21"]},"status":"ok"},
+  {"key":"layer_blend","param_id":21,"name_en":"Layer Blend","name_de":"Layer Blend","name_source":"CSParameterOrder","type":"knob","smart_control_label":"Blend","quickhelp":{"key":"312_2_22","title_en":"Blend A/B knob","title_de":"Drehregler „Blend A/B“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_22"]},"status":"ok"},
+  {"key":"transpose_layer_1","param_id":22,"name_en":"Transpose Layer 1","name_de":"Transpose Layer 1","name_source":"CSParameterOrder","type":"button","smart_control_label":"Transpose 1","quickhelp":{"key":"312_2_23_0","title_en":"Sound A/B Transpose buttons","title_de":"Tasten „Sound A/B-Transposition“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_23_0,312_2_23_1,312_2_23_2"]},"status":"ok"},
+  {"key":"transpose_layer_2","param_id":23,"name_en":"Transpose Layer 2","name_de":"Transpose Layer 2","name_source":"CSParameterOrder","type":"button","smart_control_label":"Transpose 2","quickhelp":{"key":"312_2_24_0","title_en":"Sound A/B Transpose buttons","title_de":"Tasten „Sound A/B-Transposition“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_24_0,312_2_24_1,312_2_24_2"]},"status":"ok"},
+  {"key":"tape_speed","param_id":24,"name_en":"Tape speed","name_de":"Tape speed","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_2_25","title_en":"Tape Speed knob","title_de":"Drehregler „Tape Speed“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_25"]},"status":"ok"},
+  {"key":"tone","param_id":25,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_2_26","title_en":"Tone knob","title_de":"Drehregler „Tone“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_2_26"]},"status":"ok"},
+  {"key":"volume","param_id":26,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_2_27","title_en":"Volume knob","title_de":"Drehregler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:312_2_27"]},"status":"ok"},
+  {"key":"attack","param_id":27,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"release","param_id":28,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"}
+ ]
+}

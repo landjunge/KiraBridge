@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:randomizer",
+ "name_en": "Randomizer",
+ "name_de": "Randomizer",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Randomizer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 304,
+  "sub": 0
+ },
+ "presets_factory": 5,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce47f9d48e/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Randomizer",
+   "/Library/Application Support/Logic/Plug-In Settings/Randomizer",
+   "DefaultPluginMapping.plist: EMAG|0304|0000 = 'Randomizer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Randomizer/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"event_type","param_id":0,"name_en":"Event Type","name_de":"Event Type","name_source":"QuickHelp-Titel","type":"menu","default":{"value":129.0,"source":"#default.pst"},"observed":{"min":1.0,"max":131.0,"presets":5,"distinct":[1.0,128.0,129.0,131.0]},"quickhelp":{"key":"304_0_1","title_en":"Event Type pop-up menu","title_de":"Einblendmenü „Event Type“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_1","pst:5"]},"status":"unverified"},
+  {"key":"input_range","param_id":2,"name_en":"Input Range","name_de":"Input Range","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":5,"distinct":[0.0]},"quickhelp":{"key":"304_0_3","title_en":"Input Range sliders","title_de":"Schieberegler „Input Range“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_3","pst:5"]},"status":"unverified"},
+  {"key":"input_range_3","param_id":3,"name_en":"Input Range","name_de":"Input Range","name_source":"QuickHelp-Titel","type":"slider","default":{"value":127.0,"source":"#default.pst"},"observed":{"min":127.0,"max":127.0,"presets":5,"distinct":[127.0]},"quickhelp":{"key":"304_0_4","title_en":"Input Range sliders","title_de":"Schieberegler „Input Range“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_4","pst:5"]},"status":"unverified"},
+  {"key":"amount","param_id":4,"name_en":"Amount","name_de":"Amount","name_source":"QuickHelp-Titel","type":"slider","default":{"value":127.0,"source":"#default.pst"},"observed":{"min":1.0,"max":127.0,"presets":5,"distinct":[1.0,21.0,63.0,127.0]},"quickhelp":{"key":"304_0_5","title_en":"Amount slider","title_de":"Schieberegler „Amount“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_5","pst:5"]},"status":"unverified"},
+  {"key":"weight","param_id":5,"name_en":"Weight","name_de":"Weight","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":13.0,"presets":5,"distinct":[0.0,2.0,13.0]},"quickhelp":{"key":"304_0_6","title_en":"Weight slider","title_de":"Schieberegler „Weight“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_6","pst:5"]},"status":"unverified"},
+  {"key":"output_offset","param_id":6,"name_en":"Output Offset","name_de":"Output Offset","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":5,"distinct":[0.0,2.0]},"quickhelp":{"key":"304_0_7","title_en":"Output Offset slider","title_de":"Schieberegler „Output Offset“"},"installed":{"status":"ja","evidence":["QuickHelp:304_0_7","pst:5"]},"status":"unverified"}
+ ]
+}

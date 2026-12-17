@@ -1,0 +1,64 @@
+{
+ "plugin_id": "logic:chord-trigger",
+ "name_en": "Chord Trigger",
+ "name_de": "Chord Trigger",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Chord Trigger",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 308,
+  "sub": 0
+ },
+ "presets_factory": 54,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgceb57e806c/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgce9d7955e9/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Chord Trigger/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Chord Trigger",
+   "DefaultPluginMapping.plist: EMAG|0308|0000 = 'Chord Trigger'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Chord Trigger/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"single_multi","param_id":0,"name_en":"Single/Multi","name_de":"Single/Multi","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":54,"distinct":[0.0,1.0]},"quickhelp":{"key":"308_0_1","title_en":"Single/Multi Chord buttons","title_de":"Tasten „Single/Multi Chord“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:308_0_1","pst:54"]},"status":"ok"},
+  {"key":"range_low","param_id":1,"name_en":"Range Low","name_de":"Range Low","name_source":"CSParameterOrder","type":"unknown","default":{"value":21.0,"source":"#default.pst"},"observed":{"min":21.0,"max":60.0,"presets":54,"distinct":[21.0,36.0,40.0,60.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:54"]},"status":"ok"},
+  {"key":"range_high","param_id":2,"name_en":"Range High","name_de":"Range High","name_source":"CSParameterOrder","type":"unknown","default":{"value":108.0,"source":"#default.pst"},"observed":{"min":59.0,"max":108.0,"presets":54},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:54"]},"status":"ok"},
+  {"key":"trigger_key","param_id":3,"name_en":"Trigger Key","name_de":"Trigger Key","name_source":"CSParameterOrder","type":"unknown","default":{"value":57.0,"source":"#default.pst"},"observed":{"min":38.0,"max":107.0,"presets":54},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:54"]},"status":"ok"},
+  {"key":"learn","param_id":4,"name_en":"Learn","name_de":"Learn","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":54,"distinct":[0.0]},"quickhelp":{"key":"308_0_5","title_en":"Learn button","title_de":"Taste „Lernen“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:308_0_5","pst:54"]},"status":"ok"},
+  {"key":"clear","param_id":5,"name_en":"Clear","name_de":"Clear","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":54,"distinct":[0.0]},"quickhelp":{"key":"308_0_6","title_en":"Clear button","title_de":"Taste „Clear“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:308_0_6","pst:54"]},"status":"ok"},
+  {"key":"clear_all","param_id":6,"name_en":"Clear All","name_de":"Clear All","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":54,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:54"]},"status":"ok"},
+  {"key":"learn_remote","param_id":7,"name_en":"Learn Remote","name_de":"Learn Remote","name_source":"CSParameterOrder","type":"unknown","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":20.0,"presets":54,"distinct":[20.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:54"]},"status":"ok"},
+  {"key":"transpose","param_id":8,"name_en":"Transpose","name_de":"Transpose","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":12.0,"presets":54,"distinct":[-12.0,0.0,12.0]},"quickhelp":{"key":"308_0_9","title_en":"Chord Transpose field","title_de":"Feld „Akkord transponieren“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:308_0_9","pst:54"]},"status":"ok"}
+ ]
+}

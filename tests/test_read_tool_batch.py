@@ -158,6 +158,35 @@ async def test_application_writes_never_enter_read_batch(bridge, name):
         module._validated_calls(create_server(bridge), [{"tool": name, "arguments": {}}])
 
 
+async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch, tmp_path):
+    monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(tmp_path / "empty-family"))
+    server = create_server(bridge)
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    assert "Call without arguments to load" in tools["logic_knowledge"].description
+
+    phrases = {
+        "trockene Pop-Drums": "swedien-trockene-pop-drums",
+        "Techno-Übergang": "hawtin-loop-uebergang",
+        "Motiv vom Cello ans Horn": "pope-instrumentenuebergabe",
+    }
+    calls = [{"tool": "logic_knowledge"}] + [
+        {"tool": "logic_knowledge", "arguments": {"query": phrase}}
+        for phrase in phrases
+    ]
+    reply = await module.read_tool_batch(server, bridge, "local", calls)
+
+    assert reply["all_succeeded"]
+    skill, *searches = [item["result"]["structuredContent"] for item in reply["results"]]
+    assert skill["skill"] == "kira-logic"
+    assert "(README.md)" in skill["markdown"]
+    assert "(cards/" in skill["overview"]
+    for search, expected in zip(searches, phrases.values(), strict=True):
+        first = search["results"][0]
+        assert first["id"] == expected
+        assert first["sources"]
+        assert first["status"]
+
+
 async def test_application_read_uses_the_same_registered_handler_and_read_batch_path(bridge):
     server, seen = create_server(bridge), []
 

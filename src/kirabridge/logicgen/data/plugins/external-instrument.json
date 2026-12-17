@@ -1,0 +1,42 @@
+{
+ "plugin_id": "logic:external-instrument",
+ "name_en": "External Instrument",
+ "name_de": "External Instrument",
+ "kind": "instrument",
+ "category_en": "Utility",
+ "category_de": "Dienstprogramm-Instrumente",
+ "menu_path_en": "Instrument > Utility > External Instrument",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp12e7acdc/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcp13522b9b/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "nein",
+  "evidence": []
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

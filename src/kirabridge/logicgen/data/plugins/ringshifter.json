@@ -1,0 +1,79 @@
+{
+ "plugin_id": "logic:ringshifter",
+ "name_en": "Ringshifter",
+ "name_de": "Ringshifter",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Ringshifter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 252,
+  "sub": 0
+ },
+ "presets_factory": 31,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d070/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266e03b/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Ringshifter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Ringshifter",
+   "DefaultPluginMapping.plist: EMAG|0252|0000 = 'Ringshifter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Ringshifter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"frequency","param_id":1,"name_en":"Frequency","name_de":"Frequency","name_source":"CSParameterOrder","type":"unknown","default":{"value":-0.074,"source":"#default.pst"},"observed":{"min":-1.0,"max":0.86,"presets":31},"quickhelp":{"key":"252_0_2","title_en":"Frequency control","title_de":"Regler „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:252_0_2","pst:31"]},"status":"ok"},
+  {"key":"freq_shift_mode","param_id":3,"name_en":"Freq. Shift Mode","name_de":"Freq. Shift Mode","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"252_0_4_val0","title_en":"Linear/Exponential buttons","title_de":"Tasten „Linear/Exponential“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_4_val0,252_0_4_val1","pst:31"]},"status":"ok"},
+  {"key":"env_osc_modulation","param_id":4,"name_en":"Env->Osc Modulation","name_de":"Env->Osc Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.428,"max":0.986,"presets":31},"quickhelp":{"key":"252_0_5","title_en":"Env Follow slider and field","title_de":"Schieberegler und Feld „Env Follow“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:252_0_5","pst:31"]},"status":"ok"},
+  {"key":"lfo_osc_modulation","param_id":5,"name_en":"LFO->Osc Modulation","name_de":"LFO->Osc Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.244,"source":"#default.pst"},"observed":{"min":-0.338,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_6","title_en":"LFO slider and field","title_de":"Schieberegler und Feld „LFO“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:252_0_6","pst:31"]},"status":"ok"},
+  {"key":"operating_mode","param_id":7,"name_en":"Operating Mode","name_de":"Operating Mode","name_source":"CSParameterOrder","type":"button","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":0.0,"max":3.0,"presets":31,"distinct":[0.0,1.0,2.0,3.0]},"quickhelp":{"key":"252_0_8_val0","title_en":"OSC Ring Mod button","title_de":"Taste „OSC Ring Mod“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_8_val0,252_0_8_val1,252_0_8_val2,252_0_8_val3","pst:31"]},"status":"ok"},
+  {"key":"feedback","param_id":8,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":0.63,"source":"#default.pst"},"observed":{"min":0.0,"max":0.88,"presets":31},"quickhelp":{"key":"252_0_9","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:252_0_9","pst:31"]},"status":"ok"},
+  {"key":"stereo_width","param_id":9,"name_en":"Stereo Width","name_de":"Stereo Width","name_source":"CSParameterOrder","type":"knob","default":{"value":0.8,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_10","title_en":"Stereo Width knob and field","title_de":"Drehregler und Feld „Stereo Width“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:252_0_10","pst:31"]},"status":"ok"},
+  {"key":"dry_wet","param_id":11,"name_en":"Dry/Wet","name_de":"Dry/Wet","name_source":"CSParameterOrder","type":"knob","default":{"value":0.62,"source":"#default.pst"},"observed":{"min":0.25,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_12","title_en":"Dry/Wet knob and field","title_de":"Drehregler und Feld „Dry/Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:252_0_12","pst:31"]},"status":"ok"},
+  {"key":"env_dry_wet_modulation","param_id":12,"name_en":"Env->Dry/Wet Modulation","name_de":"Env->Dry/Wet Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_13","title_en":"Env Follow slider and field","title_de":"Schieberegler und Feld „Env Follow“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_13","pst:31"]},"status":"ok"},
+  {"key":"lfo_dry_wet_modulation","param_id":13,"name_en":"LFO->Dry/Wet Modulation","name_de":"LFO->Dry/Wet Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":0.58,"presets":31},"quickhelp":{"key":"252_0_14","title_en":"LFO slider and field","title_de":"Schieberegler und Feld „LFO“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_14","pst:31"]},"status":"ok"},
+  {"key":"env_follower_on","param_id":15,"name_en":"Env Follower On","name_de":"Env Follower On","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"252_0_16","title_en":"Power button","title_de":"Taste „Power“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_16","pst:31"]},"status":"ok"},
+  {"key":"env_sensivity","param_id":16,"name_en":"Env Sensivity","name_de":"Env Sensivity","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-10.0,"max":20.0,"presets":31,"distinct":[-10.0,0.0,5.5,6.0,8.0,10.5,16.0,20.0]},"quickhelp":{"key":"252_0_17","title_en":"Sensitivity slider and field","title_de":"Schieberegler und Feld „Sensitivity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:252_0_17","pst:31"]},"status":"ok"},
+  {"key":"env_attack","param_id":17,"name_en":"Env Attack","name_de":"Env Attack","name_source":"CSParameterOrder","type":"slider","default":{"value":0.1,"source":"#default.pst"},"observed":{"min":0.1,"max":83.0,"presets":31,"distinct":[0.1,1.4,2.8,3.3,16.0,21.0,83.0]},"quickhelp":{"key":"252_0_18","title_en":"Attack slider and field","title_de":"Schieberegler und Feld „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_18","pst:31"]},"status":"ok"},
+  {"key":"env_release","param_id":18,"name_en":"Env Release","name_de":"Env Release","name_source":"CSParameterOrder","type":"slider","default":{"value":0.1,"source":"#default.pst"},"observed":{"min":0.1,"max":130.0,"presets":31},"quickhelp":{"key":"252_0_19","title_en":"Decay slider and field","title_de":"Schieberegler und Feld „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_19","pst:31"]},"status":"ok"},
+  {"key":"lfo_on","param_id":20,"name_en":"LFO On","name_de":"LFO On","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"252_0_21","title_en":"Power button","title_de":"Taste „Power“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_21","pst:31"]},"status":"ok"},
+  {"key":"lfo_sync","param_id":21,"name_en":"LFO Sync","name_de":"LFO Sync","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"252_0_22","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_22","pst:31"]},"status":"ok"},
+  {"key":"lfo_rate","param_id":22,"name_en":"LFO Rate","name_de":"LFO Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0104,"max":8.0,"presets":31},"quickhelp":{"key":"252_0_23","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:252_0_23","pst:31"]},"status":"ok"},
+  {"key":"lfo_symmetry","param_id":23,"name_en":"LFO Symmetry","name_de":"LFO Symmetry","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_24","title_en":"Symmetry/Smooth sliders and fields","title_de":"Schieberegler und Felder „Symmetry“ und „Smooth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_24","pst:31"]},"status":"ok"},
+  {"key":"lfo_smooth","param_id":24,"name_en":"LFO Smooth","name_de":"LFO Smooth","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_25","title_en":"Symmetry/Smooth sliders and fields","title_de":"Schieberegler und Felder „Symmetry“ und „Smooth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_25","pst:31"]},"status":"ok"},
+  {"key":"delay_amount","param_id":26,"name_en":"Delay Amount","name_de":"Delay Amount","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31},"quickhelp":{"key":"252_0_27","title_en":"Level knob and field","title_de":"Drehregler und Feld „Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:252_0_27","pst:31"]},"status":"ok"},
+  {"key":"delay_sync","param_id":27,"name_en":"Delay Sync","name_de":"Delay Sync","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"252_0_28","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:252_0_28","pst:31"]},"status":"ok"},
+  {"key":"delay_time","param_id":28,"name_en":"Delay Time","name_de":"Delay Time","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":598.0,"presets":31},"quickhelp":{"key":"252_0_29","title_en":"Time knob and field","title_de":"Drehregler und Feld „Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:252_0_29","pst:31"]},"status":"ok"},
+  {"key":"lowcut","param_id":29,"name_en":"LowCut","name_de":"LowCut","name_source":"CSParameterOrder","type":"unknown","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":20.0,"presets":31,"distinct":[20.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:31"]},"status":"ok"},
+  {"key":"highcut","param_id":30,"name_en":"HighCut","name_de":"HighCut","name_source":"CSParameterOrder","type":"unknown","default":{"value":10000.0,"source":"#default.pst"},"observed":{"min":10000.0,"max":10000.0,"presets":31,"distinct":[10000.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:31"]},"status":"ok"}
+ ]
+}

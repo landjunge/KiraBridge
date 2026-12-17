@@ -1,0 +1,74 @@
+{
+ "plugin_id": "logic:chromaglow",
+ "name_en": "ChromaGlow",
+ "name_de": "ChromaGlow",
+ "kind": "audio_fx",
+ "category_en": "Distortion",
+ "category_de": "Verzerrungseffekte (Distortion)",
+ "menu_path_en": "Audio FX > Distortion > ChromaGlow",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 321,
+  "sub": 0
+ },
+ "presets_factory": 134,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp0a30400b/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/ChromaGlow"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/ChromaGlow/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"model","param_id":1,"name_en":"Model","name_de":"Model","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4.0,"presets":134,"distinct":[0.0,1.0,2.0,3.0,4.0]},"quickhelp":{"key":"321_0_2","title_en":"Model pop-up menu","title_de":"Einblendmenü „Model“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_2","pst:134"]},"status":"unverified"},
+  {"key":"style","param_id":2,"name_en":"Style","name_de":"Style","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_3","title_en":"Style pop-up menu","title_de":"Einblendmenü „Style“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_3","pst:134"]},"status":"unverified"},
+  {"key":"style_3","param_id":3,"name_en":"Style","name_de":"Style","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_4","title_en":"Style pop-up menu","title_de":"Einblendmenü „Style“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_4","pst:134"]},"status":"unverified"},
+  {"key":"style_4","param_id":4,"name_en":"Style","name_de":"Style","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_5","title_en":"Style pop-up menu","title_de":"Einblendmenü „Style“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_5","pst:134"]},"status":"unverified"},
+  {"key":"style_5","param_id":5,"name_en":"Style","name_de":"Style","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_6","title_en":"Style pop-up menu","title_de":"Einblendmenü „Style“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_6","pst:134"]},"status":"unverified"},
+  {"key":"style_6","param_id":6,"name_en":"Style","name_de":"Style","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_7","title_en":"Style pop-up menu","title_de":"Einblendmenü „Style“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_7","pst:134"]},"status":"unverified"},
+  {"key":"level_in","param_id":7,"name_en":"Level In","name_de":"Level In","name_source":"QuickHelp-Titel","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":7.2,"presets":134,"distinct":[0.0,1.0,1.5,3.9,7.2]},"quickhelp":{"key":"321_0_8","title_en":"Level In field","title_de":"Feld „Level In“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_8","pst:134"]},"status":"unverified"},
+  {"key":"level_out","param_id":8,"name_en":"Level Out","name_de":"Level Out","name_source":"QuickHelp-Titel","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-7.9,"max":1.0,"presets":134},"quickhelp":{"key":"321_0_9","title_en":"Level Out field","title_de":"Feld „Level Out“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_9","pst:134"]},"status":"unverified"},
+  {"key":"mix","param_id":9,"name_en":"Mix","name_de":"Mix","name_source":"QuickHelp-Titel","type":"field","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":56.0,"max":100.0,"presets":134,"distinct":[56.0,60.0,70.0,72.0,80.0,90.0,100.0]},"quickhelp":{"key":"321_0_10","title_en":"Mix field","title_de":"Mix-Feld"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_10","pst:134"]},"status":"unverified"},
+  {"key":"drive","param_id":10,"name_en":"Drive","name_de":"Drive","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":134},"quickhelp":{"key":"321_0_11","title_en":"Drive knob and field","title_de":"Drehregler und Feld „Drive“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_11","pst:134"]},"status":"unverified"},
+  {"key":"high_cut","param_id":12,"name_en":"High Cut","name_de":"High Cut","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_13","title_en":"High Cut button","title_de":"Taste „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_13","pst:134"]},"status":"unverified"},
+  {"key":"slope","param_id":13,"name_en":"Slope","name_de":"Slope","name_source":"QuickHelp-Titel","type":"menu","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":1.0,"max":8.0,"presets":134,"distinct":[1.0,2.0,3.0,4.0,6.0,8.0]},"quickhelp":{"key":"321_0_14","title_en":"Slope pop-up menu","title_de":"Einblendmenü „Slope“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_14","pst:134"]},"status":"unverified"},
+  {"key":"pre_post","param_id":14,"name_en":"Pre/Post","name_de":"Pre/Post","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_15","title_en":"Pre/Post buttons","title_de":"Pre/Post-Tasten"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_15","pst:134"]},"status":"unverified"},
+  {"key":"frequency","param_id":15,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","default":{"value":4000.0,"source":"#default.pst"},"observed":{"min":78.0,"max":20000.0,"presets":134},"quickhelp":{"key":"321_0_16","title_en":"Frequency field","title_de":"Feld „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_16","pst:134"]},"status":"unverified"},
+  {"key":"resonance","param_id":16,"name_en":"Resonance","name_de":"Resonance","name_source":"QuickHelp-Titel","type":"field","default":{"value":0.71,"source":"#default.pst"},"observed":{"min":0.1,"max":100.0,"presets":134},"quickhelp":{"key":"321_0_17","title_en":"Resonance field","title_de":"Markierungsfeld „Resonance“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_17","pst:134"]},"status":"unverified"},
+  {"key":"low_cut","param_id":17,"name_en":"Low Cut","name_de":"Low Cut","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_18","title_en":"Low Cut button","title_de":"Taste „Low-Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_18","pst:134"]},"status":"unverified"},
+  {"key":"slope_18","param_id":18,"name_en":"Slope","name_de":"Slope","name_source":"QuickHelp-Titel","type":"menu","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":1.0,"max":8.0,"presets":134,"distinct":[1.0,2.0,3.0,4.0,6.0,8.0]},"quickhelp":{"key":"321_0_19","title_en":"Slope pop-up menu","title_de":"Einblendmenü „Slope“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_19","pst:134"]},"status":"unverified"},
+  {"key":"pre_post_19","param_id":19,"name_en":"Pre/Post","name_de":"Pre/Post","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_20","title_en":"Pre/Post buttons","title_de":"Pre/Post-Tasten"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_20","pst:134"]},"status":"unverified"},
+  {"key":"frequency_20","param_id":20,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","default":{"value":500.0,"source":"#default.pst"},"observed":{"min":20.0,"max":20000.0,"presets":134},"quickhelp":{"key":"321_0_21","title_en":"Frequency field","title_de":"Feld „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_21","pst:134"]},"status":"unverified"},
+  {"key":"resonance_21","param_id":21,"name_en":"Resonance","name_de":"Resonance","name_source":"QuickHelp-Titel","type":"field","default":{"value":0.71,"source":"#default.pst"},"observed":{"min":0.1,"max":100.0,"presets":134},"quickhelp":{"key":"321_0_22","title_en":"Resonance field","title_de":"Markierungsfeld „Resonance“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_22","pst:134"]},"status":"unverified"},
+  {"key":"bypass_below","param_id":22,"name_en":"Bypass Below","name_de":"Bypass Below","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":134,"distinct":[0.0,1.0]},"quickhelp":{"key":"321_0_23","title_en":"Bypass Below button","title_de":"Taste „Bypass Below“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_23","pst:134"]},"status":"unverified"},
+  {"key":"bypass_below_23","param_id":23,"name_en":"Bypass Below","name_de":"Bypass Below","name_source":"QuickHelp-Titel","type":"field","default":{"value":120.0,"source":"#default.pst"},"observed":{"min":20.0,"max":6300.0,"presets":134},"quickhelp":{"key":"321_0_24","title_en":"Bypass Below field","title_de":"Feld „Bypass Below“"},"installed":{"status":"ja","evidence":["QuickHelp:321_0_24","pst:134"]},"status":"unverified"}
+ ]
+}

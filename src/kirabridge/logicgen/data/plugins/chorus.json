@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:chorus",
+ "name_en": "Chorus",
+ "name_de": "Chorus",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Chorus",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 145,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d395/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifc1b9a9e/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Chorus/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Chorus",
+   "DefaultPluginMapping.plist: EMAG|0145|0000 = 'Chorus'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Chorus/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":30.0,"max":84.0,"presets":8,"distinct":[30.0,32.0,37.0,45.0,50.0,58.0,84.0]},"quickhelp":{"key":"145_0_1","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:145_0_1","pst:8"]},"status":"ok"},
+  {"key":"intensity","param_id":1,"name_en":"Intensity","name_de":"Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":9.0,"max":90.0,"presets":8,"distinct":[9.0,10.0,14.0,20.0,37.0,64.0,89.0,90.0]},"quickhelp":{"key":"145_0_2","title_en":"Intensity knob and field","title_de":"Drehregler und Feld „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:145_0_2","pst:8"]},"status":"ok"},
+  {"key":"rate","param_id":2,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.0667,"max":5.0,"presets":8,"distinct":[0.0667,0.1667,0.3333,0.5,0.6,0.7333,5.0]},"quickhelp":{"key":"145_0_3","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:145_0_3","pst:8"]},"status":"ok"},
+  {"key":"d_mode","param_id":3,"name_en":"D-Mode","name_de":"D-Mode","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"145_0_4","title_en":"D-Mode button","title_de":"D-Modus-Tasten"},"installed":{"status":"ja","evidence":["QuickHelp:145_0_4"]},"status":"unverified"}
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:stereo-spread",
+ "name_en": "Stereo Spread",
+ "name_de": "Stereo Spread",
+ "kind": "audio_fx",
+ "category_en": "Imaging",
+ "category_de": "Imaging-Prozessoren",
+ "menu_path_en": "Audio FX > Imaging > Stereo Spread",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 198,
+  "sub": 0
+ },
+ "presets_factory": 6,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef240df26/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifdc005b4/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifbfa5311/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Stereo Spread/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Stereo Spread",
+   "DefaultPluginMapping.plist: EMAG|0198|0000 = 'Stereo Spread'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Stereo Spread/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"lower_frequency","param_id":0,"name_en":"Lower Frequency","name_de":"Lower Frequency","name_source":"CSParameterOrder","type":"slider","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":2500.0,"presets":6,"distinct":[20.0,40.0,680.0,780.0,2500.0]},"quickhelp":{"key":"198_0_1","title_en":"Upper/Lower Frequency slider and fields","title_de":"Schieberegler und Felder „Upper Frequency“ und „Lower Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:198_0_1","pst:6"]},"status":"ok"},
+  {"key":"upper_frequency","param_id":1,"name_en":"Upper Frequency","name_de":"Upper Frequency","name_source":"CSParameterOrder","type":"slider","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":12300.0,"max":20000.0,"presets":6,"distinct":[12300.0,13200.0,14200.0,20000.0]},"quickhelp":{"key":"198_0_2","title_en":"Upper/Lower Frequency slider and fields","title_de":"Schieberegler und Felder „Upper Frequency“ und „Lower Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:198_0_2","pst:6"]},"status":"ok"},
+  {"key":"order","param_id":2,"name_en":"Order","name_de":"Order","name_source":"CSParameterOrder","type":"knob","default":{"value":12.0,"source":"#default.pst"},"observed":{"min":8.0,"max":12.0,"presets":6,"distinct":[8.0,12.0]},"quickhelp":{"key":"198_0_3","title_en":"Order knob and field","title_de":"Drehregler und Feld „Order“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:198_0_3","pst:6"]},"status":"ok"},
+  {"key":"lower_intensity","param_id":3,"name_en":"Lower Intensity","name_de":"Lower Intensity","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":-48.0,"max":100.0,"presets":6,"distinct":[-48.0,8.0,10.0,14.0,24.0,100.0]},"quickhelp":{"key":"198_0_4","title_en":"Lower Intensity slider and field","title_de":"Schieberegler und Feld „Lower Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:198_0_4","pst:6"]},"status":"ok"},
+  {"key":"upper_intensity","param_id":4,"name_en":"Upper Intensity","name_de":"Upper Intensity","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":-60.0,"max":100.0,"presets":6,"distinct":[-60.0,42.0,52.0,54.0,60.0,100.0]},"quickhelp":{"key":"198_0_5","title_en":"Upper Intensity slider and field","title_de":"Schieberegler und Feld „Upper Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:198_0_5","pst:6"]},"status":"ok"}
+ ]
+}

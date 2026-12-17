@@ -1,0 +1,72 @@
+{
+ "plugin_id": "logic:phaser",
+ "name_en": "Phaser",
+ "name_de": "Phaser",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Phaser",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 152,
+  "sub": 0
+ },
+ "presets_factory": 14,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266e1ef/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifc1ba0d7/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Phaser/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Phaser",
+   "DefaultPluginMapping.plist: EMAG|0152|0000 = 'Phaser'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Phaser/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"rate_lfo_1","param_id":0,"name_en":"Rate LFO 1","name_de":"Rate LFO 1","name_source":"CSParameterOrder","type":"knob","default":{"value":0.24,"source":"#default.pst"},"observed":{"min":0.0,"max":0.76,"presets":14},"quickhelp":{"key":"152_0_1","title_en":"Rate 1/2 knobs and fields","title_de":"Drehregler und Felder „Rate 1/2“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_1","pst:14"]},"status":"ok"},
+  {"key":"rate_lfo_2","param_id":1,"name_en":"Rate LFO 2","name_de":"Rate LFO 2","name_source":"CSParameterOrder","type":"knob","default":{"value":0.48,"source":"#default.pst"},"observed":{"min":0.0,"max":10.0,"presets":14},"quickhelp":{"key":"152_0_2","title_en":"Rate 1/2 knobs and fields","title_de":"Drehregler und Felder „Rate 1/2“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_2","pst:14"]},"status":"ok"},
+  {"key":"lfo_mix","param_id":2,"name_en":"LFO Mix","name_de":"LFO Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":0.0,"max":50.0,"presets":14,"distinct":[0.0,10.0,13.0,17.0,40.0,46.0,50.0]},"quickhelp":{"key":"152_0_3","title_en":"(LFO) Mix slider and fields","title_de":"Schieberegler und Felder „LFO Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_3","pst:14"]},"status":"ok"},
+  {"key":"feedback","param_id":3,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":82.0,"presets":14},"quickhelp":{"key":"152_0_4","title_en":"Level knob and field","title_de":"Drehregler und Feld „Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_4","pst:14"]},"status":"ok"},
+  {"key":"sweep_floor","param_id":4,"name_en":"Sweep Floor","name_de":"Sweep Floor","name_source":"CSParameterOrder","type":"slider","default":{"value":550.0,"source":"#default.pst"},"observed":{"min":140.0,"max":8700.0,"presets":14},"quickhelp":{"key":"152_0_5","title_en":"Ceiling/Floor sliders and fields","title_de":"Schieberegler und Felder „Ceiling“ und „Floor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_5,152_0_5_6","pst:14"]},"status":"ok"},
+  {"key":"sweep_ceiling","param_id":5,"name_en":"Sweep Ceiling","name_de":"Sweep Ceiling","name_source":"CSParameterOrder","type":"slider","default":{"value":13200.0,"source":"#default.pst"},"observed":{"min":1300.0,"max":20000.0,"presets":14},"quickhelp":{"key":"152_0_6","title_en":"Ceiling/Floor sliders and fields","title_de":"Schieberegler und Felder „Ceiling“ und „Floor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_6","pst:14"]},"status":"ok"},
+  {"key":"order","param_id":6,"name_en":"Order","name_de":"Order","name_source":"CSParameterOrder","type":"knob","default":{"value":12.0,"source":"#default.pst"},"observed":{"min":5.0,"max":12.0,"presets":14,"distinct":[5.0,6.0,8.0,10.0,12.0]},"quickhelp":{"key":"152_0_7","title_en":"Stages knob and field","title_de":"Drehregler und Feld „Stages“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_0_7","pst:14"]},"status":"ok"},
+  {"key":"lfo_env_follow","param_id":7,"name_en":"LFO Env Follow","name_de":"LFO Env Follow","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-20.0,"max":100.0,"presets":14,"distinct":[-20.0,0.0,12.0,36.0,100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:14"]},"status":"ok"},
+  {"key":"phase","param_id":8,"name_en":"Phase","name_de":"Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":180.0,"source":"#default.pst"},"observed":{"min":-180.0,"max":180.0,"presets":14,"distinct":[-180.0,-60.0,-10.0,0.0,10.0,40.0,90.0,180.0]},"quickhelp":{"key":"152_0_9","title_en":"Phase knob and field","title_de":"Drehregler und Feld „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:152_0_9","pst:14"]},"status":"ok"},
+  {"key":"output_mix","param_id":9,"name_en":"Output Mix","name_de":"Output Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":50.0,"presets":14,"distinct":[-100.0,50.0]},"quickhelp":{"key":"152_0_10","title_en":"(Out) Mix slider and field","title_de":"Schieberegler und Feld „LFO Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:152_0_10","pst:14"]},"status":"ok"},
+  {"key":"env_follow","param_id":10,"name_en":"Env Follow","name_de":"Env Follow","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":14,"distinct":[0.0,100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:14"]},"status":"ok"},
+  {"key":"warmth","param_id":11,"name_en":"Warmth","name_de":"Warmth","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":14,"distinct":[0.0,1.0]},"quickhelp":{"key":"152_0_12","title_en":"Warmth button","title_de":"Taste „Warmth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:152_0_12","pst:14"]},"status":"ok"},
+  {"key":"fb_filter","param_id":12,"name_en":"FB Filter","name_de":"FB Filter","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":14,"distinct":[0.0,1.0]},"quickhelp":{"key":"152_0_13","title_en":"Filter button","title_de":"Taste „Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:152_0_13","pst:14"]},"status":"ok"},
+  {"key":"lp_cutoff","param_id":13,"name_en":"LP Cutoff","name_de":"LP Cutoff","name_source":"CSParameterOrder","type":"slider","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":7500.0,"max":20000.0,"presets":14,"distinct":[7500.0,20000.0]},"quickhelp":{"key":"152_0_14","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:152_0_14","pst:14"]},"status":"ok"},
+  {"key":"hp_cutoff","param_id":14,"name_en":"HP Cutoff","name_de":"HP Cutoff","name_source":"CSParameterOrder","type":"slider","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":280.0,"presets":14,"distinct":[20.0,280.0]},"quickhelp":{"key":"152_0_15","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:152_0_15","pst:14"]},"status":"ok"},
+  {"key":"distribution","param_id":16,"name_en":"Distribution","name_de":"Distribution","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"152_0_17","title_en":"Distribution pop-up menu","title_de":"Einblendmenü „Distribution“"},"installed":{"status":"ja","evidence":["QuickHelp:152_0_17"]},"status":"unverified"},
+  {"key":"sweep_mode","param_id":20,"name_en":"Sweep Mode","name_de":"Sweep Mode","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"152_0_21","title_en":"Sweep Mode pop-up menu","title_de":"Einblendmenü „Sweep Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:152_0_21"]},"status":"unverified"}
+ ]
+}

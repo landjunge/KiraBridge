@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:flanger",
+ "name_en": "Flanger",
+ "name_de": "Flanger",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Flanger",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 146,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266e2fc/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Flanger/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Flanger",
+   "DefaultPluginMapping.plist: EMAG|0146|0000 = 'Flanger'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Flanger/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":10.0,"max":100.0,"presets":10},"quickhelp":{"key":"146_0_1","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:146_0_1","pst:10"]},"status":"ok"},
+  {"key":"intensity","param_id":1,"name_en":"Intensity","name_de":"Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":6.5,"max":100.0,"presets":10},"quickhelp":{"key":"146_0_2","title_en":"Intensity knob and field","title_de":"Drehregler und Feld „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:146_0_2","pst:10"]},"status":"ok"},
+  {"key":"rate","param_id":2,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.1333,"source":"#default.pst"},"observed":{"min":0.0,"max":1.5667,"presets":10,"distinct":[0.0,0.0333,0.0667,0.1,0.1333,0.3333,0.3667,1.5667]},"quickhelp":{"key":"146_0_3","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:146_0_3","pst:10"]},"status":"ok"},
+  {"key":"feedback","param_id":3,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":67.0,"source":"#default.pst"},"observed":{"min":-93.0,"max":95.0,"presets":10},"quickhelp":{"key":"146_0_4","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:146_0_4","pst:10"]},"status":"ok"},
+  {"key":"sync","param_id":4,"name_en":"Sync","name_de":"Sync","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"146_0_5","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["QuickHelp:146_0_5"]},"status":"unverified"}
+ ]
+}

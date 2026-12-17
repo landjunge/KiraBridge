@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:scanner-vibrato",
+ "name_en": "Scanner Vibrato",
+ "name_de": "Scanner Vibrato",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Scanner Vibrato",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 229,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266e44b/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsia12b335/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Scanner Vibrato/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Scanner Vibrato",
+   "DefaultPluginMapping.plist: EMAG|0229|0000 = 'Scanner Vibrato'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Scanner Vibrato/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"vibrato","param_id":0,"name_en":"Vibrato","name_de":"Vibrato","name_source":"CSParameterOrder","type":"knob","default":{"value":6.0,"source":"#default.pst"},"observed":{"min":1.0,"max":6.0,"presets":10,"distinct":[1.0,2.0,3.0,4.0,5.0,6.0]},"quickhelp":{"key":"229_0_1","title_en":"Type knob","title_de":"Drehregler „Type“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:229_0_1","pst:10"]},"status":"ok"},
+  {"key":"chorus_int","param_id":1,"name_en":"Chorus Int","name_de":"Chorus Int","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":0.52,"presets":10},"quickhelp":{"key":"229_0_2","title_en":"Depth knob and field","title_de":"Drehregler und Feld „Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:229_0_2","pst:10"]},"status":"ok"},
+  {"key":"vibrato_rate_left","param_id":2,"name_en":"Vibrato Rate Left","name_de":"Vibrato Rate Left","name_source":"CSParameterOrder","type":"knob","default":{"value":6.85,"source":"#default.pst"},"observed":{"min":1.7,"max":6.85,"presets":10},"quickhelp":{"key":"229_0_3","title_en":"Rate Left knob and field","title_de":"Drehregler und Feld „Rate Left“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:229_0_3","pst:10"]},"status":"ok"},
+  {"key":"vibrato_rate_right","param_id":3,"name_en":"Vibrato Rate Right","name_de":"Vibrato Rate Right","name_source":"CSParameterOrder","type":"knob","default":{"value":6.85,"source":"#default.pst"},"observed":{"min":2.2,"max":6.85,"presets":10},"quickhelp":{"key":"229_0_4","title_en":"Rate Right knob and field","title_de":"Drehregler und Feld „Rate Right“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:229_0_4","pst:10"]},"status":"ok"},
+  {"key":"stereo_phase","param_id":4,"name_en":"Stereo Phase","name_de":"Stereo Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":-10.0,"source":"#default.pst"},"observed":{"min":-10.0,"max":340.0,"presets":10,"distinct":[-10.0,110.0,200.0,220.0,280.0,340.0]},"quickhelp":{"key":"229_0_5","title_en":"Stereo Phase knob and field","title_de":"Drehregler und Feld „Stereo Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:229_0_5","pst:10"]},"status":"ok"}
+ ]
+}

@@ -1,0 +1,76 @@
+{
+ "plugin_id": "logic:modulator",
+ "name_en": "Modulator",
+ "name_de": "Modulator",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Modulator",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 309,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce105de089/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifb88813d/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifb8879e6/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Modulator",
+   "/Library/Application Support/Logic/Plug-In Settings/Modulator",
+   "DefaultPluginMapping.plist: EMAG|0309|0000 = 'Modulator'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Modulator/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"sync","param_id":2,"name_en":"Sync","name_de":"Sync","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":10,"distinct":[1.0]},"quickhelp":{"key":"309_0_3","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_3","pst:10"]},"status":"unverified"},
+  {"key":"waveform_shape","param_id":3,"name_en":"Waveform Shape","name_de":"Waveform Shape","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":3.0,"presets":10,"distinct":[0.0,1.0,3.0]},"quickhelp":{"key":"309_0_4","title_en":"Waveform Shape buttons","title_de":"Tasten „Waveform Shape“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_4","pst:10"]},"status":"unverified"},
+  {"key":"symmetry","param_id":4,"name_en":"Symmetry","name_de":"Symmetry","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.03,"max":0.0,"presets":10,"distinct":[-0.03,0.0]},"quickhelp":{"key":"309_0_5","title_en":"Symmetry slider","title_de":"Schieberegler „Symmetry“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_5","pst:10"]},"status":"unverified"},
+  {"key":"rate","param_id":5,"name_en":"Rate","name_de":"Rate","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.25,"source":"#default.pst"},"observed":{"min":0.0625,"max":4.0,"presets":10,"distinct":[0.0625,0.25,1.0,4.0]},"quickhelp":{"key":"309_0_6","title_en":"Rate knob","title_de":"Drehregler „Rate“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_6","pst:10"]},"status":"unverified"},
+  {"key":"env_to_lfo_rate","param_id":6,"name_en":"Env to LFO Rate","name_de":"Env to LFO Rate","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":56.0,"presets":10,"distinct":[-100.0,0.0,56.0]},"quickhelp":{"key":"309_0_7","title_en":"Env to LFO Rate knob","title_de":"Drehregler „Env to LFO Rate“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_7","pst:10"]},"status":"unverified"},
+  {"key":"env_to_lfo_amp","param_id":7,"name_en":"Env to LFO Amp","name_de":"Env to LFO Amp","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":10,"distinct":[0.0,100.0]},"quickhelp":{"key":"309_0_8","title_en":"Env to LFO Amp knob","title_de":"Drehregler „Env to LFO Amp“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_8","pst:10"]},"status":"unverified"},
+  {"key":"steps_per_lfo_cycle_smoothing","param_id":8,"name_en":"Steps per LFO Cycle (Smoothing)","name_de":"Steps per LFO Cycle (Smoothing)","name_source":"QuickHelp-Titel","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":2.0,"max":100.0,"presets":10,"distinct":[2.0,100.0]},"quickhelp":{"key":"309_0_9","title_en":"Steps per LFO Cycle (Smoothing) slider and field","title_de":"Schieberegler und Feld „Steps per LFO Cycle (Smoothing)“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_9","pst:10"]},"status":"unverified"},
+  {"key":"steps_per_lfo_cycle_smoothing_9","param_id":9,"name_en":"Steps per LFO Cycle (Smoothing)","name_de":"Steps per LFO Cycle (Smoothing)","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":10,"distinct":[0.0,1.0]},"quickhelp":{"key":"309_0_10","title_en":"Steps per LFO Cycle (Smoothing) slider and field","title_de":"Schieberegler und Feld „Steps per LFO Cycle (Smoothing)“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_10","pst:10"]},"status":"unverified"},
+  {"key":"trigger","param_id":10,"name_en":"Trigger","name_de":"Trigger","name_source":"QuickHelp-Titel","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":10,"distinct":[0.0]},"quickhelp":{"key":"309_0_11","title_en":"Trigger switch","title_de":"Schalter „Trigger“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_11","pst:10"]},"status":"unverified"},
+  {"key":"trigger_11","param_id":11,"name_en":"Trigger","name_de":"Trigger","name_source":"QuickHelp-Titel","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":10,"distinct":[0.0,2.0]},"quickhelp":{"key":"309_0_12","title_en":"Trigger switch","title_de":"Schalter „Trigger“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_12","pst:10"]},"status":"unverified"},
+  {"key":"delay","param_id":12,"name_en":"Delay","name_de":"Delay","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":10,"distinct":[0.0]},"quickhelp":{"key":"309_0_13","title_en":"Delay","title_de":"Delay"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_13","pst:10"]},"status":"unverified"},
+  {"key":"attack","param_id":13,"name_en":"Attack","name_de":"Attack","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":0.0,"max":3200.0,"presets":10,"distinct":[0.0,430.0,1000.0,3200.0]},"quickhelp":{"key":"309_0_14","title_en":"Attack","title_de":"Attack"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_14","pst:10"]},"status":"unverified"},
+  {"key":"hold","param_id":14,"name_en":"Hold","name_de":"Hold","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10000.0,"presets":10,"distinct":[0.0,1000.0,10000.0]},"quickhelp":{"key":"309_0_15","title_en":"Hold","title_de":"Hold"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_15","pst:10"]},"status":"unverified"},
+  {"key":"release","param_id":15,"name_en":"Release","name_de":"Release","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":220.0,"max":10000.0,"presets":10,"distinct":[220.0,400.0,1000.0,1400.0,2900.0,3200.0,10000.0]},"quickhelp":{"key":"309_0_16","title_en":"Release","title_de":"Release"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_16","pst:10"]},"status":"unverified"},
+  {"key":"steps_per_env_elope_pass","param_id":16,"name_en":"Steps per Env(elope) Pass","name_de":"Steps per Env(elope) Pass","name_source":"QuickHelp-Titel","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":100.0,"max":100.0,"presets":10,"distinct":[100.0]},"quickhelp":{"key":"309_0_17","title_en":"Steps per Env(elope) Pass slider and field","title_de":"Schieberegler und Feld „Steps per Env Pass“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_17","pst:10"]},"status":"unverified"},
+  {"key":"output_level","param_id":17,"name_en":"Output Level","name_de":"Output Level","name_source":"QuickHelp-Titel","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.25,"max":1.0,"presets":10,"distinct":[0.25,0.5,1.0]},"quickhelp":{"key":"309_0_18","title_en":"Output Level slider","title_de":"Schieberegler „Output Level“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_18","pst:10"]},"status":"unverified"},
+  {"key":"to","param_id":18,"name_en":"To","name_de":"To","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":131.0,"presets":10,"distinct":[1.0,131.0]},"quickhelp":{"key":"309_0_19","title_en":"To pop-up menu","title_de":"Einblendmenü „To“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_19","pst:10"]},"status":"unverified"},
+  {"key":"output_level_19","param_id":19,"name_en":"Output Level","name_de":"Output Level","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.5,"max":1.0,"presets":10,"distinct":[0.5,1.0]},"quickhelp":{"key":"309_0_20","title_en":"Output Level slider","title_de":"Schieberegler „Output Level“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_20","pst:10"]},"status":"unverified"},
+  {"key":"to_20","param_id":20,"name_en":"To","name_de":"To","name_source":"QuickHelp-Titel","type":"menu","default":{"value":-1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":131.0,"presets":10,"distinct":[-1.0,1.0,131.0]},"quickhelp":{"key":"309_0_21","title_en":"To pop-up menu","title_de":"Einblendmenü „To“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_21","pst:10"]},"status":"unverified"},
+  {"key":"similarity","param_id":22,"name_en":"Similarity","name_de":"Similarity","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":10,"distinct":[0.0]},"quickhelp":{"key":"309_0_23","title_en":"Similarity slider","title_de":"Schieberegler „Similarity“"},"installed":{"status":"ja","evidence":["QuickHelp:309_0_23","pst:10"]},"status":"unverified"}
+ ]
+}

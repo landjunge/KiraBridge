@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:analog-mono",
+ "name_en": "Analog Mono",
+ "name_de": "Analog Mono",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Analog Mono",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 68
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1e9814/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Mono",
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Mono",
+   "DefaultPluginMapping.plist: EMAG|0214|0068 = 'Analog Mono'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_40"]},"status":"ok"},
+  {"key":"glide","param_id":181,"name_en":"Glide","name_de":"Glide","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_182","title_en":"Glide slider","title_de":"Schieberegler „Glide“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_182"]},"status":"ok"},
+  {"key":"mix","param_id":182,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_183","title_en":"Mix slider","title_de":"Schieberegler „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_183"]},"status":"ok"},
+  {"key":"cutoff","param_id":183,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_184","title_en":"Cutoff slider","title_de":"Schieberegler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_184"]},"status":"ok"},
+  {"key":"resonance","param_id":184,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_185","title_en":"Resonance slider","title_de":"Schieberegler „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_185"]},"status":"ok"},
+  {"key":"attack","param_id":185,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_186","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_186"]},"status":"ok"},
+  {"key":"decay","param_id":186,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_187","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_187"]},"status":"ok"},
+  {"key":"richness","param_id":187,"name_en":"Richness","name_de":"Richness","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_68_188","title_en":"Richness slider","title_de":"Schieberegler „Richness“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_68_188"]},"status":"ok"}
+ ]
+}

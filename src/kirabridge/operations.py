@@ -116,6 +116,7 @@ for _name in (
     "agent.execute",
     "midi.send",
     "logic.control",
+    "logic.project_generate",
     "etc.select_channel",
     "etc.record_group",
     "etc.select_group",
@@ -163,6 +164,8 @@ for _name in (
         if _name == "platform.status"
         else "accessibility.action"
         if _name == "logic.control"
+        else "file.write"
+        if _name == "logic.project_generate"
         else "admin.execute"
         if _name
         in {

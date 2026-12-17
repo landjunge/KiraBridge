@@ -1,0 +1,47 @@
+{
+ "plugin_id": "logic:down-mixer",
+ "name_en": "Down Mixer",
+ "name_de": "Down Mixer",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > Down Mixer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 268,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c554/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0268|0000 = 'Down Mixer'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:direction-mixer",
+ "name_en": "Direction Mixer",
+ "name_de": "Direction Mixer",
+ "kind": "audio_fx",
+ "category_en": "Imaging",
+ "category_de": "Imaging-Prozessoren",
+ "menu_path_en": "Audio FX > Imaging > Direction Mixer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 182,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef240d9d7/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Direction Mixer/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Direction Mixer",
+   "DefaultPluginMapping.plist: EMAG|0182|0000 = 'Direction Mixer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Direction Mixer/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"input","param_id":0,"name_en":"Input","name_de":"Input","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"182_0_1_val0","title_en":"Input buttons","title_de":"Tasten „Input“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:182_0_1_val0,182_0_1_val1","pst:7"]},"status":"ok"},
+  {"key":"direction","param_id":1,"name_en":"Direction","name_de":"Direction","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-180.0,"max":90.0,"presets":7,"distinct":[-180.0,-90.0,0.0,90.0]},"quickhelp":{"key":"182_0_2","title_en":"Direction knob and field","title_de":"Drehregler und Feld „Direction“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:182_0_2","pst:7"]},"status":"ok"},
+  {"key":"spread","param_id":2,"name_en":"Spread","name_de":"Spread","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":7,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"182_0_3","title_en":"Spread slider and field","title_de":"Schieberegler und Feld „Spread“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:182_0_3","pst:7"]},"status":"ok"},
+  {"key":"split","param_id":3,"name_en":"Split","name_de":"Split","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"182_0_4","title_en":"Split button","title_de":"Taste „Split“"},"installed":{"status":"ja","evidence":["QuickHelp:182_0_4"]},"status":"unverified"},
+  {"key":"crossover","param_id":4,"name_en":"Crossover","name_de":"Crossover","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"182_0_5","title_en":"Crossover field","title_de":"Feld „Crossover“"},"installed":{"status":"ja","evidence":["QuickHelp:182_0_5"]},"status":"unverified"},
+  {"key":"direction_high_low","param_id":5,"name_en":"Direction High/Low","name_de":"Direction High/Low","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"182_0_6","title_en":"Direction High/Low knobs and fields","title_de":"Drehregler und Felder „Direction High/Low“"},"installed":{"status":"ja","evidence":["QuickHelp:182_0_6"]},"status":"unverified"},
+  {"key":"spread_high_low","param_id":6,"name_en":"Spread High/Low","name_de":"Spread High/Low","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"182_0_7","title_en":"Spread High/Low sliders and fields","title_de":"Schieberegler und Felder „Spread High/Low“"},"installed":{"status":"ja","evidence":["QuickHelp:182_0_7"]},"status":"unverified"}
+ ]
+}

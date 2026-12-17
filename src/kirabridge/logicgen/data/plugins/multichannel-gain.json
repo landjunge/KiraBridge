@@ -1,0 +1,73 @@
+{
+ "plugin_id": "logic:multichannel-gain",
+ "name_en": "Multichannel Gain",
+ "name_de": "Multichannel Gain",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > Multichannel Gain",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 265,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c954/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Multichannel Gain",
+   "/Library/Application Support/Logic/Plug-In Settings/Multichannel Gain",
+   "DefaultPluginMapping.plist: EMAG|0265|0000 = 'Multichannel Gain'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Multichannel Gain/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"master","param_id":0,"name_en":"Master","name_de":"Master","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_1","title_en":"Master slider and field","title_de":"Schieberegler und Feld „Master“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_1","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert","param_id":1,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_2","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_2","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain","param_id":2,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_3","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_3","pst:1"]},"status":"unverified"},
+  {"key":"mute","param_id":3,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_4","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_4","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert_5","param_id":5,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_6","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_6","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain_6","param_id":6,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_7","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_7","pst:1"]},"status":"unverified"},
+  {"key":"mute_7","param_id":7,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_8","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_8","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert_9","param_id":9,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_10","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_10","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain_10","param_id":10,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_11","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_11","pst:1"]},"status":"unverified"},
+  {"key":"mute_11","param_id":11,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_12","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_12","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert_13","param_id":13,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_14","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_14","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain_14","param_id":14,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_15","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_15","pst:1"]},"status":"unverified"},
+  {"key":"mute_15","param_id":15,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_16","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_16","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert_17","param_id":17,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_18","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_18","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain_18","param_id":18,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_19","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_19","pst:1"]},"status":"unverified"},
+  {"key":"mute_19","param_id":19,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_20","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_20","pst:1"]},"status":"unverified"},
+  {"key":"phase_invert_21","param_id":21,"name_en":"Phase Invert","name_de":"Phase Invert","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_22","title_en":"Phase Invert buttons","title_de":"Tasten „Phase Invert“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_22","pst:1"]},"status":"unverified"},
+  {"key":"channel_gain_22","param_id":22,"name_en":"Channel gain","name_de":"Channel gain","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_23","title_en":"Channel gain sliders and fields","title_de":"Schieberegler und Feld „Channel gain“"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_23","pst:1"]},"status":"unverified"},
+  {"key":"mute_23","param_id":23,"name_en":"Mute","name_de":"Mute","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"265_0_24","title_en":"Mute buttons","title_de":"Tasten „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["QuickHelp:265_0_24","pst:1"]},"status":"unverified"}
+ ]
+}

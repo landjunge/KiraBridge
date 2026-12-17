@@ -1,0 +1,77 @@
+{
+ "plugin_id": "logic:tape-delay",
+ "name_en": "Tape Delay",
+ "name_de": "Tape Delay",
+ "kind": "audio_fx",
+ "category_en": "Delay",
+ "category_de": "Verzögerungseffekte (Delay)",
+ "menu_path_en": "Audio FX > Delay > Tape Delay",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 147,
+  "sub": 0
+ },
+ "presets_factory": 16,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef18b8994/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Tape Delay/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Tape Delay",
+   "DefaultPluginMapping.plist: EMAG|0147|0000 = 'Tape Delay'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Tape Delay/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":82.0,"presets":16,"distinct":[0.0,18.0,30.0,50.0,72.0,82.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:16"]},"status":"ok"},
+  {"key":"delay_coarse","param_id":1,"name_en":"Delay coarse","name_de":"Delay coarse","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4990.0,"presets":16},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:16"]},"status":"ok"},
+  {"key":"delay_fine","param_id":2,"name_en":"Delay fine","name_de":"Delay fine","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":9.9,"presets":16,"distinct":[0.0,5.0,7.7,9.4,9.7,9.9]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:16"]},"status":"ok"},
+  {"key":"feedback","param_id":3,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":61.0,"source":"#default.pst"},"observed":{"min":10.0,"max":61.0,"presets":16},"quickhelp":{"key":"147_0_4","title_en":"Feedback knob","title_de":"Drehregler „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_4","pst:16"]},"status":"ok"},
+  {"key":"high_cut","param_id":4,"name_en":"High Cut","name_de":"High Cut","name_source":"CSParameterOrder","type":"slider","default":{"value":1500.0,"source":"#default.pst"},"observed":{"min":1500.0,"max":20000.0,"presets":16},"quickhelp":{"key":"147_0_5","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_5","pst:16"]},"status":"ok"},
+  {"key":"low_cut","param_id":5,"name_en":"Low Cut","name_de":"Low Cut","name_source":"CSParameterOrder","type":"slider","default":{"value":520.0,"source":"#default.pst"},"observed":{"min":20.0,"max":1100.0,"presets":16},"quickhelp":{"key":"147_0_6","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_6","pst:16"]},"status":"ok"},
+  {"key":"sync_to_tempo","param_id":6,"name_en":"Sync To Tempo","name_de":"Sync To Tempo","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":16,"distinct":[1.0]},"quickhelp":{"key":"147_0_7","title_en":"Tempo Sync button","title_de":"Taste „Tempo Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_7","pst:16"]},"status":"ok"},
+  {"key":"note","param_id":7,"name_en":"Note","name_de":"Note","name_source":"CSParameterOrder","type":"menu","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":2.0,"max":16.0,"presets":16,"distinct":[2.0,4.0,8.0,16.0]},"quickhelp":{"key":"147_0_8","title_en":"Note pop-up menu","title_de":"Einblendmenü „Note“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_8","pst:16"]},"status":"ok"},
+  {"key":"groove","param_id":8,"name_en":"Groove","name_de":"Groove","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":75.0,"presets":16,"distinct":[0.0,33.0,50.0,75.0]},"quickhelp":{"key":"147_0_9","title_en":"Deviation field","title_de":"Feld „Deviation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_9","pst:16"]},"status":"ok"},
+  {"key":"smooth","param_id":9,"name_en":"Smooth","name_de":"Smooth","name_source":"CSParameterOrder","type":"slider","default":{"value":40.0,"source":"#default.pst"},"observed":{"min":40.0,"max":860.0,"presets":16},"quickhelp":{"key":"147_0_10","title_en":"Smoothing slider and field","title_de":"Schieberegler und Feld „Smoothing“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_10","pst:16"]},"status":"ok"},
+  {"key":"flutter_rate","param_id":10,"name_en":"Flutter Rate","name_de":"Flutter Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":1.6,"source":"#default.pst"},"observed":{"min":0.1,"max":5.5,"presets":16},"quickhelp":{"key":"147_0_11","title_en":"Flutter Rate/Intensity knobs and fields","title_de":"Drehregler und Felder „Flutter Rate“ und „Flutter Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_11","pst:16"]},"status":"ok"},
+  {"key":"flutter_int","param_id":11,"name_en":"Flutter Int.","name_de":"Flutter Int.","name_source":"CSParameterOrder","type":"knob","default":{"value":13.0,"source":"#default.pst"},"observed":{"min":13.0,"max":100.0,"presets":16},"quickhelp":{"key":"147_0_12","title_en":"Flutter Rate/Intensity knobs and fields","title_de":"Drehregler und Felder „Flutter Rate“ und „Flutter Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:147_0_12","pst:16"]},"status":"ok"},
+  {"key":"lfo_rate","param_id":12,"name_en":"LFO Rate","name_de":"LFO Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.38,"source":"#default.pst"},"observed":{"min":0.0,"max":0.8,"presets":16},"quickhelp":{"key":"147_0_13","title_en":"LFO Rate knob and field","title_de":"Drehregler und Feld „LFO Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_13","pst:16"]},"status":"ok"},
+  {"key":"lfo_depth","param_id":13,"name_en":"LFO Depth","name_de":"LFO Depth","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":79.0,"presets":16},"quickhelp":{"key":"147_0_14","title_en":"LFO Intensity knob and field","title_de":"Drehregler und Feld „LFO Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_14","pst:16"]},"status":"ok"},
+  {"key":"freeze","param_id":14,"name_en":"Freeze","name_de":"Freeze","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":16,"distinct":[0.0]},"quickhelp":{"key":"147_0_15","title_en":"Freeze button","title_de":"Taste „Freeze“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_15","pst:16"]},"status":"ok"},
+  {"key":"delay_tempo","param_id":15,"name_en":"Delay Tempo","name_de":"Delay Tempo","name_source":"CSParameterOrder","type":"unknown","default":{"value":120.0,"source":"#default.pst"},"observed":{"min":50.0,"max":124.0,"presets":16,"distinct":[50.0,75.0,120.0,124.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:16"]},"status":"ok"},
+  {"key":"dry","param_id":19,"name_en":"Dry","name_de":"Dry","name_source":"CSParameterOrder","type":"slider","default":{"value":90.0,"source":"#default.pst"},"observed":{"min":50.0,"max":100.0,"presets":16,"distinct":[50.0,90.0,100.0]},"quickhelp":{"key":"147_0_20","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_20","pst:16"]},"status":"ok"},
+  {"key":"wet","param_id":20,"name_en":"Wet","name_de":"Wet","name_source":"CSParameterOrder","type":"slider","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":30.0,"max":82.0,"presets":16,"distinct":[30.0,45.0,50.0,53.0,70.0,82.0]},"quickhelp":{"key":"147_0_21","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:147_0_21","pst:16"]},"status":"ok"},
+  {"key":"distortion_level","param_id":21,"name_en":"Distortion Level","name_de":"Distortion Level","name_source":"CSParameterOrder","type":"knob","default":{"value":-5.4,"source":"#default.pst"},"observed":{"min":-10.0,"max":20.0,"presets":16,"distinct":[-10.0,-5.4,0.0,1.0,9.6,14.0,20.0]},"quickhelp":{"key":"147_0_22","title_en":"Clip Threshold knob","title_de":"Drehregler „Clip Threshold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_22","pst:16"]},"status":"ok"},
+  {"key":"delay_time","param_id":22,"name_en":"Delay time","name_de":"Delay time","name_source":"CSParameterOrder","type":"knob","default":{"value":666.62,"source":"#default.pst"},"observed":{"min":666.62,"max":666.62,"presets":1,"distinct":[666.62]},"quickhelp":{"key":"147_0_23","title_en":"Delay Time knob and field","title_de":"Drehregler und Feld „Delay Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:147_0_23","pst:1"]},"status":"ok"},
+  {"key":"spread","param_id":23,"name_en":"Spread","name_de":"Spread","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"147_0_24","title_en":"Spread knob and field","title_de":"Drehregler und Feld „Spread“"},"installed":{"status":"ja","evidence":["QuickHelp:147_0_24","pst:1"]},"status":"unverified"},
+  {"key":"tape_head_mode","param_id":24,"name_en":"Tape Head Mode","name_de":"Tape Head Mode","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"147_0_25_val0","title_en":"Tape Head Mode buttons","title_de":"Tasten „Tape Head Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:147_0_25_val0,147_0_25_val1","pst:1"]},"status":"unverified"},
+  {"key":"delay_time_53","param_id":53,"name_en":"Delay Time","name_de":"Delay Time","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"147_0_54","title_en":"Delay Time knob and field","title_de":"Drehregler und Feld „Delay Time“"},"installed":{"status":"ja","evidence":["QuickHelp:147_0_54"]},"status":"unverified"}
+ ]
+}

@@ -1,0 +1,65 @@
+{
+ "plugin_id": "logic:pitch-shifter",
+ "name_en": "Pitch Shifter",
+ "name_de": "Pitch Shifter",
+ "kind": "audio_fx",
+ "category_en": "Pitch",
+ "category_de": "Pitch-Effekte",
+ "menu_path_en": "Audio FX > Pitch > Pitch Shifter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 159,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce2a28541a/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgce433fa9b0/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Pitch Shifter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Pitch Shifter",
+   "DefaultPluginMapping.plist: EMAG|0159|0000 = 'Pitch Shifter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Pitch Shifter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":25.0,"source":"#default.pst"},"observed":{"min":25.0,"max":77.0,"presets":7,"distinct":[25.0,50.0,66.0,77.0]},"quickhelp":{"key":"159_0_1","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:159_0_1","pst:7"]},"status":"ok"},
+  {"key":"semitones","param_id":1,"name_en":"Semitones","name_de":"Semitones","name_source":"CSParameterOrder","type":"knob","default":{"value":7.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":12.0,"presets":7,"distinct":[-12.0,0.0,7.0,12.0]},"quickhelp":{"key":"159_0_2","title_en":"Semi Tones knob and field","title_de":"Drehregler und Feld „Semi Tones“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:159_0_2","pst:7"]},"status":"ok"},
+  {"key":"cents","param_id":2,"name_en":"Cents","name_de":"Cents","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-2.0,"max":15.0,"presets":7,"distinct":[-2.0,0.0,15.0]},"quickhelp":{"key":"159_0_3","title_en":"Cents knob and field","title_de":"Drehregler und Feld „Cents“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:159_0_3","pst:7"]},"status":"ok"},
+  {"key":"timing_precision","param_id":3,"name_en":"Timing Precision","name_de":"Timing Precision","name_source":"CSParameterOrder","type":"unknown","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":7,"distinct":[0.0,2.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","pst:7"]},"status":"ok"},
+  {"key":"timing","param_id":4,"name_en":"Timing","name_de":"Timing","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:7"]},"status":"ok"},
+  {"key":"delay","param_id":5,"name_en":"Delay","name_de":"Delay","name_source":"CSParameterOrder","type":"slider","default":{"value":9.7,"source":"#default.pst"},"observed":{"min":2.0,"max":37.0,"presets":7,"distinct":[2.0,6.7,9.7,37.0]},"quickhelp":{"key":"159_0_6","title_en":"Delay slider and field","title_de":"Schieberegler und Feld „Delay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:159_0_6","pst:7"]},"status":"ok"},
+  {"key":"crossfade","param_id":6,"name_en":"Crossfade","name_de":"Crossfade","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":43.0,"presets":7,"distinct":[1.0,3.0,43.0]},"quickhelp":{"key":"159_0_7","title_en":"Crossfade slider and field","title_de":"Schieberegler und Feld „Crossfade“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:159_0_7","pst:7"]},"status":"ok"},
+  {"key":"stereo_link","param_id":7,"name_en":"Stereo Link","name_de":"Stereo Link","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"159_0_8_val0","title_en":"Stereo Link buttons","title_de":"Tasten „Stereo Link“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:159_0_8_val0,159_0_8_val1","pst:7"]},"status":"ok"},
+  {"key":"timing_10","param_id":10,"name_en":"Timing","name_de":"Timing","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"159_0_11","title_en":"Timing pop-up menu","title_de":"Einblendmenü „Timing“"},"installed":{"status":"ja","evidence":["QuickHelp:159_0_11"]},"status":"unverified"},
+  {"key":"latency_comp","param_id":11,"name_en":"Latency Comp","name_de":"Latency Comp","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"159_0_12","title_en":"Latency Comp button","title_de":"Taste „Latency Comp“"},"installed":{"status":"ja","evidence":["QuickHelp:159_0_12"]},"status":"unverified"}
+ ]
+}
