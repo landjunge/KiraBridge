@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -267,7 +268,8 @@ def test_pst_and_string_scan(tmp_path):
 # ----------------------------------------------------------------------------- Katalog
 
 
-def test_catalog_link_dedupe_and_status(library):
+def test_catalog_link_dedupe_and_status(library, monkeypatch):
+    monkeypatch.setattr(plugins, "logic_internal_plugins", lambda: [])
     cat = catalog.build_catalog(roots=library["roots"], index_path=library["index"])
     cid = "cst:instrument/orchestral/brass/test-horn-legato"
     e = cat.get(cid)
@@ -321,6 +323,24 @@ def test_mark_verified_only_explicit(library):
     cat.mark_verified(cid, "loaded_in_logic", {"project": "t.logicx", "readback": "Test Horns"})
     st = catalog.load_catalog(library["index"]).get(cid)["status"]
     assert st["loaded_in_logic"]["value"] is True and st["audible_verified"] is False
+
+
+def test_lazy_lookup_and_lazy_audio_work_across_mcp_threads(library):
+    initial = catalog.build_catalog(roots=library["roots"], index_path=library["index"])
+    initial.con.close()
+    cid = "cst:instrument/orchestral/brass/test-horn-legato"
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        # The MCP cache is built in whichever worker handles the first request.
+        cat = workers.submit(catalog.load_catalog, library["index"]).result()
+        entry = cat.get(cid)
+        assert entry["samples"][0]["sample_rate"] == 44100
+        assert "sample" not in cat._loaded
+        before = cat.search_page("horn")["results"]
+        workers.submit(cat.mark_verified, cid, "loaded_in_logic", {"project": "test"}).result()
+        after = cat.search_page("horn")["results"]
+        assert [row["id"] for row in before] == [row["id"] for row in after]
+        marked = next(row for row in after if row["id"] == cid)
+        assert marked["status"]["loaded_in_logic"]["value"] is True
 
 
 def test_incremental_rescan_move_delete_symlink(library):
