@@ -86,9 +86,12 @@ while reliable Eos access remains unproven.
 
 The wake-channel status was also checked. The `local` peer is configured, but its exact
 visible-terminal route is `absent` because the original target is gone and no replacement
-is assigned. The current ChatGPT receiver is not configured/active. No message was sent;
-there is no safe, verified Kira recipient at present. The connector may still expose a
-separate fixed surface; fresh ChatGPT tool metadata after the refresh remains unverified.
+is assigned. A direct addressed message to `kira` in the documented `eve-kira-shared`
+conversation was attempted, but the bridge returned `message_peer_denied` / “Shared voice
+channel is participant-only”; no message was delivered. This ChatGPT session is not an
+authorized Kira/Eve participant. The Kira/Eve channel exists, but this sender cannot use
+it. The connector may still expose a separate fixed surface; fresh ChatGPT tool metadata
+after the refresh remains unverified.
 
 Fresh `agent_status` still reports the Codex target as ambiguous (`replacement_not_unique`,
 2 candidates) and recent installer/terminal tasks as `unknown`. No service restart,
