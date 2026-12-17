@@ -25,9 +25,7 @@ def test_01780_config_and_host_pin_are_exact(assigned, tmp_path):
     assert assigned.protocol_version == "0.178.0"
     assert _same_host_line(assigned, assigned.host_executable)
     assert not _same_host_line(assigned, _release(home, "0.178.1"))
-    assert not _same_host_line(
-        assigned, _release(home, "0.178.0", "aarch64-apple-darwin")
-    )
+    assert not _same_host_line(assigned, _release(home, "0.178.0", "aarch64-apple-darwin"))
 
 
 @pytest.mark.parametrize("version", ["0.178.1", "0.179.0"])
@@ -35,9 +33,7 @@ def test_01780_does_not_allow_neighboring_protocol_pins(assigned, version):
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        NativeCodexBinding.model_validate(
-            assigned.model_dump() | {"protocol_version": version}
-        )
+        NativeCodexBinding.model_validate(assigned.model_dump() | {"protocol_version": version})
 
 
 async def test_01780_initializes_and_reads_only_the_assigned_root(assigned):
