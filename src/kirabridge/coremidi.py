@@ -140,7 +140,7 @@ class MidiSystem:
 
 
 def validate_message(data: list[int] | tuple[int, ...]) -> MidiMessage:
-    """Validate one complete channel/system-common MIDI message (no SysEx)."""
+    """Validate one complete channel MIDI message (no system-common or SysEx)."""
     if not isinstance(data, (list, tuple)) or not data:
         raise ValueError("MIDI message must be a non-empty byte sequence")
     if any(type(byte) is not int or not 0 <= byte <= 255 for byte in data):
