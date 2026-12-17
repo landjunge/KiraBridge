@@ -63,7 +63,7 @@ def _same_hint_warning_footer(before, after):
     ):
         return False
     if stalled_goal_footer(old[1:], hint=True) and stalled_goal_footer(new[1:]):
-        return True
+        return old[-1].removeprefix("  ← for agents · ? for shortcuts").strip() == new[-1].strip()
     badge = r"(⚠ [1-9][0-9]* warnings? · f2 to view)"
     hint = re.fullmatch(r"([ ]*← for agents · \? for shortcuts[ ]+)" + badge, old[-1])
     warning = re.fullmatch(r"([ ]*)" + badge, new[-1])

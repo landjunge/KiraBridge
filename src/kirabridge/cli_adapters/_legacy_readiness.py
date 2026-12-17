@@ -62,8 +62,17 @@ def stalled_goal_footer(lines, *, hint=False):
     if len(rows) != 3:
         return False
     divider, model, status = rows
-    badge = "Goal stalled (/goal resume)"
     left = "  ← for agents · ? for shortcuts" if hint else ""
+    # Status badges may coexist on the same row. The count is decoration;
+    # neither badge (alone or together) indicates an interaction or dialog.
+    badges = re.fullmatch(
+        re.escape(left)
+        + r" +(Goal stalled \(/goal resume\)(?: · ⚠ [1-9][0-9]* warnings? · f2 to view)?)",
+        status,
+    )
+    if badges is None:
+        return False
+    badge = badges[1]
     gap = len(divider) - 1 - len(left) - len(badge)
     return (
         gap > 0

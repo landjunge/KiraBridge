@@ -329,18 +329,20 @@ def test_wrapped_warning_return_preserves_bound_turn_guard(binding, state):
     assert return_readiness("codex", screen, binding, {"state": state})["state"] == state
 
 
-def test_stalled_goal_paste_and_separate_return_share_the_same_footer(binding):
+@pytest.mark.parametrize("warning_badge", ["", " · ⚠ 1 warning · f2 to view", " · ⚠ 2 warnings · f2 to view"])
+def test_stalled_goal_paste_and_separate_return_share_the_same_footer(binding, warning_badge):
     from kirabridge.cli_adapters.rendering import insertion_observed
     from kirabridge.session_return import return_readiness
 
-    badge = "Goal stalled (/goal resume)"
+    badge = "Goal stalled (/goal resume)" + warning_badge
+    padding = 131 - len(badge)
     divider = "\n" + " " * 132 + "\n  GPT-6.3-Astra medium · ~ · Check status · Main [default]\n"
     hint = "  ← for agents · ? for shortcuts"
-    before = EMPTY.ljust(132) + divider + hint.ljust(104) + badge
+    before = EMPTY.ljust(132) + divider + hint.ljust(padding) + badge
     payload = " ".join(["probe"] * 145)
     rows = ["  " + " ".join(["probe"] * n) for n in [21] * 6 + [19]]
     widget = "\n".join(row.ljust(132) for row in rows)
-    after = "›" + widget[1:] + divider + " " * 104 + badge
+    after = "›" + widget[1:] + divider + " " * padding + badge
     idle = {"state": "idle"}
     assert len(payload) == 869
     assert insertion_observed("codex", after, payload, before, columns=132)
@@ -353,6 +355,7 @@ def test_stalled_goal_paste_and_separate_return_share_the_same_footer(binding):
         after + "\nApproval required",
         after.replace(badge, " " + badge),
         after.replace("Goal stalled", "Goal running"),
+        after.replace(badge, badge + " · Confirm action?"),
     ]:
         assert not insertion_observed("codex", bad, payload, before, columns=132)
         assert not return_readiness("codex", bad, binding, idle)["ready"]
