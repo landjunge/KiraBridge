@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from logicgen_format_fixtures import CLAR_CST, CURRENT_PD, HORN_CST, TOY_CELESTA_PATCH, need
+
 from kirabridge.logicgen import cst
 from kirabridge.logicgen import projectdata as P
-
-from logicgen_format_fixtures import CLAR_CST, CURRENT_PD, HORN_CST, TOY_CELESTA_PATCH, need
 
 
 def test_french_horn_section_legato_references_exs():

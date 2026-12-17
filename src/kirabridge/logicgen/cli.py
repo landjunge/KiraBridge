@@ -108,7 +108,10 @@ def cmd_knowledge(args: argparse.Namespace) -> int:
             result = knowledge.build_index(include_user=args.user)
         else:
             result = knowledge.lookup(
-                args.query or "", args.card or "", limit=args.limit, include_user=args.user,
+                args.query or "",
+                args.card or "",
+                limit=args.limit,
+                include_user=args.user,
             )
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)

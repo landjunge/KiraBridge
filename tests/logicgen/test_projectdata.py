@@ -6,10 +6,9 @@ import struct
 import unicodedata
 
 import pytest
+from logicgen_format_fixtures import BACKUP_PD, COMPRESSOR_DEFAULT_PST, CURRENT_PD, need
 
 from kirabridge.logicgen import projectdata as P
-
-from logicgen_format_fixtures import BACKUP_PD, COMPRESSOR_DEFAULT_PST, CURRENT_PD, need
 
 
 @pytest.fixture(scope="module")
@@ -36,15 +35,20 @@ def test_file_header_length_field(pair):
 def test_size_difference_is_only_the_region_name(pair):
     """12 Byte Wachstum = Namensfeld eines qeSM (Ohne Namen 22 -> Wo das Licht noch trägt)."""
     before, after = pair
-    grown = [(i, len(b.data) - len(a.data)) for i, (a, b) in
-             enumerate(zip(before.chunks, after.chunks)) if len(a.data) != len(b.data)]
+    grown = [
+        (i, len(b.data) - len(a.data))
+        for i, (a, b) in enumerate(zip(before.chunks, after.chunks, strict=True))
+        if len(a.data) != len(b.data)
+    ]
     assert grown == [(602, 12)]
     assert P.region_name(before.chunks[602]) == "Ohne Namen 22"
     # Logic speichert NFD: "trägt" = "tra" + U+0308 + "gt"
-    assert P.region_name(after.chunks[602]) == unicodedata.normalize("NFD", "Wo das Licht noch trägt")
+    assert P.region_name(after.chunks[602]) == unicodedata.normalize(
+        "NFD", "Wo das Licht noch trägt"
+    )
     renamed = P.set_region_name(before.chunks[602], "Wo das Licht noch trägt")
     assert len(renamed.data) == len(after.chunks[602].data)
-    assert renamed.data[0x10:0x12 + 25] == after.chunks[602].data[0x10:0x12 + 25]
+    assert renamed.data[0x10 : 0x12 + 25] == after.chunks[602].data[0x10 : 0x12 + 25]
     assert renamed.declared_length == after.chunks[602].declared_length
 
 
@@ -53,7 +57,7 @@ def test_velocity_change_reproduces_logic_file_exactly(pair):
     old = before.chunks[673].data
     new = P.set_velocity(old, 0, 90)
     assert new == after.chunks[673].data
-    assert sum(x != y for x, y in zip(old, new)) == 1
+    assert sum(x != y for x, y in zip(old, new, strict=True)) == 1
     assert P.notes_in(old)[0].velocity == 0x2B
     # Kein anderes Längenfeld/Zähler in der Sequenz hängt an der Velocity
     assert len(new) == len(old)
@@ -61,29 +65,44 @@ def test_velocity_change_reproduces_logic_file_exactly(pair):
 
 def test_no_other_note_differences_between_backup_and_current(pair):
     before, after = pair
-    for i, (a, b) in enumerate(zip(before.chunks, after.chunks)):
+    for i, (a, b) in enumerate(zip(before.chunks, after.chunks, strict=True)):
         if a.name != "EvSq" or i == 673:
             continue
         na, nb = P.notes_in(a.data), P.notes_in(b.data)
-        assert [(n.position, n.pitch, n.velocity, n.length) for n in na] == \
-            [(n.position, n.pitch, n.velocity, n.length) for n in nb], i
+        assert [(n.position, n.pitch, n.velocity, n.length) for n in na] == [
+            (n.position, n.pitch, n.velocity, n.length) for n in nb
+        ], i
 
 
 def test_note_layout(pair):
     _, after = pair
     first = P.notes_in(after.chunks[673].data)[0]
-    assert (first.position, first.pitch, first.velocity, first.length, first.channel) == \
-        (P.BAR1_TICK, 50, 90, 2592, 0)
+    assert (first.position, first.pitch, first.velocity, first.length, first.channel) == (
+        P.BAR1_TICK,
+        50,
+        90,
+        2592,
+        0,
+    )
 
 
 def test_note_events_rebuild_and_resize(pair):
     _, after = pair
     pd = P.ProjectData.parse(CURRENT_PD.read_bytes())
-    notes = [P.Note(position=P.BAR1_TICK + k * 480, pitch=60 + k, velocity=20 + 30 * k,
-                    length=240, channel=1) for k in range(4)]
+    notes = [
+        P.Note(
+            position=P.BAR1_TICK + k * 480,
+            pitch=60 + k,
+            velocity=20 + 30 * k,
+            length=240,
+            channel=1,
+        )
+        for k in range(4)
+    ]
     data = P.build_note_events(notes)
-    assert [(n.position, n.pitch, n.velocity, n.length, n.channel) for n in P.notes_in(data)] == \
-        [(n.position, n.pitch, n.velocity, n.length, n.channel) for n in notes]
+    assert [(n.position, n.pitch, n.velocity, n.length, n.channel) for n in P.notes_in(data)] == [
+        (n.position, n.pitch, n.velocity, n.length, n.channel) for n in notes
+    ]
     assert data.endswith(P.END_RECORD)
     pd.replace_data(673, data)
     raw = pd.to_bytes()
@@ -106,8 +125,11 @@ def test_tracks_map_to_channel_strips(pair):
     tracks = P.tracks(after)
     assert len(tracks) == 16
     celesta = tracks[1]
-    assert (celesta["region_name"], celesta["env_name"], celesta["channel_name"]) == \
-        ("Celesta - Lichtpunkte", "Toy Celesta", "Inst 2")
+    assert (celesta["region_name"], celesta["env_name"], celesta["channel_name"]) == (
+        "Celesta - Lichtpunkte",
+        "Toy Celesta",
+        "Inst 2",
+    )
     assert celesta["instrument"]["plugin_name"] == "Sampler"
     assert celesta["instrument"]["exs"] == "Toy Celesta.exs"
     cello = next(t for t in tracks if t["patch_name"] == "Studio Cellos")

@@ -289,7 +289,10 @@ def plan_schema() -> dict[str, Any]:
 
 class _Validator:
     def __init__(
-        self, catalog: Any, base_dir: Path | None, check_files: bool,
+        self,
+        catalog: Any,
+        base_dir: Path | None,
+        check_files: bool,
         midi_reader: Callable[[str], bytes] | None,
     ):
         self.catalog = catalog

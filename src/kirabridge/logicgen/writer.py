@@ -36,8 +36,13 @@ from . import cst as cst_mod
 from . import projectdata as P
 
 #: Nicht in das neue Projekt kopieren (Undo, Autosave, alte Stände, Vorschaubild).
-EXCLUDE_NAMES = {"Undo Data.nosync", "Autosave", "Project File Backups", "WindowImage.jpg",
-                 ".DS_Store"}
+EXCLUDE_NAMES = {
+    "Undo Data.nosync",
+    "Autosave",
+    "Project File Backups",
+    "WindowImage.jpg",
+    ".DS_Store",
+}
 SUPPORTED_VERSION_PREFIX = "Logic Pro 12.2"
 #: Tempo-Kopien im Song-Chunk (Payload-Offsets). Belegt: in Einzeltempo-Projekten
 #: (kira-style 120, Kira-test 120) tragen alle vier den Wert BPM*10000.
@@ -65,11 +70,20 @@ class Report:
         self.from_template.append({"item": item, "value": value, **extra})
 
     def as_dict(self) -> dict[str, Any]:
-        return {"out": self.out, "seed": self.seed, "requested": self.requested,
-                "written": self.written, "applied": self.written,
-                "from_template": self.from_template, "not_written": self.not_written,
-                "rejected": self.not_written, "read_back": self.read_back, "ok": self.ok,
-                "loaded_in_logic": "unbestätigt", "audible": "unbestätigt"}
+        return {
+            "out": self.out,
+            "seed": self.seed,
+            "requested": self.requested,
+            "written": self.written,
+            "applied": self.written,
+            "from_template": self.from_template,
+            "not_written": self.not_written,
+            "rejected": self.not_written,
+            "read_back": self.read_back,
+            "ok": self.ok,
+            "loaded_in_logic": "unbestätigt",
+            "audible": "unbestätigt",
+        }
 
 
 class WriterError(RuntimeError):
@@ -78,12 +92,14 @@ class WriterError(RuntimeError):
 
 # ---------------------------------------------------------------- Hilfen
 
+
 def known_effect_params(plugin: str) -> dict[str, Any]:
     """Vom Writer unterstützte Parameter für ein eingebautes Logic-Plug-in."""
     if plugin.casefold() != "logic:compressor":
         return {}
-    return {key: value for key, value in P.COMPRESSOR_PARAMS.items()
-            if value["evidence"] == "belegt"}
+    return {
+        key: value for key, value in P.COMPRESSOR_PARAMS.items() if value["evidence"] == "belegt"
+    }
 
 
 def _publish_bundle(staged: Path, out: Path) -> None:
@@ -111,6 +127,7 @@ def _publish_bundle(staged: Path, out: Path) -> None:
 def _copy_bundle(seed: Path, out: Path) -> None:
     def ignore(_dir: str, names: list[str]) -> set[str]:
         return {n for n in names if n in EXCLUDE_NAMES}
+
     shutil.copytree(seed, out, ignore=ignore, symlinks=True)
     alt = out / "Alternatives" / "000"
     (alt / "Undo Data.nosync").mkdir(exist_ok=True)
@@ -124,9 +141,15 @@ def _expected_identity(track: dict[str, Any], catalog: Any) -> dict[str, Any]:
         path = (track.get("catalog_entry") or {}).get("path")
     else:
         path = inst.get("path") or (cid[5:] if cid.startswith("path:") else None)
-    ident: dict[str, Any] = {"catalog_id": cid, "path": path,
-                             "expect_name": inst.get("expect_name"), "names": set(),
-                             "exs": None, "format": None, "error": None}
+    ident: dict[str, Any] = {
+        "catalog_id": cid,
+        "path": path,
+        "expect_name": inst.get("expect_name"),
+        "names": set(),
+        "exs": None,
+        "format": None,
+        "error": None,
+    }
     if not path:
         ident["error"] = "Katalogeintrag ohne Dateipfad – Identität nicht prüfbar"
         return ident
@@ -141,8 +164,10 @@ def _expected_identity(track: dict[str, Any], catalog: Any) -> dict[str, Any]:
             ident["exs"] = info.get("sampler_instrument")
             ident["names"].add(info["name"])
             ident["format"] = info["format"]
-            ident["cst"] = {k: info.get(k) for k in ("name", "instrument_plugin",
-                                                       "sampler_instrument", "format")}
+            ident["cst"] = {
+                k: info.get(k)
+                for k in ("name", "instrument_plugin", "sampler_instrument", "format")
+            }
         else:
             ident["error"] = f"Dateityp {suffix} wird nicht unterstützt"
     except (OSError, P.ProjectDataError) as exc:
@@ -167,16 +192,29 @@ def _matches(seed_track: dict[str, Any], ident: dict[str, Any]) -> str | None:
 
 def _seed_summary(t: dict[str, Any]) -> dict[str, Any]:
     inst = t.get("instrument") or {}
-    return {"track_no": t["track_no"], "region": t["region_name"], "channel": t["channel_name"],
-            "patch": t.get("patch_name"), "plugin": inst.get("plugin_name"),
-            "exs": inst.get("exs"),
-            "effects": [s.get("plugin_name") for s in t["slots"] if s.get("kind") == "audio_fx"]}
+    return {
+        "track_no": t["track_no"],
+        "region": t["region_name"],
+        "channel": t["channel_name"],
+        "patch": t.get("patch_name"),
+        "plugin": inst.get("plugin_name"),
+        "exs": inst.get("exs"),
+        "effects": [s.get("plugin_name") for s in t["slots"] if s.get("kind") == "audio_fx"],
+    }
 
 
 # ---------------------------------------------------------------- Kern
 
-def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog: Any = None,
-                     *, experimental: bool = False, strict: bool = False) -> dict[str, Any]:
+
+def generate_project(
+    plan: dict[str, Any],
+    seed: Path | None,
+    out: Path,
+    catalog: Any = None,
+    *,
+    experimental: bool = False,
+    strict: bool = False,
+) -> dict[str, Any]:
     """Erzeugt ``out`` (.logicx) aus ``seed`` und dem normalisierten Plan.
 
     Rückgabe: Report-Dict (``requested``/``written``/``from_template``/``not_written``,
@@ -185,12 +223,19 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
     out = Path(out)
     rep = Report(out=str(out), seed=str(seed) if seed else None)
     for t in plan.get("tracks", []):
-        rep.requested.append({"track": t.get("name"), "instrument": (t.get("instrument") or {})
-                              .get("catalog_id"), "notes": len(t.get("notes", [])),
-                              "effects": [e.get("plugin") for e in t.get("effects", [])]})
+        rep.requested.append(
+            {
+                "track": t.get("name"),
+                "instrument": (t.get("instrument") or {}).get("catalog_id"),
+                "notes": len(t.get("notes", [])),
+                "effects": [e.get("plugin") for e in t.get("effects", [])],
+            }
+        )
     if seed is None:
-        raise WriterError("Ohne Seed-Projekt (von Logic 12.2 gespeichert) kein belegter Weg; "
-                          "Neuaufbau aus dem Nichts ist nicht belegt")
+        raise WriterError(
+            "Ohne Seed-Projekt (von Logic 12.2 gespeichert) kein belegter Weg; "
+            "Neuaufbau aus dem Nichts ist nicht belegt"
+        )
     seed = Path(seed)
     if out.exists():
         raise WriterError(f"Ziel existiert bereits, wird nicht überschrieben: {out}")
@@ -198,27 +243,43 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
         raise WriterError("Ziel muss auf .logicx enden")
     if out.resolve().is_relative_to(seed.resolve()):
         raise WriterError("Ziel liegt im Seed-Projekt")
-    for member in ("Alternatives", "Alternatives/000", "Alternatives/000/ProjectData",
-                   "Alternatives/000/MetaData.plist"):
+    for member in (
+        "Alternatives",
+        "Alternatives/000",
+        "Alternatives/000/ProjectData",
+        "Alternatives/000/MetaData.plist",
+    ):
         if (seed / member).is_symlink():
             raise WriterError(f"Seed-Bestandteil darf kein symbolischer Link sein: {member}")
     info_path = seed / "Resources" / "ProjectInformation.plist"
-    saved_from = plistlib.loads(info_path.read_bytes()).get("LastSavedFrom", "") \
-        if info_path.exists() else ""
+    saved_from = (
+        plistlib.loads(info_path.read_bytes()).get("LastSavedFrom", "")
+        if info_path.exists()
+        else ""
+    )
     if not str(saved_from).startswith(SUPPORTED_VERSION_PREFIX):
-        raise WriterError(f"Seed wurde mit '{saved_from}' gespeichert; nur "
-                          f"{SUPPORTED_VERSION_PREFIX} ist belegt")
+        raise WriterError(
+            f"Seed wurde mit '{saved_from}' gespeichert; nur {SUPPORTED_VERSION_PREFIX} ist belegt"
+        )
     seed_pd = seed / "Alternatives" / "000" / "ProjectData"
     pd = P.ProjectData.load(seed_pd)
     seed_tracks = P.tracks(pd)
 
     # Taktursprung des Seeds prüfen (Takt 1 = 0x9600, belegt im Orchester-Seed)
-    tempo_chunk = next((i for i, c in enumerate(pd.chunks) if c.name == "EvSq" and any(
-        e.status == P.TEMPO_STATUS for e in P.parse_events(c.data))), None)
+    tempo_chunk = next(
+        (
+            i
+            for i, c in enumerate(pd.chunks)
+            if c.name == "EvSq" and any(e.status == P.TEMPO_STATUS for e in P.parse_events(c.data))
+        ),
+        None,
+    )
     tempos = P.tempo_events(pd.chunks[tempo_chunk].data) if tempo_chunk is not None else []
     if not tempos or tempos[0]["position"] != P.BAR1_TICK:
-        raise WriterError("Seed hat keinen Taktursprung bei 0x9600 (erstes Tempo-Event); "
-                          "Positionsumrechnung wäre nicht belegt")
+        raise WriterError(
+            "Seed hat keinen Taktursprung bei 0x9600 (erstes Tempo-Event); "
+            "Positionsumrechnung wäre nicht belegt"
+        )
 
     # --- Spuren zuordnen
     used: set[int] = set()
@@ -245,15 +306,20 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
                 cand = (st, why)
                 break
         if cand is None:
-            rep.reject(f"{label}: Instrument",
-                       "Kein Seed-Kanalzug mit dem verlangten Klang "
-                       f"({ident.get('exs') or ', '.join(sorted(ident['names']))}). Kein Ersatz "
-                       "gewählt. Seed-Spuren: " + "; ".join(
-                           f"{s['track_no']}={s.get('patch_name')}/"
-                           f"{(s.get('instrument') or {}).get('exs')}" for s in seed_tracks),
-                       catalog_id=ident["catalog_id"],
-                       expected=ident.get("cst") or ident.get("exs"),
-                       needs="Vergleichsdatei V1 (Seed mit diesem Kanalzug, in Logic gespeichert)")
+            rep.reject(
+                f"{label}: Instrument",
+                "Kein Seed-Kanalzug mit dem verlangten Klang "
+                f"({ident.get('exs') or ', '.join(sorted(ident['names']))}). Kein Ersatz "
+                "gewählt. Seed-Spuren: "
+                + "; ".join(
+                    f"{s['track_no']}={s.get('patch_name')}/"
+                    f"{(s.get('instrument') or {}).get('exs')}"
+                    for s in seed_tracks
+                ),
+                catalog_id=ident["catalog_id"],
+                expected=ident.get("cst") or ident.get("exs"),
+                needs="Vergleichsdatei V1 (Seed mit diesem Kanalzug, in Logic gespeichert)",
+            )
             if experimental:
                 st_x = _experimental_transplant(pd, t, ident, seed_tracks, used, rep)
                 if st_x is not None:
@@ -262,13 +328,19 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
         st, why = cand
         used.add(st["track_no"])
         assignments.append((t, st))
-        rep.template(f"{label}: Instrument", _seed_summary(st), matched_by=why,
-                     state="Plug-in-Zustand unverändert aus Logic-gespeichertem Seed")
+        rep.template(
+            f"{label}: Instrument",
+            _seed_summary(st),
+            matched_by=why,
+            state="Plug-in-Zustand unverändert aus Logic-gespeichertem Seed",
+        )
 
     if len(assignments) != len(plan.get("tracks", [])) or not assignments:
-        raise WriterError("Seed enthält nicht alle verlangten Kanalzüge; nichts "
-                          "geschrieben. Gründe: " + " | ".join(
-                              f"{x['item']}: {x['reason']}" for x in rep.not_written))
+        raise WriterError(
+            "Seed enthält nicht alle verlangten Kanalzüge; nichts "
+            "geschrieben. Gründe: "
+            + " | ".join(f"{x['item']}: {x['reason']}" for x in rep.not_written)
+        )
 
     if strict:
         # ProjectData 2512 uses object 4 for the main arrange folder. Global and
@@ -276,7 +348,8 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
         arrange_id = 4
         expected = sorted(pd.chunks[st["mseq_index"]].obj_id for _, st in assignments)
         actual = sorted(
-            pl["region_id"] for pl in P.region_placements(pd)
+            pl["region_id"]
+            for pl in P.region_placements(pd)
             if pd.chunks[pl["folder_chunk"]].obj_id == arrange_id
         )
         if actual != expected:
@@ -287,8 +360,11 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
     source = plan.get("source_plan") or {}
     for t, st in assignments:
         src = {}
-        if isinstance(source.get("tracks"), list) and isinstance(t.get("plan_index"), int) \
-                and t["plan_index"] < len(source["tracks"]):
+        if (
+            isinstance(source.get("tracks"), list)
+            and isinstance(t.get("plan_index"), int)
+            and t["plan_index"] < len(source["tracks"])
+        ):
             src = source["tracks"][t["plan_index"]] or {}
         regions = ((src.get("midi") or {}).get("regions") or []) if isinstance(src, dict) else []
         t = dict(t, regions=t.get("regions") or regions)
@@ -301,26 +377,40 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
         evs = P.parse_events(pd.chunks[st["evsq_index"]].data)
         keep = [e for e in evs if e.kind != 0x90 and e.kind not in (0xB0, 0xC0, 0xE0, 0xD0, 0xA0)]
         pd.replace_data(st["evsq_index"], P.serialize_events(keep))
-        rep.write(f"Seed-Spur {st['track_no']} ('{st['region_name']}') geleert", 0, "strukturell",
-                  chunk=st["evsq_index"],
-                  note="Spur selbst bleibt (Löschen von Spuren nicht belegt)")
+        rep.write(
+            f"Seed-Spur {st['track_no']} ('{st['region_name']}') geleert",
+            0,
+            "strukturell",
+            chunk=st["evsq_index"],
+            note="Spur selbst bleibt (Löschen von Spuren nicht belegt)",
+        )
 
     # --- Tempo
     project = plan.get("project", {})
     changes = plan.get("tempo_changes") or [{"tick": 0, "bpm": project.get("tempo_bpm")}]
     if len(changes) > 1:
-        rep.reject("Tempowechsel", f"{len(changes) - 1} weitere Tempo-Events anlegen ist nicht "
-                   "belegt (nur erstes Tempo gesetzt)")
+        rep.reject(
+            "Tempowechsel",
+            f"{len(changes) - 1} weitere Tempo-Events anlegen ist nicht "
+            "belegt (nur erstes Tempo gesetzt)",
+        )
     bpm = changes[0].get("bpm")
     if bpm:
         data = P.set_tempo_event(pd.chunks[tempo_chunk].data, 0, float(bpm))
         extra = [e for e in P.parse_events(data) if e.status == P.TEMPO_STATUS][1:]
         if extra:
-            evs = [e for e in P.parse_events(data)
-                   if not (e.status == P.TEMPO_STATUS and e.position != P.BAR1_TICK)]
+            evs = [
+                e
+                for e in P.parse_events(data)
+                if not (e.status == P.TEMPO_STATUS and e.position != P.BAR1_TICK)
+            ]
             data = P.serialize_events(evs)
-            rep.write(f"{len(extra)} Seed-Tempowechsel entfernt", len(extra), "strukturell",
-                      chunk=tempo_chunk)
+            rep.write(
+                f"{len(extra)} Seed-Tempowechsel entfernt",
+                len(extra),
+                "strukturell",
+                chunk=tempo_chunk,
+            )
         pd.replace_data(tempo_chunk, data)
         song = pd.chunks[0]
         if song.name == "Song" and len(song.data) >= max(SONG_TEMPO_COPIES) + 4:
@@ -328,10 +418,15 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
             for off in SONG_TEMPO_COPIES:
                 struct.pack_into("<I", sd, off, int(round(float(bpm) * 10000)))
             pd.replace_data(0, bytes(sd))
-        rep.write("Tempo", float(bpm), "strukturell", chunk=tempo_chunk,
-                  encoding="u32 BPM*10000 im Tempo-Event + 4 Kopien im Song-Chunk "
-                           "(Payload 0x6e/0x72/0xc6/0x382)",
-                  note="Feld 'aux' des ersten Tempo-Events unverändert (Bedeutung offen)")
+        rep.write(
+            "Tempo",
+            float(bpm),
+            "strukturell",
+            chunk=tempo_chunk,
+            encoding="u32 BPM*10000 im Tempo-Event + 4 Kopien im Song-Chunk "
+            "(Payload 0x6e/0x72/0xc6/0x382)",
+            note="Feld 'aux' des ersten Tempo-Events unverändert (Bedeutung offen)",
+        )
 
     # --- Taktart
     ts = project.get("time_signature")
@@ -358,8 +453,10 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
         mix = t.get("mix") or {}
         for key in ("volume_db", "pan"):
             if key in mix:
-                rep.reject(f"Spur '{t.get('name')}': {key}",
-                           "Kodierung im OCuA-Kanalzug nicht belegt (Vergleichspaar V4 fehlt)")
+                rep.reject(
+                    f"Spur '{t.get('name')}': {key}",
+                    "Kodierung im OCuA-Kanalzug nicht belegt (Vergleichspaar V4 fehlt)",
+                )
 
     if strict and rep.not_written:
         rep.written.clear()
@@ -379,7 +476,8 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
             binary = meta_path.read_bytes().startswith(b"bplist")
             fmt = plistlib.FMT_BINARY if binary else plistlib.FMT_XML
             (tmp / "Alternatives" / "000" / "MetaData.plist").write_bytes(
-                plistlib.dumps(meta, fmt=fmt))
+                plistlib.dumps(meta, fmt=fmt)
+            )
         rep.read_back = P.read_back(tmp)
         rep.read_back["project"] = str(out)
         _verify(rep, assignments)
@@ -391,8 +489,9 @@ def generate_project(plan: dict[str, Any], seed: Path | None, out: Path, catalog
     return rep.as_dict()
 
 
-def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: Report,
-                 time_signature: list[int]) -> None:
+def _write_track(
+    pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: Report, time_signature: list[int]
+) -> None:
     label = f"Spur '{t.get('name')}'"
     ch = max(0, int(t.get("midi_channel") or 1) - 1)
     offset = st["region_position"] - P.REGION_ORIGIN  # Regionsstart relativ zu Takt 1
@@ -405,14 +504,25 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
         rep.reject(f"{label}: Regionsstart", "Plan und Vorlage beginnen verschieden")
     early = [n for n in t.get("notes", []) if int(n["tick"]) < offset]
     if early:
-        rep.reject(f"{label}: {len(early)} Noten vor Regionsbeginn",
-                   "Seed-Region beginnt später; Verschieben der Region nicht belegt")
-    notes = [P.Note(position=P.BAR1_TICK + int(n["tick"]) - offset, pitch=int(n["pitch"]),
-                    velocity=int(n["velocity"]), length=int(n["length"]), channel=ch)
-             for n in t.get("notes", []) if int(n["tick"]) >= offset]
+        rep.reject(
+            f"{label}: {len(early)} Noten vor Regionsbeginn",
+            "Seed-Region beginnt später; Verschieben der Region nicht belegt",
+        )
+    notes = [
+        P.Note(
+            position=P.BAR1_TICK + int(n["tick"]) - offset,
+            pitch=int(n["pitch"]),
+            velocity=int(n["velocity"]),
+            length=int(n["length"]),
+            channel=ch,
+        )
+        for n in t.get("notes", [])
+        if int(n["tick"]) >= offset
+    ]
     old = P.parse_events(pd.chunks[st["evsq_index"]].data)
-    dropped = sorted({f"{e.status:#04x}" for e in old
-                      if e.status != P.END_STATUS and e.kind != 0x90})
+    dropped = sorted(
+        {f"{e.status:#04x}" for e in old if e.status != P.END_STATUS and e.kind != 0x90}
+    )
     data = P.build_note_events(notes)
     pd.replace_data(st["evsq_index"], data)
     if notes:
@@ -425,22 +535,37 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
         mseq = pd.chunks[st["mseq_index"]]
         old_len = P.region_length(mseq)
         pd.chunks[st["mseq_index"]] = P.set_region_length(mseq, length)
-        rep.write(f"{label}: Regionslänge", length, "strukturell", chunk=st["mseq_index"],
-                  previous=old_len, note="Feld an 5 Seed-Regionen belegt, Schreiben "
-                  "nicht durch Logic-Vergleichspaar geprüft")
-    rep.write(f"{label}: Noten", len(notes), "strukturell", chunk=st["evsq_index"],
-              bytes=len(data), velocities=sorted({n.velocity for n in notes}),
-              note="Velocity-Byte belegt (Vergleichspaar); neue Notenanzahl = nur "
-                   "Chunklänge/Dateilänge angepasst",
-              removed_seed_events=dropped)
+        rep.write(
+            f"{label}: Regionslänge",
+            length,
+            "strukturell",
+            chunk=st["mseq_index"],
+            previous=old_len,
+            note="Feld an 5 Seed-Regionen belegt, Schreiben "
+            "nicht durch Logic-Vergleichspaar geprüft",
+        )
+    rep.write(
+        f"{label}: Noten",
+        len(notes),
+        "strukturell",
+        chunk=st["evsq_index"],
+        bytes=len(data),
+        velocities=sorted({n.velocity for n in notes}),
+        note="Velocity-Byte belegt (Vergleichspaar); neue Notenanzahl = nur "
+        "Chunklänge/Dateilänge angepasst",
+        removed_seed_events=dropped,
+    )
     # Regionsname (belegt: Logic hat im Vergleichspaar genau dieses Feld verlängert)
     rname = region.get("name") or t.get("name")
     if rname:
         pd.chunks[st["mseq_index"]] = P.set_region_name(pd.chunks[st["mseq_index"]], rname)
         rep.write(f"{label}: Regionsname", rname, "belegt", chunk=st["mseq_index"])
     if t.get("name") and t["name"] != st.get("env_name"):
-        rep.reject(f"{label}: Spurname", f"Spur heißt im Seed '{st.get('env_name')}'; "
-                   "Umbenennen des Environment-Objekts nicht belegt (Regionsname gesetzt)")
+        rep.reject(
+            f"{label}: Spurname",
+            f"Spur heißt im Seed '{st.get('env_name')}'; "
+            "Umbenennen des Environment-Objekts nicht belegt (Regionsname gesetzt)",
+        )
     # Effekte
     fx_slots = {s["slot"]: s for s in st["slots"] if s.get("kind") == "audio_fx"}
     wanted = set()
@@ -454,9 +579,11 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
             continue
         have = fx_slots.get(slot_no)
         if have is None or str(have.get("plugin_name", "")).casefold() != name.casefold():
-            rep.reject(f"{label}: Effekt Slot {eff.get('slot')} {plugin}",
-                       f"Seed-Slot enthält {have.get('plugin_name') if have else 'nichts'}; "
-                       "Einfügen/Tauschen von Plug-ins nicht belegt (Vergleichspaar V2)")
+            rep.reject(
+                f"{label}: Effekt Slot {eff.get('slot')} {plugin}",
+                f"Seed-Slot enthält {have.get('plugin_name') if have else 'nichts'}; "
+                "Einfügen/Tauschen von Plug-ins nicht belegt (Vergleichspaar V2)",
+            )
             continue
         if eff.get("preset_catalog_id"):
             rep.reject(f"{label}: Effekt-Preset", "Preset-Laden in Effekt nicht belegt")
@@ -465,8 +592,9 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
         params = dict(eff.get("params") or {})
         if name.casefold() != "compressor":
             if params:
-                rep.reject(f"{label}: {name}-Parameter", "Parameterlayout nur für Logic "
-                           "Compressor belegt")
+                rep.reject(
+                    f"{label}: {name}-Parameter", "Parameterlayout nur für Logic Compressor belegt"
+                )
             rep.template(f"{label}: Effekt Slot {eff.get('slot')}", name)
             continue
         idx = have["chunk_index"]
@@ -477,10 +605,13 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
         for k in params:
             if k not in ok_params:
                 meta = P.COMPRESSOR_PARAMS.get(k)
-                rep.reject(f"{label}: Compressor.{k}",
-                           "unbekannter Parameter" if meta is None else
-                           f"Parameter-ID {meta['id']} {meta['evidence']} – nicht geschrieben "
-                           "(Vergleichspaar V2)")
+                rep.reject(
+                    f"{label}: Compressor.{k}",
+                    "unbekannter Parameter"
+                    if meta is None
+                    else f"Parameter-ID {meta['id']} {meta['evidence']} – nicht geschrieben "
+                    "(Vergleichspaar V2)",
+                )
         new_blob, bad = P.set_compressor_params(blob, ok_params)
         pd.replace_data(idx, P.replace_plugin_blob(rec, new_blob))
         for k, v in ok_params.items():
@@ -488,35 +619,55 @@ def _write_track(pd: P.ProjectData, t: dict[str, Any], st: dict[str, Any], rep: 
                 rep.reject(f"{label}: Compressor.{k}", "Wert konnte nicht geschrieben werden")
                 continue
             meta = P.COMPRESSOR_PARAMS[k]
-            rep.write(f"{label}: Compressor.{meta['name']}", v, "strukturell", chunk=idx,
-                      param_id=meta["id"], unit=meta["unit"],
-                      blob_offset=0x18 + 4 * (meta["id"] + 1), encoding="float32 LE",
-                      note="Blob-Layout belegt (.pst = Projekt-Blob); Öffnen in Logic mit "
-                           "geändertem Wert noch nicht nachgewiesen")
+            rep.write(
+                f"{label}: Compressor.{meta['name']}",
+                v,
+                "strukturell",
+                chunk=idx,
+                param_id=meta["id"],
+                unit=meta["unit"],
+                blob_offset=0x18 + 4 * (meta["id"] + 1),
+                encoding="float32 LE",
+                note="Blob-Layout belegt (.pst = Projekt-Blob); Öffnen in Logic mit "
+                "geändertem Wert noch nicht nachgewiesen",
+            )
         if not eff.get("bypass"):
             rep.template(f"{label}: Compressor Bypass", "unverändert aus Seed (Bit nicht belegt)")
     for slot_no, s in fx_slots.items():
         if slot_no not in wanted:
-            rep.reject(f"{label}: Seed-Effekt {s.get('plugin_name')} (Slot "
-                       f"{slot_no - P.SLOT_FIRST_AUDIO_FX + 1})",
-                       "nicht im Plan, Entfernen nicht belegt – bleibt aus Seed aktiv")
+            rep.reject(
+                f"{label}: Seed-Effekt {s.get('plugin_name')} (Slot "
+                f"{slot_no - P.SLOT_FIRST_AUDIO_FX + 1})",
+                "nicht im Plan, Entfernen nicht belegt – bleibt aus Seed aktiv",
+            )
 
 
 def _write_markers(pd: P.ProjectData, markers: list[dict[str, Any]], rep: Report) -> None:
-    idx = next((i for i, c in enumerate(pd.chunks) if c.name == "EvSq" and any(
-        e.status == P.MARKER_STATUS for e in P.parse_events(c.data))), None)
+    idx = next(
+        (
+            i
+            for i, c in enumerate(pd.chunks)
+            if c.name == "EvSq" and any(e.status == P.MARKER_STATUS for e in P.parse_events(c.data))
+        ),
+        None,
+    )
     if idx is None:
         for m in markers:
-            rep.reject(f"Marker '{m.get('name')}'", "Seed hat keine Marker; Anlegen eines "
-                       "Marker-Tracks nicht belegt (Seed mit einem Marker verwenden)")
+            rep.reject(
+                f"Marker '{m.get('name')}'",
+                "Seed hat keine Marker; Anlegen eines "
+                "Marker-Tracks nicht belegt (Seed mit einem Marker verwenden)",
+            )
         return
     events = P.parse_events(pd.chunks[idx].data)
     mevs = [e for e in events if e.status == P.MARKER_STATUS]
     texts = {c.obj_id: i for i, c in enumerate(pd.chunks) if c.name == "TxSq"}
     for k, m in enumerate(markers):
         if k >= len(mevs):
-            rep.reject(f"Marker '{m.get('name')}'", f"Seed hat nur {len(mevs)} Marker; "
-                       "zusätzliche Marker anlegen nicht belegt")
+            rep.reject(
+                f"Marker '{m.get('name')}'",
+                f"Seed hat nur {len(mevs)} Marker; zusätzliche Marker anlegen nicht belegt",
+            )
             continue
         ev = mevs[k]
         head = bytearray(ev.records[0])
@@ -526,15 +677,25 @@ def _write_markers(pd: P.ProjectData, markers: list[dict[str, Any]], rep: Report
         if tid in texts:
             ti = texts[tid]
             pd.chunks[ti] = P.marker_text_set(pd.chunks[ti], str(m.get("name", "")))
-            rep.write(f"Marker {k + 1}", {"name": m.get("name"), "tick": m.get("tick", 0)},
-                      "strukturell", chunk=idx, text_chunk=ti)
+            rep.write(
+                f"Marker {k + 1}",
+                {"name": m.get("name"), "tick": m.get("tick", 0)},
+                "strukturell",
+                chunk=idx,
+                text_chunk=ti,
+            )
         else:
             rep.reject(f"Marker '{m.get('name')}' Text", f"Text-Objekt {tid} nicht gefunden")
-    surplus = mevs[len(markers):]
+    surplus = mevs[len(markers) :]
     if surplus:
         keep = [e for e in events if e not in surplus]
-        rep.write(f"{len(surplus)} Seed-Marker entfernt", len(surplus), "strukturell", chunk=idx,
-                  note="qSxT-Texte bleiben als verwaiste Objekte stehen")
+        rep.write(
+            f"{len(surplus)} Seed-Marker entfernt",
+            len(surplus),
+            "strukturell",
+            chunk=idx,
+            note="qSxT-Texte bleiben als verwaiste Objekte stehen",
+        )
         events = keep
     pd.replace_data(idx, P.serialize_events(events))
 
@@ -551,14 +712,18 @@ def _verify(rep: Report, assignments: list) -> None:
         channel = t.get("midi_channel") or 1
         want = sorted(
             (P.BAR1_TICK + int(n["tick"]) - off, n["pitch"], n["velocity"], n["length"], channel)
-            for n in t.get("notes", []) if int(n["tick"]) >= off
+            for n in t.get("notes", [])
+            if int(n["tick"]) >= off
         )
-        got = sorted((n["position"], n["pitch"], n["velocity"], n["length"], n["channel"])
-                     for n in (r or {}).get("notes", []))
+        got = sorted(
+            (n["position"], n["pitch"], n["velocity"], n["length"], n["channel"])
+            for n in (r or {}).get("notes", [])
+        )
         slots = {slot["slot"]: slot for slot in strips.get(st["channel"], [])}
         seed_instrument = st["instrument"]
-        instrument_matches = bool(seed_instrument and slots.get(seed_instrument["slot"])
-                                  == seed_instrument)
+        instrument_matches = bool(
+            seed_instrument and slots.get(seed_instrument["slot"]) == seed_instrument
+        )
         effects_match = True
         for effect in t.get("effects", []):
             index = P.SLOT_FIRST_AUDIO_FX - 1 + effect["slot"]
@@ -570,11 +735,21 @@ def _verify(rep: Report, assignments: list) -> None:
             actual = slot.get("parameters", {})
             for key, value in effect["params"].items():
                 read_value = actual.get(key, {}).get("value")
-                if (read_value is None or not isinstance(value, (int, float))
-                        or not math.isclose(read_value, value, abs_tol=0.0001)):
+                if (
+                    read_value is None
+                    or not isinstance(value, (int, float))
+                    or not math.isclose(read_value, value, abs_tol=0.0001)
+                ):
                     effects_match = False
-        checks.append({"track": t.get("name"), "notes_match": want == got, "notes": len(got),
-                       "instrument_matches": instrument_matches, "effects_match": effects_match})
+        checks.append(
+            {
+                "track": t.get("name"),
+                "notes_match": want == got,
+                "notes": len(got),
+                "instrument_matches": instrument_matches,
+                "effects_match": effects_match,
+            }
+        )
         if want != got or not instrument_matches or not effects_match:
             rep.reject(f"Spur '{t.get('name')}': Rücklesen", "Datei weicht von den Sollwerten ab")
     rb["verification"] = checks
@@ -582,9 +757,15 @@ def _verify(rep: Report, assignments: list) -> None:
 
 # ---------------------------------------------------------------- experimentell
 
-def _experimental_transplant(pd: P.ProjectData, t: dict[str, Any], ident: dict[str, Any],
-                             seed_tracks: list[dict[str, Any]], used: set[int],
-                             rep: Report) -> dict[str, Any] | None:
+
+def _experimental_transplant(
+    pd: P.ProjectData,
+    t: dict[str, Any],
+    ident: dict[str, Any],
+    seed_tracks: list[dict[str, Any]],
+    used: set[int],
+    rep: Report,
+) -> dict[str, Any] | None:
     """EXPERIMENTELL: Instrument-Record aus Patch-#Root.cst (Chunk-Format) in einen
     freien Seed-Kanal übertragen. Nur der Instrument-Slot; Effektkette/bplists bleiben.
 
@@ -593,15 +774,19 @@ def _experimental_transplant(pd: P.ProjectData, t: dict[str, Any], ident: dict[s
     """
     path = ident.get("path")
     if ident.get("format") != "chunk" or not path:
-        rep.reject(f"Spur '{t.get('name')}': experimenteller Transfer",
-                   "nur für Patch-Kanalzüge im Chunk-Format (Logic 11/12-.patch) möglich; "
-                   f"Quelle ist {ident.get('format')}")
+        rep.reject(
+            f"Spur '{t.get('name')}': experimenteller Transfer",
+            "nur für Patch-Kanalzüge im Chunk-Format (Logic 11/12-.patch) möglich; "
+            f"Quelle ist {ident.get('format')}",
+        )
         return None
     rec = cst_mod.instrument_record(path)
     free = next((s for s in seed_tracks if s["track_no"] not in used and s.get("instrument")), None)
     if rec is None or free is None:
-        rep.reject(f"Spur '{t.get('name')}': experimenteller Transfer",
-                   "kein Instrument-Record oder keine freie Seed-Spur")
+        rep.reject(
+            f"Spur '{t.get('name')}': experimenteller Transfer",
+            "kein Instrument-Record oder keine freie Seed-Spur",
+        )
         return None
     idx = free["instrument"]["chunk_index"]
     new = bytearray(rec)
@@ -609,7 +794,12 @@ def _experimental_transplant(pd: P.ProjectData, t: dict[str, Any], ident: dict[s
     new += uuid.uuid1().bytes + bytes(4)
     pd.replace_data(idx, bytes(new))
     used.add(free["track_no"])
-    rep.write(f"Spur '{t.get('name')}': Instrument (EXPERIMENTELL)", ident.get("exs") or path,
-              "experimentell", chunk=idx, seed_track=free["track_no"],
-              note="Patch-Blob byte-gleich übernommen; Logic-Öffnung ungeprüft")
+    rep.write(
+        f"Spur '{t.get('name')}': Instrument (EXPERIMENTELL)",
+        ident.get("exs") or path,
+        "experimentell",
+        chunk=idx,
+        seed_track=free["track_no"],
+        note="Patch-Blob byte-gleich übernommen; Logic-Öffnung ungeprüft",
+    )
     return free

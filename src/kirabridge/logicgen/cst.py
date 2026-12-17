@@ -32,7 +32,9 @@ KIND_PLUGIN = 1
 KIND_PATCH_INFO = 5
 KIND_END = 0xFFFF
 
-_FILE_RE = re.compile(rb"[\x20-\x7e]{1,200}?\.(?:exs|pst|aupreset|SDIR|sdir|caf|wav|aif|aiff|patch|cst)")
+_FILE_RE = re.compile(
+    rb"[\x20-\x7e]{1,200}?\.(?:exs|pst|aupreset|SDIR|sdir|caf|wav|aif|aiff|patch|cst)"
+)
 _PATH_RE = re.compile(rb"/(?:[\x20-\x7e]{1,300}?)\.(?:SDIR|sdir|exs|caf|wav|aif|aiff|pst)")
 
 #: Blob-Kennungen nach dem 12-Byte-Blobkopf (u32 Größe, u32 Version, u32 Anzahl).
@@ -51,14 +53,14 @@ def _find_blob(rec: bytes) -> bytes:
     """
     span = pd.plugin_blob_span(rec) if struct.unpack_from("<H", rec, 10)[0] == 0x1235 else None
     if span:
-        return rec[span[0]:span[0] + span[1]]
+        return rec[span[0] : span[0] + span[1]]
     for magic in _BLOB_MAGICS:
         i = rec.find(magic, 0x78)
         if i >= 12:
             size = struct.unpack_from("<I", rec, i - 12)[0]
             if 20 <= size <= len(rec) - (i - 12):
-                return rec[i - 12:i - 12 + size]
-            return rec[i - 12:]
+                return rec[i - 12 : i - 12 + size]
+            return rec[i - 12 :]
     return b""
 
 
@@ -76,8 +78,11 @@ def _plugin_slot(rec: bytes, index: int, kind: str) -> dict[str, Any]:
     blob = _find_blob(rec)
     code_a = rec[0x84:0x88][::-1].decode("latin-1") if len(rec) >= 0x88 else None
     raw_b = rec[0x8C:0x90] if len(rec) >= 0x90 else b""
-    code_b = raw_b[::-1].decode("latin-1") if raw_b and all(32 <= x < 127 for x in raw_b) \
+    code_b = (
+        raw_b[::-1].decode("latin-1")
+        if raw_b and all(32 <= x < 127 for x in raw_b)
         else (struct.unpack("<I", raw_b)[0] if len(raw_b) == 4 else None)
+    )
     preset = _cstr(rec[0x0E:0x4C]) or None
     preset_refs = []
     if preset and preset != "#Custom#":
@@ -86,12 +91,14 @@ def _plugin_slot(rec: bytes, index: int, kind: str) -> dict[str, Any]:
     if exs and exs not in preset_refs:
         preset_refs.append(exs)
     slot: dict[str, Any] = {
-        "index": index, "kind": kind,
+        "index": index,
+        "kind": kind,
         "plugin_name": _cstr(rec[0x78:0x84]) or None,
         # Logic-interne Plug-ins haben im Record keine AU-Typ/Subtyp/Hersteller-Kennung.
         # code_a/code_b sind die rohen (rückwärts gespeicherten) Kennungen aus dem Record.
         "manufacturer": "Apple (Logic intern)" if code_a in ("EMAG", "CLEM") else None,
-        "au_type": None, "au_subtype": None,
+        "au_type": None,
+        "au_subtype": None,
         "internal_codes": {"code_a": code_a, "code_b": code_b},
         "bypass": None,  # Bypass-Bit nicht belegt (Vergleichspaar fehlt)
         "preset_name": preset,
@@ -132,14 +139,18 @@ def _read_record_format(raw: bytes, path: Path) -> dict[str, Any]:
         size, kind, index = struct.unpack_from("<IHH", raw, pos)
         if kind == KIND_END or size < 12:
             break
-        rec = raw[pos:pos + size]
+        rec = raw[pos : pos + size]
         if kind == KIND_PATCH_INFO:
             patch = {"name": _cstr(rec[0x10:0x50]), "category": _cstr(rec[0x50:0x90])}
         elif kind == KIND_PLUGIN:
             slots.append(_plugin_slot(rec, index, _slot_kind(index, is_instrument)))
         pos += size
-    return {"format": "record-0x1234", "strip_name": strip_name, "patch_info": patch,
-            "slots": slots}
+    return {
+        "format": "record-0x1234",
+        "strip_name": strip_name,
+        "patch_info": patch,
+        "slots": slots,
+    }
 
 
 def _iter_raw_chunks(raw: bytes) -> list[pd.Chunk]:
@@ -149,8 +160,11 @@ def _iter_raw_chunks(raw: bytes) -> list[pd.Chunk]:
         end = pos + pd.CHUNK_HEADER_SIZE + length
         if end > len(raw):
             raise pd.ProjectDataError(f"Chunk bei {pos:#x} überläuft Datei")
-        out.append(pd.Chunk(raw[pos:pos + pd.CHUNK_HEADER_SIZE],
-                            raw[pos + pd.CHUNK_HEADER_SIZE:end], pos))
+        out.append(
+            pd.Chunk(
+                raw[pos : pos + pd.CHUNK_HEADER_SIZE], raw[pos + pd.CHUNK_HEADER_SIZE : end], pos
+            )
+        )
         pos = end
     if pos != len(raw):
         raise pd.ProjectDataError("Restbytes nach letztem Chunk")
@@ -180,13 +194,21 @@ def _read_chunk_format(raw: bytes) -> dict[str, Any]:
         if rec is None:
             continue
         idx = c.ref_b - PATCH_SLOT_INSTRUMENT
-        kind = "instrument" if c.ref_b == PATCH_SLOT_INSTRUMENT else (
-            "audio_fx" if c.ref_b > PATCH_SLOT_INSTRUMENT else "unknown")
+        kind = (
+            "instrument"
+            if c.ref_b == PATCH_SLOT_INSTRUMENT
+            else ("audio_fx" if c.ref_b > PATCH_SLOT_INSTRUMENT else "unknown")
+        )
         slot = _plugin_slot(c.data, idx, kind)
         slot["chunk_slot"] = c.ref_b
         slots.append(slot)
-    return {"format": "chunk", "strip_name": strip_name, "patch_info": patch, "slots": slots,
-            "chunks": [c.describe() for c in chunks]}
+    return {
+        "format": "chunk",
+        "strip_name": strip_name,
+        "patch_info": patch,
+        "slots": slots,
+        "chunks": [c.describe() for c in chunks],
+    }
 
 
 def read_channel_strip(path: str | Path) -> dict[str, Any]:
@@ -217,8 +239,9 @@ def read_channel_strip(path: str | Path) -> dict[str, Any]:
         "category": patch.get("category"),
         "slots": info["slots"],
         "instrument_plugin": instrument["plugin_name"] if instrument else None,
-        "sampler_instrument": next((r for r in (instrument or {}).get("preset_refs", [])
-                                    if r.endswith(".exs")), None),
+        "sampler_instrument": next(
+            (r for r in (instrument or {}).get("preset_refs", []) if r.endswith(".exs")), None
+        ),
         "referenced_files": _referenced_files(raw),
     }
 

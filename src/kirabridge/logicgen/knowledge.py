@@ -75,9 +75,18 @@ def _normalize(value: str) -> str:
 
 def _score(card: dict, query: str, terms: set[str]) -> int:
     focus = _normalize(" ".join(card[key] for key in ("title", "goal", "keywords")))
-    supporting = _normalize(" ".join(card[key] for key in (
-        "genres", "instruments", "reference", "evidence", "logic_application",
-    )))
+    supporting = _normalize(
+        " ".join(
+            card[key]
+            for key in (
+                "genres",
+                "instruments",
+                "reference",
+                "evidence",
+                "logic_application",
+            )
+        )
+    )
     if f" {query} " in f" {focus} ":
         return 100 + len(terms)
     direct = terms.intersection(focus.split())
@@ -86,7 +95,11 @@ def _score(card: dict, query: str, terms: set[str]) -> int:
 
 
 def lookup(
-    query: str = "", card_id: str = "", *, limit: int = 8, include_user: bool = False,
+    query: str = "",
+    card_id: str = "",
+    *,
+    limit: int = 8,
+    include_user: bool = False,
 ) -> dict:
     """Discover the skill, retrieve one card or search with ranked, compact results."""
     if query and card_id:
@@ -106,10 +119,14 @@ def lookup(
         return card
     normalized = _normalize(query)
     terms = set(normalized.split()) - {"und", "oder", "mit", "vom", "ans", "fur", "in"}
-    ranked = sorted(
-        ((_score(card, normalized, terms), card) for card in cards),
-        key=lambda hit: (-hit[0], hit[1]["id"]),
-    ) if normalized else []
+    ranked = (
+        sorted(
+            ((_score(card, normalized, terms), card) for card in cards),
+            key=lambda hit: (-hit[0], hit[1]["id"]),
+        )
+        if normalized
+        else []
+    )
     fields = ("id", "title", "goal", "reference", "sources", "status", "collection")
     results = [{key: card[key] for key in fields} for score, card in ranked if score]
-    return {"query": query, "total": len(results), "results": results[:max(1, min(limit, 30))]}
+    return {"query": query, "total": len(results), "results": results[: max(1, min(limit, 30))]}

@@ -558,9 +558,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
         whiteboard_read, whiteboard_search, read_query (one non-batch query),
-        plus Logic composition/status/editor/plugin/audio/library/plug-in-control/plan reads, ETC status/show/group/cue
-        reads and MIDI port inventory. These application reads use the same allowlist,
-        principal checks and argument validation as the other batched tools.
+        plus Logic composition, status, editor, audio, knowledge, Library, plug-in controls
+        and plan preview, ETC status/show/group/cue, and MIDI port inventory. These reads use
+        the same allowlist, principal checks and argument validation as other batched tools.
         JSON text results only: use the original tool for images. The cooperative
         deadline is 12s and the result budget 2 MiB; partial results are explicit.
         Cached clients can use read_query operation=tool.batch with these calls.

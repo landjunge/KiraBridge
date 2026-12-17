@@ -147,7 +147,11 @@ def publish_bundle(project: Path, parent: int, name: str) -> None:
                 raise BridgeError("path_denied", "Logic staging directory was replaced")
             rename = ctypes.CDLL(None, use_errno=True).renameatx_np
             rename.argtypes = (
-                ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint
+                ctypes.c_int,
+                ctypes.c_char_p,
+                ctypes.c_int,
+                ctypes.c_char_p,
+                ctypes.c_uint,
             )
             rename.restype = ctypes.c_int
             if rename(parent, os.fsencode(stage), parent, os.fsencode(name), 0x00000004):
