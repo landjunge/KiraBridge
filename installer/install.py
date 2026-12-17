@@ -31,6 +31,9 @@ import uuid
 from pathlib import Path
 
 LABEL = "com.kirabridge.bridge"
+PYTHON_SERVICE_OVERRIDES = frozenset(
+    {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
+)
 PRESENTER = None
 OUTPUT_TARGET = None
 ERROR_LANGUAGE = "de"
@@ -2758,6 +2761,13 @@ def service_argv(release, config):
     ]
 
 
+def pinned_service_environment(environment):
+    """Keep a release service from importing code through ambient Python overrides."""
+    if not isinstance(environment, dict):
+        return environment
+    return {key: value for key, value in environment.items() if key not in PYTHON_SERVICE_OVERRIDES}
+
+
 def running_release_health(args, release, version):
     """Health of a loaded bridge already serving exactly *release*, else None.
 
@@ -3026,6 +3036,10 @@ def activate(args, release):
                     # Interactive HTTP callers cannot wait for idle desktop I/O.
                     if plist.get("ProcessType") == "Background":
                         plist["ProcessType"] = "Standard"
+                    if "EnvironmentVariables" in plist:
+                        plist["EnvironmentVariables"] = pinned_service_environment(
+                            plist["EnvironmentVariables"]
+                        )
                     plist["ProgramArguments"] = service_argv(release, args.config)
                     logs = args.prefix / "logs"
                     private_dir(logs)
