@@ -72,7 +72,7 @@ def _paired_mcp2_runner(runner):
         return False
 
 
-def _tunnel_command(args, routes):
+def _tunnel_command(api, args, routes):
     main = [row for row in routes if isinstance(row, dict) and row.get("channel") == "main"]
     if len(main) != 1 or not isinstance(main[0].get("command"), str):
         return None
@@ -83,7 +83,9 @@ def _tunnel_command(args, routes):
     if (
         len(argv) < 9
         or shlex.join(argv) != command
-        or argv[2:7] != ["--config", str(args.config), "--principal", "chatgpt", "--state"]
+        or argv[2] != "--config"
+        or not api.config_argument_matches(args, argv[3])
+        or argv[4:7] != ["--principal", "chatgpt", "--state"]
         or not Path(argv[7]).is_absolute()
         or argv[-1] != "--external-sender"
     ):
@@ -94,6 +96,19 @@ def _tunnel_command(args, routes):
         for flag, host in zip(callbacks[::2], callbacks[1::2], strict=True)
     ):
         return None
+    canonical_state = api.legacy_config_path(args, argv[7])
+    if str(args.config) == str(Path.home() / "KiraBridge/LocalData/config/config.toml"):
+        if canonical_state is None:
+            return None
+        argv[3] = str(args.config)
+        argv[7] = canonical_state
+    sender_path = Path(argv[1])
+    normalized_sender = api.legacy_runtime_path(args, str(sender_path))
+    if normalized_sender is not None:
+        argv[1] = normalized_sender
+    normalized_runner = api.legacy_runtime_path(args, argv[0])
+    if normalized_runner is not None:
+        argv[0] = normalized_runner
     original_release = _installed_sender_release(args.prefix, Path(argv[1]))
     if original_release is None or not _paired_mcp2_runner(Path(argv[0])):
         return None
@@ -111,7 +126,7 @@ def _snapshot_tunnel_profile(api, args, release, old, backup):
     try:
         original, mode = api.read_tunnel_profile(path)
         profile, routes = api.parse_tunnel_profile(original)
-        command = _tunnel_command(args, routes)
+        command = _tunnel_command(api, args, routes)
     except (OSError, RuntimeError, ValueError, RecursionError):
         return None  # A non-generated or unsafe profile is an operator-owned definition.
     if command is None:
@@ -628,11 +643,15 @@ def snapshot(api, args, release, old, backup):
                 allowed = {str(api.python(release))}
                 if old:
                     allowed.add(str(api.python(Path(old["release"]))))
-                if (
-                    not isinstance(argv, list)
-                    or not argv
-                    or argv[1:] != release_argv(api, args, release, name)[1:]
-                ):
+                expected_argv = release_argv(api, args, release, name)
+                valid_arguments = (
+                    isinstance(argv, list)
+                    and len(argv) == len(expected_argv)
+                    and argv[1:4] == expected_argv[1:4]
+                    and api.config_argument_matches(args, argv[4])
+                    and argv[5:] == expected_argv[5:]
+                )
+                if not valid_arguments:
                     raise RuntimeError("Existing console service differs; preserved")
                 if argv[0] not in allowed and old:
                     previous_runtime = _verified_previous_chain(api, args, old, argv[0])
@@ -650,13 +669,19 @@ def snapshot(api, args, release, old, backup):
                     or not argv[0].startswith("/")
                     or (
                         name == "grok-app"
-                        and argv[1:] != release_argv(api, args, release, name)[1:]
+                        and (
+                            len(argv) != len(release_argv(api, args, release, name))
+                            or argv[1:4] != release_argv(api, args, release, name)[1:4]
+                            or not api.config_argument_matches(args, argv[4])
+                            or argv[5:] != release_argv(api, args, release, name)[5:]
+                        )
                     )
                     or (
                         name == "chat-events"
                         and (
                             Path(argv[1]).parts[-3:] != Path(SENDER).parts
-                            or argv[2:4] != ["--config", str(args.config)]
+                            or argv[2] != "--config"
+                            or not api.config_argument_matches(args, argv[3])
                             or "--sender-only" not in argv
                         )
                     )
@@ -665,6 +690,15 @@ def snapshot(api, args, release, old, backup):
                 if name == "chat-events" and not (release / "source" / SENDER).is_file():
                     raise RuntimeError("Release lacks the completion sender; preserved")
             else:
+                if name == "chatgpt":
+                    if (
+                        not isinstance(argv, list)
+                        or len(argv) < 6
+                        or argv[1:3] != ["run", "--profile-dir"]
+                        or not api.config_directory_argument_matches(args, argv[3])
+                        or argv[4:] != ["--profile", "kirabridge"]
+                    ):
+                        raise RuntimeError("Existing ChatGPT tunnel service differs; preserved")
                 api.run(
                     [
                         api.python(release),
@@ -686,6 +720,23 @@ def snapshot(api, args, release, old, backup):
             raise RuntimeError("Loaded desktop service has no expected definition; preserved")
         if exists:
             api.snapshot_file(path, backup, name + ".before.plist")
+        rollback_backup = None
+        rollback_sha = None
+        if definition:
+            canonical_rollback = api._aux_strings(
+                definition,
+                lambda value: api.canonicalize_config_references(args, value),
+            )
+            if canonical_rollback != definition:
+                rollback_backup = name + ".rollback.plist"
+                rollback_bytes = plistlib.dumps(canonical_rollback)
+                api.atomic(
+                    backup / rollback_backup,
+                    rollback_bytes,
+                    path.stat().st_mode & 0o777,
+                    exact_mode=True,
+                )
+                rollback_sha = hashlib.sha256(rollback_bytes).hexdigest()
         state["services"].append(
             {
                 "name": name,
@@ -695,6 +746,8 @@ def snapshot(api, args, release, old, backup):
                 "before_sha256": api.sha(path) if exists else None,
                 "was_loaded": was_loaded,
                 "changed": False,
+                "rollback_backup": rollback_backup,
+                "rollback_sha256": rollback_sha,
                 **({"tunnel_profile": migration} if migration else {}),
             }
         )
@@ -770,6 +823,20 @@ def activate(api, args, release, active, current):
             api.atomic(path, plistlib.dumps(definition))
         else:
             definition = plistlib.loads(path.read_bytes())
+            old_argv = definition.get("ProgramArguments", [])
+            if (
+                isinstance(old_argv, list)
+                and len(old_argv) == 6
+                and old_argv[1:3] == ["run", "--profile-dir"]
+                and api.config_directory_argument_matches(args, old_argv[3])
+                and old_argv[4:] == ["--profile", "kirabridge"]
+            ):
+                definition["ProgramArguments"] = [
+                    *old_argv[:3],
+                    str(Path(args.config).parent / "tunnel"),
+                    *old_argv[4:],
+                ]
+                api.atomic(path, plistlib.dumps(definition))
             api.run(
                 [
                     api.python(release),
@@ -841,7 +908,7 @@ def restore(api, active, current=None):
             continue
         path = Path(row["path"])
         expected = (
-            row["before_sha256"]
+            row.get("rollback_sha256") or row["before_sha256"]
             if row.get("restored")
             else row.get("installed_sha256", row["before_sha256"])
         )
@@ -854,7 +921,9 @@ def restore(api, active, current=None):
             stop(api, row["label"], path=path, definition=definition)
             _restore_tunnel_profile(api, migration, backup, write=True)
             if row["existed"]:
-                saved = backup / (row["name"] + ".before.plist")
+                saved = backup / (
+                    row.get("rollback_backup") or (row["name"] + ".before.plist")
+                )
                 api.atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
             else:
                 path.unlink(missing_ok=True)
