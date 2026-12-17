@@ -8,6 +8,24 @@ Die MCP-Funktion `etc_status` fragt `/eos/ping` und `/eos/get/version` ab und ze
 
 `etc_read_cue` liest Cue-Metadaten (Label, Fadezeiten und weitere dokumentierte Felder) samt Cue-Parts. ETCs OSC-Get-Paket enthält keine gespeicherten Kanalpegel; die Funktion kennzeichnet diese ausdrücklich als nicht zurücklesbar. `etc_play_cue` feuert einen einzelnen Cue über den dokumentierten OSC-Weg, prüft vorab den exakten Showtitel und die Patch-Anzahl und verlangt bei einem gepatchten Show eine ausdrückliche `allow_physical_output=true`-Freigabe. Erfolg bedeutet, dass Eos ein Fire-Ereignis und den Cue als aktiv meldet; das bestätigt weder fertig ausgeblendete Kanalwerte noch physische Fixture-Ausgabe.
 
+## Eigener Eos-Nutzer und Zuverlässigkeitsrahmen
+
+Seit dem 17. Dezember 2026 senden `etc_select_channel`, `etc_select_group` und `etc_record_group` ihre Befehle über `EosSession` (`src/kirabridge/etc_session.py`). Die Sitzung hält eine Verbindung, setzt per `/eos/user` einen eigenen Eos-Nutzer (Standard 90, einstellbar über `KIRABRIDGE_ETC_USER`) und liest auf derselben Verbindung zurück. Die Kommandozeile des Bedieners bleibt dadurch unberührt. Eine Kommandorückmeldung mit `error = 1` gilt als harter Fehler und wird nicht wiederholt. Bleibt die Rückmeldung aus, heißt das Ergebnis `command_not_confirmed` statt Erfolg.
+
+Live geprüft gegen ETCnomad 3.3.11.29 auf der offenen Show `(untitled)`, nur mit Auswahlbefehlen, ohne Änderung von Showdaten:
+
+| Probe | Ergebnis |
+|---|---|
+| `/eos/user` 90 auf einer Verbindung | `/eos/out/user [90]`; eine neue Verbindung meldet wieder Nutzer 1 |
+| `etc_select_channel(4)` | `LIVE: Chan 4 #`, Rücklesen `4` auf Nutzer 90; Nutzer 1 bleibt bei `Chan 225` |
+| absichtlicher Syntaxfehler | `/eos/out/user/90/cmd = "LIVE: Chan  Error: Syntax Error", 1` → `command_rejected` |
+| Reihenfolge | Get-Antworten in Sendereihenfolge; Kommandorückmeldung kommt erst nach dem nächsten Ping-Echo |
+| `etc_select_group(1)` ohne Gruppe | `group_readback_missing`, kein Befehl gesendet |
+| falsche Show | abgewiesen vor jedem Befehl |
+| `etc_list_records("fx")` | Anzahl 18, alle 18 Effekte (901–918) vollständig gelesen; Patch, Gruppen, Cues, Makros korrekt leer |
+
+Mit einer Fake-Eos getestet, live noch offen: Gruppe über die Sitzung speichern sowie notify-Meldungen bei Fremdänderungen (beides braucht die Testshow `kirabridgeetctest`). Die vollständige Matrix steht in [ETC-EOS-CAPABILITY-MATRIX.md](ETC-EOS-CAPABILITY-MATRIX.md).
+
 ## Stand auf diesem Mac
 
 Am 16. Dezember 2026 antwortete der lokale ETCnomad-Prozess auf TCP 3037. OSC meldete Version `3.3.11.29`, Nutzer `1` und das separate Testshow `kirabridgeetctest`. Es läuft in `Offline w/viz`; es sind keine Fixtures gepatcht. Im Testshow liegen inzwischen vier Testgruppen und neun Cues. Das ist kein leeres Show mehr.
@@ -56,6 +74,7 @@ Es gab keine gepatchten Fixtures und keine physische DMX-Ausgabe. Das Testshow w
 | `etc_read_cue` | Cue-Label, Zeiten und dokumentierte Cue-Metadaten lesen | Praktisch im KiraBridge-Modul live bestätigt; Gateway-Registrierung und Berechtigungen gezielt getestet; keine gespeicherten Kanalpegel im OSC-Datenpaket; `bridge.health` |
 | `etc_play_cue` | Einen Cue auf der exakten Show auslösen | Praktisch im KiraBridge-Modul live bestätigt: Eos-Fire-Event plus aktives Cue-Feedback. Gepatchte Shows verlangen `allow_physical_output=true`; `admin.execute` |
 | Cue-Werte im Testshow programmieren | Drei Testlooks für Kanäle 1–3 anlegen | Praktisch per direktem ETC-OSC bestätigt; Kanalpegel unabhängig im Blind-Display geprüft. KiraBridge kann die gespeicherten Kanalpegel noch nicht lesen oder schreiben. |
+| `etc_list_records` | Alle Objekte einer Art über Anzahl und Index lesen, rohe Argumente plus Unterlisten | Praktisch bestätigt an den 18 eingebauten Effekten; Lücken, unvollständige Datensätze und Kürzung machen `verified` falsch; `bridge.health` |
 | Cue-Only über OSC | Tracking-Änderungen an nachfolgenden Cues verhindern | Offen; der Text- und Key-Versuch ergab `Syntax Error` |
 | Live-Lichtausgabe | Scheinwerfer ansteuern | Offen; Hardware/Dongle und Netzwerk nötig |
 

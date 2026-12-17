@@ -276,37 +276,72 @@ async def show_inventory(expected_show: str) -> dict:
     }
 
 
+def _session(expected_show: str):
+    """Open KiraBridge's own-user Eos session (see ``etc_session``)."""
+    from kirabridge.etc_session import EosSession
+
+    return EosSession(expected_show)
+
+
+def _first_arg(replies: list[OSCMessage], address: str) -> object | None:
+    return next((m.arguments[0] for m in replies if m.address == address and m.arguments), None)
+
+
+def _group_state(replies: list[OSCMessage], group: int) -> dict:
+    """Interpret ``/eos/get/group/<n>`` replies after joining split list packets."""
+    from kirabridge.etc_session import assemble_lists
+
+    records = assemble_lists(replies)
+    metadata = records.get(f"/eos/out/get/group/{group}")
+    members = records.get(f"/eos/out/get/group/{group}/channels")
+    expression = None
+    if members is not None and members.complete:
+        expression = ", ".join(str(item) for item in members.arguments[2:])
+    return {
+        "exists": metadata is not None or members is not None,
+        "complete": all(r.complete for r in (metadata, members) if r is not None),
+        "has_metadata": metadata is not None and metadata.complete,
+        "expression": expression,
+    }
+
+
+def _command_failure(feedback, **context) -> dict | None:
+    if feedback is None:
+        return {**context, "verified": False, "reason": "command_not_confirmed"}
+    if feedback.error:
+        return {
+            **context,
+            "verified": False,
+            "reason": "command_rejected",
+            "command_feedback": feedback.text,
+        }
+    return None
+
+
 async def select_channel(channel: int, expected_show: str) -> dict:
-    """Select one channel on the open local show without changing its level."""
+    """Select one channel as KiraBridge's own Eos user without changing its level."""
     if isinstance(channel, bool) or not 1 <= channel <= 99999:
         raise ValueError("channel must be between 1 and 99999")
     if not expected_show or len(expected_show) > 160:
         raise ValueError("provide the exact current show name")
     before = await _require_show(expected_show)
-    replies = await request([OSCMessage("/eos/newcmd", (f"Chan {channel} Enter",))])
-    command = next(
-        (m for m in reversed(replies) if m.address == "/eos/out/cmd" and m.arguments), None
-    )
-    if command is not None and len(command.arguments) > 1 and command.arguments[1] != 0:
-        return {
-            "verified": False,
-            "channel": channel,
-            "reason": "command_rejected",
-            "command_feedback": str(command.arguments[0]),
-        }
-    await _require_show(expected_show)
-    replies = await request([OSCMessage("/eos/get/chans")])
-    selected = next(
-        (str(m.arguments[0]) for m in replies if m.address == "/eos/out/get/chans" and m.arguments),
-        None,
-    )
+    async with _session(expected_show) as session:
+        feedback = await session.command(f"Chan {channel} Enter")
+        if failure := _command_failure(feedback, channel=channel):
+            return failure
+        await _require_show(expected_show)
+        # Selection belongs to the session's user, so read it on the same connection.
+        selected = _first_arg(await session.get("chans"), "/eos/out/get/chans")
+        user = session.user
     if selected is None:
         return {"verified": False, "channel": channel, "reason": "selection_readback_missing"}
     return {
-        "verified": selected == str(channel),
+        "verified": str(selected) == str(channel),
         "channel": channel,
-        "selected_channels": selected,
+        "selected_channels": str(selected),
         "show": before["show"],
+        "eos_user": user,
+        "command_feedback": feedback.text,
         "note": "Selection only; no level, cue or output command was sent.",
     }
 
@@ -326,91 +361,46 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
         or len(set(channels)) != len(channels)
     ):
         raise ValueError("provide 1–64 unique channel numbers from 1 to 99999")
-    current = await status()
-    if not current["connected"]:
-        raise ConnectionError("ETCnomad did not answer OSC ping")
-    if current["show"] != expected_show:
-        raise ValueError("ETC show changed; inspect etc_status and retry deliberately")
-    existing = await request(
-        [OSCMessage("/eos/get/group/count"), OSCMessage(f"/eos/get/group/{group}")]
-    )
-    old_count = next(
-        (
-            int(m.arguments[0])
-            for m in existing
-            if m.address == "/eos/out/get/group/count" and m.arguments
-        ),
-        None,
-    )
-    existing_metadata = next(
-        (
-            m
-            for m in existing
-            if m.address.startswith(f"/eos/out/get/group/{group}/list/") and m.arguments
-        ),
-        None,
-    )
-    existing_data = next(
-        (m for m in existing if m.address.startswith(f"/eos/out/get/group/{group}/channels/")), None
-    )
-    if existing_data and existing_data.arguments:
-        expression = str(existing_data.arguments[-1])
-        existing_channels = _channel_set(expression)
-        if existing_channels == set(channels):
-            return {
-                "verified": True,
-                "created": False,
-                "show": expected_show,
-                "group": group,
-                "channels": channels,
-                "group_readback": expression,
-            }
-        raise ValueError("target group already exists with different channels; refusing overwrite")
-    if existing_metadata is not None or existing_data is not None:
-        raise ValueError("target group already exists without verifiable matching channels")
-    if old_count is None:
-        raise ValueError("group inventory count was not confirmed; refusing to record")
     await _require_show(expected_show)
-    chan_expression = " + ".join(str(c) for c in channels)
-    command = f"Chan {chan_expression} Record Group {group} Enter"
-    replies = await request([OSCMessage("/eos/newcmd", (command,))])
-    feedback = next(
-        (m for m in reversed(replies) if m.address == "/eos/out/cmd" and m.arguments), None
+    reads = (OSCMessage("/eos/get/group/count"), OSCMessage(f"/eos/get/group/{group}"))
+    async with _session(expected_show) as session:
+        existing = await session.exchange(*reads)
+        old_count = _first_arg(existing, "/eos/out/get/group/count")
+        state = _group_state(existing, group)
+        if state["expression"] is not None:
+            if _channel_set(state["expression"]) == set(channels):
+                return {
+                    "verified": True,
+                    "created": False,
+                    "show": expected_show,
+                    "group": group,
+                    "channels": channels,
+                    "group_readback": state["expression"],
+                }
+            raise ValueError(
+                "target group already exists with different channels; refusing overwrite"
+            )
+        if state["exists"]:
+            raise ValueError("target group already exists without verifiable matching channels")
+        if not isinstance(old_count, int) or isinstance(old_count, bool):
+            raise ValueError("group inventory count was not confirmed; refusing to record")
+        await _require_show(expected_show)
+        chan_expression = " + ".join(str(c) for c in channels)
+        feedback = await session.command(f"Chan {chan_expression} Record Group {group} Enter")
+        if failure := _command_failure(feedback, group=group, channels=channels):
+            return failure
+        await _require_show(expected_show)
+        after = await session.exchange(*reads)
+    new_count = _first_arg(after, "/eos/out/get/group/count")
+    created = _group_state(after, group)
+    readback = created["expression"]
+    members_verified = _channel_set(readback or "") == set(channels)
+    verified = (
+        new_count == old_count + 1
+        and created["has_metadata"]
+        and created["complete"]
+        and members_verified
     )
-    if feedback is None or (len(feedback.arguments) > 1 and feedback.arguments[1] != 0):
-        return {
-            "verified": False,
-            "reason": "command_not_confirmed",
-            "command_feedback": str(feedback.arguments[0]) if feedback else None,
-        }
-    await _require_show(expected_show)
-    after = await request(
-        [OSCMessage("/eos/get/group/count"), OSCMessage(f"/eos/get/group/{group}")]
-    )
-    new_count = next(
-        (
-            int(m.arguments[0])
-            for m in after
-            if m.address == "/eos/out/get/group/count" and m.arguments
-        ),
-        None,
-    )
-    group_data = next(
-        (m for m in after if m.address.startswith(f"/eos/out/get/group/{group}/channels/")),
-        None,
-    )
-    group_metadata = next(
-        (
-            m
-            for m in after
-            if m.address.startswith(f"/eos/out/get/group/{group}/list/") and m.arguments
-        ),
-        None,
-    )
-    readback = str(group_data.arguments[-1]) if group_data and group_data.arguments else None
-    found = _channel_set(readback or "")
-    members_verified = found == set(channels)
-    verified = new_count == old_count + 1 and group_metadata is not None and members_verified
     return {
         "verified": verified,
         "created": verified,
@@ -421,7 +411,7 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
         "previous_group_count": old_count,
         "group_count": new_count,
         "group_readback": readback,
-        "command_feedback": feedback.arguments[0],
+        "command_feedback": feedback.text,
     }
 
 
@@ -429,42 +419,32 @@ async def read_group(group: int, expected_show: str) -> dict:
     """Read a group's stored channel expression and expand simple numeric ranges."""
     if isinstance(group, bool) or not 1 <= group <= 99999:
         raise ValueError("group must be between 1 and 99999")
-    current = await status()
-    if not current["connected"]:
-        raise ConnectionError("ETCnomad did not answer OSC ping")
-    if current["show"] != expected_show:
-        raise ValueError("ETC show changed; inspect etc_status and retry deliberately")
+    await _require_show(expected_show)
     replies = await request([OSCMessage(f"/eos/get/group/{group}")])
-    data = next(
-        (m for m in replies if m.address.startswith(f"/eos/out/get/group/{group}/channels/")), None
-    )
-    if data is None or not data.arguments:
+    state = _group_state(replies, group)
+    if state["expression"] is None:
         return {
             "verified": False,
             "show": expected_show,
             "group": group,
-            "reason": "group_readback_missing",
+            "reason": "group_readback_missing"
+            if not state["exists"]
+            else "group_readback_incomplete",
         }
-    expression = str(data.arguments[-1])
-    members = _channel_set(expression)
+    members = _channel_set(state["expression"])
     return {
         "verified": bool(members),
         "show": expected_show,
         "group": group,
-        "channel_expression": expression,
+        "channel_expression": state["expression"],
         "channels": sorted(members),
     }
 
 
 async def select_group(group: int, expected_show: str) -> dict:
-    """Select a stored group and confirm its channels in a separate readback."""
+    """Select a stored group as KiraBridge's own user and confirm it on that user."""
     if isinstance(group, bool) or not 1 <= group <= 99999:
         raise ValueError("group must be between 1 and 99999")
-    current = await status()
-    if not current["connected"]:
-        raise ConnectionError("ETCnomad did not answer OSC ping")
-    if current["show"] != expected_show:
-        raise ValueError("ETC show changed; inspect etc_status and retry deliberately")
     group_state = await read_group(group, expected_show)
     if not group_state["verified"]:
         return {
@@ -473,31 +453,115 @@ async def select_group(group: int, expected_show: str) -> dict:
             "reason": group_state.get("reason", "group_readback_missing"),
         }
     await _require_show(expected_show)
-    command = await request([OSCMessage("/eos/newcmd", (f"Group {group} Enter",))])
-    feedback = next(
-        (m for m in reversed(command) if m.address == "/eos/out/cmd" and m.arguments), None
-    )
-    if feedback is not None and len(feedback.arguments) > 1 and feedback.arguments[1] != 0:
-        return {
-            "verified": False,
-            "group": group,
-            "reason": "command_rejected",
-            "command_feedback": str(feedback.arguments[0]),
-        }
-    await _require_show(expected_show)
-    replies = await request([OSCMessage("/eos/get/chans")])
-    selected = next(
-        (str(m.arguments[0]) for m in replies if m.address == "/eos/out/get/chans" and m.arguments),
-        None,
-    )
+    async with _session(expected_show) as session:
+        feedback = await session.command(f"Group {group} Enter")
+        if failure := _command_failure(feedback, group=group):
+            return failure
+        await _require_show(expected_show)
+        selected = _first_arg(await session.get("chans"), "/eos/out/get/chans")
+        user = session.user
     return {
-        "verified": selected is not None and _channel_set(selected) == set(group_state["channels"]),
+        "verified": selected is not None
+        and _channel_set(str(selected)) == set(group_state["channels"]),
         "group": group,
-        "selected_channels": selected,
+        "selected_channels": None if selected is None else str(selected),
         "expected_channels": group_state["channels"],
         "show": expected_show,
+        "eos_user": user,
+        "command_feedback": feedback.text,
         "note": "Group selection only; no levels or cues were changed.",
     }
+
+
+LISTABLE_KINDS = (
+    "patch",
+    "group",
+    "cuelist",
+    "cue",
+    "macro",
+    "sub",
+    "ip",
+    "fp",
+    "cp",
+    "bp",
+    "preset",
+    "fx",
+    "snap",
+    "curve",
+)
+MAX_LIST_RECORDS = 500
+
+
+def _split_records(replies: list[OSCMessage], prefix: str) -> dict | None:
+    """Group one index reply into its main record and named sub-lists."""
+    from kirabridge.etc_session import assemble_lists
+
+    records = {
+        base: record for base, record in assemble_lists(replies).items() if base.startswith(prefix)
+    }
+    if not records:
+        return None
+    main_base = min(records, key=lambda base: (base.count("/"), base))
+    main = records[main_base]
+    sublists = {
+        base.removeprefix(main_base + "/"): list(record.arguments)
+        for base, record in records.items()
+        if base != main_base and base.startswith(main_base + "/")
+    }
+    return {
+        "id": main_base.removeprefix(prefix),
+        "arguments": list(main.arguments),
+        "sublists": sublists,
+        "complete": all(record.complete for record in records.values()),
+    }
+
+
+async def list_records(kind: str, expected_show: str, cue_list: int = 1, limit: int = 100) -> dict:
+    """Read every stored object of one kind by count and index, without changing the show.
+
+    Each record keeps Eos' raw argument order; only cue metadata is decoded elsewhere.
+    ``verified`` requires a confirmed count and a complete record for every index.
+    """
+    if kind not in LISTABLE_KINDS:
+        raise ValueError(f"kind must be one of {', '.join(LISTABLE_KINDS)}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIST_RECORDS:
+        raise ValueError(f"limit must be between 1 and {MAX_LIST_RECORDS}")
+    if kind == "cue":
+        _validate_cue(cue_list, 1, expected_show)
+        path = f"cue/{cue_list}"
+    else:
+        path = kind
+    await _require_show(expected_show)
+    prefix = f"/eos/out/get/{path}/"
+    async with _session(expected_show) as session:
+        count = _first_arg(await session.get(f"{path}/count"), f"/eos/out/get/{path}/count")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            return {"verified": False, "kind": kind, "reason": "count_unavailable"}
+        records, missing, incomplete = [], [], []
+        for index in range(min(count, limit)):
+            record = _split_records(await session.get(f"{path}/index/{index}"), prefix)
+            if record is None:
+                missing.append(index)
+                continue
+            if not record["complete"]:
+                incomplete.append(index)
+            records.append({"index": index, **record})
+    await _require_show(expected_show)
+    truncated = count > limit
+    result = {
+        "verified": not missing and not incomplete and not truncated,
+        "show": expected_show,
+        "kind": kind,
+        "count": count,
+        "records": records,
+        "truncated": truncated,
+        "missing_indexes": missing,
+        "incomplete_indexes": incomplete,
+        "note": "Raw Eos argument order; read-only.",
+    }
+    if kind == "cue":
+        result["cue_list"] = cue_list
+    return result
 
 
 def _validate_cue(cue_list: int, cue: int, expected_show: str) -> None:
