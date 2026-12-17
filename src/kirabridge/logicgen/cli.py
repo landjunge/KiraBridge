@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from . import api
+from . import api, knowledge
 from . import plan as plan_mod
 
 EXIT_OK = 0
@@ -100,6 +100,21 @@ def cmd_samples(args: argparse.Namespace) -> int:
     for item in result.get("other_missing") or []:
         print(f"  FEHLT  {item}")
     return EXIT_OK if not result["missing_count"] else EXIT_MISSING_PRESET
+
+
+def cmd_knowledge(args: argparse.Namespace) -> int:
+    try:
+        if args.index:
+            result = knowledge.build_index(include_user=args.user)
+        else:
+            result = knowledge.lookup(
+                args.query or "", args.card or "", limit=args.limit, include_user=args.user,
+            )
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_INVALID
+    _print_json(result)
+    return EXIT_OK
 
 
 def cmd_schema(_args: argparse.Namespace) -> int:
@@ -347,6 +362,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("catalog_id")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_samples)
+
+    p = sub.add_parser("knowledge", help="Logic-Skill, Klangkarten und Markdown-Suchindex")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--query", help="Klangziel oder Stichwörter suchen")
+    mode.add_argument("--card", help="Karte über ihre stabile ID lesen")
+    mode.add_argument("--index", action="store_true", help="JSON aus Markdown ableiten")
+    p.add_argument("--user", action="store_true", help="lokale Nutzerkarten einbeziehen")
+    p.add_argument("--limit", type=int, default=8)
+    p.set_defaults(func=cmd_knowledge)
 
     p = sub.add_parser("schema", help="JSON-Schema des Planformats ausgeben")
     p.set_defaults(func=cmd_schema)

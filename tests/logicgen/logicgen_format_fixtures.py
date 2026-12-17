@@ -9,7 +9,8 @@ import pytest
 
 FIXTURE_PROJECT = Path(os.environ.get(
     "LOGICGEN_FIXTURE_PROJECT",
-    "/private/tmp/claude-501/s/641097866058/scratchpad/logic-fixtures/Orchester-Dateitest 2512.logicx"))
+    str(Path.home() / "Music/Orchester-Dateitest 2512.logicx"),
+))
 CURRENT_PD = FIXTURE_PROJECT / "Alternatives" / "000" / "ProjectData"
 BACKUP_PD = FIXTURE_PROJECT / "Alternatives" / "000" / "Project File Backups" / "00" / "ProjectData"
 

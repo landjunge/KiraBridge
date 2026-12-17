@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -287,10 +288,14 @@ def plan_schema() -> dict[str, Any]:
 
 
 class _Validator:
-    def __init__(self, catalog: Any, base_dir: Path | None, check_files: bool):
+    def __init__(
+        self, catalog: Any, base_dir: Path | None, check_files: bool,
+        midi_reader: Callable[[str], bytes] | None,
+    ):
         self.catalog = catalog
         self.base_dir = base_dir
         self.check_files = check_files
+        self.midi_reader = midi_reader
         self.issues: list[Issue] = []
 
     def err(self, path: str, message: str, code: str = "invalid") -> None:
@@ -786,13 +791,17 @@ class _Validator:
         file_path = Path(raw)
         if not file_path.is_absolute() and self.base_dir is not None:
             file_path = self.base_dir / file_path
-        if not file_path.is_file():
+        if self.midi_reader is None and not file_path.is_file():
             self.err(f"{path}.path", f"MIDI-Datei nicht gefunden: {file_path}", "missing_file")
             return 1, []
         from . import smf  # lokal, vermeidet Zyklus
 
         try:
-            song = smf.read_smf(file_path)
+            source = self.midi_reader(raw) if self.midi_reader is not None else file_path
+            song = smf.read_smf(source)
+        except FileNotFoundError:
+            self.err(f"{path}.path", f"MIDI-Datei nicht gefunden: {file_path}", "missing_file")
+            return 1, []
         except smf.SMFError as exc:
             self.err(f"{path}.path", f"MIDI-Datei nicht lesbar: {exc}", "unreadable")
             return 1, []
@@ -976,12 +985,13 @@ def validate_plan(
     *,
     base_dir: str | os.PathLike | None = None,
     check_files: bool = True,
+    midi_reader: Callable[[str], bytes] | None = None,
 ) -> ValidationResult:
     """Prüft einen Plan und liefert Fehler/Warnungen (mit JSON-Pfad) plus Normalform.
 
     ``check_files``: path:-IDs auf dem Dateisystem prüfen (nur lesen).
     """
-    validator = _Validator(catalog, Path(base_dir) if base_dir else None, check_files)
+    validator = _Validator(catalog, Path(base_dir) if base_dir else None, check_files, midi_reader)
     normalized = validator.run(data)
     # Normalform auch bei Fehlern liefern, damit die Vorschau offene Punkte zeigen
     # kann; der Generator verlangt ``result.ok``.

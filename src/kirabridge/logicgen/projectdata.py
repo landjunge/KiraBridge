@@ -711,11 +711,15 @@ def read_back(project_path: str | Path) -> dict[str, Any]:
 def env_objects(pd: ProjectData) -> dict[int, dict[str, Any]]:
     """Environment-Objekte (ivnE, Liste 0x14) mit Name und Kanalzug-Index.
 
-    Belegt: u16 Namenslänge @0x9e, Name @0xa0 (auf gerade Länge aufgefüllt), danach
-    u32 = OCuA-Kanalindex + 1 (Studio Grand -> 8 -> 'Inst 1' = OCuA 7; Toy Celesta
-    -> 9 -> OCuA 8; Studio Baritone Sax -> 0x12 -> OCuA 17). Die UUID am Chunkende
-    stimmt mit der UUID im OCuA-Kanalzug überein.
+    Nach dem auf gerade Länge gepolsterten Namen folgt die Kanalnummer plus eins.
+    Bei manchen Sampler-Spuren trägt das High-Byte 0xff. In diesen Fällen wird
+    die Zuordnung zusätzlich über die UUID des Logic-gespeicherten Kanalzugs geprüft.
     """
+    mixer_uuid_by_channel = {
+        chunk.ref_a: chunk.data[-48:-32]
+        for chunk in pd.chunks
+        if chunk.name == "AuCO" and chunk.list_id == MIXER_LIST and len(chunk.data) > 0x5C
+    }
     out = {}
     for i, c in enumerate(pd.chunks):
         if c.name != "Envi" or len(c.data) < 0xB0:
@@ -727,8 +731,13 @@ def env_objects(pd: ProjectData) -> dict[int, dict[str, Any]]:
         after = 0xA0 + n + (n & 1)
         if after + 4 > len(c.data):
             continue
-        out[c.obj_id] = {"name": name, "channel": struct.unpack_from("<I", c.data, after)[0] - 1,
-                         "chunk_index": i}
+        channel_word = struct.unpack_from("<I", c.data, after)[0]
+        channel = channel_word - 1
+        if channel_word >> 24 == 0xFF:
+            flagged_channel = (channel_word & 0xFFFFFF) - 1
+            if mixer_uuid_by_channel.get(flagged_channel) == c.data[-16:]:
+                channel = flagged_channel
+        out[c.obj_id] = {"name": name, "channel": channel, "chunk_index": i}
     return out
 
 

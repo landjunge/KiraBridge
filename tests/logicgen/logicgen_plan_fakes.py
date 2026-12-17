@@ -39,7 +39,7 @@ class FakeCatalog:
 def default_entries():
     return [
         {
-            "id": "cst:french-horn-section-legato",
+            "id": "cst:instrument/orchestral/brass/french-horn-section-legato",
             "kind": "cst",
             "name": "French Horn Section Legato",
             "path": HORN_CST,
@@ -66,7 +66,7 @@ def default_entries():
             },
         },
         {
-            "id": "cst:clarinet-legato",
+            "id": "cst:instrument/orchestral/woodwinds/clarinet-legato",
             "kind": "cst",
             "name": "Clarinet Legato",
             "path": CLAR_CST,

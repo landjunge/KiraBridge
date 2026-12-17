@@ -108,6 +108,8 @@ def build_preview(result: ValidationResult, catalog: Any = None) -> dict[str, An
             open_items.append(f"Sample fehlt: {missing}")
         for missing in entry.get("missing", []) or []:
             open_items.append(f"fehlt: {missing}")
+        if track.get("mix"):
+            open_items.append("Pegel und Panorama stammen aus der Vorlage")
         effects = []
         for fx in track["effects"]:
             mapping = param_mapping(fx["plugin"])
@@ -116,6 +118,10 @@ def build_preview(result: ValidationResult, catalog: Any = None) -> dict[str, An
                 why = "Writer-Zuordnung unbekannt" if mapping is None else "nicht belegt"
                 open_items.append(
                     f"Slot {fx['slot']} {fx['plugin']}: Parameter {why}: " + ", ".join(unmapped)
+                )
+            if fx["bypass"] or fx.get("preset_catalog_id"):
+                open_items.append(
+                    f"Slot {fx['slot']} {fx['plugin']}: Bypass/Preset nicht schreibbar"
                 )
             effects.append(
                 {
@@ -252,7 +258,7 @@ def render_text(view: dict[str, Any]) -> str:
     lines.append(
         "Ergebnis: "
         + (
-            "bereit"
+            "Plan gültig · Vorlage beim Erzeugen prüfen"
             if view.get("ok")
             else f"{len(view.get('errors', []))} Fehler – nicht generierbar"
         )

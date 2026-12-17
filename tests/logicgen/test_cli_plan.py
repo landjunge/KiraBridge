@@ -53,7 +53,7 @@ def test_validate_missing_preset_exit_2(fake_catalog, tmp_path, capsys):
 def test_preview_text_and_json(fake_catalog, capsys):
     assert cli.main(["preview", str(ACCEPTANCE)]) == 0
     text = capsys.readouterr().out
-    assert "[horn] Waldhorn" in text
+    assert "[horn] French Horn Section Legato" in text
     assert "Velocity 30–127" in text
     assert "Effekt 1: Logic:Compressor" in text and "threshold_db=-24" in text
     assert "Sample fehlt: /x/FH_G3.wav" in text
@@ -61,7 +61,7 @@ def test_preview_text_and_json(fake_catalog, capsys):
     assert cli.main(["preview", str(ACCEPTANCE), "--json"]) == 0
     view = json.loads(capsys.readouterr().out)
     horn = view["tracks"][0]
-    assert horn["sound"]["catalog_id"].startswith("path:")
+    assert horn["sound"]["catalog_id"].endswith("/french-horn-section-legato")
     assert horn["playing"]["note_count"] == 6
     assert horn["effects"][0]["slot"] == 1
     assert horn["status"]["found"] is True
@@ -90,7 +90,8 @@ def test_generate_reports_missing_writer(no_catalog, tmp_path, capsys):
 def test_generate_with_fake_writer_separates_requested_written(fake_catalog, tmp_path, monkeypatch):
     calls = {}
 
-    def generate_project(plan, seed, out, catalog=None):
+    def generate_project(plan, seed, out, catalog=None, *, strict=False):
+        assert strict
         calls["plan"] = plan
         Path(out).mkdir()
         return SimpleNamespace(
@@ -130,9 +131,9 @@ def test_api_returns_error_dicts_without_catalog(no_catalog):
 
 
 def test_catalog_samples_lists_missing(fake_catalog, capsys):
-    result = api.catalog_samples("cst:french-horn-section-legato")
+    result = api.catalog_samples("cst:instrument/orchestral/brass/french-horn-section-legato")
     assert result["samples_total"] == 2 and result["missing"] == ["/x/FH_G3.wav"]
-    assert cli.main(["samples", "cst:french-horn-section-legato"]) == 2
+    assert cli.main(["samples", "cst:instrument/orchestral/brass/french-horn-section-legato"]) == 2
     assert "FEHLT  /x/FH_G3.wav" in capsys.readouterr().out
 
 

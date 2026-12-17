@@ -144,7 +144,7 @@ Jeweils: neues Projekt in Logic 12.2, „Speichern unter“ mit dem angegebenen 
 * **V1 Seed Horn/Klarinette (Abnahme-Voraussetzung):** Leeres Projekt, 2 Software-
   Instrument-Spuren. Spur 1: Kanalzug „French Horn Section Legato“ laden, Spur 2:
   „Clarinet Legato“. Auf Spur 1 Slot 1 *Logic Compressor* (Standard) einfügen. Je Spur eine
-  leere MIDI-Region Takt 1–4 (Bleistift), einen Marker bei Takt 1 anlegen. Speichern als
+  eigene MIDI-Region ab Takt 1 mit mindestens einer Note, einen Marker bei Takt 1 anlegen. Speichern als
   `Seed-Horn-Klarinette.logicx`. Danach kann der Writer die Abnahme ohne experimentelle Pfade
   schreiben (Instrument „aus Vorlage übernommen“).
 * **V2 Compressor-Parameter:** Kopie von V1; im Compressor *nur* Release auf 120 ms →
@@ -162,7 +162,7 @@ Jeweils: neues Projekt in Logic 12.2, „Speichern unter“ mit dem angegebenen 
 * **V8 Spur hinzufügen:** aus V1 eine dritte Software-Instrument-Spur (leer) →
   `V8-track.logicx` (Zähler für Spuranlage).
 * **Gegenprobe Writer-Ausgabe:** Die erzeugte Datei
-  `/private/tmp/claude-501/s/641097866058/scratchpad/format/out/Format-Test Celli Celesta.logicx`
+  `Format-Test Celli Celesta.logicx`
   in Logic öffnen: Notenanzahl (Celli 2, Celesta 1), Velocities 20/110/64, Tempo 96,
   Marker „Anfang“/„Mitte ä“, Compressor Celli −24 dB/4:1/12 ms/+3 dB, Abspielen hörbar.
   Erst danach gelten „strukturell“-Einträge als belegt.

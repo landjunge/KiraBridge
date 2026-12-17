@@ -151,6 +151,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "action_request request.operation=keyboard.sequence; never split known text or a "
         "known key sequence into one cloud call per character. "
         "Use read_queries to combine independent reads in one roundtrip. "
+        "For Logic Pro production, discover the bundled kira-logic skill with logic_knowledge. "
         "Use read_tools or read_query operation=tool.batch for mixed read-only tools. "
         "Use read_query native.read for automatic apps/windows/accessibility reads without "
         "tasks; accessibility.inspect max_depth>0 returns a bounded descendant tree in one read. "
@@ -1682,6 +1683,25 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"error": str(exc)}
 
     @server.tool(annotations=read)
+    async def logic_knowledge(
+        ctx: Context, query: str = "", card_id: str = "", limit: int = 8
+    ) -> dict[str, Any]:
+        """Start here for Logic Pro arrangement, sound design and production.
+
+        Call without arguments to load the bundled kira-logic skill and overview.
+        Search by musical goal (query), then read a selected card by card_id.
+        Results include original sources and verification status. Choose the
+        technique yourself and pass an explicit plan to logic_project_check.
+        """
+        from kirabridge.logicgen.knowledge import lookup
+
+        identity(ctx)
+        try:
+            return await asyncio.to_thread(lookup, query, card_id, limit=limit)
+        except (OSError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
     async def logic_library(
         ctx: Context,
         query: str = "",
@@ -1696,6 +1716,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         query: compact hits (id, kind, name, family, articulation, key range, status, path).
         catalog_id: full entry with plug-in, preset refs, samples and missing files;
         samples=true lists the sample files the preset really references.
+        Load the kira-logic skill via logic_knowledge for production and arrangement.
         Facts only: you choose sounds yourself. Status found/resolved is file evidence;
         loaded_in_logic and audible_verified are only set after confirmation in Logic.
         """
@@ -1745,12 +1766,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         effects → open dependencies. schema=true returns the plan JSON schema.
         Missing catalog ids are errors; suggestions are information, never applied.
         """
+        from kirabridge.application_tasks import preview_logic_project
         from kirabridge.logicgen import api
 
-        identity(ctx)
+        principal = identity(ctx)
         if schema or plan is None:
             return await asyncio.to_thread(api.plan_schema)
-        return await asyncio.to_thread(api.preview_plan, plan)
+        try:
+            return await asyncio.to_thread(preview_logic_project, bridge, principal, plan)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
 
     @server.tool(annotations=write)
     async def logic_project_generate(
@@ -1760,10 +1785,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         task_id: str,
         idempotency_key: str,
         dry_run: bool = False,
+        seed: str | None = None,
         completion_target: str | None = None,
     ) -> dict[str, Any]:
         """Write a NEW .logicx from Kira's plan (kira.logicgen.plan v1) in one task.
 
+        seed: absolute path of a compatible, Logic-saved .logicx inside your read roots.
         out: absolute .logicx path inside your write roots; existing paths are never
         overwritten. Applies exactly the given catalog ids and settings, no substitutes.
         The result separates requested, written, from_template and rejected, plus a
@@ -1776,7 +1803,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 task_id=task_id,
                 idempotency_key=idempotency_key,
                 operation="logic.project_generate",
-                arguments={"plan": plan, "out": out, "dry_run": dry_run},
+                arguments={"plan": plan, "out": out, "dry_run": dry_run, "seed": seed},
             ),
             ctx,
             completion_target,
@@ -1972,6 +1999,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def logic_status(ctx: Context) -> dict[str, Any]:
         """Read Logic project title, selected track, transport, mix and visible mixer slots.
         Null means unavailable. No focus change. Use before logic_control.
+        For the bundled kira-logic production skill, call logic_knowledge.
         """
         return await logic_call(ctx, "status")
 

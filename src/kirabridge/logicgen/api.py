@@ -13,8 +13,11 @@ import dataclasses
 import importlib
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from kirabridge.bridge_core.models import BridgeError
 
 from . import plan as plan_mod
 from . import preview as preview_mod
@@ -205,10 +208,12 @@ def plan_schema() -> dict[str, Any]:
 
 
 def _validate(
-    plan: Any, base_dir: str | None = None
+    plan: Any, base_dir: str | None = None, *, midi_reader: Callable[[str], bytes] | None = None
 ) -> tuple[plan_mod.ValidationResult, Any, str | None]:
     catalog, problem = _catalog_or_none()
-    result = plan_mod.validate_plan(plan, catalog, base_dir=base_dir)
+    result = plan_mod.validate_plan(
+        plan, catalog, base_dir=base_dir, check_files=midi_reader is None, midi_reader=midi_reader
+    )
     return result, catalog, problem
 
 
@@ -223,10 +228,14 @@ def validate_plan(plan: Any, base_dir: str | None = None) -> dict[str, Any]:
     return out
 
 
-def preview_plan(plan: Any, base_dir: str | None = None) -> dict[str, Any]:
+def preview_plan(
+    plan: Any, base_dir: str | None = None, *, midi_reader: Callable[[str], bytes] | None = None
+) -> dict[str, Any]:
     try:
-        result, catalog, problem = _validate(plan, base_dir)
+        result, catalog, problem = _validate(plan, base_dir, midi_reader=midi_reader)
         view = preview_mod.build_preview(result, catalog)
+    except BridgeError:
+        raise
     except Exception as exc:
         return {"error": f"Vorschau abgebrochen: {exc}"}
     view["catalog"] = "geladen" if problem is None else problem
@@ -241,6 +250,8 @@ def generate(
     dry_run: bool = False,
     base_dir: str | None = None,
     smf_out: str | None = None,
+    *,
+    midi_reader: Callable[[str], bytes] | None = None,
 ) -> dict[str, Any]:
     """Ein Durchlauf: validieren → auflösen → Vorschau → Writer → Bericht.
 
@@ -273,8 +284,10 @@ def generate(
         report["error"] = f"SMF-Ziel existiert bereits: {smf_out}"
         return report
     try:
-        result, catalog, problem = _validate(plan, base_dir)
+        result, catalog, problem = _validate(plan, base_dir, midi_reader=midi_reader)
         view = preview_mod.build_preview(result, catalog)
+    except BridgeError:
+        raise
     except Exception as exc:
         report["error"] = f"Validierung abgebrochen: {exc}"
         return report
@@ -302,14 +315,11 @@ def generate(
     except ModuleUnavailable as exc:
         report["error"] = f"Writer {exc}"
         return report
-    if smf_out:
-        smf_mod.write_smf(result.normalized, smf_out)
-        report["smf"] = smf_out
     payload = dict(result.normalized)
     payload["source_plan"] = plan
     try:
         written = writer.generate_project(
-            payload, Path(seed) if seed else None, target, catalog=catalog
+            payload, Path(seed) if seed else None, target, catalog=catalog, strict=True
         )
     except Exception as exc:
         report["error"] = f"Writer fehlgeschlagen: {type(exc).__name__}: {exc}"
@@ -322,10 +332,13 @@ def generate(
     report["rejected"] = data.get("rejected", [])
     report["writer_report"] = data
     report["ok"] = target.exists() and not report["rejected"]
-    if not target.exists():
-        report["error"] = "Writer meldete Erfolg, aber Zieldatei fehlt"
-    elif report["rejected"]:
+    if report["rejected"]:
         report["error"] = f"{len(report['rejected'])} Anforderung(en) nicht geschrieben"
+    elif not target.exists():
+        report["error"] = "Writer meldete Erfolg, aber Zieldatei fehlt"
+    elif smf_out:
+        smf_mod.write_smf(result.normalized, smf_out)
+        report["smf"] = smf_out
     return report
 
 

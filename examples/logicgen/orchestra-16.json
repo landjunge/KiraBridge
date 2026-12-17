@@ -879,7 +879,7 @@
       "name": "Synth – Subbass",
       "role": "Synth – Subbass",
       "instrument": {
-        "catalog_id": "path:/Users/landjunge/Music/Logic Pro Library.bundle/Patches/Instrument/Synthesizer/Bass/Pulse Bass.patch",
+        "catalog_id": "patch:instrument/synthesizer/bass/pulse-bass",
         "expect_name": "Pulse Bass"
       },
       "midi": {
@@ -937,7 +937,7 @@
       "name": "Synth – Fläche",
       "role": "Synth – Fläche",
       "instrument": {
-        "catalog_id": "path:/Users/landjunge/Music/Logic Pro Library.bundle/Patches/Instrument/Synthesizer/Pad/Classic Pad.patch",
+        "catalog_id": "patch:instrument/synthesizer/pad/classic-pad",
         "expect_name": "Classic Pad"
       },
       "midi": {

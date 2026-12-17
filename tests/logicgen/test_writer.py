@@ -86,6 +86,13 @@ def test_generate_from_seed_writes_notes_compressor_tempo_marker(seed, tmp_path)
     assert "Spur 'Celli': Compressor.release_ms" in rejected  # ID nur vermutet
     assert rep["ok"] is False  # es gibt ehrlich gemeldete Lücken
 
+    strict_out = tmp_path / "strict.logicx"
+    strict = writer.generate_project(_payload(p), seed, strict_out, strict=True)
+    assert not strict["ok"]
+    assert strict["rejected"]
+    assert not strict["written"]
+    assert not strict_out.exists()
+
 
 def test_refuses_existing_target(seed, tmp_path):
     out = tmp_path / "x.logicx"
@@ -110,6 +117,11 @@ def test_missing_instrument_is_rejected_not_replaced(seed, tmp_path):
         writer.generate_project(_payload(p), seed, out)
     assert "French Horns Legato.exs" in str(exc.value)
     assert "Clarinet Solo Legato.exs" in str(exc.value)
+    assert not out.exists()
+
+    p["tracks"][1]["instrument"] = {"catalog_id": "path:" + CELLOS_EXS}
+    with pytest.raises(writer.WriterError, match="French Horns Legato"):
+        writer.generate_project(_payload(p), seed, out)
     assert not out.exists()
 
 

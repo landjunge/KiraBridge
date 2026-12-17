@@ -15,10 +15,10 @@
   "tracks": [
     {
       "id": "horn",
-      "name": "Waldhorn",
+      "name": "French Horn Section Legato",
       "role": "Hörner – Melodie",
       "instrument": {
-        "catalog_id": "path:/Library/Application Support/Logic/Channel Strip Settings/Instrument/10 Orchestral/02 Brass/French Horn Section Legato.cst",
+        "catalog_id": "cst:instrument/orchestral/brass/french-horn-section-legato",
         "expect_name": "French Horn Section Legato"
       },
       "articulation": "Legato",
@@ -49,19 +49,17 @@
             "threshold_db": -24,
             "ratio": 4,
             "attack_ms": 15,
-            "release_ms": 120,
             "makeup_db": 3
           }
         }
-      ],
-      "mix": {"volume_db": -6, "pan": -12}
+      ]
     },
     {
       "id": "clarinet",
-      "name": "Klarinette",
+      "name": "Clarinet Legato",
       "role": "Klarinette – Gegenstimme",
       "instrument": {
-        "catalog_id": "path:/Library/Application Support/Logic/Channel Strip Settings/Instrument/10 Orchestral/01 Woodwinds/Clarinet Legato.cst",
+        "catalog_id": "cst:instrument/orchestral/woodwinds/clarinet-legato",
         "expect_name": "Clarinet Legato"
       },
       "articulation": "Legato",
@@ -84,8 +82,7 @@
           }
         ]
       },
-      "effects": [],
-      "mix": {"volume_db": -8, "pan": 12}
+      "effects": []
     }
   ]
 }

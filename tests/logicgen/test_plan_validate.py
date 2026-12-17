@@ -92,12 +92,12 @@ def test_acceptance_example_valid_with_catalog():
     assert result.ok, [i.as_dict() for i in result.errors]
     norm = result.normalized
     horn, clar = norm["tracks"]
-    assert horn["catalog_entry"]["id"] == "cst:french-horn-section-legato"
+    assert horn["catalog_entry"]["id"].endswith("/french-horn-section-legato")
     assert horn["catalog_entry"]["samples_missing"] == ["/x/FH_G3.wav"]
     assert {n["velocity"] for n in horn["notes"]} >= {30, 64, 100, 127}
     assert horn["effects"][0]["params"]["threshold_db"] == -24
     assert norm["markers"] == [{"tick": 0, "bar": 1, "beat": 1, "name": "A"}]
-    assert clar["instrument"]["path"] == CLAR_CST
+    assert clar["catalog_entry"]["path"] == CLAR_CST
 
 
 def test_examples_are_schema_conform_without_catalog():
@@ -214,7 +214,7 @@ def test_midi_file_reference(tmp_path):
     smf.write_smf(base, tmp_path / "phrase.mid")
     data = acceptance()
     del data["tracks"][1]["midi"]
-    data["tracks"][1]["midi_file"] = {"path": "phrase.mid", "track": "Klarinette"}
+    data["tracks"][1]["midi_file"] = {"path": "phrase.mid", "track": data["tracks"][1]["name"]}
     result = validate_plan(data, None, base_dir=tmp_path, check_files=False)
     assert result.ok, [i.as_dict() for i in result.errors]
     got = [(n["tick"], n["pitch"], n["velocity"]) for n in result.normalized["tracks"][1]["notes"]]
