@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.application_tasks import ETC_INPUTS, LogicControlInput
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -106,6 +107,7 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **ETC_INPUTS,
     **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
@@ -113,6 +115,7 @@ INPUTS = {
     **ACTION_INPUTS,
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
+    "logic.control": LogicControlInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
     "queue.control": QueueControl,
@@ -201,6 +204,7 @@ class Bridge:
 
         self.handoffs = HandoffManager(self, peer=handoff_peer)
         self.security = SecurityManager(config, self.store)
+        self.logic_lock = asyncio.Lock()
         from kirabridge.file_transfer.authorization import TransferAuthorization
         from kirabridge.file_transfer.repository import TransferRepository
         from kirabridge.file_transfer.service import FileTransferService
@@ -871,6 +875,14 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation == "logic.control":
+            from kirabridge.application_tasks import execute_logic_control
+
+            return await execute_logic_control(self, task, args, running)
+        if operation in ETC_INPUTS:
+            from kirabridge.application_tasks import execute_etc_control
+
+            return await execute_etc_control(self, task, operation, args, running)
         if operation in WINDOWS_KEYBOARD_INPUTS:
             return await self.windows_keyboard.execute(task, args, running, progress)
         if operation in WINDOWS_WINDOW_INPUTS:

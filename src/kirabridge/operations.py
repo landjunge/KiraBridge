@@ -115,6 +115,11 @@ for _name in (
     "clipboard.write",
     "agent.execute",
     "midi.send",
+    "logic.control",
+    "etc.select_channel",
+    "etc.record_group",
+    "etc.select_group",
+    "etc.play_cue",
     "handoff.issue",
     "handoff.start",
     "handoff.answer",
@@ -156,6 +161,16 @@ for _name in (
         if _name == "keyboard.system_inventory"
         else "bridge.health"
         if _name == "platform.status"
+        else "accessibility.action"
+        if _name == "logic.control"
+        else "admin.execute"
+        if _name
+        in {
+            "etc.select_channel",
+            "etc.record_group",
+            "etc.select_group",
+            "etc.play_cue",
+        }
         else "threaddesk.manage"
         if _name in {"threaddesk.dynamic", "overview.refresh"}
         else "task.cancel"

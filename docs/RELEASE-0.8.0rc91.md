@@ -96,3 +96,23 @@ after the refresh remains unverified.
 Fresh `agent_status` still reports the Codex target as ambiguous (`replacement_not_unique`,
 2 candidates) and recent installer/terminal tasks as `unknown`. No service restart,
 build or installation was attempted in this follow-up.
+
+## Connector route correction · 17.12.2026
+
+The live operation catalog confirmed that the installed RC91 did not expose the new
+Logic/Eos action operations or the CoreMIDI send operation. The direct application
+read tools were registered in the MCP server, but Kira's generic `read_tools` batch
+had a separate fixed allowlist. The integration branch now adds those direct read-only
+tools to that allowlist and routes Logic/Eos changes through the existing permissioned
+`action_submit` task path, with target validation, permission checks, no automatic MIDI
+retry and explicit uncertainty after an Eos cue send without a verified response.
+
+Focused local selection: **84 passed** across application tasks, ETC control, Logic
+control, read-tool batch and MIDI operation tests. Ruff and `git diff --check` passed.
+This verifies source behavior only. RC91 remains the installed source; no new candidate
+has been built or installed, and no Logic change, MIDI send or Eos cue was performed.
+The existing runtime has a recoverable RC91 release pointer and preserved prior RC89
+release. A previous installer task ended `dispatcher_restart` and remains recorded as
+unknown; no installer process is currently present. End-to-end use still requires a
+single reviewed release candidate, controlled activation with rollback, then checking
+whether the active ChatGPT connector refreshes the new `read_tools`/operation schemas.

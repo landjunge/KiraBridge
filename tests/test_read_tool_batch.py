@@ -129,6 +129,56 @@ async def test_advisory_read_annotation_never_grants_batch_access(bridge):
     assert not called
 
 
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("logic_compose", {}),
+        ("logic_analyze", {"path": "mix.wav"}),
+        ("logic_plugins", {"search": "compressor", "offset": 0}),
+        ("logic_status", {}),
+        ("logic_editor", {}),
+        ("etc_status", {}),
+        ("etc_show_inventory", {"expected_show": "test-show"}),
+        ("etc_read_group", {"group": 1, "expected_show": "test-show"}),
+        ("etc_read_cue", {"cue": 1, "expected_show": "test-show"}),
+        ("midi_ports", {}),
+    ],
+)
+async def test_application_reads_are_batchable_with_read_only_annotations(bridge, name, arguments):
+    server = create_server(bridge)
+    checked = module._validated_calls(server, [{"tool": name, "arguments": arguments}])
+    assert checked == [(name, arguments)]
+    tool = server._tool_manager.get_tool(name)
+    assert tool is not None and tool.annotations.readOnlyHint is True
+
+
+@pytest.mark.parametrize("name", ["logic_control", "etc_play_cue", "midi_send"])
+async def test_application_writes_never_enter_read_batch(bridge, name):
+    with pytest.raises(BridgeError, match="whitelist"):
+        module._validated_calls(create_server(bridge), [{"tool": name, "arguments": {}}])
+
+
+async def test_application_read_uses_the_same_registered_handler_and_read_batch_path(bridge):
+    server, seen = create_server(bridge), []
+
+    def logic_status() -> dict[str, Any]:
+        seen.append("logic")
+        return {"project": "Kira-test.logicx", "playing": 0}
+
+    replace_tool(server, "logic_status", logic_status)
+    result = await module.read_tool_batch(
+        server, bridge, "local", [{"tool": "logic_status", "arguments": {}}]
+    )
+
+    assert result["complete"] and result["all_succeeded"]
+    assert result["results"][0]["tool"] == "logic_status"
+    assert result["results"][0]["result"]["structuredContent"] == {
+        "project": "Kira-test.logicx",
+        "playing": 0,
+    }
+    assert seen == ["logic"]
+
+
 async def test_real_http_context_envelopes_and_foreign_task_checks(batch_http, config):
     bridge, endpoint = batch_http
     value = request(task_id="batch-owned", arguments={"path": config.principals["local"].roots[0]})

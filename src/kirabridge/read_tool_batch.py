@@ -41,6 +41,18 @@ READ_TOOLS = frozenset(
         "whiteboard_read",
         "whiteboard_search",
         "read_query",
+        # Application-specific observations are registered directly on the MCP
+        # server. Kira's connector reaches those through this fixed batch surface.
+        "logic_compose",
+        "logic_analyze",
+        "logic_plugins",
+        "logic_status",
+        "logic_editor",
+        "etc_status",
+        "etc_show_inventory",
+        "etc_read_group",
+        "etc_read_cue",
+        "midi_ports",
     }
 )
 
