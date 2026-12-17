@@ -253,9 +253,14 @@ struct DesktopApprovalConsoleLaunch {
 
     func run() throws -> DesktopLoginReceipt {
         let executable = home.appendingPathComponent(".local/bin/kirabridge")
+        // Resolve the configured LocalData file explicitly so the strict
+        // private_directory check sees the real owner-only config directory,
+        // not ~/.config/kirabridge through its compatibility symlink.
+        let configFile = home.appendingPathComponent("KiraBridge/LocalData/config/config.toml")
         var embedded = environment
         embedded["KIRABRIDGE_CONSOLE_EMBED"] = "1"
-        let data = try DesktopBootstrap.run(executable: executable, arguments: ["approvals"], environment: embedded)
+        let data = try DesktopBootstrap.run(executable: executable,
+            arguments: ["--config", configFile.path, "approvals"], environment: embedded)
         return try Self.embeddedReceipt(data)
     }
 
