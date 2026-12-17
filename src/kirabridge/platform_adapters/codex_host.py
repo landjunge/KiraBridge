@@ -29,6 +29,7 @@ MAX_RESPONSE = 1048576
 MAX_ANSWER_BYTES = 262144
 _INPUT_GUARD = Lock()
 _INPUT_TARGETS = set()
+_PERSISTED_ROOT_RESUME_PROTOCOLS = frozenset({"0.171.0", "0.177.4", "0.178.0"})
 
 
 def refused(code="native_codex_binding_changed"):
@@ -324,7 +325,7 @@ class CodexHost:
             raise refused("native_codex_target_not_ready")
         if (
             resume
-            and binding.protocol_version in {"0.171.0", "0.177.4"}
+            and binding.protocol_version in _PERSISTED_ROOT_RESUME_PROTOCOLS
             and status.get("type") == "notLoaded"
             and thread.get("ephemeral") is False
         ):
@@ -333,11 +334,16 @@ class CodexHost:
             restored = await rpc.call(
                 "thread/resume", {"threadId": binding.thread_id, "excludeTurns": True}
             )
-            self._verify_thread(restored.get("thread"), binding, thread_cwd)
+            restored_thread = restored.get("thread")
+            self._verify_thread(restored_thread, binding, thread_cwd)
+            if restored_thread.get("ephemeral") is not False:
+                raise refused("native_codex_target_not_ready")
             thread = await self.read_bound_thread(rpc, binding, cwd=thread_cwd)
+            if thread.get("ephemeral") is not False:
+                raise refused("native_codex_target_not_ready")
             status = thread.get("status", {})
         if thread.get("canAcceptDirectInput") is not True:
-            raise refused()
+            raise refused("native_codex_target_not_ready")
         if not isinstance(status, dict):
             raise refused("native_codex_target_not_ready")
         if status.get("type") not in {"active", "idle"} or status.get("activeFlags"):
@@ -401,7 +407,17 @@ class CodexHost:
                 raise refused("native_codex_target_changed")
             if before_observe is not None:
                 await before_observe()
-            current = await self.observe(rpc, generation, binding, after_turn_id=after_turn_id)
+            # A 0.178 root can unload after the separate prepare socket closes.
+            # Reopen only the exact persisted binding on this fresh, identity-
+            # verified input connection, then compare the full prepared state
+            # before any turn input. This never starts a thread or replays input.
+            current = await self.observe(
+                rpc,
+                generation,
+                binding,
+                resume=binding.protocol_version == "0.178.0",
+                after_turn_id=after_turn_id,
+            )
             # A host restart may refresh physical generation; a different turn
             # never changes a claimed steering attempt into another operation.
             for key in (
