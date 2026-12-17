@@ -19,8 +19,11 @@ from kirabridge.filesystem_manager import PathScope
 MAX_MIDI_BYTES = 16 * 1024 * 1024
 MAX_BUNDLE_BYTES = 1024 * 1024 * 1024
 MAX_BUNDLE_ITEMS = 16384
-_DIR = os.O_DIRECTORY | os.O_NOFOLLOW
-_READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+# Scope methods reject unsupported platforms before opening any descriptor.
+# Keep the preview and bundled knowledge importable on a fresh Windows install.
+if os.name == "posix":
+    _DIR = os.O_DIRECTORY | os.O_NOFOLLOW
+    _READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
 @contextmanager
