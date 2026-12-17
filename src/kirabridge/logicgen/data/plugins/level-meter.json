@@ -1,0 +1,56 @@
+{
+ "plugin_id": "logic:level-meter",
+ "name_en": "Level Meter",
+ "name_de": "Level Meter",
+ "kind": "audio_fx",
+ "category_en": "Metering",
+ "category_de": "Metering-Werkzeuge",
+ "menu_path_en": "Audio FX > Metering > Level Meter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 255,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef24f3e79/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef24f3f21/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Level Meter",
+   "/Library/Application Support/Logic/Plug-In Settings/Level Meter",
+   "DefaultPluginMapping.plist: EMAG|0255|0000 = 'Level Meter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Level Meter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mode","param_id":0,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"255_0_1","title_en":"Mode pop-up menu","title_de":"Einblendmenü „Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:255_0_1","pst:1"]},"status":"unverified"}
+ ]
+}

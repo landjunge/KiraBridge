@@ -1,0 +1,51 @@
+{
+ "plugin_id": "logic:woodwind",
+ "name_en": "Woodwind",
+ "name_de": "Woodwind",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Woodwind",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1e92d5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Woodwind",
+   "/Library/Application Support/Logic/Plug-In Settings/Woodwind"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":3,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"attack","param_id":49,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"release","param_id":53,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"cutoff","param_id":159,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"}
+ ]
+}

@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kirabridge.local/schemas/kira.logicgen.plan-v1.json",
+  "title": "kira.logicgen.plan v1",
+  "description": "Maschinenlesbarer Projektplan für den Logic-Pro-Generator. Jede Spur nennt eine exakte Katalog-ID; der Generator wählt nie selbst einen Klang und schreibt keine General-MIDI-Program-Changes. Zusätzliche eigene Felder müssen mit 'x_' beginnen. Normative Prüfung: kirabridge.logicgen.plan.validate_plan.",
+  "type": "object",
+  "required": ["schema", "schema_version", "project", "tracks"],
+  "additionalProperties": false,
+  "patternProperties": {"^x_": {}},
+  "properties": {
+    "schema": {"const": "kira.logicgen.plan"},
+    "schema_version": {"const": 1},
+    "comment": {"type": "string"},
+    "source": {"type": "object", "description": "Herkunftsangaben, nur Information"},
+    "project": {
+      "type": "object",
+      "required": ["name", "tempo_bpm", "time_signature"],
+      "additionalProperties": false,
+      "patternProperties": {"^x_": {}},
+      "properties": {
+        "comment": {"type": "string"},
+        "name": {"type": "string", "minLength": 1},
+        "tempo_bpm": {"type": "number", "minimum": 5, "maximum": 990},
+        "time_signature": {
+          "type": "array", "prefixItems": [
+            {"type": "integer", "minimum": 1, "maximum": 32},
+            {"enum": [1, 2, 4, 8, 16, 32]}
+          ], "minItems": 2, "maxItems": 2,
+          "description": "[Zähler, Nenner]; im v1-Format für das ganze Projekt konstant"
+        },
+        "key": {"type": "string", "description": "z. B. 'D minor'"},
+        "sample_rate": {"enum": [44100, 48000, 88200, 96000, 176400, 192000]},
+        "length_bars": {"type": "integer", "minimum": 1},
+        "note_names": {"enum": ["scientific", "logic"], "default": "scientific",
+                       "description": "scientific: C4 = MIDI 60; logic: C3 = MIDI 60 (Logic-Anzeige)"}
+      }
+    },
+    "markers": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["bar", "name"], "additionalProperties": false,
+        "patternProperties": {"^x_": {}},
+        "properties": {
+          "comment": {"type": "string"},
+          "bar": {"type": "integer", "minimum": 1},
+          "beat": {"type": "number", "minimum": 1},
+          "name": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "tempo_changes": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["bar", "bpm"], "additionalProperties": false,
+        "patternProperties": {"^x_": {}},
+        "properties": {
+          "comment": {"type": "string"},
+          "bar": {"type": "integer", "minimum": 1},
+          "beat": {"type": "number", "minimum": 1},
+          "bpm": {"type": "number", "minimum": 5, "maximum": 990}
+        }
+      }
+    },
+    "tracks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/track"}}
+  },
+  "$defs": {
+    "track": {
+      "type": "object",
+      "required": ["id", "name", "instrument"],
+      "additionalProperties": false,
+      "patternProperties": {"^x_": {}},
+      "properties": {
+        "comment": {"type": "string"},
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+               "description": "stabile Rollen-ID, z. B. 'horn'"},
+        "name": {"type": "string", "minLength": 1, "description": "Spurname in Logic"},
+        "role": {"type": "string"},
+        "instrument": {
+          "type": "object", "required": ["catalog_id"], "additionalProperties": false,
+          "patternProperties": {"^x_": {}},
+          "properties": {
+            "comment": {"type": "string"},
+            "catalog_id": {"type": "string", "minLength": 1,
+                           "description": "exakte Katalog-ID oder 'path:/absoluter/Pfad.cst|.patch|.exs'"},
+            "expect_name": {"type": "string", "description": "Kontrollname; Abweichung = Fehler"}
+          }
+        },
+        "articulation": {"type": "string"},
+        "midi": {
+          "type": "object", "required": ["regions"], "additionalProperties": false,
+          "patternProperties": {"^x_": {}},
+          "properties": {
+            "comment": {"type": "string"},
+            "channel": {"type": "integer", "minimum": 1, "maximum": 16},
+            "regions": {"type": "array", "items": {"$ref": "#/$defs/region"}}
+          }
+        },
+        "midi_file": {
+          "type": "object", "required": ["path"], "additionalProperties": false,
+          "properties": {
+            "path": {"type": "string", "description": "SMF; relativ zum Plan-Ordner erlaubt"},
+            "track": {"type": ["integer", "string"], "description": "Index oder Spurname"},
+            "channel": {"type": "integer", "minimum": 1, "maximum": 16}
+          }
+        },
+        "effects": {"type": "array", "items": {"$ref": "#/$defs/effect"}},
+        "mix": {
+          "type": "object", "additionalProperties": false,
+          "patternProperties": {"^x_": {}},
+          "properties": {
+            "comment": {"type": "string"},
+            "volume_db": {"type": "number", "minimum": -96, "maximum": 6},
+            "pan": {"type": "integer", "minimum": -64, "maximum": 63}
+          }
+        }
+      },
+      "not": {"required": ["midi", "midi_file"]}
+    },
+    "region": {
+      "type": "object", "required": ["start_bar", "notes"], "additionalProperties": false,
+      "patternProperties": {"^x_": {}},
+      "properties": {
+        "comment": {"type": "string"},
+        "name": {"type": "string"},
+        "start_bar": {"type": "integer", "minimum": 1},
+        "length_bars": {"type": "integer", "minimum": 1},
+        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+      }
+    },
+    "note": {
+      "type": "object", "required": ["pitch", "start", "length", "velocity"],
+      "additionalProperties": false,
+      "patternProperties": {"^x_": {}},
+      "properties": {
+        "comment": {"type": "string"},
+        "pitch": {"oneOf": [
+          {"type": "integer", "minimum": 0, "maximum": 127},
+          {"type": "string", "pattern": "^[A-Ga-g](#{1,2}|b{1,2})?-?[0-9]+$"}
+        ]},
+        "start": {"oneOf": [
+          {"type": "number", "minimum": 0, "description": "Viertel ab Regionsbeginn"},
+          {"type": "string", "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$",
+           "description": "Takt.Schlag[.Tick] relativ zur Region, 1-basiert, PPQ 960"}
+        ]},
+        "length": {"oneOf": [
+          {"type": "number", "exclusiveMinimum": 0, "description": "Viertel"},
+          {"type": "string", "pattern": "^[0-9]+/[0-9]+\\.?$", "description": "z. B. '1/8', '1/4.'"}
+        ]},
+        "velocity": {"type": "integer", "minimum": 1, "maximum": 127},
+        "release_velocity": {"type": "integer", "minimum": 0, "maximum": 127}
+      }
+    },
+    "effect": {
+      "type": "object", "required": ["slot", "plugin"], "additionalProperties": false,
+      "patternProperties": {"^x_": {}},
+      "properties": {
+        "comment": {"type": "string"},
+        "slot": {"type": "integer", "minimum": 1, "maximum": 15, "description": "Reihenfolge im Kanalzug"},
+        "plugin": {"type": "string", "pattern": "^[A-Za-z0-9 _+-]+:[^:]+$",
+                   "description": "Hersteller:Name, z. B. 'Logic:Compressor'"},
+        "preset_catalog_id": {"type": "string"},
+        "bypass": {"type": "boolean", "default": false},
+        "params": {
+          "type": "object",
+          "description": "Name mit Einheit im Suffix (_db, _ms, _hz, _pct) → Wert",
+          "additionalProperties": {"type": ["number", "string", "boolean"]}
+        }
+      }
+    }
+  }
+}

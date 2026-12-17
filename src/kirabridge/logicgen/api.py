@@ -1,0 +1,338 @@
+"""Reine Fassade für KiraBridge (MCP) und CLI.
+
+Alle Funktionen geben JSON-serialisierbare ``dict``-Werte zurück; Fehler kommen
+als ``{"error": "..."}`` statt als Ausnahme. Die Fassade trifft keine
+Klangentscheidungen: Vorschläge bei fehlender ID sind reine Information.
+Blockierende Arbeit (Katalog, Dateien) läuft synchron; ein async-Aufrufer nutzt
+``asyncio.to_thread``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib
+import os
+import threading
+from pathlib import Path
+from typing import Any
+
+from . import plan as plan_mod
+from . import preview as preview_mod
+from . import smf as smf_mod
+
+_CATALOG: Any = None
+_CATALOG_LOCK = threading.Lock()
+
+
+class ModuleUnavailable(RuntimeError):
+    pass
+
+
+def _module(name: str) -> Any:
+    try:
+        return importlib.import_module(f"kirabridge.logicgen.{name}")
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.endswith(f"logicgen.{name}"):
+            raise ModuleUnavailable(
+                f"noch nicht verfügbar (Modul kirabridge.logicgen.{name} fehlt)"
+            ) from exc
+        raise
+
+
+def to_jsonable(value: Any) -> Any:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return to_jsonable(dataclasses.asdict(value))
+    if isinstance(value, dict):
+        return {str(k): to_jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [to_jsonable(v) for v in value]
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    for attr in ("as_dict", "to_dict"):
+        method = getattr(value, attr, None)
+        if callable(method):
+            return to_jsonable(method())
+    if hasattr(value, "__dict__"):
+        return to_jsonable({k: v for k, v in vars(value).items() if not k.startswith("_")})
+    return str(value)
+
+
+# ---------------------------------------------------------------------------
+# Katalog
+# ---------------------------------------------------------------------------
+
+
+def get_catalog(
+    *, refresh: bool = False, extra_roots: list[str] | None = None, full: bool = False
+) -> Any:
+    """Lädt den Katalog über das Katalogmodul (Vertrag: ``build_catalog``)."""
+    global _CATALOG
+    with _CATALOG_LOCK:
+        if _CATALOG is not None and not refresh and not extra_roots and not full:
+            return _CATALOG
+        module = _module("catalog")
+        loader = getattr(module, "load_catalog", None)
+        if callable(loader) and not refresh and not extra_roots and not full:
+            catalog = loader()
+        else:
+            kwargs: dict[str, Any] = {}
+            if extra_roots:
+                kwargs["extra_roots"] = [str(p) for p in extra_roots]
+            if full:
+                kwargs["full"] = True
+            catalog = module.build_catalog(**kwargs)
+        _CATALOG = catalog
+        return catalog
+
+
+def set_catalog(catalog: Any) -> None:
+    """Für Tests und eingebettete Aufrufer: festen Katalog setzen (``None`` = zurücksetzen)."""
+    global _CATALOG
+    _CATALOG = catalog
+
+
+def _catalog_or_none() -> tuple[Any, str | None]:
+    try:
+        return get_catalog(), None
+    except ModuleUnavailable as exc:
+        return None, f"Katalog {exc}"
+    except Exception as exc:  # Katalogfehler melden, nicht verschlucken
+        return None, f"Katalog konnte nicht geladen werden: {exc}"
+
+
+def catalog_scan(extra_roots: list[str] | None = None, full: bool = False) -> dict[str, Any]:
+    try:
+        catalog = get_catalog(refresh=True, extra_roots=extra_roots, full=full)
+    except ModuleUnavailable as exc:
+        return {"error": f"Katalog {exc}"}
+    except Exception as exc:
+        return {"error": f"Scan fehlgeschlagen: {exc}"}
+    summary = getattr(catalog, "summary", None)
+    return {"ok": True, "summary": to_jsonable(summary() if callable(summary) else summary)}
+
+
+def catalog_search(
+    query: str, kind: str | None = None, family: str | None = None, limit: int = 20
+) -> dict[str, Any]:
+    catalog, problem = _catalog_or_none()
+    if catalog is None:
+        return {"error": problem}
+    try:
+        hits = catalog.search(query, kind=kind, family=family, limit=limit)
+    except Exception as exc:
+        return {"error": f"Suche fehlgeschlagen: {exc}"}
+    return {"query": query, "kind": kind, "family": family, "results": to_jsonable(hits or [])}
+
+
+def catalog_get(catalog_id: str) -> dict[str, Any]:
+    catalog, problem = _catalog_or_none()
+    if catalog is None:
+        return {"error": problem}
+    entry = plan_mod._catalog_lookup(catalog, catalog_id)
+    if entry is None:
+        return {
+            "error": plan_mod.missing_preset_message(
+                catalog_id, plan_mod._suggestions(catalog, catalog_id)
+            ),
+            "suggestions": plan_mod._suggestions(catalog, catalog_id),
+        }
+    return {"entry": to_jsonable(entry)}
+
+
+def catalog_samples(catalog_id: str) -> dict[str, Any]:
+    """Tatsächlich referenzierte Sample-Dateien inkl. fehlender."""
+    got = catalog_get(catalog_id)
+    if "error" in got:
+        return got
+    entry = got["entry"]
+    samples = entry.get("samples") or []
+    present = [s for s in samples if s.get("exists") is True]
+    missing = [s for s in samples if s.get("exists") is False]
+    unknown = [s for s in samples if s.get("exists") not in (True, False)]
+    return {
+        "id": entry.get("id", catalog_id),
+        "name": entry.get("name"),
+        "path": entry.get("path"),
+        "preset_refs": entry.get("preset_refs", []),
+        "samples_total": len(samples),
+        "present": len(present),
+        "missing_count": len(missing),
+        "samples": samples,
+        "missing": [s.get("path") for s in missing],
+        "unknown": [s.get("path") for s in unknown],
+        "other_missing": entry.get("missing", []),
+    }
+
+
+def catalog_export(out: str) -> dict[str, Any]:
+    target = Path(out)
+    if target.exists():
+        return {"error": f"Ziel existiert bereits, wird nicht überschrieben: {target}"}
+    catalog, problem = _catalog_or_none()
+    if catalog is None:
+        return {"error": problem}
+    exporter = getattr(catalog, "export_json", None) or getattr(catalog, "export", None)
+    try:
+        if callable(exporter):
+            exporter(target)
+        else:
+            import json
+
+            with open(target, "x", encoding="utf-8") as handle:
+                json.dump(
+                    to_jsonable(getattr(catalog, "entries", catalog)),
+                    handle,
+                    ensure_ascii=False,
+                    indent=2,
+                )
+    except Exception as exc:
+        return {"error": f"Export fehlgeschlagen: {exc}"}
+    return {"ok": True, "out": str(target)}
+
+
+# ---------------------------------------------------------------------------
+# Plan
+# ---------------------------------------------------------------------------
+
+
+def plan_schema() -> dict[str, Any]:
+    try:
+        return plan_mod.plan_schema()
+    except OSError as exc:
+        return {"error": f"Schema nicht lesbar: {exc}"}
+
+
+def _validate(
+    plan: Any, base_dir: str | None = None
+) -> tuple[plan_mod.ValidationResult, Any, str | None]:
+    catalog, problem = _catalog_or_none()
+    result = plan_mod.validate_plan(plan, catalog, base_dir=base_dir)
+    return result, catalog, problem
+
+
+def validate_plan(plan: Any, base_dir: str | None = None) -> dict[str, Any]:
+    try:
+        result, _catalog, problem = _validate(plan, base_dir)
+    except Exception as exc:
+        return {"error": f"Validierung abgebrochen: {exc}"}
+    out = result.as_dict()
+    out.pop("normalized", None)
+    out["catalog"] = "geladen" if problem is None else problem
+    return out
+
+
+def preview_plan(plan: Any, base_dir: str | None = None) -> dict[str, Any]:
+    try:
+        result, catalog, problem = _validate(plan, base_dir)
+        view = preview_mod.build_preview(result, catalog)
+    except Exception as exc:
+        return {"error": f"Vorschau abgebrochen: {exc}"}
+    view["catalog"] = "geladen" if problem is None else problem
+    view["text"] = preview_mod.render_text(view)
+    return view
+
+
+def generate(
+    plan: Any,
+    out: str,
+    seed: str | None = None,
+    dry_run: bool = False,
+    base_dir: str | None = None,
+    smf_out: str | None = None,
+) -> dict[str, Any]:
+    """Ein Durchlauf: validieren → auflösen → Vorschau → Writer → Bericht.
+
+    Bericht trennt ``requested`` (Plan) / ``written`` (in Datei geschrieben) /
+    ``loaded_in_logic`` und ``audible`` (nur nach externer Bestätigung, hier nie).
+    """
+    target = Path(out)
+    report: dict[str, Any] = {
+        "out": str(target),
+        "seed": seed,
+        "dry_run": dry_run,
+        "requested": [],
+        "written": [],
+        "from_template": [],
+        "rejected": [],
+        "loaded_in_logic": "unbestätigt – nur nach Rücklesen in Logic",
+        "audible": "unbestätigt – nur nach Abhören",
+        "ok": False,
+    }
+    if target.suffix != ".logicx":
+        report["error"] = "Ziel muss auf .logicx enden"
+        return report
+    if target.exists():
+        report["error"] = f"Ziel existiert bereits, wird nicht überschrieben: {target}"
+        return report
+    if seed is not None and not Path(seed).exists():
+        report["error"] = f"Vorlage nicht gefunden: {seed}"
+        return report
+    if smf_out is not None and Path(smf_out).exists():
+        report["error"] = f"SMF-Ziel existiert bereits: {smf_out}"
+        return report
+    try:
+        result, catalog, problem = _validate(plan, base_dir)
+        view = preview_mod.build_preview(result, catalog)
+    except Exception as exc:
+        report["error"] = f"Validierung abgebrochen: {exc}"
+        return report
+    report["catalog"] = "geladen" if problem is None else problem
+    report["preview"] = view
+    report["preview_text"] = preview_mod.render_text(view)
+    report["requested"] = preview_mod.requested_items(result.normalized)
+    report["errors"] = [i.as_dict() for i in result.errors]
+    report["warnings"] = [i.as_dict() for i in result.warnings]
+    if not result.ok:
+        missing = [i.message for i in result.errors if i.code == "missing_preset"]
+        report["error"] = (
+            ("Fehlende Presets: " + " | ".join(missing)) if missing else "Plan ungültig"
+        )
+        return report
+    if catalog is None and not dry_run:
+        report["error"] = f"{problem}; ohne Katalog keine aufgelösten Klänge – Abbruch"
+        return report
+    if dry_run:
+        report["ok"] = True
+        report["note"] = "Trockenlauf: nichts geschrieben"
+        return report
+    try:
+        writer = _module("writer")
+    except ModuleUnavailable as exc:
+        report["error"] = f"Writer {exc}"
+        return report
+    if smf_out:
+        smf_mod.write_smf(result.normalized, smf_out)
+        report["smf"] = smf_out
+    payload = dict(result.normalized)
+    payload["source_plan"] = plan
+    try:
+        written = writer.generate_project(
+            payload, Path(seed) if seed else None, target, catalog=catalog
+        )
+    except Exception as exc:
+        report["error"] = f"Writer fehlgeschlagen: {type(exc).__name__}: {exc}"
+        return report
+    data = to_jsonable(written)
+    if not isinstance(data, dict):
+        data = {"raw": data}
+    report["written"] = data.get("applied", [])
+    report["from_template"] = data.get("from_template", [])
+    report["rejected"] = data.get("rejected", [])
+    report["writer_report"] = data
+    report["ok"] = target.exists() and not report["rejected"]
+    if not target.exists():
+        report["error"] = "Writer meldete Erfolg, aber Zieldatei fehlt"
+    elif report["rejected"]:
+        report["error"] = f"{len(report['rejected'])} Anforderung(en) nicht geschrieben"
+    return report
+
+
+def generate_from_file(plan_path: str, out: str, **kwargs: Any) -> dict[str, Any]:
+    try:
+        data = plan_mod.load_plan(plan_path)
+    except (OSError, ValueError) as exc:
+        return {"error": f"Plan nicht lesbar: {exc}"}
+    kwargs.setdefault("base_dir", os.path.dirname(os.path.abspath(plan_path)))
+    return generate(data, out, **kwargs)

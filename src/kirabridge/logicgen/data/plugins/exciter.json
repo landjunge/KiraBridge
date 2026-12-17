@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:exciter",
+ "name_en": "Exciter",
+ "name_de": "Exciter",
+ "kind": "audio_fx",
+ "category_en": "Specialized",
+ "category_de": "Spezielle Effekte",
+ "menu_path_en": "Audio FX > Specialized > Exciter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 197,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe1b9/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Exciter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Exciter",
+   "DefaultPluginMapping.plist: EMAG|0197|0000 = 'Exciter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Exciter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"frequency","param_id":0,"name_en":"Frequency","name_de":"Frequency","name_source":"CSParameterOrder","type":"field","default":{"value":2000.0,"source":"#default.pst"},"observed":{"min":2000.0,"max":15000.0,"presets":7,"distinct":[2000.0,5300.0,6600.0,7000.0,8400.0,12600.0,15000.0]},"quickhelp":{"key":"197_0_1","title_en":"Frequency field","title_de":"Feld „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:197_0_1","pst:7"]},"status":"ok"},
+  {"key":"color","param_id":1,"name_en":"Color","name_de":"Color","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"197_0_2_val0","title_en":"Color 1 and 2 buttons","title_de":"Tasten „Color 1“ und „Color 2“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:197_0_2_val0,197_0_2_val1","pst:7"]},"status":"ok"},
+  {"key":"harmonics","param_id":2,"name_en":"Harmonics","name_de":"Harmonics","name_source":"CSParameterOrder","type":"knob","default":{"value":10.6,"source":"#default.pst"},"observed":{"min":10.6,"max":192.0,"presets":7,"distinct":[10.6,87.1,92.5,134.0,158.0,192.0]},"quickhelp":{"key":"197_0_3","title_en":"Harmonics knob and field","title_de":"Drehregler und Feld „Harmonics“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:197_0_3","pst:7"]},"status":"ok"},
+  {"key":"input","param_id":3,"name_en":"Input","name_de":"Input","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"197_0_4","title_en":"Dry Signal button","title_de":"Taste „Dry Signal“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:197_0_4","pst:7"]},"status":"ok"}
+ ]
+}

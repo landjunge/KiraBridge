@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:retro-chorus",
+ "name_en": "Retro Chorus",
+ "name_de": "Retro Chorus",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Retro Chorus",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 4
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Retro Chorus/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0004 = 'Retro Chorus'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Retro Chorus/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"273_4_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_4_1","pst:7"]},"status":"unverified"},
+  {"key":"sync","param_id":1,"name_en":"Sync","name_de":"Sync","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"273_4_2","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_4_2","pst:7"]},"status":"ok"},
+  {"key":"rate","param_id":2,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":5.4,"source":"#default.pst"},"observed":{"min":0.51,"max":5.4,"presets":7,"distinct":[0.51,0.7,0.97,1.8,4.9,5.4]},"quickhelp":{"key":"273_4_3","title_en":"Rate knob","title_de":"Drehregler „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_4_3","pst:7"]},"status":"ok"},
+  {"key":"depth","param_id":3,"name_en":"Depth","name_de":"Depth","name_source":"CSParameterOrder","type":"knob","default":{"value":67.0,"source":"#default.pst"},"observed":{"min":20.0,"max":100.0,"presets":7,"distinct":[20.0,25.0,51.0,67.0,70.0,89.0,100.0]},"quickhelp":{"key":"273_4_4","title_en":"Depth knob","title_de":"Drehregler „Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_4_4","pst:7"]},"status":"ok"}
+ ]
+}

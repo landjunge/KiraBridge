@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:digital-mono",
+ "name_en": "Digital Mono",
+ "name_de": "Digital Mono",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Digital Mono",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 73
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1ea37b/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Mono",
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Mono",
+   "DefaultPluginMapping.plist: EMAG|0214|0073 = 'Digital Mono'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_40"]},"status":"ok"},
+  {"key":"tuning","param_id":216,"name_en":"Tuning","name_de":"Tuning","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_217","title_en":"Tuning slider","title_de":"Schieberegler „Tuning“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:214_73_217"]},"status":"ok"},
+  {"key":"harmonics","param_id":217,"name_en":"Harmonics","name_de":"Harmonics","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_218","title_en":"Harmonics slider","title_de":"Schieberegler „Harmonics“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_218"]},"status":"ok"},
+  {"key":"timbre","param_id":218,"name_en":"Timbre","name_de":"Timbre","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_219","title_en":"Timbre slider","title_de":"Schieberegler „Timbre“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_219"]},"status":"ok"},
+  {"key":"timbre_envelope","param_id":219,"name_en":"Timbre Envelope","name_de":"Timbre Envelope","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_220","title_en":"Timbre Envelope slider","title_de":"Schieberegler „Timbre Envelope“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_220"]},"status":"ok"},
+  {"key":"decay","param_id":220,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_221","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_221"]},"status":"ok"},
+  {"key":"richness","param_id":221,"name_en":"Richness","name_de":"Richness","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_222","title_en":"Richness slider","title_de":"Schieberegler „Richness“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_222"]},"status":"ok"},
+  {"key":"distortion","param_id":222,"name_en":"Distortion","name_de":"Distortion","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_73_223","title_en":"Distortion slider","title_de":"Schieberegler „Distortion“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_73_223"]},"status":"ok"}
+ ]
+}

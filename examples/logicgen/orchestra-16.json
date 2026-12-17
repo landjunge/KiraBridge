@@ -1,0 +1,989 @@
+{
+  "schema": "kira.logicgen.plan",
+  "schema_version": 1,
+  "source": {
+    "orchestra_map": "Kira Orchestervorlage – Instrumentenzuordnung",
+    "project_format": 2512
+  },
+  "project": {
+    "name": "Orchester 16 Spuren",
+    "tempo_bpm": 72,
+    "time_signature": [
+      4,
+      4
+    ],
+    "key": "D minor",
+    "length_bars": 4,
+    "sample_rate": 48000
+  },
+  "markers": [
+    {
+      "bar": 1,
+      "name": "A"
+    },
+    {
+      "bar": 3,
+      "name": "B"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "klavier-motiv",
+      "name": "Klavier – Motiv",
+      "role": "Klavier – Motiv",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/01 Acoustic Pianos/Steinway Grand Piano 2.exs",
+        "expect_name": "Steinway Grand Piano 2"
+      },
+      "midi": {
+        "channel": 1,
+        "regions": [
+          {
+            "name": "Klavier – Motiv",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D4",
+                "start": "1.1",
+                "length": 1,
+                "velocity": 48
+              },
+              {
+                "pitch": "F4",
+                "start": "1.2",
+                "length": 1,
+                "velocity": 70
+              },
+              {
+                "pitch": "A4",
+                "start": "1.3",
+                "length": 1,
+                "velocity": 96
+              },
+              {
+                "pitch": "G4",
+                "start": "1.4",
+                "length": 1,
+                "velocity": 40
+              },
+              {
+                "pitch": "F4",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 85
+              },
+              {
+                "pitch": "E4",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 55
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 1,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Leise Zwischennoten und Phrasenakzente erhalten.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "celesta-lichtpunkte",
+      "name": "Celesta – Lichtpunkte",
+      "role": "Celesta – Lichtpunkte",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/05 Keyboards/Celesta.exs",
+        "expect_name": "Celesta"
+      },
+      "midi": {
+        "channel": 2,
+        "regions": [
+          {
+            "name": "Celesta – Lichtpunkte",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "A5",
+                "start": "1.1",
+                "length": "1/8",
+                "velocity": 40
+              },
+              {
+                "pitch": "D6",
+                "start": "1.3",
+                "length": "1/8",
+                "velocity": 55
+              },
+              {
+                "pitch": "F6",
+                "start": "2.1",
+                "length": "1/8",
+                "velocity": 45
+              },
+              {
+                "pitch": "A5",
+                "start": "2.3",
+                "length": "1/8",
+                "velocity": 62
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 2,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Sparsam, leise; hohe Lage nicht mit dem Klavier überdecken.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "orgel-atem",
+      "name": "Orgel – Atem",
+      "role": "Orgel – Atem",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/07 Pipe Organ/Principal.exs",
+        "expect_name": "Principal"
+      },
+      "midi": {
+        "channel": 3,
+        "regions": [
+          {
+            "name": "Orgel – Atem",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D3",
+                "start": "1.1",
+                "length": 4,
+                "velocity": 50
+              },
+              {
+                "pitch": "A3",
+                "start": "1.1",
+                "length": 4,
+                "velocity": 50
+              },
+              {
+                "pitch": "F3",
+                "start": "1.1",
+                "length": 4,
+                "velocity": 45
+              },
+              {
+                "pitch": "C3",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 50
+              },
+              {
+                "pitch": "G3",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 48
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 3,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Zunächst Principal statt voller Registrierung; Fundament lautstärkemäßig unter dem Streicherteppich.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "violinen-i-melodie",
+      "name": "Violinen I – Melodie",
+      "role": "Violinen I – Melodie",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/09 Strings/Violins 1 Legato.exs",
+        "expect_name": "Violins 1 Legato"
+      },
+      "midi": {
+        "channel": 4,
+        "regions": [
+          {
+            "name": "Violinen I – Melodie",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "A4",
+                "start": "1.1",
+                "length": 2,
+                "velocity": 60
+              },
+              {
+                "pitch": "D5",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 90
+              },
+              {
+                "pitch": "C5",
+                "start": "2.1",
+                "length": 1,
+                "velocity": 75
+              },
+              {
+                "pitch": "A4",
+                "start": "2.2",
+                "length": 1,
+                "velocity": 58
+              },
+              {
+                "pitch": "F4",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 100
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 4,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Tragende Bögen; lange Töne mit Expression statt Kompression formen.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "violinen-ii-puls",
+      "name": "Violinen II – Puls",
+      "role": "Violinen II – Puls",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/09 Strings/Violins 2 Staccato.exs",
+        "expect_name": "Violins 2 Staccato"
+      },
+      "midi": {
+        "channel": 5,
+        "regions": [
+          {
+            "name": "Violinen II – Puls",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D4",
+                "start": "1.1",
+                "length": "1/8",
+                "velocity": 90
+              },
+              {
+                "pitch": "D4",
+                "start": "1.2",
+                "length": "1/8",
+                "velocity": 50
+              },
+              {
+                "pitch": "F4",
+                "start": "1.3",
+                "length": "1/8",
+                "velocity": 95
+              },
+              {
+                "pitch": "F4",
+                "start": "1.4",
+                "length": "1/8",
+                "velocity": 55
+              },
+              {
+                "pitch": "A4",
+                "start": "2.1",
+                "length": "1/8",
+                "velocity": 100
+              },
+              {
+                "pitch": "A4",
+                "start": "2.2",
+                "length": "1/8",
+                "velocity": 60
+              },
+              {
+                "pitch": "F4",
+                "start": "2.3",
+                "length": "1/8",
+                "velocity": 85
+              },
+              {
+                "pitch": "D4",
+                "start": "2.4",
+                "length": "1/8",
+                "velocity": 45
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 5,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Kurze rhythmische Noten; Anschläge prüfen.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "bratschen-innenstimme",
+      "name": "Bratschen – Innenstimme",
+      "role": "Bratschen – Innenstimme",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/09 Strings/Violas Legato.exs",
+        "expect_name": "Violas Legato"
+      },
+      "midi": {
+        "channel": 6,
+        "regions": [
+          {
+            "name": "Bratschen – Innenstimme",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "F3",
+                "start": "1.1",
+                "length": 2,
+                "velocity": 55
+              },
+              {
+                "pitch": "A3",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 70
+              },
+              {
+                "pitch": "G3",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 62
+              },
+              {
+                "pitch": "A3",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 80
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 6,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Eigene mittlere Stimme, unter der Melodie.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "celli-gegenstimme",
+      "name": "Celli – Gegenstimme",
+      "role": "Celli – Gegenstimme",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/09 Strings/Cellos Legato.exs",
+        "expect_name": "Cellos Legato"
+      },
+      "midi": {
+        "channel": 7,
+        "regions": [
+          {
+            "name": "Celli – Gegenstimme",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D3",
+                "start": "1.1",
+                "length": 1,
+                "velocity": 60
+              },
+              {
+                "pitch": "E3",
+                "start": "1.2",
+                "length": 1,
+                "velocity": 72
+              },
+              {
+                "pitch": "F3",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 90
+              },
+              {
+                "pitch": "A3",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 75
+              },
+              {
+                "pitch": "G3",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 50
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 7,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Tiefe Gegenmelodie; nicht mit dem Synthbass überdecken.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "kontrabaesse",
+      "name": "Kontrabässe",
+      "role": "Kontrabässe",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/09 Strings/Basses Legato.exs",
+        "expect_name": "Basses Legato"
+      },
+      "midi": {
+        "channel": 8,
+        "regions": [
+          {
+            "name": "Kontrabässe",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D2",
+                "start": "1.1",
+                "length": 4,
+                "velocity": 80
+              },
+              {
+                "pitch": "A1",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 70
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 8,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Lange Basstöne; klingende Lage vor dem Speichern kurz prüfen.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "floete",
+      "name": "Flöte",
+      "role": "Flöte",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/01 Woodwinds/Flute Solo Legato.exs",
+        "expect_name": "Flute Solo Legato"
+      },
+      "midi": {
+        "channel": 9,
+        "regions": [
+          {
+            "name": "Flöte",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "A5",
+                "start": "1.1",
+                "length": 1,
+                "velocity": 50
+              },
+              {
+                "pitch": "F5",
+                "start": "1.2",
+                "length": 1,
+                "velocity": 64
+              },
+              {
+                "pitch": "D5",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 92
+              },
+              {
+                "pitch": "E5",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 70
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 9,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Einzelsound statt Ensemble; kurze Vorschläge bei Bedarf getrennt.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "klarinette",
+      "name": "Klarinette",
+      "role": "Klarinette",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/01 Woodwinds/Clarinet Solo Legato.exs",
+        "expect_name": "Clarinet Solo Legato"
+      },
+      "midi": {
+        "channel": 10,
+        "regions": [
+          {
+            "name": "Klarinette",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "F4",
+                "start": "1.1",
+                "length": 1,
+                "velocity": 40
+              },
+              {
+                "pitch": "A4",
+                "start": "1.2",
+                "length": 1,
+                "velocity": 70
+              },
+              {
+                "pitch": "C5",
+                "start": "1.3",
+                "length": 1,
+                "velocity": 100
+              },
+              {
+                "pitch": "A4",
+                "start": "1.4",
+                "length": 1,
+                "velocity": 58
+              },
+              {
+                "pitch": "D5",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 85
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 10,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Nicht durch Flöte ersetzen; exponierte Phrase vorhören.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "hoerner",
+      "name": "Hörner",
+      "role": "Hörner",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/02 Brass/French Horns Legato.exs",
+        "expect_name": "French Horns Legato"
+      },
+      "midi": {
+        "channel": 11,
+        "regions": [
+          {
+            "name": "Hörner",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "F3",
+                "start": "1.1",
+                "length": 2,
+                "velocity": 45
+              },
+              {
+                "pitch": "A3",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 80
+              },
+              {
+                "pitch": "D4",
+                "start": "2.1",
+                "length": 4,
+                "velocity": 110
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 11,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Waldhorn-Gruppe, kein Pop-Brass oder Sax; Crescendo-Preset nur gezielt einsetzen.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "posaunen",
+      "name": "Posaunen",
+      "role": "Posaunen",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/02 Brass/Trombones Legato.exs",
+        "expect_name": "Trombones Legato"
+      },
+      "midi": {
+        "channel": 12,
+        "regions": [
+          {
+            "name": "Posaunen",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D3",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 70
+              },
+              {
+                "pitch": "F3",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 70
+              },
+              {
+                "pitch": "A3",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 115
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 12,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "In den Höhepunkten ergänzen, nicht dauerhaft über den Hörnern.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      }
+    },
+    {
+      "id": "pauken",
+      "name": "Pauken",
+      "role": "Pauken",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/04 Tuned Percussion/Timpani SingleStrokes.exs",
+        "expect_name": "Timpani SingleStrokes"
+      },
+      "midi": {
+        "channel": 13,
+        "regions": [
+          {
+            "name": "Pauken",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D2",
+                "start": "1.1",
+                "length": 1,
+                "velocity": 100
+              },
+              {
+                "pitch": "A1",
+                "start": "1.3",
+                "length": 1,
+                "velocity": 60
+              },
+              {
+                "pitch": "D2",
+                "start": "2.1",
+                "length": 1,
+                "velocity": 127
+              },
+              {
+                "pitch": "A1",
+                "start": "2.3",
+                "length": 1,
+                "velocity": 40
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [
+        {
+          "slot": 1,
+          "plugin": "Logic:Compressor",
+          "params": {
+            "ratio": 2,
+            "attack_ms": 25
+          }
+        }
+      ],
+      "x_source": {
+        "track": 13,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Einzelanschläge zuerst; Wirbel optional auf eigener Spur mit Timpani Tremolo Crescendo.",
+        "mix": {
+          "compressor": "nur bei Spitzen",
+          "ratio_start": 2,
+          "attack_ms_start": 25,
+          "threshold": "nach Pegel einstellen; etwa 1–2 dB Reduktion bei Spitzen anpeilen"
+        }
+      },
+      "x_todo": [
+        "Kompressor-Threshold offen: nach Pegel einstellen; etwa 1–2 dB Reduktion bei Spitzen anpeilen"
+      ]
+    },
+    {
+      "id": "tiefe-trommeln",
+      "name": "Tiefe Trommeln",
+      "role": "Tiefe Trommeln",
+      "instrument": {
+        "catalog_id": "path:/Library/Application Support/Logic/Sampler Instruments/09 Orchestral/03 Percussion/Orchestral Kit.exs",
+        "expect_name": "Orchestral Kit"
+      },
+      "midi": {
+        "channel": 14,
+        "regions": [
+          {
+            "name": "Tiefe Trommeln",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": 36,
+                "start": "1.1",
+                "length": 1,
+                "velocity": 110
+              },
+              {
+                "pitch": 41,
+                "start": "1.3",
+                "length": 1,
+                "velocity": 70
+              },
+              {
+                "pitch": 36,
+                "start": "2.1",
+                "length": 1,
+                "velocity": 90
+              },
+              {
+                "pitch": 49,
+                "start": "2.1",
+                "length": 2,
+                "velocity": 120
+              },
+              {
+                "pitch": 41,
+                "start": "2.3",
+                "length": 1,
+                "velocity": 50
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [
+        {
+          "slot": 1,
+          "plugin": "Logic:Compressor",
+          "params": {
+            "ratio": 2,
+            "attack_ms": 25,
+            "release_ms": 120,
+            "auto_gain": "off"
+          }
+        }
+      ],
+      "x_source": {
+        "track": 14,
+        "instrument": "Logic Sampler",
+        "status": "Datei auf dem Mac bestätigt; Laden und Klang noch prüfen",
+        "notes": "Kit-Belegung gegen die MIDI-Noten 36, 41 und 49 prüfen. Bei Abweichung die Noten gezielt umsetzen.",
+        "mix": {
+          "compressor": "Logic Compressor, zunächst sparsam",
+          "ratio_start": 2,
+          "attack_ms_start": 25,
+          "release_ms_start": 120,
+          "threshold": "nach Pegel einstellen; etwa 1–3 dB Reduktion bei Spitzen anpeilen",
+          "auto_gain": "aus"
+        }
+      },
+      "x_todo": [
+        "Kompressor-Threshold offen: nach Pegel einstellen; etwa 1–3 dB Reduktion bei Spitzen anpeilen",
+        "Kit-Belegung der Noten 36/41/49 gegen Orchestral Kit.exs (Katalog: Drum-Zuordnung) prüfen."
+      ]
+    },
+    {
+      "id": "synth-subbass",
+      "name": "Synth – Subbass",
+      "role": "Synth – Subbass",
+      "instrument": {
+        "catalog_id": "path:/Users/landjunge/Music/Logic Pro Library.bundle/Patches/Instrument/Synthesizer/Bass/Pulse Bass.patch",
+        "expect_name": "Pulse Bass"
+      },
+      "midi": {
+        "channel": 15,
+        "regions": [
+          {
+            "name": "Synth – Subbass",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D1",
+                "start": "1.1",
+                "length": 2,
+                "velocity": 90
+              },
+              {
+                "pitch": "D1",
+                "start": "1.3",
+                "length": 2,
+                "velocity": 60
+              },
+              {
+                "pitch": "A0",
+                "start": "2.1",
+                "length": 2,
+                "velocity": 95
+              },
+              {
+                "pitch": "C1",
+                "start": "2.3",
+                "length": 2,
+                "velocity": 70
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 15,
+        "instrument": "vorhandener Logic-Patch",
+        "status": "Im importierten Logic-Projekt als Anzeigename gesehen; exakter Preset-Pfad noch offen",
+        "notes": "Tiefe Lage prüfen. Nicht automatisch aus dem MIDI-Programm raten.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      },
+      "x_todo": [
+        "Pfad per exaktem Namensabgleich in Logic Pro Library.bundle/Patches gefunden; in der Vorlage nicht belegt (file: null) – vor der Abnahme bestätigen."
+      ]
+    },
+    {
+      "id": "synth-flaeche",
+      "name": "Synth – Fläche",
+      "role": "Synth – Fläche",
+      "instrument": {
+        "catalog_id": "path:/Users/landjunge/Music/Logic Pro Library.bundle/Patches/Instrument/Synthesizer/Pad/Classic Pad.patch",
+        "expect_name": "Classic Pad"
+      },
+      "midi": {
+        "channel": 16,
+        "regions": [
+          {
+            "name": "Synth – Fläche",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {
+                "pitch": "D4",
+                "start": "1.1",
+                "length": 8,
+                "velocity": 40
+              },
+              {
+                "pitch": "F4",
+                "start": "1.1",
+                "length": 8,
+                "velocity": 40
+              },
+              {
+                "pitch": "A4",
+                "start": "1.1",
+                "length": 8,
+                "velocity": 40
+              }
+            ]
+          }
+        ]
+      },
+      "effects": [],
+      "x_source": {
+        "track": 16,
+        "instrument": "vorhandener Logic-Patch",
+        "status": "Im importierten Logic-Projekt als Anzeigename gesehen; exakter Preset-Pfad noch offen",
+        "notes": "Leise Fläche, nicht als Ersatz für Streicher.",
+        "mix": {
+          "compressor": "aus als Ausgangspunkt"
+        }
+      },
+      "x_todo": [
+        "Pfad per exaktem Namensabgleich in Logic Pro Library.bundle/Patches gefunden; in der Vorlage nicht belegt (file: null) – vor der Abnahme bestätigen."
+      ]
+    }
+  ],
+  "comment": "Abnahme 2: 16 Spuren aus ~/Music/Kira-Orchester-Instrumente.json; je eine kurze Phrase im Notenbereich, Effekte nur wo die Vorlage sie nennt."
+}

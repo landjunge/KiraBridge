@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:studio-strings",
+ "name_en": "Studio Strings",
+ "name_de": "Studio Strings",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > Studio Strings",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 312,
+  "sub": 4
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcpc7313036/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Studio Strings/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Studio Strings",
+   "DefaultPluginMapping.plist: EMAG|0312|0004 = 'Studio Strings'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"instrument","param_id":19,"name_en":"Instrument","name_de":"Instrument","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"last_played_articulation","param_id":20,"name_en":"Last Played Articulation","name_de":"Last Played Articulation","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"monophonic","param_id":21,"name_en":"Monophonic","name_de":"Monophonic","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"312_4_22","title_en":"Monophonic button","title_de":"Taste „Monophon“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:312_4_22"]},"status":"ok"},
+  {"key":"auto_voice_split","param_id":22,"name_en":"Auto Voice Split","name_de":"Auto Voice Split","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"312_4_23","title_en":"Auto Voice Split button","title_de":"Taste „Auto Voice Split“"},"installed":{"status":"ja","evidence":["QuickHelp:312_4_23"]},"status":"unverified"},
+  {"key":"vibrato_controller","param_id":24,"name_en":"Vibrato Controller","name_de":"Vibrato Controller","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"dynamics_via_cc","param_id":27,"name_en":"Dynamics via CC","name_de":"Dynamics via CC","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"312_4_28","title_en":"Dynamics via CC button","title_de":"Taste „Dynamics via CC“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:312_4_28"]},"status":"ok"},
+  {"key":"dynamic_controller","param_id":28,"name_en":"Dynamic Controller","name_de":"Dynamic Controller","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"dynamic_controller_mode","param_id":29,"name_en":"Dynamic Controller Mode","name_de":"Dynamic Controller Mode","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"humanize","param_id":30,"name_en":"Humanize","name_de":"Humanize","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"env_attack","param_id":31,"name_en":"Env. Attack","name_de":"Env. Attack","name_source":"CSParameterOrder","type":"knob","smart_control_label":"Attack","quickhelp":{"key":"312_4_32","title_en":"Attack knob","title_de":"Drehregler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_4_32"]},"status":"ok"},
+  {"key":"env_release","param_id":32,"name_en":"Env. Release","name_de":"Env. Release","name_source":"CSParameterOrder","type":"knob","smart_control_label":"Release","quickhelp":{"key":"312_4_33","title_en":"Release knob","title_de":"Drehregler „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_4_33"]},"status":"ok"},
+  {"key":"cutoff","param_id":33,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_4_34","title_en":"Cutoff knob","title_de":"Drehregler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_4_34"]},"status":"ok"},
+  {"key":"resonance","param_id":34,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_4_35","title_en":"Resonance knob","title_de":"Drehregler „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:312_4_35"]},"status":"ok"},
+  {"key":"volume","param_id":35,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"312_4_36","title_en":"Volume knob","title_de":"Drehregler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:312_4_36"]},"status":"ok"},
+  {"key":"legato_transitions","param_id":36,"name_en":"Legato Transitions","name_de":"Legato Transitions","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"split_mode","param_id":42,"name_en":"Split Mode","name_de":"Split Mode","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"split_key","param_id":43,"name_en":"Split Key","name_de":"Split Key","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"}
+ ]
+}

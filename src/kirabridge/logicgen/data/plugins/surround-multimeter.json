@@ -1,0 +1,41 @@
+{
+ "plugin_id": "logic:surround-multimeter",
+ "name_en": "Surround MultiMeter",
+ "name_de": "Surround MultiMeter",
+ "kind": "audio_fx",
+ "category_en": "Metering",
+ "category_de": "Metering-Werkzeuge",
+ "menu_path_en": "Audio FX > Metering > Surround MultiMeter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef24f484d/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "nein",
+  "evidence": []
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

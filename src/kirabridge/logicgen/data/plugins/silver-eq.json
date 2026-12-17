@@ -1,0 +1,47 @@
+{
+ "plugin_id": "logic:silver-eq",
+ "name_en": "Silver EQ",
+ "name_de": "Silver EQ",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > Silver EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 174,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edbf27/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0174|0000 = 'Silver EQ'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

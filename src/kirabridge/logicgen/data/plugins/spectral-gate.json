@@ -1,0 +1,66 @@
+{
+ "plugin_id": "logic:spectral-gate",
+ "name_en": "Spectral Gate",
+ "name_de": "Spectral Gate",
+ "kind": "audio_fx",
+ "category_en": "Filter",
+ "category_de": "Filtereffekte",
+ "menu_path_en": "Audio FX > Filter > Spectral Gate",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 168,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2180970/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2180464/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Spectral Gate/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Spectral Gate",
+   "DefaultPluginMapping.plist: EMAG|0168|0000 = 'Spectral Gate'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Spectral Gate/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"threshold","param_id":0,"name_en":"Threshold","name_de":"Threshold","name_source":"CSParameterOrder","type":"slider","default":{"value":-30.0,"source":"#default.pst"},"observed":{"min":-57.0,"max":0.0,"presets":10,"distinct":[-57.0,-45.0,-38.0,-37.0,-36.0,-30.0,-20.0,0.0]},"quickhelp":{"key":"168_0_1","title_en":"Threshold slider and field","title_de":"Schieberegler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:168_0_1","pst:10"]},"status":"ok"},
+  {"key":"sub_energy","param_id":2,"name_en":"Sub Energy","name_de":"Sub Energy","name_source":"CSParameterOrder","type":"knob","default":{"value":-20.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":0.0,"presets":10,"distinct":[-100.0,-20.0,0.0]},"quickhelp":{"key":"168_0_3","title_en":"Sub Energy knob and field","title_de":"Drehregler und Feld „Sub Energy“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:168_0_3","pst:10"]},"status":"ok"},
+  {"key":"super_energy","param_id":3,"name_en":"Super Energy","name_de":"Super Energy","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-54.0,"max":5.0,"presets":10,"distinct":[-54.0,-32.0,0.0,5.0]},"quickhelp":{"key":"168_0_4","title_en":"Super Energy knob and field","title_de":"Drehregler und Feld „Super Energy“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:168_0_4","pst:10"]},"status":"ok"},
+  {"key":"speed","param_id":4,"name_en":"Speed","name_de":"Speed","name_source":"CSParameterOrder","type":"slider","default":{"value":0.4992,"source":"#default.pst"},"observed":{"min":0.2597,"max":2.0,"presets":10,"distinct":[0.2597,0.2756,0.4992,0.8664,0.8983,2.0]},"quickhelp":{"key":"168_0_5","title_en":"Speed slider and field","title_de":"Schieberegler und Feld „Speed“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:168_0_5","pst:10"]},"status":"ok"},
+  {"key":"centerfrequency","param_id":5,"name_en":"Centerfrequency","name_de":"Centerfrequency","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":4200.0,"presets":10,"distinct":[20.0,68.0,1100.0,1200.0,1600.0,2200.0,2900.0,4200.0]},"quickhelp":{"key":"168_0_6","title_en":"Center Frequency knob and field","title_de":"Drehregler und Feld „Center Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:168_0_6","pst:10"]},"status":"ok"},
+  {"key":"bandwidth","param_id":6,"name_en":"Bandwidth","name_de":"Bandwidth","name_source":"CSParameterOrder","type":"knob","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":20.0,"max":20000.0,"presets":10},"quickhelp":{"key":"168_0_7","title_en":"Bandwidth knob and field","title_de":"Drehregler und Feld „Bandwidth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:168_0_7","pst:10"]},"status":"ok"},
+  {"key":"cf_modulation","param_id":7,"name_en":"CF-Modulation","name_de":"CF-Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":38.0,"presets":10,"distinct":[0.0,6.0,14.0,38.0]},"quickhelp":{"key":"168_0_8","title_en":"CF Modulation slider and field","title_de":"Schieberegler und Feld „CF Modulation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:168_0_8","pst:10"]},"status":"ok"},
+  {"key":"bw_modulation","param_id":8,"name_en":"BW-Modulation","name_de":"BW-Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":74.0,"presets":10,"distinct":[0.0,20.0,36.0,74.0]},"quickhelp":{"key":"168_0_9","title_en":"BW Modulation slider and field","title_de":"Schieberegler und Feld „BW Modulation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:168_0_9","pst:10"]},"status":"ok"},
+  {"key":"low_level","param_id":9,"name_en":"Low Level","name_de":"Low Level","name_source":"CSParameterOrder","type":"slider","default":{"value":-100.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":0.0,"presets":10,"distinct":[-100.0,-58.0,-52.0,-14.0,0.0]},"quickhelp":{"key":"168_0_10","title_en":"Low Level slider and field","title_de":"Schieberegler und Feld „Low Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:168_0_10","pst:10"]},"status":"ok"},
+  {"key":"high_level","param_id":10,"name_en":"High Level","name_de":"High Level","name_source":"CSParameterOrder","type":"slider","default":{"value":-100.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":-2.0,"presets":10,"distinct":[-100.0,-84.0,-20.0,-10.0,-2.0]},"quickhelp":{"key":"168_0_11","title_en":"High Level slider and field","title_de":"Schieberegler und Feld „High Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:168_0_11","pst:10"]},"status":"ok"},
+  {"key":"gain","param_id":11,"name_en":"Gain","name_de":"Gain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-5.0,"max":14.0,"presets":10,"distinct":[-5.0,0.0,1.0,5.0,14.0]},"quickhelp":{"key":"168_0_12","title_en":"Gain slider and field","title_de":"Schieberegler und Feld „Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:168_0_12","pst:10"]},"status":"ok"}
+ ]
+}

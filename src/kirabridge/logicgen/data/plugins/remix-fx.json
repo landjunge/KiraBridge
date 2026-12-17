@@ -1,0 +1,79 @@
+{
+ "plugin_id": "logic:remix-fx",
+ "name_en": "Remix FX",
+ "name_de": "Remix FX",
+ "kind": "audio_fx",
+ "category_en": "Multi Effects",
+ "category_de": "Multi-Effekte",
+ "menu_path_en": "Audio FX > Multi Effects > Remix FX",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 314,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcpe9906785/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Remix FX",
+   "/Library/Application Support/Logic/Plug-In Settings/Remix FX",
+   "DefaultPluginMapping.plist: EMAG|0314|0000 = 'Remix FX'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Remix FX/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"color","param_id":49,"name_en":"Color","name_de":"Color","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_50_val0","title_en":"Color","title_de":"Farbe"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_50_val0,314_0_50_val1,314_0_50_val2","pst:1"]},"status":"unverified"},
+  {"key":"downsampler","param_id":50,"name_en":"Downsampler","name_de":"Downsampler","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_51_val0","title_en":"Downsampler","title_de":"Downsampler"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_51_val0,314_0_51_val1","pst:1"]},"status":"unverified"},
+  {"key":"mode","param_id":51,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_52_val0","title_en":"Mode","title_de":"Mode"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_52_val0,314_0_52_val1","pst:1"]},"status":"unverified"},
+  {"key":"noise","param_id":52,"name_en":"Noise","name_de":"Noise","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_53","title_en":"Noise","title_de":"Noise"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_53","pst:1"]},"status":"unverified"},
+  {"key":"mode_53","param_id":53,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":-0.0,"source":"#default.pst"},"observed":{"min":-0.0,"max":-0.0,"presets":1,"distinct":[-0.0]},"quickhelp":{"key":"314_0_54_val0","title_en":"Mode","title_de":"Mode"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_54_val0,314_0_54_val1,314_0_54_val2","pst:1"]},"status":"unverified"},
+  {"key":"reset","param_id":999,"name_en":"Reset","name_de":"Reset","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1000","title_en":"Reset button","title_de":"Taste „Reset“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1000","pst:1"]},"status":"unverified"},
+  {"key":"filter","param_id":1000,"name_en":"Filter","name_de":"Filter","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1001_val0","title_en":"Filter","title_de":"Filter"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1001_val0,314_0_1001_val1,314_0_1001_val2,314_0_1001_val3","pst:1"]},"status":"unverified"},
+  {"key":"fx_lock","param_id":1001,"name_en":"FX Lock","name_de":"FX Lock","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1002","title_en":"FX Lock button","title_de":"Taste „FX Lock“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1002","pst:1"]},"status":"unverified"},
+  {"key":"filter_1005","param_id":1005,"name_en":"Filter","name_de":"Filter","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1006_val0","title_en":"Filter","title_de":"Filter"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1006_val0,314_0_1006_val1,314_0_1006_val2,314_0_1006_val3","pst:1"]},"status":"unverified"},
+  {"key":"fx_lock_1006","param_id":1006,"name_en":"FX Lock","name_de":"FX Lock","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1007","title_en":"FX Lock button","title_de":"Taste „FX Lock“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1007","pst:1"]},"status":"unverified"},
+  {"key":"gater","param_id":1010,"name_en":"Gater","name_de":"Gater","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1011_1012","title_en":"Gater slider","title_de":"Schieberegler „Gater“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1011_1012","pst:1"]},"status":"unverified"},
+  {"key":"downsampler_1012","param_id":1012,"name_en":"Downsampler","name_de":"Downsampler","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1013_1014","title_en":"Downsampler slider","title_de":"Schieberegler „Downsampler“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1013_1014","pst:1"]},"status":"unverified"},
+  {"key":"reverse","param_id":1014,"name_en":"Reverse","name_de":"Reverse","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1015_1016","title_en":"Reverse button","title_de":"Taste „Reverse“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1015_1016","pst:1"]},"status":"unverified"},
+  {"key":"scratch","param_id":1016,"name_en":"Scratch","name_de":"Scratch","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1017_1018","title_en":"Scratch Button","title_de":"Taste „Scratch“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1017_1018","pst:1"]},"status":"unverified"},
+  {"key":"tape_stop","param_id":1018,"name_en":"Tape Stop","name_de":"Tape Stop","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_1019_1020","title_en":"Tape Stop button","title_de":"Taste „Tape Stop“"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_1019_1020","pst:1"]},"status":"unverified"},
+  {"key":"time","param_id":2999,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3000_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3000_val0,314_0_3000_val1,314_0_3000_val2,314_0_3000_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3000","param_id":3000,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3001_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3001_val0,314_0_3001_val1,314_0_3001_val2,314_0_3001_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3001","param_id":3001,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3002_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3002_val0,314_0_3002_val1,314_0_3002_val2,314_0_3002_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3002","param_id":3002,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3003_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3003_val0,314_0_3003_val1,314_0_3003_val2,314_0_3003_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3003","param_id":3003,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3004_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3004_val0,314_0_3004_val1,314_0_3004_val2,314_0_3004_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3004","param_id":3004,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3005_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3005_val0,314_0_3005_val1,314_0_3005_val2,314_0_3005_val3","pst:1"]},"status":"unverified"},
+  {"key":"time_3005","param_id":3005,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3006_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3006_val0,314_0_3006_val1,314_0_3006_val2","pst:1"]},"status":"unverified"},
+  {"key":"time_3006","param_id":3006,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3007_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3007_val0,314_0_3007_val1,314_0_3007_val2","pst:1"]},"status":"unverified"},
+  {"key":"time_3007","param_id":3007,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3008_val0","title_en":"Time","title_de":"Time"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3008_val0,314_0_3008_val1,314_0_3008_val2","pst:1"]},"status":"unverified"},
+  {"key":"gater_3008","param_id":3008,"name_en":"Gater","name_de":"Gater","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"314_0_3009_val0","title_en":"Gater","title_de":"Gater"},"installed":{"status":"ja","evidence":["QuickHelp:314_0_3009_val0,314_0_3009_val1,314_0_3009_val2","pst:1"]},"status":"unverified"}
+ ]
+}

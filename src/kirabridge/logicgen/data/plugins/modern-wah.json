@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:modern-wah",
+ "name_en": "Modern Wah",
+ "name_de": "Modern Wah",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Modern Wah",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 27
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Modern Wah/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0027 = 'Modern Wah'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Modern Wah/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"273_27_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_27_1","pst:7"]},"status":"unverified"},
+  {"key":"pedal_position","param_id":1,"name_en":"Pedal Position","name_de":"Pedal Position","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.172,"source":"#default.pst"},"observed":{"min":0.0,"max":0.18,"presets":7,"distinct":[0.0,0.172,0.18]},"quickhelp":{"key":"273_27_2","title_en":"Footpedal","title_de":"Fußpedal"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_27_2","pst:7"]},"status":"ok"},
+  {"key":"mode","param_id":2,"name_en":"Mode","name_de":"Mode","name_source":"CSParameterOrder","type":"knob","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":7,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"273_27_3","title_en":"Mode knob","title_de":"Drehregler „Mode“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_27_3","pst:7"]},"status":"ok"},
+  {"key":"q","param_id":3,"name_en":"Q","name_de":"Q","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":91.0,"presets":7,"distinct":[-100.0,0.0,56.0,91.0]},"quickhelp":{"key":"273_27_4","title_en":"Q knob","title_de":"Drehregler „Q“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_27_4","pst:7"]},"status":"ok"}
+ ]
+}

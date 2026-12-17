@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:noise-gate",
+ "name_en": "Noise Gate",
+ "name_de": "Noise Gate",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > Noise Gate",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 179,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1bececd/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1bec259/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Noise Gate/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Noise Gate",
+   "DefaultPluginMapping.plist: EMAG|0179|0000 = 'Noise Gate'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Noise Gate/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"threshold","param_id":0,"name_en":"Threshold","name_de":"Threshold","name_source":"CSParameterOrder","type":"knob","default":{"value":-50.0,"source":"#default.pst"},"observed":{"min":-50.0,"max":-9.0,"presets":8,"distinct":[-50.0,-30.0,-28.0,-18.0,-16.0,-15.0,-12.0,-9.0]},"quickhelp":{"key":"179_0_1","title_en":"Threshold knob and field","title_de":"Drehregler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:179_0_1","pst:8"]},"status":"ok"},
+  {"key":"hysteresis","param_id":1,"name_en":"Hysteresis","name_de":"Hysteresis","name_source":"CSParameterOrder","type":"slider","default":{"value":-3.0,"source":"#default.pst"},"observed":{"min":-11.0,"max":-1.0,"presets":8,"distinct":[-11.0,-6.0,-5.0,-3.5,-3.0,-1.0]},"quickhelp":{"key":"179_0_2","title_en":"Hysteresis slider and field","title_de":"Schieberegler und Feld „Hysteresis“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_2","pst:8"]},"status":"ok"},
+  {"key":"reduction","param_id":2,"name_en":"Reduction","name_de":"Reduction","name_source":"CSParameterOrder","type":"knob","default":{"value":-100.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":-100.0,"presets":8,"distinct":[-100.0]},"quickhelp":{"key":"179_0_3","title_en":"Reduction/Ducking knob and field","title_de":"Drehregler und Feld „Reduction“/„Ducking“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_3","pst:8"]},"status":"ok"},
+  {"key":"attack","param_id":3,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":0.0,"max":30.0,"presets":8,"distinct":[0.0,1.0,2.0,3.0,4.0,6.0,8.0,30.0]},"quickhelp":{"key":"179_0_4","title_en":"Attack knob and field","title_de":"Drehregler und Feld „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_4","pst:8"]},"status":"ok"},
+  {"key":"hold","param_id":4,"name_en":"Hold","name_de":"Hold","name_source":"CSParameterOrder","type":"knob","default":{"value":40.0,"source":"#default.pst"},"observed":{"min":0.0,"max":320.0,"presets":8,"distinct":[0.0,40.0,150.0,180.0,320.0]},"quickhelp":{"key":"179_0_5","title_en":"Hold knob and field","title_de":"Drehregler und Feld „Hold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_5","pst:8"]},"status":"ok"},
+  {"key":"release","param_id":5,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"knob","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":0.0,"max":184.85,"presets":8,"distinct":[0.0,10.0,20.01,26.047,36.333,56.394,80.851,184.85]},"quickhelp":{"key":"179_0_6","title_en":"Release knob and field","title_de":"Drehregler und Feld „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_6","pst:8"]},"status":"ok"},
+  {"key":"key_highcut","param_id":6,"name_en":"Key HighCut","name_de":"Key HighCut","name_source":"CSParameterOrder","type":"slider","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":480.0,"max":20000.0,"presets":8,"distinct":[480.0,960.0,2900.0,5800.0,20000.0]},"quickhelp":{"key":"179_0_7","title_en":"High Cutoff slider and field","title_de":"Schieberegler und Feld „High Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_7","pst:8"]},"status":"ok"},
+  {"key":"key_lowcut","param_id":7,"name_en":"Key LowCut","name_de":"Key LowCut","name_source":"CSParameterOrder","type":"slider","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":2500.0,"presets":8,"distinct":[20.0,74.0,140.0,260.0,2500.0]},"quickhelp":{"key":"179_0_8","title_en":"Low Cutoff slider and field","title_de":"Schieberegler und Feld „Low Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_8","pst:8"]},"status":"ok"},
+  {"key":"lookahead","param_id":8,"name_en":"Lookahead","name_de":"Lookahead","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10.0,"presets":8,"distinct":[0.0,2.0,3.8,10.0]},"quickhelp":{"key":"179_0_9","title_en":"Lookahead slider and field","title_de":"Schieberegler und Feld „Lookahead“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:179_0_9","pst:8"]},"status":"ok"},
+  {"key":"key_filter_monitor","param_id":9,"name_en":"Key Filter Monitor","name_de":"Key Filter Monitor","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":8,"distinct":[0.0]},"quickhelp":{"key":"179_0_10","title_en":"Monitor button","title_de":"Taste „Monitor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:179_0_10","pst:8"]},"status":"ok"},
+  {"key":"open_close_indicators","param_id":10,"name_en":"Open/Close indicators","name_de":"Open/Close indicators","name_source":"QuickHelp-Titel","type":"unknown","quickhelp":{"key":"179_0_11","title_en":"Open/Close indicators","title_de":"Anzeigen „Öffnen“/„Schließen“"},"installed":{"status":"ja","evidence":["QuickHelp:179_0_11"]},"status":"unverified"},
+  {"key":"key_filter_mode","param_id":11,"name_en":"Key Filter Mode","name_de":"Key Filter Mode","name_source":"CSParameterOrder","type":"menu","quickhelp":{"key":"179_0_12","title_en":"Characteristics pop-up menu","title_de":"Einblendmenü „Characteristics“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:179_0_12"]},"status":"ok"},
+  {"key":"key_filter_on","param_id":12,"name_en":"Key Filter On","name_de":"Key Filter On","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"179_0_13","title_en":"Filter button","title_de":"Taste „Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:179_0_13"]},"status":"ok"},
+  {"key":"mode","param_id":13,"name_en":"Mode","name_de":"Mode","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"179_0_14_val0","title_en":"Gate/Ducker buttons","title_de":"Tasten „Gate“/„Ducker“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:179_0_14_val0,179_0_14_val1"]},"status":"ok"}
+ ]
+}

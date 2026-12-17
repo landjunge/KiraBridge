@@ -36,6 +36,14 @@ class LogicControlInput(Input):
     patch: str = Field(default="", max_length=256)
 
 
+class LogicProjectGenerateInput(Input):
+    """One generator run: Kira's concrete plan in, a NEW .logicx out."""
+
+    plan: dict = Field(description="kira.logicgen.plan v1 object")
+    out: str = Field(min_length=2, max_length=1024, pattern=r"^/.*\.logicx$")
+    dry_run: bool = False
+
+
 class EtcSelectChannelInput(Input):
     channel: int = Field(ge=1, le=99999)
     expected_show: str = Field(min_length=1, max_length=160)
@@ -172,3 +180,19 @@ async def execute_etc_control(bridge, task, operation, args, running):
                     "automatic_retry": False,
                 }
             )
+
+
+async def execute_logic_project_generate(bridge, task, args, scope, running):
+    """Write a new project inside the caller's write roots; never overwrite."""
+    import asyncio
+    from pathlib import Path
+
+    from kirabridge.logicgen import api
+
+    scope.split(args.out)  # path_denied outside the principal's roots
+    if Path(args.out).exists():
+        return {"error": f"Ziel existiert bereits, nichts überschrieben: {args.out}"}
+    await running(
+        {"evidence_type": "logic_project_generate", "out": args.out, "dry_run": args.dry_run}
+    )
+    return await asyncio.to_thread(api.generate, args.plan, args.out, None, args.dry_run)

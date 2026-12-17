@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:analog-pad",
+ "name_en": "Analog Pad",
+ "name_de": "Analog Pad",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Analog Pad",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 69
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1ea10e/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Pad",
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Pad",
+   "DefaultPluginMapping.plist: EMAG|0214|0069 = 'Analog Pad'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_40"]},"status":"ok"},
+  {"key":"modulation","param_id":188,"name_en":"Modulation","name_de":"Modulation","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_189","title_en":"Modulation slider","title_de":"Schieberegler „Modulation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_189"]},"status":"ok"},
+  {"key":"character","param_id":189,"name_en":"Character","name_de":"Character","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_190","title_en":"Character slider","title_de":"Schieberegler „Character“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_190"]},"status":"ok"},
+  {"key":"cutoff","param_id":190,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_191","title_en":"Cutoff slider","title_de":"Schieberegler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_191"]},"status":"ok"},
+  {"key":"resonance","param_id":191,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_192","title_en":"Resonance slider","title_de":"Schieberegler „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_192"]},"status":"ok"},
+  {"key":"cutoff_envelope","param_id":192,"name_en":"Cutoff Envelope","name_de":"Cutoff Envelope","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_193","title_en":"Cutoff Envelope slider","title_de":"Schieberegler „Cutoff Envelope“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_193"]},"status":"ok"},
+  {"key":"duration","param_id":193,"name_en":"Duration","name_de":"Duration","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_194","title_en":"Duration slider","title_de":"Schieberegler „Duration“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_194"]},"status":"ok"},
+  {"key":"animation","param_id":194,"name_en":"Animation","name_de":"Animation","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_69_195","title_en":"Animation slider","title_de":"Schieberegler „Animation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_69_195"]},"status":"ok"}
+ ]
+}

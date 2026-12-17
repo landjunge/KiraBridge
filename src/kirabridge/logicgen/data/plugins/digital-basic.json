@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:digital-basic",
+ "name_en": "Digital Basic",
+ "name_de": "Digital Basic",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Digital Basic",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 72
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1ea2b1/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Basic",
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Basic",
+   "DefaultPluginMapping.plist: EMAG|0214|0072 = 'Digital Basic'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_40"]},"status":"ok"},
+  {"key":"mix","param_id":209,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_210","title_en":"Mix slider","title_de":"Schieberegler „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_210"]},"status":"ok"},
+  {"key":"tuning","param_id":210,"name_en":"Tuning","name_de":"Tuning","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_211","title_en":"Tuning slider","title_de":"Schieberegler „Tuning“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_211"]},"status":"ok"},
+  {"key":"harmonics","param_id":211,"name_en":"Harmonics","name_de":"Harmonics","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_212","title_en":"Harmonics slider","title_de":"Schieberegler „Harmonics“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_212"]},"status":"ok"},
+  {"key":"timbre","param_id":212,"name_en":"Timbre","name_de":"Timbre","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_213","title_en":"Timbre slider","title_de":"Schieberegler „Timbre“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_213"]},"status":"ok"},
+  {"key":"attack","param_id":213,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_214","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_214"]},"status":"ok"},
+  {"key":"decay","param_id":214,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_215","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_215"]},"status":"ok"},
+  {"key":"release","param_id":215,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_72_216","title_en":"Release slider","title_de":"Schieberegler „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_72_216"]},"status":"ok"}
+ ]
+}

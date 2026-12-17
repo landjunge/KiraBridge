@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:the-vibe",
+ "name_en": "The Vibe",
+ "name_de": "The Vibe",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > The Vibe",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 6
+ },
+ "presets_factory": 9,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/The Vibe/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0006 = 'The Vibe'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/The Vibe/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":9,"distinct":[1.0]},"quickhelp":{"key":"273_6_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_6_1","pst:9"]},"status":"unverified"},
+  {"key":"sync","param_id":1,"name_en":"Sync","name_de":"Sync","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":9,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_6_2","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_6_2","pst:9"]},"status":"ok"},
+  {"key":"rate","param_id":2,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":1.7,"source":"#default.pst"},"observed":{"min":0.125,"max":9.5,"presets":9,"distinct":[0.125,0.1667,1.7,2.4,3.5,4.0,9.5]},"quickhelp":{"key":"273_6_3","title_en":"Rate knob","title_de":"Drehregler „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_6_3","pst:9"]},"status":"ok"},
+  {"key":"depth","param_id":3,"name_en":"Depth","name_de":"Depth","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":35.0,"max":100.0,"presets":9,"distinct":[35.0,38.0,53.0,80.0,82.0,89.0,100.0]},"quickhelp":{"key":"273_6_4","title_en":"Depth knob","title_de":"Drehregler „Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_6_4","pst:9"]},"status":"ok"},
+  {"key":"type","param_id":4,"name_en":"Type","name_de":"Type","name_source":"CSParameterOrder","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":1.0,"max":5.0,"presets":9,"distinct":[1.0,3.0,4.0,5.0]},"quickhelp":{"key":"273_6_5","title_en":"Type knob","title_de":"Drehregler „Type“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_6_5","pst:9"]},"status":"ok"}
+ ]
+}

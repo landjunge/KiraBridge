@@ -557,7 +557,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
         whiteboard_read, whiteboard_search, read_query (one non-batch query),
-        plus Logic composition/status/editor/plugin/audio reads, ETC status/show/group/cue
+        plus Logic composition/status/editor/plugin/audio/library/plug-in-control/plan reads, ETC status/show/group/cue
         reads and MIDI port inventory. These application reads use the same allowlist,
         principal checks and argument validation as the other batched tools.
         JSON text results only: use the original tool for images. The cooperative
@@ -1680,6 +1680,107 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return await catalog(lambda query: read_query(query, ctx), str(path), search, offset)
         except (ValueError, KeyError, TypeError) as exc:
             return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_library(
+        ctx: Context,
+        query: str = "",
+        catalog_id: str = "",
+        kind: str | None = None,
+        family: str | None = None,
+        samples: bool = False,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """Search the local Apple Logic Sound Library catalog, or get one exact entry.
+
+        query: compact hits (id, kind, name, family, articulation, key range, status, path).
+        catalog_id: full entry with plug-in, preset refs, samples and missing files;
+        samples=true lists the sample files the preset really references.
+        Facts only: you choose sounds yourself. Status found/resolved is file evidence;
+        loaded_in_logic and audible_verified are only set after confirmation in Logic.
+        """
+        from kirabridge.logicgen import api
+
+        identity(ctx)
+        if catalog_id:
+            call = api.catalog_samples if samples else api.catalog_get
+            return await asyncio.to_thread(call, catalog_id)
+        return await asyncio.to_thread(
+            api.catalog_search, query, kind, family, max(1, min(limit, 100))
+        )
+
+    @server.tool(annotations=read)
+    async def logic_plugin_controls(
+        ctx: Context,
+        plugin_id: str = "",
+        query: str = "",
+        kind: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Built-in Logic 12.2 instruments, MIDI and audio effects with their controls.
+
+        Without plugin_id: list (kind instrument|midi_fx|audio_fx, query, paging).
+        With plugin_id (e.g. logic:compressor): controls with unit, range, choices,
+        dependencies, and separately documented / installed / KiraBridge readable,
+        settable, confirmable. Controls marked missing or unverified are not usable.
+        """
+        from kirabridge.logicgen import plugin_controls
+
+        identity(ctx)
+        try:
+            if plugin_id:
+                return await asyncio.to_thread(plugin_controls.get_plugin, plugin_id)
+            return await asyncio.to_thread(
+                plugin_controls.list_plugins, kind, query, max(0, offset), max(1, min(limit, 100))
+            )
+        except (KeyError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_project_check(
+        ctx: Context, plan: dict[str, Any] | None = None, schema: bool = False
+    ) -> dict[str, Any]:
+        """Validate a kira.logicgen.plan v1 and preview track → sound → articulation →
+        effects → open dependencies. schema=true returns the plan JSON schema.
+        Missing catalog ids are errors; suggestions are information, never applied.
+        """
+        from kirabridge.logicgen import api
+
+        identity(ctx)
+        if schema or plan is None:
+            return await asyncio.to_thread(api.plan_schema)
+        return await asyncio.to_thread(api.preview_plan, plan)
+
+    @server.tool(annotations=write)
+    async def logic_project_generate(
+        ctx: Context,
+        plan: dict[str, Any],
+        out: str,
+        task_id: str,
+        idempotency_key: str,
+        dry_run: bool = False,
+        completion_target: str | None = None,
+    ) -> dict[str, Any]:
+        """Write a NEW .logicx from Kira's plan (kira.logicgen.plan v1) in one task.
+
+        out: absolute .logicx path inside your write roots; existing paths are never
+        overwritten. Applies exactly the given catalog ids and settings, no substitutes.
+        The result separates requested, written, from_template and rejected, plus a
+        read-back of the written file. loaded_in_logic and audible stay unconfirmed
+        until checked in Logic. Check with logic_project_check first. Reuse task_id
+        and idempotency_key for this request; never replay an unknown outcome.
+        """
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="logic.project_generate",
+                arguments={"plan": plan, "out": out, "dry_run": dry_run},
+            ),
+            ctx,
+            completion_target,
+        )
 
     logic_lock = asyncio.Lock()
 

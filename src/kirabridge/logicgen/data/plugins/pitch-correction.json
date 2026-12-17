@@ -1,0 +1,90 @@
+{
+ "plugin_id": "logic:pitch-correction",
+ "name_en": "Pitch Correction",
+ "name_de": "Pitch Correction",
+ "kind": "audio_fx",
+ "category_en": "Pitch",
+ "category_de": "Pitch-Effekte",
+ "menu_path_en": "Audio FX > Pitch > Pitch Correction",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 235,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2835dcc/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2835c07/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Pitch Correction/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Pitch Correction",
+   "DefaultPluginMapping.plist: EMAG|0235|0000 = 'Pitch Correction'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Pitch Correction/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"reference","param_id":3,"name_en":"Reference","name_de":"Reference","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_4","title_en":"Reference pop-up menu","title_de":"Einblendmenü „Referenz“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_4","pst:1"]},"status":"ok"},
+  {"key":"use_c","param_id":4,"name_en":"Use C","name_de":"Use C","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_c_5","param_id":5,"name_en":"Use C#","name_de":"Use C#","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_d","param_id":6,"name_en":"Use D","name_de":"Use D","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_d_7","param_id":7,"name_en":"Use D#","name_de":"Use D#","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_e","param_id":8,"name_en":"Use E","name_de":"Use E","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_f","param_id":9,"name_en":"Use F","name_de":"Use F","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_f_10","param_id":10,"name_en":"Use F#","name_de":"Use F#","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_g","param_id":11,"name_en":"Use G","name_de":"Use G","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_g_12","param_id":12,"name_en":"Use G#","name_de":"Use G#","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_a","param_id":13,"name_en":"Use A","name_de":"Use A","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_a_14","param_id":14,"name_en":"Use A#","name_de":"Use A#","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"use_b","param_id":15,"name_en":"Use B","name_de":"Use B","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:1"]},"status":"ok"},
+  {"key":"root_note","param_id":16,"name_en":"Root Note","name_de":"Root Note","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_17","title_en":"Root Note pop-up menu","title_de":"Einblendmenü „Root Note“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:235_0_17","pst:1"]},"status":"ok"},
+  {"key":"scale_chord_type","param_id":17,"name_en":"Scale/Chord Type","name_de":"Scale/Chord Type","name_source":"CSParameterOrder","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"235_0_18","title_en":"Scale/Chord pop-up menu","title_de":"Einblendmenü „Scale/Chord“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:235_0_18","pst:1"]},"status":"ok"},
+  {"key":"detune","param_id":26,"name_en":"Detune","name_de":"Detune","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_27","title_en":"Detune knob","title_de":"Drehregler „Detune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:235_0_27","pst:1"]},"status":"ok"},
+  {"key":"response","param_id":30,"name_en":"Response","name_de":"Response","name_source":"CSParameterOrder","type":"knob","default":{"value":122.0,"source":"#default.pst"},"observed":{"min":122.0,"max":122.0,"presets":1,"distinct":[122.0]},"quickhelp":{"key":"235_0_31","title_en":"Response knob and field","title_de":"Drehregler und Feld „Response“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:235_0_31","pst:1"]},"status":"ok"},
+  {"key":"bypass_all","param_id":36,"name_en":"Bypass All","name_de":"Bypass All","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_37","title_en":"Bypass All button","title_de":"Taste „Bypass All“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_37","pst:1"]},"status":"ok"},
+  {"key":"tolerance","param_id":37,"name_en":"Tolerance","name_de":"Tolerance","name_source":"CSParameterOrder","type":"knob","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":10.0,"max":10.0,"presets":1,"distinct":[10.0]},"quickhelp":{"key":"235_0_38","title_en":"Tolerance knob and field","title_de":"Drehregler und Feld „Tolerance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_38","pst:1"]},"status":"ok"},
+  {"key":"global_tuning","param_id":43,"name_en":"Global Tuning","name_de":"Global Tuning","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"235_0_44","title_en":"Global Tuning button","title_de":"Taste „Globale Tuning“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_44","pst:1"]},"status":"ok"},
+  {"key":"bypass_c","param_id":44,"name_en":"Bypass C","name_de":"Bypass C","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_45","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_45","pst:1"]},"status":"ok"},
+  {"key":"bypass_c_45","param_id":45,"name_en":"Bypass C#","name_de":"Bypass C#","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_46","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_46","pst:1"]},"status":"ok"},
+  {"key":"bypass_d","param_id":46,"name_en":"Bypass D","name_de":"Bypass D","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_47","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_47","pst:1"]},"status":"ok"},
+  {"key":"bypass_d_47","param_id":47,"name_en":"Bypass D#","name_de":"Bypass D#","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_48","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_48","pst:1"]},"status":"ok"},
+  {"key":"bypass_e","param_id":48,"name_en":"Bypass E","name_de":"Bypass E","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_49","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_49","pst:1"]},"status":"ok"},
+  {"key":"bypass_f","param_id":49,"name_en":"Bypass F","name_de":"Bypass F","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_50","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_50","pst:1"]},"status":"ok"},
+  {"key":"bypass_f_50","param_id":50,"name_en":"Bypass F#","name_de":"Bypass F#","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_51","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_51","pst:1"]},"status":"ok"},
+  {"key":"bypass_g","param_id":51,"name_en":"Bypass G","name_de":"Bypass G","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_52","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_52","pst:1"]},"status":"ok"},
+  {"key":"bypass_g_52","param_id":52,"name_en":"Bypass G#","name_de":"Bypass G#","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_53","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_53","pst:1"]},"status":"ok"},
+  {"key":"bypass_a","param_id":53,"name_en":"Bypass A","name_de":"Bypass A","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_54","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_54","pst:1"]},"status":"ok"},
+  {"key":"bypass_a_54","param_id":54,"name_en":"Bypass A#","name_de":"Bypass A#","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_55","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_55","pst:1"]},"status":"ok"},
+  {"key":"bypass_b","param_id":55,"name_en":"Bypass B","name_de":"Bypass B","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_56","title_en":"Bypass Notes button","title_de":"Taste „Bypass Notes“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_56","pst:1"]},"status":"ok"},
+  {"key":"pitch_range","param_id":56,"name_en":"Pitch Range","name_de":"Pitch Range","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_57","title_en":"Pitch Range pop-up menu","title_de":"Einblendmenü „Pitch Range“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:235_0_57","pst:1"]},"status":"ok"},
+  {"key":"show_pitch","param_id":57,"name_en":"Show Pitch","name_de":"Show Pitch","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"235_0_58","title_en":"Show Pitch buttons","title_de":"Tasten „Show Pitch“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_58","pst:1"]},"status":"ok"},
+  {"key":"neural_pitch_detection","param_id":60,"name_en":"Neural Pitch Detection","name_de":"Neural Pitch Detection","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"235_0_61","title_en":"Neural Pitch Detection button","title_de":"Taste „Neural Pitch Detection“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:235_0_61","pst:1"]},"status":"ok"}
+ ]
+}

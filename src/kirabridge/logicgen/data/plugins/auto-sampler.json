@@ -1,0 +1,43 @@
+{
+ "plugin_id": "logic:auto-sampler",
+ "name_en": "Auto Sampler",
+ "name_de": "Auto Sampler",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > Auto Sampler",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcea3ff48ea/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgce1ffd87d5/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgced6eded3c/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "nein",
+  "evidence": []
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

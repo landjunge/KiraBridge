@@ -1,0 +1,81 @@
+{
+ "plugin_id": "logic:match-eq",
+ "name_en": "Match EQ",
+ "name_de": "Match EQ",
+ "kind": "audio_fx",
+ "category_en": "EQ",
+ "category_de": "Equalizer",
+ "menu_path_en": "Audio FX > EQ > Match EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 246,
+  "sub": 0
+ },
+ "presets_factory": 72,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edbfbe/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edbd51/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edc5c5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Match EQ/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0246|0000 = 'Match EQ'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Match EQ/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"analyzer","param_id":0,"name_en":"Analyzer","name_de":"Analyzer","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":72,"distinct":[0.0,1.0]},"quickhelp":{"key":"246_0_1","title_en":"Analyzer button","title_de":"Taste „Analyzer“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:246_0_1","pst:72"]},"status":"ok"},
+  {"key":"analyzer_position","param_id":1,"name_en":"Analyzer Position","name_de":"Analyzer Position","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"quickhelp":{"key":"246_0_2","title_en":"Analyzer Pre/Post button","title_de":"Taste „Analyzer (Pre/Post)“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:246_0_2","pst:72"]},"status":"ok"},
+  {"key":"view_channels","param_id":2,"name_en":"View Channels","name_de":"View Channels","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":72,"distinct":[0.0,1.0]},"quickhelp":{"key":"246_0_3","title_en":"Hide Others checkbox","title_de":"Markierungsfeld „Hide Others“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:246_0_3","pst:72"]},"status":"ok"},
+  {"key":"analyzer_top","param_id":3,"name_en":"Analyzer Top","name_de":"Analyzer Top","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"quickhelp":{"key":"246_0_4_110_111","title_en":"Gain offset","title_de":"Pegelversatz"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:246_0_4_110_111","pst:72"]},"status":"ok"},
+  {"key":"phase","param_id":4,"name_en":"Phase","name_de":"Phase","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"quickhelp":{"key":"246_0_5","title_en":"Phase pop-up menu","title_de":"Einblendmenü „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:246_0_5","pst:72"]},"status":"ok"},
+  {"key":"match","param_id":5,"name_en":"Match","name_de":"Match","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"quickhelp":{"key":"246_0_6","title_en":"EQ Curve Match button","title_de":"Taste „EQ Curve Match“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_6","pst:72"]},"status":"ok"},
+  {"key":"apply_amount","param_id":6,"name_en":"Apply Amount","name_de":"Apply Amount","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":27.0,"max":100.0,"presets":72,"distinct":[27.0,52.0,100.0]},"quickhelp":{"key":"246_0_7","title_en":"Apply slider and field","title_de":"Schieberegler und Feld „Apply“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_7","pst:72"]},"status":"ok"},
+  {"key":"channel_link","param_id":7,"name_en":"Channel Link","name_de":"Channel Link","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":72,"distinct":[1.0]},"quickhelp":{"key":"246_0_8","title_en":"Channel Link slider and field","title_de":"Schieberegler und Feld „Channel Link“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_8","pst:72"]},"status":"ok"},
+  {"key":"smoothing","param_id":8,"name_en":"Smoothing","name_de":"Smoothing","name_source":"CSParameterOrder","type":"slider","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":4.0,"max":4.0,"presets":72,"distinct":[4.0]},"quickhelp":{"key":"246_0_9","title_en":"Smoothing slider and field","title_de":"Schieberegler und Feld „Smoothing“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_9","pst:72"]},"status":"ok"},
+  {"key":"use_modify","param_id":9,"name_en":"Use Modify","name_de":"Use Modify","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"view","param_id":10,"name_en":"View","name_de":"View","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":1.0,"max":2.0,"presets":72,"distinct":[1.0,2.0]},"quickhelp":{"key":"246_0_11","title_en":"Mode buttons","title_de":"Modus-Tasten"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_11","pst:72"]},"status":"ok"},
+  {"key":"fade_extremes","param_id":11,"name_en":"Fade Extremes","name_de":"Fade Extremes","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"quickhelp":{"key":"246_0_12","title_en":"Ease-In/Ease-Out checkbox","title_de":"Markierungsfeld „Ease-In / Ease-Out“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_12","pst:72"]},"status":"ok"},
+  {"key":"fade_extremes_lf","param_id":12,"name_en":"Fade Extremes LF","name_de":"Fade Extremes LF","name_source":"CSParameterOrder","type":"unknown","default":{"value":100.2,"source":"#default.pst"},"observed":{"min":100.2,"max":100.2,"presets":72,"distinct":[100.2]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"fade_extremes_hf","param_id":13,"name_en":"Fade Extremes HF","name_de":"Fade Extremes HF","name_source":"CSParameterOrder","type":"unknown","default":{"value":10020.0,"source":"#default.pst"},"observed":{"min":10020.0,"max":10020.0,"presets":72,"distinct":[10020.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"lfe_handling","param_id":14,"name_en":"LFE Handling","name_de":"LFE Handling","name_source":"QuickHelp-Titel","type":"button","observed":{"min":0.0,"max":0.0,"presets":20,"distinct":[0.0]},"quickhelp":{"key":"246_0_15","title_en":"LFE Handling buttons","title_de":"Tasten „LFE Handling“"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_15","pst:20"]},"status":"unverified"},
+  {"key":"template_learn","param_id":16,"name_en":"Template Learn","name_de":"Template Learn","name_source":"CSParameterOrder","type":"unknown","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":20000.0,"max":20000.0,"presets":72,"distinct":[20000.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:72"]},"status":"ok"},
+  {"key":"current_material_learn","param_id":17,"name_en":"Current Material Learn","name_de":"Current Material Learn","name_source":"CSParameterOrder","type":"switch","quickhelp":{"key":"246_0_18","title_en":"Cut Limit checkbox","title_de":"Markierungsfeld „Cut Limit“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:246_0_18"]},"status":"ok"},
+  {"key":"select_channel","param_id":18,"name_en":"Select Channel","name_de":"Select Channel","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":72,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"cut_limit","param_id":19,"name_en":"Cut Limit","name_de":"Cut Limit","name_source":"QuickHelp-Titel","type":"switch","default":{"value":12.0,"source":"#default.pst"},"observed":{"min":0.0,"max":12.0,"presets":72,"distinct":[0.0,12.0]},"quickhelp":{"key":"246_0_20","title_en":"Cut Limit checkbox","title_de":"Markierungsfeld „Cut Limit“"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_20","pst:72"]},"status":"unverified"},
+  {"key":"template_context_menu","param_id":30,"name_en":"Template Context Menu","name_de":"Template Context Menu","name_source":"CSParameterOrder","type":"unknown","default":{"value":21.4304,"source":"#default.pst"},"observed":{"min":21.4304,"max":24.0488,"presets":72,"distinct":[21.4304,24.0488]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"current_material_context_menu","param_id":31,"name_en":"Current Material Context Menu","name_de":"Current Material Context Menu","name_source":"CSParameterOrder","type":"unknown","default":{"value":21.9296,"source":"#default.pst"},"observed":{"min":21.9296,"max":24.6094,"presets":72,"distinct":[21.9296,24.6094]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:72"]},"status":"ok"},
+  {"key":"reference_learn","param_id":101,"name_en":"Reference Learn","name_de":"Reference Learn","name_source":"QuickHelp-Titel","type":"button","default":{"value":109.9082,"source":"#default.pst"},"observed":{"min":109.9082,"max":123.4947,"presets":72,"distinct":[109.9082,123.4947]},"quickhelp":{"key":"246_0_102","title_en":"Reference Learn button","title_de":"Taste „Reference Learn“"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_102","pst:72"]},"status":"unverified"},
+  {"key":"current_learn","param_id":102,"name_en":"Current Learn","name_de":"Current Learn","name_source":"QuickHelp-Titel","type":"button","default":{"value":112.4683,"source":"#default.pst"},"observed":{"min":112.4683,"max":126.3735,"presets":72,"distinct":[112.4683,126.3735]},"quickhelp":{"key":"246_0_103","title_en":"Current Learn button","title_de":"Taste „Current Learn“"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_103","pst:72"]},"status":"unverified"},
+  {"key":"channel","param_id":103,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"menu","default":{"value":115.088,"source":"#default.pst"},"observed":{"min":115.088,"max":129.3194,"presets":72,"distinct":[115.088,129.3194]},"quickhelp":{"key":"246_0_104","title_en":"Channel pop-up menu","title_de":"Einblendmenü „Kanal“"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_104","pst:72"]},"status":"unverified"},
+  {"key":"action_menus","param_id":115,"name_en":"Action menus","name_de":"Action menus","name_source":"QuickHelp-Titel","type":"menu","default":{"value":151.7155,"source":"#default.pst"},"observed":{"min":151.7155,"max":170.5131,"presets":72,"distinct":[151.7155,170.5131]},"quickhelp":{"key":"246_0_116","title_en":"Action menus","title_de":"Aktionsmenüs"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_116","pst:72"]},"status":"unverified"},
+  {"key":"action_menus_116","param_id":116,"name_en":"Action menus","name_de":"Action menus","name_source":"QuickHelp-Titel","type":"menu","default":{"value":155.2494,"source":"#default.pst"},"observed":{"min":155.2494,"max":174.488,"presets":72,"distinct":[155.2494,174.488]},"quickhelp":{"key":"246_0_117","title_en":"Action menus","title_de":"Aktionsmenüs"},"installed":{"status":"ja","evidence":["QuickHelp:246_0_117","pst:72"]},"status":"unverified"}
+ ]
+}

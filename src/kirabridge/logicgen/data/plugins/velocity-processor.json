@@ -1,0 +1,67 @@
+{
+ "plugin_id": "logic:velocity-processor",
+ "name_en": "Velocity Processor",
+ "name_de": "Velocity Processor",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Velocity Processor",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 307,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce332342da/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Velocity Processor",
+   "/Library/Application Support/Logic/Plug-In Settings/Velocity Processor",
+   "DefaultPluginMapping.plist: EMAG|0307|0000 = 'Velocity Processor'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Velocity Processor/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"process","param_id":0,"name_en":"Process","name_de":"Process","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"307_0_1","title_en":"Process buttons","title_de":"Tasten „Process“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_1","pst:7"]},"status":"unverified"},
+  {"key":"process_1","param_id":1,"name_en":"Process","name_de":"Process","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"307_0_2","title_en":"Process buttons","title_de":"Tasten „Process“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_2","pst:7"]},"status":"unverified"},
+  {"key":"mode","param_id":5,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":7,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"307_0_6","title_en":"Mode pop-up menu","title_de":"Einblendmenü „Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_6","pst:7"]},"status":"unverified"},
+  {"key":"threshold","param_id":6,"name_en":"Threshold","name_de":"Threshold","name_source":"QuickHelp-Titel","type":"knob","default":{"value":62.0,"source":"#default.pst"},"observed":{"min":1.0,"max":62.0,"presets":7,"distinct":[1.0,62.0]},"quickhelp":{"key":"307_0_7","title_en":"Threshold knob","title_de":"Drehregler „Threshold“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_7","pst:7"]},"status":"unverified"},
+  {"key":"ratio","param_id":7,"name_en":"Ratio","name_de":"Ratio","name_source":"QuickHelp-Titel","type":"knob","default":{"value":1.75,"source":"#default.pst"},"observed":{"min":0.125,"max":5.0,"presets":7,"distinct":[0.125,1.75,5.0]},"quickhelp":{"key":"307_0_8","title_en":"Ratio knob","title_de":"Drehregler „Ratio“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_8","pst:7"]},"status":"unverified"},
+  {"key":"auto_gain","param_id":8,"name_en":"Auto (Gain)","name_de":"Auto (Gain)","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"307_0_9","title_en":"Auto (Gain) button","title_de":"Taste „Auto Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_9","pst:7"]},"status":"unverified"},
+  {"key":"make_up","param_id":9,"name_en":"Make-up","name_de":"Make-up","name_source":"QuickHelp-Titel","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":126.0,"presets":7,"distinct":[1.0,126.0]},"quickhelp":{"key":"307_0_10","title_en":"Make-up knob","title_de":"Drehregler „Make-Up“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_10","pst:7"]},"status":"unverified"},
+  {"key":"value_range","param_id":11,"name_en":"Value/Range","name_de":"Value/Range","name_source":"QuickHelp-Titel","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"307_0_12","title_en":"Value/Range switch","title_de":"Schalter „Value/Range“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_12","pst:7"]},"status":"unverified"},
+  {"key":"range","param_id":12,"name_en":"Range","name_de":"Range","name_source":"QuickHelp-Titel","type":"slider","default":{"value":127.0,"source":"#default.pst"},"observed":{"min":1.0,"max":127.0,"presets":7,"distinct":[1.0,127.0]},"quickhelp":{"key":"307_0_13","title_en":"Range sliders","title_de":"Schieberegler „Range“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_13","pst:7"]},"status":"unverified"},
+  {"key":"range_13","param_id":13,"name_en":"Range","name_de":"Range","name_source":"QuickHelp-Titel","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":127.0,"presets":7,"distinct":[1.0,127.0]},"quickhelp":{"key":"307_0_14","title_en":"Range sliders","title_de":"Schieberegler „Range“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_14","pst:7"]},"status":"unverified"},
+  {"key":"value_slider","param_id":14,"name_en":"Value slider","name_de":"Value slider","name_source":"QuickHelp-Titel","type":"slider","default":{"value":32.0,"source":"#default.pst"},"observed":{"min":32.0,"max":127.0,"presets":7,"distinct":[32.0,64.0,127.0]},"quickhelp":{"key":"307_0_15","title_en":"Value slider","title_de":"Schieberegler „Value“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_15","pst:7"]},"status":"unverified"},
+  {"key":"add","param_id":15,"name_en":"Add","name_de":"Add","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"307_0_16","title_en":"Add slider","title_de":"Schieberegler „Add“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_16","pst:7"]},"status":"unverified"},
+  {"key":"scale","param_id":16,"name_en":"Scale","name_de":"Scale","name_source":"QuickHelp-Titel","type":"slider","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":50.0,"max":150.0,"presets":7,"distinct":[50.0,100.0,150.0]},"quickhelp":{"key":"307_0_17","title_en":"Scale slider","title_de":"Schieberegler „Scale“"},"installed":{"status":"ja","evidence":["QuickHelp:307_0_17","pst:7"]},"status":"unverified"}
+ ]
+}
