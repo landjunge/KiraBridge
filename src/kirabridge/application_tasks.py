@@ -238,7 +238,10 @@ async def execute_logic_project_generate(bridge, task, args, scope, running):
                         _logic_read_scope(bridge, principal), args.seed, seed, parent
                     )
                 report = api.generate(
-                    args.plan, str(dest), str(seed) if seed else None, args.dry_run,
+                    args.plan,
+                    str(dest),
+                    str(seed) if seed else None,
+                    args.dry_run,
                     midi_reader=midi_reader,
                 )
                 if report["ok"] and not args.dry_run:

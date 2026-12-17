@@ -54,10 +54,10 @@ RECORD_SIZE = 16
 END_STATUS = 0xF1
 
 # Slot-Nummern in UCuA (Referenz B). Belegt durch Namen in den Orchester-Kanälen:
-SLOT_INSTRUMENT = 2           # Instrument (Sampler, Studio Strings, Klopfgeist …)
-SLOT_FIRST_AUDIO_FX = 3       # 3.. = Audio-Effekte in Reihenfolge
-SLOT_MIDI_FX = 0x10           # Scripter im Taiko-Kanal
-SLOT_PATCH_INFO = 0x11        # Patch-/Kanalzugname + Kategorie
+SLOT_INSTRUMENT = 2  # Instrument (Sampler, Studio Strings, Klopfgeist …)
+SLOT_FIRST_AUDIO_FX = 3  # 3.. = Audio-Effekte in Reihenfolge
+SLOT_MIDI_FX = 0x10  # Scripter im Taiko-Kanal
+SLOT_PATCH_INFO = 0x11  # Patch-/Kanalzugname + Kategorie
 #: 0x12..0x15: NSKeyedArchiver-bplists (Inhalt nicht dekodiert, verbatim behalten)
 
 
@@ -116,14 +116,23 @@ class Chunk:
 
     def to_bytes(self) -> bytes:
         if self.declared_length != len(self.data):
-            raise ProjectDataError(f"Längenfeld {self.declared_length} != Daten {len(self.data)} "
-                                   f"({self.name} @ {self.offset:#x})")
+            raise ProjectDataError(
+                f"Längenfeld {self.declared_length} != Daten {len(self.data)} "
+                f"({self.name} @ {self.offset:#x})"
+            )
         return self.header + self.data
 
     def describe(self) -> dict[str, Any]:
-        return {"tag": self.name, "cls": self.cls, "list": self.list_id, "id": self.obj_id,
-                "ref_a": self.ref_a, "ref_b": self.ref_b, "length": len(self.data),
-                "offset": self.offset}
+        return {
+            "tag": self.name,
+            "cls": self.cls,
+            "list": self.list_id,
+            "id": self.obj_id,
+            "ref_a": self.ref_a,
+            "ref_b": self.ref_b,
+            "length": len(self.data),
+            "offset": self.offset,
+        }
 
 
 @dataclass
@@ -146,12 +155,12 @@ class ProjectData:
         while pos < len(raw):
             if pos + CHUNK_HEADER_SIZE > len(raw):
                 raise ProjectDataError(f"Abgeschnittener Chunk-Kopf bei {pos:#x}")
-            hdr = raw[pos:pos + CHUNK_HEADER_SIZE]
+            hdr = raw[pos : pos + CHUNK_HEADER_SIZE]
             length = struct.unpack_from("<Q", hdr, 28)[0]
             end = pos + CHUNK_HEADER_SIZE + length
             if end > len(raw):
                 raise ProjectDataError(f"Chunk {tag_name(hdr[:4])} bei {pos:#x} überläuft Datei")
-            chunks.append(Chunk(hdr, raw[pos + CHUNK_HEADER_SIZE:end], pos))
+            chunks.append(Chunk(hdr, raw[pos + CHUNK_HEADER_SIZE : end], pos))
             pos = end
         return cls(raw[:FILE_HEADER_SIZE], chunks)
 
@@ -166,9 +175,16 @@ class ProjectData:
         return bytes(head) + body
 
     # ---------------------------------------------------------------- query
-    def find(self, name: str | None = None, *, cls: int | None = None, list_id: int | None = None,
-             obj_id: int | None = None, ref_a: int | None = None,
-             ref_b: int | None = None) -> list[int]:
+    def find(
+        self,
+        name: str | None = None,
+        *,
+        cls: int | None = None,
+        list_id: int | None = None,
+        obj_id: int | None = None,
+        ref_a: int | None = None,
+        ref_b: int | None = None,
+    ) -> list[int]:
         out = []
         for i, c in enumerate(self.chunks):
             if name is not None and c.name != name:
@@ -194,6 +210,7 @@ class ProjectData:
 # Event-Sequenzen (qSvE / EvSq)
 # =====================================================================
 
+
 @dataclass
 class Event:
     """Ein Event = Kopf-Record (16 B) + Fortsetzungs-Records (Status 0x00).
@@ -202,6 +219,7 @@ class Event:
     (0x88/0x89/0x8a/0x80); im Kopf-Record ist Byte 7 das höchste Byte der Position
     (immer < 0x80). Byte 0 der Fortsetzung ist nicht immer 0 (Tempo: BPM*10000).
     """
+
     records: list[bytes]
 
     @property
@@ -229,7 +247,7 @@ def parse_events(data: bytes) -> list[Event]:
         raise ProjectDataError(f"Eventdaten nicht durch 16 teilbar ({len(data)})")
     events: list[Event] = []
     for off in range(0, len(data), RECORD_SIZE):
-        rec = data[off:off + RECORD_SIZE]
+        rec = data[off : off + RECORD_SIZE]
         if events and _is_continuation(rec) and events[-1].status != END_STATUS:
             events[-1].records.append(rec)
         else:
@@ -251,12 +269,13 @@ class Note:
     Fortsetzung: [7]=0x89, [12:16]=u32 Länge in Ticks.
     Belegt: Velocity-Byte durch das Vergleichspaar (0x2b -> 0x5a an Record-Offset 11).
     """
+
     position: int
     pitch: int
     velocity: int
     length: int
     channel: int = 0
-    head_tail: bytes = b"\x00\x00\x01"        # Bytes 13..15 des Kopfs
+    head_tail: bytes = b"\x00\x00\x01"  # Bytes 13..15 des Kopfs
     cont_template: bytes = bytes(7) + b"\x89" + bytes(8)
 
     @classmethod
@@ -265,13 +284,22 @@ class Note:
         if len(ev.records) < 2:
             raise ProjectDataError("Note ohne Fortsetzungs-Record")
         cont = ev.records[1]
-        return cls(position=struct.unpack_from("<I", head, 4)[0], pitch=head[12],
-                   velocity=head[11], length=struct.unpack_from("<I", cont, 12)[0],
-                   channel=head[0] & 0x0F, head_tail=head[13:16], cont_template=cont)
+        return cls(
+            position=struct.unpack_from("<I", head, 4)[0],
+            pitch=head[12],
+            velocity=head[11],
+            length=struct.unpack_from("<I", cont, 12)[0],
+            channel=head[0] & 0x0F,
+            head_tail=head[13:16],
+            cont_template=cont,
+        )
 
     def to_event(self) -> Event:
-        for name, value, hi in (("pitch", self.pitch, 127), ("velocity", self.velocity, 127),
-                                ("channel", self.channel, 15)):
+        for name, value, hi in (
+            ("pitch", self.pitch, 127),
+            ("velocity", self.velocity, 127),
+            ("channel", self.channel, 15),
+        ):
             if not 0 <= value <= hi:
                 raise ProjectDataError(f"{name} außerhalb 0..{hi}: {value}")
         if self.position < 0 or self.length <= 0:
@@ -326,13 +354,18 @@ REGION_STATUS = 0x20
 
 
 def tempo_events(data: bytes) -> list[dict[str, Any]]:
-    """Tempo-Event: [0]=0x60, [4:8] Position, [16:20] u32 BPM*10000, [24:28] u32 (Cache, s. FORMAT.md)."""
+    """Read the tempo position, BPM × 10000 and cached value (see FORMAT.md)."""
     out = []
     for e in parse_events(data):
         if e.status == TEMPO_STATUS and len(e.records) >= 2:
             c = e.records[1]
-            out.append({"position": e.position, "bpm": struct.unpack_from("<I", c, 0)[0] / 10000.0,
-                        "aux": struct.unpack_from("<I", c, 8)[0]})
+            out.append(
+                {
+                    "position": e.position,
+                    "bpm": struct.unpack_from("<I", c, 0)[0] / 10000.0,
+                    "aux": struct.unpack_from("<I", c, 8)[0],
+                }
+            )
     return out
 
 
@@ -341,8 +374,9 @@ def marker_events(data: bytes) -> list[dict[str, Any]]:
     out = []
     for e in parse_events(data):
         if e.status == MARKER_STATUS and len(e.records) >= 2:
-            out.append({"position": e.position,
-                        "text_id": struct.unpack_from("<I", e.records[1], 0)[0]})
+            out.append(
+                {"position": e.position, "text_id": struct.unpack_from("<I", e.records[1], 0)[0]}
+            )
     return out
 
 
@@ -350,8 +384,11 @@ def rtf_plain_text(rtf: str) -> str:
     """Minimaler RTF->Text-Extraktor für Marker (letzte Textzeile nach Steuerwörtern)."""
     body = rtf.rstrip().rstrip("}")
     last = body.rsplit("\n", 1)[-1]
-    last = re.sub(r"\\'([0-9a-fA-F]{2})", lambda m: bytes([int(m.group(1), 16)]).decode("cp1252",
-                  "replace"), last)
+    last = re.sub(
+        r"\\'([0-9a-fA-F]{2})",
+        lambda m: bytes([int(m.group(1), 16)]).decode("cp1252", "replace"),
+        last,
+    )
     last = re.sub(r"\\u(-?\d+)\??", lambda m: chr(int(m.group(1)) % 65536), last)
     words = [w for w in last.split(" ") if w and not w.startswith("\\")]
     text = " ".join(words)
@@ -368,6 +405,7 @@ def marker_text(chunk: Chunk) -> str | None:
 # =====================================================================
 # Kanalzüge (OCuA) und Plug-in-Zustände (UCuA)
 # =====================================================================
+
 
 def _cstr(raw: bytes) -> str:
     return raw.split(b"\x00", 1)[0].decode("utf-8", "replace")
@@ -392,6 +430,7 @@ class PluginRecord:
     0xac     meist Zustandsblob: u32 Größe (inkl. Feld), u32 Version, u32 Anzahl, 8 B
              Kennung, danach plug-in-spezifisch. Nach dem Blob: 16 B UUID + 4 B.
     """
+
     preset_name: str
     plugin_name: str
     manufacturer: str
@@ -418,8 +457,12 @@ def plugin_blob_span(data: bytes) -> tuple[int, int] | None:
         return None
     size = struct.unpack_from("<I", data, 0x98)[0]
     for start in (0xAC, len(data) - 20 - size, len(data) - size):
-        if 0xAC <= start and start + size <= len(data) and size >= 20 \
-                and struct.unpack_from("<I", data, start)[0] == size:
+        if (
+            0xAC <= start
+            and start + size <= len(data)
+            and size >= 20
+            and struct.unpack_from("<I", data, start)[0] == size
+        ):
             return start, size
     return None
 
@@ -432,10 +475,17 @@ def parse_plugin_record(data: bytes) -> PluginRecord | None:
     if kind != 1:
         return None
     span = plugin_blob_span(data)
-    blob = data[span[0]:span[0] + span[1]] if span else b""
-    return PluginRecord(preset_name=_cstr(data[0x0E:0x4C]), plugin_name=_cstr(data[0x78:0x84]),
-                        manufacturer=data[0x84:0x88][::-1].decode("latin-1"), kind=kind,
-                        rel_slot=rel_slot, version=version, blob=blob, raw=data)
+    blob = data[span[0] : span[0] + span[1]] if span else b""
+    return PluginRecord(
+        preset_name=_cstr(data[0x0E:0x4C]),
+        plugin_name=_cstr(data[0x78:0x84]),
+        manufacturer=data[0x84:0x88][::-1].decode("latin-1"),
+        kind=kind,
+        rel_slot=rel_slot,
+        version=version,
+        blob=blob,
+        raw=data,
+    )
 
 
 def parse_patch_info(data: bytes) -> dict[str, str] | None:
@@ -452,7 +502,7 @@ def exs_reference(blob: bytes) -> str | None:
         i = blob.find(b"MELCPMASLMNA")  # Drum Kit Designer
     if i < 0:
         return None
-    name = _cstr(blob[i + 12:i + 12 + 256])
+    name = _cstr(blob[i + 12 : i + 12 + 256])
     return name or None
 
 
@@ -466,8 +516,12 @@ COMPRESSOR_PARAMS: dict[str, dict[str, Any]] = {
     "threshold_db": {"id": 0, "name": "Threshold", "unit": "dB", "evidence": "belegt"},
     "ratio": {"id": 1, "name": "Ratio", "unit": ":1", "evidence": "belegt"},
     "attack_ms": {"id": 2, "name": "Attack", "unit": "ms", "evidence": "belegt"},
-    "release_ms": {"id": 3, "name": "Release", "unit": "ms",
-                   "evidence": "vermutet (Lücke zwischen ID 2 und 4, Default 51 passt zu ~50 ms)"},
+    "release_ms": {
+        "id": 3,
+        "name": "Release",
+        "unit": "ms",
+        "evidence": "vermutet (Lücke zwischen ID 2 und 4, Default 51 passt zu ~50 ms)",
+    },
     "makeup_db": {"id": 4, "name": "Gain", "unit": "dB", "evidence": "belegt"},
     "knee": {"id": 5, "name": "Knee", "unit": "", "evidence": "vermutet (Default 0.7)"},
 }
@@ -492,8 +546,13 @@ def compressor_params(blob: bytes) -> dict[str, dict[str, Any]] | None:
     for key, meta in COMPRESSOR_PARAMS.items():
         idx = meta["id"] + 1
         if idx < len(vals):
-            out[key] = {"id": meta["id"], "name": meta["name"], "unit": meta["unit"],
-                        "value": round(vals[idx], 4), "evidence": meta["evidence"]}
+            out[key] = {
+                "id": meta["id"],
+                "name": meta["name"],
+                "unit": meta["unit"],
+                "value": round(vals[idx], 4),
+                "evidence": meta["evidence"],
+            }
     return out
 
 
@@ -521,7 +580,7 @@ def replace_plugin_blob(record: bytes, new_blob: bytes) -> bytes:
     start, size = span
     if len(new_blob) != size:
         raise ProjectDataError("Blobgröße geändert – nicht belegt")
-    return record[:start] + new_blob + record[start + size:]
+    return record[:start] + new_blob + record[start + size :]
 
 
 # =====================================================================
@@ -536,7 +595,7 @@ ARRANGE_LIST = 0x17
 def region_name(chunk: Chunk) -> str:
     """qeSM (MSeq): u16 Namenslänge @0x10, UTF-8-Name @0x12. Belegt am Vergleichspaar."""
     n = struct.unpack_from("<H", chunk.data, 0x10)[0]
-    return chunk.data[0x12:0x12 + n].decode("utf-8", "replace")
+    return chunk.data[0x12 : 0x12 + n].decode("utf-8", "replace")
 
 
 def set_region_name(chunk: Chunk, name: str) -> Chunk:
@@ -549,8 +608,12 @@ def set_region_name(chunk: Chunk, name: str) -> Chunk:
     old = struct.unpack_from("<H", chunk.data, 0x10)[0]
     old_span = old + (old & 1)
     padded = raw + (b"\x00" if len(raw) & 1 else b"")
-    data = bytearray(chunk.data[:0x10]) + struct.pack("<H", len(raw)) + padded + \
-        chunk.data[0x12 + old_span:]
+    data = (
+        bytearray(chunk.data[:0x10])
+        + struct.pack("<H", len(raw))
+        + padded
+        + chunk.data[0x12 + old_span :]
+    )
     return chunk.with_data(bytes(data))
 
 
@@ -598,17 +661,30 @@ def plugin_slots(pd: ProjectData) -> dict[int, list[dict[str, Any]]]:
     for i, c in enumerate(pd.chunks):
         if c.name != "AuCU":
             continue
-        entry: dict[str, Any] = {"chunk_index": i, "channel": c.ref_a, "slot": c.ref_b,
-                                 "length": len(c.data)}
+        entry: dict[str, Any] = {
+            "chunk_index": i,
+            "channel": c.ref_a,
+            "slot": c.ref_b,
+            "length": len(c.data),
+        }
         rec = parse_plugin_record(c.data)
         if rec is not None:
-            entry.update(kind=("instrument" if c.ref_b == SLOT_INSTRUMENT else
-                               "midi_fx" if c.ref_b == SLOT_MIDI_FX else
-                               "audio_fx" if SLOT_FIRST_AUDIO_FX <= c.ref_b < SLOT_MIDI_FX
-                               else "unknown"),
-                         plugin_name=rec.plugin_name, manufacturer=rec.manufacturer,
-                         preset_name=rec.preset_name, state_blob_len=len(rec.blob),
-                         bypass=None)
+            entry.update(
+                kind=(
+                    "instrument"
+                    if c.ref_b == SLOT_INSTRUMENT
+                    else "midi_fx"
+                    if c.ref_b == SLOT_MIDI_FX
+                    else "audio_fx"
+                    if SLOT_FIRST_AUDIO_FX <= c.ref_b < SLOT_MIDI_FX
+                    else "unknown"
+                ),
+                plugin_name=rec.plugin_name,
+                manufacturer=rec.manufacturer,
+                preset_name=rec.preset_name,
+                state_blob_len=len(rec.blob),
+                bypass=None,
+            )
             exs = exs_reference(rec.blob)
             if exs:
                 entry["exs"] = exs
@@ -654,7 +730,9 @@ def read_project_data(pd: ProjectData) -> dict[str, Any]:
     slots = plugin_slots(pd)
     result["channel_strips"] = [
         {"channel": ch, "name": channels.get(ch), "slots": slots.get(ch, [])}
-        for ch in sorted(set(channels) | set(slots)) if slots.get(ch)]
+        for ch in sorted(set(channels) | set(slots))
+        if slots.get(ch)
+    ]
     # Regionen mit Noten
     regions = []
     for i, j, oid in sequences(pd):
@@ -662,15 +740,29 @@ def read_project_data(pd: ProjectData) -> dict[str, Any]:
         notes = [Note.from_event(e) for e in evs if e.kind == 0x90]
         if not notes:
             continue
-        regions.append({"name": region_name(pd.chunks[i]), "object_id": oid,
-                        "length_ticks": region_length(pd.chunks[i]),
-                        "mseq_index": i, "evsq_index": j,
-                        "notes": [{"position": n.position, "bar": _bar(n.position),
-                                   "pitch": n.pitch, "velocity": n.velocity,
-                                   "length": n.length, "channel": n.channel + 1}
-                                  for n in notes],
-                        "other_events": sorted({f"{e.status:#04x}" for e in evs
-                                                if e.kind != 0x90 and e.status != END_STATUS})})
+        regions.append(
+            {
+                "name": region_name(pd.chunks[i]),
+                "object_id": oid,
+                "length_ticks": region_length(pd.chunks[i]),
+                "mseq_index": i,
+                "evsq_index": j,
+                "notes": [
+                    {
+                        "position": n.position,
+                        "bar": _bar(n.position),
+                        "pitch": n.pitch,
+                        "velocity": n.velocity,
+                        "length": n.length,
+                        "channel": n.channel + 1,
+                    }
+                    for n in notes
+                ],
+                "other_events": sorted(
+                    {f"{e.status:#04x}" for e in evs if e.kind != 0x90 and e.status != END_STATUS}
+                ),
+            }
+        )
     result["regions"] = regions
     return result
 
@@ -693,20 +785,31 @@ def read_back(project_path: str | Path) -> dict[str, Any]:
     meta_path = root / "Alternatives" / "000" / "MetaData.plist"
     if meta_path.exists():
         meta = plistlib.loads(meta_path.read_bytes())
-        out["metadata"] = {k: meta.get(k) for k in (
-            "BeatsPerMinute", "NumberOfTracks", "SongSignatureNumerator",
-            "SongSignatureDenominator", "SampleRate", "SamplerInstrumentsFiles")}
+        out["metadata"] = {
+            k: meta.get(k)
+            for k in (
+                "BeatsPerMinute",
+                "NumberOfTracks",
+                "SongSignatureNumerator",
+                "SongSignatureDenominator",
+                "SampleRate",
+                "SamplerInstrumentsFiles",
+            )
+        }
     info = root / "Resources" / "ProjectInformation.plist"
     if info.exists():
         out["last_saved_from"] = plistlib.loads(info.read_bytes()).get("LastSavedFrom")
-    out["evidence"] = ("Dateiinhalt gelesen; 'in Logic geladen' und 'hörbar geprüft' sind "
-                       "hiermit nicht nachgewiesen")
+    out["evidence"] = (
+        "Dateiinhalt gelesen; 'in Logic geladen' und 'hörbar geprüft' sind "
+        "hiermit nicht nachgewiesen"
+    )
     return out
 
 
 # =====================================================================
 # Spuren: Region-Platzierung -> Environment-Objekt -> Kanalzug
 # =====================================================================
+
 
 def env_objects(pd: ProjectData) -> dict[int, dict[str, Any]]:
     """Environment-Objekte (ivnE, Liste 0x14) mit Name und Kanalzug-Index.
@@ -727,7 +830,7 @@ def env_objects(pd: ProjectData) -> dict[int, dict[str, Any]]:
         n = struct.unpack_from("<H", c.data, 0x9E)[0]
         if not 0 < n < 0x80:
             continue
-        name = c.data[0xA0:0xA0 + n].decode("utf-8", "replace")
+        name = c.data[0xA0 : 0xA0 + n].decode("utf-8", "replace")
         after = 0xA0 + n + (n & 1)
         if after + 4 > len(c.data):
             continue
@@ -750,21 +853,32 @@ def region_placements(pd: ProjectData) -> list[dict[str, Any]]:
             continue
         for e in parse_events(c.data):
             if e.status == REGION_STATUS and len(e.records) >= 3:
-                out.append({"folder_chunk": i, "position": e.position,
-                            "env_id": struct.unpack_from("<I", e.records[1], 0)[0],
-                            "track_no": struct.unpack_from("<H", e.records[1], 4)[0],
-                            "region_id": struct.unpack_from("<I", e.records[2], 0)[0]})
+                out.append(
+                    {
+                        "folder_chunk": i,
+                        "position": e.position,
+                        "env_id": struct.unpack_from("<I", e.records[1], 0)[0],
+                        "track_no": struct.unpack_from("<H", e.records[1], 4)[0],
+                        "region_id": struct.unpack_from("<I", e.records[2], 0)[0],
+                    }
+                )
     return out
 
 
 def tracks(pd: ProjectData) -> list[dict[str, Any]]:
     """Spuren mit Noten-Region, Environment-Objekt und Kanalzug (Instrument + Effekte)."""
     envs = env_objects(pd)
-    seqs = {pd.chunks[i].obj_id: (i, j) for i, j, _ in sequences(pd)
-            if pd.chunks[i].list_id == ARRANGE_LIST}
+    seqs = {
+        pd.chunks[i].obj_id: (i, j)
+        for i, j, _ in sequences(pd)
+        if pd.chunks[i].list_id == ARRANGE_LIST
+    }
     slots = plugin_slots(pd)
-    names = {c.ref_a: channel_name(c) for c in pd.chunks
-             if c.name == "AuCO" and c.list_id == MIXER_LIST and len(c.data) > 0x5C}
+    names = {
+        c.ref_a: channel_name(c)
+        for c in pd.chunks
+        if c.name == "AuCO" and c.list_id == MIXER_LIST and len(c.data) > 0x5C
+    }
     out = []
     for pl in region_placements(pd):
         if pl["region_id"] not in seqs:
@@ -777,12 +891,22 @@ def tracks(pd: ProjectData) -> list[dict[str, Any]]:
         strip = slots.get(ch, []) if ch is not None else []
         inst = next((s for s in strip if s.get("kind") == "instrument"), None)
         info = next((s for s in strip if s.get("kind") == "patch_info"), None)
-        out.append({"track_no": pl["track_no"], "region_name": region_name(pd.chunks[i]),
-                    "mseq_index": i, "evsq_index": j, "region_position": pl["position"],
-                    "env_id": pl["env_id"], "env_name": env.get("name"), "channel": ch,
-                    "channel_name": names.get(ch) if ch is not None else None,
-                    "patch_name": info.get("name") if info else None,
-                    "instrument": inst, "slots": strip})
+        out.append(
+            {
+                "track_no": pl["track_no"],
+                "region_name": region_name(pd.chunks[i]),
+                "mseq_index": i,
+                "evsq_index": j,
+                "region_position": pl["position"],
+                "env_id": pl["env_id"],
+                "env_name": env.get("name"),
+                "channel": ch,
+                "channel_name": names.get(ch) if ch is not None else None,
+                "patch_name": info.get("name") if info else None,
+                "instrument": inst,
+                "slots": strip,
+            }
+        )
     return out
 
 
@@ -798,14 +922,15 @@ def marker_text_set(chunk: Chunk, text: str) -> Chunk:
         raise ProjectDataError("Kein RTF im Marker-Text")
     old_rtf = d[r:].decode("latin-1")
     last_nl = old_rtf.rstrip().rstrip("}").rfind("\n")
-    head = old_rtf[:last_nl + 1]
-    line = old_rtf[last_nl + 1:].rstrip().rstrip("}")
+    head = old_rtf[: last_nl + 1]
+    line = old_rtf[last_nl + 1 :].rstrip().rstrip("}")
     ctrl_words = []
     for w in line.split(" "):
         if not w.startswith("\\") or w.startswith(("\\'", "\\u")):
             break
         ctrl_words.append(w)
     ctrl = " ".join(ctrl_words)
+
     def _esc(ch: str) -> str:
         if ch in "{}\\":
             return "\\" + ch
@@ -815,6 +940,7 @@ def marker_text_set(chunk: Chunk, text: str) -> Chunk:
             return "\\'" + ch.encode("cp1252").hex()
         except UnicodeEncodeError:
             return f"\\u{ord(ch)}?"
+
     esc = "".join(_esc(ch) for ch in text)
     new_rtf = (head + (ctrl + " " if ctrl else "") + esc + "}").encode("latin-1")
     data = bytearray(d[:r]) + new_rtf

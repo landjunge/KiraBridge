@@ -170,8 +170,7 @@ async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch
         "Motiv vom Cello ans Horn": "pope-instrumentenuebergabe",
     }
     calls = [{"tool": "logic_knowledge"}] + [
-        {"tool": "logic_knowledge", "arguments": {"query": phrase}}
-        for phrase in phrases
+        {"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases
     ]
     reply = await module.read_tool_batch(server, bridge, "local", calls)
 
