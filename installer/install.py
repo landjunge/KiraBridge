@@ -2170,6 +2170,135 @@ def _canonicalize_localdata_references(args, text):
     return pattern.sub(replace_runtime, text)
 
 
+def _localdata_config_reference(args, value):
+    """Normalize only a verified canonical config path or its fixed legacy alias."""
+    value = str(value)
+    canonical = Path.home() / "KiraBridge/LocalData/config"
+    alias = Path.home() / ".config/kirabridge"
+    candidate = Path(value)
+    try:
+        relative = candidate.relative_to(alias)
+        mapped = legacy_config_path(args, str(candidate))
+        return mapped if relative.parts and mapped is not None else None
+    except ValueError:
+        pass
+    try:
+        relative = candidate.relative_to(canonical)
+        if not relative.parts:
+            return None
+        mapped = legacy_config_path(args, str(alias / relative))
+        return mapped if mapped == value else None
+    except ValueError:
+        return None
+
+
+def _localdata_runtime_reference(args, value):
+    """Normalize only an existing same-file path under the fixed runtime roots."""
+    value = str(value)
+    canonical = Path.home() / "KiraBridge/LocalData/runtime"
+    alias = Path.home() / ".local/share/kirabridge"
+    candidate = Path(value)
+    try:
+        relative = candidate.relative_to(alias)
+        return legacy_runtime_path(args, str(candidate)) if relative.parts else None
+    except ValueError:
+        pass
+    try:
+        relative = candidate.relative_to(canonical)
+        if not relative.parts:
+            return None
+        mapped = legacy_runtime_path(args, str(alias / relative))
+        return mapped if mapped == value else None
+    except ValueError:
+        return None
+
+
+def _aux_release_source(args, record, *, current=False):
+    """Return a manifest-identified chat-events sender in current/previous release."""
+    if not isinstance(record, dict):
+        raise RuntimeError("Auxiliary release record is invalid")
+    version, commit = record.get("version"), record.get("commit")
+    if (
+        not isinstance(version, str)
+        or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?", version)
+        or not isinstance(commit, str)
+        or not re.fullmatch(r"[a-f0-9]{40}", commit)
+        or record.get("source_commit") != commit
+        or not config_argument_matches(args, record.get("config", ""))
+    ):
+        raise RuntimeError("Auxiliary release identity differs")
+    release = args.prefix / "releases" / f"{version}-{commit[:12]}"
+    if _localdata_runtime_reference(args, record.get("release", "")) != str(release):
+        raise RuntimeError("Auxiliary release path differs")
+    if current and record.get("prefix"):
+        if _localdata_runtime_reference(args, record["prefix"]) != str(args.prefix):
+            raise RuntimeError("Current auxiliary prefix differs")
+    release_info = release.lstat()
+    if (
+        stat.S_ISLNK(release_info.st_mode)
+        or not stat.S_ISDIR(release_info.st_mode)
+        or release_info.st_uid != os.getuid()
+        or release_info.st_mode & 0o077
+    ):
+        raise RuntimeError("Auxiliary release directory is unsafe")
+    manifest_path = release / "release.json"
+    manifest_info = manifest_path.lstat()
+    if (
+        not stat.S_ISREG(manifest_info.st_mode)
+        or manifest_info.st_uid != os.getuid()
+        or manifest_info.st_mode & 0o022
+    ):
+        raise RuntimeError("Auxiliary release manifest is unsafe")
+    manifest = json.loads(manifest_path.read_text())
+    files, modes = manifest.get("files"), manifest.get("file_modes")
+    if (
+        manifest.get("version") != version
+        or manifest.get("commit") != commit
+        or manifest.get("source_commit") != commit
+        or not isinstance(files, dict)
+        or not isinstance(modes, dict)
+        or set(modes) != set(files)
+    ):
+        raise RuntimeError("Auxiliary release manifest identity differs")
+    if current and (record.get("files") != files or record.get("file_modes") != modes):
+        raise RuntimeError("Current auxiliary release manifest differs")
+    # Release manifests identify the source commit and shipped native files;
+    # the Python sender is not one of their hashed entries. Bind it to that
+    # exact commit-derived release directory and require a safe regular file.
+    sender = bundle_member(release, "source/integrations/chat-events/serve.py")
+    sender_info = sender.stat()
+    if sender_info.st_uid != os.getuid() or sender_info.st_mode & 0o022:
+        raise RuntimeError("Chat events sender is unsafe")
+    return str(sender)
+
+
+def _managed_chat_events_senders(args):
+    current_path = args.prefix / "current.json"
+    info = current_path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RuntimeError("Current auxiliary record is unsafe")
+    record = json.loads(current_path.read_text())
+    senders = {_aux_release_source(args, record, current=True)}
+    previous = record.get("previous")
+    if previous is not None:
+        if not isinstance(previous, dict):
+            raise RuntimeError("Previous auxiliary release record is invalid")
+        senders.add(_aux_release_source(args, previous))
+    return senders
+
+
+def _require_aux_state_path(path, *, directory):
+    info = path.lstat()
+    expected_type = stat.S_ISDIR if directory else stat.S_ISSOCK
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or not expected_type(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o077
+    ):
+        raise RuntimeError("Chat events state path is unsafe")
+
+
 def canonicalize_config_references(args, text):
     """Map only existing paths under the fixed config symlink to LocalData."""
     text = str(text)
@@ -2214,57 +2343,65 @@ def preflight_localdata_aux_services(args):
         ):
             raise RuntimeError(f"Auxiliary service arguments are invalid: {label}")
         if label == "com.kirabridge.remote-relay":
-            expected_script = Path.home() / ".local/share/kirabridge/remote-relay/run.sh"
-            if (
-                args_list != [str(expected_script)]
-                or legacy_runtime_path(args, args_list[0]) is None
+            expected_script = args.prefix.parent / "remote-relay/run.sh"
+            if len(args_list) != 1 or _localdata_runtime_reference(args, args_list[0]) != str(
+                expected_script
             ):
                 raise RuntimeError("Remote relay command differs from the managed script")
+            script_info = expected_script.lstat()
+            if (
+                not stat.S_ISREG(script_info.st_mode)
+                or script_info.st_uid != os.getuid()
+                or script_info.st_mode & 0o022
+                or not os.access(expected_script, os.X_OK)
+            ):
+                raise RuntimeError("Remote relay script is unsafe")
         elif label == "com.kirabridge.chat-events-http":
-            current = json.loads((args.prefix / "current.json").read_text())
-            release = Path(current["release"])
             runtime = str(
-                Path.home()
-                / ".local/share/kirabridge/chat-events-http-runtime/integrations/chat-events"
-                / ".venv/bin/python"
+                args.prefix.parent
+                / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
             )
-            sender = str(release / "source/integrations/chat-events/serve.py")
             expected_state_dir = (
                 Path(args.config).parent / "chat-events-prepared-20261019/event-state"
             )
-            state_value = str(
-                Path.home() / ".config/kirabridge/chat-events-prepared-20261019/event-state"
-            )
+            expected_socket = expected_state_dir / "mcp.sock"
             expected = [
                 runtime,
-                sender,
+                None,
                 "--config",
-                str(Path.home() / ".config/kirabridge/config.toml"),
+                str(args.config),
                 "--principal",
                 "chatgpt",
                 "--state",
-                state_value,
+                str(expected_state_dir),
                 "--external-sender",
                 "--http-unix-socket",
-                str(
-                    Path.home()
-                    / ".config/kirabridge/chat-events-prepared-20261019/event-state/mcp.sock"
-                ),
+                str(expected_socket),
                 "--allow-callback-host",
                 "connectors.api.openai.com",
             ]
+            if len(args_list) != len(expected):
+                raise RuntimeError(
+                    "Chat events HTTP command/state differs from the managed service"
+                )
+            normalized = list(args_list)
+            normalized[0] = _localdata_runtime_reference(args, args_list[0])
+            normalized[1] = _localdata_runtime_reference(args, args_list[1])
+            normalized[3] = _localdata_config_reference(args, args_list[3])
+            normalized[7] = _localdata_config_reference(args, args_list[7])
+            normalized[10] = _localdata_config_reference(args, args_list[10])
+            allowed_senders = _managed_chat_events_senders(args)
             if (
-                args_list != expected
-                or legacy_runtime_path(args, runtime) is None
-                or legacy_runtime_path(args, sender) is None
-                or legacy_config_path(args, state_value) != str(expected_state_dir)
-                or legacy_config_path(args, expected[-3])
-                != str(Path(expected_state_dir) / "mcp.sock")
-                or not expected_state_dir.is_dir()
+                normalized[0] != runtime
+                or normalized[1] not in allowed_senders
+                or normalized[3:] != expected[3:]
             ):
                 raise RuntimeError(
                     "Chat events HTTP command/state differs from the managed service"
                 )
+            _require_aux_state_path(expected_state_dir, directory=True)
+            if expected_socket.exists() or expected_socket.is_symlink():
+                _require_aux_state_path(expected_socket, directory=False)
         # Validate every concrete old path before the transaction can stop the bridge.
         for value in _aux_texts(definition):
             _canonicalize_localdata_references(args, value)
