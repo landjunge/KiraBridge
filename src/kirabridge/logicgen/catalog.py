@@ -26,6 +26,8 @@ import os
 import re
 import sqlite3
 import time
+from functools import lru_cache
+from threading import RLock
 from typing import Any, Iterable
 
 from . import audioinfo
@@ -82,6 +84,7 @@ def note_name(n: int | None) -> str | None:
     return f"{_NOTE_NAMES[n % 12]}{n // 12 - 2}"
 
 
+@lru_cache(maxsize=16384)
 def _slug(text: str) -> str:
     text = re.sub(r"^\d+\s+", "", text.strip())
     text = text.replace("&", " ").replace("+", " plus ").replace("#", "")
@@ -175,35 +178,84 @@ class Catalog:
         self._linked: dict[str, dict[str, Any]] = {}
         self._exs_cache: dict[str, list[dict[str, Any]]] = {}
         self._direct: dict[str, dict[str, Any]] = {}
-        self._plugins = {p["id"]: p for p in plugins_mod.logic_internal_plugins()}
-        self._plugins_by_name = {p["name"].lower(): p for p in self._plugins.values()}
-        self._load()
+        self._lock = RLock()
+        self._plugins: dict[str, dict[str, Any]] = {}
+        self._plugins_by_name: dict[str, dict[str, Any]] = {}
+        self._rows: dict[str, list[tuple]] = {}
+        self._kind_by_path: dict[str, str] = {}
+        self._loaded: set[str] = set()
+        self._sample_lookup_ready = False
+        rows = con.execute(
+            "SELECT path, root, rel, size, kind, content_key,"
+            " CASE WHEN kind NOT IN ('sample', 'ir') THEN info END FROM files"
+        )
+        for row in rows:
+            self._rows.setdefault(row[4], []).append(row)
+            self._kind_by_path[row[0]] = row[4]
+        # Pages and repeated searches can reuse the textual ranking. Status and
+        # dependency evidence are still evaluated when a hit is returned.
+        self._ranked_search = lru_cache(maxsize=16)(self._matches)
 
     # ------------------------------------------------------------------ Aufbau
     def _prio(self, root_id: str) -> int:
         r = self.root_by_id.get(root_id)
         return r.priority if r else 99
 
-    def _load(self) -> None:
-        rows = self.con.execute(
-            "SELECT path, root, rel, size, kind, content_key, info FROM files"
-        ).fetchall()
+    def _load_kinds(self, kinds: Iterable[str]) -> None:
+        """Expand only the entry types this request uses from the scanned snapshot."""
+        with self._lock:
+            pending = (set(kinds) & (self._rows.keys() | {"plugin"})) - self._loaded
+            for kind in sorted(pending):
+                if kind == "plugin":
+                    self._load_plugins()
+                else:
+                    self._load_entries(self._rows.get(kind, ()))
+                self._loaded.add(kind)
+
+    def _load_sample_lookup(self) -> None:
+        with self._lock:
+            if self._sample_lookup_ready:
+                return
+            for kind in ("sample", "ir"):
+                for path, root, _rel, size, _, key, info in self._rows.get(kind, ()):
+                    record = {
+                        "path": path,
+                        "root": root,
+                        "size": size,
+                        "kind": kind,
+                        "key": key,
+                        "info": info,
+                    }
+                    self.sample_by_path[path] = record
+                    basename = os.path.basename(path).lower()
+                    self.samples_by_name.setdefault(basename, []).append(record)
+                    stem = os.path.splitext(basename)[0]
+                    self.samples_by_stem.setdefault(stem, []).append(record)
+            self._sample_lookup_ready = True
+
+    def _sample_info(self, record: dict[str, Any]) -> dict[str, Any]:
+        info = record.get("info")
+        if info is None and (path := record.get("path")):
+            with self._lock:
+                row = self.con.execute("SELECT info FROM files WHERE path=?", (path,)).fetchone()
+            info = row[0] if row else None
+        if isinstance(info, (bytes, str)):
+            info = scan_mod.decode_info(info)
+        if info is not None:
+            record["info"] = info
+        return info or {}
+
+    def _load_all_sample_info(self) -> None:
+        self._load_sample_lookup()
+        with self._lock:
+            rows = self.con.execute("SELECT path, info FROM files WHERE kind IN ('sample', 'ir')")
+            for path, info in rows:
+                if (record := self.sample_by_path.get(path)) and record["info"] is None:
+                    record["info"] = info
+
+    def _load_entries(self, rows: Iterable[tuple]) -> None:
         groups: dict[tuple, list[tuple]] = {}
         for path, root, rel, size, kind, key, info in rows:
-            if kind in ("sample", "ir"):
-                rec = {
-                    "path": path,
-                    "root": root,
-                    "rel": rel,
-                    "size": size,
-                    "kind": kind,
-                    "key": key,
-                    "info": scan_mod.decode_info(info),
-                }
-                self.sample_by_path[path] = rec
-                bn = os.path.basename(path).lower()
-                self.samples_by_name.setdefault(bn, []).append(rec)
-                self.samples_by_stem.setdefault(os.path.splitext(bn)[0], []).append(rec)
             gkey = (kind, key or f"u:{path}", os.path.basename(path).lower())
             groups.setdefault(gkey, []).append((path, root, rel, size, info))
         used_ids: dict[str, str] = {}
@@ -220,7 +272,7 @@ class Catalog:
                         id_rel, id_root = _rel, _r
                         break
             kf, segs = _split_rel(rel, root)
-            _ikf, id_segs = _split_rel(id_rel, id_root)
+            id_segs = segs if (id_rel, id_root) == (rel, root) else _split_rel(id_rel, id_root)[1]
             stem = os.path.splitext(segs[-1])[0]
             base_id = f"{kind}:" + "/".join(
                 _slug(s) for s in id_segs[:-1] + [os.path.splitext(id_segs[-1])[0]]
@@ -265,6 +317,10 @@ class Catalog:
             self.by_norm.setdefault(kind, {}).setdefault(
                 _norm_name(os.path.basename(path)), []
             ).append(eid)
+
+    def _load_plugins(self) -> None:
+        self._plugins = {p["id"]: p for p in plugins_mod.logic_internal_plugins()}
+        self._plugins_by_name = {p["name"].lower(): p for p in self._plugins.values()}
         for p in self._plugins.values():
             self.entries[p["id"]] = dict(
                 p,
@@ -289,12 +345,19 @@ class Catalog:
         return e.get("_info") or {}
 
     # ------------------------------------------------------------------ Auflösung
+    def _path_id(self, path: str) -> str | None:
+        kind = self._kind_by_path.get(path)
+        if kind is None:
+            return None
+        self._load_kinds((kind,))
+        return self.by_path.get(path)
+
     def resolve_path(self, path: str) -> dict[str, Any] | None:
         """Eintrag zu einem (auch Logic-Projekt-)Pfad oder None."""
         if not path:
             return None
         p = os.path.normpath(os.path.expanduser(expand_content_vars(str(path))))
-        eid = self.by_path.get(p)
+        eid = self._path_id(p)
         if eid is None:
             # Logic-Library-Doppelung: /Library/Application Support/Logic <-> Library.bundle
             for a, b in (
@@ -302,10 +365,11 @@ class Catalog:
                 (LIBRARY_BUNDLE, "/Library/Application Support/Logic"),
             ):
                 if p.startswith(a + os.sep):
-                    eid = self.by_path.get(b + p[len(a) :])
+                    eid = self._path_id(b + p[len(a) :])
                     if eid:
                         break
-        if eid is None and p in self.sample_by_path:
+        if eid is None and self._kind_by_path.get(p) in ("sample", "ir"):
+            self._load_sample_lookup()
             return self._sample_entry(self.sample_by_path[p])
         return self.get(eid) if eid else None
 
@@ -326,6 +390,7 @@ class Catalog:
     def _pick_sample(
         self, file_name: str, stored_dir: str
     ) -> tuple[dict | None, str | None, list[dict]]:
+        self._load_sample_lookup()
         cands = self.samples_by_name.get(file_name.lower(), [])
         how = "name"
         if not cands:
@@ -353,6 +418,7 @@ class Catalog:
     def _exs_samples(self, e: dict[str, Any]) -> list[dict[str, Any]]:
         if e["id"] in self._exs_cache:
             return self._exs_cache[e["id"]]
+        self._load_sample_lookup()
         info = self._info(e)
         out = []
         zones = info.get("zones") or []
@@ -388,7 +454,7 @@ class Catalog:
                 _b, _h, alts = self._pick_sample(ref["file_name"], ref["stored_dir"])
                 alts = ([_b] if _b else []) + alts
             zl = ref["zones"]
-            ai = (rec or {}).get("info") or {}
+            ai = self._sample_info(rec or {})
             item = {
                 "file_name": ref["file_name"],
                 "expected_path": stored,
@@ -418,6 +484,7 @@ class Catalog:
 
     def _lookup_file(self, ref: str) -> tuple[dict | None, str | None, list[dict]]:
         """Sample/IR per Name, dann per Stamm (andere Endung) suchen."""
+        self._load_sample_lookup()
         bn = os.path.basename(ref).lower()
         cands = self.samples_by_name.get(bn, [])
         how = "by_name"
@@ -458,6 +525,8 @@ class Catalog:
                 status="alchemy_internal (Ressource im Alchemy-Plug-in, nicht in der Library)",
             )
             return res
+        if kind and kind not in ("sample", "ir"):
+            self._load_kinds((kind,))
         if ref.startswith("/"):
             mapped = map_legacy_content_path(ref)
             if ref.startswith("/Volumes/"):
@@ -468,7 +537,7 @@ class Catalog:
                         res.update(
                             path=cand,
                             exists=True,
-                            id=self.by_path.get(cand),
+                            id=self._path_id(cand),
                             status="absolute_path" if cand == ref else "content_path_mapped",
                         )
                         return res
@@ -734,7 +803,7 @@ class Catalog:
                     out["internal_refs"].append(r["ref"])
                     continue
                 rec = self.sample_by_path.get(r["path"] or "") or {}
-                ai = rec.get("info") or {}
+                ai = self._sample_info(rec)
                 out["samples"].append(
                     {
                         "file_name": os.path.basename(r["ref"]),
@@ -759,6 +828,7 @@ class Catalog:
                 )
         elif kind == "pst":
             folder = e.get("plugin_folder")
+            self._load_kinds(("plugin",))
             p = self._plugins_by_name.get((folder or "").lower())
             out["instrument"] = {
                 "plugin_id": plugins_mod.plugin_id(folder) if folder else None,
@@ -797,9 +867,11 @@ class Catalog:
     def _verified(self, eid: str) -> dict[str, Any]:
         st = {k: False for k in VERIFY_KINDS}
         try:
-            for kind, ev, at in self.con.execute(
-                "SELECT kind, evidence, at FROM verified WHERE id=?", (eid,)
-            ):
+            with self._lock:
+                evidence = self.con.execute(
+                    "SELECT kind, evidence, at FROM verified WHERE id=?", (eid,)
+                ).fetchall()
+            for kind, ev, at in evidence:
                 st[kind] = {"value": True, "evidence": json.loads(ev), "at": at}
         except sqlite3.Error:
             pass
@@ -817,7 +889,7 @@ class Catalog:
 
     # ------------------------------------------------------------------ öffentliche API
     def _sample_entry(self, rec: dict[str, Any]) -> dict[str, Any]:
-        ai = rec.get("info") or {}
+        ai = self._sample_info(rec)
         return {
             "id": "file:" + rec["path"],
             "kind": rec["kind"],
@@ -849,6 +921,9 @@ class Catalog:
             return self.resolve_path(catalog_id[5:])
         if catalog_id.startswith("/") or catalog_id.startswith("${") or catalog_id.startswith("~"):
             return self.resolve_path(catalog_id)
+        self._load_kinds(
+            ("plugin" if catalog_id.startswith("logic:") else catalog_id.split(":")[0],)
+        )
         e = self.entries.get(catalog_id)
         if e is None:
             return None
@@ -861,7 +936,9 @@ class Catalog:
         out["range"] = self._range_text(link["key_range"])
         out["status"] = self._status(e, link)
         if e["kind"] in ("sample", "ir"):
-            out["audio"] = (self.sample_by_path.get(e["path"]) or {}).get("info")
+            self._load_sample_lookup()
+            record = self.sample_by_path.get(e["path"])
+            out["audio"] = self._sample_info(record) if record is not None else None
         if e["kind"] == "pst":
             plug = self._plugins_by_name.get((e.get("plugin_folder") or "").lower())
             out["pst"] = plugins_mod.read_pst(e["path"], (plug or {}).get("parameters"))
@@ -953,8 +1030,14 @@ class Catalog:
         toks = [t for t in re.split(r"\s+", (query or "").casefold().strip()) if t]
         fam = (family or "").casefold()
         kinds = {kind} if kind else None
+        self._load_kinds(
+            kinds or (set(self._rows) - {"sample", "ir", "package", "ultrabeat"}) | {"plugin"}
+        )
+        with self._lock:
+            entries = tuple(self.entries.values())
         hits = []
-        for e in self.entries.values():
+        q = " ".join(toks)
+        for e in entries:
             if kinds is not None and e["kind"] not in kinds:
                 continue
             if kinds is None and e["kind"] in ("sample", "ir", "package", "ultrabeat"):
@@ -974,7 +1057,6 @@ class Catalog:
             ).casefold()
             if all(t in hay for t in toks):
                 nm = e["name"].casefold()
-                q = " ".join(toks)
                 rank = (
                     0
                     if nm == q
@@ -997,7 +1079,7 @@ class Catalog:
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Kompakte, JSON-serialisierbare Treffer. Reihenfolge rein textuell, keine Empfehlung."""
-        es = self._matches(query, kind, family)
+        es = self._ranked_search(query, kind, family)
         return [self._compact(e) for e in es[max(0, offset) : max(0, offset) + max(0, limit)]]
 
     def search_page(
@@ -1008,7 +1090,7 @@ class Catalog:
         limit: int = 20,
         offset: int = 0,
     ) -> dict[str, Any]:
-        es = self._matches(query, kind, family)
+        es = self._ranked_search(query, kind, family)
         limit = max(1, min(int(limit), 200))
         offset = max(0, int(offset))
         return {
@@ -1074,6 +1156,9 @@ class Catalog:
 
     def mark_verified(self, catalog_id: str, kind: str, evidence: Any) -> dict[str, Any]:
         """Setzt ``loaded_in_logic``/``audible_verified`` – nur mit externem Nachweis."""
+        self._load_kinds(
+            ("plugin" if catalog_id.startswith("logic:") else catalog_id.split(":")[0],)
+        )
         if kind not in VERIFY_KINDS:
             raise ValueError(f"kind muss einer von {VERIFY_KINDS} sein")
         if not evidence:
@@ -1081,17 +1166,21 @@ class Catalog:
         if catalog_id not in self.entries and not catalog_id.startswith("file:"):
             raise KeyError(f"Katalog-ID unbekannt: {catalog_id}")
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        self.con.execute(
-            "INSERT OR REPLACE INTO verified(id, kind, evidence, at) VALUES (?,?,?,?)",
-            (catalog_id, kind, json.dumps(evidence, ensure_ascii=False, default=str), at),
-        )
-        self.con.commit()
+        with self._lock:
+            self.con.execute(
+                "INSERT OR REPLACE INTO verified(id, kind, evidence, at) VALUES (?,?,?,?)",
+                (catalog_id, kind, json.dumps(evidence, ensure_ascii=False, default=str), at),
+            )
+            self.con.commit()
         return {"id": catalog_id, "kind": kind, "at": at}
 
     def plugins(self, role: str | None = None) -> list[dict[str, Any]]:
+        self._load_kinds(("plugin",))
         return [p for p in self._plugins.values() if role is None or p["role"] == role]
 
     def summary(self, deep: bool = False) -> dict[str, Any]:
+        self._load_kinds(set(self._rows) | {"plugin"})
+        self._load_sample_lookup()
         counts: dict[str, int] = {}
         dup_locations = 0
         for e in self.entries.values():
@@ -1113,12 +1202,13 @@ class Catalog:
             "third_party": "nicht erfasst (erste Ausbaustufe: nur Apple Logic intern)",
         }
         if deep:
+            self._load_all_sample_info()
             miss_samples = 0
             exs_incomplete = 0
             unreadable = sum(
                 1
                 for r in self.sample_by_path.values()
-                if (r.get("info") or {}).get("readable") is False
+                if self._sample_info(r).get("readable") is False
             )
             for e in self.entries.values():
                 if e["kind"] == "exs":
@@ -1138,6 +1228,7 @@ class Catalog:
         """Exportiert den Katalog (ohne Library-Dateien zu kopieren)."""
         if os.path.exists(path) and not overwrite:
             raise FileExistsError(f"Ziel existiert bereits: {path}")
+        self._load_kinds(set(self._rows) | {"plugin"})
         entries = []
         for eid in sorted(self.entries):
             e = self.entries[eid]
@@ -1157,13 +1248,14 @@ class Catalog:
             "license_note": LICENSE_NOTE,
         }
         if include_samples:
+            self._load_all_sample_info()
             doc["samples"] = [
                 {
                     "path": r["path"],
                     "root": r["root"],
                     "size": r["size"],
                     **{
-                        k: (r.get("info") or {}).get(k)
+                        k: self._sample_info(r).get(k)
                         for k in (
                             "format",
                             "readable",
@@ -1187,6 +1279,7 @@ class Catalog:
 
     def check_orchestra_map(self, path: str = ORCHESTRA_MAP) -> dict[str, Any]:
         """Abgleich mit Kira-Orchester-Instrumente.json: jede genannte Datei im Katalog auflösen."""
+        self._load_kinds(("patch", "cst", "exs", "acp"))
         with open(path, encoding="utf-8") as f:
             doc = json.load(f)
         rows = []

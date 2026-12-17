@@ -24,7 +24,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from . import audioinfo, exs, patchfile, plugins
+from . import audioinfo, exs, patchfile, plugin_controls, plugins
 
 
 def _cst_module_available() -> bool:
@@ -41,8 +41,8 @@ _CST_BONUS = 100 if _cst_module_available() else 0
 
 PARSER_VERSION = {
     "exs": 5,
-    "cst": 2 + _CST_BONUS,
-    "patch": 2 + _CST_BONUS,
+    "cst": 3 + _CST_BONUS,
+    "patch": 3 + _CST_BONUS,
     "pst": 1,
     "acp": 1,
     "aupreset": 1,
@@ -233,7 +233,7 @@ def open_index(index_path: str | None) -> sqlite3.Connection:
     path = index_path or DEFAULT_INDEX
     if path != ":memory:":
         os.makedirs(os.path.dirname(path), exist_ok=True)
-    con = sqlite3.connect(path)
+    con = sqlite3.connect(path, check_same_thread=False)
     con.executescript(SCHEMA)
     return con
 
@@ -409,7 +409,11 @@ def scan(
     rlist = resolve_roots(roots, extra_roots)
     con = open_index(index_path)
     devs = internal_devices()
-    known_plugins = {p["name"] for p in plugins.logic_internal_plugins()} | {"EXS24", "Sampler"}
+    known_plugins = (
+        plugin_controls.documented_plugin_names()
+        | {p["name"] for p in plugins.logic_internal_plugins()}
+        | {"EXS24", "Sampler"}
+    )
     old = {
         r[0]: r[1:]
         for r in con.execute(

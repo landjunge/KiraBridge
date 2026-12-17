@@ -57,6 +57,11 @@ def _index() -> dict:
     return _load("index.json")
 
 
+def documented_plugin_names() -> set[str]:
+    """Names recognized by the format reader without a running Logic installation."""
+    return {entry["name_en"] for entry in _index()["plugins"]}
+
+
 def reload() -> None:
     """Cache leeren (nach Neuerzeugung der Daten)."""
     with _LOCK:
