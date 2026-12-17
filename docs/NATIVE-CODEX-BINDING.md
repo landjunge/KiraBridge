@@ -1,8 +1,11 @@
 # Native Codex root binding
 
 Development source for macOS Intel. The route supports Codex 0.169 patches and
-the exact 0.171.0, 0.172.0, 0.173.0 and 0.177.4 managed App-Server releases. The 0.173.0
-assessment covers source tests and an existing-host metadata probe.
+the exact 0.171.0, 0.172.0, 0.173.0, 0.177.4 and 0.178.0 managed App-Server releases.
+The 0.173.0 assessment is backed by source tests and an existing-host metadata probe.
+For 0.178.0, the existing-host observation confirmed the pinned executable and protocol,
+`initialize`, and `thread/read` for the same assigned root/session/source. This adds no
+automatic resume support: an unloaded 0.178.0 thread remains ineligible for input.
 
 ## Problem and behavior
 
