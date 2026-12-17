@@ -23,6 +23,25 @@ FOOTER = "\n\nGPT-6.1-Sol medium · ~\n← for agents · ? for shortcuts\n"
 WORKING = "◦ Working (12m • esc to interrupt)\n\n› " + FOOTER
 
 
+def test_quota_notice_does_not_hide_the_current_codex_turn(literal_visible):
+    bridge, _, _ = literal_visible
+    binding = bridge.config.visible_handoffs.bindings["codex"]
+    adapter = CodexAdapter()
+    progress = "◦ Preparing replacement session (9m 14s • esc to interrupt)"
+    quota = " " * 70 + "⚠ weekly limit: 24% left · resets at 22:18 on 21 Dec · /status"
+    footer = FOOTER.rstrip() + "  Goal stalled (/goal resume) · ⚠ 2 warnings · f2 to view"
+    raw = progress + "\n \n" + quota + "\n \n› " + footer
+    observed = adapter.observe(raw, binding)
+    assert observed["interim_ready"] and not observed["ready"]
+    assert observed["work_state"] == "working"
+    assert not adapter.observe(raw, binding, {"state": "idle"})["interim_ready"]
+    assert not adapter.observe(raw.replace("› ", "› Draft"), binding)[
+        "interim_ready"
+    ]
+    assert not adapter.observe(raw.replace(quota, "Approval required"), binding)["interim_ready"]
+    assert adapter.observe(raw.replace(progress, "Worked for 9m 14s"), binding)["ready"]
+
+
 async def setup_input(bridge, transport, monkeypatch, row=None):
     row = row or new_row()
     await new_native_selection(bridge, monkeypatch, row)

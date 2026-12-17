@@ -210,7 +210,15 @@ def assess(target, raw, binding, protocol=None):
         empty = bool(re.fullmatch(binding.ready_pattern, candidate)) or codex_placeholder(candidate)
         base["input_empty"] = empty
         prelude = text[: text.rfind(view)].rstrip()
-        current_block = re.split(r"\n[ \t]*\n", prelude)[-1] if prelude else ""
+        blocks = re.split(r"\n[ \t]*\n", prelude) if prelude else [""]
+        current_block = blocks[-1]
+        # Codex can put its quota notice between the live progress row and
+        # composer. That notification does not make the running turn idle.
+        if len(blocks) > 1 and re.fullmatch(
+            r"⚠ (?:weekly|daily) limit: [0-9]{1,3}% left · resets at [^\n·]+ · /status",
+            current_block.strip(),
+        ):
+            current_block = blocks[-2]
         current = current_block + "\n" + view
         if not empty:
             return result("input_not_empty", "existing_input_must_not_be_overwritten")
