@@ -9,6 +9,7 @@ import shlex
 import signal
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -275,7 +276,13 @@ def _verified_previous_approvals(api, args, previous, expected_source):
 
         prefix = Path(args.prefix).resolve(strict=True)
         release = prefix / "releases" / f"{version}-{commit[:12]}"
-        if previous.get("release") != str(release):
+        recorded_release = previous.get("release")
+        normalized_release = recorded_release
+        if recorded_release != str(release):
+            if not isinstance(recorded_release, str):
+                return None
+            normalized_release = api.legacy_runtime_path(args, recorded_release)
+        if normalized_release != str(release):
             return None
         if not _private_record_path(prefix, directory=True):
             return None
@@ -315,7 +322,15 @@ def _verified_previous_approvals(api, args, previous, expected_source):
             if api.sha(member) != checksum or stat.S_IMODE(member.stat().st_mode) != modes[name]:
                 return None
 
-        backup = Path(previous.get("backup", ""))
+        recorded_backup = previous.get("backup")
+        if not isinstance(recorded_backup, str):
+            return None
+        backup = Path(recorded_backup)
+        if backup.parent != prefix / "backups":
+            normalized_backup = api.legacy_runtime_path(args, recorded_backup)
+            if normalized_backup is None:
+                return None
+            backup = Path(normalized_backup)
         if (
             backup.parent != prefix / "backups"
             or not _private_record_path(prefix / "backups", directory=True)
@@ -329,8 +344,11 @@ def _verified_previous_approvals(api, args, previous, expected_source):
         if any(
             transaction.get(key) != value
             for key, value in {
-                "release": str(release),
-                "backup": str(backup),
+                # The transaction journal must retain the exact original path
+                # strings recorded beside it. The paths above were separately
+                # proven to resolve to this canonical release and backup.
+                "release": recorded_release,
+                "backup": recorded_backup,
                 "version": version,
                 "commit": commit,
                 "source_commit": source_commit,
@@ -423,8 +441,31 @@ def _verified_previous_chain(api, args, old, runtime):
             return None  # Loop guard: never revisit a recorded link.
         seen.update({id(previous), key})
         verified = _verified_previous_approvals(api, args, previous, record.get("previous_source"))
-        if verified is not None and str(verified) == runtime:
-            return verified
+        if verified is not None:
+            if str(verified) == runtime:
+                return verified
+            # An older desktop plist can pin the legacy alias to a previous
+            # release's venv Python. The generic runtime mapper intentionally
+            # accepts only the current release's Python symlink; after the
+            # release/manifest/journal/source checks above, allow this one exact
+            # prior-release executable alias when it resolves to that venv leaf.
+            try:
+                expected_alias_runtime = (
+                    Path.home()
+                    / ".local/share/kirabridge/install/releases"
+                    / f"{previous['version']}-{previous['commit'][:12]}"
+                    / "source/.venv/bin/python"
+                )
+                canonical_prefix = Path.home() / "KiraBridge/LocalData/runtime/install"
+                if (
+                    sys.platform == "darwin"
+                    and Path(args.prefix) == canonical_prefix
+                    and Path(runtime) == expected_alias_runtime
+                    and expected_alias_runtime.resolve(strict=True) == verified.resolve(strict=True)
+                ):
+                    return Path(runtime)
+            except (OSError, KeyError, TypeError, ValueError):
+                pass
         record = previous
     return None
 

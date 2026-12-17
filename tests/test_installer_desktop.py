@@ -8,6 +8,7 @@ import os
 import plistlib
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1108,6 +1109,186 @@ def test_console_plist_on_an_older_release_is_found_down_the_previous_chain(desk
     )
     desktop.restore(services.api, active, current)
     assert path.read_bytes() == original
+
+
+def _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path):
+    home = tmp_path / "canonical-home"
+    config_dir = home / "KiraBridge/LocalData/config"
+    config_dir.mkdir(parents=True)
+    config_dir.chmod(0o700)
+    config = config_dir / "config.toml"
+    config.write_text("data_dir = '/private/state'\n")
+    config.chmod(0o600)
+    config_alias = home / ".config/kirabridge"
+    config_alias.parent.mkdir(parents=True)
+    config_alias.symlink_to(config_dir, target_is_directory=True)
+    runtime_root = home / "KiraBridge/LocalData/runtime"
+    prefix = runtime_root / "install"
+    prefix.mkdir(parents=True)
+    runtime_root.chmod(0o700)
+    alias_root = home / ".local/share/kirabridge"
+    alias_root.parent.mkdir(parents=True)
+    alias_root.symlink_to(runtime_root, target_is_directory=True)
+    monkeypatch.setattr(desktop.Path, "home", lambda: home)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    services.args.prefix = prefix
+    services.args.config = config
+
+    current_release, previous, source, release = recorded_previous_release(services)
+    alias_release = alias_root / "install/releases" / release.name
+    backup = Path(previous["backup"])
+    alias_backup = alias_root / "install/backups" / backup.name
+    previous["release"] = str(alias_release)
+    previous["backup"] = str(alias_backup)
+    transaction_path = backup / "transaction.json"
+    transaction = json.loads(transaction_path.read_text())
+    transaction.update(release=str(alias_release), backup=str(alias_backup))
+    transaction_path.write_text(json.dumps(transaction))
+    transaction_path.chmod(0o600)
+
+    old = {
+        "release": str(current_release),
+        "previous": previous,
+        "previous_source": source,
+    }
+    return SimpleNamespace(
+        home=home,
+        prefix=prefix,
+        alias_root=alias_root,
+        release=release,
+        current_release=current_release,
+        previous=previous,
+        source=source,
+        old=old,
+        alias_runtime=alias_release / "source/.venv/bin/python",
+    )
+
+
+def test_console_previous_chain_accepts_exact_legacy_release_alias(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        str(case.alias_runtime),
+    )
+    assert verified == case.alias_runtime
+
+
+def test_console_previous_chain_reaches_legacy_alias_after_same_release_record(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    repeated_release = case.prefix / "releases/0.8.0rc91-d1bbe15667ba"
+    repeated_release.mkdir(mode=0o700)
+    repeated = {
+        "version": "0.8.0rc91",
+        "commit": "d1bbe15667ba" + "38a9e4999958974bdf9f0e4d49c9",
+        "source_commit": "d1bbe15667ba" + "38a9e4999958974bdf9f0e4d49c9",
+        "release": str(repeated_release),
+        "backup": str(case.prefix / "backups/reinstall"),
+        "previous": case.previous,
+        "previous_source": case.source,
+    }
+    old = {
+        "release": str(repeated_release),
+        "previous": repeated,
+        "previous_source": case.source,
+    }
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        old,
+        str(case.alias_runtime),
+    )
+    assert verified == case.alias_runtime
+
+
+def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    home = case.home
+    agents = home / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    target = case.current_release
+    (target / "release.json").write_text(json.dumps({"native_app_required": True}))
+    sender = target / "source/integrations/chat-events/serve.py"
+    sender.parent.mkdir(parents=True)
+    sender.write_text("sender")
+
+    canonical_argv = desktop.release_argv(services.api, services.args, target, "approvals")
+    approvals = list(canonical_argv)
+    approvals[0] = str(case.alias_runtime)
+    approvals[4] = str(home / ".config/kirabridge/config.toml")
+    (agents / "com.kirabridge.approvals.plist").write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.approvals", "ProgramArguments": approvals})
+    )
+    grok = [
+        str(target / "source/.venv/bin/python"),
+        "-m",
+        "kirabridge.cli",
+        "--config",
+        str(case.home / "KiraBridge/LocalData/config/config.toml"),
+        "grok-connector",
+        "serve",
+    ]
+    (agents / "com.kirabridge.grok-app.plist").write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.grok-app", "ProgramArguments": grok})
+    )
+    chat_events = [
+        str(target / "source/.venv/bin/python"),
+        str(sender),
+        "--config",
+        str(case.home / "KiraBridge/LocalData/config/config.toml"),
+        "--principal",
+        "chatgpt",
+        "--state",
+        str(case.home / "KiraBridge/LocalData/config/event-state"),
+        "--sender-only",
+    ]
+    (agents / "com.kirabridge.chat-events.plist").write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.chat-events", "ProgramArguments": chat_events})
+    )
+    backup = case.prefix / "backups/candidate"
+    backup.mkdir(mode=0o700)
+
+    state = desktop.snapshot(services.api, services.args, target, case.old, backup)
+    approval_state = next(row for row in state["services"] if row["name"] == "approvals")
+    assert approval_state["was_loaded"] is True
+    assert approval_state["before_sha256"]
+
+
+@pytest.mark.parametrize("mutation", ["foreign_runtime_alias", "wrong_commit", "journal_path"])
+def test_console_previous_chain_rejects_unproven_legacy_alias(
+    desktop, services, monkeypatch, tmp_path, mutation
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    runtime = str(case.alias_runtime)
+    if mutation == "foreign_runtime_alias":
+        foreign_root = case.home / "outside-runtime"
+        foreign_root.mkdir()
+        case.alias_root.unlink()
+        case.alias_root.symlink_to(foreign_root, target_is_directory=True)
+    elif mutation == "wrong_commit":
+        case.previous["commit"] = "f" * 40
+    else:
+        backup = case.prefix / "backups" / Path(case.previous["backup"]).name
+        transaction_path = backup / "transaction.json"
+        transaction = json.loads(transaction_path.read_text())
+        transaction["release"] = str(case.release)
+        transaction_path.write_text(json.dumps(transaction))
+        transaction_path.chmod(0o600)
+
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        runtime,
+    )
+    assert verified is None
 
 
 def test_previous_chain_walk_stops_on_a_loop(desktop, services):
