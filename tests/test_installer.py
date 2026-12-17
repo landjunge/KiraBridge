@@ -959,6 +959,26 @@ def test_target_readiness_checks_health_without_agent_inventory(installer, monke
     )
 
 
+def test_pinned_release_service_drops_ambient_python_overrides(installer):
+    environment = {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": "/Users/example/.local/share/kirabridge/logic/extension",
+        "PYTHONHOME": "/tmp/python",
+        "UV_PROJECT_ENVIRONMENT": "/tmp/venv",
+        "VIRTUAL_ENV": "/tmp/venv",
+        "OPENCODE_SERVER_USERNAME": "operator",
+        "OPENCODE_SERVER_PASSWORD": "preserve-me",
+    }
+
+    assert installer.pinned_service_environment(environment) == {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "OPENCODE_SERVER_USERNAME": "operator",
+        "OPENCODE_SERVER_PASSWORD": "preserve-me",
+    }
+
+
 @pytest.mark.parametrize(
     "timeout_failure", [False, True], ids=["bootstrap-error", "bootstrap-timeout"]
 )
@@ -981,6 +1001,11 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     old_plist = plistlib.dumps(
         {
             "Label": installer.LABEL,
+            "EnvironmentVariables": {
+                "PYTHONPATH": str(tmp_path / "stale-extension"),
+                "PYTHONHOME": str(tmp_path / "python-home"),
+                "OPENCODE_SERVER_PASSWORD": "preserve-me",
+            },
             "ProgramArguments": [
                 "old-python",
                 "-m",
@@ -1009,6 +1034,7 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     monkeypatch.setattr(installer, "cli", lambda *a, **kw: {"version": "0.5.2"})
     monkeypatch.setattr(installer, "wait_health", lambda *a, **kw: {"version": "0.5.2"})
     operations = []
+    candidate_environment = []
     monkeypatch.setattr(installer, "stop_service", lambda args: operations.append("stop"))
 
     failure = (
@@ -1020,6 +1046,9 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     def start(args):
         operations.append("start")
         if operations.count("start") == 1:
+            candidate_environment.append(
+                plistlib.loads(plist.read_bytes()).get("EnvironmentVariables")
+            )
             raise failure
 
     monkeypatch.setattr(installer, "start_service", start)
@@ -1039,6 +1068,7 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
         with pytest.raises(type(failure), match="SIMULATED"):
             installer.activate(args, release)
     assert config.read_bytes() == original_config
+    assert candidate_environment == [{"OPENCODE_SERVER_PASSWORD": "preserve-me"}]
     if rollback_failure:
         assert (prefix / "current.json").exists()
         assert operations == ["stop", "start"]
