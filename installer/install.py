@@ -2297,6 +2297,63 @@ def preflight_localdata_aux_services(args):
                 )
 
 
+def preflight_localdata_bridge_environment(args):
+    """Return the proven canonical bridge environment overrides for this Mac layout."""
+    canonical_config = Path.home() / "KiraBridge/LocalData/config/config.toml"
+    canonical_prefix = Path.home() / "KiraBridge/LocalData/runtime/install"
+    if (
+        sys.platform != "darwin"
+        or Path(args.config) != canonical_config
+        or Path(args.prefix) != canonical_prefix
+        or not config_argument_matches(
+            args, str(Path.home() / ".config/kirabridge/config.toml")
+        )
+    ):
+        return {}
+    if not args.plist.is_file() or args.plist.is_symlink():
+        raise RuntimeError("Bridge LaunchAgent is unavailable for environment preflight")
+    definition = plistlib.loads(args.plist.read_bytes())
+    if definition.get("Label") != LABEL:
+        raise RuntimeError("Bridge LaunchAgent label differs; preserved")
+    environment = definition.get("EnvironmentVariables", {})
+    if not isinstance(environment, dict):
+        raise RuntimeError("Bridge LaunchAgent environment is invalid; preserved")
+    current = environment.get("KIRABRIDGE_CHAT_EVENTS_STATE")
+    if current is None:
+        return {}
+    if not isinstance(current, str):
+        raise RuntimeError("Chat events state environment is invalid; preserved")
+    alias = Path.home() / ".config/kirabridge/chat-events-prepared-20261019/event-state"
+    canonical = (
+        Path.home()
+        / "KiraBridge/LocalData/config/chat-events-prepared-20261019/event-state"
+    )
+    if current == str(alias):
+        target = legacy_config_path(args, current)
+    elif current == str(canonical):
+        target = current
+    else:
+        raise RuntimeError("Chat events state path differs from the documented LocalData layout")
+    path = Path(target) if target else None
+    if path is None or path != canonical or path.is_symlink() or not path.is_dir():
+        raise RuntimeError("Chat events state target is not the proven canonical directory")
+    info = path.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RuntimeError("Chat events state directory is not private; preserved")
+    return {"KIRABRIDGE_CHAT_EVENTS_STATE": str(path)}
+
+
+def apply_canonical_service_environment(definition, environment):
+    """Apply only environment keys admitted by the LocalData preflight."""
+    if not environment:
+        return definition
+    current = definition.setdefault("EnvironmentVariables", {})
+    if not isinstance(current, dict):
+        raise RuntimeError("Bridge LaunchAgent environment changed; preserved")
+    current.update(environment)
+    return definition
+
+
 def _restart_owned_tunnel(agents):
     """kickstart the com.kirabridge.chatgpt tunnel so its live connect child uses
     the current runtime; fail-soft and only for the owned, correctly loaded plist.
@@ -3429,6 +3486,7 @@ def activate(args, release):
     current = args.prefix / "current.json"
     old = json.loads(current.read_text()) if current.exists() else None
     preflight_localdata_aux_services(args)
+    canonical_service_environment = preflight_localdata_bridge_environment(args)
     manifest = json.loads((release / "release.json").read_text())
     if old and old["release"] == str(release) and not getattr(args, "desktop", False):
         if args.service != "none":
@@ -3559,6 +3617,7 @@ def activate(args, release):
                 args, str(Path.home() / ".config/kirabridge/config.toml")
             )
         ),
+        "canonical_service_environment": canonical_service_environment,
         "launcher": str(args.launcher),
         "plist": str(args.plist),
         "service": args.service,
@@ -3668,6 +3727,10 @@ def activate(args, release):
                     if "EnvironmentVariables" in plist:
                         plist["EnvironmentVariables"] = pinned_service_environment(
                             plist["EnvironmentVariables"]
+                        )
+                    if before.get("canonical_service_environment"):
+                        plist = apply_canonical_service_environment(
+                            plist, before["canonical_service_environment"]
                         )
                     plist["ProgramArguments"] = service_argv(release, args.config)
                     logs = args.prefix / "logs"

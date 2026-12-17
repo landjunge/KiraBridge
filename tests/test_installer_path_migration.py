@@ -248,6 +248,43 @@ def test_config_descendant_path_rejects_final_symlink(installer, canonical_confi
     assert installer.legacy_config_path(args, str(alias)) is None
 
 
+def test_bridge_state_environment_is_canonicalized_only_for_proven_config_descendant(
+    installer, canonical_config_home, canonical_runtime_home
+):
+    paths = canonical_config_home
+    runtime = canonical_runtime_home
+    state = paths.canonical.parent / "chat-events-prepared-20261019/event-state"
+    state.mkdir(parents=True, mode=0o700)
+    state.chmod(0o700)
+    plist = paths.home / "Library/LaunchAgents/com.kirabridge.bridge.plist"
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(
+        plistlib.dumps(
+            {
+                "Label": "com.kirabridge.bridge",
+                "EnvironmentVariables": {
+                    "KIRABRIDGE_CHAT_EVENTS_STATE": str(
+                        paths.home
+                        / ".config/kirabridge/chat-events-prepared-20261019/event-state"
+                    )
+                },
+            }
+        )
+    )
+    args = SimpleNamespace(
+        config=paths.canonical,
+        prefix=runtime.canonical / "install",
+        plist=plist,
+    )
+
+    environment = installer.preflight_localdata_bridge_environment(args)
+    assert environment == {"KIRABRIDGE_CHAT_EVENTS_STATE": str(state)}
+    updated = installer.apply_canonical_service_environment(
+        plistlib.loads(plist.read_bytes()), environment
+    )
+    assert updated["EnvironmentVariables"]["KIRABRIDGE_CHAT_EVENTS_STATE"] == str(state)
+
+
 def test_runtime_path_normalizes_only_existing_target_through_exact_alias(
     installer, canonical_runtime_home
 ):
