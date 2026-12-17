@@ -2107,9 +2107,7 @@ def _loaded_launchd_matches(label, path, definition):
     program = re.search(r"(?m)^\s*program = (.+)$", result.stdout)
     arguments = re.search(r"(?ms)^\s*arguments = \{\n(.*?)^\s*\}", result.stdout)
     actual = (
-        [line.strip() for line in arguments[1].splitlines() if line.strip()]
-        if arguments
-        else []
+        [line.strip() for line in arguments[1].splitlines() if line.strip()] if arguments else []
     )
     expected = definition.get("ProgramArguments", [])
     return (
@@ -2209,8 +2207,10 @@ def preflight_localdata_aux_services(args):
         if definition.get("Label") != label:
             raise RuntimeError(f"Auxiliary service label differs: {label}")
         args_list = definition.get("ProgramArguments")
-        if not isinstance(args_list, list) or not args_list or not all(
-            isinstance(value, str) for value in args_list
+        if (
+            not isinstance(args_list, list)
+            or not args_list
+            or not all(isinstance(value, str) for value in args_list)
         ):
             raise RuntimeError(f"Auxiliary service arguments are invalid: {label}")
         if label == "com.kirabridge.remote-relay":
@@ -2305,9 +2305,7 @@ def preflight_localdata_bridge_environment(args):
         sys.platform != "darwin"
         or Path(args.config) != canonical_config
         or Path(args.prefix) != canonical_prefix
-        or not config_argument_matches(
-            args, str(Path.home() / ".config/kirabridge/config.toml")
-        )
+        or not config_argument_matches(args, str(Path.home() / ".config/kirabridge/config.toml"))
     ):
         return {}
     if not args.plist.is_file() or args.plist.is_symlink():
@@ -2325,8 +2323,7 @@ def preflight_localdata_bridge_environment(args):
         raise RuntimeError("Chat events state environment is invalid; preserved")
     alias = Path.home() / ".config/kirabridge/chat-events-prepared-20261019/event-state"
     canonical = (
-        Path.home()
-        / "KiraBridge/LocalData/config/chat-events-prepared-20261019/event-state"
+        Path.home() / "KiraBridge/LocalData/config/chat-events-prepared-20261019/event-state"
     )
     if current == str(alias):
         target = legacy_config_path(args, current)
@@ -2466,9 +2463,7 @@ def sync_aux_services(args, release, backup, *, restart_tunnel=True, transaction
                 source_after_failure = _aux_loaded_from(label)
                 if source_after_failure is not None and source_after_failure != path:
                     atomic(path, rollback_bytes, mode, exact_mode=True)
-                    problems.append(
-                        (label, "neue Plist nicht geladen; fremde Bindung erhalten")
-                    )
+                    problems.append((label, "neue Plist nicht geladen; fremde Bindung erhalten"))
                     continue
                 if source_after_failure == path and not any(
                     _loaded_launchd_matches(label, path, candidate_definition)
@@ -2552,9 +2547,7 @@ def restore_aux_services(active, transaction_path=None):
                     "warn", f"{label} läuft inzwischen aus fremder plist; Bindung nicht verändert"
                 )
                 if current_sha != rollback_sha:
-                    rollback_file = backup / (
-                        record.get("rollback_backup") or record["backup"]
-                    )
+                    rollback_file = backup / (record.get("rollback_backup") or record["backup"])
                     rollback_data = rollback_file.read_bytes()
                     if hashlib.sha256(rollback_data).hexdigest() != rollback_sha:
                         raise RuntimeError("gesicherte Rollback-Plist stimmt nicht")
@@ -2584,9 +2577,7 @@ def restore_aux_services(active, transaction_path=None):
                 _require_loaded_launchd_definition(label, path, definitions)
 
             if current_sha != rollback_sha:
-                rollback_file = backup / (
-                    record.get("rollback_backup") or record["backup"]
-                )
+                rollback_file = backup / (record.get("rollback_backup") or record["backup"])
                 rollback_data = rollback_file.read_bytes()
                 if hashlib.sha256(rollback_data).hexdigest() != rollback_sha:
                     raise RuntimeError("gesicherte Rollback-Plist stimmt nicht")
@@ -2766,10 +2757,7 @@ def validate_service_owner(args):
     argv = previous.get("ProgramArguments", [])
     alias_config = (
         len(argv) > 0
-        and any(
-            value == str(Path.home() / ".config/kirabridge/config.toml")
-            for value in argv
-        )
+        and any(value == str(Path.home() / ".config/kirabridge/config.toml") for value in argv)
         and config_argument_matches(args, str(Path.home() / ".config/kirabridge/config.toml"))
     )
     if (
@@ -2961,9 +2949,7 @@ def _trusted_runtime_python_link(args, alias_root, canonical_root, relative):
         pass
     if current_release_python:
         return True
-    expected_mcp = Path(
-        "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
-    )
+    expected_mcp = Path("chat-events-http-runtime/integrations/chat-events/.venv/bin/python")
     if relative != expected_mcp:
         return False
     venv = canonical_root / expected_mcp.parent.parent
@@ -3007,14 +2993,11 @@ def _validate_legacy_service_identity(args, definition, argv):
             raise ValueError("record identity")
         release = args.prefix / "releases" / f"{version}-{commit[:12]}"
         expected_legacy_release = (
-            Path.home()
-            / ".local/share/kirabridge/install/releases"
-            / f"{version}-{commit[:12]}"
+            Path.home() / ".local/share/kirabridge/install/releases" / f"{version}-{commit[:12]}"
         )
-        if (
-            Path(record["release"]) != expected_legacy_release
-            or Path(record["release"]).resolve(strict=True) != release.resolve(strict=True)
-        ):
+        if Path(record["release"]) != expected_legacy_release or Path(record["release"]).resolve(
+            strict=True
+        ) != release.resolve(strict=True):
             raise ValueError("release path")
         manifest_path = release / "release.json"
         if manifest_path.is_symlink() or not manifest_path.is_file():
@@ -3043,11 +3026,7 @@ def _validate_legacy_service_identity(args, definition, argv):
                 raise ValueError("release file")
         backup = Path(record["backup"])
         journal = backup / "transaction.json"
-        legacy_backup = (
-            Path.home()
-            / ".local/share/kirabridge/install/backups"
-            / backup.name
-        )
+        legacy_backup = Path.home() / ".local/share/kirabridge/install/backups" / backup.name
         canonical_backup = args.prefix / "backups" / backup.name
         if (
             backup != legacy_backup
@@ -3086,9 +3065,7 @@ def _validate_legacy_service_identity(args, definition, argv):
             raise ValueError("service checksum")
         if record.get("installed_wrapper_sha256") != sha(args.launcher):
             raise ValueError("launcher checksum")
-        expected_launcher = launcher_script(
-            Path(record["release"]), Path(record["config"])
-        )
+        expected_launcher = launcher_script(Path(record["release"]), Path(record["config"]))
         if args.launcher.read_text() != expected_launcher:
             raise ValueError("launcher content")
         loaded = subprocess.run(
@@ -3124,9 +3101,7 @@ def _validate_legacy_service_identity(args, definition, argv):
         TypeError,
         subprocess.TimeoutExpired,
     ) as exc:
-        raise RuntimeError(
-            "Legacy service identity could not be proven; left untouched"
-        ) from exc
+        raise RuntimeError("Legacy service identity could not be proven; left untouched") from exc
 
 
 def snapshot_file(path, backup, name):
@@ -3613,9 +3588,7 @@ def activate(args, release):
         "canonical_path_migration": (
             str(args.config) == str(Path.home() / "KiraBridge/LocalData/config/config.toml")
             and str(args.prefix) == str(Path.home() / "KiraBridge/LocalData/runtime/install")
-            and config_argument_matches(
-                args, str(Path.home() / ".config/kirabridge/config.toml")
-            )
+            and config_argument_matches(args, str(Path.home() / ".config/kirabridge/config.toml"))
         ),
         "canonical_service_environment": canonical_service_environment,
         "launcher": str(args.launcher),

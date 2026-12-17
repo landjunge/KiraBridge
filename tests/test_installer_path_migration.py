@@ -231,9 +231,7 @@ def test_config_descendant_path_rejects_missing_or_escaping_targets(
     escape_parent.symlink_to(outside, target_is_directory=True)
 
     assert installer.legacy_config_path(args, str(missing)) is None
-    assert installer.legacy_config_path(
-        args, str(paths.home / ".config/kirabridge/escape")
-    ) is None
+    assert installer.legacy_config_path(args, str(paths.home / ".config/kirabridge/escape")) is None
 
 
 def test_config_descendant_path_rejects_final_symlink(installer, canonical_config_home):
@@ -264,8 +262,7 @@ def test_bridge_state_environment_is_canonicalized_only_for_proven_config_descen
                 "Label": "com.kirabridge.bridge",
                 "EnvironmentVariables": {
                     "KIRABRIDGE_CHAT_EVENTS_STATE": str(
-                        paths.home
-                        / ".config/kirabridge/chat-events-prepared-20261019/event-state"
+                        paths.home / ".config/kirabridge/chat-events-prepared-20261019/event-state"
                     )
                 },
             }
@@ -322,9 +319,7 @@ def test_runtime_path_rejects_canonical_target_escaping_runtime(installer, canon
     link.symlink_to(outside, target_is_directory=True)
     args = SimpleNamespace(prefix=paths.canonical / "install")
 
-    assert installer.legacy_runtime_path(
-        args, str(paths.alias / "install/releases/escape")
-    ) is None
+    assert installer.legacy_runtime_path(args, str(paths.alias / "install/releases/escape")) is None
 
 
 def test_rollback_resumes_after_partial_restore_with_canonical_args_and_legacy_config(
@@ -411,8 +406,7 @@ def test_aux_update_and_rollback_keep_old_release_with_canonical_data_paths(
         sender.parent.mkdir(parents=True)
         sender.write_text("sender")
     runner = (
-        runtime.canonical
-        / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
+        runtime.canonical / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
     )
     runner.parent.mkdir(parents=True)
     runner.write_text("runner")
@@ -451,10 +445,7 @@ def test_aux_update_and_rollback_keep_old_release_with_canonical_data_paths(
                     "--state",
                     str(legacy_config / "chat-events-prepared-20261019/event-state"),
                     "--http-unix-socket",
-                    str(
-                        legacy_config
-                        / "chat-events-prepared-20261019/event-state/mcp.sock"
-                    ),
+                    str(legacy_config / "chat-events-prepared-20261019/event-state/mcp.sock"),
                 ],
             }
         )
@@ -562,4 +553,3 @@ def test_legacy_service_identity_rejects_changed_transaction_commit(
 
     with pytest.raises(RuntimeError, match="Legacy service identity could not be proven"):
         installer.validate_service_owner(case.args)
-

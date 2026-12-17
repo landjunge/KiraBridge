@@ -921,9 +921,7 @@ def restore(api, active, current=None):
             stop(api, row["label"], path=path, definition=definition)
             _restore_tunnel_profile(api, migration, backup, write=True)
             if row["existed"]:
-                saved = backup / (
-                    row.get("rollback_backup") or (row["name"] + ".before.plist")
-                )
+                saved = backup / (row.get("rollback_backup") or (row["name"] + ".before.plist"))
                 api.atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
             else:
                 path.unlink(missing_ok=True)
