@@ -52,3 +52,44 @@ section, and no new package has been installed.
 CoreMIDI was not sent to hardware. The controller's passive receive test remains
 inconclusive because no bytes were observed and it was not confirmed that a control
 was moved during that window. No Logic project was changed, saved, played or recorded.
+
+## Connector discovery follow-up · 17.12.2026
+
+The local FastMCP source registers ETC tools (`etc_status` at `server.py:1749`), Logic
+tools (`logic_status` at `:1868`) and `midi_ports`/`midi_send` through
+`register_midi_tools` (`:2131-2133`). The server's `current_tools()` returns its local
+`server.list_tools()` catalog, filtering only native-operation availability. The
+separate generic `operation_catalog()` selects from the bridge `INPUTS` table; it is
+not the inventory of those direct FastMCP tools. This explains why a successful local
+gateway test does not prove that the active ChatGPT tool connection exposes them.
+
+The live ChatGPT KiraBridge connector's callable schemas still contain no dedicated
+Logic/Eos/MIDI names. Its `read_tools` wrapper also lists a fixed read-only allowlist
+that excludes those names. The KiraBridge plugin permission is already set to “Allow
+all actions”; missing schemas are therefore not caused by a denied permission. A live
+query of `midi.ports` and `midi.send` returned `invalid_arguments`, consistent with
+those operations being absent from installed RC91 (the CoreMIDI branch is not installed).
+
+OpenAI's current [MCP metadata refresh instructions](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata)
+say to deploy/restart the MCP server, refresh the connection in ChatGPT Plugins,
+confirm the advertised metadata changed, then start a new conversation and rerun
+the affected tool-selection tests. The plugin settings page's “Tools aktualisieren”
+action was executed and returned to its enabled state, but showed no changed metadata
+or tool list. A fresh live tools/catalog read still exposes no dedicated Logic/Eos/MIDI
+tools. The active connector does expose general `apps.list`, `windows.list`, and
+`accessibility.inspect` routes: `apps.list` sees Logic Pro and an Eos Family Welcome
+Screen; Logic's AX tree can be read (project window title, menus and transport controls),
+but no selected-track name was retrieved. Eos accessibility inspection failed with
+`macos_accessibility_unavailable`; the visible ETCnomad Shell window does not establish
+an Eos control/readback interface. Thus generic UI control may cover some Logic steps,
+while reliable Eos access remains unproven.
+
+The wake-channel status was also checked. The `local` peer is configured, but its exact
+visible-terminal route is `absent` because the original target is gone and no replacement
+is assigned. The current ChatGPT receiver is not configured/active. No message was sent;
+there is no safe, verified Kira recipient at present. The connector may still expose a
+separate fixed surface; fresh ChatGPT tool metadata after the refresh remains unverified.
+
+Fresh `agent_status` still reports the Codex target as ambiguous (`replacement_not_unique`,
+2 candidates) and recent installer/terminal tasks as `unknown`. No service restart,
+build or installation was attempted in this follow-up.
