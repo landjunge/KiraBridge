@@ -4,8 +4,11 @@ import hashlib
 import importlib.util
 import json
 import plistlib
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -320,6 +323,197 @@ def test_runtime_path_rejects_canonical_target_escaping_runtime(installer, canon
     args = SimpleNamespace(prefix=paths.canonical / "install")
 
     assert installer.legacy_runtime_path(args, str(paths.alias / "install/releases/escape")) is None
+
+
+def _aux_preflight_case(installer, monkeypatch, request, *, legacy_paths):
+    home = Path(tempfile.mkdtemp(prefix="kb-aux-", dir="/tmp"))
+    request.addfinalizer(lambda: shutil.rmtree(home, ignore_errors=True))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
+    config_dir = home / "KiraBridge/LocalData/config"
+    config_dir.mkdir(parents=True, mode=0o700)
+    config_file = config_dir / "config.toml"
+    config_file.write_text("data_dir = '/private/state'\n")
+    config_file.chmod(0o600)
+    config_alias_dir = home / ".config/kirabridge"
+    config_alias_dir.parent.mkdir(parents=True, mode=0o700)
+    config_alias_dir.symlink_to(config_dir, target_is_directory=True)
+
+    runtime_root = home / "KiraBridge/LocalData/runtime"
+    runtime_root.mkdir(parents=True, mode=0o700)
+    runtime_alias = home / ".local/share/kirabridge"
+    runtime_alias.parent.mkdir(parents=True, mode=0o700)
+    runtime_alias.symlink_to(runtime_root, target_is_directory=True)
+    prefix = runtime_root / "install"
+    commits = (
+        "d1bbe15667ba38a9e4999958974bdf9f0e4d49c9",
+        "01362ba0c3703eaa2a47ae93a1bb1a7d518f7c1c",
+    )
+    records = []
+    for commit in commits:
+        version = "0.8.0rc91"
+        release = prefix / "releases" / f"{version}-{commit[:12]}"
+        sender = release / "source/integrations/chat-events/serve.py"
+        sender.parent.mkdir(parents=True, mode=0o700)
+        sender.write_text(f"# sender {commit}\n")
+        sender.chmod(0o644)
+        release.chmod(0o700)
+        files = {"native/test": "a" * 64}
+        modes = {"native/test": 0o644}
+        (release / "release.json").write_text(
+            json.dumps(
+                {
+                    "version": version,
+                    "commit": commit,
+                    "source_commit": commit,
+                    "files": files,
+                    "file_modes": modes,
+                }
+            )
+        )
+        (release / "release.json").chmod(0o600)
+        records.append(
+            {
+                "version": version,
+                "commit": commit,
+                "source_commit": commit,
+                "release": str(release),
+                "config": str(config_file),
+                "files": files,
+                "file_modes": modes,
+            }
+        )
+
+    runner = runtime_root / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
+    runner.parent.mkdir(parents=True, mode=0o700)
+    runner.write_text("runner")
+    runner.chmod(0o700)
+    relay = runtime_root / "remote-relay/run.sh"
+    relay.parent.mkdir(parents=True, mode=0o700)
+    relay.write_text("#!/bin/sh\nexit 0\n")
+    relay.chmod(0o700)
+    state = config_dir / "chat-events-prepared-20261019/event-state"
+    state.mkdir(parents=True, mode=0o700)
+    sock_path = state / "mcp.sock"
+    sock = socket.socket(socket.AF_UNIX)
+    try:
+        sock.bind(str(sock_path))
+        sock_path.chmod(0o600)
+    finally:
+        sock.close()
+
+    current = dict(records[0], prefix=str(prefix), previous=records[1])
+    current_file = prefix / "current.json"
+    current_file.write_text(json.dumps(current))
+    current_file.chmod(0o600)
+    agents = home / "Library/LaunchAgents"
+    agents.mkdir(parents=True, mode=0o700)
+    chat_path = agents / "com.kirabridge.chat-events-http.plist"
+    relay_path = agents / "com.kirabridge.remote-relay.plist"
+    config_ref = config_alias_dir / "config.toml" if legacy_paths else config_file
+    state_ref = config_alias_dir / state.relative_to(config_dir)
+    if not legacy_paths:
+        state_ref = state
+    runtime_ref = runtime_alias if legacy_paths else runtime_root
+    sender_release = prefix / "releases/0.8.0rc91-d1bbe15667ba"
+    sender_ref = (
+        runtime_alias / sender_release.relative_to(runtime_root) if legacy_paths else sender_release
+    )
+    argv = [
+        str(runtime_ref / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"),
+        str(sender_ref / "source/integrations/chat-events/serve.py"),
+        "--config",
+        str(config_ref),
+        "--principal",
+        "chatgpt",
+        "--state",
+        str(state_ref),
+        "--external-sender",
+        "--http-unix-socket",
+        str(state_ref / "mcp.sock"),
+        "--allow-callback-host",
+        "connectors.api.openai.com",
+    ]
+    chat_path.write_bytes(plistlib.dumps({"Label": chat_path.stem, "ProgramArguments": argv}))
+    relay_ref = runtime_ref / "remote-relay/run.sh"
+    relay_path.write_bytes(
+        plistlib.dumps({"Label": relay_path.stem, "ProgramArguments": [str(relay_ref)]})
+    )
+    args = SimpleNamespace(
+        prefix=prefix,
+        config=config_file,
+        plist=agents / "com.kirabridge.bridge.plist",
+    )
+
+    def fake_launchctl(command, **_kwargs):
+        label = command[2].rsplit("/", 1)[-1]
+        plist = agents / f"{label}.plist"
+        definition = plistlib.loads(plist.read_bytes())
+        values = definition["ProgramArguments"]
+        stdout = "\n".join(
+            [
+                f"path = {plist}",
+                f"program = {values[0]}",
+                "arguments = {",
+                *(f"    {value}" for value in values),
+                "}",
+            ]
+        )
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(installer.subprocess, "run", fake_launchctl)
+    return SimpleNamespace(
+        args=args,
+        runtime_alias=runtime_alias,
+        config_alias=config_alias_dir,
+        chat_path=chat_path,
+    )
+
+
+@pytest.mark.parametrize(
+    "legacy_paths", [True, False], ids=["legacy-aliases", "canonical-second-upgrade"]
+)
+def test_aux_preflight_accepts_only_verified_legacy_or_canonical_paths(
+    installer, monkeypatch, request, legacy_paths
+):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=legacy_paths)
+
+    installer.preflight_localdata_aux_services(case.args)
+
+
+def test_aux_preflight_rejects_foreign_runtime_alias(installer, monkeypatch, request):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=True)
+    foreign = case.args.prefix.parent.parent / "foreign-runtime"
+    foreign.mkdir(mode=0o700)
+    case.runtime_alias.unlink()
+    case.runtime_alias.symlink_to(foreign, target_is_directory=True)
+
+    with pytest.raises(RuntimeError):
+        installer.preflight_localdata_aux_services(case.args)
+
+
+def test_aux_preflight_rejects_different_loaded_launchagent_argv(installer, monkeypatch, request):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=False)
+
+    def altered_launchctl(command, **_kwargs):
+        label = command[2].rsplit("/", 1)[-1]
+        path = case.args.plist.parent / f"{label}.plist"
+        values = plistlib.loads(path.read_bytes())["ProgramArguments"]
+        values = [*values[:-1], "foreign-argument"]
+        stdout = "\n".join(
+            [
+                f"path = {path}",
+                f"program = {values[0]}",
+                "arguments = {",
+                *(f"    {value}" for value in values),
+                "}",
+            ]
+        )
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(installer.subprocess, "run", altered_launchctl)
+    with pytest.raises(RuntimeError, match="Loaded auxiliary service differs"):
+        installer.preflight_localdata_aux_services(case.args)
 
 
 def test_rollback_resumes_after_partial_restore_with_canonical_args_and_legacy_config(
