@@ -82,6 +82,11 @@ Umgesetzt in `src/kirabridge/etc_session.py` (`EosSession`). Die Live-Proben vom
 |---|---|---|
 | DMX/sACN-Ausgabe | lokal nicht möglich (kein Dongle); an echter Konsole sACN mitschneiden und mit Soll-Pegeln vergleichen | offen, hardwareabhängig |
 | 3D-Sichtkontrolle | Augment3d `Offline w/viz` plus `/eos/get/patch/<ch>/<part>/augmented3d/position` und `…/beam` | dokumentiert, lokal testbar |
+| Patch über OSC lesen | `/eos/get/patch/count` und `/eos/get/patch/<kanal>/<part>`, absolute Adresse → Universe/Offset | bestätigt für `count`; Parser gegen dokumentiertes Layout und Fake-Eos getestet, live noch ohne gepatchte Show |
+| DMX mithören und prüfen | `tools/eos-dmx`: sACN/Art-Net passiv, `capture`/`diff`, Änderungen je Adresse | bestätigt am Loopback (Multicast U1 neben Eos, Unicast, Art-Net); physische Ausgabe offen |
+
+Der DMX-Teil steht in [`ETC-DMX-TOOLKIT.md`](ETC-DMX-TOOLKIT.md) und
+[`tools/eos-dmx`](../tools/eos-dmx/README.md).
 
 ## Abnahme an echter Hardware (einmalig, später)
 

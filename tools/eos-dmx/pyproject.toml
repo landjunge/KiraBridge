@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eos-dmx"
+version = "0.1.0"
+description = "Eos DMX toolkit: read the patch, monitor sACN/Art-Net, verify output"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "landjunge" }]
+keywords = ["etc", "eos", "dmx", "sacn", "art-net", "lighting"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Multimedia :: Video",
+]
+
+[project.scripts]
+eos-dmx = "eos_dmx.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
