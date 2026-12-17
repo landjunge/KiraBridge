@@ -22,6 +22,7 @@ Live geprüft gegen ETCnomad 3.3.11.29 auf der offenen Show `(untitled)`, nur mi
 | Reihenfolge | Get-Antworten in Sendereihenfolge; Kommandorückmeldung kommt erst nach dem nächsten Ping-Echo |
 | `etc_select_group(1)` ohne Gruppe | `group_readback_missing`, kein Befehl gesendet |
 | falsche Show | abgewiesen vor jedem Befehl |
+| `etc_list_records("fx")` | Anzahl 18, alle 18 Effekte (901–918) vollständig gelesen; Patch, Gruppen, Cues, Makros korrekt leer |
 
 Mit einer Fake-Eos getestet, live noch offen: Gruppe über die Sitzung speichern sowie notify-Meldungen bei Fremdänderungen (beides braucht die Testshow `kirabridgeetctest`). Die vollständige Matrix steht in [ETC-EOS-CAPABILITY-MATRIX.md](ETC-EOS-CAPABILITY-MATRIX.md).
 
@@ -73,6 +74,7 @@ Es gab keine gepatchten Fixtures und keine physische DMX-Ausgabe. Das Testshow w
 | `etc_read_cue` | Cue-Label, Zeiten und dokumentierte Cue-Metadaten lesen | Praktisch im KiraBridge-Modul live bestätigt; Gateway-Registrierung und Berechtigungen gezielt getestet; keine gespeicherten Kanalpegel im OSC-Datenpaket; `bridge.health` |
 | `etc_play_cue` | Einen Cue auf der exakten Show auslösen | Praktisch im KiraBridge-Modul live bestätigt: Eos-Fire-Event plus aktives Cue-Feedback. Gepatchte Shows verlangen `allow_physical_output=true`; `admin.execute` |
 | Cue-Werte im Testshow programmieren | Drei Testlooks für Kanäle 1–3 anlegen | Praktisch per direktem ETC-OSC bestätigt; Kanalpegel unabhängig im Blind-Display geprüft. KiraBridge kann die gespeicherten Kanalpegel noch nicht lesen oder schreiben. |
+| `etc_list_records` | Alle Objekte einer Art über Anzahl und Index lesen, rohe Argumente plus Unterlisten | Praktisch bestätigt an den 18 eingebauten Effekten; Lücken, unvollständige Datensätze und Kürzung machen `verified` falsch; `bridge.health` |
 | Cue-Only über OSC | Tracking-Änderungen an nachfolgenden Cues verhindern | Offen; der Text- und Key-Versuch ergab `Syntax Error` |
 | Live-Lichtausgabe | Scheinwerfer ansteuern | Offen; Hardware/Dongle und Netzwerk nötig |
 

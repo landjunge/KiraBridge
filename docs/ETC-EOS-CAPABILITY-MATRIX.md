@@ -44,7 +44,7 @@ Umgesetzt in `src/kirabridge/etc_session.py` (`EosSession`). Die Live-Proben vom
 |---|---|---|---|
 | Version, Show, Nutzer | `/eos/get/version`, `/eos/ping` | `/eos/out/get/version`, `/eos/out/show/name` | bestätigt |
 | Inventar (Anzahl je Typ) | `/eos/get/<t>/count` | `/eos/out/get/<t>/count` | bestätigt |
-| Datensatz nach Index | `/eos/get/<t>/index/<i>` | `/eos/out/get/<t>/<nummer>/list/<versatz>/<anzahl>` | bestätigt für Effekte (901–918) |
+| Alle Objekte einer Art | `/eos/get/<t>/count`, dann `/eos/get/<t>/index/<i>` | `/eos/out/get/<t>/<nummer>/list/<versatz>/<anzahl>` plus Unterlisten; ein fehlendes Objekt antwortet ohne `/list` (`/eos/out/get/<t>/0 [0]`) | bestätigt (`etc_list_records`, 18 Effekte 901–918 vollständig; leere Arten korrekt leer) |
 | Patch lesen | `/eos/get/patch/<ch>/<part>` | Label, Hersteller, Typ, Adresse, Level, Gel, Text 1–10, Parts, Endadresse [D] | dokumentiert |
 | Cue lesen | `/eos/get/cue/<list>/<cue>/<part>` | Label, Zeiten, Mark/Block/Assert, Link, Follow/Hang, Parts, Notes, Scene [D] | bestätigt (`etc_read_cue`) |
 | Kanal-Parameter lesen | `/eos/get/params/<chan>` | `/eos/out/get/params/<chan>` | dokumentiert |
@@ -90,7 +90,7 @@ Gleiche Testshow und gleiche Testfolge an Konsole oder Nomad mit Dongle, dazu ei
 ## Reihenfolge der Umsetzung
 
 1. Zuverlässigkeitsrahmen als gemeinsame Schicht. **Umgesetzt** für Auswahl und Gruppen. Offen: notify-Sequenzprüfung (braucht eine beschreibbare Testshow).
-2. Lesen: Patch, Cue, Params, aktiver/nächster Cue über die Sitzung.
+2. Lesen: **Begonnen**: `etc_list_records` liest alle Objekte einer Art (Patch, Gruppe, Cue, Makro, Paletten, Effekte …) roh und vollständig geprüft. Offen: feldweise Deutung von Patch und Params (braucht gepatchte Testdaten), aktiver/nächster Cue.
 3. Abspielen: GO, Stop/Back, Cue anfahren, Makro/Sub.
 4. Programmieren: Pegel, Cue aufzeichnen plus Wertrücklesen, Cue Only klären, Paletten/Presets.
 5. Patch mit Offline-Profilprüfung gegen die dekodierte Fixture-Bibliothek.

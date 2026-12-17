@@ -1860,6 +1860,21 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"verified": False, "error": str(exc)[:240]}
 
     @server.tool(annotations=read)
+    async def etc_list_records(
+        kind: str, expected_show: str, ctx: Context, cue_list: int = 1, limit: int = 100
+    ) -> dict[str, Any]:
+        """List every stored ETC object of one kind (patch, group, cue, fx …); read-only."""
+        from kirabridge.etc_control import list_records
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await list_records(kind, expected_show, cue_list, limit)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
     async def logic_editor(ctx: Context) -> dict[str, Any]:
         """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
         return await logic_call(ctx, "editor")

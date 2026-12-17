@@ -473,6 +473,97 @@ async def select_group(group: int, expected_show: str) -> dict:
     }
 
 
+LISTABLE_KINDS = (
+    "patch",
+    "group",
+    "cuelist",
+    "cue",
+    "macro",
+    "sub",
+    "ip",
+    "fp",
+    "cp",
+    "bp",
+    "preset",
+    "fx",
+    "snap",
+    "curve",
+)
+MAX_LIST_RECORDS = 500
+
+
+def _split_records(replies: list[OSCMessage], prefix: str) -> dict | None:
+    """Group one index reply into its main record and named sub-lists."""
+    from kirabridge.etc_session import assemble_lists
+
+    records = {
+        base: record for base, record in assemble_lists(replies).items() if base.startswith(prefix)
+    }
+    if not records:
+        return None
+    main_base = min(records, key=lambda base: (base.count("/"), base))
+    main = records[main_base]
+    sublists = {
+        base.removeprefix(main_base + "/"): list(record.arguments)
+        for base, record in records.items()
+        if base != main_base and base.startswith(main_base + "/")
+    }
+    return {
+        "id": main_base.removeprefix(prefix),
+        "arguments": list(main.arguments),
+        "sublists": sublists,
+        "complete": all(record.complete for record in records.values()),
+    }
+
+
+async def list_records(kind: str, expected_show: str, cue_list: int = 1, limit: int = 100) -> dict:
+    """Read every stored object of one kind by count and index, without changing the show.
+
+    Each record keeps Eos' raw argument order; only cue metadata is decoded elsewhere.
+    ``verified`` requires a confirmed count and a complete record for every index.
+    """
+    if kind not in LISTABLE_KINDS:
+        raise ValueError(f"kind must be one of {', '.join(LISTABLE_KINDS)}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIST_RECORDS:
+        raise ValueError(f"limit must be between 1 and {MAX_LIST_RECORDS}")
+    if kind == "cue":
+        _validate_cue(cue_list, 1, expected_show)
+        path = f"cue/{cue_list}"
+    else:
+        path = kind
+    await _require_show(expected_show)
+    prefix = f"/eos/out/get/{path}/"
+    async with _session(expected_show) as session:
+        count = _first_arg(await session.get(f"{path}/count"), f"/eos/out/get/{path}/count")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            return {"verified": False, "kind": kind, "reason": "count_unavailable"}
+        records, missing, incomplete = [], [], []
+        for index in range(min(count, limit)):
+            record = _split_records(await session.get(f"{path}/index/{index}"), prefix)
+            if record is None:
+                missing.append(index)
+                continue
+            if not record["complete"]:
+                incomplete.append(index)
+            records.append({"index": index, **record})
+    await _require_show(expected_show)
+    truncated = count > limit
+    result = {
+        "verified": not missing and not incomplete and not truncated,
+        "show": expected_show,
+        "kind": kind,
+        "count": count,
+        "records": records,
+        "truncated": truncated,
+        "missing_indexes": missing,
+        "incomplete_indexes": incomplete,
+        "note": "Raw Eos argument order; read-only.",
+    }
+    if kind == "cue":
+        result["cue_list"] = cue_list
+    return result
+
+
 def _validate_cue(cue_list: int, cue: int, expected_show: str) -> None:
     if isinstance(cue_list, bool) or not isinstance(cue_list, int) or not 1 <= cue_list <= 999:
         raise ValueError("cue list must be an integer between 1 and 999")

@@ -370,6 +370,50 @@ async def test_show_inventory_is_guarded_and_read_only(monkeypatch):
     assert all(message.address.startswith("/eos/get/") for message in calls[0])
 
 
+async def test_list_records_reads_count_and_every_index(eos):
+    fx = {
+        0: [OSC("/eos/out/get/fx/901/list/0/3", (0, "uid-1", "Circle"))],
+        1: [
+            OSC("/eos/out/get/fx/902/list/0/4", (1, "uid-2")),
+            OSC("/eos/out/get/fx/902/list/2/4", ("Square", 50)),
+        ],
+    }
+    gets = {"fx/count": [OSC("/eos/out/get/fx/count", (2,))]}
+    gets.update({f"fx/index/{i}": reply for i, reply in fx.items()})
+    fake = eos(gets=gets)
+    result = await etc_control.list_records("fx", SHOW)
+    assert result["verified"] is True
+    assert [r["id"] for r in result["records"]] == ["901", "902"]
+    assert result["records"][1]["arguments"] == [1, "uid-2", "Square", 50]
+    assert not any(m.address.endswith("/newcmd") for m in fake.sent)
+
+
+async def test_list_records_keeps_sublists_and_flags_gaps(eos):
+    gets = {
+        "group/count": [OSC("/eos/out/get/group/count", (3,))],
+        "group/index/0": [
+            OSC("/eos/out/get/group/1/list/0/3", (0, "uid", "Front")),
+            OSC("/eos/out/get/group/1/channels/list/0/3", (0, "uid", "1-4")),
+        ],
+        "group/index/1": [OSC("/eos/out/get/group/0", (0,))],
+        "group/index/2": [OSC("/eos/out/get/group/3/list/2/5", ("partial",))],
+    }
+    eos(gets=gets)
+    result = await etc_control.list_records("group", SHOW)
+    assert result["verified"] is False
+    assert result["records"][0]["sublists"] == {"channels": [0, "uid", "1-4"]}
+    assert result["missing_indexes"] == [1]
+    assert result["incomplete_indexes"] == [2]
+
+
+async def test_list_records_marks_truncation_and_rejects_unknown_kind(eos):
+    eos(gets={"macro/count": [OSC("/eos/out/get/macro/count", (5,))]})
+    result = await etc_control.list_records("macro", SHOW, limit=1)
+    assert result["truncated"] is True and result["verified"] is False
+    with pytest.raises(ValueError, match="kind must be"):
+        await etc_control.list_records("shell", SHOW)
+
+
 def _cue_packet(cue: int = 20, label: str = "Glow 25%") -> etc_control.OSCMessage:
     args = [
         0,
@@ -585,6 +629,7 @@ async def test_mcp_gateway_exposes_etc_controls(request):
         "etc_select_group",
         "etc_read_cue",
         "etc_play_cue",
+        "etc_list_records",
     } <= tools
 
 
