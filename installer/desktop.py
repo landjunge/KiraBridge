@@ -461,6 +461,9 @@ def _verified_previous_chain(api, args, old, runtime):
                     sys.platform == "darwin"
                     and Path(args.prefix) == canonical_prefix
                     and Path(runtime) == expected_alias_runtime
+                    # Multiple venvs can point at the same base interpreter.
+                    and api.legacy_runtime_path(args, str(expected_alias_runtime.parent))
+                    == str(verified.parent)
                     and expected_alias_runtime.resolve(strict=True) == verified.resolve(strict=True)
                 ):
                     return Path(runtime)
