@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:digital-stepper",
+ "name_en": "Digital Stepper",
+ "name_de": "Digital Stepper",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Digital Stepper",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 74
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1e91fb/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Stepper",
+   "/Library/Application Support/Logic/Plug-In Settings/Digital Stepper",
+   "DefaultPluginMapping.plist: EMAG|0214|0074 = 'Digital Stepper'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_40"]},"status":"ok"},
+  {"key":"balance","param_id":223,"name_en":"Balance","name_de":"Balance","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_224","title_en":"Balance slider","title_de":"Schieberegler „Balance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_224"]},"status":"ok"},
+  {"key":"modulation","param_id":224,"name_en":"Modulation","name_de":"Modulation","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_225","title_en":"Modulation slider","title_de":"Schieberegler „Modulation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_225"]},"status":"ok"},
+  {"key":"harmonics","param_id":225,"name_en":"Harmonics","name_de":"Harmonics","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"harmonic_steps","param_id":226,"name_en":"Harmonic Steps","name_de":"Harmonic Steps","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_227","title_en":"Harmonic Steps slider","title_de":"Schieberegler „Harmonic Steps“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_227"]},"status":"ok"},
+  {"key":"cutoff","param_id":227,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_228","title_en":"Cutoff slider","title_de":"Schieberegler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_228"]},"status":"ok"},
+  {"key":"cutoff_steps","param_id":228,"name_en":"Cutoff Steps","name_de":"Cutoff Steps","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_229","title_en":"Cutoff Steps slider","title_de":"Schieberegler „Cutoff Steps“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_229"]},"status":"ok"},
+  {"key":"duration","param_id":229,"name_en":"Duration","name_de":"Duration","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_74_230","title_en":"Duration slider","title_de":"Schieberegler „Duration“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_74_230"]},"status":"ok"}
+ ]
+}

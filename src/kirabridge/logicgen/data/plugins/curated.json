@@ -1,0 +1,4871 @@
+{
+ "categories": {
+  "amps_pedals": {
+   "en": "Amps and Pedals",
+   "de_menu_candidate": null,
+   "de_manual": "Amps und Pedale",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce13ac472/12.2/mac/15.6"
+  },
+  "delay": {
+   "en": "Delay",
+   "de_menu_candidate": "Delay",
+   "de_manual": "Verzögerungseffekte (Delay)",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcec7e3312c/12.2/mac/15.6"
+  },
+  "distortion": {
+   "en": "Distortion",
+   "de_menu_candidate": null,
+   "de_manual": "Verzerrungseffekte (Distortion)",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce28151a55/12.2/mac/15.6"
+  },
+  "dynamics": {
+   "en": "Dynamics",
+   "de_menu_candidate": "Dynamik",
+   "de_manual": "Dynamikprozessoren",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcef1bee254/12.2/mac/15.6"
+  },
+  "eq": {
+   "en": "EQ",
+   "de_menu_candidate": "EQ",
+   "de_manual": "Equalizer",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce80ed27b0/12.2/mac/15.6"
+  },
+  "filter": {
+   "en": "Filter",
+   "de_menu_candidate": "Filter",
+   "de_manual": "Filtereffekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce08e03573/12.2/mac/15.6"
+  },
+  "imaging": {
+   "en": "Imaging",
+   "de_menu_candidate": null,
+   "de_manual": "Imaging-Prozessoren",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcebdbce359/12.2/mac/15.6"
+  },
+  "metering": {
+   "en": "Metering",
+   "de_menu_candidate": null,
+   "de_manual": "Metering-Werkzeuge",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce3f2e8da4/12.2/mac/15.6"
+  },
+  "modulation": {
+   "en": "Modulation",
+   "de_menu_candidate": "Modulation",
+   "de_manual": "Modulationseffekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce937f292c/12.2/mac/15.6"
+  },
+  "multi_effects": {
+   "en": "Multi Effects",
+   "de_menu_candidate": null,
+   "de_manual": "Multi-Effekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcp285737d3/12.2/mac/15.6"
+  },
+  "pitch": {
+   "en": "Pitch",
+   "de_menu_candidate": "Tonhöhe",
+   "de_manual": "Pitch-Effekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgce3ec4ee85/12.2/mac/15.6"
+  },
+  "reverb": {
+   "en": "Reverb",
+   "de_menu_candidate": "Hall",
+   "de_manual": "Reverb-Effekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcef296924f/12.2/mac/15.6"
+  },
+  "specialized": {
+   "en": "Specialized",
+   "de_menu_candidate": null,
+   "de_manual": "Spezielle Effekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgceea6c9c68/12.2/mac/15.6"
+  },
+  "utility": {
+   "en": "Utility",
+   "de_menu_candidate": null,
+   "de_manual": "Utilities und Werkzeuge",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgceff924d80/12.2/mac/15.6"
+  },
+  "legacy_fx": {
+   "en": "Legacy",
+   "de_menu_candidate": "Ältere Versionen",
+   "de_manual": "Ältere Effekte",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcef5c305d8/12.2/mac/15.6"
+  },
+  "instrument": {
+   "en": "Instrument",
+   "de_menu_candidate": "Instrument",
+   "de_manual": "Instrumente",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgsi6c2728cc/12.2/mac/15.6"
+  },
+  "instrument_utility": {
+   "en": "Utility",
+   "de_menu_candidate": null,
+   "de_manual": "Dienstprogramm-Instrumente",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcpc97c3130/12.2/mac/15.6"
+  },
+  "instrument_legacy": {
+   "en": "Legacy",
+   "de_menu_candidate": "Ältere Versionen",
+   "de_manual": "Ältere Instrumente",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgsife1e9f7b/12.2/mac/15.6"
+  },
+  "midi_fx": {
+   "en": "MIDI FX",
+   "de_menu_candidate": "MIDI-FX",
+   "de_manual": "MIDI-Plug-ins",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcef1c11e8f/12.2/mac/15.6"
+  },
+  "pedal": {
+   "en": "Pedalboard",
+   "de_menu_candidate": null,
+   "de_manual": "Pedalboard – Effektpedale",
+   "manual": "https://support.apple.com/de-de/guide/logicpro/lgcp2db2fc01/12.2/mac/15.6"
+  }
+ },
+ "plugins": {
+  "Amp Designer": {
+   "kind": "audio_fx",
+   "category_en": "Amps and Pedals",
+   "category_de": "Amps und Pedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Amp Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a465a/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2d51/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2574/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Bass Amp Designer": {
+   "kind": "audio_fx",
+   "category_en": "Amps and Pedals",
+   "category_de": "Amps und Pedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Bass Amp Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce4dba125b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce009c19aa/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Pedalboard": {
+   "kind": "audio_fx",
+   "category_en": "Amps and Pedals",
+   "category_de": "Amps und Pedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2681/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "notes": "Container für die Pedale (eigene Einträge mit standalone=false)"
+  },
+  "Delay Designer": {
+   "kind": "audio_fx",
+   "category_en": "Delay",
+   "category_de": "Verzögerungseffekte (Delay)",
+   "menu_path_en": "Audio FX > Delay > Delay Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef18b8dc5/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Echo": {
+   "kind": "audio_fx",
+   "category_en": "Delay",
+   "category_de": "Verzögerungseffekte (Delay)",
+   "menu_path_en": "Audio FX > Delay > Echo",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef18b92b0/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Sample Delay": {
+   "kind": "audio_fx",
+   "category_en": "Delay",
+   "category_de": "Verzögerungseffekte (Delay)",
+   "menu_path_en": "Audio FX > Delay > Sample Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef18b8738/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Stereo Delay": {
+   "kind": "audio_fx",
+   "category_en": "Delay",
+   "category_de": "Verzögerungseffekte (Delay)",
+   "menu_path_en": "Audio FX > Delay > Stereo Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef18b892f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Tape Delay": {
+   "kind": "audio_fx",
+   "category_en": "Delay",
+   "category_de": "Verzögerungseffekte (Delay)",
+   "menu_path_en": "Audio FX > Delay > Tape Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef18b8994/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Bitcrusher": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Bitcrusher",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f27c/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ChromaGlow": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > ChromaGlow",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp0a30400b/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Clip Distortion": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Clip Distortion",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f334/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Distortion": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Distortion",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f484/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f53c/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2181dc1/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Distortion II": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Distortion II",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f53c/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Overdrive": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Overdrive",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f10b/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Phase Distortion": {
+   "kind": "audio_fx",
+   "category_en": "Distortion",
+   "category_de": "Verzerrungseffekte (Distortion)",
+   "menu_path_en": "Audio FX > Distortion > Phase Distortion",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f3ed/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Adaptive Limiter": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Adaptive Limiter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1becbb8/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Compressor": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Compressor",
+   "menu_path_de": null,
+   "menu_status": "Handbuch (DE, 12.2) nennt „Dynamics“ > „Compressor“ im Menü „Audioeffekte“; Localizable.strings übersetzt teils anders (z. B. Dynamics→Dynamik) – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcec5af48de/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bec0a5/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "depth": "tief",
+   "controls": {
+    "0": {
+     "key": "threshold_db",
+     "name_en": "Threshold",
+     "name_de": "Threshold",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Pegel, ab dem der Kompressor das Signal absenkt.",
+     "range": {
+      "min": null,
+      "max": 0.0,
+      "basis": "oberhalb 0 dBFS sinnlos; Untergrenze unbelegt"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     }
+    },
+    "1": {
+     "key": "ratio",
+     "name_en": "Ratio",
+     "name_de": "Ratio",
+     "type": "knob",
+     "unit": ":1",
+     "function_de": "Verhältnis der Pegelabsenkung oberhalb des Thresholds (z. B. 4 = 4:1).",
+     "range": {
+      "min": 1.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "note": "Presets belegen Höchstwert 30.0"
+    },
+    "2": {
+     "key": "attack_ms",
+     "name_en": "Attack",
+     "name_de": "Attack",
+     "type": "knob",
+     "unit": "ms",
+     "function_de": "Reaktionszeit, bis die Kompression nach Überschreiten des Thresholds greift.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     }
+    },
+    "3": {
+     "key": "release_ms",
+     "name_en": "Release",
+     "name_de": "Release",
+     "type": "knob",
+     "unit": "ms",
+     "function_de": "Zeit, bis die Absenkung nach Unterschreiten des Thresholds endet.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Wirkt zusammen mit auto_release (param 13), wenn dieser aktiv ist."
+     ]
+    },
+    "4": {
+     "key": "makeup_db",
+     "name_en": "Make Up",
+     "name_de": "Make Up",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Verstärkung nach der Kompression (in CSParameterOrder 'Gain' genannt).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Auto Gain (param 7) gleicht zusätzlich automatisch aus."
+     ]
+    },
+    "5": {
+     "key": "knee",
+     "name_en": "Knee",
+     "name_de": "Knee",
+     "type": "knob",
+     "unit": "",
+     "function_de": "Übergang am Threshold: niedrig = hartes, hoch = weiches Einsetzen.",
+     "range": {
+      "min": 0.0,
+      "max": 1.0,
+      "basis": "Werkspresets und #default.pst nutzen 0–1; live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     }
+    },
+    "6": {
+     "key": "peak_rms",
+     "name_en": "Peak/RMS",
+     "name_de": "Peak/RMS",
+     "type": "switch",
+     "function_de": "Erkennung über Signalspitzen (Peak) oder Mittelwert (RMS).",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Peak"
+       },
+       {
+        "value": 1,
+        "label": "RMS"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets), Zuordnung Peak/RMS unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     }
+    },
+    "7": {
+     "key": "auto_gain",
+     "name_en": "Auto Gain",
+     "name_de": "Auto Gain",
+     "type": "buttons",
+     "function_de": "Automatischer Pegelausgleich: Off, 0 dB oder -12 dB.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "0 dB"
+       },
+       {
+        "value": 2,
+        "label": "-12 dB"
+       }
+      ],
+      "code_status": "Codes 0/1/2 belegt (Presets), Reihenfolge wie Tasten angenommen – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Beeinflusst den hörbaren Pegel zusätzlich zu makeup_db (param 4)."
+     ]
+    },
+    "8": {
+     "key": "distortion",
+     "name_en": "Distortion",
+     "name_de": "Distortion",
+     "type": "knob",
+     "function_de": "Clipping-Art oberhalb 0 dB: Off, Soft, Hard oder Clip.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "Soft"
+       },
+       {
+        "value": 2,
+        "label": "Hard"
+       },
+       {
+        "value": 3,
+        "label": "Clip"
+       }
+      ],
+      "code_status": "Codes 0–3 belegt (Presets), Zuordnung in Handbuchreihenfolge angenommen – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcec5af48de/12.2/mac/15.6"
+     }
+    },
+    "9": {
+     "key": "circuit_type",
+     "name_en": "Circuit Type",
+     "name_de": "Circuit Type",
+     "type": "buttons",
+     "function_de": "Emuliertes Kompressor-Modell; ändert Regelverhalten und sichtbare Parameter.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Platinum Digital"
+       },
+       {
+        "value": 1,
+        "label": "Studio VCA"
+       },
+       {
+        "value": 2,
+        "label": "Studio FET"
+       },
+       {
+        "value": 4,
+        "label": "Vintage VCA"
+       },
+       {
+        "value": 5,
+        "label": "Vintage FET"
+       },
+       {
+        "value": 6,
+        "label": "Vintage Opto"
+       },
+       {
+        "value": 8,
+        "label": "Classic VCA"
+       }
+      ],
+      "code_status": "Codes aus Werkspresets abgeleitet (Ordner-/Presetnamen 'Type R'→1, 'Type U'→2, 'VCA'→4, 'FET'→5, 'Opto'→6, 'Classic'→8); Codes 3 und 7 nicht beobachtet – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Handbuch: nicht jeder Parameter ist in jedem Modell verfügbar.",
+      "Wechsel aktualisiert die Oberfläche (sichtbare Regler ändern sich)."
+     ]
+    },
+    "10": {
+     "key": "sidechain_detection",
+     "name_en": "Detection",
+     "name_de": "Detection",
+     "type": "buttons",
+     "function_de": "Stereo-Erkennung: Max (lauterer Kanal) oder Sum (Summe beider Kanäle).",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Max"
+       },
+       {
+        "value": 1,
+        "label": "Sum"
+       }
+      ],
+      "code_status": "nur Code 0 in Presets beobachtet – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     }
+    },
+    "11": {
+     "key": "limiter_threshold_db",
+     "name_en": "Limiter Threshold",
+     "name_de": "Limiter Threshold",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Schwelle des eingebauten Limiters.",
+     "range": {
+      "min": null,
+      "max": 0.0,
+      "basis": "oberhalb 0 dBFS sinnlos; Untergrenze unbelegt"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcec5af48de/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn limiter (param 12) eingeschaltet ist."
+     ]
+    },
+    "12": {
+     "key": "limiter",
+     "name_en": "Limiter",
+     "name_de": "Limiter",
+     "type": "switch",
+     "function_de": "Schaltet den eingebauten Limiter am Ausgang ein/aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcec5af48de/12.2/mac/15.6"
+     }
+    },
+    "13": {
+     "key": "auto_release",
+     "name_en": "Auto Release",
+     "name_de": "Auto Release",
+     "type": "switch",
+     "function_de": "Passt die Release-Zeit automatisch an das Material an.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Verhalten hängt vom Release-Wert (param 3) ab."
+     ]
+    },
+    "14": {
+     "key": "param_14",
+     "name_en": "Parameter 14",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (immer 0), aber weder in CSParameterOrder noch QuickHelp benannt"
+    },
+    "15": {
+     "key": "sidechain_filter",
+     "name_en": "Filter (Activity)",
+     "name_de": "Filter",
+     "type": "buttons",
+     "function_de": "Sidechain-Filter ein/aus bzw. Abhören (Listen).",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Off"
+       },
+       {
+        "value": null,
+        "label": "On"
+       },
+       {
+        "value": null,
+        "label": "Listen"
+       }
+      ],
+      "code_status": "Codes unbelegt (Presets nur 0) – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     },
+     "note": "CSParameterOrder nennt den Parameter 'Activity'"
+    },
+    "16": {
+     "key": "sidechain_filter_mode",
+     "name_en": "Mode",
+     "name_de": "Filtermodus",
+     "type": "knob",
+     "function_de": "Filtertyp für das Sidechain-Signal.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "LP"
+       },
+       {
+        "value": 1,
+        "label": "BP"
+       },
+       {
+        "value": 2,
+        "label": "HP"
+       },
+       {
+        "value": 3,
+        "label": "ParEQ"
+       },
+       {
+        "value": 4,
+        "label": "HS"
+       }
+      ],
+      "code_status": "Codes 0 und 2 beobachtet; Zuordnung in Handbuchreihenfolge angenommen – unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn sidechain_filter (param 15) aktiv ist."
+     ]
+    },
+    "17": {
+     "key": "sidechain_freq_hz",
+     "name_en": "Frequency",
+     "name_de": "Frequency",
+     "type": "knob",
+     "unit": "Hz",
+     "function_de": "Mittenfrequenz des Sidechain-Filters.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam bei aktivem Sidechain-Filter (param 15)."
+     ]
+    },
+    "18": {
+     "key": "sidechain_q",
+     "name_en": "Q",
+     "name_de": "Q",
+     "type": "knob",
+     "unit": "",
+     "function_de": "Bandbreite des Sidechain-Filters.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam bei aktivem Sidechain-Filter (param 15)."
+     ]
+    },
+    "19": {
+     "key": "sidechain_gain",
+     "name_en": "Gain",
+     "name_de": "Gain",
+     "type": "knob",
+     "function_de": "Verstärkung des Sidechain-Signals.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6"
+     },
+     "note": "Einheit unbelegt: Presets speichern nur 0–1, Handbuch nennt keine Einheit",
+     "dependencies": [
+      "Nur bei ParEQ/HS-Filter sinnvoll (Handbuch nennt keine Einschränkung) – live prüfen"
+     ]
+    },
+    "20": {
+     "key": "param_20",
+     "name_en": "Parameter 20",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (immer 0), unbenannt"
+    },
+    "21": {
+     "key": "param_21",
+     "name_en": "Parameter 21",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (immer 0), unbenannt"
+    },
+    "22": {
+     "key": "param_22",
+     "name_en": "Parameter 22",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (Werte 1–3), unbenannt; evtl. Anzeige-/Ansichtszustand"
+    },
+    "23": {
+     "key": "param_23",
+     "name_en": "Parameter 23",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (immer 0), unbenannt"
+    },
+    "24": {
+     "key": "mix_pct",
+     "name_en": "Mix",
+     "name_de": "Mix",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Verhältnis trockenes zu komprimiertem Signal (Parallelkompression).",
+     "range": {
+      "min": 0.0,
+      "max": 100.0,
+      "basis": "Prozentwert; #default.pst = 100"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcec5af48de/12.2/mac/15.6"
+     }
+    },
+    "25": {
+     "key": "param_25",
+     "name_en": "Parameter 25",
+     "type": "unknown",
+     "status": "unverified",
+     "note": "Im Preset belegt (0–4 in 0,5er-Schritten), unbenannt"
+    },
+    "26": {
+     "key": "input_gain_db",
+     "name_en": "Input Gain",
+     "name_de": "Input Gain",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Pegel am Eingang des Kompressors.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "status": "ok",
+     "note": "Name nur aus QuickHelp (154_0_27) + Handbuch, nicht in CSParameterOrder"
+    },
+    "27": {
+     "key": "output_gain_db",
+     "name_en": "Output Gain",
+     "name_de": "Output Gain",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Gesamtpegel am Ausgang des Kompressors.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "status": "ok",
+     "note": "Name nur aus QuickHelp (154_0_28) + Handbuch, nicht in CSParameterOrder"
+    },
+    "28": {
+     "key": "gain_reduction_meter",
+     "name_en": "Gain Reduction",
+     "name_de": "Gain Reduction",
+     "type": "display",
+     "function_de": "Anzeige der aktuellen Pegelreduktion (Meter oder Graph).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "status": "display",
+     "installed": {
+      "status": "ja",
+      "evidence": [
+       "QuickHelp.plist: 154_0_29_0"
+      ]
+     },
+     "kirabridge": {
+      "readable": "unbekannt – live zu prüfen",
+      "settable": "nein",
+      "confirmable": "nein"
+     },
+     "note": "QuickHelp 154_0_29 (= ID 28) bezeichnet die Anzeige; ob ID 28 zusätzlich einen gespeicherten Zustand (Meter/Graph) trägt, ist unbelegt"
+    },
+    "sidechain_source": {
+     "name_en": "Side Chain",
+     "name_de": "Sidechain",
+     "type": "menu",
+     "function_de": "Wahl der externen Sidechain-Quelle im Kopf des Plug-in-Fensters.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce0b2501de/12.2/mac/15.6",
+      "note": "Handbuch: ohne Quelle dient das eigene Eingangssignal"
+     },
+     "installed": {
+      "status": "ja",
+      "evidence": [
+       "MADSP.framework de.lproj/Localizable.strings: CompressorSideChainDefaultItemName = 'Intern'"
+      ]
+     },
+     "status": "missing",
+     "note": "Kein Plug-in-Parameter (Kopfzeilenmenü); nicht über param_id setzbar"
+    },
+    "view_sidechain_output": {
+     "name_en": "Side Chain / Output",
+     "type": "buttons",
+     "function_de": "Umschalten der rechten Ansicht zwischen Sidechain- und Output-Parametern.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcead9636ef/12.2/mac/15.6"
+     },
+     "status": "display",
+     "installed": {
+      "status": "ja",
+      "evidence": [
+       "QuickHelp.plist: 154_0_SideChainView, 154_0_OutputScale"
+      ]
+     },
+     "note": "Nur Ansicht; ändert keinen Klangparameter"
+    }
+   },
+   "formats": {
+    "values": [
+     "Mono",
+     "Stereo",
+     "Mono→Stereo (unbelegt)"
+    ],
+    "status": "unbekannt – live zu prüfen"
+   }
+  },
+  "DeEsser 2": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > DeEsser 2",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bec850/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Enveloper": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Enveloper",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bec322/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Expander": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Expander",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bee3e7/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Limiter": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Limiter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1becd08/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Multipressor": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Multipressor",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bedfc6/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bed6ed/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Noise Gate": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Noise Gate",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bececd/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bec259/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Surround Compressor": {
+   "kind": "audio_fx",
+   "category_en": "Dynamics",
+   "category_de": "Dynamikprozessoren",
+   "menu_path_en": "Audio FX > Dynamics > Surround Compressor",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bed4f6/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Channel EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Channel EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edce5b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce4d903493/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "depth": "tief",
+   "controls": {
+    "0": {
+     "key": "low_cut_on",
+     "name_en": "Low Cut On/Off",
+     "name_de": "Band 1 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 1 (Low Cut) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "1": {
+     "key": "low_cut_freq_hz",
+     "name_en": "Low Cut Frequency",
+     "name_de": "Band 1 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 1.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn low_cut_on (param 0) an ist."
+     ]
+    },
+    "2": {
+     "key": "low_cut_slope",
+     "name_en": "Low Cut Slope",
+     "name_de": "Band 1 Slope",
+     "type": "slider",
+     "unit": "dB/Okt (Index)",
+     "function_de": "Flankensteilheit des Filters (Gain/Slope-Regler).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "note": "Gespeichert als Index (Presets z. B. 2.0); Zuordnung zu dB/Okt unbekannt – live zu prüfen"
+    },
+    "3": {
+     "key": "low_cut_q",
+     "name_en": "Low Cut Q-Factor",
+     "name_de": "Band 1 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 1.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Ohne Funktion bei Slope 6 dB/Okt (Handbuch)."
+     ]
+    },
+    "4": {
+     "key": "low_shelf_on",
+     "name_en": "Low Shelf On/Off",
+     "name_de": "Band 2 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 2 (Low Shelf) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "5": {
+     "key": "low_shelf_freq_hz",
+     "name_en": "Low Shelf Frequency",
+     "name_de": "Band 2 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 2.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn low_shelf_on (param 4) an ist."
+     ]
+    },
+    "6": {
+     "key": "low_shelf_gain_db",
+     "name_en": "Low Shelf Gain",
+     "name_de": "Band 2 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 2.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn low_shelf_on (param 4) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "7": {
+     "key": "low_shelf_q",
+     "name_en": "Low Shelf Q-Factor",
+     "name_de": "Band 2 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 2.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "8": {
+     "key": "peak1_on",
+     "name_en": "Peak 1 On/Off",
+     "name_de": "Band 3 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 3 (Peak 1) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "9": {
+     "key": "peak1_freq_hz",
+     "name_en": "Peak 1 Frequency",
+     "name_de": "Band 3 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 3.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak1_on (param 8) an ist."
+     ]
+    },
+    "10": {
+     "key": "peak1_gain_db",
+     "name_en": "Peak 1 Gain",
+     "name_de": "Band 3 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 3.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak1_on (param 8) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "11": {
+     "key": "peak1_q",
+     "name_en": "Peak 1 Q-Factor",
+     "name_de": "Band 3 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 3.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "12": {
+     "key": "peak2_on",
+     "name_en": "Peak 2 On/Off",
+     "name_de": "Band 4 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 4 (Peak 2) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "13": {
+     "key": "peak2_freq_hz",
+     "name_en": "Peak 2 Frequency",
+     "name_de": "Band 4 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 4.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak2_on (param 12) an ist."
+     ]
+    },
+    "14": {
+     "key": "peak2_gain_db",
+     "name_en": "Peak 2 Gain",
+     "name_de": "Band 4 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 4.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak2_on (param 12) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "15": {
+     "key": "peak2_q",
+     "name_en": "Peak 2 Q-Factor",
+     "name_de": "Band 4 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 4.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "16": {
+     "key": "peak3_on",
+     "name_en": "Peak 3 On/Off",
+     "name_de": "Band 5 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 5 (Peak 3) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "17": {
+     "key": "peak3_freq_hz",
+     "name_en": "Peak 3 Frequency",
+     "name_de": "Band 5 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 5.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak3_on (param 16) an ist."
+     ]
+    },
+    "18": {
+     "key": "peak3_gain_db",
+     "name_en": "Peak 3 Gain",
+     "name_de": "Band 5 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 5.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak3_on (param 16) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "19": {
+     "key": "peak3_q",
+     "name_en": "Peak 3 Q-Factor",
+     "name_de": "Band 5 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 5.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "20": {
+     "key": "peak4_on",
+     "name_en": "Peak 4 On/Off",
+     "name_de": "Band 6 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 6 (Peak 4) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "21": {
+     "key": "peak4_freq_hz",
+     "name_en": "Peak 4 Frequency",
+     "name_de": "Band 6 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 6.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak4_on (param 20) an ist."
+     ]
+    },
+    "22": {
+     "key": "peak4_gain_db",
+     "name_en": "Peak 4 Gain",
+     "name_de": "Band 6 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 6.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn peak4_on (param 20) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "23": {
+     "key": "peak4_q",
+     "name_en": "Peak 4 Q-Factor",
+     "name_de": "Band 6 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 6.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "24": {
+     "key": "high_shelf_on",
+     "name_en": "High Shelf On/Off",
+     "name_de": "Band 7 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 7 (High Shelf) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "25": {
+     "key": "high_shelf_freq_hz",
+     "name_en": "High Shelf Frequency",
+     "name_de": "Band 7 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 7.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn high_shelf_on (param 24) an ist."
+     ]
+    },
+    "26": {
+     "key": "high_shelf_gain_db",
+     "name_en": "High Shelf Gain",
+     "name_de": "Band 7 Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Anhebung/Absenkung von Band 7.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn high_shelf_on (param 24) an ist.",
+      "Q-Couple (param 41) kann Q beim Ändern mitführen."
+     ]
+    },
+    "27": {
+     "key": "high_shelf_q",
+     "name_en": "High Shelf Q-Factor",
+     "name_de": "Band 7 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 7.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": null
+    },
+    "28": {
+     "key": "high_cut_on",
+     "name_en": "High Cut On/Off",
+     "name_de": "Band 8 On/Off",
+     "type": "switch",
+     "function_de": "Schaltet Band 8 (High Cut) ein oder aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "29": {
+     "key": "high_cut_freq_hz",
+     "name_en": "High Cut Frequency",
+     "name_de": "Band 8 Frequency",
+     "type": "slider",
+     "unit": "Hz",
+     "function_de": "Frequenz von Band 8.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn high_cut_on (param 28) an ist."
+     ]
+    },
+    "30": {
+     "key": "high_cut_slope",
+     "name_en": "High Cut Slope",
+     "name_de": "Band 8 Slope",
+     "type": "slider",
+     "unit": "dB/Okt (Index)",
+     "function_de": "Flankensteilheit des Filters (Gain/Slope-Regler).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "note": "Gespeichert als Index (Presets z. B. 2.0); Zuordnung zu dB/Okt unbekannt – live zu prüfen"
+    },
+    "31": {
+     "key": "high_cut_q",
+     "name_en": "High Cut Q-Factor",
+     "name_de": "Band 8 Q",
+     "type": "slider",
+     "function_de": "Güte/Bandbreite von Band 8.",
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Ohne Funktion bei Slope 6 dB/Okt (Handbuch)."
+     ]
+    },
+    "32": {
+     "key": "master_gain_db",
+     "name_en": "Master Gain",
+     "name_de": "Master Gain",
+     "type": "slider",
+     "unit": "dB",
+     "function_de": "Gesamtausgangspegel nach dem EQ.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "33": {
+     "key": "analyzer_on",
+     "name_en": "Analyzer On/Off",
+     "name_de": "Analyzer",
+     "type": "switch",
+     "function_de": "Schaltet die Spektralanzeige ein/aus (kein Klangeinfluss).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "38": {
+     "key": "analyzer_position",
+     "name_en": "Analyzer Position",
+     "name_de": "Analyzer Pre/Post",
+     "type": "switch",
+     "function_de": "Spektrum vor oder nach dem EQ anzeigen.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur sichtbar, wenn analyzer_on (param 33) an ist."
+     ]
+    },
+    "41": {
+     "key": "q_couple",
+     "name_en": "Gain-Q coupling",
+     "name_de": "Q-Couple",
+     "type": "switch",
+     "function_de": "Passt Q beim Ändern des Gain automatisch an.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     }
+    },
+    "42": {
+     "key": "q_couple_strength",
+     "name_en": "Gain-Q Couple Strength",
+     "type": "menu",
+     "function_de": "Stärke der Gain-Q-Kopplung (Kontextmenü).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn q_couple (param 41) an ist."
+     ]
+    },
+    "44": {
+     "key": "hq",
+     "name_en": "HQ",
+     "name_de": "HQ",
+     "type": "switch",
+     "function_de": "Oversampling ein/aus.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "status": "ok",
+     "note": "ID nur aus QuickHelp-Nummerierung (236_0_45), nicht in CSParameterOrder"
+    },
+    "45": {
+     "key": "processing",
+     "name_en": "Processing",
+     "name_de": "Processing",
+     "type": "menu",
+     "function_de": "Stereo/Left/Right/Mid/Side-Bearbeitung.",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Stereo"
+       },
+       {
+        "value": null,
+        "label": "Left Only"
+       },
+       {
+        "value": null,
+        "label": "Right Only"
+       },
+       {
+        "value": null,
+        "label": "Mid Only"
+       },
+       {
+        "value": null,
+        "label": "Side Only"
+       }
+      ],
+      "code_status": "unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef1edc1d7/12.2/mac/15.6"
+     },
+     "status": "ok",
+     "note": "ID nur aus QuickHelp-Nummerierung (236_0_46), nicht in CSParameterOrder; Codes unbelegt"
+    }
+   },
+   "formats": {
+    "values": null,
+    "status": "unbekannt – live zu prüfen"
+   }
+  },
+  "Linear Phase EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Linear Phase EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edd389/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpcba859d3/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcee0405412/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Match EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Match EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edbfbe/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edbd51/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edc5c5/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Single Band EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Single Band EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edd13d/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Console EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Vintage Console EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp2d56e64b/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Graphic EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Vintage Graphic EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp75436181/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Tube EQ": {
+   "kind": "audio_fx",
+   "category_en": "EQ",
+   "category_de": "Equalizer",
+   "menu_path_en": "Audio FX > EQ > Vintage Tube EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp137f13da/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "AutoFilter": {
+   "kind": "audio_fx",
+   "category_en": "Filter",
+   "category_de": "Filtereffekte",
+   "menu_path_en": "Audio FX > Filter > AutoFilter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2180ee0/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "EVOC 20 Filterbank": {
+   "kind": "audio_fx",
+   "category_en": "Filter",
+   "category_de": "Filtereffekte",
+   "menu_path_en": "Audio FX > Filter > EVOC 20 Filterbank",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef217f834/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "EVOC 20 TrackOscillator": {
+   "kind": "audio_fx",
+   "category_en": "Filter",
+   "category_de": "Filtereffekte",
+   "menu_path_en": "Audio FX > Filter > EVOC 20 TrackOscillator",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef21816be/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2181c3f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Fuzz-Wah": {
+   "kind": "audio_fx",
+   "category_en": "Filter",
+   "category_de": "Filtereffekte",
+   "menu_path_en": "Audio FX > Filter > Fuzz-Wah",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef218029f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Spectral Gate": {
+   "kind": "audio_fx",
+   "category_en": "Filter",
+   "category_de": "Filtereffekte",
+   "menu_path_en": "Audio FX > Filter > Spectral Gate",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2180970/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2180464/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Binaural Post-Processing": {
+   "kind": "audio_fx",
+   "category_en": "Imaging",
+   "category_de": "Imaging-Prozessoren",
+   "menu_path_en": "Audio FX > Imaging > Binaural Post-Processing",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef240d802/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Direction Mixer": {
+   "kind": "audio_fx",
+   "category_en": "Imaging",
+   "category_de": "Imaging-Prozessoren",
+   "menu_path_en": "Audio FX > Imaging > Direction Mixer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef240d9d7/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Stereo Spread": {
+   "kind": "audio_fx",
+   "category_en": "Imaging",
+   "category_de": "Imaging-Prozessoren",
+   "menu_path_en": "Audio FX > Imaging > Stereo Spread",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef240df26/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifdc005b4/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifbfa5311/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "BPM Counter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > BPM Counter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f3fd9/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Correlation Meter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > Correlation Meter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f430f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Level Meter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > Level Meter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f3e79/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f3f21/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Loudness Meter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > Loudness Meter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce12d9d256/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "MultiMeter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > MultiMeter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f4a02/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Surround MultiMeter": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > Surround MultiMeter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f484d/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Tuner": {
+   "kind": "audio_fx",
+   "category_en": "Metering",
+   "category_de": "Metering-Werkzeuge",
+   "menu_path_en": "Audio FX > Metering > Tuner",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef24f3d8e/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Chorus": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Chorus",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d395/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc1b9a9e/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Ensemble": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Ensemble",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d7f9/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Flanger": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Flanger",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266e2fc/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Microphaser": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Microphaser",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266dbd7/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Modulation Delay": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Modulation Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266dca0/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Phaser": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Phaser",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266e1ef/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc1ba0d7/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Ringshifter": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Ringshifter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d070/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266e03b/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Rotor Cabinet": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Rotor Cabinet",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d84d/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsi2440254a/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Scanner Vibrato": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Scanner Vibrato",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266e44b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsia12b335/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Spreader": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Spreader",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d1f2/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Tremolo": {
+   "kind": "audio_fx",
+   "category_en": "Modulation",
+   "category_de": "Modulationseffekte",
+   "menu_path_en": "Audio FX > Modulation > Tremolo",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a3ca7/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef266d9be/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc1b9de5/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Beat Breaker": {
+   "kind": "audio_fx",
+   "category_en": "Multi Effects",
+   "category_de": "Multi-Effekte",
+   "menu_path_en": "Audio FX > Multi Effects > Beat Breaker",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpd8d5d067/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Phat FX": {
+   "kind": "audio_fx",
+   "category_en": "Multi Effects",
+   "category_de": "Multi-Effekte",
+   "menu_path_en": "Audio FX > Multi Effects > Phat FX",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp513b364e/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpaeb73556/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpb1f9d902/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Remix FX": {
+   "kind": "audio_fx",
+   "category_en": "Multi Effects",
+   "category_de": "Multi-Effekte",
+   "menu_path_en": "Audio FX > Multi Effects > Remix FX",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpe9906785/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Step FX": {
+   "kind": "audio_fx",
+   "category_en": "Multi Effects",
+   "category_de": "Multi-Effekte",
+   "menu_path_en": "Audio FX > Multi Effects > Step FX",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp0d39db81/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp88387107/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Pitch Correction": {
+   "kind": "audio_fx",
+   "category_en": "Pitch",
+   "category_de": "Pitch-Effekte",
+   "menu_path_en": "Audio FX > Pitch > Pitch Correction",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2835dcc/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2835c07/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Pitch Shifter": {
+   "kind": "audio_fx",
+   "category_en": "Pitch",
+   "category_de": "Pitch-Effekte",
+   "menu_path_en": "Audio FX > Pitch > Pitch Shifter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce2a28541a/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce433fa9b0/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vocal Transformer": {
+   "kind": "audio_fx",
+   "category_en": "Pitch",
+   "category_de": "Pitch-Effekte",
+   "menu_path_en": "Audio FX > Pitch > Vocal Transformer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2835aea/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef28352ca/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcebe59db4a/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ChromaVerb": {
+   "kind": "audio_fx",
+   "category_en": "Reverb",
+   "category_de": "Reverb-Effekte",
+   "menu_path_en": "Audio FX > Reverb > ChromaVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp304c206a/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp0f5cd663/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp779bc314/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpe44e3b28/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "depth": "tief",
+   "controls": {
+    "0": {
+     "key": "dry_pct",
+     "name_en": "Dry",
+     "name_de": "Dry",
+     "type": "slider",
+     "unit": "%",
+     "function_de": "Pegel des unbearbeiteten Signals.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     },
+     "note": "Einheit % aus Presetwerten (62–100) gefolgert"
+    },
+    "1": {
+     "key": "wet_pct",
+     "name_en": "Wet",
+     "name_de": "Wet",
+     "type": "slider",
+     "unit": "%",
+     "function_de": "Pegel des Hallsignals.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     },
+     "note": "Einheit % aus Presetwerten (10–100) gefolgert"
+    },
+    "2": {
+     "key": "room_type",
+     "name_en": "Room Type",
+     "name_de": "Room Type",
+     "type": "menu",
+     "function_de": "Hallalgorithmus; bestimmt Grundklang und Regelbereiche.",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Room"
+       },
+       {
+        "value": null,
+        "label": "Chamber"
+       },
+       {
+        "value": null,
+        "label": "Concert Hall"
+       },
+       {
+        "value": null,
+        "label": "Theater"
+       },
+       {
+        "value": null,
+        "label": "Synth Hall"
+       },
+       {
+        "value": null,
+        "label": "Digital"
+       },
+       {
+        "value": null,
+        "label": "Dark Room"
+       },
+       {
+        "value": null,
+        "label": "Dense Room"
+       },
+       {
+        "value": null,
+        "label": "Smooth Space"
+       },
+       {
+        "value": null,
+        "label": "Vocal Hall"
+       },
+       {
+        "value": null,
+        "label": "Reflective Hall"
+       },
+       {
+        "value": null,
+        "label": "Airy"
+       },
+       {
+        "value": null,
+        "label": "FX - Strange Room"
+       },
+       {
+        "value": null,
+        "label": "FX - Bloomy"
+       }
+      ],
+      "code_status": "14 Typen dokumentiert, Presets nutzen Codes 0–13; Zuordnung Code→Typ unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcpe44e3b28/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Bestimmt, ob attack (param 7) Lautstärke oder Dichte-Aufbau steuert."
+     ]
+    },
+    "3": {
+     "key": "predelay_ms",
+     "name_en": "Predelay",
+     "name_de": "Predelay",
+     "type": "field",
+     "unit": "ms",
+     "function_de": "Abstand zwischen Originalsignal und ersten Reflexionen.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     },
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "note": "Einheit ms angenommen (Presets 0–75) – live prüfen",
+     "dependencies": [
+      "Bei predelay_sync (param 4) an: Tempo-Notenwerte statt Zeit."
+     ]
+    },
+    "4": {
+     "key": "predelay_sync",
+     "name_en": "Predelay Sync",
+     "name_de": "Predelay Sync",
+     "type": "switch",
+     "function_de": "Predelay auf Tempowerte beschränken.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "5": {
+     "key": "decay_s",
+     "name_en": "Decay",
+     "name_de": "Decay",
+     "type": "knob",
+     "unit": "s",
+     "function_de": "Ausklingzeit des Halls.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     },
+     "range": {
+      "min": 0.0,
+      "max": null,
+      "basis": "logisch zwingend (Einheit/Definition), echte Reglergrenzen live zu prüfen"
+     },
+     "note": "Einheit s angenommen (Presets 0,25–14) – live prüfen",
+     "dependencies": [
+      "Frequenzabhängig über Damping-EQ (params 23–34)."
+     ]
+    },
+    "6": {
+     "key": "decay_sync",
+     "name_en": "DecayTime Sync",
+     "name_de": "Decay Sync",
+     "type": "switch",
+     "function_de": "Decay auf Tempowerte beschränken.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "7": {
+     "key": "attack",
+     "name_en": "Attack",
+     "name_de": "Attack",
+     "type": "knob",
+     "function_de": "Aufbau von Lautstärke bzw. Dichte des Halls (je nach Raumtyp).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "8": {
+     "key": "size",
+     "name_en": "Size",
+     "name_de": "Size",
+     "type": "knob",
+     "function_de": "Raumgröße.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "9": {
+     "key": "density",
+     "name_en": "Density",
+     "name_de": "Density",
+     "type": "knob",
+     "function_de": "Dichte früher und später Reflexionen.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "10": {
+     "key": "distance",
+     "name_en": "Distance",
+     "name_de": "Distance",
+     "type": "knob",
+     "function_de": "Wahrgenommene Entfernung der Quelle.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     }
+    },
+    "15": {
+     "key": "freeze",
+     "name_en": "Freeze",
+     "name_de": "Freeze",
+     "type": "switch",
+     "function_de": "Hall endlos weiterlaufen lassen.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp11de9ce7/12.2/mac/15.6"
+     },
+     "note": "QuickHelp 287_0_16 heißt 'Extended button' – Zuordnung live prüfen"
+    }
+   },
+   "formats": {
+    "values": null,
+    "status": "unbekannt – live zu prüfen"
+   }
+  },
+  "EnVerb": {
+   "kind": "audio_fx",
+   "category_en": "Reverb",
+   "category_de": "Reverb-Effekte",
+   "menu_path_en": "Audio FX > Reverb > EnVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef29696a2/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Quantec Room Simulator": {
+   "kind": "audio_fx",
+   "category_en": "Reverb",
+   "category_de": "Reverb-Effekte",
+   "menu_path_en": "Audio FX > Reverb > Quantec Room Simulator",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpd2222833/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "SilverVerb": {
+   "kind": "audio_fx",
+   "category_en": "Reverb",
+   "category_de": "Reverb-Effekte",
+   "menu_path_en": "Audio FX > Reverb > SilverVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef29693d1/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Space Designer": {
+   "kind": "audio_fx",
+   "category_en": "Reverb",
+   "category_de": "Reverb-Effekte",
+   "menu_path_en": "Audio FX > Reverb > Space Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce357aa791/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2af5621/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Exciter": {
+   "kind": "audio_fx",
+   "category_en": "Specialized",
+   "category_de": "Spezielle Effekte",
+   "menu_path_en": "Audio FX > Specialized > Exciter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe1b9/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "SubBass": {
+   "kind": "audio_fx",
+   "category_en": "Specialized",
+   "category_de": "Spezielle Effekte",
+   "menu_path_en": "Audio FX > Specialized > SubBass",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe21e/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Auto Sampler": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > Auto Sampler",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcea3ff48ea/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce1ffd87d5/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgced6eded3c/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Down Mixer": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > Down Mixer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c554/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Gain": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > Gain",
+   "menu_path_de": null,
+   "menu_status": "Handbuch (DE, 12.2) nennt „Utility“ > „Gain“ im Menü „Audioeffekte“; Localizable.strings übersetzt teils anders (z. B. Dynamics→Dynamik) – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "depth": "tief",
+   "formats": {
+    "values": [
+     "Mono",
+     "Mono→Stereo",
+     "Stereo"
+    ],
+    "status": "dokumentiert",
+    "source": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+   },
+   "controls": {
+    "2": {
+     "key": "balance",
+     "name_en": "Balance",
+     "name_de": "Balance",
+     "type": "knob",
+     "function_de": "Links/Rechts-Balance des Eingangssignals.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     },
+     "note": "Einheit/Bereich unbelegt (Presets nur 0)"
+    },
+    "4": {
+     "key": "gain_db",
+     "name_en": "Gain",
+     "name_de": "Gain",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Verstärkt oder dämpft das Signal um einen festen dB-Betrag.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     }
+    },
+    "5": {
+     "key": "phase_invert_left",
+     "name_en": "Phase Invert Left",
+     "name_de": "Phase Invert Left",
+     "type": "switch",
+     "function_de": "Kehrt die Polarität des linken Kanals um.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Im Mono-Modus nur eine Phase-Taste vorhanden."
+     ]
+    },
+    "6": {
+     "key": "phase_invert_right",
+     "name_en": "Phase Invert Right",
+     "name_de": "Phase Invert Right",
+     "type": "switch",
+     "function_de": "Kehrt die Polarität des rechten Kanals um.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Im Mono-Modus nur eine Phase-Taste vorhanden."
+     ]
+    },
+    "7": {
+     "key": "swap_lr",
+     "name_en": "Swap L/R",
+     "name_de": "Swap L/R",
+     "type": "switch",
+     "function_de": "Vertauscht linken und rechten Ausgang (nach Balance).",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Wirkungslos, wenn mono (param 8) aktiv ist."
+     ]
+    },
+    "8": {
+     "key": "mono",
+     "name_en": "Mono",
+     "name_de": "Mono",
+     "type": "switch",
+     "function_de": "Gibt die Monosumme auf beiden Kanälen aus.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Codes 0/1 belegt (Presets)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+     },
+     "note": "In CSParameterOrder 'Make Mono'"
+    }
+   }
+  },
+  "I/O": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > I/O",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c7d2/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "plugin_id": "logic:io"
+  },
+  "Multichannel Gain": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > Multichannel Gain",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c954/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Test Oscillator": {
+   "kind": "audio_fx",
+   "category_en": "Utility",
+   "category_de": "Utilities und Werkzeuge",
+   "menu_path_en": "Audio FX > Utility > Test Oscillator",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c9eb/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "AVerb": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > AVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2969318/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Bass Amp": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Bass Amp",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce4dba125b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce009c19aa/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a3b8a/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "DeEsser": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > DeEsser",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp2f99b473/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Denoiser": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Denoiser",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe4bd/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Ducker": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Ducker",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce63fdf471/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "DJ EQ": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > DJ EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edce07/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Fat EQ": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Fat EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edbc23/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "GoldVerb": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > GoldVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2969197/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Grooveshifter": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Grooveshifter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe048/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Guitar Amp Pro": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Guitar Amp Pro",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a413e/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "PlatinumVerb": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > PlatinumVerb",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef296975b/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Silver Compressor": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Silver Compressor",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bec3eb/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Silver EQ": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Silver EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1edbf27/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Silver Gate": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Silver Gate",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef1bebecf/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Speech Enhancer": {
+   "kind": "audio_fx",
+   "category_en": "Legacy",
+   "category_de": "Ältere Effekte",
+   "menu_path_en": "Audio FX > Legacy > Speech Enhancer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef2cbea3e/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Candy Fuzz": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Candy Fuzz",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Double Dragon": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Double Dragon",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Fuzz Machine": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Fuzz Machine",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Grinder": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Grinder",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Grit": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Grit",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Happy Face Fuzz": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Happy Face Fuzz",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Hi-Drive": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Hi-Drive",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Monster Fuzz": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Monster Fuzz",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "OctaFuzz": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > OctaFuzz",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Rawk! Distortion": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Rawk! Distortion",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Tube Burner": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Tube Burner",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Vintage Drive": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > Vintage Drive",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Flange Factory": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Flange Factory",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Heavenly Chorus": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Heavenly Chorus",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Phase Tripper": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Phase Tripper",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Phaze 2": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Phaze 2",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Retro Chorus": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Retro Chorus",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Robo Flanger": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Robo Flanger",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Roswell Ringer": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Roswell Ringer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Roto Phase": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Roto Phase",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Spin Box": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Spin Box",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "The Vibe": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > The Vibe",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Total Tremolo": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Total Tremolo",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Trem-O-Tone": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Trem-O-Tone",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Blue Echo": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Delay > Blue Echo",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2eb2/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Spring Box": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Delay > Spring Box",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2eb2/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Tie Dye Delay": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Delay > Tie Dye Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2eb2/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Tru-Tape Delay": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Delay > Tru-Tape Delay",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a2eb2/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Auto-Funk": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Auto-Funk",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Classic Wah": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Classic Wah",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Graphic EQ": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Graphic EQ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Modern Wah": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Modern Wah",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Squash Compressor": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Dynamics > Squash Compressor",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a32f4/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Dr. Octave": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Pitch > Dr. Octave",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpc2b08786/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Wham": {
+   "kind": "audio_fx",
+   "category_en": "Pedalboard",
+   "category_de": "Pedalboard – Effektpedale",
+   "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Pitch > Wham",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpc2b08786/12.2/mac/15.6"
+   ],
+   "standalone": false,
+   "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen"
+  },
+  "Alchemy": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Alchemy",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsi2618652a/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsi34c3f59e/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsi68d1bbe3/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Drum Kit Designer": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Drum Kit Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsi2fb2509e/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsi825fc878/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsia2ae90f1/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 1095650636
+  },
+  "Drum Machine Designer": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Drum Machine Designer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsi7e4c8c73/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp2bed48e3/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Drum Synth": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Drum Synth",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpe0498efa/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp1a3dae9b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp4eb12897/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "EFM1": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > EFM1",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifb887970/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ES E": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > ES E",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifaae9fbe/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ES M": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > ES M",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifab6d688/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ES P": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > ES P",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifabf403e/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ES1": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > ES1",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifad101e2/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "ES2": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > ES2",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifad10ba6/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsia12923e/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsia123e9f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "EVOC 20 PolySynth": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > EVOC 20 PolySynth",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc36886a/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc368017/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Quick Sampler": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Quick Sampler",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp5af33756/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp4492eed9/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpd22b3634/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 1347572308
+  },
+  "Retro Synth": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Retro Synth",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsi213c43b3/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Sample Alchemy": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Sample Alchemy",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp4bad5787/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Sampler": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Sampler",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc860d24/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp70bf8f5f/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 1396788529,
+   "depth": "tief",
+   "controls": {
+    "instrument": {
+     "name_en": "Sampler Instrument",
+     "name_de": "Sampler-Instrument",
+     "type": "file",
+     "function_de": "Lädt ein Sampler-Instrument (.exs) über das Settings-Menü des Plug-ins bzw. über ein Patch der Bibliothek.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgsifc860d24/12.2/mac/15.6"
+     },
+     "status": "missing",
+     "installed": {
+      "status": "ja",
+      "evidence": [
+       "~/Music/Logic Pro Library.bundle/Plug-In Settings/Sampler: .exs-Dateien",
+       "/Library/Application Support/Logic/Sampler Instruments"
+      ]
+     },
+     "note": "Kein Automationsparameter; Laden erfolgt über Patch/Settings. Katalog-Team liefert die .exs-Liste; Bestätigung über Fenstertitel/Slot live prüfen"
+    },
+    "12": {
+     "key": "coarse_tune",
+     "name_en": "Coarse Tune",
+     "name_de": "Coarse Tune",
+     "type": "knob",
+     "unit": "Halbtöne",
+     "function_de": "Grobstimmung in Halbtönen.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "13": {
+     "key": "fine_tune",
+     "name_en": "Fine Tune",
+     "name_de": "Fine Tune",
+     "type": "knob",
+     "unit": "Cent",
+     "function_de": "Feinstimmung in Cent.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "20": {
+     "key": "filter1_on",
+     "name_en": "Filter 1",
+     "name_de": "Filter 1",
+     "type": "switch",
+     "function_de": "Filter 1 ein/aus.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "34": {
+     "key": "filter1_type",
+     "name_en": "Filter 1 Type",
+     "name_de": "Filter 1 Type",
+     "type": "menu",
+     "function_de": "Filtertyp von Filter 1.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "25": {
+     "key": "filter1_cutoff",
+     "name_en": "Filter 1 Cutoff",
+     "name_de": "Cutoff",
+     "type": "knob",
+     "function_de": "Grenzfrequenz von Filter 1.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn filter1_on (param 20) an ist."
+     ]
+    },
+    "26": {
+     "key": "filter1_resonance",
+     "name_en": "Filter 1 Resonance",
+     "name_de": "Resonance",
+     "type": "knob",
+     "function_de": "Resonanz von Filter 1.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn filter1_on (param 20) an ist."
+     ]
+    },
+    "3": {
+     "key": "output_volume_db",
+     "name_en": "Output Volume",
+     "name_de": "Volume",
+     "type": "knob",
+     "unit": "dB",
+     "function_de": "Ausgangslautstärke des Instruments.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "171": {
+     "key": "output_pan",
+     "name_en": "Output Pan",
+     "name_de": "Pan",
+     "type": "knob",
+     "function_de": "Panorama des Ausgangs.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "49": {
+     "key": "amp_attack",
+     "name_en": "Env 1 (Amp) Attack",
+     "name_de": "Attack",
+     "type": "slider",
+     "function_de": "Einschwingzeit der Amplitudenhüllkurve.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "51": {
+     "key": "amp_decay",
+     "name_en": "Env 1 (Amp) Decay",
+     "name_de": "Decay",
+     "type": "slider",
+     "function_de": "Abklingzeit der Amplitudenhüllkurve.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "52": {
+     "key": "amp_sustain",
+     "name_en": "Env 1 (Amp) Sustain",
+     "name_de": "Sustain",
+     "type": "slider",
+     "function_de": "Haltepegel der Amplitudenhüllkurve.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    },
+    "53": {
+     "key": "amp_release",
+     "name_en": "Env 1 (Amp) Release",
+     "name_de": "Release",
+     "type": "slider",
+     "function_de": "Ausklingzeit nach Loslassen der Taste.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgcp24400b22/12.2/mac/15.6"
+     }
+    }
+   },
+   "formats": {
+    "values": [
+     "Mono",
+     "Stereo",
+     "Surround",
+     "Multi-Output"
+    ],
+    "status": "dokumentiert",
+    "source": "https://support.apple.com/de-de/guide/logicpro/lgsifc860d24/12.2/mac/15.6"
+   },
+   "notes": "Presetformat MELC/PMAS (kein GAMETSPP) – Werte­kodierung nicht abgeleitet; 300 Parameter laut CSParameterOrder, nur Hauptparameter kuratiert"
+  },
+  "Sculpture": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Sculpture",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsia12ea31/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsia133f75/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsiec2f4c54/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Studio Bass": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Studio Bass",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp217f9887/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Studio Horns": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Studio Horns",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpb0b2f2ab/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 312,
+   "emag_sub": 3
+  },
+  "Studio Piano": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Studio Piano",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp69e6c94f/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Studio Strings": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Studio Strings",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpc7313036/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 312,
+   "emag_sub": 4
+  },
+  "Ultrabeat": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Ultrabeat",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifdc04988/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifdc01cc5/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifdc02518/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Vintage B3": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Vintage B3",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsia12bc0e/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Clav": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Vintage Clav",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifbfa34b9/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifbfa4a38/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifbfa3f8a/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Electric Piano": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Vintage Electric Piano",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc1ba323/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifc1ba55d/12.2/mac/15.6"
+   ],
+   "legacy": false
+  },
+  "Vintage Mellotron": {
+   "kind": "instrument",
+   "category_en": "Instrument",
+   "category_de": "Instrumente",
+   "menu_path_en": "Instrument > Vintage Mellotron",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcpe9a914b0/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp0c924fa6/12.2/mac/15.6"
+   ],
+   "legacy": false,
+   "emag": 312,
+   "emag_sub": 2
+  },
+  "External Instrument": {
+   "kind": "instrument",
+   "category_en": "Utility",
+   "category_de": "Dienstprogramm-Instrumente",
+   "menu_path_en": "Instrument > Utility > External Instrument",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp12e7acdc/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcp13522b9b/12.2/mac/15.6"
+   ]
+  },
+  "Klopfgeist": {
+   "kind": "instrument",
+   "category_en": "Utility",
+   "category_de": "Dienstprogramm-Instrumente",
+   "menu_path_en": "Instrument > Utility > Klopfgeist",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp67edcb1f/12.2/mac/15.6"
+   ]
+  },
+  "Bass": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Bass",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce4dba125b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce009c19aa/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a3b8a/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Church Organ": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Church Organ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9995/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Drum Kits": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Drum Kits",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea4a9/12.2/mac/15.6"
+   ],
+   "legacy": true,
+   "name_de": "Drum Kits"
+  },
+  "Electric Clav": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Electric Clav",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9bf1/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Electric Piano": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Electric Piano",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e98dd/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Guitar": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Guitar",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcef14a413e/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9c56/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Horns": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Horns",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9931/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Piano": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Piano",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9d95/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Sound Effects": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Sound Effects",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9e5e/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Strings": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Strings",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9fe0/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Tuned Percussion": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Tuned Percussion",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e95a7/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Voice": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Voice",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsifdc049ed/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9df9/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Woodwind": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Woodwind",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e92d5/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Tonewheel Organ": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Tonewheel Organ",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9a5f/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Analog Basic": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Analog Basic",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea316/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Analog Mono": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Analog Mono",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9814/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Analog Pad": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Analog Pad",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea10e/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Analog Swirl": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Analog Swirl",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea25e/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Analog Sync": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Analog Sync",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e9414/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Digital Basic": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Digital Basic",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea2b1/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Digital Mono": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Digital Mono",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea37b/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Digital Stepper": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Digital Stepper",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e91fb/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Hybrid Basic": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Hybrid Basic",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1e94dd/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "Hybrid Morph": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > Hybrid Morph",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgsife1ea444/12.2/mac/15.6"
+   ],
+   "legacy": true
+  },
+  "EXS24": {
+   "kind": "instrument",
+   "category_en": "Legacy",
+   "category_de": "Ältere Instrumente",
+   "menu_path_en": "Instrument > Legacy > EXS24",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [],
+   "legacy": true,
+   "notes": "Vorgänger von Sampler; Ordner mit 133 Parametern vorhanden. Ob als Menüeintrag sichtbar: live prüfen"
+  },
+  "Arpeggiator": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Arpeggiator",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce2f607310/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce2a327604/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce6ff09205/12.2/mac/15.6"
+   ],
+   "depth": "tief",
+   "controls": {
+    "0": {
+     "key": "play",
+     "name_en": "Play",
+     "name_de": "Play",
+     "type": "switch",
+     "function_de": "Startet/stoppt das Arpeggio; gestoppt werden Noten durchgereicht.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Presets nur 1; Zuordnung unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce2a327604/12.2/mac/15.6"
+     }
+    },
+    "1": {
+     "key": "silent_capture",
+     "name_en": "Silent Capture",
+     "name_de": "Silent Capture",
+     "type": "switch",
+     "function_de": "Erweiterter Parameter: Arpeggio schrittweise erfassen, ohne es zu hören.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce2a327604/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Aktivieren stoppt den Arpeggiator und schaltet Latch/Add ein."
+     ]
+    },
+    "2": {
+     "key": "latch",
+     "name_en": "Latch",
+     "name_de": "Latch",
+     "type": "switch",
+     "function_de": "Arpeggio läuft weiter, ohne dass Tasten gehalten werden.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Off"
+       },
+       {
+        "value": 1,
+        "label": "On"
+       }
+      ],
+      "code_status": "Presets nur 0; unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce2a327604/12.2/mac/15.6"
+     }
+    },
+    "3": {
+     "key": "latch_mode",
+     "name_en": "Latch Mode",
+     "name_de": "Latch Mode",
+     "type": "menu",
+     "function_de": "Verhalten des Latch-Modus.",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Reset"
+       },
+       {
+        "value": null,
+        "label": "Transpose"
+       },
+       {
+        "value": null,
+        "label": "Gated Transpose"
+       },
+       {
+        "value": null,
+        "label": "Add"
+       },
+       {
+        "value": null,
+        "label": "Add Temporarily"
+       },
+       {
+        "value": null,
+        "label": "Through"
+       }
+      ],
+      "code_status": "Codes 0/1 in Presets beobachtet; Zuordnung unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce2a327604/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam, wenn latch (param 2) an ist."
+     ]
+    },
+    "4": {
+     "key": "rate",
+     "name_en": "Rate",
+     "name_de": "Rate",
+     "type": "knob",
+     "function_de": "Notenwert der Arpeggio-Schritte (1/4 bis 1/32, auch triolisch/punktiert).",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "1/4"
+       },
+       {
+        "value": null,
+        "label": "1/8"
+       },
+       {
+        "value": null,
+        "label": "1/16"
+       },
+       {
+        "value": null,
+        "label": "1/32"
+       }
+      ],
+      "code_status": "intern als Zahl um 1.0 gespeichert (Presets 1.008–1.032); Kodierung der Notenwerte unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     }
+    },
+    "5": {
+     "key": "input_snap",
+     "name_en": "Input Snap",
+     "name_de": "Input Snap",
+     "type": "menu",
+     "function_de": "Quantisierung, mit der neue Noten in das laufende Arpeggio übernommen werden.",
+     "documented": {
+      "status": "nicht abgeglichen"
+     }
+    },
+    "6": {
+     "key": "note_order",
+     "name_en": "Note Order",
+     "name_de": "Direction",
+     "type": "buttons",
+     "function_de": "Richtung/Reihenfolge der arpeggierten Noten.",
+     "choices": {
+      "options": [
+       {
+        "value": 0,
+        "label": "Up"
+       },
+       {
+        "value": 1,
+        "label": "Down"
+       },
+       {
+        "value": 2,
+        "label": "Up/Down"
+       },
+       {
+        "value": 3,
+        "label": "Outside-in"
+       },
+       {
+        "value": 4,
+        "label": "Random"
+       },
+       {
+        "value": 5,
+        "label": "As Played"
+       }
+      ],
+      "code_status": "QuickHelp-Schlüssel 300_0_7_0 … _5 in dieser Reihenfolge; Presets 0–5 – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     }
+    },
+    "7": {
+     "key": "variation",
+     "name_en": "Note Order Variation",
+     "name_de": "Variation",
+     "type": "switch",
+     "function_de": "Variante der gewählten Notenfolge (Schalter mit 4 Positionen).",
+     "range": {
+      "min": 1,
+      "max": 4,
+      "basis": "Presets 1–4; Handbuch: vier Positionen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     }
+    },
+    "8": {
+     "key": "lock_as_played",
+     "name_en": "Lock As Played Order",
+     "name_de": "Lock",
+     "type": "switch",
+     "function_de": "Hält die Reihenfolge 'As Played' fest.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur mit note_order = As Played (param 6)."
+     ]
+    },
+    "9": {
+     "key": "octave_range",
+     "name_en": "Octave Range",
+     "name_de": "Oct Range/Inversion",
+     "type": "switch",
+     "function_de": "Oktavbereich bzw. Inversionsmuster (4 Positionen).",
+     "range": {
+      "min": 1,
+      "max": 4,
+      "basis": "Handbuch: vier Positionen; Presets 1–4"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Bedeutung hängt von octaving_mode (param 10) ab."
+     ]
+    },
+    "10": {
+     "key": "octaving_mode",
+     "name_en": "Octaving Mode",
+     "name_de": "Oct Range/Inversions",
+     "type": "button",
+     "function_de": "Schaltet zwischen Oktavbereich und Akkord-Inversion um.",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Octave Range"
+       },
+       {
+        "value": null,
+        "label": "Inversion"
+       }
+      ],
+      "code_status": "Presets 0 und 5 beobachtet – Kodierung unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce129c3fbe/12.2/mac/15.6"
+     }
+    },
+    "14": {
+     "key": "cycle_length",
+     "name_en": "Cycle Length",
+     "name_de": "Cycle Length",
+     "type": "knob",
+     "function_de": "Länge des Arpeggio-Zyklus: By Grid, 1–32 oder As Played.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     },
+     "note": "Presets speichern -1 und 0; Kodierung unbekannt – live zu prüfen"
+    },
+    "15": {
+     "key": "note_length_pct",
+     "name_en": "Note Length",
+     "name_de": "Note Length",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Länge der arpeggierten Noten.",
+     "range": {
+      "min": 1.0,
+      "max": 150.0,
+      "basis": "dokumentiert (Handbuch: 1–150 %)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     }
+    },
+    "16": {
+     "key": "note_length_random_pct",
+     "name_en": "Note Length Random",
+     "name_de": "Random",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Zufällige Variation der Notenlänge.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     },
+     "note": "Einheit % aus Presetwerten (0–76) gefolgert"
+    },
+    "18": {
+     "key": "swing_pct",
+     "name_en": "Swing",
+     "name_de": "Swing",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Verschiebt jede zweite Note Richtung nächster Zählzeit.",
+     "range": {
+      "min": 0.0,
+      "max": 100.0,
+      "basis": "dokumentiert (Handbuch: 0–100 %)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     },
+     "note": "Presets speichern 50–70; ob 50 = 'kein Swing' ist, live prüfen"
+    },
+    "19": {
+     "key": "velocity_base",
+     "name_en": "Velocity Base",
+     "name_de": "Vel",
+     "type": "field",
+     "function_de": "Minimale Velocity für Zufall/Crescendo.",
+     "range": {
+      "min": 0,
+      "max": 127,
+      "basis": "MIDI-Velocity"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     }
+    },
+    "20": {
+     "key": "velocity_range_pct",
+     "name_en": "Velocity Range",
+     "name_de": "Velocity",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Bereich der Velocity-Werte; 100 % = Originalanschlag.",
+     "range": {
+      "min": 0.0,
+      "max": 100.0,
+      "basis": "dokumentiert (Handbuch: 0–100 %)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     }
+    },
+    "21": {
+     "key": "velocity_alteration",
+     "name_en": "Velocity Alteration",
+     "name_de": "Crescendo/Random",
+     "type": "button",
+     "function_de": "Wählt Crescendo- oder Zufallsmodus für die Velocity.",
+     "choices": {
+      "options": [
+       {
+        "value": null,
+        "label": "Random"
+       },
+       {
+        "value": null,
+        "label": "Crescendo"
+       }
+      ],
+      "code_status": "Presets nur 0 – Kodierung unbekannt – live zu prüfen"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     }
+    },
+    "22": {
+     "key": "crescendo",
+     "name_en": "(De-)Crescendo",
+     "name_de": "Crescendo",
+     "type": "knob",
+     "function_de": "Velocity-Zu-/Abnahme je Wiederholung (Crescendo-Modus).",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam bei velocity_alteration = Crescendo (param 21)."
+     ]
+    },
+    "23": {
+     "key": "velocity_random_pct",
+     "name_en": "Velocity Random",
+     "name_de": "Random",
+     "type": "knob",
+     "unit": "%",
+     "function_de": "Grad zufälliger Velocity-Werte (Random-Modus).",
+     "range": {
+      "min": 0.0,
+      "max": 100.0,
+      "basis": "dokumentiert (Handbuch: 0–100 %)"
+     },
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce78607291/12.2/mac/15.6"
+     },
+     "dependencies": [
+      "Nur wirksam bei velocity_alteration = Random (param 21)."
+     ]
+    },
+    "37": {
+     "key": "keyboard_split",
+     "name_en": "Keyboard Split",
+     "name_de": "Keyboard Split",
+     "type": "switch",
+     "function_de": "Teilt die Klaviatur in Arpeggio-, Remote- und Durchgangszone.",
+     "documented": {
+      "status": "ja",
+      "url": "https://support.apple.com/de-de/guide/logicpro/lgce6ff09205/12.2/mac/15.6"
+     }
+    }
+   },
+   "formats": {
+    "values": [],
+    "status": "MIDI-Plug-in, kein Audioformat"
+   }
+  },
+  "Chord Trigger": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Chord Trigger",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgceb57e806c/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce9d7955e9/12.2/mac/15.6"
+   ]
+  },
+  "Modifier": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Modifier",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce0604d2d0/12.2/mac/15.6"
+   ]
+  },
+  "Modulator": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Modulator",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce105de089/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifb88813d/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgsifb8879e6/12.2/mac/15.6"
+   ]
+  },
+  "Note Repeater": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Note Repeater",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce9c809354/12.2/mac/15.6"
+   ]
+  },
+  "Randomizer": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Randomizer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce47f9d48e/12.2/mac/15.6"
+   ]
+  },
+  "Scripter": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Scripter",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce728c68f6/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce3905a48c/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgce9f7063b5/12.2/mac/15.6"
+   ]
+  },
+  "Transposer": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Transposer",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgceee5a5e6f/12.2/mac/15.6"
+   ]
+  },
+  "Velocity Processor": {
+   "kind": "midi_fx",
+   "category_en": "MIDI FX",
+   "category_de": "MIDI-Plug-ins",
+   "menu_path_en": "MIDI FX > Velocity Processor",
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgce332342da/12.2/mac/15.6"
+   ]
+  },
+  "Mastering Assistant": {
+   "kind": "audio_fx",
+   "category_en": null,
+   "category_de": null,
+   "menu_path_en": null,
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [
+    "https://support.apple.com/de-de/guide/logicpro/lgcp7f94da0b/12.2/mac/15.6",
+    "https://support.apple.com/de-de/guide/logicpro/lgcpa4b810ba/12.2/mac/15.6"
+   ],
+   "notes": "Nur im Stereo-Out-Kanal; Menüort live prüfen"
+  },
+  "Surround Panner": {
+   "kind": "audio_fx",
+   "category_en": null,
+   "category_de": null,
+   "menu_path_en": null,
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [],
+   "notes": "Surround/3D-Audio, nicht im Standardmenü belegt"
+  },
+  "Surround Balancer": {
+   "kind": "audio_fx",
+   "category_en": null,
+   "category_de": null,
+   "menu_path_en": null,
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [],
+   "notes": "Surround/3D-Audio, nicht im Standardmenü belegt"
+  },
+  "Loopback": {
+   "kind": "audio_fx",
+   "category_en": null,
+   "category_de": null,
+   "menu_path_en": null,
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [],
+   "notes": "Ordner vorhanden, im Handbuch 12.2 nicht gefunden"
+  },
+  "Playback": {
+   "kind": "audio_fx",
+   "category_en": null,
+   "category_de": null,
+   "menu_path_en": null,
+   "menu_path_de": null,
+   "menu_status": "unbekannt – live zu prüfen",
+   "manual": [],
+   "notes": "Ordner vorhanden, im Handbuch 12.2 nicht gefunden"
+  }
+ }
+}

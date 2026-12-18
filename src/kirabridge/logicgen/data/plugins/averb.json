@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:averb",
+ "name_en": "AVerb",
+ "name_de": "AVerb",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > AVerb",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 192,
+  "sub": 0
+ },
+ "presets_factory": 4,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2969318/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/AVerb",
+   "/Library/Application Support/Logic/Plug-In Settings/AVerb",
+   "DefaultPluginMapping.plist: EMAG|0192|0000 = 'AVerb'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "/Library/Application Support/Logic/Plug-In Settings/AVerb/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":70.0,"presets":4,"distinct":[20.0,45.0,51.0,70.0]},"quickhelp":{"key":"192_0_1","title_en":"Mix slider and field","title_de":"Schieberegler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:192_0_1","pst:4"]},"status":"ok"},
+  {"key":"pre_delay","param_id":1,"name_en":"Pre Delay","name_de":"Pre Delay","name_source":"CSParameterOrder","type":"slider","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":0.0,"max":24.0,"presets":4,"distinct":[0.0,20.0,24.0]},"quickhelp":{"key":"192_0_2","title_en":"Predelay slider and field","title_de":"Schieberegler und Feld „Predelay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:192_0_2","pst:4"]},"status":"ok"},
+  {"key":"reflectivity","param_id":2,"name_en":"Reflectivity","name_de":"Reflectivity","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":100.0,"presets":4,"distinct":[20.0,77.0,100.0]},"quickhelp":{"key":"192_0_3","title_en":"Reflectivity knob and field","title_de":"Drehregler und Feld „Reflectivity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:192_0_3","pst:4"]},"status":"ok"},
+  {"key":"roomsize","param_id":3,"name_en":"Roomsize","name_de":"Roomsize","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":10.0,"max":178.0,"presets":4,"distinct":[10.0,18.0,100.0,178.0]},"quickhelp":{"key":"192_0_4","title_en":"Room Size knob and field","title_de":"Drehregler und Feld „Room Size“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:192_0_4","pst:4"]},"status":"ok"},
+  {"key":"density_time","param_id":4,"name_en":"Density/Time","name_de":"Density/Time","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":50.0,"max":100.0,"presets":4,"distinct":[50.0,75.0,100.0]},"quickhelp":{"key":"192_0_5","title_en":"Density/Time slider and field","title_de":"Schieberegler und Feld „Density/Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:192_0_5","pst:4"]},"status":"ok"}
+ ]
+}

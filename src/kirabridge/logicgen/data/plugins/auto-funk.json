@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:auto-funk",
+ "name_en": "Auto-Funk",
+ "name_de": "Auto-Funk",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Filter > Auto-Funk",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 7
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a25c8/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Auto-Funk/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0007 = 'Auto-Funk'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Auto-Funk/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"273_7_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_7_1","pst:7"]},"status":"unverified"},
+  {"key":"cutoff","param_id":1,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"knob","default":{"value":26.0,"source":"#default.pst"},"observed":{"min":21.0,"max":63.0,"presets":7,"distinct":[21.0,26.0,36.0,47.0,48.0,51.0,63.0]},"quickhelp":{"key":"273_7_2","title_en":"Cutoff knob","title_de":"Drehregler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_7_2","pst:7"]},"status":"ok"},
+  {"key":"sensitivity","param_id":2,"name_en":"Sensitivity","name_de":"Sensitivity","name_source":"CSParameterOrder","type":"knob","default":{"value":-16.0,"source":"#default.pst"},"observed":{"min":-26.4,"max":-16.0,"presets":7,"distinct":[-26.4,-25.4,-24.0,-22.4,-22.2,-16.0]},"quickhelp":{"key":"273_7_3","title_en":"Sensitivity knob","title_de":"Drehregler „Sensitivity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_7_3","pst:7"]},"status":"ok"},
+  {"key":"bp_lp","param_id":3,"name_en":"BP/LP","name_de":"BP/LP","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_7_4","title_en":"BP/LP switch","title_de":"Schalter „BP/LP“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_7_4","pst:7"]},"status":"ok"},
+  {"key":"up_down","param_id":4,"name_en":"Up/Down","name_de":"Up/Down","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":7,"distinct":[-1.0,1.0]},"quickhelp":{"key":"273_7_5","title_en":"Up/Down switch","title_de":"Schalter „Up/Down“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_7_5","pst:7"]},"status":"ok"},
+  {"key":"hi_lo","param_id":5,"name_en":"Hi/Lo","name_de":"Hi/Lo","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_7_6","title_en":"Hi/Lo switch","title_de":"Schalter „Hi/Lo“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_7_6","pst:7"]},"status":"ok"}
+ ]
+}

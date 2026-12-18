@@ -1,0 +1,70 @@
+{
+ "plugin_id": "logic:vintage-graphic-eq",
+ "name_en": "Vintage Graphic EQ",
+ "name_de": "Vintage Graphic EQ",
+ "kind": "audio_fx",
+ "category_en": "EQ",
+ "category_de": "Equalizer",
+ "menu_path_en": "Audio FX > EQ > Vintage Graphic EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 285,
+  "sub": 0
+ },
+ "presets_factory": 22,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp75436181/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Vintage Graphic EQ/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Vintage Graphic EQ",
+   "DefaultPluginMapping.plist: EMAG|0285|0000 = 'Vintage Graphic EQ'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Vintage Graphic EQ/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"16_khz","param_id":0,"name_en":"16 kHz","name_de":"16 kHz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-9.0,"max":9.0,"presets":22},"quickhelp":{"key":"285_0_1","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_1","pst:22"]},"status":"ok"},
+  {"key":"8_khz","param_id":1,"name_en":"8 kHz","name_de":"8 kHz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-5.2,"max":6.8,"presets":22},"quickhelp":{"key":"285_0_2","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_2","pst:22"]},"status":"ok"},
+  {"key":"4_khz","param_id":2,"name_en":"4 kHz","name_de":"4 kHz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.6,"max":9.2,"presets":22},"quickhelp":{"key":"285_0_3","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_3","pst:22"]},"status":"ok"},
+  {"key":"2_khz","param_id":3,"name_en":"2 kHz","name_de":"2 kHz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-8.4,"max":7.2,"presets":22},"quickhelp":{"key":"285_0_4","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_4","pst:22"]},"status":"ok"},
+  {"key":"1_khz","param_id":4,"name_en":"1 kHz","name_de":"1 kHz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-4.0,"max":5.2,"presets":22},"quickhelp":{"key":"285_0_5","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_5","pst:22"]},"status":"ok"},
+  {"key":"500_hz","param_id":5,"name_en":"500 Hz","name_de":"500 Hz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-7.0,"max":4.4,"presets":22},"quickhelp":{"key":"285_0_6","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_6","pst:22"]},"status":"ok"},
+  {"key":"250_hz","param_id":6,"name_en":"250 Hz","name_de":"250 Hz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":6.0,"presets":22},"quickhelp":{"key":"285_0_7","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_7","pst:22"]},"status":"ok"},
+  {"key":"125_hz","param_id":7,"name_en":"125 Hz","name_de":"125 Hz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":9.6,"presets":22},"quickhelp":{"key":"285_0_8","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_8","pst:22"]},"status":"ok"},
+  {"key":"62_5_hz","param_id":8,"name_en":"62.5 Hz","name_de":"62.5 Hz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":8.6,"presets":22},"quickhelp":{"key":"285_0_9","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_9","pst:22"]},"status":"ok"},
+  {"key":"31_25_hz","param_id":9,"name_en":"31.25 Hz","name_de":"31.25 Hz","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":3.0,"presets":22},"quickhelp":{"key":"285_0_10","title_en":"EQ band sliders","title_de":"Schieberegler für EQ-Bänder"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_10","pst:22"]},"status":"ok"},
+  {"key":"phase","param_id":10,"name_en":"Phase","name_de":"Phase","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":22,"distinct":[0.0,1.0]},"quickhelp":{"key":"285_0_11","title_en":"Phase pop-up menu","title_de":"Einblendmenü „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_11","pst:22"]},"status":"ok"},
+  {"key":"detune","param_id":11,"name_en":"Detune","name_de":"Detune","name_source":"CSParameterOrder","type":"field","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":-10.0,"max":1000.0,"presets":22},"quickhelp":{"key":"285_0_12","title_en":"Tune field","title_de":"Feld „Tune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_12","pst:22"]},"status":"ok"},
+  {"key":"output_mode","param_id":12,"name_en":"Output Mode","name_de":"Output Mode","name_source":"CSParameterOrder","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":22,"distinct":[1.0]},"quickhelp":{"key":"285_0_13","title_en":"Output Model pop-up menu","title_de":"Einblendmenü „Output Model“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_13","pst:22"]},"status":"ok"},
+  {"key":"drive","param_id":13,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":5.0,"source":"#default.pst"},"observed":{"min":2.1,"max":11.0,"presets":22},"quickhelp":{"key":"285_0_14","title_en":"Drive knob","title_de":"Drehregler „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_14","pst:22"]},"status":"ok"},
+  {"key":"in","param_id":14,"name_en":"In","name_de":"In","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":22,"distinct":[1.0]},"quickhelp":{"key":"285_0_15","title_en":"In/Out switch","title_de":"Schalter „In/Out“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_15","pst:22"]},"status":"ok"},
+  {"key":"volume","param_id":15,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-7.6,"max":0.0,"presets":22,"distinct":[-7.6,-4.0,-3.0,-2.5,-2.1,-2.0,-1.0,0.0]},"quickhelp":{"key":"285_0_16","title_en":"Volume field","title_de":"Feld „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:285_0_16","pst:22"]},"status":"ok"}
+ ]
+}

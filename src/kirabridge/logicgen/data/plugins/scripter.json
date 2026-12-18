@@ -1,0 +1,57 @@
+{
+ "plugin_id": "logic:scripter",
+ "name_en": "Scripter",
+ "name_de": "Scripter",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Scripter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 302,
+  "sub": 0
+ },
+ "presets_factory": 43,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce728c68f6/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgce3905a48c/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgce9f7063b5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Scripter",
+   "/Library/Application Support/Logic/Plug-In Settings/Scripter",
+   "DefaultPluginMapping.plist: EMAG|0302|0000 = 'Scripter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Scripter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

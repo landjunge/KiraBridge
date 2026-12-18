@@ -1,0 +1,90 @@
+{
+ "plugin_id": "logic:autofilter",
+ "name_en": "AutoFilter",
+ "name_de": "AutoFilter",
+ "kind": "audio_fx",
+ "category_en": "Filter",
+ "category_de": "Filtereffekte",
+ "menu_path_en": "Audio FX > Filter > AutoFilter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 162,
+  "sub": 0
+ },
+ "presets_factory": 26,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2180ee0/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/AutoFilter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/AutoFilter",
+   "DefaultPluginMapping.plist: EMAG|0162|0000 = 'AutoFilter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/AutoFilter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"input_distortion","param_id":0,"name_en":"Input Distortion","name_de":"Input Distortion","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":72.0,"presets":26},"quickhelp":{"key":"162_0_1","title_en":"Pre Filter knob and field","title_de":"Drehregler und Feld „Pre Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_1","pst:26"]},"status":"ok"},
+  {"key":"output_distortion","param_id":1,"name_en":"Output Distortion","name_de":"Output Distortion","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":40.0,"presets":26,"distinct":[0.0,32.0,40.0]},"quickhelp":{"key":"162_0_2","title_en":"Post Filter knob and field","title_de":"Drehregler und Feld „Post Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_2","pst:26"]},"status":"ok"},
+  {"key":"cutoff","param_id":2,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26},"quickhelp":{"key":"162_0_3","title_en":"Cutoff knob and field","title_de":"Drehregler und Feld „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:162_0_3","pst:26"]},"status":"ok"},
+  {"key":"resonance","param_id":3,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":85.0,"presets":26},"quickhelp":{"key":"162_0_4","title_en":"Resonance knob and field","title_de":"Drehregler und Feld „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:162_0_4","pst:26"]},"status":"ok"},
+  {"key":"fatness","param_id":4,"name_en":"Fatness","name_de":"Fatness","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26,"distinct":[0.0,70.0,97.0,100.0]},"quickhelp":{"key":"162_0_5","title_en":"Fatness slider and field","title_de":"Schieberegler und Feld „Fatness“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:162_0_5","pst:26"]},"status":"ok"},
+  {"key":"filter_mode","param_id":5,"name_en":"Filter Mode","name_de":"Filter Mode","name_source":"CSParameterOrder","type":"button","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":0.0,"max":5.0,"presets":26,"distinct":[0.0,1.0,2.0,3.0,4.0,5.0]},"quickhelp":{"key":"162_0_6_val0","title_en":"State Variable buttons","title_de":"Tasten für „State Variable“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_6_val0,162_0_6_val1,162_0_6_val2,162_0_6_val3","pst:26"]},"status":"ok"},
+  {"key":"lfo_rate_coarse","param_id":6,"name_en":"LFO Rate Coarse","name_de":"LFO Rate Coarse","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.95,"source":"#default.pst"},"observed":{"min":0.01,"max":5000.0,"presets":26,"distinct":[0.01,0.24,0.95,2200.0,5000.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:26"]},"status":"ok"},
+  {"key":"lfo_rate_fine","param_id":7,"name_en":"LFO Rate Fine","name_de":"LFO Rate Fine","name_source":"CSParameterOrder","type":"unknown","default":{"value":100.1024,"source":"#default.pst"},"observed":{"min":87.4094,"max":101.3307,"presets":26,"distinct":[87.4094,87.8189,100.1024,101.3307]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:26"]},"status":"ok"},
+  {"key":"rate_modulation","param_id":8,"name_en":"Rate Modulation","name_de":"Rate Modulation","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26,"distinct":[0.0,100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:26"]},"status":"ok"},
+  {"key":"stereophase","param_id":9,"name_en":"Stereophase","name_de":"Stereophase","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-180.0,"max":180.0,"presets":26},"quickhelp":{"key":"162_0_10","title_en":"Stereo Phase knob and field","title_de":"Drehregler und Feld „Stereo Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_10","pst:26"]},"status":"ok"},
+  {"key":"waveform","param_id":10,"name_en":"Waveform","name_de":"Waveform","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":3.0,"presets":26,"distinct":[0.0,1.0,2.0,3.0]},"quickhelp":{"key":"162_0_11_val0","title_en":"Waveform buttons","title_de":"Tasten „Waveform“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:162_0_11_val0,162_0_11_val1,162_0_11_val2,162_0_11_val3","pst:26"]},"status":"ok"},
+  {"key":"pulsewidth","param_id":11,"name_en":"Pulsewidth","name_de":"Pulsewidth","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":21.0,"max":100.0,"presets":26,"distinct":[21.0,39.0,50.0,100.0]},"quickhelp":{"key":"162_0_12","title_en":"Pulse Width knob and field","title_de":"Drehregler und Feld „Pulse Width“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_12","pst:26"]},"status":"ok"},
+  {"key":"lfo_cutoff_modulation","param_id":12,"name_en":"LFO->Cutoff Modulation","name_de":"LFO->Cutoff Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26},"quickhelp":{"key":"162_0_13","title_en":"LFO slider and field","title_de":"Schieberegler und Feld „LFO“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:162_0_13","pst:26"]},"status":"ok"},
+  {"key":"retrigger","param_id":13,"name_en":"Retrigger","name_de":"Retrigger","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":26,"distinct":[0.0]},"quickhelp":{"key":"162_0_14","title_en":"Retrigger button","title_de":"Taste „Retrigger“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_14","pst:26"]},"status":"ok"},
+  {"key":"lfo_delay_legacy","param_id":14,"name_en":"LFO Delay (Legacy)","name_de":"LFO Delay (Legacy)","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":6.0,"presets":26,"distinct":[0.0,3.0,6.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:26"]},"status":"ok"},
+  {"key":"threshold","param_id":15,"name_en":"Threshold","name_de":"Threshold","name_source":"CSParameterOrder","type":"knob","default":{"value":-20.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":0.0,"presets":26},"quickhelp":{"key":"162_0_16","title_en":"Threshold knob and field","title_de":"Drehregler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_16","pst:26"]},"status":"ok"},
+  {"key":"attack","param_id":16,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":264.0,"presets":26,"distinct":[0.0,4.0,16.0,40.0,152.0,216.0,264.0]},"quickhelp":{"key":"162_0_17","title_en":"Attack handle and field","title_de":"Aktivpunkt und Feld „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:162_0_17","pst:26"]},"status":"ok"},
+  {"key":"decay","param_id":17,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"field","default":{"value":52.0,"source":"#default.pst"},"observed":{"min":0.0,"max":760.0,"presets":26},"quickhelp":{"key":"162_0_18","title_en":"Decay handle and field","title_de":"Aktivpunkt und Feld „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:162_0_18,162_0_18_19","pst:26"]},"status":"ok"},
+  {"key":"sustain","param_id":18,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"field","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26},"quickhelp":{"key":"162_0_19","title_en":"Sustain handle and field","title_de":"Aktivpunkt und Feld „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_19","pst:26"]},"status":"ok"},
+  {"key":"release","param_id":19,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"field","default":{"value":52.0,"source":"#default.pst"},"observed":{"min":0.0,"max":744.0,"presets":26},"quickhelp":{"key":"162_0_20","title_en":"Release handle and field","title_de":"Aktivpunkt und Feld „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_20","pst:26"]},"status":"ok"},
+  {"key":"adsr_cutoff_modulation","param_id":20,"name_en":"ADSR->Cutoff Modulation","name_de":"ADSR->Cutoff Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26},"quickhelp":{"key":"162_0_21","title_en":"Envelope slider and field","title_de":"Schieberegler und Feld „Envelope“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:162_0_21","pst:26"]},"status":"ok"},
+  {"key":"env_adsr_modulation","param_id":21,"name_en":"Env->ADSR Modulation","name_de":"Env->ADSR Modulation","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":26,"distinct":[0.0,10.0,15.0,27.0,30.0,50.0,100.0]},"quickhelp":{"key":"162_0_22","title_en":"Dynamic knob and field","title_de":"Drehregler und Feld „Dynamic“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_22","pst:26"]},"status":"ok"},
+  {"key":"main_out","param_id":22,"name_en":"Main Out","name_de":"Main Out","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.5,"max":0.0,"presets":26},"quickhelp":{"key":"162_0_23","title_en":"Main Out slider and field","title_de":"Schieberegler und Feld „Main Out“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_23","pst:26"]},"status":"ok"},
+  {"key":"region_gate","param_id":23,"name_en":"Region Gate","name_de":"Region Gate","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":26,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:26"]},"status":"ok"},
+  {"key":"beat_sync","param_id":24,"name_en":"Beat Sync.","name_de":"Beat Sync.","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":26,"distinct":[0.0,1.0]},"quickhelp":{"key":"162_0_25","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_25","pst:26"]},"status":"ok"},
+  {"key":"rate","param_id":25,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":-20.0,"source":"#default.pst"},"observed":{"min":-25.0,"max":0.0,"presets":26,"distinct":[-25.0,-23.0,-22.0,-20.0,-17.0,-14.0,-8.0,0.0]},"quickhelp":{"key":"162_0_26","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:162_0_26","pst:26"]},"status":"ok"},
+  {"key":"sync_phase","param_id":26,"name_en":"Sync Phase","name_de":"Sync Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":180.0,"source":"#default.pst"},"observed":{"min":180.0,"max":180.0,"presets":26,"distinct":[180.0]},"quickhelp":{"key":"162_0_27","title_en":"Sync Phase knob and field","title_de":"Drehregler und Feld „Sync Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_27","pst:26"]},"status":"ok"},
+  {"key":"dry_signal","param_id":27,"name_en":"Dry Signal","name_de":"Dry Signal","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":25.0,"presets":26,"distinct":[0.0,25.0]},"quickhelp":{"key":"162_0_28","title_en":"Dry Signal slider and field","title_de":"Schieberegler und Feld „Dry Signal“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:162_0_28","pst:26"]},"status":"ok"},
+  {"key":"lfo_decay_delay","param_id":29,"name_en":"LFO Decay/Delay","name_de":"LFO Decay/Delay","name_source":"CSParameterOrder","type":"unknown","observed":{"min":0.0,"max":0.0,"presets":10,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:10"]},"status":"ok"},
+  {"key":"spread","param_id":30,"name_en":"Spread","name_de":"Spread","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"162_0_31","title_en":"Spread slider and field","title_de":"Schieberegler und Feld „Spread“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_31"]},"status":"unverified"},
+  {"key":"mode_pop_up_menus","param_id":31,"name_en":"Mode pop-up menus","name_de":"Mode pop-up menus","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"162_0_32","title_en":"Mode pop-up menus","title_de":"Einblendmenüs „Modus“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_32"]},"status":"unverified"},
+  {"key":"mode_pop_up_menus_32","param_id":32,"name_en":"Mode pop-up menus","name_de":"Mode pop-up menus","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"162_0_33","title_en":"Mode pop-up menus","title_de":"Einblendmenüs „Modus“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_33"]},"status":"unverified"},
+  {"key":"on_off","param_id":33,"name_en":"On/off","name_de":"On/off","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"162_0_34","title_en":"On/off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_34"]},"status":"unverified"},
+  {"key":"on_off_34","param_id":34,"name_en":"On/off","name_de":"On/off","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"162_0_35","title_en":"On/off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_35"]},"status":"unverified"},
+  {"key":"on_off_35","param_id":35,"name_en":"On/off","name_de":"On/off","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"162_0_36","title_en":"On/off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_36"]},"status":"unverified"},
+  {"key":"on_off_36","param_id":36,"name_en":"On/off","name_de":"On/off","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"162_0_37","title_en":"On/off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:162_0_37"]},"status":"unverified"}
+ ]
+}

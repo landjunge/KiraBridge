@@ -151,6 +151,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "action_request request.operation=keyboard.sequence; never split known text or a "
         "known key sequence into one cloud call per character. "
         "Use read_queries to combine independent reads in one roundtrip. "
+        "For Logic Pro production, discover the bundled kira-logic skill with logic_knowledge. "
         "Use read_tools or read_query operation=tool.batch for mixed read-only tools. "
         "Use read_query native.read for automatic apps/windows/accessibility reads without "
         "tasks; accessibility.inspect max_depth>0 returns a bounded descendant tree in one read. "
@@ -557,9 +558,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
         whiteboard_read, whiteboard_search, read_query (one non-batch query),
-        plus Logic composition/status/editor/plugin/audio reads, ETC status/show/group/cue
-        reads and MIDI port inventory. These application reads use the same allowlist,
-        principal checks and argument validation as the other batched tools.
+        plus Logic composition, status, editor, audio, knowledge, Library, plug-in controls
+        and plan preview, ETC status/show/group/cue, and MIDI port inventory. These reads use
+        the same allowlist, principal checks and argument validation as other batched tools.
         JSON text results only: use the original tool for images. The cooperative
         deadline is 12s and the result budget 2 MiB; partial results are explicit.
         Cached clients can use read_query operation=tool.batch with these calls.
@@ -1681,6 +1682,133 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         except (ValueError, KeyError, TypeError) as exc:
             return {"error": str(exc)}
 
+    @server.tool(annotations=read)
+    async def logic_knowledge(
+        ctx: Context, query: str = "", card_id: str = "", limit: int = 8
+    ) -> dict[str, Any]:
+        """Start here for Logic Pro arrangement, sound design and production.
+
+        Call without arguments to load the bundled kira-logic skill and overview.
+        Search by musical goal (query), then read a selected card by card_id.
+        Results include original sources and verification status. Choose the
+        technique yourself and pass an explicit plan to logic_project_check.
+        """
+        from kirabridge.logicgen.knowledge import lookup
+
+        identity(ctx)
+        try:
+            return await asyncio.to_thread(lookup, query, card_id, limit=limit)
+        except (OSError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_library(
+        ctx: Context,
+        query: str = "",
+        catalog_id: str = "",
+        kind: str | None = None,
+        family: str | None = None,
+        samples: bool = False,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """Search the local Apple Logic Sound Library catalog, or get one exact entry.
+
+        query: compact hits (id, kind, name, family, articulation, key range, status, path).
+        catalog_id: full entry with plug-in, preset refs, samples and missing files;
+        samples=true lists the sample files the preset really references.
+        Load the kira-logic skill via logic_knowledge for production and arrangement.
+        Facts only: you choose sounds yourself. Status found/resolved is file evidence;
+        loaded_in_logic and audible_verified are only set after confirmation in Logic.
+        """
+        from kirabridge.logicgen import api
+
+        identity(ctx)
+        if catalog_id:
+            call = api.catalog_samples if samples else api.catalog_get
+            return await asyncio.to_thread(call, catalog_id)
+        return await asyncio.to_thread(
+            api.catalog_search, query, kind, family, max(1, min(limit, 100))
+        )
+
+    @server.tool(annotations=read)
+    async def logic_plugin_controls(
+        ctx: Context,
+        plugin_id: str = "",
+        query: str = "",
+        kind: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Built-in Logic 12.2 instruments, MIDI and audio effects with their controls.
+
+        Without plugin_id: list (kind instrument|midi_fx|audio_fx, query, paging).
+        With plugin_id (e.g. logic:compressor): controls with unit, range, choices,
+        dependencies, and separately documented / installed / KiraBridge readable,
+        settable, confirmable. Controls marked missing or unverified are not usable.
+        """
+        from kirabridge.logicgen import plugin_controls
+
+        identity(ctx)
+        try:
+            if plugin_id:
+                return await asyncio.to_thread(plugin_controls.get_plugin, plugin_id)
+            return await asyncio.to_thread(
+                plugin_controls.list_plugins, kind, query, max(0, offset), max(1, min(limit, 100))
+            )
+        except (KeyError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_project_check(
+        ctx: Context, plan: dict[str, Any] | None = None, schema: bool = False
+    ) -> dict[str, Any]:
+        """Validate a kira.logicgen.plan v1 and preview track → sound → articulation →
+        effects → open dependencies. schema=true returns the plan JSON schema.
+        Missing catalog ids are errors; suggestions are information, never applied.
+        """
+        from kirabridge.application_tasks import preview_logic_project
+        from kirabridge.logicgen import api
+
+        principal = identity(ctx)
+        if schema or plan is None:
+            return await asyncio.to_thread(api.plan_schema)
+        try:
+            return await asyncio.to_thread(preview_logic_project, bridge, principal, plan)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=write)
+    async def logic_project_generate(
+        ctx: Context,
+        plan: dict[str, Any],
+        out: str,
+        task_id: str,
+        idempotency_key: str,
+        dry_run: bool = False,
+        seed: str | None = None,
+        completion_target: str | None = None,
+    ) -> dict[str, Any]:
+        """Write a NEW .logicx from Kira's plan (kira.logicgen.plan v1) in one task.
+
+        seed: absolute path of a compatible, Logic-saved .logicx inside your read roots.
+        out: absolute .logicx path inside your write roots; existing paths are never
+        overwritten. Applies exactly the given catalog ids and settings, no substitutes.
+        The result separates requested, written, from_template and rejected, plus a
+        read-back of the written file. loaded_in_logic and audible stay unconfirmed
+        until checked in Logic. Check with logic_project_check first. Reuse task_id
+        and idempotency_key for this request; never replay an unknown outcome.
+        """
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="logic.project_generate",
+                arguments={"plan": plan, "out": out, "dry_run": dry_run, "seed": seed},
+            ),
+            ctx,
+            completion_target,
+        )
+
     logic_lock = asyncio.Lock()
 
     async def logic_call(
@@ -1871,6 +1999,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def logic_status(ctx: Context) -> dict[str, Any]:
         """Read Logic project title, selected track, transport, mix and visible mixer slots.
         Null means unavailable. No focus change. Use before logic_control.
+        For the bundled kira-logic production skill, call logic_knowledge.
         """
         return await logic_call(ctx, "status")
 

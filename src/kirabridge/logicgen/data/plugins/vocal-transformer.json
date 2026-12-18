@@ -1,0 +1,66 @@
+{
+ "plugin_id": "logic:vocal-transformer",
+ "name_en": "Vocal Transformer",
+ "name_de": "Vocal Transformer",
+ "kind": "audio_fx",
+ "category_en": "Pitch",
+ "category_de": "Pitch-Effekte",
+ "menu_path_en": "Audio FX > Pitch > Vocal Transformer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 249,
+  "sub": 0
+ },
+ "presets_factory": 16,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2835aea/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef28352ca/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcebe59db4a/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Vocal Transformer/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Vocal Transformer",
+   "DefaultPluginMapping.plist: EMAG|0249|0000 = 'Vocal Transformer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Vocal Transformer/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"pitch","param_id":0,"name_en":"Pitch","name_de":"Pitch","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":12.0,"presets":16},"quickhelp":{"key":"249_0_1","title_en":"Pitch knob and field","title_de":"Drehregler und Feld „Pitch“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:249_0_1","pst:16"]},"status":"ok"},
+  {"key":"formant","param_id":1,"name_en":"Formant","name_de":"Formant","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-17.0,"max":24.0,"presets":16},"quickhelp":{"key":"249_0_2","title_en":"Formant knob and field","title_de":"Drehregler und Feld „Formant“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:249_0_2","pst:16"]},"status":"ok"},
+  {"key":"mix","param_id":2,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":20.0,"max":100.0,"presets":16,"distinct":[20.0,32.0,40.0,75.0,100.0]},"quickhelp":{"key":"249_0_3","title_en":"Mix slider and field","title_de":"Schieberegler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:249_0_3","pst:16"]},"status":"ok"},
+  {"key":"robotize","param_id":3,"name_en":"Robotize","name_de":"Robotize","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":16,"distinct":[0.0,1.0]},"quickhelp":{"key":"249_0_4","title_en":"Robotize button","title_de":"Taste „Robotize“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:249_0_4","pst:16"]},"status":"ok"},
+  {"key":"pitchbase","param_id":4,"name_en":"PitchBase","name_de":"PitchBase","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-24.0,"max":24.0,"presets":16,"distinct":[-24.0,-15.0,-5.0,-2.0,0.0,1.0,24.0]},"quickhelp":{"key":"249_0_5","title_en":"Pitch Base slider and field","title_de":"Schieberegler und Feld „Pitch Base“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:249_0_5","pst:16"]},"status":"ok"},
+  {"key":"pitchtracking","param_id":5,"name_en":"PitchTracking","name_de":"PitchTracking","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":200.0,"presets":16,"distinct":[-100.0,0.0,23.0,98.0,200.0]},"quickhelp":{"key":"249_0_6","title_en":"Tracking slider, field, and buttons","title_de":"Schieberegler, Feld und Tasten „Tracking“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:249_0_6","pst:16"]},"status":"ok"},
+  {"key":"glide","param_id":6,"name_en":"Glide","name_de":"Glide","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":360.0,"presets":16,"distinct":[0.0,109.0,360.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:16"]},"status":"ok"},
+  {"key":"grain_size","param_id":7,"name_en":"Grain Size","name_de":"Grain Size","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":20.0,"presets":16,"distinct":[0.0,20.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:16"]},"status":"ok"},
+  {"key":"formants","param_id":8,"name_en":"Formants","name_de":"Formants","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":16,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:16"]},"status":"ok"},
+  {"key":"fine_pitch","param_id":9,"name_en":"Fine Pitch","name_de":"Fine Pitch","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"}
+ ]
+}

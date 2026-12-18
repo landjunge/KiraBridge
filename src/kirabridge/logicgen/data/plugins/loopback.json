@@ -1,0 +1,49 @@
+{
+ "plugin_id": "logic:loopback",
+ "name_en": "Loopback",
+ "name_de": "Loopback",
+ "kind": "audio_fx",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 275,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "nein",
+  "urls": []
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Loopback"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Loopback/#default.pst"
+ },
+ "notes": "Ordner vorhanden, im Handbuch 12.2 nicht gefunden",
+ "control_defaults": {
+  "documented": {
+   "status": "nein"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

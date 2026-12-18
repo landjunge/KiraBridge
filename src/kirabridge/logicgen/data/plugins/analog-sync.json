@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:analog-sync",
+ "name_en": "Analog Sync",
+ "name_de": "Analog Sync",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Analog Sync",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 71
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1e9414/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Sync",
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Sync",
+   "DefaultPluginMapping.plist: EMAG|0214|0071 = 'Analog Sync'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_40"]},"status":"ok"},
+  {"key":"sync","param_id":202,"name_en":"Sync","name_de":"Sync","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_203","title_en":"Sync slider","title_de":"Schieberegler „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_203"]},"status":"ok"},
+  {"key":"sync_modulation","param_id":203,"name_en":"Sync Modulation","name_de":"Sync Modulation","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_204","title_en":"Sync Modulation slider","title_de":"Schieberegler „Sync Modulation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_204"]},"status":"ok"},
+  {"key":"sync_envelope","param_id":204,"name_en":"Sync Envelope","name_de":"Sync Envelope","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_205","title_en":"Sync Envelope slider","title_de":"Schieberegler „Sync Envelope“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_205"]},"status":"ok"},
+  {"key":"cutoff","param_id":205,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_206","title_en":"Cutoff slider","title_de":"Schieberegler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_206"]},"status":"ok"},
+  {"key":"attack","param_id":206,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_207","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_207"]},"status":"ok"},
+  {"key":"decay","param_id":207,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_208","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_208"]},"status":"ok"},
+  {"key":"sustain","param_id":208,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_71_209","title_en":"Sustain slider","title_de":"Schieberegler „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_71_209"]},"status":"ok"}
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:spreader",
+ "name_en": "Spreader",
+ "name_de": "Spreader",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Spreader",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 258,
+  "sub": 0
+ },
+ "presets_factory": 9,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d1f2/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Spreader/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Spreader",
+   "DefaultPluginMapping.plist: EMAG|0258|0000 = 'Spreader'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Spreader/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"lfo_intensity","param_id":0,"name_en":"LFO Intensity","name_de":"LFO Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":10.0,"max":100.0,"presets":9,"distinct":[10.0,20.0,57.0,82.0,94.0,96.0,100.0]},"quickhelp":{"key":"258_0_1","title_en":"Intensity knob and field","title_de":"Drehregler und Feld „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:258_0_1","pst:9"]},"status":"ok"},
+  {"key":"lfo_speed","param_id":1,"name_en":"LFO Speed","name_de":"LFO Speed","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.3764,"max":1.0628,"presets":9},"quickhelp":{"key":"258_0_2","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:258_0_2","pst:9"]},"status":"ok"},
+  {"key":"channel_delay","param_id":2,"name_en":"Channel Delay","name_de":"Channel Delay","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":250.0,"presets":9,"distinct":[0.0,42.0,53.0,107.0,205.0,250.0]},"quickhelp":{"key":"258_0_3","title_en":"Channel Delay knob and field","title_de":"Schieberegler und Feld „Channel Delay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:258_0_3","pst:9"]},"status":"ok"},
+  {"key":"mix","param_id":3,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":50.0,"max":100.0,"presets":9,"distinct":[50.0,56.0,93.0,96.0,100.0]},"quickhelp":{"key":"258_0_4","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:258_0_4","pst:9"]},"status":"ok"}
+ ]
+}

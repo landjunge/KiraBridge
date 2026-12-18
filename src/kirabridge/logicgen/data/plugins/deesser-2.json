@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:deesser-2",
+ "name_en": "DeEsser 2",
+ "name_de": "DeEsser 2",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > DeEsser 2",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 291,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1bec850/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/DeEsser 2",
+   "/Library/Application Support/Logic/Plug-In Settings/DeEsser 2",
+   "DefaultPluginMapping.plist: EMAG|0291|0000 = 'DeEsser 2'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/DeEsser 2/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"max_reduction","param_id":0,"name_en":"Max Reduction","name_de":"Max Reduction","name_source":"QuickHelp-Titel","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":2.0,"max":20.0,"presets":8,"distinct":[2.0,6.0,8.0,20.0]},"quickhelp":{"key":"291_0_1","title_en":"Max Reduction knob and field","title_de":"Drehregler und Feld „Max Reduction“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_1","pst:8"]},"status":"unverified"},
+  {"key":"threshold","param_id":1,"name_en":"Threshold","name_de":"Threshold","name_source":"QuickHelp-Titel","type":"knob","default":{"value":-9.5,"source":"#default.pst"},"observed":{"min":-20.0,"max":-3.0,"presets":8,"distinct":[-20.0,-12.0,-9.5,-3.0]},"quickhelp":{"key":"291_0_2","title_en":"Threshold knob and field","title_de":"Drehregler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_2","pst:8"]},"status":"unverified"},
+  {"key":"frequency","param_id":3,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"knob","default":{"value":7001.3418,"source":"#default.pst"},"observed":{"min":2777.6738,"max":10367.6729,"presets":8,"distinct":[2777.6738,7001.3418,7597.6846,9753.9668,10096.7432,10367.6729]},"quickhelp":{"key":"291_0_4","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_4","pst:8"]},"status":"unverified"},
+  {"key":"filter_solo","param_id":5,"name_en":"Filter Solo","name_de":"Filter Solo","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":8,"distinct":[0.0]},"quickhelp":{"key":"291_0_6","title_en":"Filter Solo button","title_de":"Taste „Filter Solo“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_6","pst:8"]},"status":"unverified"},
+  {"key":"range","param_id":6,"name_en":"Range","name_de":"Range","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"quickhelp":{"key":"291_0_7_val0","title_en":"Range buttons","title_de":"Tasten „Range“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_7_val0,291_0_7_val1","pst:8"]},"status":"unverified"},
+  {"key":"filter","param_id":8,"name_en":"Filter","name_de":"Filter","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"quickhelp":{"key":"291_0_9_val0","title_en":"Filter buttons","title_de":"Tasten „Filter“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_9_val0,291_0_9_val1","pst:8"]},"status":"unverified"},
+  {"key":"mode","param_id":9,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"quickhelp":{"key":"291_0_10","title_en":"Mode pop-up menu","title_de":"Einblendmenü „Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:291_0_10","pst:8"]},"status":"unverified"}
+ ]
+}

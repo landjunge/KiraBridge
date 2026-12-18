@@ -1,0 +1,68 @@
+{
+ "plugin_id": "logic:ensemble",
+ "name_en": "Ensemble",
+ "name_de": "Ensemble",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Ensemble",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 161,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d7f9/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Ensemble/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Ensemble",
+   "DefaultPluginMapping.plist: EMAG|0161|0000 = 'Ensemble'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Ensemble/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":30.0,"max":100.0,"presets":8,"distinct":[30.0,50.0,55.0,70.0,100.0]},"quickhelp":{"key":"161_0_1","title_en":"Output Mix knob and field","title_de":"Drehregler und Feld „Output Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_1","pst:8"]},"status":"ok"},
+  {"key":"effect_volume","param_id":1,"name_en":"Effect Volume","name_de":"Effect Volume","name_source":"CSParameterOrder","type":"knob","default":{"value":0.2,"source":"#default.pst"},"observed":{"min":0.0,"max":1.8,"presets":8,"distinct":[0.0,0.2,0.6,0.8,1.8]},"quickhelp":{"key":"161_0_2","title_en":"Volume Compensation knob and field","title_de":"Drehregler und Feld „Volume Compensation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_2","pst:8"]},"status":"ok"},
+  {"key":"voices","param_id":2,"name_en":"Voices","name_de":"Voices","name_source":"CSParameterOrder","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":2.0,"max":6.0,"presets":8,"distinct":[2.0,3.0,4.0,5.0,6.0]},"quickhelp":{"key":"161_0_3","title_en":"Voices knob and field","title_de":"Drehregler und Feld „Voices“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_3","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_1","param_id":3,"name_en":"Rate LFO 1","name_de":"Rate LFO 1","name_source":"CSParameterOrder","type":"field","default":{"value":0.9,"source":"#default.pst"},"observed":{"min":0.2333,"max":0.9,"presets":8,"distinct":[0.2333,0.4667,0.6,0.7,0.9]},"quickhelp":{"key":"161_0_4","title_en":"Rate fields","title_de":"Felder „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_4,161_0_4_5","pst:8"]},"status":"ok"},
+  {"key":"intensity_lfo_1","param_id":4,"name_en":"Intensity LFO 1","name_de":"Intensity LFO 1","name_source":"CSParameterOrder","type":"field","default":{"value":16.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":8,"distinct":[0.0,16.0,20.0,21.0,30.0,100.0]},"quickhelp":{"key":"161_0_5","title_en":"Intensity fields","title_de":"Felder „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:161_0_5","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_2","param_id":5,"name_en":"Rate LFO 2","name_de":"Rate LFO 2","name_source":"CSParameterOrder","type":"field","default":{"value":3.8,"source":"#default.pst"},"observed":{"min":1.9667,"max":5.6,"presets":8,"distinct":[1.9667,3.5,3.8,4.7,5.6]},"quickhelp":{"key":"161_0_6","title_en":"Rate fields","title_de":"Felder „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_6,161_0_6_7","pst:8"]},"status":"ok"},
+  {"key":"intensity_lfo_2","param_id":6,"name_en":"Intensity LFO 2","name_de":"Intensity LFO 2","name_source":"CSParameterOrder","type":"field","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":0.0,"max":37.0,"presets":8,"distinct":[0.0,8.0,9.0,21.0,30.0,31.0,36.0,37.0]},"quickhelp":{"key":"161_0_7","title_en":"Intensity fields","title_de":"Felder „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:161_0_7","pst:8"]},"status":"ok"},
+  {"key":"random_rate","param_id":7,"name_en":"Random Rate","name_de":"Random Rate","name_source":"CSParameterOrder","type":"field","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":1.9,"max":2.7,"presets":8,"distinct":[1.9,2.0,2.7]},"quickhelp":{"key":"161_0_8","title_en":"Rate fields","title_de":"Felder „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_8,161_0_8_9","pst:8"]},"status":"ok"},
+  {"key":"random_intensity","param_id":8,"name_en":"Random Intensity","name_de":"Random Intensity","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":78.0,"presets":8,"distinct":[0.0,11.0,39.0,65.0,77.0,78.0]},"quickhelp":{"key":"161_0_9","title_en":"Intensity fields","title_de":"Felder „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:161_0_9","pst:8"]},"status":"ok"},
+  {"key":"phase","param_id":9,"name_en":"Phase","name_de":"Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-90.0,"max":100.0,"presets":8,"distinct":[-90.0,0.0,50.0,100.0]},"quickhelp":{"key":"161_0_10","title_en":"Phase knob and field","title_de":"Drehregler und Feld „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_10","pst:8"]},"status":"ok"},
+  {"key":"spread","param_id":10,"name_en":"Spread","name_de":"Spread","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":76.0,"max":200.0,"presets":8,"distinct":[76.0,100.0,200.0]},"quickhelp":{"key":"161_0_11","title_en":"Stereo Spread slider and field","title_de":"Schieberegler und Feld „Stereo Spread“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:161_0_11","pst:8"]},"status":"ok"},
+  {"key":"lfo1_lfo2_random_on_off","param_id":11,"name_en":"LFO1/LFO2/Random on/off","name_de":"LFO1/LFO2/Random on/off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"161_0_12","title_en":"LFO1/LFO2/Random on/off buttons","title_de":"Tasten „LFO1/LFO2/Random on/off“"},"installed":{"status":"ja","evidence":["QuickHelp:161_0_12"]},"status":"unverified"},
+  {"key":"lfo1_lfo2_random_on_off_12","param_id":12,"name_en":"LFO1/LFO2/Random on/off","name_de":"LFO1/LFO2/Random on/off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"161_0_13","title_en":"LFO1/LFO2/Random on/off buttons","title_de":"Tasten „LFO1/LFO2/Random on/off“"},"installed":{"status":"ja","evidence":["QuickHelp:161_0_13"]},"status":"unverified"},
+  {"key":"lfo1_lfo2_random_on_off_13","param_id":13,"name_en":"LFO1/LFO2/Random on/off","name_de":"LFO1/LFO2/Random on/off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"161_0_14","title_en":"LFO1/LFO2/Random on/off buttons","title_de":"Tasten „LFO1/LFO2/Random on/off“"},"installed":{"status":"ja","evidence":["QuickHelp:161_0_14"]},"status":"unverified"}
+ ]
+}

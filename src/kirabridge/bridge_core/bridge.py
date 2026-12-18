@@ -12,7 +12,11 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
-from kirabridge.application_tasks import ETC_INPUTS, LogicControlInput
+from kirabridge.application_tasks import (
+    ETC_INPUTS,
+    LogicControlInput,
+    LogicProjectGenerateInput,
+)
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -116,6 +120,7 @@ INPUTS = {
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
     "logic.control": LogicControlInput,
+    "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
     "queue.control": QueueControl,
@@ -879,6 +884,10 @@ class Bridge:
             from kirabridge.application_tasks import execute_logic_control
 
             return await execute_logic_control(self, task, args, running)
+        if operation == "logic.project_generate":
+            from kirabridge.application_tasks import execute_logic_project_generate
+
+            return await execute_logic_project_generate(self, task, args, scope, running)
         if operation in ETC_INPUTS:
             from kirabridge.application_tasks import execute_etc_control
 

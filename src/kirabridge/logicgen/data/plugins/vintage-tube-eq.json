@@ -1,0 +1,74 @@
+{
+ "plugin_id": "logic:vintage-tube-eq",
+ "name_en": "Vintage Tube EQ",
+ "name_de": "Vintage Tube EQ",
+ "kind": "audio_fx",
+ "category_en": "EQ",
+ "category_de": "Equalizer",
+ "menu_path_en": "Audio FX > EQ > Vintage Tube EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 284,
+  "sub": 0
+ },
+ "presets_factory": 31,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp137f13da/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Vintage Tube EQ/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Vintage Tube EQ",
+   "DefaultPluginMapping.plist: EMAG|0284|0000 = 'Vintage Tube EQ'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Vintage Tube EQ/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"program_eq_on_off","param_id":1,"name_en":"Program EQ On/Off","name_de":"Program EQ On/Off","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"284_0_2","title_en":"In/Out switch","title_de":"Schalter „In/Out“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_2","pst:31"]},"status":"ok"},
+  {"key":"low_boost","param_id":2,"name_en":"Low Boost","name_de":"Low Boost","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":7.6,"presets":31},"quickhelp":{"key":"284_0_3","title_en":"Low Boost knob","title_de":"Drehregler „Low Boost“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_3","pst:31"]},"status":"ok"},
+  {"key":"low_atten","param_id":3,"name_en":"Low Atten","name_de":"Low Atten","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10.0,"presets":31},"quickhelp":{"key":"284_0_4","title_en":"Low Atten knob","title_de":"Drehregler „Low Atten“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_4","pst:31"]},"status":"ok"},
+  {"key":"low_freq","param_id":4,"name_en":"Low Freq","name_de":"Low Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":60.0,"source":"#default.pst"},"observed":{"min":30.0,"max":100.0,"presets":31,"distinct":[30.0,33.0,40.5,60.0,66.0,88.0,92.0,100.0]},"quickhelp":{"key":"284_0_5","title_en":"Low Freq knob","title_de":"Drehregler „Low Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_5","pst:31"]},"status":"ok"},
+  {"key":"high_atten","param_id":5,"name_en":"High Atten","name_de":"High Atten","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10.0,"presets":31},"quickhelp":{"key":"284_0_6","title_en":"High Atten knob","title_de":"Drehregler „High Atten“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_6","pst:31"]},"status":"ok"},
+  {"key":"high_atten_sel","param_id":6,"name_en":"High Atten Sel","name_de":"High Atten Sel","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":9.2,"max":20.0,"presets":31,"distinct":[9.2,10.0,20.0]},"quickhelp":{"key":"284_0_7","title_en":"High Atten Sel knob","title_de":"Drehregler „High Atten Sel“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_7","pst:31"]},"status":"ok"},
+  {"key":"high_boost","param_id":7,"name_en":"High Boost","name_de":"High Boost","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":8.1,"presets":31},"quickhelp":{"key":"284_0_8","title_en":"High Boost knob","title_de":"Drehregler „High Boost“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_8","pst:31"]},"status":"ok"},
+  {"key":"high_freq","param_id":8,"name_en":"High Freq","name_de":"High Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":6.0,"source":"#default.pst"},"observed":{"min":1.0,"max":16.0,"presets":31},"quickhelp":{"key":"284_0_9","title_en":"High Freq knob","title_de":"Drehregler „High Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_9","pst:31"]},"status":"ok"},
+  {"key":"high_bandwidth","param_id":9,"name_en":"High Bandwidth","name_de":"High Bandwidth","name_source":"CSParameterOrder","type":"knob","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.5,"max":10.0,"presets":31},"quickhelp":{"key":"284_0_10","title_en":"High Bandwidth knob","title_de":"Drehregler „High Bandwidth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_10","pst:31"]},"status":"ok"},
+  {"key":"mid_range_eq_on_off","param_id":11,"name_en":"Mid-Range EQ On/Off","name_de":"Mid-Range EQ On/Off","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"284_0_12","title_en":"In/Out switch","title_de":"Schalter „In/Out“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_12","pst:31"]},"status":"ok"},
+  {"key":"low_peak","param_id":12,"name_en":"Low Peak","name_de":"Low Peak","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":7.0,"presets":31},"quickhelp":{"key":"284_0_13","title_en":"Low Peak knob","title_de":"Drehregler „Low Peak“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_13","pst:31"]},"status":"ok"},
+  {"key":"low_freq_13","param_id":13,"name_en":"Low Freq","name_de":"Low Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":200.0,"source":"#default.pst"},"observed":{"min":200.0,"max":1000.0,"presets":31},"quickhelp":{"key":"284_0_14","title_en":"Low Freq knob","title_de":"Drehregler „Low Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_14","pst:31"]},"status":"ok"},
+  {"key":"dip","param_id":14,"name_en":"Dip","name_de":"Dip","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10.0,"presets":31},"quickhelp":{"key":"284_0_15","title_en":"Dip knob","title_de":"Drehregler „Dip“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_15","pst:31"]},"status":"ok"},
+  {"key":"dip_freq","param_id":15,"name_en":"Dip Freq","name_de":"Dip Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":0.7,"source":"#default.pst"},"observed":{"min":0.2,"max":7.0,"presets":31},"quickhelp":{"key":"284_0_16","title_en":"Dip Freq knob","title_de":"Drehregler „Dip Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_16","pst:31"]},"status":"ok"},
+  {"key":"high_peak","param_id":17,"name_en":"High Peak","name_de":"High Peak","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":8.2,"presets":31},"quickhelp":{"key":"284_0_18","title_en":"High Peak knob","title_de":"Drehregler „High Peak“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_18","pst:31"]},"status":"ok"},
+  {"key":"high_freq_18","param_id":18,"name_en":"High Freq","name_de":"High Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":1.5,"source":"#default.pst"},"observed":{"min":1.5,"max":5.0,"presets":31},"quickhelp":{"key":"284_0_19","title_en":"High Freq knob","title_de":"Drehregler „High Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_19","pst:31"]},"status":"ok"},
+  {"key":"phase","param_id":19,"name_en":"Phase","name_de":"Phase","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":31,"distinct":[0.0,1.0]},"quickhelp":{"key":"284_0_20","title_en":"Phase pop-up menu","title_de":"Einblendmenü „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_20","pst:31"]},"status":"ok"},
+  {"key":"output_mode","param_id":20,"name_en":"Output Mode","name_de":"Output Mode","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":31,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"284_0_21","title_en":"Output Model pop-up menu","title_de":"Einblendmenü „Output Model“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_21","pst:31"]},"status":"ok"},
+  {"key":"drive","param_id":21,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":0.0,"max":11.0,"presets":31},"quickhelp":{"key":"284_0_22","title_en":"Drive knob","title_de":"Drehregler „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_22","pst:31"]},"status":"ok"},
+  {"key":"volume","param_id":22,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-5.0,"max":1.8,"presets":31},"quickhelp":{"key":"284_0_23","title_en":"Volume field","title_de":"Feld „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:284_0_23","pst:31"]},"status":"ok"}
+ ]
+}

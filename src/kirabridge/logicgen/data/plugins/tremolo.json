@@ -1,0 +1,63 @@
+{
+ "plugin_id": "logic:tremolo",
+ "name_en": "Tremolo",
+ "name_de": "Tremolo",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Tremolo",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 185,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a3ca7/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d9be/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsifc1b9de5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Tremolo/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Tremolo",
+   "DefaultPluginMapping.plist: EMAG|0185|0000 = 'Tremolo'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Tremolo/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"depth","param_id":0,"name_en":"Depth","name_de":"Depth","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":50.0,"max":100.0,"presets":8,"distinct":[50.0,100.0]},"quickhelp":{"key":"185_0_1","title_en":"Depth knob and field","title_de":"Drehregler und Feld „Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:185_0_1","pst:8"]},"status":"ok"},
+  {"key":"rate","param_id":1,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":-14.0,"source":"#default.pst"},"observed":{"min":-20.0,"max":8.4,"presets":8,"distinct":[-20.0,-14.0,-11.0,-8.0,5.73,5.93,8.4]},"quickhelp":{"key":"185_0_2","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:185_0_2","pst:8"]},"status":"ok"},
+  {"key":"symmetry","param_id":2,"name_en":"Symmetry","name_de":"Symmetry","name_source":"CSParameterOrder","type":"unknown","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":1.0,"max":66.0,"presets":8,"distinct":[1.0,27.0,32.0,50.0,55.0,66.0]},"quickhelp":{"key":"185_0_3","title_en":"Symmetry","title_de":"Symmetry"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:185_0_3","pst:8"]},"status":"ok"},
+  {"key":"smoothing","param_id":3,"name_en":"Smoothing","name_de":"Smoothing","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":8,"distinct":[0.0,26.0,28.0,45.0,67.0,73.0,100.0]},"quickhelp":{"key":"185_0_4","title_en":"Smoothing slider and field","title_de":"Schieberegler und Feld „Smoothing“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:185_0_4","pst:8"]},"status":"ok"},
+  {"key":"stereophase","param_id":4,"name_en":"Stereophase","name_de":"Stereophase","name_source":"CSParameterOrder","type":"unknown","default":{"value":180.0,"source":"#default.pst"},"observed":{"min":-180.0,"max":180.0,"presets":8,"distinct":[-180.0,-170.0,-60.0,0.0,110.0,170.0,180.0]},"quickhelp":{"key":"185_0_5","title_en":"Phase","title_de":"Phase"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:185_0_5","pst:8"]},"status":"ok"},
+  {"key":"distribution","param_id":5,"name_en":"Distribution","name_de":"Distribution","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"185_0_6","title_en":"Distribution pop-up menu","title_de":"Einblendmenü „Distribution“"},"installed":{"status":"ja","evidence":["QuickHelp:185_0_6"]},"status":"unverified"},
+  {"key":"offset","param_id":6,"name_en":"Offset","name_de":"Offset","name_source":"CSParameterOrder","type":"unknown","quickhelp":{"key":"185_0_7","title_en":"Offset","title_de":"Offset"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:185_0_7"]},"status":"ok"}
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:drum-synth",
+ "name_en": "Drum Synth",
+ "name_de": "Drum Synth",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > Drum Synth",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 281,
+  "sub": 0
+ },
+ "presets_factory": 96,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcpe0498efa/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcp1a3dae9b/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcp4eb12897/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Drum Synth/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Drum Synth",
+   "DefaultPluginMapping.plist: EMAG|0281|0000 = 'Drum Synth'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Drum Synth/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"soundcategory","param_id":589,"name_en":"SoundCategory","name_de":"SoundCategory","name_source":"CSParameterOrder","type":"menu","default":{"value":260.0,"source":"#default.pst"},"observed":{"min":260.0,"max":260.0,"presets":96,"distinct":[260.0]},"quickhelp":{"key":"281_0_590","title_en":"Group type pop-up menu","title_de":"Einblendmenü „Group Type“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:281_0_590","pst:96"]},"status":"ok"},
+  {"key":"soundmodule","param_id":590,"name_en":"SoundModule","name_de":"SoundModule","name_source":"CSParameterOrder","type":"unknown","default":{"value":1267.0,"source":"#default.pst"},"observed":{"min":1267.0,"max":1267.0,"presets":96,"distinct":[1267.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:96"]},"status":"ok"},
+  {"key":"reset","param_id":591,"name_en":"Reset","name_de":"Reset","name_source":"CSParameterOrder","type":"unknown","default":{"value":1283.0,"source":"#default.pst"},"observed":{"min":1283.0,"max":1283.0,"presets":96,"distinct":[1283.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:96"]},"status":"ok"},
+  {"key":"pitch","param_id":599,"name_en":"Pitch","name_de":"Pitch","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"tone","param_id":634,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"saturation","param_id":704,"name_en":"Saturation","name_de":"Saturation","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"shape","param_id":739,"name_en":"Shape","name_de":"Shape","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"sweep","param_id":774,"name_en":"Sweep","name_de":"Sweep","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"decay","param_id":809,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:96"]},"status":"ok"},
+  {"key":"volume","param_id":844,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:96"]},"status":"ok"},
+  {"key":"key_tracking","param_id":1000,"name_en":"Key Tracking","name_de":"Key Tracking","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"quickhelp":{"key":"281_0_1001","title_en":"Key Tracking button","title_de":"Taste „Key Tracking“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:281_0_1001","pst:96"]},"status":"ok"},
+  {"key":"mode","param_id":1002,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"quickhelp":{"key":"281_0_1003","title_en":"Mode pop-up menu","title_de":"Einblendmenü „Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:281_0_1003","pst:96"]},"status":"unverified"},
+  {"key":"mode_1003","param_id":1003,"name_en":"Mode","name_de":"Mode","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":96,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:96"]},"status":"ok"}
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:note-repeater",
+ "name_en": "Note Repeater",
+ "name_de": "Note Repeater",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Note Repeater",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 303,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce9c809354/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Note Repeater",
+   "/Library/Application Support/Logic/Plug-In Settings/Note Repeater",
+   "DefaultPluginMapping.plist: EMAG|0303|0000 = 'Note Repeater'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Note Repeater/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"input_thru","param_id":0,"name_en":"Input Thru","name_de":"Input Thru","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":8,"distinct":[1.0]},"quickhelp":{"key":"303_0_1","title_en":"Input Thru button","title_de":"Taste „Input Thru“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_1","pst:8"]},"status":"unverified"},
+  {"key":"delay_sync","param_id":1,"name_en":"Delay Sync","name_de":"Delay Sync","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":8,"distinct":[1.0]},"quickhelp":{"key":"303_0_2","title_en":"Delay Sync button","title_de":"Taste „Delay Sync“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_2","pst:8"]},"status":"unverified"},
+  {"key":"delay","param_id":2,"name_en":"Delay","name_de":"Delay","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.125,"source":"#default.pst"},"observed":{"min":0.0234,"max":0.125,"presets":8,"distinct":[0.0234,0.0625,0.125]},"quickhelp":{"key":"303_0_3","title_en":"Delay slider and field","title_de":"Schieberegler und Feld „Delay“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_3","pst:8"]},"status":"unverified"},
+  {"key":"repeats","param_id":3,"name_en":"Repeats","name_de":"Repeats","name_source":"QuickHelp-Titel","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":3.0,"max":12.0,"presets":8,"distinct":[3.0,4.0,6.0,8.0,10.0,12.0]},"quickhelp":{"key":"303_0_4","title_en":"Repeats knob","title_de":"Drehregler „Repeats“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_4","pst:8"]},"status":"unverified"},
+  {"key":"transpose","param_id":4,"name_en":"Transpose","name_de":"Transpose","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-2.0,"max":12.0,"presets":8,"distinct":[-2.0,-1.0,0.0,1.0,2.0,5.0,12.0]},"quickhelp":{"key":"303_0_5","title_en":"Transpose knob","title_de":"Drehregler „Transpose“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_5","pst:8"]},"status":"unverified"},
+  {"key":"velocity_ramp","param_id":5,"name_en":"Velocity Ramp","name_de":"Velocity Ramp","name_source":"QuickHelp-Titel","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":67.0,"max":119.0,"presets":8,"distinct":[67.0,80.0,93.0,100.0,119.0]},"quickhelp":{"key":"303_0_6","title_en":"Velocity Ramp knob","title_de":"Drehregler „Velocity Ramp“"},"installed":{"status":"ja","evidence":["QuickHelp:303_0_6","pst:8"]},"status":"unverified"}
+ ]
+}
