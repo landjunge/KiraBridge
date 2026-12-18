@@ -47,6 +47,7 @@ READ_TOOLS = frozenset(
         "logic_project_check",
         "logic_status",
         "logic_editor",
+        "logic_save_dialog",
         "logic_plugins",
         "logic_compose",
         "logic_analyze",

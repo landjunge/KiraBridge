@@ -215,6 +215,10 @@ enum SystemControl {
                 result["value_characters"] = text.count
             } else if let number = value as? NSNumber { result["value"] = number }
         }
+        if !metadataOnly, role == kAXSliderRole {
+            let display = text(kAXValueDescriptionAttribute)
+            if !display.isEmpty, display.count <= 256 { result["value_description"] = display }
+        }
         for (key, attr) in [("enabled", kAXEnabledAttribute), ("focused", kAXFocusedAttribute),
                             ("selected", kAXSelectedAttribute), ("expanded", kAXExpandedAttribute),
                             ("minimized", kAXMinimizedAttribute)] {
@@ -587,6 +591,7 @@ enum SystemControl {
             // redacted. Role/subrole are always observed before this list exists.
             let names = Array(treeMetadataAttributes.prefix(3))
                 + (secure || metadataOnly ? [] : [kAXValueAttribute]) + Array(treeMetadataAttributes.dropFirst(3))
+                + (!metadataOnly && role == kAXSliderRole ? [kAXValueDescriptionAttribute] : [])
             let metadata = try copy(names)
             values.merge(try treeBatchAttributes(names, status: metadata.0, raw: metadata.1,
                 unavailableMetadata: { unavailable.insert($0) })) { _, new in new }

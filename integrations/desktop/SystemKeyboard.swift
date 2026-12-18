@@ -321,51 +321,138 @@ enum SystemKeyboard {
                      metadata: field.metadata, layout: layout)
     }
     static func revision(application: [String: Any], window: String, element: String,
-                         metadata: [String: Any], layout: [String: Any]) throws -> String {
-        try SystemControl.hash(["application": application, "window_token": window,
-                                "field_token": element, "field": metadata, "layout": layout])
+                         metadata: [String: Any], layout: [String: Any],
+                         focusSource: String? = nil) throws -> String {
+        var binding: [String: Any] = ["application": application, "window_token": window,
+            "field_token": element, "field": metadata, "layout": layout]
+        if let focusSource { binding["window_focus_source"] = focusSource }
+        return try SystemControl.hash(binding)
     }
+    struct FocusRoute {
+        let window: AXUIElement
+        let element: AXUIElement
+        let source: String
+        @MainActor var windowless: Bool { source == windowlessScope }
+    }
+
+    static func observedAttribute(_ element: AXUIElement, _ name: String) -> (AXError, CFTypeRef?) {
+        var value: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        return (status, value)
+    }
+
+    static func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return unsafeBitCast(value, to: AXUIElement.self)
+    }
+
+    static func absentAttribute(_ status: AXError, _ value: CFTypeRef?) -> Bool {
+        value == nil && (status == .attributeUnsupported || status == .noValue)
+    }
+
+    static func corroboratedWindow<T>(
+        _ owner: T?, in windows: [T]?, matches: (T, T) -> Bool
+    ) throws -> T {
+        guard let owner, let windows, !windows.isEmpty, windows.count <= 256,
+              windows.filter({ matches($0, owner) }).count == 1 else {
+            throw SystemControl.failure("keyboard_focus_unavailable",
+                "Keyboard focused element window is not corroborated by the app window list")
+        }
+        return owner
+    }
+
+    static func focusOwner(_ element: AXUIElement, pid: pid_t) throws -> AXUIElement? {
+        let (status, value) = observedAttribute(element, kAXWindowAttribute)
+        if status == .success { return axElement(value) }
+        guard absentAttribute(status, value) else { return nil }
+        var current = element
+        var visited = [AXUIElement]()
+        for _ in 0..<24 {
+            try timeout(current)
+            try SystemControl.checkElementOwner(current, pid: pid)
+            let role = SystemControl.string(current, kAXRoleAttribute)
+            if role == "AXWindow" { return current }
+            if role.isEmpty || role == "AXApplication" { return nil }
+            visited.append(current)
+            let (parentStatus, parentValue) = observedAttribute(current, kAXParentAttribute)
+            guard parentStatus == .success, let parent = axElement(parentValue),
+                  !visited.contains(where: { CFEqual($0, parent) }) else { return nil }
+            current = parent
+        }
+        return nil
+    }
+
+    static func observeFocus(_ app: NSRunningApplication, root: AXUIElement) throws -> FocusRoute {
+        try require(app.isActive
+                    && (SystemControl.attribute(root, kAXFrontmostAttribute) as? NSNumber)?.boolValue == true,
+                    "Keyboard app is not frontmost")
+        let (windowStatus, windowValue) = observedAttribute(root, kAXFocusedWindowAttribute)
+        let explicitWindow = windowStatus == .success ? axElement(windowValue) : nil
+        let windowAbsent = absentAttribute(windowStatus, windowValue)
+        guard explicitWindow != nil || windowAbsent else {
+            throw SystemControl.failure("keyboard_focus_unavailable", "Keyboard focused window AX observation failed")
+        }
+        let listedWindows: [AXUIElement]?
+        if windowAbsent {
+            let (listStatus, listValue) = observedAttribute(root, kAXWindowsAttribute)
+            if listStatus == .success, let listValue, CFGetTypeID(listValue) == CFArrayGetTypeID() {
+                let array = unsafeBitCast(listValue, to: CFArray.self)
+                let count = CFArrayGetCount(array)
+                if count == 0 {
+                    let (status, value) = observedAttribute(root, kAXFocusedUIElementAttribute)
+                    if absentAttribute(status, value) || (status == .success && axElement(value)
+                        .map { CFEqual($0, root) } == true) {
+                        return FocusRoute(window: root, element: root, source: windowlessScope)
+                    }
+                    throw SystemControl.failure("keyboard_focus_unavailable",
+                        "Keyboard focused element window is not corroborated by the app window list")
+                }
+                if count <= 256, let raw = listValue as? [AnyObject] {
+                    let mapped = raw.compactMap { axElement($0) }
+                    listedWindows = mapped.count == count ? mapped : nil
+                } else { listedWindows = nil }
+            } else { listedWindows = nil }
+        } else { listedWindows = nil }
+
+        let (elementStatus, elementValue) = observedAttribute(root, kAXFocusedUIElementAttribute)
+        guard elementStatus == .success, let element = axElement(elementValue) else {
+            throw SystemControl.failure("keyboard_focus_unavailable", "Keyboard focused AX element is unavailable")
+        }
+        try timeout(element)
+        try SystemControl.checkElementOwner(element, pid: app.processIdentifier)
+        let owner = try focusOwner(element, pid: app.processIdentifier)
+
+        let window: AXUIElement, source: String
+        if let explicitWindow {
+            guard let owner, CFEqual(owner, explicitWindow) else {
+                throw SystemControl.failure("keyboard_focus_unavailable", "Keyboard focused element belongs to a different or unknown window")
+            }
+            window = explicitWindow
+            source = "app_focused_window"
+        } else {
+            window = try corroboratedWindow(owner, in: listedWindows, matches: { CFEqual($0, $1) })
+            source = "focused_element_corroborated_window"
+        }
+        try timeout(window)
+        try SystemControl.checkElementOwner(window, pid: app.processIdentifier)
+        guard SystemControl.string(window, kAXRoleAttribute) == "AXWindow",
+              (SystemControl.attribute(window, kAXMinimizedAttribute) as? NSNumber)?.boolValue == false else {
+            throw SystemControl.failure("keyboard_focus_unavailable", "Keyboard window role or visible state is unavailable")
+        }
+        return FocusRoute(window: window, element: element, source: source)
+    }
+
     static func snapshot(_ args: [String: Any]) throws -> Snapshot {
-        // Reuse protection checks without performing a mutation or changing focus.
+        // Reuse protection checks without changing focus.
         let app = try SystemControl.target(args, mutating: true)
         try SystemControl.axGranted()
         let root = AXUIElementCreateApplication(app.processIdentifier)
         try timeout(root)
-        func focused() throws -> (AXUIElement, AXUIElement, Bool) {
-            try require(app.isActive
-                        && (SystemControl.attribute(root, kAXFrontmostAttribute) as? NSNumber)?.boolValue == true,
-                        "Keyboard app is not frontmost")
-            let focusedWindow = SystemControl.attribute(root, kAXFocusedWindowAttribute)
-            if windowlessApplication(focusedWindow: focusedWindow,
-                                     windows: SystemControl.attribute(root, kAXWindowsAttribute)) {
-                return (root, root, true)
-            }
-            guard let window = focusedWindow,
-                  let element = SystemControl.attribute(root, kAXFocusedUIElementAttribute),
-                  CFGetTypeID(window) == AXUIElementGetTypeID(),
-                  CFGetTypeID(element) == AXUIElementGetTypeID() else {
-                throw SystemControl.failure("keyboard_unsupported", "Exact focused window/field is unavailable")
-            }
-            return (unsafeBitCast(window, to: AXUIElement.self), unsafeBitCast(element, to: AXUIElement.self), false)
-        }
-        let (window, element, windowless) = try focused()
-        for target in [window, element] {
-            try timeout(target)
-            try SystemControl.checkElementOwner(target, pid: app.processIdentifier)
-        }
-        if !windowless {
-            try require(SystemControl.string(window, kAXRoleAttribute) == "AXWindow"
-                        && (SystemControl.attribute(window, kAXMinimizedAttribute) as? NSNumber)?.boolValue == false,
-                        "Focused keyboard window is unavailable")
-            guard let ownerWindow = SystemControl.attribute(element, kAXWindowAttribute),
-                  CFGetTypeID(ownerWindow) == AXUIElementGetTypeID(),
-                  CFEqual(ownerWindow, window) else {
-                throw SystemControl.failure("keyboard_unsupported", "Focused field/window ownership is unavailable")
-            }
-        }
+        let route = try observeFocus(app, root: root)
+        let window = route.window, element = route.element
         func context() throws -> Context {
             // The AX application itself: no field, value or text is ever observed.
-            if windowless { return Context(field: nil, metadata: windowlessMetadata) }
+            if route.windowless { return Context(field: nil, metadata: windowlessMetadata) }
             let observedSubrole = try subrole(element)
             return try observeContext(prepare: {
                 try timeout(element)
@@ -379,13 +466,15 @@ enum SystemKeyboard {
         let windowToken = try SystemControl.remember(window, app: app)
         let token = try SystemControl.remember(element, app: app)
         let before = try revision(application: application, window: windowToken,
-                                  element: token, metadata: observed.metadata, layout: layout)
+                                  element: token, metadata: observed.metadata, layout: layout,
+                                  focusSource: route.source)
         _ = try SystemControl.target(args, mutating: true)
-        let (finalWindow, finalElement, finalWindowless) = try focused()
+        let final = try observeFocus(app, root: root)
         let finalContext = try context()
-        try require(finalWindowless == windowless && CFEqual(finalWindow, window) && CFEqual(finalElement, element)
+        try require(final.source == route.source && CFEqual(final.window, window) && CFEqual(final.element, element)
                     && before == revision(application: SystemControl.appIdentity(app), window: windowToken,
-                                          element: token, metadata: finalContext.metadata, layout: inputSource()),
+                                          element: token, metadata: finalContext.metadata,
+                                          layout: inputSource(), focusSource: final.source),
                     "Keyboard focus, field, selection or layout changed during inspection")
         let target: [String: Any] = ["pid": Int(app.processIdentifier),
             "expected_started_at": application["started_at"]!, "target_token": token,
@@ -393,7 +482,7 @@ enum SystemKeyboard {
             "expected_revision": before]
         return Snapshot(application: app, window: window, element: element, field: observed.field, response: [
             "target": target, "application": application, "window_token": windowToken,
-            "field": observed.metadata, "layout": layout,
+            "window_focus_source": route.source, "field": observed.metadata, "layout": layout,
             "permissions": ["accessibility": true, "post_events": CGPreflightPostEventAccess()],
             "supported": true, "input_attempted": false, "permission_requested": false, "effect": "none",
         ])
@@ -707,7 +796,7 @@ enum SystemKeyboard {
         let layout = try currentLayout(), resolved = try resolve(spec, modifiers: modifiers, layout: layout)
         let code = resolved.code
         var binding: [String: Any]?, expectedIdentity: String?
-        var firstWindow: AXUIElement?, firstElement: AXUIElement?
+        var firstWindow: AXUIElement?, firstElement: AXUIElement?, firstFocusSource: String?
         var appliedEventFlags: CGEventFlags?
         var result = try repeatedPairs(repetitions) { index in
             let (down, up) = try events(layout.metadata, code: code, flags: resolved.flags)
@@ -720,9 +809,11 @@ enum SystemKeyboard {
                                               chord: chord, modifiers: modifiers)
                 if index == 0 {
                     firstWindow = current.window; firstElement = current.element
+                    firstFocusSource = current.response["window_focus_source"] as? String
                 } else {
                     try require(firstWindow.map { CFEqual($0, current.window) } == true
-                                && firstElement.map { CFEqual($0, current.element) } == true,
+                                && firstElement.map { CFEqual($0, current.element) } == true
+                                && firstFocusSource == current.response["window_focus_source"] as? String,
                                 "Keyboard repetition focus or window changed")
                 }
                 if profile {
@@ -850,12 +941,9 @@ enum SystemKeyboard {
         let cached = try SystemControl.element(reference, app: app)
         let root = AXUIElementCreateApplication(app.processIdentifier)
         for element in [root, initial.window, initial.element] { try timeout(element) }
-        try require(app.isActive && (SystemControl.attribute(root, kAXFrontmostAttribute) as? NSNumber)?.boolValue == true,
-                    "Text target is no longer frontmost")
-        guard let window = SystemControl.attribute(root, kAXFocusedWindowAttribute),
-              let element = SystemControl.attribute(root, kAXFocusedUIElementAttribute),
-              CFGetTypeID(window) == AXUIElementGetTypeID(), CFGetTypeID(element) == AXUIElementGetTypeID(),
-              CFEqual(window, initial.window), CFEqual(element, initial.element), CFEqual(cached, initial.element) else {
+        let route = try observeFocus(app, root: root)
+        guard CFEqual(route.window, initial.window), CFEqual(route.element, initial.element),
+              CFEqual(cached, initial.element), route.source == initial.response["window_focus_source"] as? String else {
             throw SystemControl.failure("macos_element_changed", "Text window or field identity changed")
         }
         let observedSubrole = try subrole(initial.element)
@@ -867,10 +955,6 @@ enum SystemKeyboard {
                     && !SystemControl.secure(initial.element)
                     && SystemControl.hash(classification) == SystemControl.hash(expectedClassification),
                     "Text field classification or focus changed")
-        guard let owner = SystemControl.attribute(initial.element, kAXWindowAttribute),
-              CFGetTypeID(owner) == AXUIElementGetTypeID(), CFEqual(owner, initial.window) else {
-            throw SystemControl.failure("macos_element_changed", "Text field moved to a different window")
-        }
         try matchingLayout(initial.response["layout"] as? [String: Any] ?? [:], inputSource())
         try inputAllowed(postAccess: CGPreflightPostEventAccess(), flags: CGEventSource.flagsState(.combinedSessionState),
                          keyHeld: CGEventSource.keyState(.hidSystemState, key: keyCode))

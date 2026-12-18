@@ -2,6 +2,8 @@
 
 import asyncio
 
+from . import logic_mixer as tracks
+
 
 def _name(element):
     return element.get("title") or element.get("description") or ""
@@ -78,10 +80,60 @@ async def insert(ui, category, effect, format_name):
     return await _verify(ui, before, ui.track, lambda slots: slots == [*before, effect])
 
 
-async def _library(ui):
+async def _library_split(ui):
     group = _one(await ui.children(ui.window), "AXGroup", "Bibliothek", "Library")
-    split = await _descend(ui, group, "AXGroup", "AXGroup", "AXSplitGroup")
-    return _find(await ui.children(split), "AXGroup")
+    return await _descend(ui, group, "AXGroup", "AXGroup", "AXSplitGroup")
+
+
+async def _library(ui):
+    return _find(await ui.children(await _library_split(ui)), "AXGroup")
+
+
+async def _search(ui):
+    fields = []
+    for group in await _library(ui):
+        fields.extend(e for e in await ui.children(group) if e.get("subrole") == "AXSearchField")
+    return _one(fields, "AXTextField")
+
+
+async def _patch_name(ui):
+    """The Library header is distinct from the track name and the search text."""
+    header = _one(await ui.children(await _library_split(ui)), "AXStaticText")
+    page = await ui.inspect(header)
+    if page.get("value_eof") and isinstance(page.get("value"), str):
+        return page["value"]
+    if header.get("title") and not header.get("title_truncated"):
+        return header["title"]
+    raise ValueError("Current Library patch name is not observable")
+
+
+async def _verify_patch(ui, original, patch, before):
+    previous = None
+    observed = None
+    ui.track = None
+    try:
+        for _ in range(12):
+            await asyncio.sleep(0.2)
+            try:
+                await ui.check()
+                number, name, _ = await tracks.selected(ui)
+                if number != original:
+                    raise ValueError("Selected track number changed after applying the patch")
+                chain = await _slots(ui, await ui.strip(name))
+                observed = {
+                    "number": number,
+                    "track": name,
+                    "patch": await _patch_name(ui),
+                    "slots": chain,
+                }
+                if observed == previous and observed["patch"] == patch and any(chain):
+                    return {"verified": True, "before": before, "after": observed}
+                previous = observed
+            except ValueError:
+                previous = None
+    finally:
+        ui.track = before["track"]
+    return {"verified": False, "before": before, "after": observed}
 
 
 async def _hit(ui, patch):
@@ -120,20 +172,26 @@ async def load_patch(ui, patch):
     if not patch.strip() or patch == ui.track:
         raise ValueError("Use a distinct patch name to verify the change")
     await ui.check()
-    before = await _slots(ui, await ui.strip())
+    number, name, _ = await tracks.selected(ui)
+    before_slots = await _slots(ui, await ui.strip())
     if not _find(await ui.children(ui.window), "AXGroup", "Bibliothek", "Library"):
         bar = _one(await ui.children(ui.window), "AXGroup", "Steuerungsleiste", "Control Bar")
         await ui.press(_one(await ui.children(bar), "AXCheckBox", "Bibliothek", "Library"))
         await ui.check()
-    fields = []
-    for group in await _library(ui):
-        fields.extend(e for e in await ui.children(group) if e.get("subrole") == "AXSearchField")
-    search = _one(fields, "AXTextField")
+    before = {
+        "number": number,
+        "track": name,
+        "patch": await _patch_name(ui),
+        "slots": before_slots,
+    }
+    search = await _search(ui)
     await ui.set_value(search, patch)
-    updated = await ui.inspect(search)
+    await ui.check()
+    updated = await ui.inspect(await _search(ui))
     if updated.get("value") != patch:
         raise ValueError("Library search did not accept patch name")
-    await ui.press(updated["element"], "confirm")
+    confirmed_field = {**updated["element"], "element_token": updated["element_token"]}
+    await ui.press(confirmed_field, "confirm")
     for _ in range(6):
         await asyncio.sleep(0.2)
         await ui.check()
@@ -142,11 +200,11 @@ async def load_patch(ui, patch):
             break
     else:
         raise ValueError("No exact Library result")
-    if await _slots(ui, await ui.strip()) != before:
+    if await _slots(ui, await ui.strip()) != before_slots:
         raise ValueError("Channel changed during search")
     await ui.check()
     live = await ui.inspect(label)
     if live.get("value") != patch or live["element"]["position"] != label["position"]:
         raise ValueError("Patch result moved or changed")
     await ui.click(label)
-    return await _verify(ui, before, patch, lambda slots: slots != before)
+    return await _verify_patch(ui, number, patch, before)

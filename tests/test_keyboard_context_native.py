@@ -61,7 +61,7 @@ def test_generic_keyboard_context_without_ui(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     observed = json.loads(result.stdout)
     assert observed == {
-        "checks": 54,
+        "checks": 59,
         "value_reads": 2,
         "simulated_key_posts": 12,
         "notes_checks": 28,
