@@ -355,7 +355,7 @@ def _aux_preflight_case(installer, monkeypatch, request, *, legacy_paths):
         release = prefix / "releases" / f"{version}-{commit[:12]}"
         sender = release / "source/integrations/chat-events/serve.py"
         sender.parent.mkdir(parents=True, mode=0o700)
-        sender.write_text(f"# sender {commit}\n")
+        sender.write_text("verified sender payload\n")
         sender.chmod(0o644)
         release.chmod(0o700)
         files = {"native/test": "a" * 64}
@@ -383,6 +383,34 @@ def _aux_preflight_case(installer, monkeypatch, request, *, legacy_paths):
                 "file_modes": modes,
             }
         )
+
+    candidate_commit = "60948be416ae3af7efe9b6705f0e2251da31554b"
+    candidate = prefix / "releases" / f"0.8.0rc91-{candidate_commit[:12]}"
+    candidate_sender = candidate / "source/integrations/chat-events/serve.py"
+    candidate_sender.parent.mkdir(parents=True, mode=0o700)
+    candidate_sender.write_text("verified sender payload\n")
+    candidate_sender.chmod(0o644)
+    candidate.chmod(0o700)
+    candidate_manifest = {
+        "version": "0.8.0rc91",
+        "commit": candidate_commit,
+        "source_commit": candidate_commit,
+    }
+    (candidate / "release.json").write_text(json.dumps(candidate_manifest))
+    (candidate / "release.json").chmod(0o600)
+    bundle = home / "verified-package"
+    package_sender = bundle / "payload/integrations/chat-events/serve.py"
+    package_sender.parent.mkdir(parents=True, mode=0o700)
+    package_sender.write_text("verified sender payload\n")
+    package_digest = hashlib.sha256(package_sender.read_bytes()).hexdigest()
+    (bundle / "release.json").write_text(
+        json.dumps(
+            {
+                **candidate_manifest,
+                "files": {"payload/integrations/chat-events/serve.py": package_digest},
+            }
+        )
+    )
 
     runner = runtime_root / "chat-events-http-runtime/integrations/chat-events/.venv/bin/python"
     runner.parent.mkdir(parents=True, mode=0o700)
@@ -443,6 +471,7 @@ def _aux_preflight_case(installer, monkeypatch, request, *, legacy_paths):
         prefix=prefix,
         config=config_file,
         plist=agents / "com.kirabridge.bridge.plist",
+        bundle=bundle,
     )
 
     def fake_launchctl(command, **_kwargs):
@@ -464,6 +493,8 @@ def _aux_preflight_case(installer, monkeypatch, request, *, legacy_paths):
     monkeypatch.setattr(installer.subprocess, "run", fake_launchctl)
     return SimpleNamespace(
         args=args,
+        candidate=candidate,
+        current_file=current_file,
         runtime_alias=runtime_alias,
         config_alias=config_alias_dir,
         chat_path=chat_path,
@@ -478,7 +509,7 @@ def test_aux_preflight_accepts_only_verified_legacy_or_canonical_paths(
 ):
     case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=legacy_paths)
 
-    installer.preflight_localdata_aux_services(case.args)
+    installer.preflight_localdata_aux_services(case.args, case.candidate)
 
 
 def test_aux_preflight_rejects_foreign_runtime_alias(installer, monkeypatch, request):
@@ -489,7 +520,7 @@ def test_aux_preflight_rejects_foreign_runtime_alias(installer, monkeypatch, req
     case.runtime_alias.symlink_to(foreign, target_is_directory=True)
 
     with pytest.raises(RuntimeError):
-        installer.preflight_localdata_aux_services(case.args)
+        installer.preflight_localdata_aux_services(case.args, case.candidate)
 
 
 def test_aux_preflight_rejects_different_loaded_launchagent_argv(installer, monkeypatch, request):
@@ -513,7 +544,31 @@ def test_aux_preflight_rejects_different_loaded_launchagent_argv(installer, monk
 
     monkeypatch.setattr(installer.subprocess, "run", altered_launchctl)
     with pytest.raises(RuntimeError, match="Loaded auxiliary service differs"):
-        installer.preflight_localdata_aux_services(case.args)
+        installer.preflight_localdata_aux_services(case.args, case.candidate)
+
+
+def test_aux_preflight_requires_config_flag_in_exact_argv_position(installer, monkeypatch, request):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=False)
+    definition = plistlib.loads(case.chat_path.read_bytes())
+    definition["ProgramArguments"][2] = "--config-foreign"
+    case.chat_path.write_bytes(plistlib.dumps(definition))
+
+    with pytest.raises(RuntimeError, match="config argument differs"):
+        installer.preflight_localdata_aux_services(case.args, case.candidate)
+
+
+@pytest.mark.parametrize("field", ["files", "file_modes"])
+def test_aux_preflight_checks_previous_release_record_manifest(
+    installer, monkeypatch, request, field
+):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=False)
+    current = json.loads(case.current_file.read_text())
+    current["previous"][field]["native/test"] = "b" * 64 if field == "files" else 0o600
+    case.current_file.write_text(json.dumps(current))
+    case.current_file.chmod(0o600)
+
+    with pytest.raises(RuntimeError, match="Auxiliary release record differs"):
+        installer.preflight_localdata_aux_services(case.args, case.candidate)
 
 
 def test_rollback_resumes_after_partial_restore_with_canonical_args_and_legacy_config(

@@ -2213,7 +2213,27 @@ def _localdata_runtime_reference(args, value):
         return None
 
 
-def _aux_release_source(args, record, *, current=False):
+def _verified_chat_events_sender_digest(args, release):
+    """Bind staged and installed sender bytes to the validated input package."""
+    bundle = Path(args.bundle)
+    bundle_manifest = json.loads((bundle / "release.json").read_text())
+    candidate_manifest = json.loads((release / "release.json").read_text())
+    if any(
+        candidate_manifest.get(key) != bundle_manifest.get(key)
+        for key in ("version", "commit", "source_commit")
+    ):
+        raise RuntimeError("Staged chat events release differs from the verified package")
+    member = "integrations/chat-events/serve.py"
+    package_member = bundle_member(bundle, "payload/" + member)
+    digest = bundle_manifest.get("files", {}).get("payload/" + member)
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise RuntimeError("Verified package does not pin the chat events sender")
+    if sha(package_member) != digest or sha(bundle_member(release, "source/" + member)) != digest:
+        raise RuntimeError("Staged chat events sender differs from the verified package")
+    return digest
+
+
+def _aux_release_source(args, record, candidate_sender_digest):
     """Return a manifest-identified chat-events sender in current/previous release."""
     if not isinstance(record, dict):
         raise RuntimeError("Auxiliary release record is invalid")
@@ -2230,7 +2250,7 @@ def _aux_release_source(args, record, *, current=False):
     release = args.prefix / "releases" / f"{version}-{commit[:12]}"
     if _localdata_runtime_reference(args, record.get("release", "")) != str(release):
         raise RuntimeError("Auxiliary release path differs")
-    if current and record.get("prefix"):
+    if record.get("prefix"):
         if _localdata_runtime_reference(args, record["prefix"]) != str(args.prefix):
             raise RuntimeError("Current auxiliary prefix differs")
     release_info = release.lstat()
@@ -2260,30 +2280,45 @@ def _aux_release_source(args, record, *, current=False):
         or set(modes) != set(files)
     ):
         raise RuntimeError("Auxiliary release manifest identity differs")
-    if current and (record.get("files") != files or record.get("file_modes") != modes):
-        raise RuntimeError("Current auxiliary release manifest differs")
+    if "files" in record or "file_modes" in record:
+        if record.get("files") != files or record.get("file_modes") != modes:
+            raise RuntimeError("Auxiliary release record differs from its manifest")
     # Release manifests identify the source commit and shipped native files;
     # the Python sender is not one of their hashed entries. Bind it to that
     # exact commit-derived release directory and require a safe regular file.
     sender = bundle_member(release, "source/integrations/chat-events/serve.py")
     sender_info = sender.stat()
-    if sender_info.st_uid != os.getuid() or sender_info.st_mode & 0o022:
+    sender_digest = sha(sender)
+    pinned_digest = record.get("chat_events_sender_sha256")
+    if (
+        sender_info.st_uid != os.getuid()
+        or sender_info.st_mode & 0o022
+        or (
+            pinned_digest is not None
+            and (
+                not isinstance(pinned_digest, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", pinned_digest)
+                or sender_digest != pinned_digest
+            )
+        )
+        or (pinned_digest is None and sender_digest != candidate_sender_digest)
+    ):
         raise RuntimeError("Chat events sender is unsafe")
     return str(sender)
 
 
-def _managed_chat_events_senders(args):
+def _managed_chat_events_senders(args, candidate_sender_digest):
     current_path = args.prefix / "current.json"
     info = current_path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise RuntimeError("Current auxiliary record is unsafe")
     record = json.loads(current_path.read_text())
-    senders = {_aux_release_source(args, record, current=True)}
+    senders = {_aux_release_source(args, record, candidate_sender_digest)}
     previous = record.get("previous")
     if previous is not None:
         if not isinstance(previous, dict):
             raise RuntimeError("Previous auxiliary release record is invalid")
-        senders.add(_aux_release_source(args, previous))
+        senders.add(_aux_release_source(args, previous, candidate_sender_digest))
     return senders
 
 
@@ -2315,10 +2350,11 @@ def canonicalize_config_references(args, text):
     return config_pattern.sub(replace_config, text)
 
 
-def preflight_localdata_aux_services(args):
+def preflight_localdata_aux_services(args, release):
     """Prove the two non-desktop aux definitions before a canonical-path upgrade."""
     if not config_argument_matches(args, str(Path.home() / ".config/kirabridge/config.toml")):
-        return
+        return None
+    candidate_sender_digest = _verified_chat_events_sender_digest(args, release)
     agents = args.plist.parent
     for label in ("com.kirabridge.chat-events-http", "com.kirabridge.remote-relay"):
         path = agents / f"{label}.plist"
@@ -2384,13 +2420,17 @@ def preflight_localdata_aux_services(args):
                 raise RuntimeError(
                     "Chat events HTTP command/state differs from the managed service"
                 )
+            if args_list[2] != "--config":
+                raise RuntimeError(
+                    "Chat events HTTP config argument differs from the managed service"
+                )
             normalized = list(args_list)
             normalized[0] = _localdata_runtime_reference(args, args_list[0])
             normalized[1] = _localdata_runtime_reference(args, args_list[1])
             normalized[3] = _localdata_config_reference(args, args_list[3])
             normalized[7] = _localdata_config_reference(args, args_list[7])
             normalized[10] = _localdata_config_reference(args, args_list[10])
-            allowed_senders = _managed_chat_events_senders(args)
+            allowed_senders = _managed_chat_events_senders(args, candidate_sender_digest)
             if (
                 normalized[0] != runtime
                 or normalized[1] not in allowed_senders
@@ -2432,6 +2472,7 @@ def preflight_localdata_aux_services(args):
                 raise RuntimeError(
                     f"Loaded auxiliary service differs from its owned plist: {label}"
                 )
+    return candidate_sender_digest
 
 
 def preflight_localdata_bridge_environment(args):
@@ -3597,7 +3638,7 @@ def activate(args, release):
     credential_hash = sha(credentials) if credentials else None
     current = args.prefix / "current.json"
     old = json.loads(current.read_text()) if current.exists() else None
-    preflight_localdata_aux_services(args)
+    chat_events_sender_digest = preflight_localdata_aux_services(args, release)
     canonical_service_environment = preflight_localdata_bridge_environment(args)
     manifest = json.loads((release / "release.json").read_text())
     if old and old["release"] == str(release) and not getattr(args, "desktop", False):
@@ -3722,6 +3763,11 @@ def activate(args, release):
         },
         "config": str(args.config),
         "prefix": str(args.prefix),
+        **(
+            {"chat_events_sender_sha256": chat_events_sender_digest}
+            if chat_events_sender_digest
+            else {}
+        ),
         "canonical_path_migration": (
             str(args.config) == str(Path.home() / "KiraBridge/LocalData/config/config.toml")
             and str(args.prefix) == str(Path.home() / "KiraBridge/LocalData/runtime/install")
