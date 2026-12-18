@@ -1875,6 +1875,74 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"verified": False, "error": str(exc)[:240]}
 
     @server.tool(annotations=read)
+    async def etc_patch_read(expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Read the exact show's patch records with DMX universe, offset and footprint."""
+        from kirabridge.etc_control import read_patch_table
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await read_patch_table(expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (
+            OSError,
+            asyncio.TimeoutError,
+            TimeoutError,
+            ValueError,
+            RuntimeError,
+        ) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_dmx_monitor(
+        universes: list[int],
+        ctx: Context,
+        duration: float = 1.0,
+        interface: str = "0.0.0.0",
+        sacn: bool = True,
+        artnet: bool = False,
+        sacn_unicast_port: int = 0,
+    ) -> dict[str, Any]:
+        """Listen passively to sACN/Art-Net for a short window. No DMX is sent."""
+        from kirabridge.etc_control import monitor_universes
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await monitor_universes(
+                universes,
+                duration=duration,
+                interface=interface,
+                sacn=sacn,
+                artnet=artnet,
+                sacn_unicast_port=sacn_unicast_port,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (
+            OSError,
+            asyncio.TimeoutError,
+            TimeoutError,
+            ValueError,
+            RuntimeError,
+        ) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_dmx_diff(
+        before: dict[str, Any], after: dict[str, Any], ctx: Context
+    ) -> dict[str, Any]:
+        """Compare two etc_dmx_monitor captures and list every changed DMX address."""
+        from kirabridge.etc_control import diff_captures
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return diff_captures(before, after)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (ValueError, TypeError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
     async def logic_editor(ctx: Context) -> dict[str, Any]:
         """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
         return await logic_call(ctx, "editor")

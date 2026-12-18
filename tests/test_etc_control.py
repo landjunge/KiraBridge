@@ -630,6 +630,9 @@ async def test_mcp_gateway_exposes_etc_controls(request):
         "etc_read_cue",
         "etc_play_cue",
         "etc_list_records",
+        "etc_patch_read",
+        "etc_dmx_monitor",
+        "etc_dmx_diff",
     } <= tools
 
 

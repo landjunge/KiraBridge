@@ -18,7 +18,7 @@ Status:
 
 ## Testgrenze ohne Dongle
 
-Lokal läuft ETCnomad 3.3.11.29 im Modus `Offline w/viz`. OSC-Steuerung braucht keinen Dongle [KB]. **Lokal prüfbar ist alles außer der physischen DMX-/sACN-Ausgabe**, also Programmieren, Abspielen, Rückmeldungen und die Augment3d-Sichtkontrolle. Die Ausgabe wird später einmal an einer echten Konsole oder mit Dongle abgenommen (Abschnitt „Abnahme an echter Hardware“).
+Lokal läuft ETCnomad 3.3.11.29 im Modus `Offline w/viz`. OSC-Steuerung braucht keinen Dongle [KB]. **Die sACN-Ausgabe ist lokal messbar, wenn `OfflineOutputEnable=1` und sACN auf einem NIC aktiviert ist** (live bestätigt am 2026-12-18: Source `Mac`, U100, 50 % = 128). Die physische Ausgabe an echten Fixtures und die Abnahme an Konsole oder Dongle bleiben offen (Abschnitt „Abnahme an echter Hardware“).
 
 ## Zuverlässigkeitsrahmen (gilt für jede Schreibfunktion)
 
@@ -45,7 +45,7 @@ Umgesetzt in `src/kirabridge/etc_session.py` (`EosSession`). Die Live-Proben vom
 | Version, Show, Nutzer | `/eos/get/version`, `/eos/ping` | `/eos/out/get/version`, `/eos/out/show/name` | bestätigt |
 | Inventar (Anzahl je Typ) | `/eos/get/<t>/count` | `/eos/out/get/<t>/count` | bestätigt |
 | Alle Objekte einer Art | `/eos/get/<t>/count`, dann `/eos/get/<t>/index/<i>` | `/eos/out/get/<t>/<nummer>/list/<versatz>/<anzahl>` plus Unterlisten; ein fehlendes Objekt antwortet ohne `/list` (`/eos/out/get/<t>/0 [0]`) | bestätigt (`etc_list_records`, 18 Effekte 901–918 vollständig; leere Arten korrekt leer) |
-| Patch lesen | `/eos/get/patch/<ch>/<part>` | Label, Hersteller, Typ, Adresse, Level, Gel, Text 1–10, Parts, Endadresse [D] | dokumentiert |
+| Patch lesen | `/eos/get/patch/<ch>/<part>` | Label, Hersteller, Typ, Adresse, Level, Gel, Text 1–10, Parts, Endadresse [D] | **bestätigt**: `etc_patch_read`, 2 Dimmer U100 live; Count zählt Records inkl. Parts |
 | Cue lesen | `/eos/get/cue/<list>/<cue>/<part>` | Label, Zeiten, Mark/Block/Assert, Link, Follow/Hang, Parts, Notes, Scene [D] | bestätigt (`etc_read_cue`) |
 | Kanal-Parameter lesen | `/eos/get/params/<chan>` | `/eos/out/get/params/<chan>` | dokumentiert |
 | Aktiver und nächster Cue | implizit | `/eos/out/active/cue/…`, `/eos/out/pending/cue/…` | dokumentiert; Aktualisierung ca. 1/s [C] |
@@ -80,8 +80,19 @@ Umgesetzt in `src/kirabridge/etc_session.py` (`EosSession`). Die Live-Proben vom
 
 | Funktion | Prüfung | Status |
 |---|---|---|
-| DMX/sACN-Ausgabe | lokal nicht möglich (kein Dongle); an echter Konsole sACN mitschneiden und mit Soll-Pegeln vergleichen | offen, hardwareabhängig |
+| DMX/sACN-Ausgabe | **Offline-Ausgabe live bestätigt**: `OfflineOutputEnable=1`, sACN auf en0/Wi-Fi, Source `Mac`; U100 50 % = 128. Physische Fixtures bleiben offen. | Ausgabe bestätigt, Hardware-Abnahme offen |
 | 3D-Sichtkontrolle | Augment3d `Offline w/viz` plus `/eos/get/patch/<ch>/<part>/augmented3d/position` und `…/beam` | dokumentiert, lokal testbar |
+| Patch über OSC lesen | `/eos/get/patch/count` und `/eos/get/patch/<kanal>/<part>`, absolute Adresse → Universe/Offset | **live bestätigt** an 2 Dimmern U100/001-002; Count zählt Records inkl. Parts |
+| DMX mithören und prüfen | `tools/eos-dmx`: sACN/Art-Net passiv, `capture`/`diff`, Änderungen je Adresse | **live bestätigt**: Eos 0→128 auf U100; Toolkit-Signal getrennt auf Loopback-Unicast |
+
+Der DMX-Teil steht in [`ETC-DMX-TOOLKIT.md`](ETC-DMX-TOOLKIT.md),
+[`ETC-DMX-ACCEPTANCE-20261218.md`](ETC-DMX-ACCEPTANCE-20261218.md) und
+[`tools/eos-dmx`](../tools/eos-dmx/README.md).
+
+Die MCP-Werkzeuge `etc_patch_read`, `etc_dmx_monitor` und `etc_dmx_diff` sind
+im ETC-Modul registriert (`bridge.health`, nur lesend) und wurden über einen
+isolierten MCP-stdio-Test-Gateway aufgerufen. Die laufende Installation
+`0.8.0rc91` benötigt dafür einen neuen Build.
 
 ## Abnahme an echter Hardware (einmalig, später)
 
@@ -90,7 +101,7 @@ Gleiche Testshow und gleiche Testfolge an Konsole oder Nomad mit Dongle, dazu ei
 ## Reihenfolge der Umsetzung
 
 1. Zuverlässigkeitsrahmen als gemeinsame Schicht. **Umgesetzt** für Auswahl und Gruppen. Offen: notify-Sequenzprüfung (braucht eine beschreibbare Testshow).
-2. Lesen: **Begonnen**: `etc_list_records` liest alle Objekte einer Art (Patch, Gruppe, Cue, Makro, Paletten, Effekte …) roh und vollständig geprüft. Offen: feldweise Deutung von Patch und Params (braucht gepatchte Testdaten), aktiver/nächster Cue.
+2. Lesen: **Patch gedeutet** über `etc_patch_read` (Live-Abnahme U100, inkl. Universe/Offset/Footprint). `etc_list_records` liest alle Objekte einer Art roh und vollständig geprüft. Offen: Param-Deutung, aktiver/nächster Cue.
 3. Abspielen: GO, Stop/Back, Cue anfahren, Makro/Sub.
 4. Programmieren: Pegel, Cue aufzeichnen plus Wertrücklesen, Cue Only klären, Paletten/Presets.
 5. Patch mit Offline-Profilprüfung gegen die dekodierte Fixture-Bibliothek.

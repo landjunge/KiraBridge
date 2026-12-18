@@ -61,6 +61,12 @@ jobs:
       - run: uv sync --locked --dev --group remote-ci
       - run: uv run --locked --group remote-ci ruff check .
       - run: uv run --locked --group remote-ci ruff format --check .
+      - name: Eos DMX toolkit tests
+        run: >-
+          uv run --locked --group remote-ci python -m pytest -q tools/eos-dmx/tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tools/eos-dmx/src
+          PYTEST_ADDOPTS: ''
       - name: Read verified legacy ThreadDesk pin
         id: legacy-td
         shell: bash

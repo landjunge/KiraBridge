@@ -6,6 +6,7 @@ import asyncio
 import math
 import re
 import struct
+import time
 from dataclasses import dataclass
 
 MAX_PACKET = 65536
@@ -742,4 +743,231 @@ async def play_cue(
         "verification_scope": (
             "Eos reports this cue active; not final channel levels or physical fixture output."
         ),
+    }
+
+
+# --- Read-only DMX diagnostics -------------------------------------------------
+#
+# The protocol codecs and the passive monitor live in the standalone toolkit
+# under ``tools/eos-dmx``.  They are imported lazily so the ETC control module
+# keeps working without the diagnostic tool installed.  Nothing in this
+# section sends DMX; the monitor only listens.
+
+MAX_DMX_UNIVERSES = 8
+MAX_DMX_DURATION = 10.0
+MAX_DMX_CHANGES = 4096
+
+_DMX_TOOLKIT: object | None = None
+
+
+def _dmx_toolkit():
+    """Import ``eos_dmx`` from the repo toolkit when it is not installed."""
+    global _DMX_TOOLKIT
+    if _DMX_TOOLKIT is not None:
+        return _DMX_TOOLKIT
+    try:
+        import eos_dmx
+    except ModuleNotFoundError:
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        source = root / "tools" / "eos-dmx" / "src"
+        if not (source / "eos_dmx" / "__init__.py").is_file():
+            raise RuntimeError(
+                "eos-dmx toolkit is not installed; expected tools/eos-dmx/src"
+            ) from None
+        sys.path.insert(0, str(source))
+        import eos_dmx
+    _DMX_TOOLKIT = eos_dmx
+    return eos_dmx
+
+
+def _dmx_universes(universes: list[int]) -> list[int]:
+    if not isinstance(universes, list) or len(universes) > MAX_DMX_UNIVERSES:
+        raise ValueError(f"universes must be a list of at most {MAX_DMX_UNIVERSES} entries")
+    cleaned: list[int] = []
+    for universe in universes:
+        if isinstance(universe, bool) or not isinstance(universe, int):
+            raise ValueError("each universe must be an integer")
+        if not 1 <= universe <= 63999:
+            raise ValueError("each universe must be between 1 and 63999")
+        cleaned.append(universe)
+    return sorted(set(cleaned))
+
+
+def _dmx_duration(duration: float) -> float:
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+        raise ValueError("duration must be a number")
+    if not 0.2 <= float(duration) <= MAX_DMX_DURATION:
+        raise ValueError(f"duration must be between 0.2 and {MAX_DMX_DURATION} seconds")
+    return float(duration)
+
+
+async def read_patch_table(expected_show: str, *, user: int = 90, timeout: float = 5.0) -> dict:
+    """Read the exact show's patch through OSC, without changing show data."""
+    if not expected_show or len(expected_show) > 160:
+        raise ValueError("expected_show must be a non-empty show name")
+    if isinstance(user, bool) or not isinstance(user, int) or not 1 <= user <= 99:
+        raise ValueError("user must be between 1 and 99")
+    dmx = _dmx_toolkit()
+    table = await asyncio.to_thread(
+        dmx.read_patch,
+        "127.0.0.1",
+        3037,
+        user=user,
+        timeout=timeout,
+        expected_show=expected_show,
+    )
+    entries = []
+    for entry in table.entries:
+        rng = entry.range
+        entries.append(
+            {
+                "channel": entry.channel,
+                "part": entry.part,
+                "uid": entry.uid,
+                "label": entry.label,
+                "manufacturer": entry.manufacturer,
+                "fixture_type": entry.fixture_type,
+                "address": entry.address,
+                "universe": rng.universe if rng else None,
+                "offset": rng.offset if rng else None,
+                "footprint": rng.footprint if rng else None,
+                "intensity_address": entry.intensity_address,
+                "level": entry.level,
+                "gel": entry.gel,
+                "part_count": entry.part_count,
+                "end_address": entry.end_address,
+            }
+        )
+    return {
+        "verified": table.complete,
+        "show": expected_show,
+        "count": len(table.entries),
+        "complete": table.complete,
+        "missing_count": table.missing_count,
+        "entries": entries,
+        "note": "Read-only OSC; count includes channel parts.",
+    }
+
+
+async def monitor_universes(
+    universes: list[int],
+    *,
+    duration: float = 1.0,
+    interface: str = "0.0.0.0",
+    sacn: bool = True,
+    artnet: bool = False,
+    sacn_unicast_port: int = 0,
+) -> dict:
+    """Listen passively for sACN/Art-Net and return the latest universe state."""
+    cleaned = _dmx_universes(universes)
+    seconds = _dmx_duration(duration)
+    if not isinstance(interface, str) or len(interface) > 64:
+        raise ValueError("interface must be a short IPv4 address or 0.0.0.0")
+    if not sacn and not artnet:
+        raise ValueError("at least one of sacn or artnet must be enabled")
+    port = None
+    if sacn_unicast_port:
+        if (
+            isinstance(sacn_unicast_port, bool)
+            or not isinstance(sacn_unicast_port, int)
+            or not 1 <= sacn_unicast_port <= 65535
+        ):
+            raise ValueError("sacn_unicast_port must be 1..65535 or 0")
+        port = sacn_unicast_port
+    if sacn and not cleaned and port is None:
+        raise ValueError("at least one universe or sacn_unicast_port is required")
+
+    dmx = _dmx_toolkit()
+
+    def run() -> tuple[dict, list[str]]:
+        monitor = dmx.DmxMonitor(
+            cleaned,
+            sacn_enabled=sacn,
+            artnet_enabled=artnet,
+            interface=interface,
+            sacn_unicast_port=port,
+        )
+        monitor.open()
+        try:
+            monitor.run(seconds)
+        finally:
+            monitor.stop()
+        return monitor.snapshot(), list(monitor.errors)
+
+    snapshot, errors = await asyncio.to_thread(run)
+    received = bool(snapshot.get("sacn") or snapshot.get("artnet"))
+    return {
+        "verified": not errors,
+        "received": received,
+        "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "universes": snapshot,
+        "errors": errors,
+        "note": "Passive listen only; no DMX is sent.",
+    }
+
+
+def _flatten_capture(snapshot: dict) -> dict[tuple[str, int], list[int]]:
+    if not isinstance(snapshot, dict):
+        raise ValueError("capture must be an object")
+    universes = snapshot.get("universes", snapshot)
+    if not isinstance(universes, dict):
+        raise ValueError("capture.universes must be an object")
+    flat: dict[tuple[str, int], list[int]] = {}
+    for protocol, items in universes.items():
+        if protocol not in ("sacn", "artnet") or not isinstance(items, dict):
+            continue
+        for universe, state in items.items():
+            try:
+                number = int(universe)
+            except (TypeError, ValueError):
+                continue
+            slots = state.get("slots", []) if isinstance(state, dict) else []
+            if not isinstance(slots, list):
+                raise ValueError("capture slots must be a list")
+            values = []
+            for value in slots:
+                if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:
+                    raise ValueError("capture slots must contain integers 0..255")
+                values.append(value)
+            flat[(protocol, number)] = values
+    return flat
+
+
+def diff_captures(before: dict, after: dict) -> dict:
+    """Compare two passive captures and report every changed address."""
+    old = _flatten_capture(before)
+    new = _flatten_capture(after)
+    changes = []
+    truncated = False
+    for protocol, universe in sorted(set(old) | set(new)):
+        left = old.get((protocol, universe), [])
+        right = new.get((protocol, universe), [])
+        for index in range(max(len(left), len(right))):
+            old_value = left[index] if index < len(left) else 0
+            new_value = right[index] if index < len(right) else 0
+            if old_value == new_value:
+                continue
+            if len(changes) >= MAX_DMX_CHANGES:
+                truncated = True
+                break
+            changes.append(
+                {
+                    "protocol": protocol,
+                    "universe": universe,
+                    "address": index + 1,
+                    "before": old_value,
+                    "after": new_value,
+                }
+            )
+        if truncated:
+            break
+    return {
+        "verified": True,
+        "changes": changes,
+        "count": len(changes),
+        "truncated": truncated,
+        "universes_compared": len(set(old) | set(new)),
     }
