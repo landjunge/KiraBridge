@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:tonewheel-organ",
+ "name_en": "Tonewheel Organ",
+ "name_de": "Tonewheel Organ",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Tonewheel Organ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 216,
+  "sub": 25
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1e9a5f/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Tonewheel Organ/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Tonewheel Organ",
+   "DefaultPluginMapping.plist: EMAG|0216|0025 = 'Tonewheel Organ'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"drawbars","param_id":9,"name_en":"Drawbars","name_de":"Drawbars","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"percussion_time","param_id":50,"name_en":"Percussion Time","name_de":"Percussion Time","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"distortion","param_id":66,"name_en":"Distortion","name_de":"Distortion","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"rotary_speaker","param_id":75,"name_en":"Rotary Speaker","name_de":"Rotary Speaker","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"click","param_id":94,"name_en":"Click","name_de":"Click","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"volume","param_id":105,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"percussion_level","param_id":131,"name_en":"Percussion Level","name_de":"Percussion Level","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"}
+ ]
+}

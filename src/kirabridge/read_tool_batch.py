@@ -41,6 +41,15 @@ READ_TOOLS = frozenset(
         "whiteboard_read",
         "whiteboard_search",
         "read_query",
+        "logic_knowledge",
+        "logic_library",
+        "logic_plugin_controls",
+        "logic_project_check",
+        "logic_status",
+        "logic_editor",
+        "logic_plugins",
+        "logic_compose",
+        "logic_analyze",
     }
 )
 

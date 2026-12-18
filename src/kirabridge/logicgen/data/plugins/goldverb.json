@@ -1,0 +1,57 @@
+{
+ "plugin_id": "logic:goldverb",
+ "name_en": "GoldVerb",
+ "name_de": "GoldVerb",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > GoldVerb",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 178,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2969197/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0178|0000 = 'GoldVerb'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_1","title_en":"Mix slider and field","title_de":"Schieberegler und Feld „Mix“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_1"]},"status":"unverified"},
+  {"key":"predelay","param_id":1,"name_en":"Predelay","name_de":"Predelay","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_2","title_en":"Predelay slider and field","title_de":"Schieberegler und Feld „Predelay“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_2"]},"status":"unverified"},
+  {"key":"room_size","param_id":2,"name_en":"Room Size","name_de":"Room Size","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_3","title_en":"Room Size slider and field","title_de":"Schieberegler und Feld „Room Size“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_3"]},"status":"unverified"},
+  {"key":"room_shape","param_id":3,"name_en":"Room Shape","name_de":"Room Shape","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_4","title_en":"Room Shape slider and field","title_de":"Schieberegler und Feld „Room Shape“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_4"]},"status":"unverified"},
+  {"key":"stereo_base","param_id":4,"name_en":"Stereo Base","name_de":"Stereo Base","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_5","title_en":"Stereo Base slider and field","title_de":"Schieberegler und Feld „Stereo Base“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_5"]},"status":"unverified"},
+  {"key":"balance_er_reverb","param_id":5,"name_en":"Balance ER/Reverb","name_de":"Balance ER/Reverb","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_6","title_en":"Balance ER/Reverb slider and field","title_de":"Schieberegler und Feld „Balance ER/Reverb“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_6"]},"status":"unverified"},
+  {"key":"initial_delay","param_id":6,"name_en":"Initial Delay","name_de":"Initial Delay","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_7","title_en":"Initial Delay slider and field","title_de":"Schieberegler und Feld „Initial Delay“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_7"]},"status":"unverified"},
+  {"key":"spread","param_id":7,"name_en":"Spread","name_de":"Spread","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"178_0_8","title_en":"Spread slider and field","title_de":"Schieberegler und Feld „Spread“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_8"]},"status":"unverified"},
+  {"key":"reverb_time","param_id":8,"name_en":"Reverb Time","name_de":"Reverb Time","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"178_0_9","title_en":"Reverb Time knob and field","title_de":"Drehregler und Feld „Reverb Time“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_9"]},"status":"unverified"},
+  {"key":"density","param_id":9,"name_en":"Density","name_de":"Density","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"178_0_10","title_en":"Density knob and field","title_de":"Drehregler und Feld „Density“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_10"]},"status":"unverified"},
+  {"key":"high_cut","param_id":10,"name_en":"High Cut","name_de":"High Cut","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"178_0_11","title_en":"High Cut knob and field","title_de":"Drehregler und Feld „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:178_0_11"]},"status":"unverified"}
+ ]
+}

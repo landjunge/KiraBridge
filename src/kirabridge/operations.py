@@ -113,6 +113,7 @@ for _name in (
     "clipboard.read",
     "clipboard.write",
     "agent.execute",
+    "logic.project_generate",
     "handoff.issue",
     "handoff.start",
     "handoff.answer",
@@ -152,6 +153,8 @@ for _name in (
         }
         else "keyboard.inspect"
         if _name == "keyboard.system_inventory"
+        else "file.write"
+        if _name == "logic.project_generate"
         else "bridge.health"
         if _name == "platform.status"
         else "threaddesk.manage"

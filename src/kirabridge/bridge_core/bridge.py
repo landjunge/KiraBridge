@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.application_tasks import LogicProjectGenerateInput
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -111,6 +112,7 @@ INPUTS = {
     **ACTION_INPUTS,
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
+    "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
     "queue.control": QueueControl,
@@ -868,6 +870,10 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation == "logic.project_generate":
+            from kirabridge.application_tasks import execute_logic_project_generate
+
+            return await execute_logic_project_generate(self, task, args, scope, running)
         if operation in WINDOWS_KEYBOARD_INPUTS:
             return await self.windows_keyboard.execute(task, args, running, progress)
         if operation in WINDOWS_WINDOW_INPUTS:

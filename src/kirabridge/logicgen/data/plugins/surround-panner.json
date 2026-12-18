@@ -1,0 +1,62 @@
+{
+ "plugin_id": "logic:surround-panner",
+ "name_en": "Surround Panner",
+ "name_de": "Surround Panner",
+ "kind": "audio_fx",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 262,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "nein",
+  "urls": []
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Surround Panner",
+   "/Library/Application Support/Logic/Plug-In Settings/Surround Panner",
+   "DefaultPluginMapping.plist: EMAG|0262|0000 = 'Surround Panner'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Surround Panner/#default.pst"
+ },
+ "notes": "Surround/3D-Audio, nicht im Standardmenü belegt",
+ "control_defaults": {
+  "documented": {
+   "status": "nein"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"amount","param_id":0,"name_en":"Amount","name_de":"Amount","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"262_0_1","title_en":"Amount","title_de":"Amount"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_1,262_0_1_2,262_0_1_3","pst:1"]},"status":"unverified"},
+  {"key":"angle","param_id":1,"name_en":"Angle","name_de":"Angle","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"262_0_2","title_en":"Angle","title_de":"Angle"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_2,262_0_2_16","pst:1"]},"status":"unverified"},
+  {"key":"spread","param_id":2,"name_en":"Spread","name_de":"Spread","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":90.0,"source":"#default.pst"},"observed":{"min":90.0,"max":90.0,"presets":1,"distinct":[90.0]},"quickhelp":{"key":"262_0_3","title_en":"Spread","title_de":"Spread"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_3,262_0_3_16","pst:1"]},"status":"unverified"},
+  {"key":"diversity","param_id":3,"name_en":"Diversity","name_de":"Diversity","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"262_0_4","title_en":"Diversity","title_de":"Diversity"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_4","pst:1"]},"status":"unverified"},
+  {"key":"xf","param_id":4,"name_en":"XF","name_de":"XF","name_source":"QuickHelp-Titel","type":"field","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"262_0_5","title_en":"XF field","title_de":"XF-Feld"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_5,262_0_5_6,262_0_5_7","pst:1"]},"status":"unverified"},
+  {"key":"xr","param_id":5,"name_en":"XR","name_de":"XR","name_source":"QuickHelp-Titel","type":"field","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"262_0_6","title_en":"XR field","title_de":"XR-Feld"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_6,262_0_6_7","pst:1"]},"status":"unverified"},
+  {"key":"y","param_id":6,"name_en":"Y","name_de":"Y","name_source":"QuickHelp-Titel","type":"field","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"262_0_7","title_en":"Y field","title_de":"Y-Feld"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_7","pst:1"]},"status":"unverified"},
+  {"key":"lfe_level","param_id":9,"name_en":"LFE Level","name_de":"LFE Level","name_source":"QuickHelp-Titel","type":"slider","default":{"value":-84.0,"source":"#default.pst"},"observed":{"min":-84.0,"max":-84.0,"presets":1,"distinct":[-84.0]},"quickhelp":{"key":"262_0_10","title_en":"LFE Level slider","title_de":"Schieberegler „LFE Level“"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_10","pst:1"]},"status":"unverified"},
+  {"key":"center_level","param_id":10,"name_en":"Center Level","name_de":"Center Level","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"262_0_11","title_en":"Center Level slider","title_de":"Schieberegler „Center Level“"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_11","pst:1"]},"status":"unverified"},
+  {"key":"separation_on_off","param_id":14,"name_en":"Separation On/Off","name_de":"Separation On/Off","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"262_0_15","title_en":"Separation On/Off button","title_de":"Taste „Separation Ein/Aus“"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_15","pst:1"]},"status":"unverified"},
+  {"key":"elevation","param_id":15,"name_en":"Elevation","name_de":"Elevation","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"262_0_16","title_en":"Elevation","title_de":"Elevation"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_16","pst:1"]},"status":"unverified"},
+  {"key":"planar_mode","param_id":16,"name_en":"Planar Mode","name_de":"Planar Mode","name_source":"QuickHelp-Titel","type":"unknown","quickhelp":{"key":"262_0_17_val0","title_en":"Planar Mode","title_de":"Modus „Planar“"},"installed":{"status":"ja","evidence":["QuickHelp:262_0_17_val0,262_0_17_val1"]},"status":"unverified"}
+ ]
+}

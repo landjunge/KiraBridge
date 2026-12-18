@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:hybrid-morph",
+ "name_en": "Hybrid Morph",
+ "name_de": "Hybrid Morph",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Hybrid Morph",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1ea444/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Hybrid Morph",
+   "/Library/Application Support/Logic/Plug-In Settings/Hybrid Morph"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"waveform","param_id":0,"name_en":"Waveform","name_de":"Waveform","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"volume","param_id":1,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"cutoff_type","param_id":3,"name_en":"Cutoff Type","name_de":"Cutoff Type","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"cutoff","param_id":4,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"resonance","param_id":5,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"attack","param_id":6,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"decay","param_id":9,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"sustain","param_id":10,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"release","param_id":11,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"cutoff_envelope","param_id":12,"name_en":"Cutoff Envelope","name_de":"Cutoff Envelope","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"morph_envelope","param_id":13,"name_en":"Morph Envelope","name_de":"Morph Envelope","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"morph","param_id":14,"name_en":"Morph","name_de":"Morph","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"}
+ ]
+}

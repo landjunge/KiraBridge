@@ -1,0 +1,66 @@
+{
+ "plugin_id": "logic:flange-factory",
+ "name_en": "Flange Factory",
+ "name_de": "Flange Factory",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Flange Factory",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 31
+ },
+ "presets_factory": 6,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Flange Factory/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0031 = 'Flange Factory'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Flange Factory/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":6,"distinct":[1.0]},"quickhelp":{"key":"273_31_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_31_1","pst:6"]},"status":"unverified"},
+  {"key":"sync","param_id":1,"name_en":"Sync","name_de":"Sync","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":6,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_31_2","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_2","pst:6"]},"status":"ok"},
+  {"key":"rate","param_id":2,"name_en":"Rate","name_de":"Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.69,"source":"#default.pst"},"observed":{"min":0.0625,"max":2.0,"presets":6,"distinct":[0.0625,0.69,1.0,2.0]},"quickhelp":{"key":"273_31_3","title_en":"Rate knob","title_de":"Drehregler „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_3","pst:6"]},"status":"ok"},
+  {"key":"depth","param_id":3,"name_en":"Depth","name_de":"Depth","name_source":"CSParameterOrder","type":"knob","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":1.1,"max":51.0,"presets":6,"distinct":[1.1,2.6,8.7,10.0,31.5,51.0]},"quickhelp":{"key":"273_31_4","title_en":"Depth knob","title_de":"Drehregler „Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_4","pst:6"]},"status":"ok"},
+  {"key":"reso","param_id":4,"name_en":"Reso","name_de":"Reso","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":96.8,"presets":6,"distinct":[0.0,2.0,28.0,63.0,74.0,96.8]},"quickhelp":{"key":"273_31_5","title_en":"Reso knob","title_de":"Drehregler „Reso“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_5","pst:6"]},"status":"ok"},
+  {"key":"mix","param_id":5,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":59.6667,"source":"#default.pst"},"observed":{"min":30.0,"max":59.6667,"presets":6,"distinct":[30.0,50.0,59.6667]},"quickhelp":{"key":"273_31_6","title_en":"Mix knob","title_de":"Drehregler „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_6","pst:6"]},"status":"ok"},
+  {"key":"wave","param_id":6,"name_en":"Wave","name_de":"Wave","name_source":"CSParameterOrder","type":"knob","default":{"value":7.0,"source":"#default.pst"},"observed":{"min":0.0,"max":7.0,"presets":6,"distinct":[0.0,7.0]},"quickhelp":{"key":"273_31_7","title_en":"Wave knob","title_de":"Drehregler „Wave“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_7","pst:6"]},"status":"ok"},
+  {"key":"shape","param_id":7,"name_en":"Shape","name_de":"Shape","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":53.0,"presets":6,"distinct":[0.0,4.0,53.0]},"quickhelp":{"key":"273_31_8","title_en":"Symmetry knob","title_de":"Drehregler „Symmetry“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_8","pst:6"]},"status":"ok"},
+  {"key":"curve","param_id":8,"name_en":"Curve","name_de":"Curve","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":32.0,"presets":6,"distinct":[0.0,32.0]},"quickhelp":{"key":"273_31_9","title_en":"Curve knob","title_de":"Drehregler „Curve“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_9","pst:6"]},"status":"ok"},
+  {"key":"manual","param_id":9,"name_en":"Manual","name_de":"Manual","name_source":"CSParameterOrder","type":"knob","default":{"value":2.8,"source":"#default.pst"},"observed":{"min":0.0,"max":13.6,"presets":6,"distinct":[0.0,2.8,6.0,10.0,13.6]},"quickhelp":{"key":"273_31_10","title_en":"Manual knob","title_de":"Drehregler „Manual“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_10","pst:6"]},"status":"ok"},
+  {"key":"low","param_id":10,"name_en":"Low","name_de":"Low","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":521.6,"presets":6,"distinct":[20.0,80.0,186.0,312.8,521.6]},"quickhelp":{"key":"273_31_11","title_en":"Low knob","title_de":"Drehregler „Low“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_11","pst:6"]},"status":"ok"},
+  {"key":"high","param_id":11,"name_en":"High","name_de":"High","name_source":"CSParameterOrder","type":"knob","default":{"value":6000.0,"source":"#default.pst"},"observed":{"min":3450.0,"max":7900.0,"presets":6,"distinct":[3450.0,5100.0,6000.0,7900.0]},"quickhelp":{"key":"273_31_12","title_en":"High knob","title_de":"Drehregler „High“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_31_12","pst:6"]},"status":"ok"}
+ ]
+}

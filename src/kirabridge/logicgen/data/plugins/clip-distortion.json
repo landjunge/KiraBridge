@@ -1,0 +1,64 @@
+{
+ "plugin_id": "logic:clip-distortion",
+ "name_en": "Clip Distortion",
+ "name_de": "Clip Distortion",
+ "kind": "audio_fx",
+ "category_en": "Distortion",
+ "category_de": "Verzerrungseffekte (Distortion)",
+ "menu_path_en": "Audio FX > Distortion > Clip Distortion",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 191,
+  "sub": 0
+ },
+ "presets_factory": 39,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f334/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Clip Distortion",
+   "/Library/Application Support/Logic/Plug-In Settings/Clip Distortion",
+   "DefaultPluginMapping.plist: EMAG|0191|0000 = 'Clip Distortion'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Clip Distortion/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"clip_drive","param_id":0,"name_en":"Clip Drive","name_de":"Clip Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":15.0,"source":"#default.pst"},"observed":{"min":0.0,"max":50.0,"presets":39},"quickhelp":{"key":"191_0_1","title_en":"Drive knob and field","title_de":"Drehregler und Feld „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:191_0_1","pst:39"]},"status":"ok"},
+  {"key":"clip_tone","param_id":1,"name_en":"Clip Tone","name_de":"Clip Tone","name_source":"CSParameterOrder","type":"field","default":{"value":170.0,"source":"#default.pst"},"observed":{"min":20.0,"max":5900.0,"presets":39},"quickhelp":{"key":"191_0_2","title_en":"Tone handle and field","title_de":"Aktivpunkt und Feld „Tone“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:191_0_2","pst:39"]},"status":"ok"},
+  {"key":"clip_symmetry","param_id":2,"name_en":"Clip Symmetry","name_de":"Clip Symmetry","name_source":"CSParameterOrder","type":"field","default":{"value":-16.0,"source":"#default.pst"},"observed":{"min":-86.0,"max":84.0,"presets":39},"quickhelp":{"key":"191_0_3","title_en":"Symmetry handle and field","title_de":"Aktivpunkt und Feld „Symmetry“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_3","pst:39"]},"status":"ok"},
+  {"key":"mix","param_id":3,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":45.0,"source":"#default.pst"},"observed":{"min":45.0,"max":100.0,"presets":39,"distinct":[45.0,60.0,77.0,79.0,94.0,100.0]},"quickhelp":{"key":"191_0_4","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:191_0_4","pst:39"]},"status":"ok"},
+  {"key":"clip_filter","param_id":4,"name_en":"Clip Filter","name_de":"Clip Filter","name_source":"CSParameterOrder","type":"field","default":{"value":4400.0,"source":"#default.pst"},"observed":{"min":140.0,"max":20000.0,"presets":39},"quickhelp":{"key":"191_0_5","title_en":"Clip Filter handle and field","title_de":"Aktivpunkt und Feld „Clip Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_5","pst:39"]},"status":"ok"},
+  {"key":"lp_filter","param_id":5,"name_en":"LP Filter","name_de":"LP Filter","name_source":"CSParameterOrder","type":"knob","default":{"value":5300.0,"source":"#default.pst"},"observed":{"min":550.0,"max":20000.0,"presets":39},"quickhelp":{"key":"191_0_6","title_en":"LP Filter knob and field","title_de":"Drehregler und Feld „LP Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_6","pst:39"]},"status":"ok"},
+  {"key":"hishelving_gain","param_id":6,"name_en":"HiShelving Gain","name_de":"HiShelving Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":21.5,"presets":39},"quickhelp":{"key":"191_0_7","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_7","pst:39"]},"status":"ok"},
+  {"key":"hishelving_freqency","param_id":7,"name_en":"HiShelving Freqency","name_de":"HiShelving Freqency","name_source":"CSParameterOrder","type":"knob","default":{"value":980.0,"source":"#default.pst"},"observed":{"min":51.0,"max":5900.0,"presets":39},"quickhelp":{"key":"191_0_8","title_en":"High Shelving knob and field","title_de":"Drehregler und Feld „High Shelving“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_8","pst:39"]},"status":"ok"},
+  {"key":"input_gain","param_id":8,"name_en":"Input Gain","name_de":"Input Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":39,"distinct":[0.0,1.0]},"quickhelp":{"key":"191_0_9","title_en":"Input Gain knob and field","title_de":"Drehregler und Feld „Input Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_9","pst:39"]},"status":"ok"},
+  {"key":"output_gain","param_id":9,"name_en":"Output Gain","name_de":"Output Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":5.0,"source":"#default.pst"},"observed":{"min":-7.0,"max":15.0,"presets":39},"quickhelp":{"key":"191_0_10","title_en":"Output Gain knob and field","title_de":"Drehregler und Feld „Output Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:191_0_10","pst:39"]},"status":"ok"}
+ ]
+}

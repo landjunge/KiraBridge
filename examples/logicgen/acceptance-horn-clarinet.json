@@ -1,0 +1,88 @@
+{
+  "schema": "kira.logicgen.plan",
+  "schema_version": 1,
+  "comment": "Abnahme 1: Waldhorn + Klarinette, verschiedene Anschlagstärken, ein Marker, Logic Compressor auf dem Horn.",
+  "project": {
+    "name": "Abnahme Horn Klarinette",
+    "tempo_bpm": 90,
+    "time_signature": [4, 4],
+    "sample_rate": 48000,
+    "length_bars": 4
+  },
+  "markers": [
+    {"bar": 1, "name": "A"}
+  ],
+  "tracks": [
+    {
+      "id": "horn",
+      "name": "French Horn Section Legato",
+      "role": "Hörner – Melodie",
+      "instrument": {
+        "catalog_id": "cst:instrument/orchestral/brass/french-horn-section-legato",
+        "expect_name": "French Horn Section Legato"
+      },
+      "articulation": "Legato",
+      "midi": {
+        "channel": 1,
+        "regions": [
+          {
+            "name": "Horn Phrase",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {"pitch": "F3", "start": "1.1", "length": 1, "velocity": 30},
+              {"pitch": "A3", "start": "1.2", "length": 1, "velocity": 64},
+              {"pitch": "C4", "start": "1.3", "length": 1, "velocity": 100},
+              {"pitch": "F4", "start": "1.4", "length": 1, "velocity": 127},
+              {"pitch": "C4", "start": "2.1", "length": "1/2", "velocity": 90},
+              {"pitch": "F3", "start": "2.3", "length": "1/2", "velocity": 45}
+            ]
+          }
+        ]
+      },
+      "effects": [
+        {
+          "slot": 1,
+          "plugin": "Logic:Compressor",
+          "bypass": false,
+          "params": {
+            "threshold_db": -24,
+            "ratio": 4,
+            "attack_ms": 15,
+            "makeup_db": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "clarinet",
+      "name": "Clarinet Legato",
+      "role": "Klarinette – Gegenstimme",
+      "instrument": {
+        "catalog_id": "cst:instrument/orchestral/woodwinds/clarinet-legato",
+        "expect_name": "Clarinet Legato"
+      },
+      "articulation": "Legato",
+      "midi": {
+        "channel": 2,
+        "regions": [
+          {
+            "name": "Klarinette Phrase",
+            "start_bar": 1,
+            "length_bars": 2,
+            "notes": [
+              {"pitch": "D4", "start": "1.1", "length": 1, "velocity": 127},
+              {"pitch": "F4", "start": "1.2", "length": 1, "velocity": 100},
+              {"pitch": "A4", "start": "1.3", "length": 1, "velocity": 64},
+              {"pitch": "D5", "start": "1.4", "length": 1, "velocity": 30},
+              {"pitch": "C5", "start": "2.1", "length": "1/4", "velocity": 80},
+              {"pitch": "A4", "start": "2.2", "length": "1/4", "velocity": 55},
+              {"pitch": "F4", "start": "2.3", "length": "1/2", "velocity": 110}
+            ]
+          }
+        ]
+      },
+      "effects": []
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:transposer",
+ "name_en": "Transposer",
+ "name_de": "Transposer",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Transposer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 290,
+  "sub": 0
+ },
+ "presets_factory": 4,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgceee5a5e6f/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Transposer",
+   "/Library/Application Support/Logic/Plug-In Settings/Transposer",
+   "DefaultPluginMapping.plist: EMAG|0290|0000 = 'Transposer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Transposer/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"transpose","param_id":0,"name_en":"Transpose","name_de":"Transpose","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":12.0,"presets":4,"distinct":[-12.0,0.0,12.0]},"quickhelp":{"key":"290_0_1","title_en":"Transpose slider","title_de":"Schieberegler „Transpose“"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_1","pst:4"]},"status":"unverified"},
+  {"key":"root","param_id":2,"name_en":"Root","name_de":"Root","name_source":"QuickHelp-Titel","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":4,"distinct":[0.0]},"quickhelp":{"key":"290_0_3","title_en":"Root pop-up menu","title_de":"Einblendmenü „Root“"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_3","pst:4"]},"status":"unverified"},
+  {"key":"scale","param_id":4,"name_en":"Scale","name_de":"Scale","name_source":"QuickHelp-Titel","type":"menu","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":3.0,"max":9.0,"presets":4,"distinct":[3.0,9.0]},"quickhelp":{"key":"290_0_5","title_en":"Scale pop-up menu","title_de":"Einblendmenü „Skala“"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_5","pst:4"]},"status":"unverified"},
+  {"key":"keyboard","param_id":5,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"290_0_6","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_6","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_6","param_id":6,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_7","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_7","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_7","param_id":7,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_8","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_8","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_8","param_id":8,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"290_0_9","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_9","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_9","param_id":9,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_10","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_10","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_10","param_id":10,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"290_0_11","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_11","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_11","param_id":11,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_12","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_12","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_12","param_id":12,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"290_0_13","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_13","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_13","param_id":13,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_14","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_14","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_14","param_id":14,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_15","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_15","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_15","param_id":15,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"290_0_16","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_16","pst:4"]},"status":"unverified"},
+  {"key":"keyboard_16","param_id":16,"name_en":"Keyboard","name_de":"Keyboard","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"290_0_17","title_en":"Keyboard","title_de":"Keyboard"},"installed":{"status":"ja","evidence":["QuickHelp:290_0_17","pst:4"]},"status":"unverified"}
+ ]
+}

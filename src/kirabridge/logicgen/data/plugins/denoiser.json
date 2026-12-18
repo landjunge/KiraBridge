@@ -1,0 +1,52 @@
+{
+ "plugin_id": "logic:denoiser",
+ "name_en": "Denoiser",
+ "name_de": "Denoiser",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > Denoiser",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 195,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe4bd/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0195|0000 = 'Denoiser'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"threshold","param_id":0,"name_en":"Threshold","name_de":"Threshold","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"195_0_1","title_en":"Threshold slider and field","title_de":"Schieberegler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_1"]},"status":"unverified"},
+  {"key":"reduce","param_id":1,"name_en":"Reduce","name_de":"Reduce","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"195_0_2","title_en":"Reduce slider and field","title_de":"Schieberegler und Feld „Reduce“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_2"]},"status":"unverified"},
+  {"key":"noise_type","param_id":2,"name_en":"Noise Type","name_de":"Noise Type","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"195_0_3","title_en":"Noise Type slider and field","title_de":"Schieberegler und Feld „Noise Type“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_3"]},"status":"unverified"},
+  {"key":"frequency","param_id":3,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"195_0_4","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_4"]},"status":"unverified"},
+  {"key":"time","param_id":4,"name_en":"Time","name_de":"Time","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"195_0_5","title_en":"Time knob and field","title_de":"Drehregler und Feld „Time“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_5"]},"status":"unverified"},
+  {"key":"transition","param_id":5,"name_en":"Transition","name_de":"Transition","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"195_0_6","title_en":"Transition knob and field","title_de":"Drehregler und Feld „Transition“"},"installed":{"status":"ja","evidence":["QuickHelp:195_0_6"]},"status":"unverified"}
+ ]
+}

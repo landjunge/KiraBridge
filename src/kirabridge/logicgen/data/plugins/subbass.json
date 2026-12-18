@@ -1,0 +1,63 @@
+{
+ "plugin_id": "logic:subbass",
+ "name_en": "SubBass",
+ "name_de": "SubBass",
+ "kind": "audio_fx",
+ "category_en": "Specialized",
+ "category_de": "Spezielle Effekte",
+ "menu_path_en": "Audio FX > Specialized > SubBass",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 187,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2cbe21e/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/SubBass/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/SubBass",
+   "DefaultPluginMapping.plist: EMAG|0187|0000 = 'SubBass'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/SubBass/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"dry","param_id":0,"name_en":"Dry","name_de":"Dry","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":76.0,"max":100.0,"presets":7,"distinct":[76.0,100.0]},"quickhelp":{"key":"187_0_1","title_en":"Dry slider and field","title_de":"Schieberegler und Feld „Dry“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:187_0_1","pst:7"]},"status":"ok"},
+  {"key":"freq_mix","param_id":1,"name_en":"Freq. Mix","name_de":"Freq. Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":57.0,"source":"#default.pst"},"observed":{"min":30.0,"max":82.0,"presets":7,"distinct":[30.0,32.0,50.0,57.0,75.0,82.0]},"quickhelp":{"key":"187_0_2","title_en":"Freq. Mix slider and field","title_de":"Freq. Schieberegler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:187_0_2","pst:7"]},"status":"ok"},
+  {"key":"ratio_high","param_id":2,"name_en":"Ratio High","name_de":"Ratio High","name_source":"CSParameterOrder","type":"knob","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":1.0,"max":7.0,"presets":7,"distinct":[1.0,2.0,7.0]},"quickhelp":{"key":"187_0_3","title_en":"High Ratio knob and field","title_de":"Drehregler und Feld „High Ratio“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_3","pst:7"]},"status":"ok"},
+  {"key":"ratio_low","param_id":3,"name_en":"Ratio Low","name_de":"Ratio Low","name_source":"CSParameterOrder","type":"knob","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":1.0,"max":2.0,"presets":7,"distinct":[1.0,2.0]},"quickhelp":{"key":"187_0_4","title_en":"Low Ratio knob and field","title_de":"Drehregler und Feld „Low Ratio“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_4","pst:7"]},"status":"ok"},
+  {"key":"center_high","param_id":4,"name_en":"Center High","name_de":"Center High","name_source":"CSParameterOrder","type":"knob","default":{"value":130.0,"source":"#default.pst"},"observed":{"min":49.0,"max":300.0,"presets":7,"distinct":[49.0,82.0,130.0,300.0]},"quickhelp":{"key":"187_0_5","title_en":"High Center knob and field","title_de":"Drehregler und Feld „High Center“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_5","pst:7"]},"status":"ok"},
+  {"key":"bandwidth_high","param_id":5,"name_en":"Bandwidth High","name_de":"Bandwidth High","name_source":"CSParameterOrder","type":"knob","default":{"value":0.26,"source":"#default.pst"},"observed":{"min":0.2,"max":0.72,"presets":7,"distinct":[0.2,0.26,0.33,0.43,0.72]},"quickhelp":{"key":"187_0_6","title_en":"High Bandwidth knob and field","title_de":"Drehregler und Feld „High Bandwidth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_6","pst:7"]},"status":"ok"},
+  {"key":"center_low","param_id":6,"name_en":"Center Low","name_de":"Center Low","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":50.0,"max":190.0,"presets":7,"distinct":[50.0,82.0,85.0,97.0,100.0,190.0]},"quickhelp":{"key":"187_0_7","title_en":"Low Center knob and field","title_de":"Drehregler und Feld „Low Center“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_7","pst:7"]},"status":"ok"},
+  {"key":"bandwidth_low","param_id":7,"name_en":"Bandwidth Low","name_de":"Bandwidth Low","name_source":"CSParameterOrder","type":"knob","default":{"value":0.33,"source":"#default.pst"},"observed":{"min":0.26,"max":0.93,"presets":7,"distinct":[0.26,0.33,0.43,0.56,0.93]},"quickhelp":{"key":"187_0_8","title_en":"Low Bandwidth knob and field","title_de":"Drehregler und Feld „Low Bandwidth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:187_0_8","pst:7"]},"status":"ok"},
+  {"key":"wet","param_id":8,"name_en":"Wet","name_de":"Wet","name_source":"CSParameterOrder","type":"slider","default":{"value":110.0,"source":"#default.pst"},"observed":{"min":76.0,"max":289.0,"presets":7,"distinct":[76.0,110.0,120.0,186.0,192.0,289.0]},"quickhelp":{"key":"187_0_9","title_en":"Wet slider and field","title_de":"Schieberegler und Feld „Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:187_0_9","pst:7"]},"status":"ok"}
+ ]
+}

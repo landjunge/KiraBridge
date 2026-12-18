@@ -1,0 +1,42 @@
+{
+ "plugin_id": "logic:drum-machine-designer",
+ "name_en": "Drum Machine Designer",
+ "name_de": "Drum Machine Designer",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > Drum Machine Designer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsi7e4c8c73/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcp2bed48e3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "nein",
+  "evidence": []
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

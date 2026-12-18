@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:echo",
+ "name_en": "Echo",
+ "name_de": "Echo",
+ "kind": "audio_fx",
+ "category_en": "Delay",
+ "category_de": "Verzögerungseffekte (Delay)",
+ "menu_path_en": "Audio FX > Delay > Echo",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 147,
+  "sub": 33
+ },
+ "presets_factory": 19,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef18b92b0/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Echo/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Echo",
+   "DefaultPluginMapping.plist: EMAG|0147|0033 = 'Echo'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Echo/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"time","param_id":16,"name_en":"Time","name_de":"Time","name_source":"CSParameterOrder","type":"menu","default":{"value":7.0,"source":"#default.pst"},"observed":{"min":0.0,"max":11.0,"presets":19},"quickhelp":{"key":"147_33_17","title_en":"Note pop-up menu and knob","title_de":"Einblendmenü und Drehregler „Note“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_33_17","pst:19"]},"status":"ok"},
+  {"key":"repeat","param_id":17,"name_en":"Repeat","name_de":"Repeat","name_source":"CSParameterOrder","type":"knob","default":{"value":64.0,"source":"#default.pst"},"observed":{"min":0.0,"max":87.0,"presets":19,"distinct":[0.0,27.0,55.0,61.0,63.0,64.0,69.0,87.0]},"quickhelp":{"key":"147_33_18","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_33_18","pst:19"]},"status":"ok"},
+  {"key":"color","param_id":18,"name_en":"Color","name_de":"Color","name_source":"CSParameterOrder","type":"slider","default":{"value":37.0,"source":"#default.pst"},"observed":{"min":37.0,"max":74.0,"presets":19,"distinct":[37.0,54.0,74.0]},"quickhelp":{"key":"147_33_19","title_en":"Color slider and field","title_de":"Schieberegler und Feld „Farbe“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_33_19","pst:19"]},"status":"ok"},
+  {"key":"dry","param_id":19,"name_en":"Dry","name_de":"Dry","name_source":"CSParameterOrder","type":"slider","default":{"value":96.0,"source":"#default.pst"},"observed":{"min":96.0,"max":96.0,"presets":19,"distinct":[96.0]},"quickhelp":{"key":"147_33_20","title_en":"Dry and Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_33_20","pst:19"]},"status":"ok"},
+  {"key":"wet","param_id":20,"name_en":"Wet","name_de":"Wet","name_source":"CSParameterOrder","type":"slider","default":{"value":78.0,"source":"#default.pst"},"observed":{"min":21.0,"max":78.0,"presets":19,"distinct":[21.0,25.0,28.0,36.0,65.0,73.0,78.0]},"quickhelp":{"key":"147_33_21","title_en":"Dry and Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:147_33_21","pst:19"]},"status":"ok"},
+  {"key":"2_and_x_2","param_id":25,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"147_33_26","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:147_33_26"]},"status":"unverified"},
+  {"key":"2_and_x_2_26","param_id":26,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"147_33_27","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:147_33_27"]},"status":"unverified"}
+ ]
+}

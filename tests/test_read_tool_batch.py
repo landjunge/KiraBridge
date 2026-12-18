@@ -383,3 +383,31 @@ async def test_actual_dedicated_and_cached_schema_alias_over_real_http(batch_htt
             assert len(result["results"]) == 2
             assert result["results"][1]["result"]["structuredContent"]["content_read"] is False
             assert all(TIMING_KEY in row["result"]["_meta"] for row in result["results"])
+
+
+async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch, tmp_path):
+    monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(tmp_path / "empty-family"))
+    server = create_server(bridge)
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    assert "Call without arguments to load" in tools["logic_knowledge"].description
+
+    phrases = {
+        "trockene Pop-Drums": "swedien-trockene-pop-drums",
+        "Techno-Übergang": "hawtin-loop-uebergang",
+        "Motiv vom Cello ans Horn": "pope-instrumentenuebergabe",
+    }
+    calls = [{"tool": "logic_knowledge"}] + [
+        {"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases
+    ]
+    reply = await module.read_tool_batch(server, bridge, "local", calls)
+
+    assert reply["all_succeeded"]
+    skill, *searches = [item["result"]["structuredContent"] for item in reply["results"]]
+    assert skill["skill"] == "kira-logic"
+    assert "(README.md)" in skill["markdown"]
+    assert "(cards/" in skill["overview"]
+    for search, expected in zip(searches, phrases.values(), strict=True):
+        first = search["results"][0]
+        assert first["id"] == expected
+        assert first["sources"]
+        assert first["status"]

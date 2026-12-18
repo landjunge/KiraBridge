@@ -1,0 +1,59 @@
+{
+ "plugin_id": "logic:modifier",
+ "name_en": "Modifier",
+ "name_de": "Modifier",
+ "kind": "midi_fx",
+ "category_en": "MIDI FX",
+ "category_de": "MIDI-Plug-ins",
+ "menu_path_en": "MIDI FX > Modifier",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 305,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce0604d2d0/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Modifier",
+   "/Library/Application Support/Logic/Plug-In Settings/Modifier",
+   "DefaultPluginMapping.plist: EMAG|0305|0000 = 'Modifier'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Modifier/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"input_event","param_id":0,"name_en":"Input Event","name_de":"Input Event","name_source":"QuickHelp-Titel","type":"menu","default":{"value":129.0,"source":"#default.pst"},"observed":{"min":129.0,"max":129.0,"presets":1,"distinct":[129.0]},"quickhelp":{"key":"305_0_1","title_en":"Input Event pop-up menu","title_de":"Einblendmenü „Input Event“"},"installed":{"status":"ja","evidence":["QuickHelp:305_0_1","pst:1"]},"status":"unverified"},
+  {"key":"re_assign_to","param_id":1,"name_en":"Re-Assign To","name_de":"Re-Assign To","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"305_0_2","title_en":"Re-Assign To pop-up menu","title_de":"Einblendmenü „Re-Assign To“"},"installed":{"status":"ja","evidence":["QuickHelp:305_0_2","pst:1"]},"status":"unverified"},
+  {"key":"input_thru","param_id":2,"name_en":"Input Thru","name_de":"Input Thru","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"305_0_3","title_en":"Input Thru button","title_de":"Taste „Input Thru“"},"installed":{"status":"ja","evidence":["QuickHelp:305_0_3","pst:1"]},"status":"unverified"},
+  {"key":"add","param_id":3,"name_en":"Add","name_de":"Add","name_source":"QuickHelp-Titel","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"305_0_4","title_en":"Add slider","title_de":"Schieberegler „Add“"},"installed":{"status":"ja","evidence":["QuickHelp:305_0_4","pst:1"]},"status":"unverified"},
+  {"key":"scale","param_id":4,"name_en":"Scale","name_de":"Scale","name_source":"QuickHelp-Titel","type":"slider","default":{"value":200.0,"source":"#default.pst"},"observed":{"min":200.0,"max":200.0,"presets":1,"distinct":[200.0]},"quickhelp":{"key":"305_0_5","title_en":"Scale slider","title_de":"Schieberegler „Scale“"},"installed":{"status":"ja","evidence":["QuickHelp:305_0_5","pst:1"]},"status":"unverified"}
+ ]
+}

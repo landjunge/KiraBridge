@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:adaptive-limiter",
+ "name_en": "Adaptive Limiter",
+ "name_de": "Adaptive Limiter",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > Adaptive Limiter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 193,
+  "sub": 0
+ },
+ "presets_factory": 5,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1becbb8/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Adaptive Limiter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Adaptive Limiter",
+   "DefaultPluginMapping.plist: EMAG|0193|0000 = 'Adaptive Limiter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Adaptive Limiter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"input_scale","param_id":0,"name_en":"Input Scale","name_de":"Input Scale","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":5,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:5"]},"status":"ok"},
+  {"key":"gain","param_id":1,"name_en":"Gain","name_de":"Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":0.0,"max":12.0,"presets":5,"distinct":[0.0,3.0,3.1,5.8,12.0]},"quickhelp":{"key":"193_0_2","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:193_0_2","pst:5"]},"status":"ok"},
+  {"key":"out_ceiling","param_id":2,"name_en":"Out Ceiling","name_de":"Out Ceiling","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.2,"max":0.0,"presets":5,"distinct":[-0.2,0.0]},"quickhelp":{"key":"193_0_3","title_en":"Out Ceiling knob and field","title_de":"Drehregler und Feld „Out Ceiling“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:193_0_3","pst:5"]},"status":"ok"},
+  {"key":"mode","param_id":3,"name_en":"Mode","name_de":"Mode","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:4"]},"status":"ok"},
+  {"key":"lookahead","param_id":4,"name_en":"Lookahead","name_de":"Lookahead","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":50.0,"max":50.0,"presets":4,"distinct":[50.0]},"quickhelp":{"key":"193_0_5","title_en":"Lookahead knob and field","title_de":"Drehregler und Feld „Lookahead“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:193_0_5","pst:4"]},"status":"ok"},
+  {"key":"remove_dc","param_id":5,"name_en":"Remove DC","name_de":"Remove DC","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":4,"distinct":[1.0]},"quickhelp":{"key":"193_0_6","title_en":"Remove DC Offset button","title_de":"Taste „Remove DC Offset“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:193_0_6","pst:4"]},"status":"ok"},
+  {"key":"true_peak_detection","param_id":8,"name_en":"True Peak Detection","name_de":"True Peak Detection","name_source":"QuickHelp-Titel","type":"button","observed":{"min":0.0,"max":0.0,"presets":3,"distinct":[0.0]},"quickhelp":{"key":"193_0_9","title_en":"True Peak Detection button","title_de":"Taste „True Peak Detection“"},"installed":{"status":"ja","evidence":["QuickHelp:193_0_9","pst:3"]},"status":"unverified"}
+ ]
+}

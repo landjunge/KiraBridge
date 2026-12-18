@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:mastering-assistant",
+ "name_en": "Mastering Assistant",
+ "name_de": "Mastering Assistant",
+ "kind": "audio_fx",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 320,
+  "sub": 0
+ },
+ "presets_factory": 1,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp7f94da0b/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcpa4b810ba/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Mastering Assistant/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Mastering Assistant"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Mastering Assistant/#default.pst"
+ },
+ "notes": "Nur im Stereo-Out-Kanal; Menüort live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"reanalyze","param_id":1,"name_en":"ReAnalyze","name_de":"ReAnalyze","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_2","title_en":"Reanalyze button","title_de":"Taste „Reanalyze“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_2","pst:1"]},"status":"ok"},
+  {"key":"bypass","param_id":4,"name_en":"Bypass","name_de":"Bypass","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_5","title_en":"Bypass button","title_de":"Taste „Bypass“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_5","pst:1"]},"status":"ok"},
+  {"key":"loudness_compensation","param_id":5,"name_en":"Loudness Compensation","name_de":"Loudness Compensation","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"320_0_6","title_en":"Loudness Compensation button","title_de":"Taste „Loudness Compensation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_6","pst:1"]},"status":"ok"},
+  {"key":"character","param_id":10,"name_en":"Character","name_de":"Character","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_11","title_en":"Character menu","title_de":"Menü „Character“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_11","pst:1"]},"status":"ok"},
+  {"key":"custom_eq","param_id":14,"name_en":"Custom EQ","name_de":"Custom EQ","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_15","title_en":"Custom EQ button","title_de":"Taste „Custom EQ“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_15","pst:1"]},"status":"ok"},
+  {"key":"low_freq","param_id":16,"name_en":"Low Freq","name_de":"Low Freq","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_17","title_en":"Low Freq field","title_de":"Feld „Low Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_17","pst:1"]},"status":"ok"},
+  {"key":"low_gain","param_id":17,"name_en":"Low Gain","name_de":"Low Gain","name_source":"CSParameterOrder","type":"field","default":{"value":998.9,"source":"#default.pst"},"observed":{"min":998.9,"max":998.9,"presets":1,"distinct":[998.9]},"quickhelp":{"key":"320_0_18","title_en":"Low Gain field","title_de":"Feld „Low Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_18","pst:1"]},"status":"ok"},
+  {"key":"mid_freq","param_id":18,"name_en":"Mid Freq","name_de":"Mid Freq","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_19","title_en":"Mid Freq field","title_de":"Feld „Mid Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_19","pst:1"]},"status":"ok"},
+  {"key":"mid_gain","param_id":19,"name_en":"Mid Gain","name_de":"Mid Gain","name_source":"CSParameterOrder","type":"field","default":{"value":8000.0,"source":"#default.pst"},"observed":{"min":8000.0,"max":8000.0,"presets":1,"distinct":[8000.0]},"quickhelp":{"key":"320_0_20","title_en":"Mid Gain field","title_de":"Feld „Mid Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_20","pst:1"]},"status":"ok"},
+  {"key":"high_freq","param_id":20,"name_en":"High Freq","name_de":"High Freq","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_21","title_en":"High Freq field","title_de":"Feld „High Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_21","pst:1"]},"status":"ok"},
+  {"key":"high_gain","param_id":21,"name_en":"High Gain","name_de":"High Gain","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_22","title_en":"High Gain field","title_de":"Feld „High Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_22","pst:1"]},"status":"ok"},
+  {"key":"width","param_id":25,"name_en":"Width","name_de":"Width","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":100.0,"max":100.0,"presets":1,"distinct":[100.0]},"quickhelp":{"key":"320_0_26","title_en":"Width knob","title_de":"Drehregler „Width“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_26","pst:1"]},"status":"ok"},
+  {"key":"auto_eq","param_id":26,"name_en":"Auto EQ","name_de":"Auto EQ","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_27","title_en":"Auto EQ slider","title_de":"Schieberegler „Auto EQ“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_27","pst:1"]},"status":"ok"},
+  {"key":"excite","param_id":27,"name_en":"Excite","name_de":"Excite","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_28","title_en":"Excite button","title_de":"Taste „Excite“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_28","pst:1"]},"status":"ok"},
+  {"key":"loudness","param_id":29,"name_en":"Loudness","name_de":"Loudness","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_30","title_en":"Loudness knob","title_de":"Drehregler „Loudness“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_30","pst:1"]},"status":"ok"},
+  {"key":"start_pause","param_id":103,"name_en":"Start/Pause","name_de":"Start/Pause","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"quickhelp":{"key":"320_0_104","title_en":"Start/Pause button","title_de":"Start/Pause-Taste"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_104","pst:1"]},"status":"ok"},
+  {"key":"reset","param_id":104,"name_en":"Reset","name_de":"Reset","name_source":"CSParameterOrder","type":"button","default":{"value":213.302,"source":"#default.pst"},"observed":{"min":213.302,"max":213.302,"presets":1,"distinct":[213.302]},"quickhelp":{"key":"320_0_105","title_en":"Reset button","title_de":"Taste „Reset“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:320_0_105","pst:1"]},"status":"ok"}
+ ]
+}

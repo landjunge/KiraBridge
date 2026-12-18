@@ -1,0 +1,54 @@
+{
+ "plugin_id": "logic:binaural-post-processing",
+ "name_en": "Binaural Post-Processing",
+ "name_de": "Binaural Post-Processing",
+ "kind": "audio_fx",
+ "category_en": "Imaging",
+ "category_de": "Imaging-Prozessoren",
+ "menu_path_en": "Audio FX > Imaging > Binaural Post-Processing",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 269,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef240d802/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Binaural Post-Processing",
+   "/Library/Application Support/Logic/Plug-In Settings/Binaural Post-Processing",
+   "DefaultPluginMapping.plist: EMAG|0269|0000 = 'Binaural Post-Processing'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"compensation_mode","param_id":0,"name_en":"Compensation Mode","name_de":"Compensation Mode","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"269_0_1","title_en":"Compensation Mode pop-up menu","title_de":"Einblendmenü „Compensation Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:269_0_1"]},"status":"unverified"},
+  {"key":"ctc_speaker_angle","param_id":1,"name_en":"CTC-Speaker Angle","name_de":"CTC-Speaker Angle","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"269_0_2","title_en":"CTC-Speaker Angle slider and field","title_de":"Schieberegler und Feld „CTC – Speaker Angle“"},"installed":{"status":"ja","evidence":["QuickHelp:269_0_2"]},"status":"unverified"}
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "plugin_id": "logic:io",
+ "name_en": "I/O",
+ "name_de": "I/O",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > I/O",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c7d2/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "nein",
+  "evidence": []
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+
+ ]
+}

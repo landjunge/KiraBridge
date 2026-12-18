@@ -1,0 +1,88 @@
+{
+ "plugin_id": "logic:efm1",
+ "name_en": "EFM1",
+ "name_de": "EFM1",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > EFM1",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 219,
+  "sub": 0
+ },
+ "presets_factory": 40,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsifb887970/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/EFM1/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/EFM1",
+   "DefaultPluginMapping.plist: EMAG|0219|0000 = 'EFM1  (FM Synth)'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/EFM1/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"voices","param_id":1,"name_en":"Voices","name_de":"Voices","name_source":"CSParameterOrder","type":"menu","default":{"value":16.0,"source":"#default.pst"},"observed":{"min":0.0,"max":16.0,"presets":40,"distinct":[0.0,1.0,8.0,12.0,16.0]},"quickhelp":{"key":"219_0_2","title_en":"Voices pop-up menu","title_de":"Einblendmenü „Voices“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_2","pst:40"]},"status":"ok"},
+  {"key":"unison","param_id":2,"name_en":"Unison","name_de":"Unison","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40,"distinct":[0.0,1.0]},"quickhelp":{"key":"219_0_3","title_en":"Unison button","title_de":"Taste „Unison“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_3","pst:40"]},"status":"ok"},
+  {"key":"transpose","param_id":3,"name_en":"Transpose","name_de":"Transpose","name_source":"CSParameterOrder","type":"menu","default":{"value":-12.0,"source":"#default.pst"},"observed":{"min":-24.0,"max":12.0,"presets":40,"distinct":[-24.0,-12.0,-7.0,0.0,12.0]},"quickhelp":{"key":"219_0_4","title_en":"Transpose pop-up menu","title_de":"Einblendmenü „Transponieren“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_4","pst:40"]},"status":"ok"},
+  {"key":"tune","param_id":4,"name_en":"Tune","name_de":"Tune","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":40,"distinct":[0.0]},"quickhelp":{"key":"219_0_5","title_en":"Tune field","title_de":"Feld „Tune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_5","pst:40"]},"status":"ok"},
+  {"key":"main_level","param_id":5,"name_en":"Main Level","name_de":"Main Level","name_source":"CSParameterOrder","type":"knob","default":{"value":2.5,"source":"#default.pst"},"observed":{"min":-11.5,"max":7.5,"presets":40},"quickhelp":{"key":"219_0_6","title_en":"Main Level knob","title_de":"Drehregler „Main Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_6","pst:40"]},"status":"ok"},
+  {"key":"velocity_sensivity","param_id":6,"name_en":"Velocity Sensivity","name_de":"Velocity Sensivity","name_source":"CSParameterOrder","type":"knob","default":{"value":0.64,"source":"#default.pst"},"observed":{"min":0.24,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_7","title_en":"Velocity knob","title_de":"Drehregler „Velocity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_7","pst:40"]},"status":"ok"},
+  {"key":"glide","param_id":8,"name_en":"Glide","name_de":"Glide","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":480.0,"presets":40,"distinct":[0.0,0.84,12.0,17.0,23.0,34.0,480.0]},"quickhelp":{"key":"219_0_9","title_en":"Glide field","title_de":"Feld „Glide“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_9","pst:40"]},"status":"ok"},
+  {"key":"carrier_harmonic","param_id":10,"name_en":"Carrier Harmonic","name_de":"Carrier Harmonic","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":24.0,"presets":40},"quickhelp":{"key":"219_0_11","title_en":"Harmonic knob","title_de":"Drehregler „Harmonic“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_11","pst:40"]},"status":"ok"},
+  {"key":"carrier_fine","param_id":11,"name_en":"Carrier Fine","name_de":"Carrier Fine","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.075,"presets":40,"distinct":[0.0,0.035,0.06,0.075]},"quickhelp":{"key":"219_0_12","title_en":"Fine knob","title_de":"Drehregler „Fine“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_12","pst:40"]},"status":"ok"},
+  {"key":"carrier_fm_intensity","param_id":12,"name_en":"Carrier FM Intensity","name_de":"Carrier FM Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":0.113,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_13","title_en":"FM (Intensity) knob","title_de":"Drehregler „FM (Intensity)“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_13","pst:40"]},"status":"ok"},
+  {"key":"carrier_stereo_detune","param_id":13,"name_en":"Carrier Stereo Detune","name_de":"Carrier Stereo Detune","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":28.0,"presets":40},"quickhelp":{"key":"219_0_14","title_en":"Stereo Detune knob","title_de":"Drehregler „Stereo Detune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_14","pst:40"]},"status":"ok"},
+  {"key":"carrier_fixed_freq","param_id":15,"name_en":"Carrier Fixed Freq","name_de":"Carrier Fixed Freq","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40,"distinct":[0.0,1.0]},"quickhelp":{"key":"219_0_16","title_en":"Fixed Carrier button","title_de":"Taste „Fixed Carrier“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_16","pst:40"]},"status":"ok"},
+  {"key":"modulator_harmonic","param_id":18,"name_en":"Modulator Harmonic","name_de":"Modulator Harmonic","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":18.0,"presets":40},"quickhelp":{"key":"219_0_19","title_en":"Harmonic knob","title_de":"Drehregler „Harmonic“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_19","pst:40"]},"status":"ok"},
+  {"key":"modulator_fine","param_id":19,"name_en":"Modulator Fine","name_de":"Modulator Fine","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.5,"max":0.5,"presets":40},"quickhelp":{"key":"219_0_20","title_en":"Fine knob","title_de":"Drehregler „Fine“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_20","pst:40"]},"status":"ok"},
+  {"key":"modulator_wave","param_id":20,"name_en":"Modulator Wave","name_de":"Modulator Wave","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":9.0,"presets":40},"quickhelp":{"key":"219_0_21","title_en":"Wave knob","title_de":"Drehregler „Wave“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_21","pst:40"]},"status":"ok"},
+  {"key":"sub_osc_level","param_id":24,"name_en":"Sub Osc Level","name_de":"Sub Osc Level","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_25","title_en":"Sub Osc Level knob","title_de":"Drehregler „Sub Osc Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_25","pst:40"]},"status":"ok"},
+  {"key":"mod_env_attack","param_id":29,"name_en":"Mod Env Attack","name_de":"Mod Env Attack","name_source":"CSParameterOrder","type":"slider","default":{"value":0.033,"source":"#default.pst"},"observed":{"min":0.0,"max":4900.0,"presets":40},"quickhelp":{"key":"219_0_30","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_30","pst:40"]},"status":"ok"},
+  {"key":"mod_env_decay","param_id":31,"name_en":"Mod Env Decay","name_de":"Mod Env Decay","name_source":"CSParameterOrder","type":"slider","default":{"value":240.0,"source":"#default.pst"},"observed":{"min":1.2,"max":10000.0,"presets":40},"quickhelp":{"key":"219_0_32","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_32","pst:40"]},"status":"ok"},
+  {"key":"mod_env_sustain","param_id":32,"name_en":"Mod Env Sustain","name_de":"Mod Env Sustain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.246,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_33","title_en":"Sustain slider","title_de":"Schieberegler „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_33","pst:40"]},"status":"ok"},
+  {"key":"mod_env_release","param_id":33,"name_en":"Mod Env Release","name_de":"Mod Env Release","name_source":"CSParameterOrder","type":"slider","default":{"value":58.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10000.0,"presets":40},"quickhelp":{"key":"219_0_34","title_en":"Release slider","title_de":"Schieberegler „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_34","pst:40"]},"status":"ok"},
+  {"key":"mod_env_fm_amount","param_id":34,"name_en":"Mod Env FM Amount","name_de":"Mod Env FM Amount","name_source":"CSParameterOrder","type":"knob","default":{"value":0.63,"source":"#default.pst"},"observed":{"min":-0.18,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_35","title_en":"FM Depth knob","title_de":"Drehregler „FM Depth“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_35","pst:40"]},"status":"ok"},
+  {"key":"mod_env_modulator_pitch_amount","param_id":35,"name_en":"Mod Env Modulator Pitch Amount","name_de":"Mod Env Modulator Pitch Amount","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40,"distinct":[0.0,0.02,0.33,1.0]},"quickhelp":{"key":"219_0_36","title_en":"Modulator Pitch knob","title_de":"Drehregler „Modulator Pitch“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_36","pst:40"]},"status":"ok"},
+  {"key":"volume_env_attack","param_id":40,"name_en":"Volume Env Attack","name_de":"Volume Env Attack","name_source":"CSParameterOrder","type":"slider","default":{"value":0.48,"source":"#default.pst"},"observed":{"min":0.0,"max":2000.0,"presets":40},"quickhelp":{"key":"219_0_41","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_41","pst:40"]},"status":"ok"},
+  {"key":"volume_env_decay","param_id":42,"name_en":"Volume Env Decay","name_de":"Volume Env Decay","name_source":"CSParameterOrder","type":"slider","default":{"value":500.0,"source":"#default.pst"},"observed":{"min":52.0,"max":10000.0,"presets":40},"quickhelp":{"key":"219_0_43","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_43","pst:40"]},"status":"ok"},
+  {"key":"volume_env_sustain","param_id":43,"name_en":"Volume Env Sustain","name_de":"Volume Env Sustain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.427,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_44","title_en":"Sustain slider","title_de":"Schieberegler „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_44","pst:40"]},"status":"ok"},
+  {"key":"volume_env_release","param_id":44,"name_en":"Volume Env Release","name_de":"Volume Env Release","name_source":"CSParameterOrder","type":"slider","default":{"value":72.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4500.0,"presets":40},"quickhelp":{"key":"219_0_45","title_en":"Release slider","title_de":"Schieberegler „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_45","pst:40"]},"status":"ok"},
+  {"key":"lfo_rate","param_id":48,"name_en":"LFO Rate","name_de":"LFO Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.26,"source":"#default.pst"},"observed":{"min":0.01,"max":100.0,"presets":40},"quickhelp":{"key":"219_0_49","title_en":"Rate knob","title_de":"Drehregler „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_49","pst:40"]},"status":"ok"},
+  {"key":"lfo_amount","param_id":53,"name_en":"LFO Amount","name_de":"LFO Amount","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.99,"max":1.0,"presets":40},"quickhelp":{"key":"219_0_54","title_en":"LFO knob","title_de":"Drehregler „LFO“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:219_0_54","pst:40"]},"status":"ok"},
+  {"key":"randomize_intensity","param_id":57,"name_en":"Randomize Intensity","name_de":"Randomize Intensity","name_source":"CSParameterOrder","type":"field","default":{"value":7.0,"source":"#default.pst"},"observed":{"min":1.0,"max":100.0,"presets":40,"distinct":[1.0,7.0,10.0,22.0,29.0,36.0,100.0]},"quickhelp":{"key":"219_0_58","title_en":"Randomize field","title_de":"Feld „Randomize“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_58","pst:40"]},"status":"ok"},
+  {"key":"randomize_trigger","param_id":58,"name_en":"Randomize Trigger","name_de":"Randomize Trigger","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":40,"distinct":[0.0]},"quickhelp":{"key":"219_0_59","title_en":"Randomize button","title_de":"Randomize-Taste"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:219_0_59","pst:40"]},"status":"ok"},
+  {"key":"ctrl_fm","param_id":62,"name_en":"Ctrl FM","name_de":"Ctrl FM","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":128.0,"presets":24,"distinct":[-1.0,1.0,128.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:24"]},"status":"ok"},
+  {"key":"ctrl_fm_amount","param_id":63,"name_en":"Ctrl FM Amount","name_de":"Ctrl FM Amount","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.28,"source":"#default.pst"},"observed":{"min":0.0,"max":0.5,"presets":24},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:24"]},"status":"ok"},
+  {"key":"ctrl_vibrato","param_id":64,"name_en":"Ctrl Vibrato","name_de":"Ctrl Vibrato","name_source":"CSParameterOrder","type":"unknown","default":{"value":-1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":24,"distinct":[-1.0,1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:24"]},"status":"ok"},
+  {"key":"ctrl_vibrato_amount","param_id":65,"name_en":"Ctrl Vibrato Amount","name_de":"Ctrl Vibrato Amount","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.2,"source":"#default.pst"},"observed":{"min":0.2,"max":0.26,"presets":24,"distinct":[0.2,0.26]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:24"]},"status":"ok"}
+ ]
+}
