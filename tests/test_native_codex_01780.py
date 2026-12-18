@@ -1,4 +1,4 @@
-"""Exact Codex 0.178.0 managed host pin and same-root protocol fixtures."""
+"""Exact Codex 0.178.0 and 0.179.0 managed host and persisted root fixtures."""
 
 from contextlib import asynccontextmanager
 
@@ -14,13 +14,13 @@ from kirabridge.platform_adapters.codex_host import _same_host_line
 from kirabridge.platform_adapters.codex_turn import NativeCodexTurns
 
 
-@pytest.fixture
-def assigned(tmp_path):
+@pytest.fixture(params=["0.178.0", "0.179.0"])
+def assigned(tmp_path, request):
     home = tmp_path.resolve() / ".codex"
-    return _binding(home, _release(home, "0.178.0"), "0.178.0")
+    return _binding(home, _release(home, request.param), request.param)
 
 
-class PersistedRoot01780(Protocol):
+class PersistedRoot(Protocol):
     def __init__(self, binding):
         super().__init__(binding)
         self.thread.update(status={"type": "notLoaded"}, ephemeral=False, canAcceptDirectInput=None)
@@ -38,23 +38,24 @@ class PersistedRoot01780(Protocol):
         return super().response(request)
 
 
-def test_01780_config_and_host_pin_are_exact(assigned, tmp_path):
+def test_config_and_host_pin_are_exact(assigned, tmp_path):
     home = tmp_path.resolve() / ".codex"
-    assert assigned.protocol_version == "0.178.0"
+    version = assigned.protocol_version
+    assert version in {"0.178.0", "0.179.0"}
     assert _same_host_line(assigned, assigned.host_executable)
-    assert not _same_host_line(assigned, _release(home, "0.178.1"))
-    assert not _same_host_line(assigned, _release(home, "0.178.0", "aarch64-apple-darwin"))
+    assert not _same_host_line(assigned, _release(home, version.removesuffix("0") + "1"))
+    assert not _same_host_line(assigned, _release(home, version, "aarch64-apple-darwin"))
 
 
-@pytest.mark.parametrize("version", ["0.178.1", "0.179.0"])
-def test_01780_does_not_allow_neighboring_protocol_pins(assigned, version):
+@pytest.mark.parametrize("version", ["0.178.1", "0.179.1", "0.180.0"])
+def test_does_not_allow_neighboring_protocol_pins(assigned, version):
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
         NativeCodexBinding.model_validate(assigned.model_dump() | {"protocol_version": version})
 
 
-async def test_01780_initializes_and_reads_only_the_assigned_root(assigned):
+async def test_initializes_and_reads_only_the_assigned_root(assigned):
     protocol = Protocol(assigned)
     prepared = await protocol.host().prepare(assigned)
     assert prepared["thread_id"] == assigned.thread_id
@@ -68,7 +69,7 @@ async def test_01780_initializes_and_reads_only_the_assigned_root(assigned):
     assert read["params"] == {"threadId": assigned.thread_id, "includeTurns": False}
 
 
-async def test_01780_rejects_nonmatching_handshake_before_read(assigned):
+async def test_rejects_nonmatching_handshake_before_read(assigned):
     protocol = Protocol(assigned)
     response = protocol.response
 
@@ -85,8 +86,8 @@ async def test_01780_rejects_nonmatching_handshake_before_read(assigned):
     assert [request["method"] for request in protocol.calls] == ["initialize"]
 
 
-async def test_01780_resumes_only_exact_persisted_root_then_fresh_reads(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_resumes_only_exact_persisted_root_then_fresh_reads(assigned):
+    protocol = PersistedRoot(assigned)
     prepared = await protocol.host().prepare(assigned)
     assert prepared["thread_id"] == assigned.thread_id
     assert prepared["operation"] == "turn/start"
@@ -106,8 +107,8 @@ async def test_01780_resumes_only_exact_persisted_root_then_fresh_reads(assigned
 
 
 @pytest.mark.parametrize("patch", [{"id": OTHER}, {"sessionId": OTHER}, {"source": "cli"}])
-async def test_01780_wrong_initial_identity_never_resumes(assigned, patch):
-    protocol = PersistedRoot01780(assigned)
+async def test_wrong_initial_identity_never_resumes(assigned, patch):
+    protocol = PersistedRoot(assigned)
     protocol.thread.update(patch)
     with pytest.raises(BridgeError) as error:
         await protocol.host().prepare(assigned)
@@ -120,8 +121,8 @@ async def test_01780_wrong_initial_identity_never_resumes(assigned, patch):
 
 
 @pytest.mark.parametrize("ephemeral", [True, None])
-async def test_01780_ephemeral_or_unproven_root_never_resumes(assigned, ephemeral):
-    protocol = PersistedRoot01780(assigned)
+async def test_ephemeral_or_unproven_root_never_resumes(assigned, ephemeral):
+    protocol = PersistedRoot(assigned)
     if ephemeral is None:
         protocol.thread.pop("ephemeral")
     else:
@@ -147,8 +148,8 @@ async def test_01780_ephemeral_or_unproven_root_never_resumes(assigned, ephemera
         {"attachedToThreadId": OTHER},
     ],
 )
-async def test_01780_wrong_resume_identity_is_refused_before_fresh_read(assigned, patch):
-    protocol = PersistedRoot01780(assigned)
+async def test_wrong_resume_identity_is_refused_before_fresh_read(assigned, patch):
+    protocol = PersistedRoot(assigned)
     protocol.restored_thread_patch = patch
     with pytest.raises(BridgeError) as error:
         await protocol.host().prepare(assigned)
@@ -161,8 +162,8 @@ async def test_01780_wrong_resume_identity_is_refused_before_fresh_read(assigned
     ]
 
 
-async def test_01780_resume_response_must_remain_persisted(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_resume_response_must_remain_persisted(assigned):
+    protocol = PersistedRoot(assigned)
     protocol.restored_thread_patch = {"ephemeral": True}
     with pytest.raises(BridgeError) as error:
         await protocol.host().prepare(assigned)
@@ -176,8 +177,8 @@ async def test_01780_resume_response_must_remain_persisted(assigned):
 
 
 @pytest.mark.parametrize("readiness", [None, False, "missing"])
-async def test_01780_fresh_read_must_prove_direct_input_readiness(assigned, readiness):
-    protocol = PersistedRoot01780(assigned)
+async def test_fresh_read_must_prove_direct_input_readiness(assigned, readiness):
+    protocol = PersistedRoot(assigned)
 
     def after_resume(p):
         if p.reads == 2:
@@ -199,8 +200,8 @@ async def test_01780_fresh_read_must_prove_direct_input_readiness(assigned, read
     ]
 
 
-async def test_01780_fresh_read_must_remain_persisted(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_fresh_read_must_remain_persisted(assigned):
+    protocol = PersistedRoot(assigned)
 
     def ephemeral_after_resume(p):
         if p.reads == 2:
@@ -219,8 +220,8 @@ async def test_01780_fresh_read_must_remain_persisted(assigned):
     ]
 
 
-async def test_01780_input_preflight_never_resumes_not_loaded_root(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_input_preflight_never_resumes_not_loaded_root(assigned):
+    protocol = PersistedRoot(assigned)
     host = protocol.host()
     with pytest.raises(BridgeError) as error:
         async with host.connection(assigned) as (rpc, generation):
@@ -233,8 +234,8 @@ async def test_01780_input_preflight_never_resumes_not_loaded_root(assigned):
     ]
 
 
-async def test_01780_final_delivery_does_not_resume_or_start_another_thread(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_final_delivery_does_not_resume_or_start_another_thread(assigned):
+    protocol = PersistedRoot(assigned)
     host = protocol.host()
     prepared = await host.prepare(assigned)
     before_delivery = len(protocol.calls)
@@ -251,8 +252,8 @@ async def test_01780_final_delivery_does_not_resume_or_start_another_thread(assi
     assert [request["method"] for request in protocol.calls].count("thread/resume") == 1
 
 
-async def test_01780_delivery_reloads_only_exact_root_if_unloaded_after_prepare(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_delivery_reloads_only_exact_root_if_unloaded_after_prepare(assigned):
+    protocol = PersistedRoot(assigned)
     host = protocol.host()
     prepared = await host.prepare(assigned)
     protocol.thread.update(status={"type": "notLoaded"}, canAcceptDirectInput=None)
@@ -282,8 +283,28 @@ async def test_01780_delivery_reloads_only_exact_root_if_unloaded_after_prepare(
     assert [request["method"] for request in protocol.calls].count("thread/resume") == 2
 
 
-async def test_01780_wait_reply_reads_persisted_completion_after_unload(assigned):
-    protocol = PersistedRoot01780(assigned)
+async def test_delivery_never_resumes_a_different_root_on_the_new_connection(assigned):
+    protocol = PersistedRoot(assigned)
+    host = protocol.host()
+    prepared = await host.prepare(assigned)
+    protocol.thread.update(id=OTHER, status={"type": "notLoaded"}, canAcceptDirectInput=None)
+    before_delivery = len(protocol.calls)
+
+    async def before_send(_observation):
+        pytest.fail("A different root must not reach submission")
+
+    with pytest.raises(BridgeError) as error:
+        await host.deliver(assigned, prepared, "acceptance-fixture", "fixture", before_send)
+    assert error.value.code == "native_codex_binding_changed"
+    assert [request["method"] for request in protocol.calls[before_delivery:]] == [
+        "initialize",
+        "initialized",
+        "thread/read",
+    ]
+
+
+async def test_wait_reply_reads_persisted_completion_after_unload(assigned):
+    protocol = PersistedRoot(assigned)
     host = protocol.host()
     prepared = await host.prepare(assigned)
 
@@ -323,14 +344,15 @@ async def test_01780_wait_reply_reads_persisted_completion_after_unload(assigned
     )
 
 
-async def test_01780_turn_delivery_returns_the_exact_root_reply(tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", ["0.178.0", "0.179.0"])
+async def test_turn_delivery_returns_the_exact_root_reply(tmp_path, monkeypatch, version):
     binding = NativeCodexBinding(
         thread_id=ROOT,
         session_id=ROOT,
         source="cli",
         codex_home=str(tmp_path.resolve()),
         host_executable=str(tmp_path / "codex"),
-        protocol_version="0.178.0",
+        protocol_version=version,
     )
     app = FakeApp(tmp_path.resolve())
 

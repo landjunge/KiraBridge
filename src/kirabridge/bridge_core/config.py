@@ -798,7 +798,7 @@ class NativeCodexBinding(BaseModel):
     # Only the 0.169 line accepts patch-level updates under the same assignment.
     protocol_version: str = Field(
         default="0.169.0",
-        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0|0\.177\.4|0\.178\.0)$",
+        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0|0\.177\.4|0\.178\.0|0\.179\.0)$",
     )
 
     @model_validator(mode="after")

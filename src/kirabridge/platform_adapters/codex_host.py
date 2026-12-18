@@ -29,7 +29,8 @@ MAX_RESPONSE = 1048576
 MAX_ANSWER_BYTES = 262144
 _INPUT_GUARD = Lock()
 _INPUT_TARGETS = set()
-_PERSISTED_ROOT_RESUME_PROTOCOLS = frozenset({"0.171.0", "0.177.4", "0.178.0"})
+_PERSISTED_ROOT_RESUME_PROTOCOLS = frozenset({"0.171.0", "0.177.4", "0.178.0", "0.179.0"})
+_INPUT_RECONNECT_RESUME_PROTOCOLS = frozenset({"0.178.0", "0.179.0"})
 
 
 def refused(code="native_codex_binding_changed"):
@@ -407,7 +408,7 @@ class CodexHost:
                 raise refused("native_codex_target_changed")
             if before_observe is not None:
                 await before_observe()
-            # A 0.178 root can unload after the separate prepare socket closes.
+            # A root can unload after the separate prepare socket closes.
             # Reopen only the exact persisted binding on this fresh, identity-
             # verified input connection, then compare the full prepared state
             # before any turn input. This never starts a thread or replays input.
@@ -415,7 +416,7 @@ class CodexHost:
                 rpc,
                 generation,
                 binding,
-                resume=binding.protocol_version == "0.178.0",
+                resume=binding.protocol_version in _INPUT_RECONNECT_RESUME_PROTOCOLS,
                 after_turn_id=after_turn_id,
             )
             # A host restart may refresh physical generation; a different turn
