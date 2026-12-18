@@ -752,7 +752,7 @@ def start_app(api, app):
     raise RuntimeError("Desktop application startup not observed")
 
 
-def snapshot(api, args, release, old, backup, *, desktop_only=False):
+def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=False):
     home = Path.home()
     if args.service != "launchd" or api.LABEL != "com.kirabridge.bridge":
         raise RuntimeError("Desktop installation requires the standard macOS user service")
@@ -785,7 +785,8 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False):
         "app_was_running": bool(app_processes(app)),
         "services": [],
     }
-    for name in ("approvals", "chatgpt", "grok-app", "chat-events"):
+    names = ("approvals",) if local_only else ("approvals", "chatgpt", "grok-app", "chat-events")
+    for name in names:
         label = "com.kirabridge." + name
         path = home / "Library/LaunchAgents" / (label + ".plist")
         api.validate_destination(path)

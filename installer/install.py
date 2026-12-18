@@ -3625,22 +3625,83 @@ def running_release_health(args, release, version):
         return None
 
 
+def _auxiliary_runtime_matches(args, old, release, manifest, previous_health):
+    """Prove the installed payload and dependencies retained by auxiliary services."""
+    bundle = json.loads(bundle_member(args.bundle, "release.json").read_text())
+    if (
+        any(bundle[key] != manifest[key] for key in ("commit", "version"))
+        or any(
+            old.get(key) != manifest.get(key)
+            for key in ("version", "lock_sha256", "threaddesk", "kiros", "tollgate")
+        )
+        or "payload/uv.lock" not in bundle["files"]
+    ):
+        return False
+    expected_source = release_source(release)
+    if any(
+        previous_health["runtime"].get(key) != expected_source[key]
+        for key in ("source_tree_sha256", "source_file_count")
+    ):
+        return False
+    previous_release = Path(old["release"])
+    for member, expected_hash in bundle["files"].items():
+        if not member.startswith("payload/"):
+            continue
+        path = "source/" + member.removeprefix("payload/")
+        if any(
+            sha(bundle_member(root, path)) != expected_hash for root in (previous_release, release)
+        ):
+            return False
+    return True
+
+
 def activate(args, release):
     english = getattr(args, "language", "de") == "en"
+    preserve_aux = getattr(args, "preserve_aux_services", False)
+    local_desktop = preserve_aux and getattr(args, "desktop", False)
+    if preserve_aux and (
+        not getattr(args, "bundle", None)
+        or args.service != "launchd"
+        or LABEL != "com.kirabridge.bridge"
+    ):
+        raise RuntimeError("Preserving auxiliary services requires the standard macOS bundle")
     require_visible_terminal(args)
     validate_service_owner(args)
     validate_launcher_owner(args)
-    fresh_config(args, release)
-    validate_service_owner(args)
+    if not preserve_aux:
+        fresh_config(args, release)
+        validate_service_owner(args)
     config_before = args.config.read_bytes()
     config = settings(args.config)
     credentials = Path(config["credentials_file"]) if config.get("credentials_file") else None
     credential_hash = sha(credentials) if credentials else None
     current = args.prefix / "current.json"
     old = json.loads(current.read_text()) if current.exists() else None
-    chat_events_sender_digest = preflight_localdata_aux_services(args, release)
-    canonical_service_environment = preflight_localdata_bridge_environment(args)
     manifest = json.loads((release / "release.json").read_text())
+    if local_desktop and (
+        not old or old["release"] != str(release) or old.get("commit") != manifest["commit"]
+    ):
+        raise RuntimeError("Local desktop update requires the same installed release")
+    preserved_health = None
+    if preserve_aux and not local_desktop:
+        if old:
+            preserved_health = running_release_health(args, Path(old["release"]), old["version"])
+        if preserved_health is None:
+            raise RuntimeError(
+                "Preserving auxiliary services requires the verified running release"
+            )
+        if not _auxiliary_runtime_matches(args, old, release, manifest, preserved_health):
+            raise RuntimeError("Cannot preserve auxiliary services across runtime changes")
+    chat_events_sender_digest = (
+        old.get("chat_events_sender_sha256")
+        if local_desktop
+        else preflight_localdata_aux_services(args, release)
+    )
+    canonical_service_environment = (
+        old.get("canonical_service_environment")
+        if local_desktop
+        else preflight_localdata_bridge_environment(args)
+    )
     if old and old["release"] == str(release) and not getattr(args, "desktop", False):
         if args.service != "none":
             if not loaded(args):
@@ -3692,6 +3753,8 @@ def activate(args, release):
     if credentials:
         snapshot_file(credentials, backup, "credentials.before.json")
     was_loaded = loaded(args)
+    if preserved_health is not None and not was_loaded:
+        raise RuntimeError("Previously verified Core stopped before the update; preserved")
     systemd_enabled_before = None
     if args.service == "systemd-user":
         systemd_enabled_before = _systemctl(
@@ -3736,11 +3799,13 @@ def activate(args, release):
         ):
             previous_health = running_release_health(args, release, manifest["version"])
     desktop_only = previous_health is not None
+    if local_desktop and not desktop_only:
+        raise RuntimeError("Local desktop update requires a verified healthy running release")
     if desktop_only:
         report("ok", "Dienst läuft bereits auf diesem Release", detail="Kein Neustart nötig")
     elif args.service != "none":
         if was_loaded:
-            previous_health = wait_previous_health(release, args.config)
+            previous_health = preserved_health or wait_previous_health(release, args.config)
         else:
             try:
                 previous_health = cli(release, args.config, "service", "status", timeout=8)
@@ -3777,6 +3842,8 @@ def activate(args, release):
         "launcher": str(args.launcher),
         "plist": str(args.plist),
         "service": args.service,
+        **({"preserve_aux_services": True} if preserve_aux else {}),
+        **({"desktop_local_only": True} if local_desktop else {}),
         **({"threaddesk_config": threaddesk_plan} if threaddesk_plan else {}),
         **(
             {
@@ -3802,6 +3869,7 @@ def activate(args, release):
             old,
             backup,
             desktop_only=desktop_only,
+            local_only=local_desktop,
         )
         jwrite(backup / "transaction.json", before)
     report("phase", "Sichern und umschalten")
@@ -3920,7 +3988,12 @@ def activate(args, release):
             desktop_module(args).activate(
                 types.SimpleNamespace(**globals()), args, release, before, current
             )
-            report("ok", "Desktop-App, Konsole und Dienste aktualisiert")
+            report(
+                "ok",
+                "Desktop-App und Freigabekonsole aktualisiert"
+                if local_desktop
+                else "Desktop-App, Konsole und Dienste aktualisiert",
+            )
     except Exception as activation_error:
         if current.exists() and json.loads(current.read_text()).get("backup") == str(backup):
             report(
@@ -3950,21 +4023,24 @@ def activate(args, release):
         raise
     assert args.config.read_bytes() == config_after, "Configuration changed"
     assert not credentials or sha(credentials) == credential_hash, "Credentials changed"
-    if args.service != "none":
+    if args.service != "none" and not local_desktop:
         final_check(args, release)
     # Only after the new release is active and verified; never fails the upgrade.
-    aux_records, aux_problems = sync_aux_services(
-        args,
-        release,
-        backup,
-        restart_tunnel=not _desktop_chatgpt_owned(before),
-        transaction=before,
-    )
+    aux_records, aux_problems = [], []
+    if not preserve_aux:
+        aux_records, aux_problems = sync_aux_services(
+            args,
+            release,
+            backup,
+            restart_tunnel=not _desktop_chatgpt_owned(before),
+            transaction=before,
+        )
     for label, problem in aux_problems:
         report("warn", f"Zusatzdienst {label.removeprefix(AUX_PREFIX)}", detail=problem)
-    with contextlib.suppress(Exception):  # housekeeping never fails an upgrade
-        prune_install_history(args, json.loads(current.read_text()))
-    if before.get("desktop"):
+    if not preserve_aux:
+        with contextlib.suppress(Exception):  # housekeeping never fails an upgrade
+            prune_install_history(args, json.loads(current.read_text()))
+    if before.get("desktop") and not local_desktop:
         try:
             folder = ensure_macos_family_folder(release)
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
@@ -4150,6 +4226,30 @@ def rollback(args, *, _compensating=False):
             raise RuntimeError(
                 "Installed definition changed since activation; preserve and review first"
             )
+    if active.get("desktop_local_only") is True:
+        previous = active.get("previous") or {}
+        desktop = active.get("desktop") or {}
+        services = desktop.get("services", [])
+        approval_label = "com.kirabridge.approvals"
+        approval_path = Path.home() / "Library/LaunchAgents" / f"{approval_label}.plist"
+        if (
+            previous.get("release") != active["release"]
+            or previous.get("commit") != active["commit"]
+            or active.get("preserve_aux_services") is not True
+            or desktop.get("app") != str(Path.home() / "Applications/KiraBridge.app")
+            or [(row["name"], row["label"], row["path"]) for row in services]
+            != [("approvals", approval_label, str(approval_path))]
+            or active.get("aux_services")
+        ):
+            raise RuntimeError("Local desktop rollback scope differs from recorded activation")
+        if not running_release_health(args, Path(active["release"]), active["version"]):
+            raise RuntimeError("Local desktop rollback requires the verified running release")
+        if not _compensating:
+            require_visible_terminal(args)
+        desktop_module(args).restore(types.SimpleNamespace(**globals()), active, current)
+        jwrite(current, previous)
+        report("ok", "Vorherige Desktop-App und Freigabekonsole wiederhergestellt")
+        return
     # Earlier failed attempts may already have rolled back to the release below them.
     restored_identity = active.get("previous")
     while (
@@ -4240,12 +4340,14 @@ def rollback(args, *, _compensating=False):
     tunnel_restarted = True
     readiness_error = None
     try:
-        aux_services_restored = restore_aux_services(active, current)
+        if not active.get("preserve_aux_services"):
+            aux_services_restored = restore_aux_services(active, current)
         # Legacy transactions have no desktop service row, so restart the tunnel here.
         # A changed desktop ChatGPT row owns its own stop/reload during restore().
         if (
             args.service == "launchd"
             and LABEL == "com.kirabridge.bridge"
+            and not active.get("preserve_aux_services")
             and not _desktop_chatgpt_owned(active)
         ):
             note = _restart_owned_tunnel(args.plist.parent)
@@ -4421,6 +4523,12 @@ def _main():
         action="store_true",
         help="Upgrade the matched desktop app, console and linked ChatGPT service transactionally",
     )
+    parser.add_argument(
+        "--preserve-aux-services",
+        action="store_true",
+        help="Keep auxiliary services running during a runtime-compatible Core update "
+        "or a same-release desktop and approval-console update",
+    )
     args = parser.parse_args()
     ERROR_LANGUAGE = args.language
     if args.linux_kiros is not None or args.linux_uv is not None:
@@ -4446,6 +4554,14 @@ def _main():
         parser.error("--desktop requires a native macOS bundle and the standard user service")
     if args.desktop and args.action == "install" and not args.require_visible_terminal:
         parser.error("--desktop installation requires --require-visible-terminal")
+    if args.preserve_aux_services and (
+        args.action != "install"
+        or args.service != "launchd"
+        or sys.platform != "darwin"
+        or not args.bundle
+        or args.test_label
+    ):
+        parser.error("--preserve-aux-services requires install with the standard macOS bundle")
     if args.test_label:
         if not re.fullmatch(r"com\.kirabridge\.test\.[a-z0-9-]{8,64}", args.test_label):
             parser.error("Invalid isolated test label")

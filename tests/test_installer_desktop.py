@@ -674,6 +674,191 @@ def plist(services, name):
     return plistlib.loads((services.agents / f"com.kirabridge.{name}.plist").read_bytes())
 
 
+@pytest.mark.parametrize("outcome", ["manual_rollback", "automatic_rollback", "unhealthy"])
+def test_local_desktop_preserves_auxiliary_services(
+    desktop, services, monkeypatch, tmp_path, outcome
+):
+    module = services.api.activate.__globals__
+    args = services.args
+    args.desktop = args.preserve_aux_services = True
+    args.launcher = tmp_path / "kirabridge"
+    args.plist = services.agents / "com.kirabridge.bridge.plist"
+    args.config.write_text("unchanged")
+    args.launcher.write_text("unchanged")
+    args.plist.write_text("unchanged")
+    target = services.release("exact-release")
+    args.bundle = target
+    manifest = json.loads((target / "release.json").read_text())
+    manifest.update(version="0.8.0rc91", commit="a" * 40)
+    services.api.jwrite(target / "release.json", manifest)
+    args.prefix.mkdir()
+    current = args.prefix / "current.json"
+    previous = {
+        **manifest,
+        "release": str(target),
+        "canonical_service_environment": {"HOME": str(tmp_path)},
+        "chat_events_sender_sha256": "b" * 64,
+    }
+    services.api.jwrite(current, previous)
+    for label in ("chatgpt", "chat-events-http", "remote-relay"):
+        (services.agents / f"com.kirabridge.{label}.plist").write_bytes(b"untouched")
+    auxiliary = {path: path.read_bytes() for path in services.agents.glob("*.plist")}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("A local desktop update touched Core or an auxiliary service")
+
+    for name in (
+        "fresh_config",
+        "preflight_localdata_aux_services",
+        "preflight_localdata_bridge_environment",
+        "start_service",
+        "stop_service",
+        "sync_aux_services",
+        "restore_aux_services",
+        "_restart_owned_tunnel",
+        "prune_install_history",
+        "ensure_macos_family_folder",
+        "final_check",
+    ):
+        monkeypatch.setitem(module, name, forbidden)
+    monkeypatch.setitem(module, "require_visible_terminal", lambda args: None)
+    monkeypatch.setitem(module, "validate_service_owner", lambda args: None)
+    monkeypatch.setitem(module, "validate_launcher_owner", lambda args: None)
+    monkeypatch.setitem(module, "settings", lambda path: {})
+    monkeypatch.setitem(module, "loaded", lambda args: True)
+    health = None if outcome == "unhealthy" else {"version": "0.8.0rc91"}
+    monkeypatch.setitem(module, "running_release_health", lambda *args: health)
+    monkeypatch.setitem(
+        module,
+        "desktop_module",
+        lambda args: SimpleNamespace(
+            snapshot=lambda _api, *a, **k: desktop.snapshot(services.api, *a, **k),
+            activate=lambda _api, *a: desktop.activate(services.api, *a),
+            restore=lambda _api, *a: desktop.restore(services.api, *a),
+        ),
+    )
+    if outcome == "unhealthy":
+        monkeypatch.setitem(module, "desktop_module", forbidden)
+        with pytest.raises(RuntimeError, match="requires a verified healthy running release"):
+            module["activate"](args, target)
+    elif outcome == "automatic_rollback":
+
+        def fail(*args):
+            raise RuntimeError("Approval readiness failed")
+
+        monkeypatch.setattr(desktop, "_wait_approval_console", fail)
+        with pytest.raises(RuntimeError, match="Approval readiness failed"):
+            module["activate"](args, target)
+    else:
+        module["activate"](args, target)
+        active = json.loads(current.read_text())
+        assert [row["name"] for row in active["desktop"]["services"]] == ["approvals"]
+        assert active["preserve_aux_services"] and active["desktop_local_only"]
+        assert active["chat_events_sender_sha256"] == previous["chat_events_sender_sha256"]
+        assert active["canonical_service_environment"] == previous["canonical_service_environment"]
+        args.preserve_aux_services = False
+        module["rollback"](args)
+    assert json.loads(current.read_text()) == previous
+    assert all(path.read_bytes() == data for path, data in auxiliary.items())
+    assert all(
+        "com.kirabridge.approvals" in service
+        for action, service in services.log
+        if action in ("stop", "start")
+    )
+
+
+def test_preserved_aux_requires_identical_installed_payload_without_legacy_manifest_hashes(
+    services, monkeypatch, tmp_path
+):
+    previous, candidate, bundle = [tmp_path / name for name in ("before", "after", "bundle")]
+    payload = {"uv.lock": b"locked", "src/kirabridge/runtime.py": b"same source"}
+    for root in (previous, candidate):
+        for name, data in payload.items():
+            path = root / "source" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    bundle.mkdir()
+    version = "0.8.0rc91"
+    old = {"version": version, "release": str(previous), "lock_sha256": "a" * 64, "files": {}}
+    manifest = {"version": version, "commit": "b" * 40, "lock_sha256": old["lock_sha256"]}
+    (bundle / "release.json").write_text(
+        json.dumps(
+            {
+                **manifest,
+                "files": {
+                    "payload/" + name: hashlib.sha256(data).hexdigest()
+                    for name, data in payload.items()
+                },
+            }
+        )
+    )
+    source = {"source_tree_sha256": "c" * 64, "source_file_count": 1}
+    match = services.api._auxiliary_runtime_matches
+    monkeypatch.setitem(match.__globals__, "release_source", lambda path: source)
+    args = SimpleNamespace(bundle=bundle)
+    assert match(args, old, candidate, manifest, {"runtime": source})
+    (previous / "source/src/kirabridge/runtime.py").write_text("different")
+    assert not match(args, old, candidate, manifest, {"runtime": source})
+
+
+@pytest.mark.parametrize("compensating", [False, True])
+def test_core_rollback_uses_recorded_auxiliary_preservation(
+    services, monkeypatch, tmp_path, compensating
+):
+    module = services.api.rollback.__globals__
+    args = services.args
+    args.launcher = tmp_path / "kirabridge"
+    args.plist = services.agents / "com.kirabridge.bridge.plist"
+    backup = args.prefix / "backups" / "core"
+    backup.mkdir(parents=True)
+    (backup / "launcher.before").write_bytes(b"old launcher")
+    (backup / "service.before.plist").write_bytes(b"old service")
+    args.launcher.write_bytes(b"new launcher")
+    args.plist.write_bytes(b"new service")
+    current = args.prefix / "current.json"
+    previous = {"release": str(tmp_path / "old-release"), "version": "0.8.0rc91"}
+    services.api.jwrite(
+        current,
+        {
+            "release": str(tmp_path / "new-release"),
+            "backup": str(backup),
+            "previous": previous,
+            "previous_version": previous["version"],
+            "config": str(args.config),
+            "launcher": str(args.launcher),
+            "plist": str(args.plist),
+            "service": "launchd",
+            "had_wrapper": True,
+            "had_plist": True,
+            "was_loaded": True,
+            "preserve_aux_services": True,
+        },
+    )
+    for name in (
+        "require_visible_terminal",
+        "validate_service_owner",
+        "require_diagnostic_compatibility",
+        "require_queue_compatibility",
+        "wait_health",
+    ):
+        monkeypatch.setitem(module, name, lambda *args, **kwargs: None)
+    monkeypatch.setitem(module, "idle_guard", lambda *a, **k: contextlib.nullcontext())
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Core rollback restarted an auxiliary service")
+
+    monkeypatch.setitem(module, "_restart_owned_tunnel", forbidden)
+    monkeypatch.setitem(module, "restore_aux_services", forbidden)
+    actions = []
+    monkeypatch.setitem(module, "stop_service", lambda args: actions.append("stop"))
+    monkeypatch.setitem(module, "start_service", lambda args: actions.append("start"))
+    module["rollback"](args, _compensating=compensating)
+    assert actions == ["stop", "start"]
+    assert args.launcher.read_bytes() == b"old launcher"
+    assert args.plist.read_bytes() == b"old service"
+    assert json.loads(current.read_text()) == previous
+
+
 def test_upgrade_does_not_start_services_that_were_off_or_are_disabled(
     desktop, services, monkeypatch
 ):
