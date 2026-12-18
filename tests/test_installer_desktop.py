@@ -1177,6 +1177,36 @@ def test_console_previous_chain_accepts_exact_legacy_release_alias(
     assert verified == case.alias_runtime
 
 
+@pytest.mark.parametrize("shadow_runtime", [False, True])
+def test_console_previous_chain_verifies_legacy_venv_with_canonical_records(
+    desktop, services, monkeypatch, tmp_path, shadow_runtime
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    backup = case.prefix / "backups" / Path(case.previous["backup"]).name
+    case.previous.update(release=str(case.release), backup=str(backup))
+    transaction_path = backup / "transaction.json"
+    transaction_path.write_text(json.dumps(case.previous))
+
+    if shadow_runtime:
+        relative = case.alias_runtime.relative_to(case.alias_root)
+        base_python = case.alias_runtime.resolve(strict=True)
+        foreign_root = case.home / "outside-runtime"
+        foreign_python = foreign_root / relative
+        foreign_python.parent.mkdir(parents=True)
+        foreign_python.symlink_to(base_python)
+        case.alias_root.unlink()
+        case.alias_root.symlink_to(foreign_root, target_is_directory=True)
+        assert case.alias_runtime.resolve(strict=True) == base_python
+
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        str(case.alias_runtime),
+    )
+    assert verified == (None if shadow_runtime else case.alias_runtime)
+
+
 def test_console_previous_chain_reaches_legacy_alias_after_same_release_record(
     desktop, services, monkeypatch, tmp_path
 ):
