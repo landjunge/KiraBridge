@@ -4,8 +4,10 @@ Development source for macOS Intel. The route supports Codex 0.169 patches and
 the exact 0.171.0, 0.172.0, 0.173.0, 0.177.4 and 0.178.0 managed App-Server releases.
 The 0.173.0 assessment is backed by source tests and an existing-host metadata probe.
 For 0.178.0, the existing-host observation confirmed the pinned executable and protocol,
-`initialize`, and `thread/read` for the same assigned root/session/source. This adds no
-automatic resume support: an unloaded 0.178.0 thread remains ineligible for input.
+`initialize`, and `thread/read` for the same assigned root/session/source. The 0.178.0
+protocol schema confirms `thread/resume` takes `threadId`; this adapter supplies only
+that exact configured ID and `excludeTurns=true`. It omits `path` because that option may
+ignore the thread ID for a non-running thread, and omits history and all overrides.
 
 ## Problem and behavior
 
@@ -68,14 +70,21 @@ previous configuration reloads the same version pin.
 
 The existing Unix WebSocket is initialized and `thread/read(includeTurns=false)`
 must return the assigned thread and session, matching source, and no parent or
-attached owner. On the pinned 0.171.0 and 0.177.4 protocols, preflight can restore an explicitly
-persisted `notLoaded` root by its exact ID with `thread/resume(excludeTurns=true)`.
+attached owner. On the pinned 0.171.0, 0.177.4 and 0.178.0 protocols, preflight can
+restore an explicitly persisted (`ephemeral=false`) `notLoaded` root by its exact ID
+with `thread/resume(excludeTurns=true)`.
 Codex loads its own history. KiraBridge supplies no alternate path, history, CWD,
 model or permission override. A fresh read after this operation must confirm the
-same root and `canAcceptDirectInput=true` before input is considered. The later
-submission preflight only reads. A child, sibling, missing or ephemeral unloaded
-thread, unsupported protocol, dialog or approval prompt receives no input. No
-`thread/start`, interrupt or terminal operation is used.
+same root and `canAcceptDirectInput=true` before input is considered. The final
+submission uses a new identity-verified connection. For 0.178.0 only, if that
+connection finds the same exact root unloaded again, it may perform the same
+guarded metadata-only resume and must re-read identity and input readiness before
+the turn is submitted. The prepared turn/operation fingerprint must still match;
+a changed or unready root receives no input. A child, sibling, missing or
+ephemeral unloaded thread, unsupported protocol, dialog or approval prompt
+receives no input. No `thread/start`, interrupt or terminal operation is used.
+If the root unloads after turn submission, reply reconciliation reads the exact
+persisted turn without resuming or submitting again.
 
 `thread/turns/list(limit=1, itemsView=summary)` supplies the current active turn. A
 working root uses `turn/steer` with **that exact `expectedTurnId`**. An idle root
