@@ -129,6 +129,34 @@ async def test_advisory_read_annotation_never_grants_batch_access(bridge):
     assert not called
 
 
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("midi_ports", {}), ("midi_router_status", {}), ("midi_mcu_state", {})],
+)
+async def test_application_reads_are_batchable_with_read_only_annotations(bridge, name, arguments):
+    server = create_server(bridge)
+    checked = module._validated_calls(server, [{"tool": name, "arguments": arguments}])
+    assert checked == [(name, arguments)]
+    tool = server._tool_manager.get_tool(name)
+    assert tool is not None and tool.annotations.readOnlyHint is True
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "midi_send",
+        "midi_router_set",
+        "midi_router_remove",
+        "midi_router_rescan",
+        "midi_mcu_control",
+        "midi_mcu_act",
+    ],
+)
+async def test_application_writes_never_enter_read_batch(bridge, name):
+    with pytest.raises(BridgeError, match="whitelist"):
+        module._validated_calls(create_server(bridge), [{"tool": name, "arguments": {}}])
+
+
 async def test_real_http_context_envelopes_and_foreign_task_checks(batch_http, config):
     bridge, endpoint = batch_http
     value = request(task_id="batch-owned", arguments={"path": config.principals["local"].roots[0]})
