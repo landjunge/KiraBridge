@@ -933,13 +933,35 @@ class Bridge:
             return await asyncio.to_thread(self.midi.ports)
         if operation == "midi.send":
             return await self.midi.send(task, args, running)
-        if operation in {"midi.router.status", "midi.mcu.status"}:
+        if operation in {
+            "midi.router.status",
+            "midi.mcu.status",
+            "midi.key.status",
+            "midi.automation.status",
+        }:
             await running({"evidence_type": "midi_status_query", "operation": operation})
-            return (
-                self.midi.router_status()
-                if operation == "midi.router.status"
-                else self.midi.mcu_status()
-            )
+            return {
+                "midi.router.status": self.midi.router_status,
+                "midi.mcu.status": self.midi.mcu_status,
+                "midi.key.status": self.midi.key_status,
+                "midi.automation.status": self.midi.automation_status,
+            }[operation]()
+        if operation == "midi.router.enable":
+            return await self.midi.router_enable(args, running)
+        if operation == "midi.key.set":
+            return await self.midi.key_set(args, running)
+        if operation == "midi.key.remove":
+            return await self.midi.key_remove(args, running)
+        if operation == "midi.key.press":
+            return await self.midi.key_press(args, running)
+        if operation == "midi.automation.curve_set":
+            return await self.midi.curve_set(args, running)
+        if operation == "midi.automation.curve_remove":
+            return await self.midi.curve_remove(args, running)
+        if operation == "midi.automation.play":
+            return await self.midi.automation_play(args, running)
+        if operation == "midi.automation.stop":
+            return await self.midi.automation_stop(running)
         if operation == "midi.router.set":
             return await self.midi.router_set(args, running)
         if operation == "midi.router.remove":

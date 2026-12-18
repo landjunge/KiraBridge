@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from pydantic import ValidationError
 
 from kirabridge import mcu
 from kirabridge.coremidi import MidiSystem
+from kirabridge.midi_automation import Curve, FaderRun
 from kirabridge.midi_operations import (
     MidiMcuActInput,
     MidiMcuControlInput,
@@ -22,7 +24,7 @@ class FakePort:
         self.backend, self.kind = backend, kind
         self.open = False
         self.sent = []
-        self.callback = None
+        self.queue = []
         self.virtual = None
         self.index = None
         self.ignored = None
@@ -48,15 +50,16 @@ class FakePort:
             raise OSError("device gone")
         self.sent.append(list(message))
 
-    def set_callback(self, callback):
-        self.callback = callback
-        self.backend.callbacks.append(self)
+    def get_message(self):
+        return (self.queue.pop(0), 0.0) if self.queue else None
 
     def ignore_types(self, sysex=True, timing=True, active_sense=True):
         self.ignored = (sysex, timing, active_sense)
 
     def fire(self, message):
-        self.callback((list(message), 0.0), None)
+        """Queue a message as CoreMIDI would, then wait until the poller delivered it."""
+        self.queue.append(list(message))
+        self.backend.flush()
 
 
 class FakeBackend:
@@ -64,8 +67,9 @@ class FakeBackend:
 
     def __init__(self, inputs=("Keys", "Pads"), outputs=("Synth", "Drums")):
         self.inputs, self.outputs = list(inputs), list(outputs)
-        self.created, self.virtuals, self.callbacks = [], [], []
+        self.created, self.virtuals = [], []
         self.fail_send = False
+        self.flush = lambda: None
 
     def get_compiled_api(self):
         return [self.API_MACOSX_CORE]
@@ -103,7 +107,9 @@ class FakeBackend:
 def runtime(backend=None, state_file=None):
     backend = backend or FakeBackend()
     system = MidiSystem(backend)
-    return backend, MidiRuntime(lambda: system, state_file)
+    rt = MidiRuntime(lambda: system, state_file)
+    backend.flush = rt.poller.flush
+    return backend, rt
 
 
 def rule(**kw):
@@ -223,12 +229,18 @@ def test_failed_save_rolls_back_the_rule(tmp_path):
     assert rt.status()["rules"] == []
 
 
+def first_block(state):
+    return state["blocks"][0]
+
+
 def test_mcu_publishes_virtual_ports_and_answers_the_handshake():
     backend, rt = runtime()
     status = rt.mcu_start()
-    assert status["running"] and status["name"] == MCU_PORT_NAME
+    assert status["running"] and status["name"] == MCU_PORT_NAME and status["block_count"] == 1
+    outs = [p for p in backend.virtuals if p.kind == "out"]
     source, destination = backend.virtual("out"), backend.virtual("in")
     assert source.virtual == destination.virtual == MCU_PORT_NAME
+    assert {p.virtual for p in outs} == {MCU_PORT_NAME, f"{MCU_PORT_NAME} Keys"}
     assert destination.ignored[0] is False  # SysEx must reach the surface
     destination.fire(mcu.sysex(mcu.CMD_DEVICE_QUERY))
     assert source.sent[0][:6] == [0xF0, 0, 0, 0x66, 0x14, 0x01]
@@ -236,9 +248,71 @@ def test_mcu_publishes_virtual_ports_and_answers_the_handshake():
     assert source.sent[1] == mcu.sysex(mcu.CMD_HOST_CONFIRM, mcu.SERIAL)
     destination.fire([0x90, mcu.BUTTONS["play"], 0x7F])
     destination.fire(mcu.sysex(mcu.CMD_LCD, [0, *b"Kick"]))
-    state = rt.mcu_status()
-    assert state["handshake"] == "confirmed" and state["leds"] == {"play": "on"}
-    assert state["display"]["strip_upper"][0] == "Kick"
+    block = first_block(rt.mcu_status())
+    assert block["handshake"] == "confirmed" and block["leds"] == {"play": "on"}
+    assert block["display"]["strip_upper"][0] == "Kick"
+
+
+def ports_by_name(backend, kind):
+    return {p.virtual: p for p in backend.virtuals if p.kind == kind and p.open}
+
+
+def test_four_blocks_give_32_faders_with_xt_identity():
+    backend, rt = runtime()
+    status = rt.mcu_start("Pult", blocks=4)
+    assert status["fader_count"] == 32 and status["block_count"] == 4
+    names = ["Pult", "Pult XT 1", "Pult XT 2", "Pult XT 3"]
+    ins, outs = ports_by_name(backend, "in"), ports_by_name(backend, "out")
+    assert set(ins) == set(names) and set(outs) == {*names, "Pult Keys"}
+    ins["Pult XT 2"].fire(mcu.sysex(mcu.CMD_DEVICE_QUERY, device=mcu.DEVICE_XT))
+    query = outs["Pult XT 2"].sent[0]
+    assert query[:6] == [0xF0, 0, 0, 0x66, 0x15, 0x01] and bytes(query[6:13]) == b"KIRABX2"
+    ins["Pult XT 2"].fire(mcu.sysex(mcu.CMD_DEVICE_QUERY))  # MCU id on an XT port: ignored
+    assert len(outs["Pult XT 2"].sent) == 1
+    assert len(rt.mcu_status()["faders"]) == 33  # 32 strips plus master
+
+
+def test_global_fader_numbers_map_to_blocks_without_the_caller_knowing():
+    backend, rt = runtime()
+    rt.mcu_start("Pult", blocks=4)
+    outs = ports_by_name(backend, "out")
+    rt.mcu_act("fader", fader=0, position=1.0)
+    rt.mcu_act("fader", fader=8, position=0.0)
+    rt.mcu_act("fader", fader=31, position=1.0)
+    rt.mcu_act("fader", fader=32, position=1.0)
+    assert outs["Pult"].sent[1] == [0xE0, 0x7F, 0x7F]
+    assert outs["Pult XT 1"].sent[1] == [0xE0, 0, 0]
+    assert outs["Pult XT 3"].sent[1] == [0xE7, 0x7F, 0x7F]
+    assert outs["Pult"].sent[4] == [0xE8, 0x7F, 0x7F]  # master lives on the main block
+    rt.mcu_act("vpot", fader=17, delta=2)
+    assert outs["Pult XT 2"].sent[-1] == [0xB0, 0x11, 0x02]
+    rt.mcu_act("button", name="mute1", block=3)
+    assert outs["Pult XT 3"].sent[-2:] == [[0x90, 16, 0x7F], [0x90, 16, 0x00]]
+
+
+def test_faders_beyond_the_running_blocks_are_refused():
+    _, rt = runtime()
+    rt.mcu_start("Pult", blocks=2)
+    with pytest.raises(ValueError, match="block 2"):
+        rt.mcu_act("fader", fader=16, position=0.5)
+    with pytest.raises(ValueError):
+        rt.mcu_act("vpot", fader=32, delta=1)
+    with pytest.raises(ValueError, match="not running"):
+        rt.mcu_act("button", name="play", block=2)
+
+
+def test_changing_the_block_count_reopens_the_surface_and_is_saved(tmp_path):
+    state = tmp_path / "runtime.json"
+    backend, rt = runtime(state_file=state)
+    rt.mcu_start("Pult", blocks=1)
+    assert rt.mcu_start("Pult", blocks=1)["block_count"] == 1  # same layout: untouched
+    assert rt.mcu_start("Pult", blocks=3)["block_count"] == 3
+    assert len(ports_by_name(backend, "in")) == 3  # the old block was closed first
+    assert json.loads(state.read_text())["mcu"] == {"name": "Pult", "blocks": 3}
+    for bad in (0, 5, True):
+        with pytest.raises(ValueError):
+            rt.mcu_start("Pult", blocks=bad)
+    assert rt.status()["mcu"]["block_count"] == 3  # a refused layout changes nothing
 
 
 def test_mcu_gestures_reach_the_host_and_are_validated():
@@ -248,8 +322,8 @@ def test_mcu_gestures_reach_the_host_and_are_validated():
     rt.mcu_start()
     source = backend.virtual("out")
     rt.mcu_act("button", name="play")
-    rt.mcu_act("fader", strip=1, position=0.5)
-    rt.mcu_act("vpot", strip=0, delta=-2)
+    rt.mcu_act("fader", fader=1, position=0.5)
+    rt.mcu_act("vpot", fader=0, delta=-2)
     rt.mcu_act("jog", delta=3)
     assert source.sent == [
         [0x90, 94, 0x7F],
@@ -266,13 +340,33 @@ def test_mcu_gestures_reach_the_host_and_are_validated():
         rt.mcu_act("unknown")
 
 
+def test_sent_and_reported_are_shown_apart():
+    backend, rt = runtime()
+    rt.mcu_start()
+    dest = backend.virtual("in")
+    rt.mcu_act("fader", fader=2, position=0.5)
+    rt.mcu_act("button", name="play")
+    state = rt.mcu_status()
+    fader = state["faders"][2]
+    assert fader["sent"] == 0.5 and fader["reported"] is None
+    assert fader["state"] == "sent_not_reported"
+    assert state["blocks"][0]["feedback"]["buttons"]["play"]["state"] == "sent_no_led_change"
+    dest.fire([0xE2, 0x00, 0x40])  # Logic reports the same position back
+    dest.fire([0x90, mcu.BUTTONS["play"], 0x7F])  # and lights the Play LED
+    state = rt.mcu_status()
+    assert state["faders"][2]["state"] == "reported_same" and state["faders"][2]["reported"] == 0.5
+    assert state["blocks"][0]["feedback"]["buttons"]["play"]["state"] == "led_reported_after_send"
+    rt.mcu_act("fader", fader=2, position=1.0)
+    assert rt.mcu_status()["faders"][2]["state"] == "sent_not_reported"  # new send, old report
+    dest.fire([0xE2, 0x00, 0x20])  # Logic answers with a different value
+    assert rt.mcu_status()["faders"][2]["state"] == "reported_different"
+
+
 def test_mcu_start_twice_and_stop():
     backend, rt = runtime()
     rt.mcu_start()
-    assert rt.mcu_start()["running"] is True  # same name: no second surface
-    assert len([p for p in backend.virtuals if p.open]) == 2
-    with pytest.raises(ValueError):
-        rt.mcu_start("Other")
+    assert rt.mcu_start()["running"] is True
+    assert len([p for p in backend.virtuals if p.open]) == 3  # in, out and the keys port
     assert rt.mcu_stop()["running"] is False
     assert not any(p.open for p in backend.virtuals)
 
@@ -299,6 +393,168 @@ def test_router_can_use_the_mcu_ports_by_name():
     assert backend.output_for("Drums").sent == [[0x90, 94, 127]]
 
 
+def test_routes_switch_on_and_off_without_redefinition():
+    backend, rt = runtime()
+    rt.set_rule(rule(transpose=2))
+    status = rt.enable_rule("keys-synth", False)
+    assert status["rules"][0]["enabled"] is False and status["open_inputs"] == []
+    status = rt.enable_rule("keys-synth", True)
+    assert status["rules"][0]["transpose"] == 2 and status["open_inputs"] == ["Keys"]
+    backend.input_for("Keys").fire([0x90, 60, 1])
+    assert backend.output_for("Synth").sent == [[0x90, 62, 1]]
+    with pytest.raises(ValueError):
+        rt.enable_rule("absent", True)
+
+
+def test_keys_trigger_mcu_functions_and_learned_messages():
+    backend, rt = runtime()
+    rt.key_set("sichern", "mcu", "Sichern", "save")
+    learn = rt.key_set("neues-projekt", "learn", "Neues leeres Projekt")
+    assert learn["note"] == 0
+    with pytest.raises(RuntimeError):
+        rt.key_press("sichern")  # surface not running
+    rt.mcu_start()
+    main, keys = (
+        ports_by_name(backend, "out")[MCU_PORT_NAME],
+        ports_by_name(backend, "out")[f"{MCU_PORT_NAME} Keys"],
+    )
+    assert rt.key_press("sichern")["port"] == "mcu"
+    assert main.sent == [[0x90, 80, 0x7F], [0x90, 80, 0x00]]  # the MCU Save button, nothing else
+    assert rt.key_press("neues-projekt")["port"] == "keys"
+    assert keys.sent == [[0x9F, 0, 0x7F], [0x9F, 0, 0x00]]
+    with pytest.raises(ValueError):
+        rt.key_press("absent")
+    assert rt.key_remove("sichern")["keys"][0]["id"] == "neues-projekt"
+    with pytest.raises(ValueError):
+        rt.key_remove("sichern")
+
+
+def test_keys_curves_and_layout_survive_a_restart(tmp_path):
+    state = tmp_path / "runtime.json"
+    _, first = runtime(state_file=state)
+    first.key_set("neues-projekt", "learn")
+    first.curve_set(Curve("swell", ((0, 0.0), (1000, 1.0))))
+    first.mcu_start("Pult", blocks=2)
+    first.stop()
+    _, second = runtime(state_file=state)
+    status = second.start()
+    assert status["mcu"]["block_count"] == 2
+    assert second.key_status()["keys"][0]["note"] == 0
+    assert second.automation_status()["curves"][0]["name"] == "swell"
+
+
+def test_failed_saves_roll_back_keys_and_curves(tmp_path):
+    blocker = tmp_path / "blocked"
+    blocker.write_text("a file where a directory is needed")
+    _, rt = runtime(state_file=blocker / "runtime.json")
+    with pytest.raises(OSError):
+        rt.key_set("k", "learn")
+    with pytest.raises(OSError):
+        rt.curve_set(Curve("c", ((0, 0.0), (10, 1.0))))
+    assert rt.key_status()["keys"] == [] and rt.automation_status()["curves"] == []
+
+
+def wait_for_pass(rt, state="finished", timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = rt.automation_status()["pass"]
+        if status and status["state"] == state:
+            return status
+        time.sleep(0.01)
+    raise AssertionError(rt.automation_status())
+
+
+def test_a_pass_moves_several_faders_in_one_run_with_touch_brackets():
+    backend, rt = runtime()
+    rt.mcu_start("Pult", blocks=2)
+    rt.curve_set(Curve("up", ((0, 0.0), (60, 1.0))))
+    rt.curve_set(Curve("down", ((0, 1.0), (60, 0.0))))
+    rt.automation_play(
+        [FaderRun(1, "up"), FaderRun(9, "down", offset_ms=20)], rate_hz=100, touch=True
+    )
+    status = wait_for_pass(rt)
+    assert status["steps_sent"] == status["steps_total"] and status["error"] is None
+    outs = ports_by_name(backend, "out")
+    main, xt = outs["Pult"].sent, outs["Pult XT 1"].sent
+    assert main[0] == [0x90, 105, 0x7F] and main[-1] == [0x90, 105, 0x00]  # touch strip 1
+    assert xt[0] == [0x90, 105, 0x7F] and xt[-1] == [0x90, 105, 0x00]  # fader 9 = XT1 strip 1
+    ends = [m for m in main if m[0] == 0xE1][-1], [m for m in xt if m[0] == 0xE1][-1]
+    assert ends == ([0xE1, 0x7F, 0x7F], [0xE1, 0, 0])
+    assert rt.mcu_status()["faders"][1]["sent"] == 1.0  # sent value is tracked
+    assert rt.mcu_status()["faders"][1]["state"] == "sent_not_reported"  # Logic said nothing
+
+
+def test_a_pass_without_touch_sends_only_moves():
+    backend, rt = runtime()
+    rt.mcu_start()
+    rt.curve_set(Curve("c", ((0, 0.0), (30, 1.0))))
+    rt.automation_play([FaderRun(0, "c")], rate_hz=100, touch=False)
+    wait_for_pass(rt)
+    assert {m[0] for m in ports_by_name(backend, "out")[MCU_PORT_NAME].sent} == {0xE0}
+
+
+def test_stopping_a_pass_releases_touched_faders():
+    backend, rt = runtime()
+    rt.mcu_start()
+    rt.curve_set(Curve("slow", ((0, 0.0), (5000, 1.0))))
+    rt.automation_play([FaderRun(0, "slow")], rate_hz=50)
+    time.sleep(0.15)
+    rt.automation_stop()
+    status = rt.automation_status()["pass"]
+    assert status["state"] == "stopped" and status["steps_sent"] < status["steps_total"]
+    assert ports_by_name(backend, "out")[MCU_PORT_NAME].sent[-1] == [0x90, 104, 0x00]
+
+
+def test_a_failed_pass_still_lifts_the_touch():
+    backend, rt = runtime()
+    rt.mcu_start()
+    rt.curve_set(Curve("c", ((0, 0.0), (200, 1.0))))
+    rt.automation_play([FaderRun(0, "c")], rate_hz=50)
+    time.sleep(0.05)
+    out = ports_by_name(backend, "out")[MCU_PORT_NAME]
+    real = out.send_message
+
+    def flaky(message):
+        if message[0] == 0xE0:
+            raise OSError("device gone")
+        real(message)
+
+    out.send_message = flaky
+    status = wait_for_pass(rt, "failed")
+    assert "device gone" in status["error"]
+    assert out.sent[-1] == [0x90, 104, 0x00]
+
+
+def test_pass_validation_and_single_pass_rule():
+    _, rt = runtime()
+    rt.curve_set(Curve("slow", ((0, 0.0), (5000, 1.0))))
+    with pytest.raises(RuntimeError, match="not running"):
+        rt.automation_play([FaderRun(0, "slow")])
+    rt.mcu_start("Pult", blocks=1)
+    with pytest.raises(ValueError, match="block 1"):
+        rt.automation_play([FaderRun(8, "slow")])
+    with pytest.raises(ValueError, match="does not exist"):
+        rt.automation_play([FaderRun(0, "absent")])
+    rt.automation_play([FaderRun(0, "slow")])
+    with pytest.raises(RuntimeError, match="already running"):
+        rt.automation_play([FaderRun(1, "slow")])
+    with pytest.raises(RuntimeError, match="stop it"):
+        rt.curve_remove("slow")
+    rt.mcu_stop()  # stopping the surface also ends the pass
+    assert rt.automation_status()["pass"]["state"] == "stopped"
+    assert rt.curve_remove("slow")["curves"] == []
+
+
+def test_curves_work_with_any_number_of_faders():
+    backend, rt = runtime()
+    rt.mcu_start("Pult", blocks=4)
+    rt.curve_set(Curve("c", ((0, 0.0), (20, 1.0))))
+    rt.automation_play([FaderRun(i, "c") for i in range(33)], rate_hz=100)
+    status = wait_for_pass(rt)
+    assert status["steps_sent"] == status["steps_total"]
+    assert all(rt.mcu_status()["faders"][i]["sent"] == 1.0 for i in range(33))
+
+
 # ---- task inputs --------------------------------------------------------------------------
 
 
@@ -321,8 +577,8 @@ def test_route_input_validates_through_the_rule():
     "args",
     [
         {"action": "button", "name": "play"},
-        {"action": "fader", "strip": 8, "position": 1},
-        {"action": "vpot", "strip": 0, "delta": 1},
+        {"action": "fader", "fader": 32, "position": 1},
+        {"action": "vpot", "fader": 31, "delta": 1},
         {"action": "jog", "delta": -5},
     ],
 )
@@ -335,12 +591,12 @@ def test_mcu_act_input_accepts_each_gesture(args):
     [
         {"action": "button"},
         {"action": "button", "name": "nope"},
-        {"action": "button", "name": "play", "strip": 1},
-        {"action": "fader", "strip": 9, "position": 0.5},
-        {"action": "fader", "strip": 1},
-        {"action": "fader", "strip": 1, "position": 1.5},
-        {"action": "vpot", "strip": 8, "delta": 1},
-        {"action": "vpot", "strip": 1, "delta": 0},
+        {"action": "button", "name": "play", "fader": 1},
+        {"action": "fader", "fader": 33, "position": 0.5},
+        {"action": "fader", "fader": 1},
+        {"action": "fader", "fader": 1, "position": 1.5},
+        {"action": "vpot", "fader": 32, "delta": 1},
+        {"action": "vpot", "fader": 1, "delta": 0},
         {"action": "jog", "delta": 64},
         {"action": "dance"},
     ],
@@ -359,6 +615,7 @@ def test_mcu_control_input():
 async def test_operations_run_through_task_evidence(tmp_path):
     backend = FakeBackend()
     ops = MidiOperations(MidiSystem(backend), tmp_path)
+    backend.flush = ops.runtime.poller.flush
     events = []
 
     async def running(event):

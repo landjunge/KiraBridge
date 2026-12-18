@@ -76,7 +76,12 @@ async def test_midi_tools_are_published_with_distinct_read_and_send_annotations(
 
 async def test_router_and_mcu_tools_are_published_with_honest_annotations(bridge):
     tools = {tool.name: tool for tool in await create_server(bridge).list_tools()}
-    for name in ("midi_router_status", "midi_mcu_state"):
+    for name in (
+        "midi_router_status",
+        "midi_mcu_state",
+        "midi_key_status",
+        "midi_automation_status",
+    ):
         assert tools[name].annotations.readOnlyHint is True
     for name in (
         "midi_router_set",
@@ -84,6 +89,14 @@ async def test_router_and_mcu_tools_are_published_with_honest_annotations(bridge
         "midi_router_rescan",
         "midi_mcu_control",
         "midi_mcu_act",
+        "midi_router_enable",
+        "midi_key_set",
+        "midi_key_remove",
+        "midi_key_press",
+        "midi_curve_set",
+        "midi_curve_remove",
+        "midi_automation_play",
+        "midi_automation_stop",
     ):
         assert tools[name].annotations.readOnlyHint is False
         assert {"task_id", "idempotency_key"} <= set(tools[name].inputSchema["required"])
@@ -93,7 +106,12 @@ async def test_router_and_mcu_tools_are_published_with_honest_annotations(bridge
 
 
 def test_router_and_mcu_operations_are_permissioned_task_contracts():
-    for name in ("midi.router.status", "midi.mcu.status"):
+    for name in (
+        "midi.router.status",
+        "midi.mcu.status",
+        "midi.key.status",
+        "midi.automation.status",
+    ):
         assert name in READ_OPERATIONS and OPERATIONS[name].effect == "read"
     for name in (
         "midi.router.set",
@@ -101,9 +119,19 @@ def test_router_and_mcu_operations_are_permissioned_task_contracts():
         "midi.router.rescan",
         "midi.mcu.control",
         "midi.mcu.act",
+        "midi.router.enable",
+        "midi.key.set",
+        "midi.key.remove",
+        "midi.key.press",
+        "midi.automation.curve_set",
+        "midi.automation.curve_remove",
+        "midi.automation.play",
     ):
         assert name not in READ_OPERATIONS and OPERATIONS[name].effect == "write"
         assert name in MIDI_INPUTS
+    # Stopping a pass must never wait behind queued work.
+    assert OPERATIONS["midi.automation.stop"].effect == "control"
+    assert OPERATIONS["midi.automation.stop"].execution_class == "stop"
 
 
 async def test_bridge_executes_router_and_mcu_tasks_through_validation_and_permission(bridge):
@@ -114,6 +142,7 @@ async def test_bridge_executes_router_and_mcu_tasks_through_validation_and_permi
 
     backend = FakeBackend()
     bridge.midi = MidiOperations(MidiSystem(backend))
+    backend.flush = bridge.midi.runtime.poller.flush
     events = []
 
     async def running(event):
@@ -142,10 +171,57 @@ async def test_bridge_executes_router_and_mcu_tasks_through_validation_and_permi
     )
     assert sent["state"] == "sent"
     state = await bridge._execute_operation(task("midi.mcu.status", {}), running, progress)
-    assert state["handshake"] == "waiting"
+    assert state["blocks"][0]["handshake"] == "waiting"
     with pytest.raises(ValidationError):
         await bridge._execute_operation(
             task("midi.mcu.act", {"action": "button", "name": "nope"}), running, progress
         )
+    await bridge._execute_operation(
+        task("midi.router.enable", {"id": "a", "enabled": False}), running, progress
+    )
     await bridge._execute_operation(task("midi.router.remove", {"id": "a"}), running, progress)
+
+    run = bridge._execute_operation
+    await run(
+        task("midi.key.set", {"id": "sichern", "kind": "mcu", "button": "save"}), running, progress
+    )
+    await run(
+        task("midi.key.set", {"id": "neu", "kind": "learn", "label": "Neues Projekt"}),
+        running,
+        progress,
+    )
+    pressed = await run(task("midi.key.press", {"id": "sichern"}), running, progress)
+    assert pressed["messages"] == [[0x90, 80, 127], [0x90, 80, 0]]
+    keys = await run(task("midi.key.status", {}), running, progress)
+    assert [k["id"] for k in keys["keys"]] == ["sichern", "neu"]
+    await run(
+        task("midi.automation.curve_set", {"name": "swell", "points": [[0, 0.0], [40, 1.0]]}),
+        running,
+        progress,
+    )
+    played = await run(
+        task("midi.automation.play", {"runs": [{"fader": 0, "curve": "swell"}], "rate_hz": 100}),
+        running,
+        progress,
+    )
+    assert played["pass"]["state"] in {"running", "finished"}
+    await asyncio.sleep(0.3)
+    final = await run(task("midi.automation.status", {}), running, progress)
+    assert final["pass"]["state"] == "finished" and final["curves"][0]["name"] == "swell"
+    stopped = await run(task("midi.automation.stop", {}), running, progress)
+    assert stopped["pass"]["state"] == "finished"
+    await run(task("midi.automation.curve_remove", {"name": "swell"}), running, progress)
+    await run(task("midi.key.remove", {"id": "neu"}), running, progress)
+    for bad_operation, bad_args in (
+        ("midi.key.set", {"id": "x", "kind": "mcu", "button": "nope"}),
+        ("midi.key.set", {"id": "x", "kind": "learn", "button": "save"}),
+        ("midi.automation.curve_set", {"name": "c", "points": [[10, 0.0], [5, 1.0]]}),
+        (
+            "midi.automation.play",
+            {"runs": [{"fader": 0, "curve": "a"}, {"fader": 0, "curve": "a"}]},
+        ),
+        ("midi.automation.play", {"runs": []}),
+    ):
+        with pytest.raises(ValidationError):
+            await run(task(bad_operation, bad_args), running, progress)
     await bridge.midi.stop()

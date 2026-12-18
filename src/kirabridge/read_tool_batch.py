@@ -59,6 +59,8 @@ READ_TOOLS = frozenset(
         "midi_ports",
         "midi_router_status",
         "midi_mcu_state",
+        "midi_key_status",
+        "midi_automation_status",
     }
 )
 
