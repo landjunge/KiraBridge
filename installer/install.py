@@ -3796,7 +3796,12 @@ def activate(args, release):
     jwrite(backup / "transaction.json", before)
     if getattr(args, "desktop", False):
         before["desktop"] = desktop_module(args).snapshot(
-            types.SimpleNamespace(**globals()), args, release, old, backup
+            types.SimpleNamespace(**globals()),
+            args,
+            release,
+            old,
+            backup,
+            desktop_only=desktop_only,
         )
         jwrite(backup / "transaction.json", before)
     report("phase", "Sichern und umschalten")

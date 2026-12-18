@@ -1236,10 +1236,7 @@ def test_console_previous_chain_reaches_legacy_alias_after_same_release_record(
     assert verified == case.alias_runtime
 
 
-def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
-    desktop, services, monkeypatch, tmp_path
-):
-    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+def _legacy_console_definition(desktop, services, case):
     home = case.home
     agents = home / "Library/LaunchAgents"
     agents.mkdir(parents=True)
@@ -1253,7 +1250,8 @@ def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
     approvals = list(canonical_argv)
     approvals[0] = str(case.alias_runtime)
     approvals[4] = str(home / ".config/kirabridge/config.toml")
-    (agents / "com.kirabridge.approvals.plist").write_bytes(
+    approval_path = agents / "com.kirabridge.approvals.plist"
+    approval_path.write_bytes(
         plistlib.dumps({"Label": "com.kirabridge.approvals", "ProgramArguments": approvals})
     )
     grok = [
@@ -1284,11 +1282,152 @@ def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
     )
     backup = case.prefix / "backups/candidate"
     backup.mkdir(mode=0o700)
+    return target, approval_path, backup
+
+
+def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, _, backup = _legacy_console_definition(desktop, services, case)
 
     state = desktop.snapshot(services.api, services.args, target, case.old, backup)
     approval_state = next(row for row in state["services"] if row["name"] == "approvals")
     assert approval_state["was_loaded"] is True
     assert approval_state["before_sha256"]
+
+
+def _mock_console_config_validation(services, rejected):
+    checks = []
+    real_run = services.api.run
+
+    def run(argv, **kwargs):
+        if "-c" in argv:
+            code = argv[argv.index("-c") + 1]
+            if "load_config(sys.argv[1])" in code:
+                assert argv[1:4] == ["-I", "-B", "-c"]
+                assert "approval-server" not in argv
+                checks.append(("config", str(argv[0]), argv[-1]))
+                if str(argv[0]) in rejected:
+                    raise RuntimeError("could not parse native protocol version")
+            elif "console_key,probe" in code:
+                checks.append(("signed health", str(argv[0]), argv[-1]))
+        return real_run(argv, **kwargs)
+
+    services.api.run = run
+    return checks
+
+
+@pytest.mark.parametrize("reject_candidate", [False, True])
+def test_desktop_snapshot_preserves_running_console_without_compatible_rollback(
+    desktop, services, monkeypatch, tmp_path, reject_candidate
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, path, backup = _legacy_console_definition(desktop, services, case)
+    original = path.read_bytes()
+    candidate_runtime = str(services.api.python(target))
+    rejected = {str(case.alias_runtime)}
+    if reject_candidate:
+        rejected.add(candidate_runtime)
+    checks = _mock_console_config_validation(services, rejected)
+    error = "Release approval runtime" if reject_candidate else "no compatible rollback target"
+
+    with pytest.raises(RuntimeError, match=error):
+        desktop.snapshot(services.api, services.args, target, case.old, backup)
+
+    assert checks[0] == ("config", candidate_runtime, str(services.args.config))
+    if not reject_candidate:
+        assert checks[1] == ("config", str(case.alias_runtime), str(services.args.config))
+        assert (backup / "approvals.before.plist").read_bytes() == original
+    assert path.read_bytes() == original
+    assert not (backup / "approvals.rollback.plist").exists()
+    assert not any(action in {"stop", "start"} for action, _ in services.log)
+
+
+@pytest.mark.parametrize("interrupted", [None, "unloaded", "published"])
+def test_same_release_desktop_rollback_keeps_compatible_console_and_restores_gui(
+    desktop, services, monkeypatch, tmp_path, interrupted
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, path, backup = _legacy_console_definition(desktop, services, case)
+    original = path.read_bytes()
+    path.chmod(0o644)
+    app = case.home / "Applications/KiraBridge.app"
+    app.mkdir(parents=True)
+    (app / "binary").write_bytes(b"old gui")
+    case.old["files"] = {"native/KiraBridge.app/binary": services.api.sha(app / "binary")}
+    checks = _mock_console_config_validation(services, {str(case.alias_runtime)})
+    approval_label = "com.kirabridge.approvals"
+    loaded_console = True
+    fail_when_stopped = interrupted == "unloaded"
+    fail_when_published = interrupted == "published"
+    old_job, old_stop, old_start = desktop.job, desktop.stop, desktop.start
+    old_atomic = services.api.atomic
+
+    def job(api, label, **kwargs):
+        return loaded_console if label == approval_label else old_job(api, label, **kwargs)
+
+    def stop(api, label, **kwargs):
+        nonlocal loaded_console, fail_when_stopped
+        old_stop(api, label, **kwargs)
+        if label == approval_label:
+            loaded_console = False
+            if fail_when_stopped:
+                fail_when_stopped = False
+                raise RuntimeError("activation interrupted after console unload")
+
+    def start(api, service_path):
+        nonlocal loaded_console
+        old_start(api, service_path)
+        if service_path == path:
+            loaded_console = True
+
+    def atomic(destination, *args, **kwargs):
+        nonlocal fail_when_published
+        old_atomic(destination, *args, **kwargs)
+        if destination == path and fail_when_published:
+            fail_when_published = False
+            raise RuntimeError("activation interrupted after console publication")
+
+    monkeypatch.setattr(desktop, "job", job)
+    monkeypatch.setattr(desktop, "stop", stop)
+    monkeypatch.setattr(desktop, "start", start)
+    monkeypatch.setattr(services.api, "atomic", atomic)
+
+    state = desktop.snapshot(
+        services.api, services.args, target, case.old, backup, desktop_only=True
+    )
+    row = state["services"][0]
+    assert row["compatible_console_fallback"]
+    raw_backup = backup / "approvals.before.plist"
+    rollback_plist = backup / "approvals.rollback.plist"
+    expected = desktop.release_argv(services.api, services.args, target, "approvals")
+    assert raw_backup.read_bytes() == original
+    assert plistlib.loads(rollback_plist.read_bytes())["ProgramArguments"] == expected
+    active = {"backup": str(backup), "desktop": state}
+    current = case.prefix / "current.json"
+    if interrupted:
+        with pytest.raises(RuntimeError, match="activation interrupted"):
+            desktop.activate(services.api, services.args, target, active, current)
+        active = json.loads(current.read_text())
+    else:
+        desktop.activate(services.api, services.args, target, active, current)
+    checks.clear()
+    services.log.clear()
+
+    desktop.restore(services.api, active, current)
+
+    assert (app / "binary").read_bytes() == b"old gui"
+    assert plistlib.loads(path.read_bytes())["ProgramArguments"] == expected
+    assert path.stat().st_mode & 0o777 == 0o644
+    assert raw_backup.read_bytes() == original
+    assert json.loads((backup / "transaction.json").read_text())["desktop"]["services"][0][
+        "restored"
+    ]
+    assert checks == [(kind, expected[0], expected[4]) for kind in ("config", "signed health")]
+    assert loaded_console
+    assert (("start", path.name) in services.log) == bool(interrupted)
+    assert (("stop", approval_label) in services.log) == (interrupted == "unloaded")
 
 
 @pytest.mark.parametrize("mutation", ["foreign_runtime_alias", "wrong_commit", "journal_path"])
