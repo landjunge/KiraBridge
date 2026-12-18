@@ -101,6 +101,7 @@ def command_patch(args: argparse.Namespace) -> int:
         args.port,
         user=args.user or None,
         timeout=args.timeout,
+        expected_show=args.expected_show or None,
     )
     if not table.complete:
         print(
@@ -335,6 +336,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="dedicated Eos user for this connection (0 = use the console user)",
     )
     patch.add_argument("--timeout", type=float, default=5.0)
+    patch.add_argument(
+        "--expected-show",
+        default="",
+        help="reject the read if the connected show name differs",
+    )
     patch.add_argument("--json", action="store_true")
     patch.set_defaults(func=command_patch)
 

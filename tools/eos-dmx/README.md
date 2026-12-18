@@ -64,6 +64,7 @@ Patch aus der laufenden Eos lesen (read-only, eigener Eos-Nutzer 90):
 ```sh
 eos-dmx patch
 eos-dmx patch --json > patch.json
+eos-dmx patch --expected-show "(untitled)"   # Show-Guard
 eos-dmx patch --user 0        # ohne eigenen Nutzer, nur zum Vergleich
 ```
 
@@ -113,34 +114,40 @@ Tracking, Paletten). Der Regelkreis ist:
 Der wichtige Punkt: `/eos/out/active/chan` zeigt nur interne Live-Werte. Erst
 die DMX-Beobachtung belegt, was wirklich am Ausgang ankommt.
 
-## Live geprüft (2026-12-17)
+## Live geprüft (2026-12-18)
 
-Gegen ETCnomad 3.3.11.29 auf diesem Mac, Show `(untitled)`, keine gepatchten
-Kanäle:
+Gegen ETCnomad 3.3.11.29 auf diesem Mac. Abnahme: frische `(untitled)`-Show,
+zwei `Generic Dimmer` auf U100/001 und U100/002 (Adressen 50689/50690), keine
+echten Fixtures, kein Live-DMX vom Toolkit. Vollständige Soll/Ist-Tabelle:
+`docs/ETC-DMX-ACCEPTANCE-20261218.md` im KiraBridge-Repo.
 
 | Probe | Ergebnis |
 |---|---|
 | OSC-Verbindung TCP 3037, Nutzer 90 | bestätigt (`/eos/out/user = 90`) |
-| `/eos/get/patch/count` | bestätigt: `0` |
-| sACN-Multicast U1 neben laufender Eos | bestätigt: eigener Gruppen-Socket, Paket empfangen |
-| sACN-Sender → Monitor (Multicast) | bestätigt: `001=255`, `002=128` |
-| sACN-Sender → Monitor (Unicast `:15568`) | bestätigt: `001=42` |
-| Art-Net-Sender → Monitor (`:6454`) | bestätigt: `001=10`, `002=20` |
-| `capture` → `send` → `capture` → `diff` | bestätigt: `0 → 255`, `0 → 128` |
+| Patch-Auslesen (2 Records) | bestätigt: `Dimmer`/`Generic`, U100/001-002, Adressen 50689/50690, Footprint 1, `complete: true` |
+| Show-Guard `--expected-show` | bestätigt: falsche Show wird abgewiesen |
+| Eos-Ausgang dunkel | bestätigt: Source `Mac`, U100, DMX 0/0 |
+| Eos-Ausgang 50 % | bestätigt: Source `Mac`, U100, DMX **128/128** |
+| Toolkit-Signal | bestätigt: Source `eos-dmx-test`, Loopback-Unicast `:15568`, 128/128 |
+| `capture` → `send` → `capture` → `diff` | bestätigt: `0 → 128` je Adresse |
 | `examples/verify_loop.py` | bestätigt: Footprint-Prüfung `True` |
-| Testsuite | 36 Tests bestanden, Ruff und Format sauber |
+| Testsuite | 37 Tests bestanden, Ruff und Format sauber |
 
-Noch nicht live geprüft: das Parsen einer **gefüllten** Patch-Tabelle. Die
-laufende Show hat 0 gepatchte Kanäle; der Parser ist gegen das dokumentierte
-21-Argumente-Layout und gegen einen nachgebauten Eos-Server (inkl. geteilter
-`/list`-Pakete) getestet. Sobald ein Fixture im Testshow gepatcht ist, genügt
-`eos-dmx patch`.
+Wichtiger Befund: **`/eos/get/patch/count` zählt Patch-Records inklusive
+Parts, nicht distinkte Kanäle.** Beim Repatchen entstanden Parts (Count 4/6
+bei 2 Kanälen); die Vollständigkeitsprüfung vergleicht jetzt Records mit dem
+Count. Ein weiterer Live-Befund: `1 At <adresse>` legt auf einem bereits
+gepatchten Kanal einen Part an; sauberes Neupatchen braucht vorher `Delete`
+und die Bestätigung mit der **Taste** `/eos/key/Enter`.
 
 ## Grenzen
 
-- **ETCnomad ohne Dongle gibt kein DMX aus.** Lokal prüfbar sind Patch,
-  Programmieren, Abspielen und OSC-Rückmeldungen. Die physische Ausgabe
-  braucht eine Konsole, ein Gadget II/III oder einen sACN-Knoten.
+- **Eos offline kann DMX aussenden.** Mit `OfflineOutputEnable=1` und
+  aktiviertem sACN sendet ETCnomad auf den konfigurierten NICs (im Test en0
+  und Wi-Fi). Das ist ein echter Netzwerkausgang; die Abnahme wechselte
+  deshalb auf das eigene Testuniversum U100. Vor Produktivbetrieb müssen
+  NICs/sACN-Ausgabe kontrolliert werden. Physische Fixtures wurden nicht
+  abgenommen.
 - **Ein Host kann nicht zwei Wildcard-Bindings auf UDP 5568 haben.** Darum
   bindet der Monitor je Universe auf die Multicast-Gruppe; das funktioniert
   neben einer laufenden Eos auf demselben Mac (live geprüft). Unicast-sACN
@@ -149,17 +156,28 @@ laufende Show hat 0 gepatchte Kanäle; der Parser ist gegen das dokumentierte
   den letzten Packet-Zustand je Quelle/Universum, keine HTP/LTP-Verschmelzung.
 - **Patch-Format:** Das Werkzeug folgt dem dokumentierten Eos-OSC-Layout
   (`/list/<offset>/<count>`, 21 Argumente inkl. Listenindex). Bei
-  mehrteiligen Fixtures werden die Parts nachgelesen.
+  mehrteiligen Fixtures werden die Parts nachgelesen; der Count umfasst sie.
 
-## Nächster Schritt: MCP-Integration
+## MCP-Integration
 
-Der Werkzeugkasten ist bewusst eigenständig und ohne Abhängigkeiten. Für den
-Produktivbetrieb wandern die Teile als MCP-Werkzeuge in den KiraBridge-Kern:
+Die drei lesenden Werkzeuge sind im KiraBridge-ETC-Modul registriert und über
+einen MCP-stdio-Test-Gateway abgenommen:
 
-- `etc_dmx_monitor` — Universen lesen, Änderungen und Sequenzlücken melden
-- `etc_dmx_capture` / `etc_dmx_diff` — Vorher/Nachher-Nachweis
-- `etc_patch_read` — Patch-Tabelle für die KI-Auflösung
-- `etc_dmx_send` — nur mit ausdrücklicher Freigabe und Loopback-Standard
+| Tool | Aufgabe |
+|---|---|
+| `etc_patch_read` | Patch-Records inkl. Universe, Offset und Footprint lesen |
+| `etc_dmx_monitor` | sACN/Art-Net passiv für ein kurzes Fenster mithören |
+| `etc_dmx_diff` | zwei Captures vergleichen, jede geänderte Adresse melden |
+
+Nachweis: `tools/list` zeigte alle drei; `etc_patch_read` las die zwei
+Dimmer, `etc_dmx_monitor` capturete 0/0 und 128/128, `etc_dmx_diff` meldete
+`0→128` auf U100/001 und U100/002. Kein Tool sendet DMX.
+
+**Blocker für die laufende Installation:** Die aktuelle KiraBridge-Version
+`0.8.0rc91` lädt ihren eigenen Release-Checkout und kennt die Tools erst nach
+einem neuen Build. Der Test-Gateway nutzt eine isolierte Config; die
+vorhandene Produktions-Config des Release-Branches scheitert derzeit an
+`visible_handoffs.native_codex.protocol_version = "0.178.0"`.
 
 Die Zuordnung DMX-Slot → Attribut (Intensität, Rot, Pan …) kommt aus der
 Eos-Fixture-Bibliothek (`eos-showfile`). Sie ist für die Prüfung nützlich,

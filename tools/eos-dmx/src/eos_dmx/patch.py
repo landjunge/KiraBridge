@@ -230,11 +230,21 @@ def read_patch(
     *,
     user: int | None = 90,
     timeout: float = 5.0,
+    expected_show: str | None = None,
 ) -> PatchTable:
-    """Read every patched channel (and its parts) from a running Eos."""
+    """Read every patch record (channel part) from a running Eos.
+
+    ``/eos/get/patch/count`` counts patch records including parts, not distinct
+    channels.  ``expected_show`` verifies the show name from the connection's
+    initial state burst before any patch record is trusted.
+    """
     with OscTcpClient(host, port, timeout=timeout) as client:
         if user is not None:
             client.set_user(user)
+        if expected_show is not None and client.show_name != expected_show:
+            raise OscError(
+                f"show changed: expected {expected_show!r}, got {client.show_name!r}"
+            )
         count = query_count(client)
         if count <= 0:
             return PatchTable()
@@ -261,7 +271,7 @@ def read_patch(
             entries.update(parse_patch_messages(replies))
 
         table = PatchTable([entries[key] for key in sorted(entries)])
-        if len(table.by_channel()) < count:
+        if len(table.entries) < count:
             table.complete = False
-            table.missing_count = count - len(table.by_channel())
+            table.missing_count = count - len(table.entries)
         return table

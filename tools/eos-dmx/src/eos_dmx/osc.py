@@ -176,6 +176,7 @@ class OscTcpClient:
         self.timeout = timeout
         self._socket: socket.socket | None = None
         self._decoder = SlipDecoder()
+        self.show_name: str | None = None
 
     def connect(self) -> None:
         if self._socket is not None:
@@ -221,9 +222,16 @@ class OscTcpClient:
                 break
             for frame in self._decoder.feed(chunk):
                 try:
-                    messages.append(decode_message(frame))
+                    message = decode_message(frame)
                 except OscError:
                     continue
+                if (
+                    message.address == "/eos/out/show/name"
+                    and message.args
+                    and self.show_name is None
+                ):
+                    self.show_name = str(message.args[0])
+                messages.append(message)
         return messages
 
     def request_until_ping(

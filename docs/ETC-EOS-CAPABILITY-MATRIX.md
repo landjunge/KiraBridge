@@ -18,7 +18,7 @@ Status:
 
 ## Testgrenze ohne Dongle
 
-Lokal läuft ETCnomad 3.3.11.29 im Modus `Offline w/viz`. OSC-Steuerung braucht keinen Dongle [KB]. **Lokal prüfbar ist alles außer der physischen DMX-/sACN-Ausgabe**, also Programmieren, Abspielen, Rückmeldungen und die Augment3d-Sichtkontrolle. Die Ausgabe wird später einmal an einer echten Konsole oder mit Dongle abgenommen (Abschnitt „Abnahme an echter Hardware“).
+Lokal läuft ETCnomad 3.3.11.29 im Modus `Offline w/viz`. OSC-Steuerung braucht keinen Dongle [KB]. **Die sACN-Ausgabe ist lokal messbar, wenn `OfflineOutputEnable=1` und sACN auf einem NIC aktiviert ist** (live bestätigt am 2026-12-18: Source `Mac`, U100, 50 % = 128). Die physische Ausgabe an echten Fixtures und die Abnahme an Konsole oder Dongle bleiben offen (Abschnitt „Abnahme an echter Hardware“).
 
 ## Zuverlässigkeitsrahmen (gilt für jede Schreibfunktion)
 
@@ -80,13 +80,19 @@ Umgesetzt in `src/kirabridge/etc_session.py` (`EosSession`). Die Live-Proben vom
 
 | Funktion | Prüfung | Status |
 |---|---|---|
-| DMX/sACN-Ausgabe | lokal nicht möglich (kein Dongle); an echter Konsole sACN mitschneiden und mit Soll-Pegeln vergleichen | offen, hardwareabhängig |
+| DMX/sACN-Ausgabe | **Offline-Ausgabe live bestätigt**: `OfflineOutputEnable=1`, sACN auf en0/Wi-Fi, Source `Mac`; U100 50 % = 128. Physische Fixtures bleiben offen. | Ausgabe bestätigt, Hardware-Abnahme offen |
 | 3D-Sichtkontrolle | Augment3d `Offline w/viz` plus `/eos/get/patch/<ch>/<part>/augmented3d/position` und `…/beam` | dokumentiert, lokal testbar |
-| Patch über OSC lesen | `/eos/get/patch/count` und `/eos/get/patch/<kanal>/<part>`, absolute Adresse → Universe/Offset | bestätigt für `count`; Parser gegen dokumentiertes Layout und Fake-Eos getestet, live noch ohne gepatchte Show |
-| DMX mithören und prüfen | `tools/eos-dmx`: sACN/Art-Net passiv, `capture`/`diff`, Änderungen je Adresse | bestätigt am Loopback (Multicast U1 neben Eos, Unicast, Art-Net); physische Ausgabe offen |
+| Patch über OSC lesen | `/eos/get/patch/count` und `/eos/get/patch/<kanal>/<part>`, absolute Adresse → Universe/Offset | **live bestätigt** an 2 Dimmern U100/001-002; Count zählt Records inkl. Parts |
+| DMX mithören und prüfen | `tools/eos-dmx`: sACN/Art-Net passiv, `capture`/`diff`, Änderungen je Adresse | **live bestätigt**: Eos 0→128 auf U100; Toolkit-Signal getrennt auf Loopback-Unicast |
 
-Der DMX-Teil steht in [`ETC-DMX-TOOLKIT.md`](ETC-DMX-TOOLKIT.md) und
+Der DMX-Teil steht in [`ETC-DMX-TOOLKIT.md`](ETC-DMX-TOOLKIT.md),
+[`ETC-DMX-ACCEPTANCE-20261218.md`](ETC-DMX-ACCEPTANCE-20261218.md) und
 [`tools/eos-dmx`](../tools/eos-dmx/README.md).
+
+Die MCP-Werkzeuge `etc_patch_read`, `etc_dmx_monitor` und `etc_dmx_diff` sind
+im ETC-Modul registriert (`bridge.health`, nur lesend) und wurden über einen
+isolierten MCP-stdio-Test-Gateway aufgerufen. Die laufende Installation
+`0.8.0rc91` benötigt dafür einen neuen Build.
 
 ## Abnahme an echter Hardware (einmalig, später)
 

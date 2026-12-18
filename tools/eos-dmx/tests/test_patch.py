@@ -112,11 +112,12 @@ def test_patch_table_owner_and_coverage():
 
 
 class FakeEos:
-    """Answer patch queries like Eos, including list splitting."""
+    """Answer patch queries like Eos, including list splitting and show name."""
 
-    def __init__(self, records, channels):
+    def __init__(self, records, index_keys, *, show="Test Show"):
         self.records = records
-        self.channels = channels
+        self.index_keys = index_keys
+        self.show = show
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
@@ -134,6 +135,7 @@ class FakeEos:
         except OSError:
             return
         with conn:
+            self._send(conn, osc.OscMessage("/eos/out/show/name", (self.show,)))
             decoder = osc.SlipDecoder()
             while True:
                 data = conn.recv(65535)
@@ -147,13 +149,13 @@ class FakeEos:
                         self._send(
                             conn,
                             osc.OscMessage(
-                                "/eos/out/get/patch/count", (len(self.channels),)
+                                "/eos/out/get/patch/count", (len(self.index_keys),)
                             ),
                         )
                     elif message.address.startswith("/eos/get/patch/index/"):
                         index = int(message.address.rsplit("/", 1)[1])
-                        channel = self.channels[index]
-                        record = self.records.get((channel, 1))
+                        key = self.index_keys[index]
+                        record = self.records.get(key)
                         if record is not None:
                             self._send(conn, record)
                     elif message.address == "/eos/ping":
@@ -181,9 +183,11 @@ def test_read_patch_end_to_end():
             5, 2, patch_args(5, label="Spot Part 2", address=517, end=517, part_count=2)
         ),
     }
-    server = FakeEos(records, [1, 5])
+    server = FakeEos(records, [(1, 1), (5, 1), (5, 2)])
     try:
-        table = read_patch("127.0.0.1", server.port, timeout=2.0)
+        table = read_patch(
+            "127.0.0.1", server.port, timeout=2.0, expected_show="Test Show"
+        )
     finally:
         server.close()
     by_channel = table.by_channel()
@@ -193,11 +197,12 @@ def test_read_patch_end_to_end():
     assert by_channel[5][0].range.offset == 1
     assert len(by_channel[5]) == 2
     assert table.complete is True
+    assert table.missing_count == 0
 
 
 def test_read_patch_marks_incomplete():
     records = {(1, 1): patch_message(1, 1, patch_args(1, address=1))}
-    server = FakeEos(records, [1, 5])
+    server = FakeEos(records, [(1, 1), (5, 1)])
     try:
         table = read_patch("127.0.0.1", server.port, user=None, timeout=1.5)
     finally:
@@ -205,3 +210,18 @@ def test_read_patch_marks_incomplete():
     assert table.complete is False
     assert table.missing_count == 1
     assert len(table.by_channel()) == 1
+
+
+def test_read_patch_rejects_wrong_show():
+    records = {(1, 1): patch_message(1, 1, patch_args(1, address=1))}
+    server = FakeEos(records, [(1, 1)])
+    try:
+        with pytest.raises(osc.OscError, match="show changed"):
+            read_patch(
+                "127.0.0.1",
+                server.port,
+                timeout=1.5,
+                expected_show="Other Show",
+            )
+    finally:
+        server.close()

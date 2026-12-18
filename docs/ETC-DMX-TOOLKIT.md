@@ -1,6 +1,7 @@
 # Eos DMX: Patch, Mitschnitt und Ausgabeprüfung
 
-Stand 2026-12-17. Werkzeug: [`tools/eos-dmx`](../tools/eos-dmx/README.md).
+Stand 2026-12-18. Werkzeug: [`tools/eos-dmx`](../tools/eos-dmx/README.md).
+Abnahme: [`ETC-DMX-ACCEPTANCE-20261218.md`](ETC-DMX-ACCEPTANCE-20261218.md).
 
 ## Befund
 
@@ -34,21 +35,25 @@ Damit ist die Kette für die KI-Steuerung vollständig:
 - `eos_dmx.sender` — Testsignale, standardmäßig nur Loopback
 - CLI: `patch`, `monitor`, `send`, `capture`, `diff`
 
-## Live geprüft
+## Live geprüft (2026-12-18)
 
-Gegen ETCnomad 3.3.11.29, Show `(untitled)`, keine gepatchten Kanäle:
+Gegen ETCnomad 3.3.11.29, frische Show `(untitled)`, zwei `Generic Dimmer`
+auf U100/001 und U100/002 (Adressen 50689/50690):
 
-- OSC-Nutzer 90 bestätigt, `/eos/get/patch/count = 0`.
-- sACN-Multicast U1 **neben der laufenden Eos** empfangen (eigener
-  Gruppen-Socket; Eos hält UDP 5568).
-- sACN Unicast `:15568` und Art-Net `:6454` empfangen.
-- `capture` → `send` → `capture` → `diff` zeigt `0 → 255` und `0 → 128`.
-- 36 Tests, Ruff und Format sauber.
+- **Patch:** `eos-dmx patch --expected-show "(untitled)"` liest zwei Records,
+  Typ `Dimmer`, Hersteller `Generic`, Universum 100, Offsets 1/2, Footprint 1,
+  `complete: true`. Soll und Ist stehen in der Abnahme.
+- **Eos-Ausgabe:** Eos sendet offline sACN (Source `Mac`, Priorität 1) auf
+  U100. Dunkel = 0/0, 50 % = **128/128**.
+- **Toolkit-Signal:** eigener Sender auf Loopback-Unicast `:15568`,
+  Source `eos-dmx-test`, 128/128 — klar vom Eos-Signal unterscheidbar.
+- **MCP:** `etc_patch_read`, `etc_dmx_monitor` und `etc_dmx_diff` sind über
+  eine echte MCP-stdio-Verbindung sichtbar und aufrufbar; der Diff zeigt
+  `0→128` auf U100/001 und U100/002.
+- **Tests:** 37 Toolkit-Tests, 39 ETC-/MCP-Tests, Ruff und Format sauber.
 
-Noch offen: eine **gefüllte** Patch-Tabelle live zu lesen. Die laufende Show
-hat 0 gepatchte Kanäle; der Parser ist gegen das dokumentierte
-21-Argumente-Layout und einen nachgebauten Eos-Server getestet. Sobald ein
-Fixture im Testshow gepatcht ist, genügt `eos-dmx patch`.
+Damit sind Patch-Auslesen und Signalprüfung belegt. Die physische Ausgabe an
+echten Fixtures bleibt offen (Hardware-Abnahme).
 
 ## KI-Regelkreis
 
@@ -65,17 +70,31 @@ die Steuerung selbst genügt OSC, weil Eos die Attributlogik kapselt.
 
 ## Grenzen
 
-- ETCnomad ohne Dongle gibt kein DMX aus. Physische Ausgabe braucht Konsole,
-  Gadget II/III oder einen sACN-Knoten.
+- **Eos offline kann DMX aussenden.** Mit `OfflineOutputEnable=1` und
+  aktiviertem sACN sendet ETCnomad auf den konfigurierten NICs (im Test en0
+  und Wi-Fi). Das ist ein echter Netzwerkausgang; vor Produktivbetrieb müssen
+  NICs/sACN-Ausgabe kontrolliert werden. Physische Fixtures wurden nicht
+  angeschlossen oder abgenommen.
+- `OfflineOutputEnable` und die sACN-Ausgabe sind Konfigurationssache, keine
+  Garantie. Ohne diese Einstellung bleibt der Ausgang aus; dann ist die
+  Messung ausdrücklich „kein Signal“ und kein bestandener Test.
+- `/eos/get/patch/count` zählt Patch-Records inklusive Parts, nicht distinkte
+  Kanäle. Das Toolkit vergleicht den Count mit der Zahl der gelesenen Records.
 - Kein sACN-Sync-Modus und keine Priority-Merge-Logik (HTP/LTP).
 - Ein Host kann nicht zwei Wildcard-Bindings auf UDP 5568 haben; der Monitor
   bindet je Universe auf die Multicast-Gruppe. Unicast geht über einen
   eigenen Port (`--sacn-unicast-port`).
+- Die laufende KiraBridge-Installation `0.8.0rc91` kennt die neuen MCP-Tools
+  erst nach einem neuen Build. Der Nachweis lief über einen isolierten
+  Test-Gateway; die produktive Config des Release-Branches scheitert derzeit
+  an `visible_handoffs.native_codex.protocol_version = "0.178.0"`.
 
 ## Nächste Schritte
 
-1. `etc_patch_read`, `etc_dmx_monitor`, `etc_dmx_capture/diff` als
-   KiraBridge-MCP-Werkzeuge registrieren.
-2. Patch mit einem gepatchten Testshow live abnehmen.
-3. Hardware-Abnahme: sACN von Konsole/Gadget mitschneiden, Soll/Ist je
+1. Neue KiraBridge-Version bauen und die drei Tools über die installierte
+   Verbindung abnehmen (dann ersetzt der Release-Checkout den Test-Gateway).
+2. Hardware-Abnahme: sACN von Konsole/Gadget mitschneiden, Soll/Ist je
    Adresse vergleichen.
+3. Optional: DMX-Slot → Attribut (Intensität, RGB, Pan …) aus
+   `release_fix.idx`/`release_par.idx` zuordnen, um auch Farb-/Positionswerte
+   gegen den erwarteten Footprint zu prüfen.
