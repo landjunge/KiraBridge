@@ -151,6 +151,63 @@ def test_readiness_probe_failure_is_named_and_sanitized(desktop, monkeypatch, fa
     assert "secret-argument" not in str(error.value)
 
 
+def test_approval_readiness_refuses_other_listener_before_signed_probe(
+    desktop, monkeypatch, tmp_path
+):
+    path = tmp_path / "com.kirabridge.approvals.plist"
+    argv = ["/trusted/python", "-m", "kirabridge.cli", "--config", "/config", "approval-server"]
+    job = (
+        f"path = {path}\nprogram = {argv[0]}\narguments = {{\n"
+        + "\n".join(argv)
+        + "\n}\npid = 41\n"
+    )
+    responses = iter((job, "p42\nn127.0.0.1:8766\n"))
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command[0])
+        return subprocess.CompletedProcess(command, 0, stdout=next(responses), stderr="")
+
+    monkeypatch.setattr(desktop.subprocess, "run", run)
+    api = SimpleNamespace(run=lambda *a, **kw: pytest.fail("Signed probe could accept this owner"))
+    with pytest.raises(RuntimeError, match="listener does not match the loaded job"):
+        desktop._wait_approval_console(api, path, {"ProgramArguments": argv})
+    assert commands == ["/bin/launchctl", "/usr/sbin/lsof"]
+
+
+@pytest.mark.parametrize("new_pid, new_birth", [(42, "birth"), (41, "different birth")])
+def test_approval_readiness_refuses_generation_drift_after_signed_probe(
+    desktop, monkeypatch, tmp_path, new_pid, new_birth
+):
+    path = tmp_path / "com.kirabridge.approvals.plist"
+    argv = ["/trusted/python", "-m", "kirabridge.cli", "--config", "/config", "approval-server"]
+    actions = []
+    job_calls = iter(((41, "birth"), (new_pid, new_birth)))
+    generation = None
+
+    def inspect(command, **kwargs):
+        nonlocal generation
+        if command[0] == "/bin/launchctl":
+            generation = next(job_calls)
+            out = (
+                f"path = {path}\nprogram = {argv[0]}\narguments = {{\n"
+                + "\n".join(argv)
+                + f"\n}}\npid = {generation[0]}\n"
+            )
+        elif command[0] == "/usr/sbin/lsof":
+            out = f"p{generation[0]}\nn127.0.0.1:8766\n"
+        else:
+            assert command == ["/bin/ps", "-p", str(generation[0]), "-o", "uid=,lstart="]
+            out = f"{os.getuid()} {generation[1]}\n"
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(desktop.subprocess, "run", inspect)
+    api = SimpleNamespace(run=lambda command, **kwargs: actions.append(command[-1]))
+    with pytest.raises(RuntimeError, match="listener identity changed during signed readiness"):
+        desktop._wait_approval_console(api, path, {"ProgramArguments": argv})
+    assert actions == ["/config"]
+
+
 @pytest.mark.parametrize("difference", ["path", "program", "arguments"])
 def test_loaded_job_identity_is_verified_before_unload(desktop, monkeypatch, tmp_path, difference):
     path = tmp_path / "service.plist"
@@ -490,6 +547,7 @@ def services(desktop, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop, "stop", lambda api, label, **kw: log.append(("stop", label)))
     monkeypatch.setattr(desktop, "start", lambda api, path: log.append(("start", path.name)))
     monkeypatch.setattr(desktop, "service_disabled", lambda label: False)
+    monkeypatch.setattr(desktop, "_approval_listener_generation", lambda *a: (41, "fixture"))
     monkeypatch.setattr(desktop, "app_processes", lambda app: [])
     monkeypatch.setattr(desktop, "start_app", lambda api, app: [])
 
@@ -1310,7 +1368,7 @@ def _mock_console_config_validation(services, rejected):
                 checks.append(("config", str(argv[0]), argv[-1]))
                 if str(argv[0]) in rejected:
                     raise RuntimeError("could not parse native protocol version")
-            elif "console_key,probe" in code:
+            elif "from kirabridge.console_runtime import probe" in code:
                 checks.append(("signed health", str(argv[0]), argv[-1]))
         return real_run(argv, **kwargs)
 

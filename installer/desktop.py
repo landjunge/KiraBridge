@@ -18,6 +18,7 @@ SENDER_MEMBER = "source/" + SENDER
 TUNNEL_BACKUP = "chatgpt-profile"
 SERVICE_UNLOAD_TIMEOUT_SECONDS = 10.0
 SERVICE_UNLOAD_POLL_SECONDS = 0.1
+APPROVALS_PORT = 8766
 
 
 def release_argv(api, args, release, name, argv=None):
@@ -62,26 +63,42 @@ def _approval_config_accepted(api, interpreter, config):
     return True
 
 
-def _wait_approval_console(api, interpreter, config):
+def _wait_approval_console(api, path, definition):
+    deadline = time.monotonic() + 35
+    while (remaining := deadline - time.monotonic()) > 0:
+        generation = _approval_listener_generation(path, definition)
+        if generation is not None:
+            break
+        time.sleep(min(0.2, remaining))
+    else:
+        raise RuntimeError("Approval console listener did not become ready")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise RuntimeError("Approval console listener did not become ready")
+    argv = definition["ProgramArguments"]
     _run_readiness_probe(
         api,
         [
-            interpreter,
+            argv[0],
             "-I",
             "-B",
             "-c",
-            "from kirabridge.console_runtime import console_key,probe; "
+            "from kirabridge.console_runtime import probe; "
+            "from kirabridge.local_runtime import private_json; "
             "import pathlib,httpx,sys,time; "
-            "key=console_key(pathlib.Path(sys.argv[1])); deadline=time.monotonic()+30\n"
+            "key=private_json(pathlib.Path(sys.argv[1]).with_name('console-credentials.json'))"
+            "['token']; deadline=time.monotonic()+30\n"
             "with httpx.Client(trust_env=False,timeout=2) as c:\n"
             " while probe(c,key) is None:\n"
             "  if time.monotonic()>=deadline: raise RuntimeError('Console readiness timeout')\n"
             "  time.sleep(.2)\n",
-            str(config),
+            argv[4],
         ],
         label="approval console",
-        timeout=35,
+        timeout=remaining,
     )
+    if _approval_listener_generation(path, definition) != generation:
+        raise RuntimeError("Approval console listener identity changed during signed readiness")
 
 
 def _installed_sender_release(prefix, sender):
@@ -530,7 +547,7 @@ def files(root):
     return result
 
 
-def job(api, label, *, path=None, definition=None, timeout=10):
+def _inspect_job(label, *, path=None, definition=None, timeout=10):
     target = f"gui/{os.getuid()}/{label}"
     result = subprocess.run(
         ["/bin/launchctl", "print", target], capture_output=True, text=True, timeout=timeout
@@ -560,7 +577,60 @@ def job(api, label, *, path=None, definition=None, timeout=10):
                 "Loaded desktop service differs from expected definition; preserved "
                 f"(label={label}, mismatches={fields})"
             )
-    return result.returncode == 0
+    return result.stdout if result.returncode == 0 else None
+
+
+def job(api, label, *, path=None, definition=None, timeout=10):
+    return _inspect_job(label, path=path, definition=definition, timeout=timeout) is not None
+
+
+def _approval_listener_generation(path, definition):
+    loaded = _inspect_job("com.kirabridge.approvals", path=path, definition=definition, timeout=3)
+    pid_match = re.search(r"(?m)^\s*pid = ([1-9][0-9]*)$", loaded or "")
+    if not pid_match:
+        return None
+    pid = pid_match[1]
+    listeners = subprocess.run(
+        [
+            "/usr/sbin/lsof",
+            "-nP",
+            f"-i4TCP:{APPROVALS_PORT}",
+            "-sTCP:LISTEN",
+            "-Fpn",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if listeners.returncode == 1 and not (listeners.stdout.strip() or listeners.stderr.strip()):
+        return None
+    if listeners.returncode:
+        raise RuntimeError("Cannot inspect approval console listener")
+    endpoint = f"127.0.0.1:{APPROVALS_PORT}"
+    wildcard = f"*:{APPROVALS_PORT}"
+    owner = None
+    observed = set()
+    for line in listeners.stdout.splitlines():
+        if line.startswith("p"):
+            owner = line[1:]
+        elif line in {f"n{endpoint}", f"n{wildcard}"}:
+            observed.add((owner, line[1:]))
+    if not observed:
+        return None
+    if observed != {(pid, endpoint)}:
+        raise RuntimeError("IPv4 approval console listener does not match the loaded job")
+    process = subprocess.run(
+        ["/bin/ps", "-p", pid, "-o", "uid=,lstart="],
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if process.returncode == 1:
+        return None  # The job can be between launches.
+    birth = process.stdout.split(maxsplit=1)
+    if process.returncode or len(birth) != 2 or birth[0] != str(os.getuid()):
+        raise RuntimeError("Cannot verify the approval console process identity")
+    return pid, birth[1].strip()
 
 
 def wait_unloaded(api, label, *, path, definition):
@@ -892,7 +962,6 @@ def _verify_console_rollback(api, definition):
     argv = definition["ProgramArguments"]
     if not _approval_config_accepted(api, argv[0], argv[4]):
         raise RuntimeError("Approval rollback runtime can no longer load the configuration")
-    return argv
 
 
 def activate(api, args, release, active, current):
@@ -1004,7 +1073,12 @@ def activate(api, args, release, active, current):
             row["not_started"] = "disabled" if service_disabled(row["label"]) else "was_not_loaded"
             save(api, current, active)
     # Authenticated console probe; does not print a login ticket or open a browser.
-    _wait_approval_console(api, api.python(release), args.config)
+    approval_row = next(row for row in state["services"] if row["name"] == "approvals")
+    approval_path = Path(approval_row["path"])
+    approval_bytes = approval_path.read_bytes()
+    if hashlib.sha256(approval_bytes).hexdigest() != approval_row["installed_sha256"]:
+        raise RuntimeError("Approval console definition changed before signed readiness")
+    _wait_approval_console(api, approval_path, plistlib.loads(approval_bytes))
     if any(row["name"] == "chatgpt" and not row.get("not_started") for row in state["services"]):
         _run_readiness_probe(
             api,
@@ -1055,7 +1129,7 @@ def restore(api, active, current=None):
         console_already_compatible = False
         if row.get("compatible_console_fallback"):
             rollback = plistlib.loads(saved_bytes) if saved_bytes is not None else definition
-            console_argv = _verify_console_rollback(api, rollback)
+            _verify_console_rollback(api, rollback)
             console_already_compatible = definition == rollback
         migration = row.get("tunnel_profile")
         _restore_tunnel_profile(api, migration, backup, restored=row.get("restored", False))
@@ -1078,7 +1152,7 @@ def restore(api, active, current=None):
         ):
             start(api, path)
         if row.get("compatible_console_fallback") and row["was_loaded"]:
-            _wait_approval_console(api, console_argv[0], console_argv[4])
+            _wait_approval_console(api, path, rollback)
         if migration and migration.get("installing") and migration["rollback_candidate_fallback"]:
             api.report(
                 "warn",
