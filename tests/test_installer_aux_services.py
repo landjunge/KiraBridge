@@ -1,7 +1,12 @@
+import contextlib
 import importlib.util
 import json
+import os
 import plistlib
+import socket
+import struct
 import subprocess
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -352,3 +357,312 @@ def test_service_none_skips(installer, world):
     assert installer.sync_aux_services(world.args, world.new, world.backup) == ([], [])
     assert world.files["approvals"].read_bytes() == before
     assert world.fake.calls == []
+
+
+@pytest.fixture
+def gateway_world(installer, world, monkeypatch, tmp_path):
+    world.args.config = tmp_path / "config.toml"
+    world.args.config.write_text("unchanged")
+    state = tmp_path / "event-state"
+    state.mkdir(mode=0o700)
+    endpoint = state / "mcp.sock"
+    gateway = world.agents / "com.kirabridge.chat-events-http.plist"
+    gateway.write_bytes(
+        plistlib.dumps(
+            {
+                "Label": gateway.stem,
+                "ProgramArguments": [
+                    str(world.old / "source/.venv/bin/python"),
+                    str(world.old / "source/integrations/chat-events/serve.py"),
+                    "--config",
+                    str(world.args.config),
+                    "--principal",
+                    "chatgpt",
+                    "--state",
+                    str(state),
+                    "--external-sender",
+                    "--http-unix-socket",
+                    str(endpoint),
+                ],
+            }
+        )
+    )
+    world.fake.loaded.add(gateway.stem)
+    profile_dir = tmp_path / "tunnel"
+    profile_dir.mkdir(mode=0o700)
+    profile = profile_dir / "kirabridge.yaml"
+    profile.touch(mode=0o600)
+    tunnel = world.files["chatgpt"]
+    tunnel.write_bytes(
+        plistlib.dumps(
+            {
+                "Label": tunnel.stem,
+                "ProgramArguments": [
+                    "/fixture/tunnel-client",
+                    "run",
+                    "--profile-dir",
+                    str(profile_dir),
+                    "--profile",
+                    "kirabridge",
+                ],
+            }
+        )
+    )
+
+    def launchctl(*args, **kwargs):
+        result = world.fake(*args, **kwargs)
+        if args[0] == "print" and result.returncode == 0:
+            label = args[-1].rsplit("/", 1)[-1]
+            if label in {gateway.stem, tunnel.stem}:
+                cmd = argv(world.agents / f"{label}.plist")
+                result.stdout += f"program = {cmd[0]}\npid = 123\narguments = {{\n"
+                result.stdout += "\n".join(cmd) + "\n}\n"
+        return result
+
+    clock = [0.0]
+    monkeypatch.setattr(installer, "_launchctl", launchctl)
+    monkeypatch.setattr(
+        installer,
+        "time",
+        SimpleNamespace(
+            monotonic=lambda: clock[0], sleep=lambda t: clock.__setitem__(0, clock[0] + t)
+        ),
+    )
+    return SimpleNamespace(
+        world=world, gateway=gateway, profile=profile, endpoint=endpoint, clock=clock
+    )
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "ready",
+        "timeout",
+        "wrong_socket",
+        "invalid_port",
+        "stdio",
+        "stdio_stale_job",
+        "stdio_profile_changed",
+        "unknown",
+        "changed_gateway",
+    ],
+)
+def test_owned_tunnel_waits_for_matching_gateway_after_rotation(
+    installer, gateway_world, monkeypatch, route
+):
+    case = gateway_world
+    world = case.world
+    endpoint = (
+        case.endpoint.with_name("different.sock") if route == "wrong_socket" else case.endpoint
+    )
+    url = "http://127.0.0.1:99999/mcp" if route == "invalid_port" else "http://127.0.0.1/mcp"
+    http = {"server_urls": [{"channel": "main", "url": url, "unix_socket": str(endpoint)}]}
+    transport = (
+        {"commands": [{"channel": "main", "command": "/fixture/stdio"}]}
+        if route in {"stdio", "stdio_stale_job", "stdio_profile_changed"}
+        else http
+    )
+    if route == "unknown":
+        transport = {"commands": []}
+    case.profile.write_text(json.dumps({"mcp": transport}))
+    if route == "stdio_stale_job":
+        loaded_job = installer._loaded_launchd_job
+
+        def loaded(label, *args, **kwargs):
+            return None if label == installer.TUNNEL_LABEL else loaded_job(label, *args, **kwargs)
+
+        monkeypatch.setattr(installer, "_loaded_launchd_job", loaded)
+    if route == "stdio_profile_changed":
+        target = installer._tunnel_http_target
+
+        def reconfigured(*args):
+            proof = target(*args)
+            case.profile.write_text(json.dumps({"mcp": http}))
+            return proof
+
+        monkeypatch.setattr(installer, "_tunnel_http_target", reconfigured)
+    if route == "changed_gateway":
+        launchctl = installer._launchctl
+
+        def change_on_bootstrap(*args, **kwargs):
+            result = launchctl(*args, **kwargs)
+            if args[0] == "bootstrap" and args[-1] == str(case.gateway):
+                settings = plistlib.loads(case.gateway.read_bytes())
+                settings["KeepAlive"] = True
+                case.gateway.write_bytes(plistlib.dumps(settings))
+            return result
+
+        monkeypatch.setattr(installer, "_launchctl", change_on_bootstrap)
+    probes = []
+
+    def probe(path, dial_path, pid, authority, timeout):
+        assert path == case.endpoint and dial_path == str(case.endpoint)
+        assert pid == 123 and authority == "127.0.0.1"
+        assert 0 < timeout <= 0.5
+        assert any(
+            call[0] == "bootstrap" and call[-1] == str(case.gateway) for call in world.fake.calls
+        )
+        assert not any(call[0] == "kickstart" for call in world.fake.calls)
+        probes.append(path)
+        return route == "ready" and len(probes) == 2
+
+    monkeypatch.setattr(installer, "_gateway_http_ready", probe)
+    records, problems = installer.sync_aux_services(world.args, world.new, world.backup)
+    assert any(record["plist"] == str(case.gateway) for record in records)
+    kicked = any(call[0] == "kickstart" for call in world.fake.calls)
+    assert kicked is (route in {"ready", "stdio"})
+    assert any(label == installer.TUNNEL_LABEL for label, _ in problems) is (not kicked)
+    if route == "timeout":
+        assert probes and case.clock[0] >= 15
+    elif route == "ready":
+        assert len(probes) == 2
+    else:
+        assert not probes
+
+
+def test_rollback_retries_tunnel_gate_without_reloading_restored_gateway(
+    installer, gateway_world, monkeypatch, tmp_path
+):
+    case = gateway_world
+    world = case.world
+    case.profile.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "server_urls": [
+                        {
+                            "channel": "main",
+                            "url": "http://127.0.0.1/mcp",
+                            "unix_socket": str(case.endpoint),
+                        }
+                    ]
+                }
+            }
+        )
+    )
+    records, _ = installer.sync_aux_services(
+        world.args, world.new, world.backup, restart_tunnel=False
+    )
+    args = world.args
+    args.launcher = tmp_path / "kirabridge"
+    args.launcher.write_bytes(b"new")
+    (world.backup / "launcher.before").write_bytes(b"old")
+    (world.backup / "service.before.plist").write_bytes(args.plist.read_bytes())
+    current = args.prefix / "current.json"
+    previous = {"release": str(world.old), "version": "0.8.0rc51"}
+    installer.jwrite(
+        current,
+        {
+            "version": "0.8.0rc52",
+            "release": str(world.new),
+            "backup": str(world.backup),
+            "previous": previous,
+            "config": str(args.config),
+            "launcher": str(args.launcher),
+            "plist": str(args.plist),
+            "service": "launchd",
+            "had_wrapper": True,
+            "had_plist": True,
+            "was_loaded": True,
+            "aux_services": records,
+        },
+    )
+    for name in (
+        "require_visible_terminal",
+        "validate_service_owner",
+        "require_diagnostic_compatibility",
+        "require_queue_compatibility",
+        "start_service",
+        "stop_service",
+    ):
+        monkeypatch.setattr(installer, name, lambda *args, **kw: None)
+    monkeypatch.setattr(installer, "idle_guard", lambda *args, **kw: contextlib.nullcontext())
+    monkeypatch.setattr(installer, "loaded", lambda args: True)
+    monkeypatch.setattr(installer, "_gateway_http_ready", lambda *args: False)
+    world.fake.calls.clear()
+    installer.rollback(args)
+    pending = json.loads(current.read_text())
+    gateway = next(row for row in pending["aux_services"] if row["plist"] == str(case.gateway))
+    assert gateway["restore_complete"] and gateway["gateway_restore_attempted"]
+    assert not any(call[0] == "kickstart" for call in world.fake.calls)
+    assert (
+        sum(call[0] == "bootstrap" and call[-1] == str(case.gateway) for call in world.fake.calls)
+        == 1
+    )
+
+    monkeypatch.setattr(installer, "_gateway_http_ready", lambda *args: True)
+    world.fake.calls.clear()
+    installer.rollback(args)
+    assert not any(call[0] == "bootstrap" for call in world.fake.calls)
+    assert sum(call[0] == "kickstart" for call in world.fake.calls) == 1
+    assert json.loads(current.read_text()) == previous
+
+
+def test_gateway_plist_reader_rejects_fifo(installer, tmp_path):
+    endpoint = tmp_path / "gateway.plist"
+    os.mkfifo(endpoint, 0o600)
+    with pytest.raises(RuntimeError, match="Unsafe ChatGPT service file"):
+        installer._read_gateway_plist(endpoint)
+
+
+@pytest.mark.parametrize(
+    ("peer_pid", "response", "ready"),
+    [
+        (123, b"HTTP/1.1 404 Not Found\r\n", True),
+        (99, b"HTTP/1.1 404 Not Found\r\n", False),
+        (123, b"HTTP/1.1 503 Unavailable\r\n", False),
+        (123, b"HTTP/1.1 404 " + b"x" * 128, False),
+    ],
+)
+def test_gateway_probe_checks_peer_on_the_http_connection(
+    installer, monkeypatch, peer_pid, response, ready
+):
+    exact_requests = []
+
+    class Peer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def settimeout(self, seconds):
+            assert 0 < seconds <= 0.5
+
+        def connect(self, address):
+            assert address == str(endpoint)
+
+        def getsockopt(self, level, option, size):
+            assert (level, option, size) == (0, 2, struct.calcsize("i"))
+            return struct.pack("i", peer_pid)
+
+        def sendall(self, request):
+            exact_requests.append(request)
+
+        def recv(self, size):
+            return response[:size]
+
+    with (
+        tempfile.TemporaryDirectory(prefix="kb-gate-", dir="/tmp") as directory,
+        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener,
+    ):
+        endpoint = Path(directory) / "mcp.sock"
+        listener.bind(str(endpoint))
+        endpoint.chmod(0o600)
+        monkeypatch.setattr(
+            installer,
+            "socket",
+            SimpleNamespace(
+                AF_UNIX=socket.AF_UNIX, SOCK_STREAM=socket.SOCK_STREAM, socket=lambda *a: Peer()
+            ),
+        )
+        assert (
+            installer._gateway_http_ready(endpoint, str(endpoint), 123, "localhost", 0.5) is ready
+        )
+    if peer_pid == 123:
+        assert exact_requests == [
+            b"GET /.well-known/oauth-protected-resource HTTP/1.1\r\n"
+            b"Host: localhost\r\nConnection: close\r\n\r\n"
+        ]
+    else:
+        assert not exact_requests

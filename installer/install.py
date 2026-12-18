@@ -18,8 +18,10 @@ import selectors
 import shlex
 import shutil
 import signal
+import socket
 import sqlite3
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -29,6 +31,7 @@ import tomllib
 import types
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 LABEL = "com.kirabridge.bridge"
 PYTHON_SERVICE_OVERRIDES = frozenset(
@@ -2019,6 +2022,7 @@ def restart_service(args):
 
 AUX_PREFIX = "com.kirabridge."
 TUNNEL_LABEL = "com.kirabridge.chatgpt"
+CHAT_EVENTS_HTTP_LABEL = "com.kirabridge.chat-events-http"
 TUNNEL_PROFILE = Path("tunnel/kirabridge.yaml")
 
 
@@ -2037,7 +2041,7 @@ def read_tunnel_profile(path):
     return data, mode
 
 
-def parse_tunnel_profile(data):
+def _decode_tunnel_profile(data):
     def unique(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -2047,7 +2051,11 @@ def parse_tunnel_profile(data):
     def invalid_constant(_):
         raise ValueError("Invalid ChatGPT tunnel profile value")
 
-    profile = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant)
+    return json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant)
+
+
+def parse_tunnel_profile(data):
+    profile = _decode_tunnel_profile(data)
     mcp = profile.get("mcp") if isinstance(profile, dict) else None
     routes = mcp.get("commands") if isinstance(mcp, dict) else None
     if not isinstance(routes, list):
@@ -2099,10 +2107,10 @@ def _aux_loaded_from(label):
     return Path(match.group(1).strip('"')) if match else Path("<unknown>")
 
 
-def _loaded_launchd_matches(label, path, definition):
-    result = _launchctl("print", f"gui/{os.getuid()}/{label}", timeout=10)
+def _loaded_launchd_job(label, path, definition, *, timeout=10):
+    result = _launchctl("print", f"gui/{os.getuid()}/{label}", timeout=timeout)
     if result.returncode != 0:
-        return False
+        return None
     recorded = re.search(r"(?m)^\s*path = (.+)$", result.stdout)
     program = re.search(r"(?m)^\s*program = (.+)$", result.stdout)
     arguments = re.search(r"(?ms)^\s*arguments = \{\n(.*?)^\s*\}", result.stdout)
@@ -2110,14 +2118,20 @@ def _loaded_launchd_matches(label, path, definition):
         [line.strip() for line in arguments[1].splitlines() if line.strip()] if arguments else []
     )
     expected = definition.get("ProgramArguments", [])
-    return (
-        bool(recorded)
+    if (
+        recorded
         and Path(recorded[1].strip('"')) == path
-        and bool(program)
+        and program
         and expected
         and program[1].strip() == expected[0]
         and actual == expected
-    )
+    ):
+        return result.stdout
+    return None
+
+
+def _loaded_launchd_matches(label, path, definition):
+    return _loaded_launchd_job(label, path, definition) is not None
 
 
 def _require_loaded_launchd_definition(label, path, definitions):
@@ -2529,7 +2543,212 @@ def apply_canonical_service_environment(definition, environment):
     return definition
 
 
-def _restart_owned_tunnel(agents):
+def _read_gateway_plist(path):
+    validate_destination(path)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise RuntimeError("Unsafe ChatGPT service file")
+        data = stream.read(65537)
+    if len(data) > 65536:
+        raise RuntimeError("Oversized ChatGPT service file")
+    return data
+
+
+def _tunnel_http_target(args, definition):
+    argv = definition.get("ProgramArguments")
+    expected_dir = Path(args.config).parent / TUNNEL_PROFILE.parent
+    legacy_dir = Path.home() / ".config/kirabridge" / TUNNEL_PROFILE.parent
+    if (
+        definition.get("Label") != TUNNEL_LABEL
+        or "Program" in definition
+        or not isinstance(argv, list)
+        or len(argv) != 6
+        or not all(isinstance(item, str) for item in argv)
+        or not Path(argv[0]).is_absolute()
+        or argv[1:3] != ["run", "--profile-dir"]
+        or argv[4:] != ["--profile", "kirabridge"]
+        or not (
+            argv[3] == str(expected_dir)
+            or (
+                argv[3] == str(legacy_dir)
+                and legacy_config_path(args, argv[3]) == str(expected_dir)
+            )
+        )
+    ):
+        raise RuntimeError("Unverified ChatGPT tunnel definition")
+    profile = expected_dir / TUNNEL_PROFILE.name
+    data, _ = read_tunnel_profile(profile)
+    digest = hashlib.sha256(data).hexdigest()
+    mcp = _decode_tunnel_profile(data)["mcp"]
+    routes = mcp.get("server_urls", [])
+    commands = mcp.get("commands", [])
+    if not all(
+        isinstance(entries, list) and all(isinstance(row, dict) for row in entries)
+        for entries in (routes, commands)
+    ):
+        raise RuntimeError("Unverified ChatGPT tunnel transport")
+    main = [row for row in routes if row.get("channel") == "main"]
+    stdio = [row for row in commands if row.get("channel") == "main"]
+    if not main:
+        if (
+            len(stdio) == 1
+            and isinstance(stdio[0].get("command"), str)
+            and stdio[0]["command"].strip()
+        ):
+            return digest, None, None
+        raise RuntimeError("Unverified ChatGPT tunnel main route")
+    if (
+        len(main) != 1
+        or stdio
+        or not isinstance(main[0].get("url"), str)
+        or not isinstance(main[0].get("unix_socket"), str)
+    ):
+        raise RuntimeError("Unverified ChatGPT tunnel HTTP target")
+    url = urlsplit(main[0]["url"])
+    if (
+        url.scheme != "http"
+        or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or url.port == 0
+        or not re.fullmatch(r"[a-zA-Z0-9_.:\[\]-]+", url.netloc)
+        or url.path != "/mcp"
+        or url.query
+        or url.fragment
+    ):
+        raise RuntimeError("Unverified ChatGPT tunnel HTTP origin")
+    return digest, main[0]["unix_socket"], url.netloc
+
+
+def _gateway_socket_path(args, value):
+    path = Path(value)
+    if not path.is_absolute() or path.as_posix() != value or ".." in path.parts:
+        raise RuntimeError("Unverified ChatGPT gateway socket path")
+    parent = legacy_config_path(args, str(path.parent)) or path.parent
+    parent = Path(parent)
+    validate_destination(parent, private=True)
+    _require_aux_state_path(parent, directory=True)
+    return parent / path.name
+
+
+def _gateway_pid(path, definition, timeout):
+    job = _loaded_launchd_job(CHAT_EVENTS_HTTP_LABEL, path, definition, timeout=timeout)
+    match = re.search(r"(?m)^\s*pid = ([1-9][0-9]*)\s*$", job or "")
+    pid = int(match[1]) if match else 0
+    return pid if pid > 1 else None
+
+
+def _gateway_http_ready(path, dial_path, pid, authority, timeout):
+    _require_aux_state_path(path, directory=False)
+    before = path.lstat()
+    deadline = time.monotonic() + timeout
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+        peer.settimeout(timeout)
+        peer.connect(dial_path)
+        # Darwin LOCAL_PEERPID verifies the listener on this exact connection.
+        if struct.unpack("i", peer.getsockopt(0, 2, struct.calcsize("i")))[0] != pid:
+            return False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        peer.settimeout(remaining)
+        peer.sendall(
+            (
+                "GET /.well-known/oauth-protected-resource HTTP/1.1\r\n"
+                f"Host: {authority}\r\nConnection: close\r\n\r\n"
+            ).encode("ascii")
+        )
+        response = b""
+        while b"\r\n" not in response and len(response) < 128:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            peer.settimeout(remaining)
+            chunk = peer.recv(128 - len(response))
+            if not chunk:
+                return False
+            response += chunk
+    after = path.lstat()
+    status, complete, _ = response.partition(b"\r\n")
+    return bool(
+        complete
+        and re.fullmatch(rb"HTTP/1\.[01] 404(?: .*)?", status)
+        and os.path.samestat(before, after)
+        and before.st_ctime_ns == after.st_ctime_ns
+    )
+
+
+def _wait_tunnel_gateway(args, agents, tunnel, gateway_sha):
+    tunnel_bytes = _read_gateway_plist(tunnel)
+    tunnel_definition = plistlib.loads(tunnel_bytes)
+    if not _loaded_launchd_job(TUNNEL_LABEL, tunnel, tunnel_definition, timeout=2):
+        return False
+    target = _tunnel_http_target(args, tunnel_definition)
+    _, profile_socket, authority = target
+    if profile_socket is None:
+        # A known stdio main route has no dependency on this gateway.
+        return (
+            _tunnel_http_target(args, tunnel_definition) == target
+            and _read_gateway_plist(tunnel) == tunnel_bytes
+        )
+    gateway = agents / f"{CHAT_EVENTS_HTTP_LABEL}.plist"
+    gateway_bytes = _read_gateway_plist(gateway)
+    if hashlib.sha256(gateway_bytes).hexdigest() != gateway_sha:
+        return False
+    definition = plistlib.loads(gateway_bytes)
+    argv = definition.get("ProgramArguments")
+    if (
+        definition.get("Label") != CHAT_EVENTS_HTTP_LABEL
+        or "Program" in definition
+        or not isinstance(argv, list)
+        or len(argv) < 11
+        or not all(isinstance(item, str) for item in argv)
+        or not Path(argv[0]).is_absolute()
+        or Path(argv[1]).parts[-3:] != ("integrations", "chat-events", "serve.py")
+        or argv[2] != "--config"
+        or not config_argument_matches(args, argv[3])
+        or argv[4:7] != ["--principal", "chatgpt", "--state"]
+        or argv[8:10] != ["--external-sender", "--http-unix-socket"]
+        or argv.count("--http-unix-socket") != 1
+    ):
+        raise RuntimeError("Unverified ChatGPT gateway definition")
+    endpoint = _gateway_socket_path(args, argv[10])
+    if endpoint != _gateway_socket_path(args, profile_socket):
+        raise RuntimeError("ChatGPT tunnel and gateway sockets differ")
+    deadline = time.monotonic() + 15
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            pid = _gateway_pid(gateway, definition, min(2, remaining))
+            remaining = deadline - time.monotonic()
+            if (
+                pid
+                and remaining > 0
+                and _gateway_http_ready(
+                    endpoint, profile_socket, pid, authority, min(0.5, remaining)
+                )
+            ):
+                remaining = deadline - time.monotonic()
+                if remaining > 0 and _gateway_pid(gateway, definition, min(2, remaining)) == pid:
+                    unchanged = (
+                        _tunnel_http_target(args, tunnel_definition) == target
+                        and _read_gateway_plist(gateway) == gateway_bytes
+                        and _read_gateway_plist(tunnel) == tunnel_bytes
+                    )
+                    remaining = deadline - time.monotonic()
+                    return bool(
+                        unchanged
+                        and remaining > 0
+                        and _loaded_launchd_job(
+                            TUNNEL_LABEL, tunnel, tunnel_definition, timeout=min(2, remaining)
+                        )
+                    )
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def _restart_owned_tunnel(agents, *, gateway_args=None, gateway_sha=None):
     """kickstart the com.kirabridge.chatgpt tunnel so its live connect child uses
     the current runtime; fail-soft and only for the owned, correctly loaded plist.
 
@@ -2541,6 +2760,21 @@ def _restart_owned_tunnel(agents):
     try:
         if not tunnel.exists() or _aux_loaded_from(TUNNEL_LABEL) != tunnel:
             return None
+        if gateway_args is not None:
+            try:
+                ready = _wait_tunnel_gateway(gateway_args, agents, tunnel, gateway_sha)
+            except (
+                OSError,
+                ValueError,
+                RuntimeError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                struct.error,
+            ):
+                ready = False
+            if not ready:
+                return "Tunnel-Neustart ausgelassen: ChatGPT-HTTP-Gateway nicht bereit bestätigt"
         done = _launchctl("kickstart", "-k", f"gui/{os.getuid()}/{TUNNEL_LABEL}")
     except Exception as error:
         return f"Neustart fehlgeschlagen: {error}"
@@ -2556,6 +2790,7 @@ def sync_aux_services(args, release, backup, *, restart_tunnel=True, transaction
     problems are short German notes. Never raises for a single service.
     """
     records, problems = [], []
+    gateway_rotation = None
     if args.service != "launchd" or LABEL != "com.kirabridge.bridge":
         return records, problems
     root = str(args.prefix / "releases")
@@ -2633,6 +2868,8 @@ def sync_aux_services(args, release, backup, *, restart_tunnel=True, transaction
             atomic(path, updated_bytes, mode, exact_mode=True)
             try:
                 if source is not None:
+                    if label == CHAT_EVENTS_HTTP_LABEL:
+                        gateway_rotation = record
                     _launchctl("bootout", f"gui/{os.getuid()}/{label}")
                     _aux_bootstrap(path)
             except Exception as error:
@@ -2681,7 +2918,15 @@ def sync_aux_services(args, release, backup, *, restart_tunnel=True, transaction
     # Restart the owned tunnel last; fail-soft so the already collected records
     # are still returned and persisted by activate() for the rollback path.
     if restart_tunnel:
-        note = _restart_owned_tunnel(agents)
+        if gateway_rotation is None:
+            note = _restart_owned_tunnel(agents)
+        else:
+            gateway_sha = gateway_rotation[
+                "rollback_sha256"
+                if gateway_rotation.get("restore_complete")
+                else "installed_sha256"
+            ]
+            note = _restart_owned_tunnel(agents, gateway_args=args, gateway_sha=gateway_sha)
         if note:
             problems.append((TUNNEL_LABEL, note))
     return records, problems
@@ -2767,6 +3012,8 @@ def restore_aux_services(active, transaction_path=None):
             # must still know to reload the service even though it is now unloaded.
             if "restore_reload" not in record:
                 record["restore_reload"] = was_loaded is True or source == path
+            if label == CHAT_EVENTS_HTTP_LABEL and record["restore_reload"]:
+                record["gateway_restore_attempted"] = True
             record["restore_pending"] = True
             _persist_aux_recovery(active, transaction_path)
             if record["restore_reload"]:
@@ -4350,7 +4597,30 @@ def rollback(args, *, _compensating=False):
             and not active.get("preserve_aux_services")
             and not _desktop_chatgpt_owned(active)
         ):
-            note = _restart_owned_tunnel(args.plist.parent)
+            gateway = args.plist.parent / f"{CHAT_EVENTS_HTTP_LABEL}.plist"
+            gateway_rotation = next(
+                (
+                    record
+                    for record in active.get("aux_services", [])
+                    if record.get("plist") == str(gateway)
+                    and (
+                        record.get("gateway_restore_attempted") or record.get("was_loaded") is True
+                    )
+                ),
+                None,
+            )
+            note = (
+                _restart_owned_tunnel(args.plist.parent)
+                if gateway_rotation is None
+                else _restart_owned_tunnel(
+                    args.plist.parent,
+                    gateway_args=args,
+                    gateway_sha=(
+                        gateway_rotation.get("rollback_sha256")
+                        or gateway_rotation.get("original_sha256")
+                    ),
+                )
+            )
             if note:
                 tunnel_restarted = False
                 report("warn", f"Zusatzdienst {TUNNEL_LABEL.removeprefix(AUX_PREFIX)}", detail=note)
