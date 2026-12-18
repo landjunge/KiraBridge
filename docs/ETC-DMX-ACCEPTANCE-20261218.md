@@ -139,3 +139,12 @@ erwartet: 0.169.x | 0.171.0 | 0.172.0 | 0.173.0 | 0.177.4
 
 Deshalb wurde für den Nachweis ein isolierter Test-Gateway verwendet. Kein
 Merge, keine produktive Installation, kein Live-DMX.
+
+### Offener Packaging-Punkt
+
+Der Lazy-Import findet `tools/eos-dmx/src` nur im Quellbaum. Für einen
+Release muss das Toolkit als eigenes Paket mitinstalliert oder nach
+`src/kirabridge/etc_dmx/` übernommen werden; sonst schlägt
+`etc_patch_read`/`etc_dmx_monitor` in der installierten App mit
+`eos-dmx toolkit is not installed` fehl. Das ist vor dem nächsten Build zu
+entscheiden.
