@@ -1,5 +1,7 @@
 # Gemeinsame MIDI-Schnittstelle
 
+Router und virtueller MCU-Controller: [MIDI-ROUTER-MCU.md](MIDI-ROUTER-MCU.md).
+
 `kirabridge.coremidi.MidiSystem` ist der gemeinsame Port- und Nachrichtenvertrag für lokale MIDI-Geräte. Auf macOS wählt er explizit RtMidi/CoreMIDI; das optionale Paket wird nur mit `pip install 'kirabridge[midi]'` installiert. Andere Plattformen verwenden den nativen RtMidi-Standardbackend.
 
 ```python

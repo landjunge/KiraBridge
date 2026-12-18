@@ -31,6 +31,9 @@ class FakePort:
     def set_callback(self, callback):
         self.callback = callback
 
+    def ignore_types(self, sysex=True, timing=True, active_sense=True):
+        self.ignored = (sysex, timing, active_sense)
+
 
 class FakeRtMidi:
     API_MACOSX_CORE = 2

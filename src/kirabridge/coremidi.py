@@ -120,8 +120,12 @@ class MidiSystem:
                 midi.close_port()
         return {"state": "sent", "port": asdict(port), "message": list(message.data)}
 
-    def receive(self, index: int, name: str, callback: Any) -> Any:
-        """Open one exact input and pass its native message callback to the caller."""
+    def receive(self, index: int, name: str, callback: Any, *, sysex: bool = False) -> Any:
+        """Open one exact input and pass its native message callback to the caller.
+
+        RtMidi drops SysEx, timing and active-sensing messages by default; `sysex=True`
+        keeps SysEx. The callback is `callback(event, data)` with `event == (bytes, delta)`.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         port = self._port("input", index, name)
@@ -131,6 +135,61 @@ class MidiSystem:
             opened = midi.get_ports()
             if port.index >= len(opened) or opened[port.index] != port.name:
                 raise ValueError("MIDI input changed while opening")
+            midi.ignore_types(sysex=not sysex, timing=True, active_sense=True)
+            midi.set_callback(callback)
+        except BaseException:
+            if midi.is_port_open():
+                midi.close_port()
+            raise
+        return midi
+
+    def resolve(self, direction: str, name: str) -> int:
+        """Index of the one port with this exact name; ambiguity and absence are errors."""
+        matches = [p for p in self.ports() if p["direction"] == direction and p["name"] == name]
+        if not matches:
+            raise ValueError(f"MIDI {direction} port {name!r} is not available")
+        if len(matches) > 1:
+            raise ValueError(f"MIDI {direction} port name {name!r} is ambiguous")
+        return matches[0]["index"]
+
+    def open_input(self, name: str, callback: Any, *, sysex: bool = False) -> Any:
+        """Open the input called `name` and keep it open; the caller closes the handle."""
+        return self.receive(self.resolve("input", name), name, callback, sysex=sysex)
+
+    def open_output(self, name: str) -> Any:
+        """Open the output called `name` and keep it open; the caller closes the handle."""
+        port = self._port("output", self.resolve("output", name), name)
+        midi = self._new_output()
+        try:
+            midi.open_port(port.index)
+            opened = midi.get_ports()
+            if port.index >= len(opened) or opened[port.index] != port.name:
+                raise ValueError("MIDI output changed while opening")
+        except BaseException:
+            if midi.is_port_open():
+                midi.close_port()
+            raise
+        return midi
+
+    def open_virtual_output(self, name: str) -> Any:
+        """Publish a virtual MIDI *source* other applications can read from."""
+        midi = self._new_output()
+        try:
+            midi.open_virtual_port(name)
+        except BaseException:
+            if midi.is_port_open():
+                midi.close_port()
+            raise
+        return midi
+
+    def open_virtual_input(self, name: str, callback: Any, *, sysex: bool = True) -> Any:
+        """Publish a virtual MIDI *destination* other applications can send to."""
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        midi = self._new_input()
+        try:
+            midi.open_virtual_port(name)
+            midi.ignore_types(sysex=not sysex, timing=True, active_sense=True)
             midi.set_callback(callback)
         except BaseException:
             if midi.is_port_open():

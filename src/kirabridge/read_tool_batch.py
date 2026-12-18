@@ -57,6 +57,8 @@ READ_TOOLS = frozenset(
         "etc_read_group",
         "etc_read_cue",
         "midi_ports",
+        "midi_router_status",
+        "midi_mcu_state",
     }
 )
 

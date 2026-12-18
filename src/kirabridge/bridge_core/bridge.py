@@ -242,7 +242,7 @@ class Bridge:
         self.filesystem = FilesystemManager()
         self.images = ImageManager()
         self.clipboard = ClipboardManager()
-        self.midi = MidiOperations()
+        self.midi = MidiOperations(state_dir=config.state_path / "midi")
         self.processes = ProcessManager(self.terminal)
         if config.team.routing is not None:
             from kirabridge.capability_routing.native import native_routed_manager
@@ -933,6 +933,23 @@ class Bridge:
             return await asyncio.to_thread(self.midi.ports)
         if operation == "midi.send":
             return await self.midi.send(task, args, running)
+        if operation in {"midi.router.status", "midi.mcu.status"}:
+            await running({"evidence_type": "midi_status_query", "operation": operation})
+            return (
+                self.midi.router_status()
+                if operation == "midi.router.status"
+                else self.midi.mcu_status()
+            )
+        if operation == "midi.router.set":
+            return await self.midi.router_set(args, running)
+        if operation == "midi.router.remove":
+            return await self.midi.router_remove(args, running)
+        if operation == "midi.router.rescan":
+            return await self.midi.router_rescan(running)
+        if operation == "midi.mcu.control":
+            return await self.midi.mcu_control(args, running)
+        if operation == "midi.mcu.act":
+            return await self.midi.mcu_act(args, running)
         if operation == "system.report":
             self.macos.require(operation)
             roots = policy.terminal_roots or policy.roots
@@ -1565,12 +1582,14 @@ class Bridge:
             self.record_runtime_load()
             await self.message_receiver.start()
             await self.team_dispatcher.start()
+            await self.midi.start()
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
             if self.live_overview is not None:
                 self._overview_task = asyncio.create_task(self.live_overview.maintain())
         except BaseException:
             for stop in (
+                self.midi.stop,
                 self.team_dispatcher.stop,
                 self.message_receiver.stop,
                 self.tasks.stop,
@@ -1589,6 +1608,7 @@ class Bridge:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
         try:
+            await self.midi.stop()
             await self.workplan_loop.stop()
             try:
                 await self.team_dispatcher.stop()

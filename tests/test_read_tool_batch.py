@@ -142,6 +142,8 @@ async def test_advisory_read_annotation_never_grants_batch_access(bridge):
         ("etc_read_group", {"group": 1, "expected_show": "test-show"}),
         ("etc_read_cue", {"cue": 1, "expected_show": "test-show"}),
         ("midi_ports", {}),
+        ("midi_router_status", {}),
+        ("midi_mcu_state", {}),
     ],
 )
 async def test_application_reads_are_batchable_with_read_only_annotations(bridge, name, arguments):
@@ -152,7 +154,19 @@ async def test_application_reads_are_batchable_with_read_only_annotations(bridge
     assert tool is not None and tool.annotations.readOnlyHint is True
 
 
-@pytest.mark.parametrize("name", ["logic_control", "etc_play_cue", "midi_send"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "logic_control",
+        "etc_play_cue",
+        "midi_send",
+        "midi_router_set",
+        "midi_router_remove",
+        "midi_router_rescan",
+        "midi_mcu_control",
+        "midi_mcu_act",
+    ],
+)
 async def test_application_writes_never_enter_read_batch(bridge, name):
     with pytest.raises(BridgeError, match="whitelist"):
         module._validated_calls(create_server(bridge), [{"tool": name, "arguments": {}}])

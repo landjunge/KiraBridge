@@ -72,3 +72,80 @@ async def test_midi_tools_are_published_with_distinct_read_and_send_annotations(
         "task_id",
         "idempotency_key",
     ]
+
+
+async def test_router_and_mcu_tools_are_published_with_honest_annotations(bridge):
+    tools = {tool.name: tool for tool in await create_server(bridge).list_tools()}
+    for name in ("midi_router_status", "midi_mcu_state"):
+        assert tools[name].annotations.readOnlyHint is True
+    for name in (
+        "midi_router_set",
+        "midi_router_remove",
+        "midi_router_rescan",
+        "midi_mcu_control",
+        "midi_mcu_act",
+    ):
+        assert tools[name].annotations.readOnlyHint is False
+        assert {"task_id", "idempotency_key"} <= set(tools[name].inputSchema["required"])
+    assert tools["midi_mcu_act"].annotations.idempotentHint is False
+    assert tools["midi_router_remove"].annotations.destructiveHint is True
+    assert tools["midi_router_set"].annotations.idempotentHint is True
+
+
+def test_router_and_mcu_operations_are_permissioned_task_contracts():
+    for name in ("midi.router.status", "midi.mcu.status"):
+        assert name in READ_OPERATIONS and OPERATIONS[name].effect == "read"
+    for name in (
+        "midi.router.set",
+        "midi.router.remove",
+        "midi.router.rescan",
+        "midi.mcu.control",
+        "midi.mcu.act",
+    ):
+        assert name not in READ_OPERATIONS and OPERATIONS[name].effect == "write"
+        assert name in MIDI_INPUTS
+
+
+async def test_bridge_executes_router_and_mcu_tasks_through_validation_and_permission(bridge):
+    from test_midi_runtime import FakeBackend
+
+    from kirabridge.coremidi import MidiSystem
+    from kirabridge.midi_operations import MidiOperations
+
+    backend = FakeBackend()
+    bridge.midi = MidiOperations(MidiSystem(backend))
+    events = []
+
+    async def running(event):
+        events.append(event["evidence_type"])
+
+    async def progress(*_):
+        return None
+
+    def task(operation, args):
+        return {"operation": operation, "args": args, "principal": "local", "id": "t"}
+
+    status = await bridge._execute_operation(
+        task("midi.router.set", {"id": "a", "source": "Keys", "target": "Synth"}),
+        running,
+        progress,
+    )
+    assert status["open_inputs"] == ["Keys"]
+    read = await bridge._execute_operation(task("midi.router.status", {}), running, progress)
+    assert read["rules"][0]["id"] == "a"
+    started = await bridge._execute_operation(
+        task("midi.mcu.control", {"action": "start"}), running, progress
+    )
+    assert started["running"] is True
+    sent = await bridge._execute_operation(
+        task("midi.mcu.act", {"action": "button", "name": "play"}), running, progress
+    )
+    assert sent["state"] == "sent"
+    state = await bridge._execute_operation(task("midi.mcu.status", {}), running, progress)
+    assert state["handshake"] == "waiting"
+    with pytest.raises(ValidationError):
+        await bridge._execute_operation(
+            task("midi.mcu.act", {"action": "button", "name": "nope"}), running, progress
+        )
+    await bridge._execute_operation(task("midi.router.remove", {"id": "a"}), running, progress)
+    await bridge.midi.stop()
