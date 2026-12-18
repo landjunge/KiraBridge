@@ -18,6 +18,7 @@ SENDER_MEMBER = "source/" + SENDER
 TUNNEL_BACKUP = "chatgpt-profile"
 SERVICE_UNLOAD_TIMEOUT_SECONDS = 10.0
 SERVICE_UNLOAD_POLL_SECONDS = 0.1
+APPROVALS_PORT = 8766
 
 
 def release_argv(api, args, release, name, argv=None):
@@ -37,6 +38,67 @@ def _run_readiness_probe(api, argv, *, label, timeout):
         raise RuntimeError(f"{label} readiness timed out") from None
     except (OSError, RuntimeError):
         raise RuntimeError(f"{label} readiness probe failed") from None
+
+
+def _approval_config_accepted(api, interpreter, config):
+    # Parse with the same model and import the console entry point without
+    # starting a server, opening the state store or creating credentials.
+    try:
+        api.run(
+            [
+                interpreter,
+                "-I",
+                "-B",
+                "-c",
+                "import sys; from kirabridge.bridge_core.config import load_config; "
+                "from kirabridge.console_runtime import serve_console; "
+                "load_config(sys.argv[1])",
+                str(config),
+            ],
+            capture=True,
+            timeout=10,
+        )
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return False
+    return True
+
+
+def _wait_approval_console(api, path, definition):
+    deadline = time.monotonic() + 35
+    while (remaining := deadline - time.monotonic()) > 0:
+        generation = _approval_listener_generation(path, definition)
+        if generation is not None:
+            break
+        time.sleep(min(0.2, remaining))
+    else:
+        raise RuntimeError("Approval console listener did not become ready")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise RuntimeError("Approval console listener did not become ready")
+    argv = definition["ProgramArguments"]
+    _run_readiness_probe(
+        api,
+        [
+            argv[0],
+            "-I",
+            "-B",
+            "-c",
+            "from kirabridge.console_runtime import probe; "
+            "from kirabridge.local_runtime import private_json; "
+            "import pathlib,httpx,sys,time; "
+            "key=private_json(pathlib.Path(sys.argv[1]).with_name('console-credentials.json'))"
+            "['token']; deadline=time.monotonic()+30\n"
+            "with httpx.Client(trust_env=False,timeout=2) as c:\n"
+            " while probe(c,key) is None:\n"
+            "  if time.monotonic()>=deadline: raise RuntimeError('Console readiness timeout')\n"
+            "  time.sleep(.2)\n",
+            argv[4],
+        ],
+        label="approval console",
+        timeout=remaining,
+    )
+    if _approval_listener_generation(path, definition) != generation:
+        raise RuntimeError("Approval console listener identity changed during signed readiness")
 
 
 def _installed_sender_release(prefix, sender):
@@ -485,7 +547,7 @@ def files(root):
     return result
 
 
-def job(api, label, *, path=None, definition=None, timeout=10):
+def _inspect_job(label, *, path=None, definition=None, timeout=10):
     target = f"gui/{os.getuid()}/{label}"
     result = subprocess.run(
         ["/bin/launchctl", "print", target], capture_output=True, text=True, timeout=timeout
@@ -515,7 +577,60 @@ def job(api, label, *, path=None, definition=None, timeout=10):
                 "Loaded desktop service differs from expected definition; preserved "
                 f"(label={label}, mismatches={fields})"
             )
-    return result.returncode == 0
+    return result.stdout if result.returncode == 0 else None
+
+
+def job(api, label, *, path=None, definition=None, timeout=10):
+    return _inspect_job(label, path=path, definition=definition, timeout=timeout) is not None
+
+
+def _approval_listener_generation(path, definition):
+    loaded = _inspect_job("com.kirabridge.approvals", path=path, definition=definition, timeout=3)
+    pid_match = re.search(r"(?m)^\s*pid = ([1-9][0-9]*)$", loaded or "")
+    if not pid_match:
+        return None
+    pid = pid_match[1]
+    listeners = subprocess.run(
+        [
+            "/usr/sbin/lsof",
+            "-nP",
+            f"-i4TCP:{APPROVALS_PORT}",
+            "-sTCP:LISTEN",
+            "-Fpn",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if listeners.returncode == 1 and not (listeners.stdout.strip() or listeners.stderr.strip()):
+        return None
+    if listeners.returncode:
+        raise RuntimeError("Cannot inspect approval console listener")
+    endpoint = f"127.0.0.1:{APPROVALS_PORT}"
+    wildcard = f"*:{APPROVALS_PORT}"
+    owner = None
+    observed = set()
+    for line in listeners.stdout.splitlines():
+        if line.startswith("p"):
+            owner = line[1:]
+        elif line in {f"n{endpoint}", f"n{wildcard}"}:
+            observed.add((owner, line[1:]))
+    if not observed:
+        return None
+    if observed != {(pid, endpoint)}:
+        raise RuntimeError("IPv4 approval console listener does not match the loaded job")
+    process = subprocess.run(
+        ["/bin/ps", "-p", pid, "-o", "uid=,lstart="],
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if process.returncode == 1:
+        return None  # The job can be between launches.
+    birth = process.stdout.split(maxsplit=1)
+    if process.returncode or len(birth) != 2 or birth[0] != str(os.getuid()):
+        raise RuntimeError("Cannot verify the approval console process identity")
+    return pid, birth[1].strip()
 
 
 def wait_unloaded(api, label, *, path, definition):
@@ -637,7 +752,7 @@ def start_app(api, app):
     raise RuntimeError("Desktop application startup not observed")
 
 
-def snapshot(api, args, release, old, backup):
+def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=False):
     home = Path.home()
     if args.service != "launchd" or api.LABEL != "com.kirabridge.bridge":
         raise RuntimeError("Desktop installation requires the standard macOS user service")
@@ -670,7 +785,8 @@ def snapshot(api, args, release, old, backup):
         "app_was_running": bool(app_processes(app)),
         "services": [],
     }
-    for name in ("approvals", "chatgpt", "grok-app", "chat-events"):
+    names = ("approvals",) if local_only else ("approvals", "chatgpt", "grok-app", "chat-events")
+    for name in names:
         label = "com.kirabridge." + name
         path = home / "Library/LaunchAgents" / (label + ".plist")
         api.validate_destination(path)
@@ -688,12 +804,15 @@ def snapshot(api, args, release, old, backup):
                 if old:
                     allowed.add(str(api.python(Path(old["release"]))))
                 expected_argv = release_argv(api, args, release, name)
+                environment = definition.get("EnvironmentVariables")
                 valid_arguments = (
                     isinstance(argv, list)
                     and len(argv) == len(expected_argv)
                     and argv[1:4] == expected_argv[1:4]
                     and api.config_argument_matches(args, argv[4])
                     and argv[5:] == expected_argv[5:]
+                    and "Program" not in definition
+                    and api.pinned_service_environment(environment) == environment
                 )
                 if not valid_arguments:
                     raise RuntimeError("Existing console service differs; preserved")
@@ -762,6 +881,13 @@ def snapshot(api, args, release, old, backup):
         was_loaded = job(api, label, path=path, definition=definition)
         if was_loaded and not exists:
             raise RuntimeError("Loaded desktop service has no expected definition; preserved")
+        compatible_console_fallback = False
+        if name == "approvals":
+            console_argv = release_argv(api, args, release, name)
+            if not _approval_config_accepted(api, console_argv[0], args.config):
+                raise RuntimeError(
+                    "Release approval runtime cannot load the configuration; preserved"
+                )
         if exists:
             api.snapshot_file(path, backup, name + ".before.plist")
         rollback_backup = None
@@ -771,6 +897,27 @@ def snapshot(api, args, release, old, backup):
                 definition,
                 lambda value: api.canonicalize_config_references(args, value),
             )
+            if name == "approvals":
+                rollback_argv = canonical_rollback["ProgramArguments"]
+                if rollback_argv != console_argv and not _approval_config_accepted(
+                    api, rollback_argv[0], rollback_argv[4]
+                ):
+                    # The verified active Core survives a same-release desktop retry.
+                    # Do not publish a fallback to an unactivated candidate release.
+                    if not (
+                        desktop_only
+                        and old
+                        and old["release"] == str(release)
+                        and Path(args.config) == home / "KiraBridge/LocalData/config/config.toml"
+                    ):
+                        raise RuntimeError(
+                            "Previous approval runtime cannot load the configuration; "
+                            "no compatible rollback target, existing console preserved"
+                        )
+                    canonical_rollback["ProgramArguments"] = console_argv
+                    if "WorkingDirectory" in canonical_rollback:
+                        canonical_rollback["WorkingDirectory"] = str(release / "source")
+                    compatible_console_fallback = True
             if canonical_rollback != definition:
                 rollback_backup = name + ".rollback.plist"
                 rollback_bytes = plistlib.dumps(canonical_rollback)
@@ -792,6 +939,7 @@ def snapshot(api, args, release, old, backup):
                 "changed": False,
                 "rollback_backup": rollback_backup,
                 "rollback_sha256": rollback_sha,
+                **({"compatible_console_fallback": True} if compatible_console_fallback else {}),
                 **({"tunnel_profile": migration} if migration else {}),
             }
         )
@@ -801,6 +949,20 @@ def snapshot(api, args, release, old, backup):
 def save(api, current, active):
     api.jwrite(Path(active["backup"]) / "transaction.json", active)
     api.jwrite(current, active)
+
+
+def _saved_service_rollback(backup, row):
+    saved = backup / (row.get("rollback_backup") or (row["name"] + ".before.plist"))
+    data = saved.read_bytes()
+    if hashlib.sha256(data).hexdigest() != (row.get("rollback_sha256") or row["before_sha256"]):
+        raise RuntimeError("Desktop service rollback backup changed; recovery preserved")
+    return saved, data
+
+
+def _verify_console_rollback(api, definition):
+    argv = definition["ProgramArguments"]
+    if not _approval_config_accepted(api, argv[0], argv[4]):
+        raise RuntimeError("Approval rollback runtime can no longer load the configuration")
 
 
 def activate(api, args, release, active, current):
@@ -813,6 +975,9 @@ def activate(api, args, release, active, current):
         path = Path(row["path"])
         if (api.sha(path) if path.exists() else None) != row["before_sha256"]:
             raise RuntimeError("Desktop service changed during installation; preserved")
+        if row.get("compatible_console_fallback"):
+            _, saved_bytes = _saved_service_rollback(backup, row)
+            _verify_console_rollback(api, plistlib.loads(saved_bytes))
         migration = row.get("tunnel_profile")
         if migration and _tunnel_profile_digest(api, migration) != migration["before_sha256"]:
             raise RuntimeError("ChatGPT tunnel profile changed during preparation; preserved")
@@ -842,7 +1007,10 @@ def activate(api, args, release, active, current):
         save(api, current, active)
         current_definition = plistlib.loads(path.read_bytes()) if path.exists() else None
         stop(api, row["label"], path=path, definition=current_definition)
-        if row["name"] != "chatgpt":
+        if row.get("compatible_console_fallback"):
+            _, approved_bytes = _saved_service_rollback(backup, row)
+            api.atomic(path, approved_bytes)
+        elif row["name"] != "chatgpt":
             definition = (
                 plistlib.loads((backup / (row["name"] + ".before.plist")).read_bytes())
                 if row["existed"]
@@ -906,23 +1074,12 @@ def activate(api, args, release, active, current):
             row["not_started"] = "disabled" if service_disabled(row["label"]) else "was_not_loaded"
             save(api, current, active)
     # Authenticated console probe; does not print a login ticket or open a browser.
-    _run_readiness_probe(
-        api,
-        [
-            api.python(release),
-            "-c",
-            "from kirabridge.console_runtime import console_key,probe; "
-            "import pathlib,httpx,sys,time; "
-            "key=console_key(pathlib.Path(sys.argv[1])); deadline=time.monotonic()+30\n"
-            "with httpx.Client(trust_env=False,timeout=2) as c:\n"
-            " while probe(c,key) is None:\n"
-            "  if time.monotonic()>=deadline: raise RuntimeError('Console readiness timeout')\n"
-            "  time.sleep(.2)\n",
-            str(args.config),
-        ],
-        label="approval console",
-        timeout=35,
-    )
+    approval_row = next(row for row in state["services"] if row["name"] == "approvals")
+    approval_path = Path(approval_row["path"])
+    approval_bytes = approval_path.read_bytes()
+    if hashlib.sha256(approval_bytes).hexdigest() != approval_row["installed_sha256"]:
+        raise RuntimeError("Approval console definition changed before signed readiness")
+    _wait_approval_console(api, approval_path, plistlib.loads(approval_bytes))
     if any(row["name"] == "chatgpt" and not row.get("not_started") for row in state["services"]):
         _run_readiness_probe(
             api,
@@ -956,17 +1113,33 @@ def restore(api, active, current=None):
             if row.get("restored")
             else row.get("installed_sha256", row["before_sha256"])
         )
-        if (api.sha(path) if path.exists() else None) != expected:
+        actual = api.sha(path) if path.exists() else None
+        published_before_checkpoint = (
+            row.get("compatible_console_fallback")
+            and not row.get("restored")
+            and "installed_sha256" not in row
+            and actual == row["rollback_sha256"]
+        )
+        if actual != expected and not published_before_checkpoint:
             raise RuntimeError("Desktop service changed after activation; recovery preserved")
         definition = plistlib.loads(path.read_bytes()) if path.exists() else None
+        saved = None
+        saved_bytes = None
+        if row["existed"] and not row.get("restored"):
+            saved, saved_bytes = _saved_service_rollback(backup, row)
+        console_already_compatible = False
+        if row.get("compatible_console_fallback"):
+            rollback = plistlib.loads(saved_bytes) if saved_bytes is not None else definition
+            _verify_console_rollback(api, rollback)
+            console_already_compatible = definition == rollback
         migration = row.get("tunnel_profile")
         _restore_tunnel_profile(api, migration, backup, restored=row.get("restored", False))
         if not row.get("restored"):
-            stop(api, row["label"], path=path, definition=definition)
+            if not console_already_compatible:
+                stop(api, row["label"], path=path, definition=definition)
             _restore_tunnel_profile(api, migration, backup, write=True)
-            if row["existed"]:
-                saved = backup / (row.get("rollback_backup") or (row["name"] + ".before.plist"))
-                api.atomic(path, saved.read_bytes(), saved.stat().st_mode & 0o777)
+            if saved is not None:
+                api.atomic(path, saved_bytes, saved.stat().st_mode & 0o777)
             else:
                 path.unlink(missing_ok=True)
             row["restored"] = True
@@ -979,6 +1152,8 @@ def restore(api, active, current=None):
             definition=(plistlib.loads(path.read_bytes()) if path.exists() else None),
         ):
             start(api, path)
+        if row.get("compatible_console_fallback") and row["was_loaded"]:
+            _wait_approval_console(api, path, rollback)
         if migration and migration.get("installing") and migration["rollback_candidate_fallback"]:
             api.report(
                 "warn",

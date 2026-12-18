@@ -67,6 +67,13 @@ claimed supported by older archives. The hashed stdlib renderer is optional;
 real progress, errors and prompts take priority. Unknown terminal capabilities
 fall back to static Unicode/plain text. Human graphics never enter MCP or statusJSON.
 
+`--preserve-aux-services` keeps auxiliary services running, including the
+ChatGPT tunnel and its HTTP gateway. Without `--desktop`, the flag requires a
+healthy installed Core and an upgrade with identical runtime and dependency
+files. Core restarts during the switch. With `--desktop`, the flag updates
+only the app and approval console after the exact package release is already
+running and healthy. Rollback uses the recorded scope without the flag.
+
 Reuse one confirmed owned visible work/install window. Verify front window,
 selected tab, TTY and current process identities before activation. Never type
 into a live Codex/Grok session and never substitute a hidden terminal.
