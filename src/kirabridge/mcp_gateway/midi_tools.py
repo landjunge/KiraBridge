@@ -134,20 +134,38 @@ def register_midi_tools(server, bridge, identity, task_request, safe, read):
         )
 
     @server.tool(annotations=write)
+    async def midi_router_enable(
+        id: str, enabled: bool, task_id: str, idempotency_key: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Switch one saved route on or off without redefining it."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.router.enable",
+                arguments={"id": id, "enabled": enabled},
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=write)
     async def midi_mcu_control(
         action: Literal["start", "stop"],
         task_id: str,
         idempotency_key: str,
         ctx: Context,
         name: str | None = None,
+        blocks: int = 1,
     ) -> dict[str, Any]:
         """Start or stop the virtual Mackie Control surface (default port "KiraBridge MCU").
 
-        Starting publishes one MIDI source and one destination with that name. In Logic Pro
-        add a Mackie Control surface and select them as its input and output. The setting
-        is saved and restored after a bridge restart.
+        `blocks` (1-4) is the number of eight-fader blocks: one MCU plus up to three XT
+        extensions, 32 faders without bank switching. Each block is its own port pair
+        ("KiraBridge MCU", "KiraBridge MCU XT 1" ...); a further port "<name> Keys" carries
+        learned keys. In Logic Pro add one Mackie Control and one Mackie Control XT per extra
+        block and select the matching ports. The layout is saved and restored after a restart.
         """
-        arguments: dict[str, Any] = {"action": action}
+        arguments: dict[str, Any] = {"action": action, "blocks": blocks}
         if name is not None:
             arguments["name"] = name
         return await task_request(
@@ -171,21 +189,24 @@ def register_midi_tools(server, bridge, identity, task_request, safe, read):
         idempotency_key: str,
         ctx: Context,
         name: str | None = None,
-        strip: int | None = None,
+        fader: int | None = None,
+        block: int | None = None,
         position: float | None = None,
         delta: int | None = None,
     ) -> dict[str, Any]:
         """Operate the virtual MCU surface: press a button, move a fader, turn a V-Pot or jog.
 
-        button takes `name` (play, stop, record, rewind, rec1, solo3, mute2, select1, shift,
-        bank_left, ...); fader takes `strip` 0-7 (8 is master) and `position` 0.0-1.0;
-        vpot takes `strip` 0-7 and a non-zero `delta`; jog takes `delta`. `sent` confirms
-        transport only; read `midi_mcu_state` to see whether the host reacted.
+        button takes `name` (play, stop, record, save, rec1, solo3, mute2, select1, shift,
+        bank_left, ...) and optionally `block` for per-strip buttons of an XT block; fader
+        takes `fader` 0-31 (32 is master) and `position` 0.0-1.0; vpot takes `fader` and a
+        non-zero `delta`; jog takes `delta`. Fader numbers are global across blocks.
+        `sent` confirms transport only; read `midi_mcu_state` for what Logic reported back.
         """
         arguments: dict[str, Any] = {"action": action}
         for key, value in (
             ("name", name),
-            ("strip", strip),
+            ("fader", fader),
+            ("block", block),
             ("position", position),
             ("delta", delta),
         ):
@@ -197,6 +218,171 @@ def register_midi_tools(server, bridge, identity, task_request, safe, read):
                 idempotency_key=idempotency_key,
                 operation="midi.mcu.act",
                 arguments=arguments,
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=read)
+    def midi_key_status(ctx: Context) -> dict[str, Any]:
+        """List the virtual keys and the port learned keys are sent on."""
+
+        def action():
+            bridge.security.authorize(identity(ctx), "midi.key.status")
+            return bridge.midi.key_status()
+
+        return safe(action)
+
+    @server.tool(annotations=write)
+    async def midi_key_set(
+        id: str,
+        kind: Literal["mcu", "learn"],
+        task_id: str,
+        idempotency_key: str,
+        ctx: Context,
+        label: str = "",
+        button: str | None = None,
+    ) -> dict[str, Any]:
+        """Create or replace a virtual key.
+
+        kind `mcu` triggers an MCU function directly (`button`, for example `save`). Kind
+        `learn` gets its own note on channel 16 of the keys port: in Logic Pro open the Key
+        Commands window, choose the command (for example New Empty Project), click Learn New
+        Assignment, then call `midi_key_press`. The note stays stable when the key is edited.
+        """
+        arguments: dict[str, Any] = {"id": id, "kind": kind, "label": label}
+        if button is not None:
+            arguments["button"] = button
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.key.set",
+                arguments=arguments,
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=remove)
+    async def midi_key_remove(
+        id: str, task_id: str, idempotency_key: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Delete a virtual key. Logic keeps its learned assignment until you clear it there."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.key.remove",
+                arguments={"id": id},
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=act)
+    async def midi_key_press(
+        id: str, task_id: str, idempotency_key: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Press a virtual key once. If Logic opens a dialog (for example a save dialog), that
+        stays a separate decision: this tool never confirms or answers it."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.key.press",
+                arguments={"id": id},
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=read)
+    def midi_automation_status(ctx: Context) -> dict[str, Any]:
+        """List stored fader curves and the state of the current or last pass."""
+
+        def action():
+            bridge.security.authorize(identity(ctx), "midi.automation.status")
+            return bridge.midi.automation_status()
+
+        return safe(action)
+
+    @server.tool(annotations=write)
+    async def midi_curve_set(
+        name: str,
+        points: list[list[float]],
+        task_id: str,
+        idempotency_key: str,
+        ctx: Context,
+        interpolation: Literal["linear", "step"] = "linear",
+    ) -> dict[str, Any]:
+        """Store a fader curve: `points` is [[time_ms, value 0.0-1.0], ...], strictly rising
+        in time. A curve belongs to no fader; bind it to faders in `midi_automation_play`."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.automation.curve_set",
+                arguments={
+                    "name": name,
+                    "points": [[int(t) if float(t).is_integer() else t, v] for t, v in points],
+                    "interpolation": interpolation,
+                },
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=remove)
+    async def midi_curve_remove(
+        name: str, task_id: str, idempotency_key: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Delete a stored curve."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.automation.curve_remove",
+                arguments={"name": name},
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=act)
+    async def midi_automation_play(
+        runs: list[dict[str, Any]],
+        task_id: str,
+        idempotency_key: str,
+        ctx: Context,
+        rate_hz: int = 50,
+        touch: bool = True,
+    ) -> dict[str, Any]:
+        """Play one pass that moves several faders on a shared timeline.
+
+        `runs` is [{"fader": 0-31 or 32 for master, "curve": name, "offset_ms": 0}, ...];
+        each fader may appear once. With `touch` (default) each fader is touched before and
+        released after its curve, so Logic in Touch automation mode records the movement
+        as an editable curve; put the track in Touch mode in Logic yourself. The tool returns
+        when the pass has started; poll `midi_automation_status`, stop with
+        `midi_automation_stop`. Moves are sent MIDI; check `midi_mcu_state` feedback to see
+        what Logic reported back.
+        """
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.automation.play",
+                arguments={"runs": runs, "rate_hz": rate_hz, "touch": touch},
+            ),
+            ctx,
+        )
+
+    @server.tool(annotations=write)
+    async def midi_automation_stop(
+        task_id: str, idempotency_key: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Stop the running pass and release every fader it still holds touched."""
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="midi.automation.stop",
+                arguments={},
             ),
             ctx,
         )

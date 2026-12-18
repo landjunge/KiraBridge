@@ -12,17 +12,23 @@ host is listed in docs/MIDI-ROUTER-MCU.md.
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 SYSEX_START, SYSEX_END = 0xF0, 0xF7
-HEADER = (0x00, 0x00, 0x66, 0x14)  # Mackie Designs, device ID 0x14: Mackie Control
+MANUFACTURER = (0x00, 0x00, 0x66)  # Mackie Designs
+DEVICE_MAIN = 0x14  # Mackie Control: eight strips plus master
+DEVICE_XT = 0x15  # Mackie Control XT extension: eight strips, no master
+HEADER = (*MANUFACTURER, DEVICE_MAIN)
 STRIPS = 8
 FADERS = 9  # eight strips plus master
 FADER_MAX = 16383
 LCD_COLUMNS = 56
 LCD_SIZE = 112
 SERIAL = b"KIRABR1"  # exactly 7 ASCII bytes; identifies this virtual surface to the host
+FADER_TOLERANCE = 0.01  # a reported value this close to the sent one counts as the same
 
 CMD_DEVICE_QUERY = 0x00
 CMD_HOST_QUERY = 0x01
@@ -67,8 +73,10 @@ def led_state(velocity: int) -> str:
     return LED_STATES.get(velocity, "blink")
 
 
-def sysex(command: int, payload: bytes | tuple[int, ...] = ()) -> list[int]:
-    return [SYSEX_START, *HEADER, command, *payload, SYSEX_END]
+def sysex(
+    command: int, payload: bytes | tuple[int, ...] = (), device: int = DEVICE_MAIN
+) -> list[int]:
+    return [SYSEX_START, *MANUFACTURER, device, command, *payload, SYSEX_END]
 
 
 def button_message(name: str, pressed: bool) -> list[int]:
@@ -131,6 +139,9 @@ def validate_sysex(data: list[int] | tuple[int, ...]) -> tuple[int, ...]:
 class McuSurface:
     """State of the virtual surface as last told by the host, plus its handshake."""
 
+    device_id: int = DEVICE_MAIN
+    serial: bytes = SERIAL
+    clock: Callable[[], float] = field(default=time.time, repr=False, compare=False)
     revision: int = 0
     handshake: str = "waiting"  # waiting -> query_sent -> confirmed
     faders: list[int] = field(default_factory=lambda: [0] * FADERS)
@@ -146,6 +157,31 @@ class McuSurface:
         default_factory=lambda: {"received": 0, "ignored": 0, "sysex_unhandled": 0}
     )
     challenge: tuple[int, ...] = (0x31, 0x25, 0x4B, 0x07)
+    # What this surface told the host versus what the host reported back, kept apart.
+    sent_faders: dict[int, dict[str, float]] = field(default_factory=dict)
+    reported_faders: dict[int, float] = field(default_factory=dict)  # strip -> time
+    sent_buttons: dict[str, dict[str, Any]] = field(default_factory=dict)
+    led_times: dict[int, float] = field(default_factory=dict)  # note -> time
+
+    def __post_init__(self) -> None:
+        if self.device_id not in (DEVICE_MAIN, DEVICE_XT):
+            raise ValueError("MCU device id must be 0x14 (main) or 0x15 (XT)")
+        if len(self.serial) != 7:
+            raise ValueError("MCU serial must be exactly 7 bytes")
+        if self.device_id == DEVICE_XT:
+            self.faders = self.faders[:STRIPS]
+
+    @property
+    def fader_count(self) -> int:
+        return len(self.faders)
+
+    def note_sent_fader(self, strip: int, position: float) -> None:
+        self.sent_faders[strip] = {"value": position, "at": self.clock()}
+        self._changed()
+
+    def note_sent_button(self, name: str, pressed: bool) -> None:
+        self.sent_buttons[name] = {"pressed": pressed, "at": self.clock()}
+        self._changed()
 
     def _changed(self) -> None:
         self.revision += 1
@@ -162,9 +198,11 @@ class McuSurface:
         channel = status & 0x0F
         if kind in (0x90, 0x80) and len(data) == 3 and channel == 0:
             self.leds[data[1]] = 0 if kind == 0x80 else data[2]
+            self.led_times[data[1]] = self.clock()
             self._changed()
-        elif kind == 0xE0 and len(data) == 3 and channel < FADERS:
+        elif kind == 0xE0 and len(data) == 3 and channel < self.fader_count:
             self.faders[channel] = data[1] | (data[2] << 7)
+            self.reported_faders[channel] = self.clock()
             self._changed()
         elif kind == 0xB0 and len(data) == 3:
             self._receive_control(channel, data[1], data[2])
@@ -199,20 +237,20 @@ class McuSurface:
         except ValueError:
             self.counters["ignored"] += 1
             return []
-        if tuple(body[:4]) != HEADER:
+        if tuple(body[:4]) != (*MANUFACTURER, self.device_id):
             self.counters["ignored"] += 1
             return []
         command, payload = body[4] if len(body) > 4 else None, body[5:]
         if command == CMD_DEVICE_QUERY:
             self.handshake = "query_sent"
             self._changed()
-            return [sysex(CMD_HOST_QUERY, [*SERIAL, *self.challenge])]
-        if command == CMD_HOST_REPLY and len(payload) == 11 and bytes(payload[:7]) == SERIAL:
+            return [sysex(CMD_HOST_QUERY, [*self.serial, *self.challenge], self.device_id)]
+        if command == CMD_HOST_REPLY and len(payload) == 11 and bytes(payload[:7]) == self.serial:
             # The response code is not verified: hosts are known to accept any confirmation,
             # and this virtual surface has no security reason to refuse a host.
             self.handshake = "confirmed"
             self._changed()
-            return [sysex(CMD_HOST_CONFIRM, SERIAL)]
+            return [sysex(CMD_HOST_CONFIRM, self.serial, self.device_id)]
         if command == CMD_LCD and payload:
             offset = payload[0]
             text = bytes(payload[1:]).decode("ascii", "replace")
@@ -228,10 +266,10 @@ class McuSurface:
         return []
 
     def reset(self) -> None:
-        keep = (self.handshake, self.revision, self.counters)
-        fresh = McuSurface()
+        keep = (self.handshake, self.revision, self.counters, self.sent_faders, self.sent_buttons)
+        fresh = McuSurface(self.device_id, self.serial, self.clock)
         self.__dict__.update(fresh.__dict__)
-        self.handshake, self.revision, self.counters = keep
+        (self.handshake, self.revision, self.counters, self.sent_faders, self.sent_buttons) = keep
         self._changed()
 
     def display(self) -> dict[str, Any]:
@@ -270,4 +308,45 @@ class McuSurface:
             "display": self.display(),
             "timecode": self.timecode_text(),
             "counters": dict(self.counters),
+            "feedback": self.feedback(),
+        }
+
+    def fader_feedback(self, strip: int) -> dict[str, Any]:
+        """Sent and reported are separate: `sent` is transport, `reported` is the host."""
+        reported = round(self.faders[strip] / FADER_MAX, 4)
+        reported_at = self.reported_faders.get(strip)
+        sent = self.sent_faders.get(strip)
+        if sent is None:
+            state = "nothing_sent"
+        elif reported_at is None or reported_at < sent["at"]:
+            state = "sent_not_reported"
+        elif abs(reported - sent["value"]) <= FADER_TOLERANCE:
+            state = "reported_same"
+        else:
+            state = "reported_different"
+        return {
+            "sent": None if sent is None else round(sent["value"], 4),
+            "sent_at": None if sent is None else sent["at"],
+            "reported": reported if reported_at is not None else None,
+            "reported_at": reported_at,
+            "state": state,
+        }
+
+    def button_feedback(self, name: str) -> dict[str, Any]:
+        sent = self.sent_buttons[name]
+        note = BUTTONS[name]
+        led_at = self.led_times.get(note)
+        reported = led_at is not None and led_at >= sent["at"]
+        return {
+            "sent_pressed": sent["pressed"],
+            "sent_at": sent["at"],
+            "led": led_state(self.leds.get(note, 0)) if led_at is not None else None,
+            "led_at": led_at,
+            "state": "led_reported_after_send" if reported else "sent_no_led_change",
+        }
+
+    def feedback(self) -> dict[str, Any]:
+        return {
+            "faders": [self.fader_feedback(i) for i in range(self.fader_count)],
+            "buttons": {name: self.button_feedback(name) for name in sorted(self.sent_buttons)},
         }

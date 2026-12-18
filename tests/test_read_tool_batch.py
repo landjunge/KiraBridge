@@ -131,7 +131,13 @@ async def test_advisory_read_annotation_never_grants_batch_access(bridge):
 
 @pytest.mark.parametrize(
     ("name", "arguments"),
-    [("midi_ports", {}), ("midi_router_status", {}), ("midi_mcu_state", {})],
+    [
+        ("midi_ports", {}),
+        ("midi_router_status", {}),
+        ("midi_mcu_state", {}),
+        ("midi_key_status", {}),
+        ("midi_automation_status", {}),
+    ],
 )
 async def test_application_reads_are_batchable_with_read_only_annotations(bridge, name, arguments):
     server = create_server(bridge)
@@ -150,6 +156,14 @@ async def test_application_reads_are_batchable_with_read_only_annotations(bridge
         "midi_router_rescan",
         "midi_mcu_control",
         "midi_mcu_act",
+        "midi_router_enable",
+        "midi_key_set",
+        "midi_key_remove",
+        "midi_key_press",
+        "midi_curve_set",
+        "midi_curve_remove",
+        "midi_automation_play",
+        "midi_automation_stop",
     ],
 )
 async def test_application_writes_never_enter_read_batch(bridge, name):

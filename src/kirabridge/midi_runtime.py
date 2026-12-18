@@ -1,9 +1,10 @@
-"""Long-lived MIDI runtime: the router's open ports and the virtual MCU surface.
+"""Long-lived MIDI runtime: router ports, the virtual MCU surface, keys and automation.
 
-`midi_router` and `mcu` decide what to do with a message; this module owns the open
-ports and threads. RtMidi calls input callbacks on its own native thread, so all shared
-state sits behind one lock and callbacks never raise. Rules and the MCU choice persist in
-`<state>/midi/runtime.json` so the same configuration returns after a bridge restart.
+`midi_router`, `mcu`, `midi_keys` and `midi_automation` decide what to do; this module owns
+the open ports, the pass thread and the saved configuration. RtMidi calls input callbacks
+on its own native thread, so callbacks read an immutable route table and never raise.
+Rules, the MCU layout, keys and curves persist in `<state>/midi/runtime.json` so the same
+configuration returns after a bridge restart.
 """
 
 from __future__ import annotations
@@ -16,84 +17,37 @@ from pathlib import Path
 from typing import Any
 
 from kirabridge.coremidi import MidiSystem
-from kirabridge.mcu import McuSurface, button_message, fader_messages, jog_message, vpot_message
+from kirabridge.midi_automation import Curve, FaderRun, plan
+from kirabridge.midi_keys import KeyBinding, KeyMap
+from kirabridge.midi_mcu_bank import MAX_BLOCKS, MCU_PORT_NAME, McuBank, close_handle
+from kirabridge.midi_player import PassPlayer
+from kirabridge.midi_poller import MidiPoller
 from kirabridge.midi_router import MidiRouter, RouteRule
 
-MCU_PORT_NAME = "KiraBridge MCU"
 STATE_VERSION = 1
 
 
-class McuDevice:
-    """The virtual surface: one published source and one published destination."""
-
-    def __init__(self, system: MidiSystem, name: str, surface: McuSurface | None = None):
-        self.name = name
-        self.surface = surface or McuSurface()
-        self.lock = threading.RLock()
-        self.send_errors = 0
-        self.last_error: str | None = None
-        self._out = system.open_virtual_output(name)
-        try:
-            self._in = system.open_virtual_input(name, self._from_host, sysex=True)
-        except BaseException:
-            self._close(self._out)
-            raise
-
-    @staticmethod
-    def _close(handle: Any) -> None:
-        try:
-            if handle.is_port_open():
-                handle.close_port()
-        except Exception:  # noqa: BLE001 - closing a dead port must not hide the first error
-            pass
-
-    def _from_host(self, event: Any, data: Any = None) -> None:
-        try:
-            with self.lock:
-                replies = self.surface.receive(list(event[0]))
-                for reply in replies:
-                    self._out.send_message(reply)
-        except Exception as exc:  # noqa: BLE001 - never raise into the native callback thread
-            self.send_errors += 1
-            self.last_error = f"{type(exc).__name__}: {exc}"
-
-    def send(self, messages: list[list[int]]) -> list[list[int]]:
-        with self.lock:
-            for message in messages:
-                self._out.send_message(message)
-        return messages
-
-    def snapshot(self) -> dict[str, Any]:
-        with self.lock:
-            return {
-                **self.surface.snapshot(),
-                "name": self.name,
-                "send_errors": self.send_errors,
-                "last_error": self.last_error,
-            }
-
-    def close(self) -> None:
-        self._close(self._in)
-        self._close(self._out)
-
-
 class MidiRuntime:
-    """Rules, open router ports and the optional MCU device behind one lock."""
+    """Rules, open router ports, the MCU surface, keys and curves behind one lock."""
 
     def __init__(self, system_factory: Callable[[], MidiSystem], state_file: Path | None = None):
         self._system_factory = system_factory
         self._state_file = state_file
         self._lock = threading.RLock()
+        self.poller = MidiPoller()
         self.router = MidiRouter()
+        self.keys = KeyMap()
+        self.curves: dict[str, Curve] = {}
         self._inputs: dict[str, Any] = {}
         self._outputs: dict[str, Any] = {}
         self._problems: dict[str, str] = {}
         # Immutable snapshot read by native callback threads without taking the lock:
         # closing a port can wait for a running callback, so a callback must never wait for us.
         self._routes: dict[str, tuple[tuple[RouteRule, Any, Any], ...]] = {}
-        self._mcu_wanted: str | None = None
-        self.mcu: McuDevice | None = None
+        self._mcu_wanted: dict[str, Any] | None = None  # {"name": str, "blocks": int}
+        self.bank: McuBank | None = None
         self.mcu_error: str | None = None
+        self.player: PassPlayer | None = None
         self.started = False
         self.load_error: str | None = None
 
@@ -106,9 +60,22 @@ class MidiRuntime:
             if data.get("version") != STATE_VERSION:
                 raise ValueError("unsupported MIDI runtime state version")
             rules = [RouteRule.from_dict(item) for item in data.get("rules", [])]
+            keys = [KeyBinding.from_dict(item) for item in data.get("keys", [])]
+            curves = [Curve.from_dict(item) for item in data.get("curves", [])]
             mcu = data.get("mcu")
-            if mcu is not None and not (isinstance(mcu, str) and 0 < len(mcu) <= 64):
-                raise ValueError("invalid MCU port name")
+            if mcu is not None:
+                if not (
+                    isinstance(mcu, dict)
+                    and set(mcu) == {"name", "blocks"}
+                    and isinstance(mcu["name"], str)
+                    and 0 < len(mcu["name"]) <= 64
+                    and type(mcu["blocks"]) is int
+                    and 1 <= mcu["blocks"] <= MAX_BLOCKS
+                ):
+                    raise ValueError("invalid MCU layout")
+            loaded = KeyMap()
+            for binding in keys:
+                loaded.load(binding)
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             # Keep the unreadable file untouched; the user can repair or remove it.
             self.load_error = f"{type(exc).__name__}: {exc}"
@@ -116,6 +83,8 @@ class MidiRuntime:
         with self._lock:
             for rule in rules:
                 self.router.set(rule)
+            self.keys = loaded
+            self.curves = {curve.name: curve for curve in curves}
             self._mcu_wanted = mcu
 
     def _save(self) -> None:
@@ -124,6 +93,8 @@ class MidiRuntime:
         data = {
             "version": STATE_VERSION,
             "rules": [r.to_dict() for r in self.router.rules.values()],
+            "keys": self.keys.describe(),
+            "curves": [c.to_dict() for c in self.curves.values()],
             "mcu": self._mcu_wanted,
         }
         self._state_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -133,35 +104,48 @@ class MidiRuntime:
             json.dump(data, handle, indent=2, sort_keys=True)
         os.replace(temporary, self._state_file)
 
+    def _commit(self, mutate: Callable[[], None], undo: Callable[[], None]) -> None:
+        """Apply a change and save it; if saving fails the change is taken back."""
+        mutate()
+        try:
+            self._save()
+        except BaseException:
+            undo()
+            raise
+
     # ---- lifecycle ---------------------------------------------------------------------
     def start(self) -> dict[str, Any]:
         """Restore persisted configuration. Failures are recorded, never raised."""
         with self._lock:
             self.load()
             self.started = True
-            if self.router.rules or self._mcu_wanted:
+            if self.router.rules:
                 self._sync()
-                if self._mcu_wanted:
-                    self._open_mcu(self._mcu_wanted)
+            if self._mcu_wanted:
+                self._open_mcu(**self._mcu_wanted)
             return self.status()
 
     def stop(self) -> None:
         with self._lock:
             self.started = False
+            self._stop_pass()
             self._close_all()
             self._close_mcu()
+            self.poller.close()
 
     def _close_all(self) -> None:
         self._routes = {}
+        for name in list(self._inputs):
+            self.poller.remove(("router", name))
         for handle in (*self._inputs.values(), *self._outputs.values()):
-            McuDevice._close(handle)
+            close_handle(handle)
         self._inputs.clear()
         self._outputs.clear()
 
     def _close_mcu(self) -> None:
-        if self.mcu is not None:
-            self.mcu.close()
-            self.mcu = None
+        if self.bank is not None:
+            self.bank.close()
+            self.bank = None
 
     # ---- router ------------------------------------------------------------------------
     def _sync(self) -> None:
@@ -169,9 +153,10 @@ class MidiRuntime:
         wanted_in = {r.source for r in self.router.rules.values() if r.enabled}
         wanted_out = {r.target for r in self.router.rules.values() if r.enabled}
         for name in set(self._inputs) - wanted_in:
-            McuDevice._close(self._inputs.pop(name))
+            self.poller.remove(("router", name))
+            close_handle(self._inputs.pop(name))
         for name in set(self._outputs) - wanted_out:
-            McuDevice._close(self._outputs.pop(name))
+            close_handle(self._outputs.pop(name))
         problems: dict[str, str] = {}
         try:
             system = self._system_factory()
@@ -181,7 +166,9 @@ class MidiRuntime:
             return
         for name in sorted(wanted_in - set(self._inputs)):
             try:
-                self._inputs[name] = system.open_input(name, self._input_callback(name))
+                handle = system.open_input(name)
+                self._inputs[name] = handle
+                self.poller.add(("router", name), handle, self._input_callback(name))
             except Exception as exc:  # noqa: BLE001
                 problems[f"input:{name}"] = f"{type(exc).__name__}: {exc}"
         for name in sorted(wanted_out - set(self._outputs)):
@@ -201,9 +188,9 @@ class MidiRuntime:
                 )
         self._routes = {source: tuple(items) for source, items in table.items()}
 
-    def _input_callback(self, source: str) -> Callable[[Any, Any], None]:
-        def callback(event: Any, data: Any = None) -> None:
-            self.dispatch(source, list(event[0]))
+    def _input_callback(self, source: str) -> Callable[[list[int]], None]:
+        def callback(message: list[int]) -> None:
+            self.dispatch(source, message)
 
         return callback
 
@@ -229,15 +216,23 @@ class MidiRuntime:
     def set_rule(self, rule: RouteRule) -> dict[str, Any]:
         with self._lock:
             previous = self.router.rules.get(rule.id)
-            self.router.set(rule)
-            try:
-                self._save()
-            except BaseException:
-                if previous is None:
-                    self.router.remove(rule.id)
-                else:
-                    self.router.set(previous)
-                raise
+            self._commit(
+                lambda: self.router.set(rule),
+                lambda: (
+                    self.router.remove(rule.id) if previous is None else self.router.set(previous)
+                ),
+            )
+            self._sync()
+            return self.status()
+
+    def enable_rule(self, rule_id: str, enabled: bool) -> dict[str, Any]:
+        """Switch one saved route on or off without redefining it."""
+        with self._lock:
+            previous = self.router.rules.get(rule_id)
+            if previous is None:
+                raise ValueError(f"Route {rule_id!r} does not exist")
+            changed = RouteRule.from_dict({**previous.to_dict(), "enabled": enabled})
+            self._commit(lambda: self.router.set(changed), lambda: self.router.set(previous))
             self._sync()
             return self.status()
 
@@ -246,12 +241,7 @@ class MidiRuntime:
             previous = self.router.rules.get(rule_id)
             if previous is None:
                 raise ValueError(f"Route {rule_id!r} does not exist")
-            self.router.remove(rule_id)
-            try:
-                self._save()
-            except BaseException:
-                self.router.set(previous)
-                raise
+            self._commit(lambda: self.router.remove(rule_id), lambda: self.router.set(previous))
             self._sync()
             return self.status()
 
@@ -260,40 +250,54 @@ class MidiRuntime:
         with self._lock:
             self._close_all()
             self._sync()
-            if self._mcu_wanted and self.mcu is None:
-                self._open_mcu(self._mcu_wanted)
+            if self._mcu_wanted and self.bank is None:
+                self._open_mcu(**self._mcu_wanted)
             return self.status()
 
-    # ---- MCU ---------------------------------------------------------------------------
-    def _open_mcu(self, name: str) -> None:
+    # ---- MCU surface -------------------------------------------------------------------
+    def _open_mcu(self, name: str, blocks: int) -> None:
         try:
-            self.mcu = McuDevice(self._system_factory(), name)
+            self.bank = McuBank(self._system_factory(), self.poller, name, blocks)
             self.mcu_error = None
         except Exception as exc:  # noqa: BLE001
-            self.mcu = None
+            self.bank = None
             self.mcu_error = f"{type(exc).__name__}: {exc}"
 
-    def mcu_start(self, name: str = MCU_PORT_NAME) -> dict[str, Any]:
+    def mcu_start(self, name: str = MCU_PORT_NAME, blocks: int = 1) -> dict[str, Any]:
+        """Publish `blocks` MCU/XT blocks of eight faders. Changing the layout reopens them."""
         with self._lock:
-            if self.mcu is not None:
-                if self.mcu.name != name:
-                    raise ValueError(f"The MCU surface is already running as {self.mcu.name!r}")
+            if not isinstance(name, str) or not 0 < len(name) <= 64:
+                raise ValueError("MCU port name must be 1-64 characters")
+            if type(blocks) is not int or not 1 <= blocks <= MAX_BLOCKS:
+                raise ValueError(f"MCU blocks must be a whole number from 1 to {MAX_BLOCKS}")
+            wanted = {"name": name, "blocks": blocks}
+            if self.bank is not None and self._mcu_wanted == wanted:
                 return self.mcu_status()
-            self._mcu_wanted = name
-            self._open_mcu(name)
-            if self.mcu is None:
-                self._mcu_wanted = None
-                raise RuntimeError(self.mcu_error or "MCU surface could not start")
+            previous = self._mcu_wanted
+            self._stop_pass()
+            self._close_mcu()
+            self._mcu_wanted = wanted
+            self._open_mcu(name, blocks)
+            if self.bank is None:
+                error = self.mcu_error
+                self._mcu_wanted = previous
+                if previous:
+                    self._open_mcu(**previous)  # keep the surface the user already had
+                self.mcu_error = error
+                raise RuntimeError(error or "MCU surface could not start")
             try:
                 self._save()
             except BaseException:
                 self._close_mcu()
-                self._mcu_wanted = None
+                self._mcu_wanted = previous
+                if previous:
+                    self._open_mcu(**previous)
                 raise
             return self.mcu_status()
 
     def mcu_stop(self) -> dict[str, Any]:
         with self._lock:
+            self._stop_pass()
             self._close_mcu()
             self._mcu_wanted = None
             self.mcu_error = None
@@ -302,30 +306,120 @@ class MidiRuntime:
 
     def mcu_status(self) -> dict[str, Any]:
         with self._lock:
-            if self.mcu is None:
+            if self.bank is None:
                 return {"running": False, "error": self.mcu_error, "wanted": self._mcu_wanted}
-            return {"running": True, "error": None, **self.mcu.snapshot()}
+            return {"running": True, "error": None, **self.bank.snapshot()}
+
+    def _require_bank(self) -> McuBank:
+        if self.bank is None:
+            raise RuntimeError("The MCU surface is not running")
+        return self.bank
 
     def mcu_act(self, action: str, **arguments: Any) -> dict[str, Any]:
         """Send one surface gesture to the host. `sent` is transport, not a DAW effect."""
         with self._lock:
-            if self.mcu is None:
-                raise RuntimeError("The MCU surface is not running")
-            if action == "button":
-                messages = [
-                    button_message(arguments["name"], True),
-                    button_message(arguments["name"], False),
-                ]
-            elif action == "fader":
-                messages = fader_messages(arguments["strip"], arguments["position"])
-            elif action == "vpot":
-                messages = [vpot_message(arguments["strip"], arguments["delta"])]
-            elif action == "jog":
-                messages = [jog_message(arguments["delta"])]
-            else:
-                raise ValueError(f"Unknown MCU action {action!r}")
-            sent = self.mcu.send(messages)
+            sent = self._require_bank().act(action, **arguments)
             return {"state": "sent", "action": action, "messages": sent}
+
+    # ---- keys --------------------------------------------------------------------------
+    def key_set(self, key_id: str, kind: str, label: str = "", button: str | None = None):
+        with self._lock:
+            before = dict(self.keys.keys)
+            holder: dict[str, KeyBinding] = {}
+
+            def apply() -> None:
+                holder["binding"] = self.keys.set(key_id, kind, label=label, button=button)
+
+            def undo() -> None:
+                self.keys.keys = before
+
+            self._commit(apply, undo)
+            return holder["binding"].to_dict()
+
+    def key_remove(self, key_id: str) -> dict[str, Any]:
+        with self._lock:
+            if key_id not in self.keys.keys:
+                raise ValueError(f"Key {key_id!r} does not exist")
+            before = dict(self.keys.keys)
+            self._commit(
+                lambda: self.keys.remove(key_id), lambda: setattr(self.keys, "keys", before)
+            )
+            return self.key_status()
+
+    def key_press(self, key_id: str) -> dict[str, Any]:
+        """Send a key's trigger. It never answers a dialog Logic may open in response."""
+        with self._lock:
+            binding = self.keys.keys.get(key_id)
+            if binding is None:
+                raise ValueError(f"Key {key_id!r} does not exist")
+            return {**self._require_bank().press_key(binding), "key": key_id}
+
+    def key_status(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "keys": self.keys.describe(),
+                "keys_port": None if self.bank is None else self.bank.keys.name,
+            }
+
+    # ---- automation --------------------------------------------------------------------
+    def curve_set(self, curve: Curve) -> dict[str, Any]:
+        with self._lock:
+            previous = self.curves.get(curve.name)
+
+            def undo() -> None:
+                if previous is None:
+                    self.curves.pop(curve.name, None)
+                else:
+                    self.curves[curve.name] = previous
+
+            self._commit(lambda: self.curves.__setitem__(curve.name, curve), undo)
+            return self.automation_status()
+
+    def curve_remove(self, name: str) -> dict[str, Any]:
+        with self._lock:
+            previous = self.curves.get(name)
+            if previous is None:
+                raise ValueError(f"Curve {name!r} does not exist")
+            if self.player is not None and self.player.running:
+                raise RuntimeError("A pass is running; stop it before deleting curves")
+            self._commit(
+                lambda: self.curves.pop(name), lambda: self.curves.__setitem__(name, previous)
+            )
+            return self.automation_status()
+
+    def automation_play(
+        self, runs: list[FaderRun], *, rate_hz: int = 50, touch: bool = True
+    ) -> dict[str, Any]:
+        """Start one pass that moves every listed fader on a shared timeline."""
+        with self._lock:
+            bank = self._require_bank()
+            if self.player is not None and self.player.running:
+                raise RuntimeError("A pass is already running; stop it first")
+            bank.check_faders([run.fader for run in runs])
+            steps = plan(self.curves, runs, rate_hz=rate_hz, touch=touch)
+            label = ",".join(f"{run.fader}:{run.curve}" for run in runs)
+            self.player = PassPlayer(steps, bank.step, bank.release, label=label)
+            self.player.start()
+            return self.automation_status()
+
+    def _stop_pass(self) -> None:
+        player = self.player
+        if player is not None and player.running:
+            player.stop()
+
+    def automation_stop(self) -> dict[str, Any]:
+        with self._lock:
+            self._stop_pass()
+            return self.automation_status()
+
+    def automation_status(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "curves": [
+                    {**c.to_dict(), "duration_ms": c.duration_ms} for c in self.curves.values()
+                ],
+                "pass": None if self.player is None else self.player.status(),
+            }
 
     # ---- status ------------------------------------------------------------------------
     def status(self) -> dict[str, Any]:

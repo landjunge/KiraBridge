@@ -125,8 +125,10 @@ class MidiSystem:
 
         RtMidi drops SysEx, timing and active-sensing messages by default; `sysex=True`
         keeps SysEx. The callback is `callback(event, data)` with `event == (bytes, delta)`.
+        Without a callback the port queues messages for `get_message()`; prefer that for
+        long-lived inputs (see `midi_poller`: callback mode can deadlock on open/close).
         """
-        if not callable(callback):
+        if callback is not None and not callable(callback):
             raise TypeError("callback must be callable")
         port = self._port("input", index, name)
         midi = self._new_input()
@@ -136,7 +138,8 @@ class MidiSystem:
             if port.index >= len(opened) or opened[port.index] != port.name:
                 raise ValueError("MIDI input changed while opening")
             midi.ignore_types(sysex=not sysex, timing=True, active_sense=True)
-            midi.set_callback(callback)
+            if callback is not None:
+                midi.set_callback(callback)
         except BaseException:
             if midi.is_port_open():
                 midi.close_port()
@@ -152,7 +155,7 @@ class MidiSystem:
             raise ValueError(f"MIDI {direction} port name {name!r} is ambiguous")
         return matches[0]["index"]
 
-    def open_input(self, name: str, callback: Any, *, sysex: bool = False) -> Any:
+    def open_input(self, name: str, callback: Any = None, *, sysex: bool = False) -> Any:
         """Open the input called `name` and keep it open; the caller closes the handle."""
         return self.receive(self.resolve("input", name), name, callback, sysex=sysex)
 
@@ -182,15 +185,16 @@ class MidiSystem:
             raise
         return midi
 
-    def open_virtual_input(self, name: str, callback: Any, *, sysex: bool = True) -> Any:
+    def open_virtual_input(self, name: str, callback: Any = None, *, sysex: bool = True) -> Any:
         """Publish a virtual MIDI *destination* other applications can send to."""
-        if not callable(callback):
+        if callback is not None and not callable(callback):
             raise TypeError("callback must be callable")
         midi = self._new_input()
         try:
             midi.open_virtual_port(name)
             midi.ignore_types(sysex=not sysex, timing=True, active_sense=True)
-            midi.set_callback(callback)
+            if callback is not None:
+                midi.set_callback(callback)
         except BaseException:
             if midi.is_port_open():
                 midi.close_port()
