@@ -47,6 +47,17 @@ Tastenbeschriftung oder Tastenposition passend zur Aufgabe. Bei Konflikten
 kläre, welche Belegung der Nutzer ersetzen möchte. Prüfe anschließend die
 Zuordnung und übe den Befehl an einem separaten Projekt. [Apple-Anleitung zu eigenen Logic-Shortcuts](https://support.apple.com/de-de/101929)
 
+## Mikrofonie, Gesang und Synths
+
+Lade zuerst nur den passenden Ablauf über `logic_knowledge(card_id=…)`:
+`workflow-vocal-genie` für Aufnahme bis Textverständlichkeit,
+`workflow-synth-klangwahl` für Bass, Leads, Flächen und rhythmische Synths,
+`workflow-live-filter-automation` für Filtergesten im Live-Set.
+Die Karten trennen Musikerpraxis und übertragbare Hörversuche von
+Logic-Werkzeugen und einer tatsächlich geprüften Reglerbelegung.
+Eine Kurve ist erst ausgeführt, wenn Zielparameter, Rücklesen und
+Wiedergabe belegt sind. Das kann nicht aus der Klangkarte abgeleitet werden.
+
 ## Ein separates Projekt erzeugen
 
 Die KI wählt die Technik und formuliert einen eindeutigen Plan. Ermittle mit

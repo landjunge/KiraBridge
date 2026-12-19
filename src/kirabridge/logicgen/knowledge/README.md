@@ -21,6 +21,40 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 - [Pink Floyd · Überblendung als Arrangement](cards/pink-floyd-album-ueberblendung.md)
 - [Conrad Pope · Motiv vom Cello ans Horn übergeben](cards/pope-instrumentenuebergabe.md)
 
+## Mikrofonie und Gesang
+
+- [Bruce Kaphan · Popps vor dem Mikro abfangen](cards/kaphan-mikrofon-plosive.md)
+- [Paul White · Weniger Zimmer auf der Gesangsspur](cards/white-mikrofon-raumreflexion.md)
+- [Shure-Anwendungstechnik · Abstand als Klangregler](cards/shure-mikrofonabstand-gesang.md)
+- [Sylvia Massy · Gesang nach Phrasen compen](cards/massy-gesang-takes-comping.md)
+- [Mike Senior · Zischlaute behandeln, Stimme hell lassen](cards/senior-zischlaute-selektiv.md)
+- [Julian Rodgers · Untergehende Wörter gezielt anheben](cards/rodgers-gesang-wortautomation.md)
+
+## Synthese nach Klangaufgabe
+
+- [Gordon Reid · Subtraktiven Bass unter eine Kick setzen](cards/reid-subtraktiver-kick-bass.md)
+- [Gordon Reid · Breite Fläche ohne Dauerwand](cards/reid-ensemble-pad.md)
+- [Rachel K. Collier · Ein Arp mit Luft zum Spielen](cards/collier-arp-gate-groove.md)
+- [Robert Henke · FM-Pluck mit kontrolliertem Biss](cards/henke-fm-pluck-bass.md)
+- [Hobson, Jackson und Henke · Wavetable-Lead mit begrenzter Bewegung](cards/hobson-wavetable-lead.md)
+- [Robert Henke · Granularfläche aus eigenem Klang](cards/henke-granular-textur.md)
+- [Kilbourne · Klang-Akzente statt mehr Noten](cards/kilbourne-taktmodulation.md)
+- [Gordon Reid · Synth-Kick aus Pitch-Abfall und Ausklang](cards/reid-synth-kick-pitch.md)
+
+## Filter und Automation fürs Live-Set
+
+- [Live-Filter · Tiefpass für Bass und Analog-Lead](cards/live-filter-tiefpass-bass-lead.md)
+- [Live-Filter · Hochpass, Bandpass und Notch für Flächen](cards/live-filter-hochpass-bandpass-notch.md)
+- [Roland MC-707 · Cutoff auf der Groovebox gezielt fahren](cards/live-filter-roland-mc707.md)
+- [Korg MS-20 Mini · Hoch- und Tiefpass als Klangkontur](cards/live-filter-ms20-kontur.md)
+- [dc11 · Ein klarer Live-Filtergriff mit Rückkehr](cards/live-filter-makro-kurve-rueckkehr.md)
+
+## Kurze Arbeitsabläufe
+
+- [Vocal Genie · Aufnehmen, Comping und verständlich mischen](cards/workflow-vocal-genie.md)
+- [Synth-Werkstatt · Den Patch nach seiner Aufgabe wählen](cards/workflow-synth-klangwahl.md)
+- [Live-Filter · Hörbare Vier-Takt-Automation planen](cards/workflow-live-filter-automation.md)
+
 ## Plug-in-Regler und Belegungen
 
 Pro Frage nur die passende Karte laden: Die Kurzfassung funktioniert ohne Internet. Handbuchtitel, Link und Prüfdatum belegen die Herkunft; ein später geänderter Link ändert den lokal gespeicherten Stand nicht. Technische Belegung und Hörurteil separat prüfen.
