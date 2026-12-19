@@ -51,7 +51,12 @@ Zuordnung und übe den Befehl an einem separaten Projekt. [Apple-Anleitung zu ei
 
 Die KI wählt die Technik und formuliert einen eindeutigen Plan. Ermittle mit
 `logic_library` die exakten, lokal aufgelösten Katalog-IDs und ihre Sample-
-Abhängigkeiten. Wähle eine passende Logic-Vorlage und prüfe den Plan mit
+Abhängigkeiten. `logic_library(status=true)` zeigt Logic-Version und
+Abgleichstand; `kind="stock"` durchsucht das passende Werksprofil, nicht den
+persönlichen Bestand. Für lokale MIDI-Dateien, Loops und Plug-ins siehe
+[Bibliothek und Versionsabgleich](BIBLIOTHEK.md). Eine installierte Komponente
+belegt kein Mapping und eine Werkseintrags-ID ersetzt keine lokale Preset-ID.
+Wähle eine passende Logic-Vorlage und prüfe den Plan mit
 `logic_project_check`. Leite aus den Klangkarten nur die für das Stück
 gewünschten Noten, Instrumente und Effekte ab. Kompressorwerte aus einer
 Karte sind Ausgangspunkte für den beschriebenen Hörversuch.

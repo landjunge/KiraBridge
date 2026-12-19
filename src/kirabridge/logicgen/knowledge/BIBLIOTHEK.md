@@ -3,7 +3,20 @@
 ## Zwei unterschiedliche Fragen
 
 - **Was kann Logic Pro 12.2 grundsätzlich?** `logic-12.2-stock-catalog.json` enthält Namen, Typ, Funktion, Reglerhinweis, Prüfschritt, Quelle, Architekturhinweise und die passende `card_id`. Der bestehende Aufruf `logic_knowledge(card_id="…")` liefert die kurze Klangkarte ohne Handbuchabruf. Ein ausgefallener Link verhindert die Benutzung der Karte nicht.
-- **Was liegt auf diesem Mac?** Der bestehende `logic_library`-Katalog bleibt zuständig für aufgelöste Patches, Presets, Sampler-Instrumente und Sample-Abhängigkeiten. Der getrennte lokale Metadatenexport `~/Library/Application Support/KiraBridge/logicgen/logic-library-local.json` deckt zusätzlich Apple Loops, Standard- und Nutzer-Bibliotheksordner, Step-Sequencer-Dateien und lose MIDI-Dateien im expliziten MIDI-Bibliotheksordner ab. Das ist eine datierte Beobachtung, keine dauernd aktualisierte Liste und noch kein Teil der Tool-Suche von `logic_library`. Nur Metadaten, keine Mediendateien und keine Inventardaten ins Repo.
+- **Was liegt auf diesem Mac?** `logic_library` nutzt den lokalen SQLite-Katalog im KiraBridge-Benutzerprofil für Patches, Presets, Sampler-Instrumente und Sample-Abhängigkeiten; zusätzlich gibt es Treffer für Apple Loops, MIDI-Dateien, Step-Sequencer-Dateien, Projektvorlagen und AU-Komponenten. Der ältere separate JSON-Export ist nur eine Momentaufnahme, nicht die Quelle der neuen Suche. Neu erfasste persönliche Metadaten und Zusatzordner liefert das Tool nur in den für den Aufrufer freigegebenen Pfaden.
+
+## Modell für den automatischen Abgleich
+
+- **Werkswissen:** Logic-Version und Build kommen aus der installierten App. Ein mitgelieferter, passender Katalog liefert die Offline-Klangkarten. Gibt es für die Version noch keinen Katalog, bleiben erkannte Neuerungen als lokal entdeckt gekennzeichnet; die nächstgelegene Versionsdokumentation wird nicht als Beleg ausgegeben. Ein Werks-Preset-Ordner ist ein Fundhinweis, keine vollständige Liste aller internen Werkzeuge.
+- **Persönlicher Bestand:** Der Index auf diesem Mac erfasst Metadaten von Sounds, Audiodateien, Instrumenten, Plug-ins und MIDI-Inhalten aus den vorgesehenen Bibliotheken. Zusatzordner auf internen Laufwerken sind gezielt konfigurierbar; externe Datenträger und Symlinks werden nicht automatisch durchlaufen. Frühere Treffer unter nicht erreichbaren Quellen bleiben erhalten und werden als nicht verfügbar markiert, statt als gelöscht zu gelten. Es werden keine Medien kopiert und keine persönlichen Bestandsdaten ins Repository übernommen.
+- **Live-Nachweis:** Ein Dokumentationstreffer, eine installierte Komponente und ein nachgewiesenes Mapping in Logic sind drei verschiedene Dinge. Der Katalog soll keine automatische Steuerbarkeit aus Namen, Plist oder Presets ableiten.
+
+## Einstieg für Agenten
+
+- `logic_library(status=true)`: erkannte Logic-Version und Build, Status des Werksprofils und Stand des letzten Abgleichs.
+- `logic_library(kind="stock", query="Tape Delay")`: Werkzeug im passenden Werksprofil finden; für die Kurzfassung die `card_id` mit `logic_knowledge` aufrufen.
+- `logic_library(kind="midi_file", query="…")`: lokal verfügbare MIDI-Dateien suchen. Weitere Filter sind `apple_loop`, `pattern`, `project_template` und `au_component`; die bisherigen Filter bleiben bestehen.
+- Automatischer Abgleich beim ersten Zugriff und danach bei Bedarf: Versions-/Buildwechsel sofort beim nächsten Zugriff, reguläre Änderungen beim nächsten Zugriff nach fünf Minuten seit dem letzten Abgleich. Über MCP bleibt das Werksprofil sofort lesbar. `sync.state="indexing"` bedeutet, dass nur der vorige lokale Stand oder noch keine persönlichen Treffer vorliegen; erst `ready` ist der abgeschlossene Abgleich. `failed` steht für einen nicht abgeschlossenen Scan. Keine dauernde Suche über das ganze Home oder in Logic-Projekten. Für Dateiänderungen wird vorhandene Metadatenarbeit wiederverwendet.
 
 ## Eindeutige Statusgrenzen
 
