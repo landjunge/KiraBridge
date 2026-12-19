@@ -18,6 +18,15 @@
 - `logic_library(kind="midi_file", query="…")`: lokal verfügbare MIDI-Dateien suchen. Weitere Filter sind `apple_loop`, `pattern`, `project_template` und `au_component`; die bisherigen Filter bleiben bestehen.
 - Automatischer Abgleich beim ersten Zugriff und danach bei Bedarf: Versions-/Buildwechsel sofort beim nächsten Zugriff, reguläre Änderungen beim nächsten Zugriff nach fünf Minuten seit dem letzten Abgleich. Über MCP bleibt das Werksprofil sofort lesbar. `sync.state="indexing"` bedeutet, dass nur der vorige lokale Stand oder noch keine persönlichen Treffer vorliegen; erst `ready` ist der abgeschlossene Abgleich. `failed` steht für einen nicht abgeschlossenen Scan. Keine dauernde Suche über das ganze Home oder in Logic-Projekten. Für Dateiänderungen wird vorhandene Metadatenarbeit wiederverwendet.
 
+## Separat installierbare Apple-Soundpakete
+
+- `logic_library(kind="sound_pack", query="Visions")` sucht nach einem Apple-Paket. Wenn kein Paketname passt, kann ein exakter Name eines belegten Paketmitglieds zum zuständigen Paket führen. Beispiel: `Abandoned Warehouse Bass` verweist auf `Visions`. Mit der Treffer-ID im Feld `catalog_id` liest du die lokalen Nachweise und Beispiele des konkreten Pakets.
+- `logic_library(catalog_id="…", alternatives=true)` liefert bei belegter Kategorie Kandidaten, ohne den Projektplan zu ändern. Für ein konkretes Preset bleiben Typ und genaue lokale Klangfamilie maßgeblich; ein anderes Apple-Paket derselben Kategorie ist kein garantierter Klangersatz.
+- Das Apple-Verzeichnis beschreibt Paketname, Kategorie und belegte Verknüpfungen zu Werksinhalten. KiraBridge liest die bereits vorhandenen Apple-Metadaten vor Ort. Weder der allgemeine Apple-Katalog als Rohdatei noch persönliche Dateinamen oder Inhalte werden exportiert oder veröffentlicht.
+- Versionsgebundene ältere Apple-Kataloge und aktuelle Paketdefinitionen sind getrennte Quellen. Aus dem älteren Katalog werden explizite Gruppen für Sound- und Producer-Packs, Alchemy, Drums, Orchester und Weltinstrumente übernommen; das ist keine vollständige Live-Ansicht des heutigen Downloads-Angebots. Ähnlich klingende Paket- und Dateinamen ersetzen keine eindeutige Verbindung.
+- Pro Treffer unterscheiden: **von Apple gelistet**, **lokal belegt** (geprüfte Mitglieder oder andere konkrete Installationsbelege) und **Update belegt** (vergleichbare Versionsangaben für dieselbe Kennung). Fehlt ein Nachweis, gilt **unbekannt**; eine Listung ist weder Installations- noch Aktualitätsbeweis.
+- Für einen Song zuerst passende, lokal belegte Presets/Sounds anbieten. Fehlt der gewünschte Klang, Alternativen derselben Kategorie vorschlagen, nicht automatisch einsetzen. KiraBridge lädt, installiert und löscht dabei keine Soundpakete. Für eine bewusste Installation siehe [Apples Logic-12.2-Anleitung zu Soundpaketen](https://support.apple.com/en-euro/guide/logicpro/lgcp8b3abc1c/12.2/mac/15.6).
+
 ## Eindeutige Statusgrenzen
 
 - Eine Datei am erwarteten Ort heißt **vorhanden auf Platte**, nicht ladbar oder live geprüft. Ein Patch ist kein Plug-in: Er kann Instrument, Effekte und mehrere Einstellungen bündeln.

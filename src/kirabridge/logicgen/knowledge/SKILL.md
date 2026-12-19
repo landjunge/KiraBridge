@@ -56,6 +56,11 @@ Abgleichstand; `kind="stock"` durchsucht das passende Werksprofil, nicht den
 persönlichen Bestand. Für lokale MIDI-Dateien, Loops und Plug-ins siehe
 [Bibliothek und Versionsabgleich](BIBLIOTHEK.md). Eine installierte Komponente
 belegt kein Mapping und eine Werkseintrags-ID ersetzt keine lokale Preset-ID.
+Fehlt bei der Klangauswahl ein Sound, suche das belegte Apple-Paket über
+`logic_library(kind="sound_pack", query="…")` oder frage mit vorhandener
+`catalog_id` und `alternatives=true` nach lokal verfügbaren Kandidaten.
+Verwechsle Paketlistung nicht mit Installation und setze keinen Ersatz
+automatisch in den Projektplan ein.
 Wähle eine passende Logic-Vorlage und prüfe den Plan mit
 `logic_project_check`. Leite aus den Klangkarten nur die für das Stück
 gewünschten Noten, Instrumente und Effekte ab. Kompressorwerte aus einer
