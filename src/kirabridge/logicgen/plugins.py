@@ -177,6 +177,10 @@ def logic_internal_plugins(app: str = LOGIC_APP) -> list[dict[str, Any]]:
     return copy.deepcopy(_logic_internal_plugins(app))
 
 
+def clear_internal_plugin_cache() -> None:
+    _logic_internal_plugins.cache_clear()
+
+
 @functools.lru_cache(maxsize=4)
 def _logic_internal_plugins(app: str) -> list[dict[str, Any]]:
     root = os.path.join(app, APP_PLUGIN_SETTINGS)

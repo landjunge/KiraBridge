@@ -3,7 +3,7 @@
 Öffentliche API (Vertrag mit "Plan"/``api.py``):
 
 ``build_catalog(roots=None, extra_roots=(), index_path=None, full=False) -> Catalog``
-``load_catalog(index_path=None) -> Catalog`` (ohne Scan aus dem Index; scannt nur, wenn leer)
+``load_catalog(index_path=None) -> Catalog`` (Index laden oder inkrementell scannen)
 ``Catalog.get(id)`` -> dict mit ``id, kind, name, path, locations, family, articulation,
     key_range, instrument, preset_refs, samples (mit exists), missing, status`` u. a.
 ``Catalog.search(query, kind=None, family=None, limit=20, offset=0)`` -> Liste kompakter dicts
@@ -21,6 +21,7 @@ automatisch).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,10 @@ LIBRARY_BUNDLE = os.path.join(HOME, "Music/Logic Pro Library.bundle")
 ORCHESTRA_MAP = os.path.join(HOME, "Music/Kira-Orchester-Instrumente.json")
 
 KIND_FOLDERS = (
+    "Apple Loops",
+    "Projects",
+    "Step Sequencer Settings/Patterns",
+    "Step Sequencer Settings/Templates",
     "Channel Strip Settings",
     "Patches",
     "Sampler Instruments",
@@ -66,6 +71,9 @@ KIND_ORDER = {
     "ultrabeat": 8,
     "package": 9,
 }
+EXPLICIT_KINDS = {"sample", "ir", "package", "ultrabeat", "apple_loop", "project_template"}
+METADATA_KINDS = {"apple_loop", "midi_file", "pattern", "project_template", "au_component"}
+REFRESH_INTERVAL = 300
 VERIFY_KINDS = ("loaded_in_logic", "audible_verified")
 LICENSE_NOTE = (
     "Apple-Inhalte (Logic Sound Library) dürfen nur mit Logics eigener Funktion "
@@ -167,6 +175,16 @@ class Catalog:
         self.roots = roots
         self.root_by_id = {r.root_id: r for r in roots}
         self.scan_stats = scan_stats
+        stats = scan_stats or {}
+        self._unavailable = {
+            path
+            for k in ("missing_roots", "skipped_external", "skipped_symlink", "unreadable")
+            for path in stats.get(k, [])
+        }
+        self.logic = plugins_mod.logic_version()
+        self.factory = _factory_profile(self.logic.get("version"))
+        row = con.execute("SELECT value FROM meta WHERE key='last_scan'").fetchone()
+        self.last_scan = json.loads(row[0]).get("at") if row else None
         self.devs = scan_mod.internal_devices()
         self.entries: dict[str, dict[str, Any]] = {}
         self.by_path: dict[str, str] = {}
@@ -278,10 +296,19 @@ class Catalog:
                 _slug(s) for s in id_segs[:-1] + [os.path.splitext(id_segs[-1])[0]]
             )
             eid = base_id
+            if kind in METADATA_KINDS:
+                # A slug can collapse different names; keep metadata IDs independent of order.
+                unique = hashlib.sha256(os.fsencode(id_root + ":" + id_rel)).hexdigest()[:16]
+                eid = f"{base_id}~{unique}"
             if eid in used_ids and used_ids[eid] != key:
                 eid = f"{base_id}~{(key or '')[-6:]}"
             used_ids[eid] = key
             name = stem
+            if kind == "au_component":
+                meta = scan_mod.decode_info(info)
+                comps = meta.get("components") or []
+                if len(comps) == 1 and comps[0].get("name"):
+                    name = comps[0]["name"]
             if kind == "patch":
                 name = os.path.splitext(os.path.basename(path))[0]
             e = {
@@ -877,13 +904,37 @@ class Catalog:
             pass
         return st
 
+    def _available_scope(self, path: str | None) -> bool:
+        while path:
+            if path in self._unavailable:
+                return False
+            parent = os.path.dirname(path)
+            if path == parent:
+                break
+            path = parent
+        return True
+
     def _status(self, e: dict[str, Any], link: dict[str, Any]) -> dict[str, Any]:
-        found = bool(e.get("path") and os.path.exists(e["path"]))
+        scope_available = self._available_scope(e.get("path"))
+        found = bool(scope_available and e.get("path") and os.path.exists(e["path"]))
+        if e["kind"] in METADATA_KINDS:
+            return {
+                "found": found,
+                "resolved": None,
+                "source_available": scope_available,
+                "installed": found if scope_available and e["kind"] == "au_component" else None,
+                "loaded_in_logic": False,
+                "audible_verified": False,
+            }
         resolvable = e["kind"] in ("cst", "patch", "exs", "acp")
         resolved = found and not link["missing"] if resolvable else found
         if e["kind"] in ("cst", "patch") and not link["preset_refs"] and link["instrument"] is None:
             resolved = None  # nichts Auflösbares belegt (z. B. Studio-Instrument/Audio-Patch)
-        st = {"found": found, "resolved": resolved}
+        st = {
+            "found": found,
+            "resolved": resolved if scope_available else None,
+            "source_available": scope_available,
+        }
         st.update(self._verified(e["id"]))
         return st
 
@@ -917,6 +968,8 @@ class Catalog:
     def get(self, catalog_id: str) -> dict[str, Any] | None:
         if not catalog_id:
             return None
+        if catalog_id.startswith("stock:"):
+            return next((e for e in self._stock() if e["id"] == catalog_id), None)
         if catalog_id.startswith("file:"):
             return self.resolve_path(catalog_id[5:])
         if catalog_id.startswith("/") or catalog_id.startswith("${") or catalog_id.startswith("~"):
@@ -939,6 +992,8 @@ class Catalog:
             self._load_sample_lookup()
             record = self.sample_by_path.get(e["path"])
             out["audio"] = self._sample_info(record) if record is not None else None
+        if e["kind"] in METADATA_KINDS:
+            out["metadata"] = scan_mod.decode_info(e.get("_info"))
         if e["kind"] == "pst":
             plug = self._plugins_by_name.get((e.get("plugin_folder") or "").lower())
             out["pst"] = plugins_mod.read_pst(e["path"], (plug or {}).get("parameters"))
@@ -997,7 +1052,13 @@ class Catalog:
             st = {"found": True, "resolved": True, **self._verified(e["id"])}
         stxt = "-"
         if st:
-            stxt = "gefunden" if st["found"] else "fehlt"
+            stxt = (
+                "quelle-nicht-verfügbar"
+                if not st.get("source_available", True)
+                else "gefunden"
+                if st["found"]
+                else "fehlt"
+            )
             if st["resolved"] is True:
                 stxt += ",aufgelöst"
             elif st["resolved"] is False:
@@ -1024,15 +1085,83 @@ class Catalog:
             "status": st,
             "path": e.get("path"),
             "line": line,
+            **(
+                {"metadata": scan_mod.decode_info(e.get("_info"))}
+                if e["kind"] in METADATA_KINDS
+                else {}
+            ),
         }
+
+    def _stock(self, query="", family=None) -> list[dict[str, Any]]:
+        return stock_entries(self.factory, query, family)
+
+    def needs_refresh(self) -> bool:
+        return (
+            not self.last_scan
+            or time.time() - self.last_scan >= REFRESH_INTERVAL
+            or self.logic != plugins_mod.logic_version()
+        )
+
+    def _private_path(self, path: str) -> bool:
+        for root in self.roots:
+            if root.root_id.startswith("extra_") or root.root_id in {
+                "apple_loops_user",
+                "user_midi_library",
+                "au_user",
+            }:
+                if path == root.base or path.startswith(root.base.rstrip(os.sep) + os.sep):
+                    return True
+        return False
+
+    def visible(self, entry: dict[str, Any], visible) -> bool:
+        path = entry.get("path")
+        if entry.get("kind") not in METADATA_KINDS and not (path and self._private_path(path)):
+            return True
+        return bool(path and visible(path))
+
+    def scrub_details(self, obj, visible):
+        """Suppress linked private paths even in a visible record's dependency data."""
+        if isinstance(obj, dict):
+            path = obj.get("path")
+            if isinstance(path, str) and self._private_path(path) and not visible(path):
+                return None
+            return {
+                k: clean
+                for k, v in obj.items()
+                if (clean := self.scrub_details(v, visible)) is not None or v is None
+            }
+        if isinstance(obj, list):
+            return [clean for v in obj if (clean := self.scrub_details(v, visible)) is not None]
+        if isinstance(obj, str) and self._private_path(obj) and not visible(obj):
+            return None
+        return obj
+
+    def sync_status(self, *, restricted: bool = False) -> dict[str, Any]:
+        stats = self.scan_stats or {}
+        out = {
+            "logic": self.logic,
+            "factory": {k: v for k, v in self.factory.items() if k != "entries"},
+            "last_scan": self.last_scan,
+            "refresh_interval_seconds": REFRESH_INTERVAL,
+            "counts": {kind: len(rows) for kind, rows in self._rows.items()},
+            "unavailable_scope_count": sum(
+                len(stats.get(k, []))
+                for k in ("missing_roots", "skipped_external", "skipped_symlink", "unreadable")
+            ),
+            "scan_error_count": len(stats.get("errors", [])),
+            "stale": not self.last_scan or time.time() - self.last_scan >= REFRESH_INTERVAL,
+        }
+        if restricted:
+            # Counts/errors also describe private filesystem contents.
+            for key in ("counts", "scan_error_count", "unavailable_scope_count"):
+                out.pop(key)
+        return out
 
     def _matches(self, query: str, kind: str | None, family: str | None) -> list[dict[str, Any]]:
         toks = [t for t in re.split(r"\s+", (query or "").casefold().strip()) if t]
         fam = (family or "").casefold()
         kinds = {kind} if kind else None
-        self._load_kinds(
-            kinds or (set(self._rows) - {"sample", "ir", "package", "ultrabeat"}) | {"plugin"}
-        )
+        self._load_kinds(kinds or (set(self._rows) - EXPLICIT_KINDS) | {"plugin"})
         with self._lock:
             entries = tuple(self.entries.values())
         hits = []
@@ -1040,7 +1169,7 @@ class Catalog:
         for e in entries:
             if kinds is not None and e["kind"] not in kinds:
                 continue
-            if kinds is None and e["kind"] in ("sample", "ir", "package", "ultrabeat"):
+            if kinds is None and e["kind"] in EXPLICIT_KINDS:
                 continue  # Samples nur auf ausdrückliche Anfrage (kind="sample"/"ir")
             if fam and fam not in (e.get("family") or "").casefold():
                 continue
@@ -1077,9 +1206,15 @@ class Catalog:
         family: str | None = None,
         limit: int = 20,
         offset: int = 0,
+        *,
+        visible=None,
     ) -> list[dict[str, Any]]:
         """Kompakte, JSON-serialisierbare Treffer. Reihenfolge rein textuell, keine Empfehlung."""
+        if kind == "stock":
+            return self._stock(query, family)[max(0, offset) : max(0, offset) + max(0, limit)]
         es = self._ranked_search(query, kind, family)
+        if visible is not None:
+            es = [e for e in es if self.visible(e, visible)]
         return [self._compact(e) for e in es[max(0, offset) : max(0, offset) + max(0, limit)]]
 
     def search_page(
@@ -1090,7 +1225,11 @@ class Catalog:
         limit: int = 20,
         offset: int = 0,
     ) -> dict[str, Any]:
-        es = self._ranked_search(query, kind, family)
+        es = (
+            self._stock(query, family)
+            if kind == "stock"
+            else self._ranked_search(query, kind, family)
+        )
         limit = max(1, min(int(limit), 200))
         offset = max(0, int(offset))
         return {
@@ -1100,7 +1239,9 @@ class Catalog:
             "total": len(es),
             "offset": offset,
             "limit": limit,
-            "results": [self._compact(e) for e in es[offset : offset + limit]],
+            "results": [
+                e if kind == "stock" else self._compact(e) for e in es[offset : offset + limit]
+            ],
             "format": "ID | Typ | Name | Familie | Artikulation | Range | Status | Pfad",
             "note": "Fakten aus Dateien; Sortierung nur nach Textübereinstimmung.",
         }
@@ -1196,10 +1337,11 @@ class Catalog:
                 {"id": r.root_id, "base": r.base, "subdirs": list(r.subdirs), "origin": r.origin}
                 for r in self.roots
             ],
-            "logic": plugins_mod.logic_version(),
+            "logic": self.logic,
+            "sync": self.sync_status(),
             "scan": self.scan_stats,
             "index_path": self.index_path,
-            "third_party": "nicht erfasst (erste Ausbaustufe: nur Apple Logic intern)",
+            "third_party": "AU-Bundle-Metadaten; Ladbarkeit und Freigabe nicht bestätigt",
         }
         if deep:
             self._load_all_sample_info()
@@ -1329,6 +1471,56 @@ class Catalog:
         }
 
 
+def _factory_profile(version: str | None) -> dict[str, Any]:
+    if not version:
+        return {"status": "logic_not_found", "version": None}
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+        return {"status": "unsupported_version", "version": version}
+    path = os.path.join(
+        os.path.dirname(__file__), "knowledge", f"logic-{version}-stock-catalog.json"
+    )
+    try:
+        with open(path, encoding="utf-8") as handle:
+            profile = json.load(handle)
+    except FileNotFoundError:
+        return {"status": "unsupported_version", "version": version}
+    except (OSError, ValueError):
+        return {"status": "invalid_profile", "version": version}
+    if profile.get("logic_version") != version or not isinstance(profile.get("entries"), list):
+        return {"status": "invalid_profile", "version": version}
+    return {"status": "exact_match", "version": version, **profile}
+
+
+def stock_entries(profile: dict[str, Any], query="", family=None) -> list[dict[str, Any]]:
+    tokens = query.casefold().split()
+    family = (family or "").casefold()
+    return [
+        {**entry, "id": "stock:" + entry["id"], "factory_kind": entry["kind"], "kind": "stock"}
+        for entry in profile.get("entries", [])
+        if (not family or family in (entry["family"] + " " + entry["kind"]).casefold())
+        and all(
+            t in (entry["id"] + " " + entry["name"] + " " + entry["goal"]).casefold()
+            for t in tokens
+        )
+    ]
+
+
+def _logic_build() -> str:
+    return json.dumps(plugins_mod.logic_version(), sort_keys=True)
+
+
+def _cached_meta(con: sqlite3.Connection) -> dict[str, Any]:
+    row = con.execute("SELECT value FROM meta WHERE key='last_scan'").fetchone()
+    try:
+        return json.loads(row[0]) if row else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def _extra_paths(meta: dict[str, Any]) -> list[str]:
+    return [r["base"] for r in meta.get("roots", []) if r.get("root_id", "").startswith("extra_")]
+
+
 def build_catalog(
     roots=None,
     extra_roots: Iterable[str] = (),
@@ -1336,29 +1528,46 @@ def build_catalog(
     full: bool = False,
     progress=None,
 ) -> Catalog:
+    path = index_path or scan_mod.DEFAULT_INDEX
+    if roots is None and path != ":memory:" and os.path.isfile(path):
+        old = scan_mod.open_index(path)
+        try:
+            extra_roots = [*_extra_paths(_cached_meta(old)), *extra_roots]
+        finally:
+            old.close()
     con, stats, rlist = scan_mod.scan(
-        roots=roots, extra_roots=extra_roots, index_path=index_path, full=full, progress=progress
+        roots=roots,
+        extra_roots=extra_roots,
+        index_path=path,
+        full=full,
+        progress=progress,
+        logic_build=_logic_build(),
     )
     return Catalog(con, rlist, stats.as_dict(), index_path or scan_mod.DEFAULT_INDEX)
 
 
 def load_catalog(index_path: str | None = None) -> Catalog:
-    """Katalog aus dem vorhandenen Index (ohne Dateisystem-Scan); scannt nur bei leerem Index."""
+    """Open or incrementally refresh the per-user metadata index on demand."""
     path = index_path or scan_mod.DEFAULT_INDEX
-    if path != ":memory:" and os.path.exists(path):
+    if path != ":memory:" and os.path.isfile(path):
         con = scan_mod.open_index(path)
-        if con.execute("SELECT COUNT(*) FROM files").fetchone()[0]:
-            meta = con.execute("SELECT value FROM meta WHERE key='last_scan'").fetchone()
-            roots = list(scan_mod.DEFAULT_ROOTS)
-            if meta:
-                try:
-                    roots = [
-                        scan_mod.Root(
-                            r["root_id"], r["base"], tuple(r["subdirs"]), r["origin"], r["priority"]
-                        )
-                        for r in json.loads(meta[0])["roots"]
-                    ]
-                except (KeyError, TypeError, ValueError):
-                    pass
-            return Catalog(con, roots, None, path)
-    return build_catalog(index_path=index_path)
+        meta = _cached_meta(con)
+        build = con.execute("SELECT value FROM meta WHERE key='logic_build'").fetchone()
+        if (
+            time.time() - meta.get("at", 0) < REFRESH_INTERVAL
+            and build
+            and build[0] == _logic_build()
+        ):
+            try:
+                roots = [
+                    scan_mod.Root(
+                        r["root_id"], r["base"], tuple(r["subdirs"]), r["origin"], r["priority"]
+                    )
+                    for r in meta["roots"]
+                ]
+            except (KeyError, TypeError, ValueError):
+                pass
+            else:
+                return Catalog(con, roots, meta.get("stats"), path)
+        con.close()
+    return build_catalog(index_path=path)

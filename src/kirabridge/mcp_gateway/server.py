@@ -1710,24 +1710,51 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         family: str | None = None,
         samples: bool = False,
         limit: int = 20,
+        status: bool = False,
     ) -> dict[str, Any]:
         """Search the local Apple Logic Sound Library catalog, or get one exact entry.
 
         query: compact hits (id, kind, name, family, articulation, key range, status, path).
         catalog_id: full entry with plug-in, preset refs, samples and missing files;
         samples=true lists the sample files the preset really references.
+        status=true reports local Logic version/build, profile match and refresh state.
+        kind=stock searches the exact bundled factory profile; apple_loop, midi_file,
+        pattern, project_template and au_component search authorized local metadata.
         Load the kira-logic skill via logic_knowledge for production and arrangement.
         Facts only: you choose sounds yourself. Status found/resolved is file evidence;
         loaded_in_logic and audible_verified are only set after confirmation in Logic.
         """
+        from kirabridge.application_tasks import _logic_read_scope
         from kirabridge.logicgen import api
 
-        identity(ctx)
+        actor = identity(ctx)
+        try:
+            scope = _logic_read_scope(bridge, actor)
+        except BridgeError:
+            scope = None
+
+        def visible(path: str) -> bool:
+            if scope is None:
+                return False
+            try:
+                scope.split(path)
+            except BridgeError:
+                return False
+            return True
+
+        if status:
+            return await asyncio.to_thread(api.catalog_status, restricted=True, nonblocking=True)
         if catalog_id:
             call = api.catalog_samples if samples else api.catalog_get
-            return await asyncio.to_thread(call, catalog_id)
+            return await asyncio.to_thread(call, catalog_id, visible=visible, nonblocking=True)
         return await asyncio.to_thread(
-            api.catalog_search, query, kind, family, max(1, min(limit, 100))
+            api.catalog_search,
+            query,
+            kind,
+            family,
+            max(1, min(limit, 100)),
+            visible=visible,
+            nonblocking=True,
         )
 
     @server.tool(annotations=read)
