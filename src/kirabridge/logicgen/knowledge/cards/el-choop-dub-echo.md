@@ -28,6 +28,8 @@ El Choop verwendet kurze gesampelte Akkorde, verarbeitet Delay auf Sends und fil
 
 Spiele einen kurzen eigenen Synth-Akkord mit Pausen oder lade eine eigene Aufnahme davon in Quick Sampler. Setze Tape Delay auf einen Aux, filtere den Rückweg und probiere zunächst wenig Feedback. Wähle die Delay-Unterteilung so, dass die Wiederholungen in freie rhythmische Positionen fallen.
 
+Für die Reglerbedeutung und den Aux-Einsatz: [Tape Delay · Echo am Phrasenende](logic-tape-delay-echo.md). Die Seitenregler eines Stereo-Echos stehen separat in [Stereo Delay](logic-stereo-delay-mapping.md).
+
 ## Hörkriterium
 
 Bleiben Akkordanschläge und Kick erkennbar? Schalte den Aux stumm und prüfe, ob mit den Wiederholungen ein eigenständiges rhythmisches Muster verschwindet.

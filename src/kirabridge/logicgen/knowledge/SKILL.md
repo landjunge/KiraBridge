@@ -7,7 +7,7 @@ description: Musikproduktion in Logic Pro mit KiraBridge. Verwenden für Klangge
 
 Lies die [Klangwissen-Übersicht](README.md) für Gestaltung und Arrangement. Mit
 `logic_knowledge(query="Kick und Bass trennen")` findest du passende Karten.
-Lade konkrete Karten über `logic_knowledge(card_id="…")`. Prüfe Quellenbeleg,
+Lade nur die zum Auftrag passende Karte über `logic_knowledge(card_id="…")`. Die Kurzfassung für Plug-in-Regler steht lokal in den Karten; öffne das Handbuch nur bei einer Lücke oder Versionsabweichung. Prüfe Quellenbeleg,
 Logic-Umsetzung und Hörkriterium. Ein offener Prüfstatus bleibt offen, bis der
 Versuch in Logic durchgeführt und hörend beurteilt wurde.
 

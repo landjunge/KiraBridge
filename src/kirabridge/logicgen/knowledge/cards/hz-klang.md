@@ -28,6 +28,8 @@ Zimmer vergleicht sein Üben am Synthesizer mit Tonleitern am Klavier. Er übte 
 
 Nimm einen kurzen, selbst aufgenommenen Klavierton als Referenz. Bilde zuerst Attack und Decay nach. Gleiche anschließend den Helligkeitsverlauf und den Ausklang an. Prüfe bei Alchemy, welche Regler das gewählte Patch tatsächlich steuern.
 
+Für den tatsächlich wirksamen Patch-Regler gilt der [kurze Anlern- und Rücklesetest](logic-plugin-regler-anlernen.md). Das ist eine eigene Bedienempfehlung, nicht Teil des Interviews.
+
 ## Hörkriterium
 
 Vergleiche bei ähnlichem Pegel zuerst die ersten 200 ms und dann nur die Ausklänge. In welchem Ausschnitt verrät sich der Synthesizer?
