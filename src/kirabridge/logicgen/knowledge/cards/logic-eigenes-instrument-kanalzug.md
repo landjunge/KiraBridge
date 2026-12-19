@@ -40,7 +40,13 @@ Kanalzug und keines davon ist eine neue Plug-in-Engine.
    neues Channel-Strip-Setting sichern. Für einen Klang mit mehreren
    Kanalzügen, Aux-Wegen oder Smart Controls eher als Benutzer-Patch in der
    Bibliothek sichern und im Zielprojekt den vollständigen Umfang prüfen.
-   Ein vorhandenes Nutzerpreset nicht überschreiben.
+   **Ablage:** Den von Logic vorgeschlagenen Benutzerordner benutzen:
+   ein Instrument-Kanalzug-Setting unter den eigenen Channel Strip Settings
+   des Typs Instrument, ein Patch unter Benutzer-Patches in Logics Bibliothek.
+   Das Instrument nicht in Apples Werksbestand und nicht ins KiraBridge-Repo
+   schreiben. Den tatsächlichen Benutzerpfad und den Eintrag in Logic nach dem
+   Sichern prüfen. Der lokale KiraBridge-Index soll den Klang von dort finden;
+   die Datei bleibt in Logic. Ein vorhandenes Nutzerpreset nicht überschreiben.
 3. **Lieblingssound:** Sagt der Nutzer, dass dieser konkrete Klang
    wiederverwendbar bleiben soll, exakte Spur/Kette bestätigen und einen
    wiedererkennbaren Namen vergeben. Dazu kurz festhalten: musikalische Rolle,
