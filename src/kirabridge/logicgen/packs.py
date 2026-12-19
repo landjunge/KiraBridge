@@ -169,25 +169,36 @@ class ApplePacks:
                 "WorldInstruments",
             }:
                 continue
-            for row in category.get("SubContent") or []:
-                if not isinstance(row, dict):
-                    continue
-                apple_id = row.get("Name")
-                name = _localized(row).get("DisplayName") or apple_id
-                members = row.get("Packages")
-                if not isinstance(apple_id, str) or not isinstance(name, str):
-                    continue
-                if not isinstance(members, list) or not all(
-                    isinstance(p, str) and p in self.packages for p in members
-                ):
-                    continue
-                self.rows["sound_pack:legacy:" + apple_id] = {
-                    "name": name,
-                    "apple_id": apple_id,
-                    "source": source,
-                    "category": group,
-                    "component_ids": list(dict.fromkeys(members)),
-                }
+            self._read_collections(category, group, source)
+
+    def _read_collections(self, parent: dict, family: str, source: str, depth: int = 0):
+        children = parent.get("SubContent")
+        if depth >= 8 or not isinstance(children, list):
+            return
+        for row in children:
+            if not isinstance(row, dict):
+                continue
+            apple_id = row.get("Name")
+            name = _localized(row).get("DisplayName") or apple_id
+            members = row.get("Packages")
+            if not isinstance(apple_id, str) or not apple_id or not isinstance(name, str):
+                continue
+            if (
+                isinstance(members, list)
+                and members
+                and all(isinstance(p, str) and p in self.packages for p in members)
+            ):
+                self.rows.setdefault(
+                    "sound_pack:legacy:" + apple_id,
+                    {
+                        "name": name,
+                        "apple_id": apple_id,
+                        "source": source,
+                        "category": family,
+                        "component_ids": list(dict.fromkeys(members)),
+                    },
+                )
+            self._read_collections(row, f"{family}/{apple_id}", source, depth + 1)
 
     def _checks(self, row: dict) -> list[Path | None]:
         if "manifest" in row:
