@@ -32,6 +32,8 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 
 ## Synthese nach Klangaufgabe
 
+- [Logic · Eigene Instrumente und Lieblingssounds als Kanalzug sichern](cards/logic-eigenes-instrument-kanalzug.md)
+
 - [Gordon Reid · Subtraktiven Bass unter eine Kick setzen](cards/reid-subtraktiver-kick-bass.md)
 - [Gordon Reid · Breite Fläche ohne Dauerwand](cards/reid-ensemble-pad.md)
 - [Rachel K. Collier · Ein Arp mit Luft zum Spielen](cards/collier-arp-gate-groove.md)
