@@ -43,6 +43,14 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 - [Kilbourne · Klang-Akzente statt mehr Noten](cards/kilbourne-taktmodulation.md)
 - [Gordon Reid · Synth-Kick aus Pitch-Abfall und Ausklang](cards/reid-synth-kick-pitch.md)
 
+## Sidechain und Aux-Sounddesign
+
+- [Sidechain · Kick und Bass trennen oder bewusst pumpen](cards/sidechain-kick-bass-pumpen.md)
+- [Paul White · Eine Fläche mit einem Gate rhythmisch aufschneiden](cards/white-sidechain-gate-pad.md)
+- [Sidechain · Hall und Echo erst zwischen den Worten](cards/sidechain-hall-echo-ducking.md)
+- [Sounddesign · Gitarrenanschläge öffnen einen Synth-Filter](cards/alchemy-sidechain-filter-follower.md)
+- [Aux-Trick · Bass verzerren, ohne den Sub anzutasten](cards/aux-parallel-bass-obertoene.md)
+
 ## Filter und Automation fürs Live-Set
 
 - [Live-Filter · Tiefpass für Bass und Analog-Lead](cards/live-filter-tiefpass-bass-lead.md)

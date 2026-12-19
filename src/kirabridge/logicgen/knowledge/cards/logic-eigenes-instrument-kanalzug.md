@@ -46,7 +46,11 @@ Kanalzug und keines davon ist eine neue Plug-in-Engine.
    Das Instrument nicht in Apples Werksbestand und nicht ins KiraBridge-Repo
    schreiben. Den tatsächlichen Benutzerpfad und den Eintrag in Logic nach dem
    Sichern prüfen. Der lokale KiraBridge-Index soll den Klang von dort finden;
-   die Datei bleibt in Logic. Ein vorhandenes Nutzerpreset nicht überschreiben.
+   die Datei bleibt in Logic. Ein vorhandenes Nutzerpreset nicht überschreiben. Für **nur den Synth-Sound** ein normales
+   Benutzer-Preset im Plug-in-Setting-Menü sichern, nicht als neuen
+   Standard. [Apple: Plug-in-Settings](https://support.apple.com/en-mo/guide/logicpro/lgcp4dcb0092/mac).
+   Externe Sidechain-Quellen und projektgebundene Aux-Wege zusätzlich
+   benennen und im neuen Song prüfen; ein Preset allein ersetzt das Routing nicht.
 3. **Lieblingssound:** Sagt der Nutzer, dass dieser konkrete Klang
    wiederverwendbar bleiben soll, exakte Spur/Kette bestätigen und einen
    wiedererkennbaren Namen vergeben. Dazu kurz festhalten: musikalische Rolle,
