@@ -39,6 +39,7 @@ class MidiRuntime:
         self.keys = KeyMap()
         self.curves: dict[str, Curve] = {}
         self._inputs: dict[str, Any] = {}
+        self._input_sysex: dict[str, bool] = {}
         self._outputs: dict[str, Any] = {}
         self._problems: dict[str, str] = {}
         # Immutable snapshot read by native callback threads without taking the lock:
@@ -140,6 +141,7 @@ class MidiRuntime:
         for handle in (*self._inputs.values(), *self._outputs.values()):
             close_handle(handle)
         self._inputs.clear()
+        self._input_sysex.clear()
         self._outputs.clear()
 
     def _close_mcu(self) -> None:
@@ -152,9 +154,16 @@ class MidiRuntime:
         """Open exactly the ports the enabled rules need; close the rest."""
         wanted_in = {r.source for r in self.router.rules.values() if r.enabled}
         wanted_out = {r.target for r in self.router.rules.values() if r.enabled}
-        for name in set(self._inputs) - wanted_in:
-            self.poller.remove(("router", name))
-            close_handle(self._inputs.pop(name))
+        # CoreMIDI drops SysEx at an input unless it is opened with sysex=True, so a rule that
+        # lists "sysex" never sees one otherwise. Ask for it only on inputs that need it.
+        wanted_sysex = {
+            r.source for r in self.router.rules.values() if r.enabled and "sysex" in r.kinds
+        }
+        for name in set(self._inputs):
+            if name not in wanted_in or (name in wanted_sysex) != self._input_sysex.get(name, False):
+                self.poller.remove(("router", name))
+                close_handle(self._inputs.pop(name))
+                self._input_sysex.pop(name, None)
         for name in set(self._outputs) - wanted_out:
             close_handle(self._outputs.pop(name))
         problems: dict[str, str] = {}
@@ -166,8 +175,9 @@ class MidiRuntime:
             return
         for name in sorted(wanted_in - set(self._inputs)):
             try:
-                handle = system.open_input(name)
+                handle = system.open_input(name, sysex=name in wanted_sysex)
                 self._inputs[name] = handle
+                self._input_sysex[name] = name in wanted_sysex
                 self.poller.add(("router", name), handle, self._input_callback(name))
             except Exception as exc:  # noqa: BLE001
                 problems[f"input:{name}"] = f"{type(exc).__name__}: {exc}"

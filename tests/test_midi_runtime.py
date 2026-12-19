@@ -134,6 +134,49 @@ def test_sysex_input_is_only_requested_for_routes_that_need_it_by_default_off():
     assert backend.input_for("Keys").ignored == (True, True, True)
 
 
+def test_input_is_opened_with_sysex_when_a_rule_lists_it_and_the_message_arrives_unchanged():
+    """CoreMIDI drops SysEx at an input opened without sysex=True; a rule asking for
+    "sysex" must therefore make the router open that input with it."""
+    backend, rt = runtime()
+    rt.set_rule(rule(kinds=("note", "sysex")))
+    keys, synth = backend.input_for("Keys"), backend.output_for("Synth")
+    assert keys.ignored == (False, True, True)
+    reply = mcu.sysex(mcu.CMD_HOST_QUERY, [*mcu.SERIAL, 1, 2, 3, 4])
+    keys.fire(reply)
+    keys.fire([0x90, 60, 100])
+    assert synth.sent == [reply, [0x90, 60, 100]]
+    assert rt.status()["rules"][0]["stats"]["forwarded"] == 2
+
+
+def test_changing_whether_a_rule_wants_sysex_reopens_the_input():
+    backend, rt = runtime()
+    rt.set_rule(rule())
+    first = backend.input_for("Keys")
+    assert first.ignored == (True, True, True)
+    rt.set_rule(rule(kinds=("note", "sysex")))
+    second = backend.input_for("Keys")
+    assert second is not first and not first.open
+    assert second.ignored == (False, True, True)
+    rt.set_rule(rule())
+    third = backend.input_for("Keys")
+    assert third is not second and not second.open
+    assert third.ignored == (True, True, True)
+
+
+def test_one_input_with_a_sysex_rule_and_a_plain_rule_keeps_each_rules_filter():
+    backend, rt = runtime()
+    rt.set_rule(rule(id="plain", target="Synth"))
+    rt.set_rule(rule(id="with-sysex", target="Drums", kinds=("sysex",)))
+    keys = backend.input_for("Keys")
+    assert keys.ignored == (False, True, True)
+    query = mcu.sysex(mcu.CMD_DEVICE_QUERY)
+    keys.fire(query)
+    assert backend.output_for("Drums").sent == [query]
+    assert backend.output_for("Synth").sent == []  # the plain rule still drops SysEx
+    stats = {r["id"]: r["stats"] for r in rt.status()["rules"]}
+    assert stats["with-sysex"]["forwarded"] == 1 and stats["plain"]["filtered"] == 1
+
+
 def test_one_input_feeds_several_outputs_and_disabled_rules_close_ports():
     backend, rt = runtime()
     rt.set_rule(rule())
