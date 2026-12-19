@@ -28,6 +28,8 @@ Für den Titel 2-1 nahm Heap zuerst die Stimmen und Harmonien auf und bearbeitet
 
 Richte Lead- und Harmoniestimmen ein und zeichne die Lautstärkeverläufe in Logic von Phrase zu Phrase. Ergänze dann Klavier und weitere Stimmen. Verteile instrumentale Antworten auf Stellen, an denen die Gesangslinie Raum lässt.
 
+Wenn die Stimme selbst eine Echo-Antwort braucht, zuerst den [Tape-Delay-Send am letzten Wort](logic-tape-delay-echo.md) testen. Für eine diffuse Fahne statt rhythmischer Wiederholung gibt es die [ChromaVerb-Karte](logic-chromaverb-hall-send.md). Das sind eigene Umsetzungsideen, keine Aussagen aus Heaps Quelle.
+
 ## Hörkriterium
 
 Ist der Text bei vollständiger Begleitung genauso verständlich wie in der reinen Vokalfassung? Die Harmonien sollen bei ihren Einsätzen eine neue Farbe beisteuern.
