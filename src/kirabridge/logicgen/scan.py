@@ -24,7 +24,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from . import audioinfo, exs, patchfile, plugin_controls, plugins
+from . import audioinfo, exs, packs, patchfile, plugin_controls, plugins
 
 
 def _cst_module_available() -> bool:
@@ -48,7 +48,7 @@ PARSER_VERSION = {
     "aupreset": 1,
     "sample": 2,
     "ir": 2,
-    "package": 1,
+    "package": 2,
     "ultrabeat": 1,
 }
 
@@ -481,11 +481,7 @@ def _parse(
 
             with open(path, "rb") as f:
                 pl = plistlib.load(f)
-            return key, {
-                k: pl.get(k)
-                for k in ("Bundle Identifier", "Bundle Name", "PackageVersion", "InstalledSize")
-                if k in pl
-            }
+            return key, packs.modern_manifest(pl) if isinstance(pl, dict) else {}
         except Exception as exc:  # noqa: BLE001
             return key, {"error": str(exc)}
     return key, {}

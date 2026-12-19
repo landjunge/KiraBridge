@@ -178,6 +178,11 @@ def _remote_catalog():
     return catalog, sync, factory
 
 
+def _preview_packs():
+    catalog = _module("catalog")
+    return catalog.packs.fast_packs(catalog.LIBRARY_BUNDLE, catalog.plugins_mod.LOGIC_APP)
+
+
 def catalog_search(
     query: str,
     kind: str | None = None,
@@ -199,7 +204,18 @@ def catalog_search(
                 "sync": sync,
             }
         if catalog is None:
-            return {"query": query, "kind": kind, "family": family, "results": [], "sync": sync}
+            results = (
+                _preview_packs().search(query, family, limit, visible=visible)
+                if kind == "sound_pack"
+                else []
+            )
+            return {
+                "query": query,
+                "kind": kind,
+                "family": family,
+                "results": results,
+                "sync": sync,
+            }
     else:
         catalog, problem = _catalog_or_none()
         if catalog is None:
@@ -230,7 +246,12 @@ def catalog_status(*, restricted: bool = False, nonblocking: bool = False) -> di
 
 
 def catalog_get(
-    catalog_id: str, *, visible: Callable[[str], bool] | None = None, nonblocking: bool = False
+    catalog_id: str,
+    *,
+    visible: Callable[[str], bool] | None = None,
+    nonblocking: bool = False,
+    alternatives: bool = False,
+    limit: int = 10,
 ) -> dict[str, Any]:
     sync = None
     if nonblocking:
@@ -246,12 +267,28 @@ def catalog_get(
                 else {"error": "Katalog-ID nicht verfügbar", "sync": sync}
             )
         if catalog is None:
+            if catalog_id.startswith("sound_pack:"):
+                finder = _preview_packs()
+                if pack := finder.entry(catalog_id, detailed=True, visible=visible):
+                    result = {"entry": pack, "sync": sync}
+                    if alternatives:
+                        hits = finder.alternatives(pack, max(1, min(20, limit)), visible=visible)
+                        result.update(
+                            alternatives=hits,
+                            applied=False,
+                            match_evidence="same_apple_catalog_category" if hits else None,
+                        )
+                    return result
             return {"error": "Lokaler Katalog noch nicht verfügbar", "sync": sync}
     else:
         catalog, problem = _catalog_or_none()
         if catalog is None:
             return {"error": problem}
-    entry = plan_mod._catalog_lookup(catalog, catalog_id)
+    entry = (
+        catalog.sound_packs.entry(catalog_id, detailed=True, visible=visible)
+        if catalog_id.startswith("sound_pack:")
+        else plan_mod._catalog_lookup(catalog, catalog_id)
+    )
     if entry is None:
         if visible is not None:
             return {"error": "Katalog-ID nicht verfügbar"}
@@ -265,7 +302,10 @@ def catalog_get(
         if not catalog.visible(entry, visible):
             return {"error": "Katalog-ID nicht verfügbar"}
         entry = catalog.scrub_details(entry, visible)
-    return {"entry": to_jsonable(entry), **({"sync": sync} if sync else {})}
+    result = {"entry": to_jsonable(entry), **({"sync": sync} if sync else {})}
+    if alternatives:
+        result.update(catalog.alternatives(entry, max(1, min(20, limit)), visible))
+    return result
 
 
 def catalog_samples(

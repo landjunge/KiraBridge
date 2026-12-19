@@ -675,6 +675,7 @@ class _Validator:
                 return out, None
             if entry.get("kind") in {
                 "stock",
+                "sound_pack",
                 "apple_loop",
                 "midi_file",
                 "pattern",

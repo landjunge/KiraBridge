@@ -1711,6 +1711,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         samples: bool = False,
         limit: int = 20,
         status: bool = False,
+        alternatives: bool = False,
     ) -> dict[str, Any]:
         """Search the local Apple Logic Sound Library catalog, or get one exact entry.
 
@@ -1718,7 +1719,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         catalog_id: full entry with plug-in, preset refs, samples and missing files;
         samples=true lists the sample files the preset really references.
         status=true reports local Logic version/build, profile match and refresh state.
-        kind=stock searches the exact bundled factory profile; apple_loop, midi_file,
+        kind=stock searches the exact bundled factory profile; kind=sound_pack searches
+        Apple's local metadata for pack names or exact known member names. Pack offer,
+        local checks and update evidence are independent and do not install anything.
+        alternatives=true with catalog_id suggests local entries; never substitutes.
+        apple_loop, midi_file,
         pattern, project_template and au_component search authorized local metadata.
         Load the kira-logic skill via logic_knowledge for production and arrangement.
         Facts only: you choose sounds yourself. Status found/resolved is file evidence;
@@ -1745,8 +1750,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         if status:
             return await asyncio.to_thread(api.catalog_status, restricted=True, nonblocking=True)
         if catalog_id:
-            call = api.catalog_samples if samples else api.catalog_get
-            return await asyncio.to_thread(call, catalog_id, visible=visible, nonblocking=True)
+            if samples:
+                return await asyncio.to_thread(
+                    api.catalog_samples, catalog_id, visible=visible, nonblocking=True
+                )
+            return await asyncio.to_thread(
+                api.catalog_get, catalog_id, visible=visible, nonblocking=True,
+                alternatives=alternatives, limit=limit,
+            )
         return await asyncio.to_thread(
             api.catalog_search,
             query,

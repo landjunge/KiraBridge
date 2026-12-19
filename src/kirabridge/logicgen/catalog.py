@@ -27,11 +27,11 @@ import os
 import re
 import sqlite3
 import time
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from threading import RLock
 from typing import Any, Iterable
 
-from . import audioinfo
+from . import audioinfo, packs
 from . import exs as exs_mod
 from . import plugins as plugins_mod
 from . import scan as scan_mod
@@ -968,6 +968,8 @@ class Catalog:
     def get(self, catalog_id: str) -> dict[str, Any] | None:
         if not catalog_id:
             return None
+        if catalog_id.startswith("sound_pack:"):
+            return self.sound_packs.entry(catalog_id, detailed=True)
         if catalog_id.startswith("stock:"):
             return next((e for e in self._stock() if e["id"] == catalog_id), None)
         if catalog_id.startswith("file:"):
@@ -1092,6 +1094,53 @@ class Catalog:
             ),
         }
 
+    @cached_property
+    def sound_packs(self) -> packs.ApplePacks:
+        root = self.root_by_id.get("library_bundle")
+        # Never treat package plists from an extra/personal root as Apple offers.
+        manifests = [
+            scan_mod.decode_info(info)
+            for path, root_id, rel, _size, _kind, _key, info in self._rows.get("package", [])
+            if root_id == "library_bundle"
+            and rel.startswith("Application Support/Package Definitions/")
+            and self._available_scope(path)
+        ]
+        return packs.ApplePacks(
+            manifests,
+            root.base if root else None,
+            plugins_mod.LOGIC_APP,
+            packs.CACHE,
+            indexed=self._kind_by_path,
+        )
+
+    def alternatives(self, target: dict, limit: int, visible=None) -> dict:
+        if target["kind"] == "sound_pack":
+            hits = self.sound_packs.alternatives(target, limit, visible=visible)
+            match = "same_apple_catalog_category" if hits else None
+        elif target.get("family") and target["kind"] in {
+            "patch",
+            "cst",
+            "exs",
+            "acp",
+            "pst",
+            "aupreset",
+        }:
+            hits = []
+            for entry in self._ranked_search("", target["kind"], target["family"]):
+                if entry["id"] == target["id"] or entry.get("family") != target["family"]:
+                    continue
+                if visible is not None and (not entry.get("path") or not visible(entry["path"])):
+                    continue
+                hit = self._compact(entry)
+                if hit["status"]["found"] and hit["status"]["resolved"] is not False:
+                    hits.append(hit)
+                    if len(hits) >= limit:
+                        break
+            match = "same_local_kind_and_exact_family" if hits else None
+        else:
+            hits, match = [], None
+        return {"alternatives": hits, "match_evidence": match, "applied": False}
+
     def _stock(self, query="", family=None) -> list[dict[str, Any]]:
         return stock_entries(self.factory, query, family)
 
@@ -1210,6 +1259,10 @@ class Catalog:
         visible=None,
     ) -> list[dict[str, Any]]:
         """Kompakte, JSON-serialisierbare Treffer. Reihenfolge rein textuell, keine Empfehlung."""
+        if kind == "sound_pack":
+            return self.sound_packs.search(
+                query, family, max(0, limit), max(0, offset), visible=visible
+            )
         if kind == "stock":
             return self._stock(query, family)[max(0, offset) : max(0, offset) + max(0, limit)]
         es = self._ranked_search(query, kind, family)
@@ -1225,6 +1278,17 @@ class Catalog:
         limit: int = 20,
         offset: int = 0,
     ) -> dict[str, Any]:
+        if kind == "sound_pack":
+            found = self.sound_packs.search(query, family, len(self.sound_packs.rows))
+            return {
+                "query": query,
+                "kind": kind,
+                "family": family,
+                "total": len(found),
+                "offset": offset,
+                "limit": limit,
+                "results": found[offset : offset + limit],
+            }
         es = (
             self._stock(query, family)
             if kind == "stock"
