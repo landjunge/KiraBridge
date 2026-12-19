@@ -70,6 +70,8 @@ DEFAULT_ROOTS: tuple[Root, ...] = (
         "library_bundle",
         os.path.join(HOME, "Music/Logic Pro Library.bundle"),
         (
+            "Apple Loops",
+            "Projects",
             "Patches",
             "Channel Strip Settings",
             "Plug-In Settings",
@@ -105,9 +107,36 @@ DEFAULT_ROOTS: tuple[Root, ...] = (
             "Sampler Instruments",
             "Samples",
             "Alchemy Samples",
+            "Step Sequencer Settings/Patterns",
+            "Step Sequencer Settings/Templates",
         ),
         "~/Music/Audio Music Apps (Benutzer)",
         2,
+    ),
+    Root(
+        "apple_loops_system", "/Library/Audio/Apple Loops/Apple", ("",), "Apple Loops (System)", 4
+    ),
+    Root(
+        "apple_loops_user",
+        os.path.join(HOME, "Library/Audio/Apple Loops/User Loops"),
+        ("",),
+        "Apple Loops (Benutzer)",
+        5,
+    ),
+    Root(
+        "user_midi_library",
+        os.path.join(HOME, "Music/MIDI"),
+        ("",),
+        "MIDI-Bibliothek (Benutzer)",
+        6,
+    ),
+    Root("au_system", "/Library/Audio/Plug-Ins/Components", ("",), "Audio Units (System)", 7),
+    Root(
+        "au_user",
+        os.path.join(HOME, "Library/Audio/Plug-Ins/Components"),
+        ("",),
+        "Audio Units (Benutzer)",
+        8,
     ),
     Root(
         "logic_app_factory",
@@ -136,6 +165,12 @@ def internal_devices() -> set[int]:
 def classify(name: str, rel_dir: str) -> str | None:
     low = name.lower()
     ext = os.path.splitext(low)[1]
+    if ext in {".mid", ".midi"}:
+        return "midi_file"
+    if ext == ".pattern" and rel_dir.startswith("Step Sequencer Settings/"):
+        return "pattern"
+    if ext in AUDIO_EXT and rel_dir.startswith("Apple Loops"):
+        return "apple_loop"
     if ext == ".patch":
         return "patch"
     if ext == ".cst":
@@ -206,12 +241,15 @@ class ScanStats:
     skipped_symlink: list[str] = field(default_factory=list)
     missing_roots: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    scanned_roots: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         d = dict(self.__dict__)
         d["skipped_external"] = self.skipped_external[:200]
         d["skipped_symlink"] = self.skipped_symlink[:200]
         d["errors"] = self.errors[:200]
+        d["unreadable"] = self.unreadable[:200]
         return d
 
 
@@ -242,7 +280,11 @@ def resolve_roots(roots: Iterable[Root] | None, extra_roots: Iterable[str] = ())
     out = list(roots if roots is not None else DEFAULT_ROOTS)
     for i, p in enumerate(extra_roots or ()):
         p = os.path.abspath(os.path.expanduser(str(p)))
-        out.append(Root(f"extra_{i}:{os.path.basename(p)}", p, ("",), f"Zusatzordner {p}", 10 + i))
+        if os.path.commonpath((p, os.path.join(HOME, "Music"))) == p:
+            raise ValueError("Zusatzordner muss enger sein als Musik, Home oder Systemwurzel")
+        if p not in {r.base for r in out}:
+            stable = hashlib.sha256(os.fsencode(p)).hexdigest()[:16]
+            out.append(Root(f"extra_{stable}", p, ("",), f"Zusatzordner {p}", 10 + i))
     return out
 
 
@@ -262,11 +304,21 @@ def decode_info(raw: str | bytes | None) -> dict[str, Any]:
     return json.loads(raw)
 
 
+def _without_symlinks(path: str) -> str | None:
+    """Accept only the OS-owned /var and /tmp aliases, never customized parents."""
+    import sys
+
+    normalized = os.path.abspath(path)
+    if sys.platform == "darwin" and normalized.split(os.sep)[1] in {"var", "tmp"}:
+        normalized = "/private" + normalized
+    return normalized if os.path.realpath(path) == normalized else None
+
+
 def _walk(root: Root, devs: set[int], stats: ScanStats):
     """Liefert (path, rel, kind, stat, is_patch_dir). Folgt keinen Symlinks."""
     for sub in root.subdirs:
         start = os.path.join(root.base, sub) if sub else root.base
-        if os.path.islink(start):
+        if _without_symlinks(start) is None:
             stats.skipped_symlink.append(start)
             continue
         try:
@@ -277,6 +329,7 @@ def _walk(root: Root, devs: set[int], stats: ScanStats):
         if st.st_dev not in devs:
             stats.skipped_external.append(start)
             continue
+        stats.scanned_roots.append(start)
         stack = [start]
         while stack:
             d = stack.pop()
@@ -284,6 +337,7 @@ def _walk(root: Root, devs: set[int], stats: ScanStats):
                 it = list(os.scandir(d))
             except OSError as exc:
                 stats.errors.append(f"{d}: {exc}")
+                stats.unreadable.append(d)
                 continue
             for e in it:
                 if e.name.startswith("."):
@@ -309,7 +363,18 @@ def _walk(root: Root, devs: set[int], stats: ScanStats):
                             continue
                         if e.name.lower().endswith(".patch"):
                             yield e.path, rel, "patch", est
-                        elif e.name.lower().endswith(".logicx") or e.name.lower().endswith(".app"):
+                        elif e.name.lower().endswith(".component"):
+                            if root.root_id in ("au_system", "au_user"):
+                                plist = os.path.join(e.path, "Contents", "Info.plist")
+                                pst = os.stat(plist, follow_symlinks=False)
+                                if _without_symlinks(plist) is None:
+                                    stats.skipped_symlink.append(e.path)
+                                else:
+                                    yield e.path, rel, "au_component", pst
+                        elif e.name.lower().endswith(".logicx"):
+                            if root.root_id == "library_bundle" and rel_dir.startswith("Projects"):
+                                yield e.path, rel, "project_template", est
+                        elif e.name.lower().endswith(".app"):
                             continue
                         else:
                             stack.append(e.path)
@@ -318,11 +383,21 @@ def _walk(root: Root, devs: set[int], stats: ScanStats):
                         e.name,
                         rel_dir if root.root_id != "logic_app_factory" else "Plug-In Settings",
                     )
+                    if kind == "sample" and root.root_id in (
+                        "apple_loops_system",
+                        "apple_loops_user",
+                    ):
+                        kind = "apple_loop"
                     if kind is None:
                         continue
-                    yield e.path, rel, kind, e.stat(follow_symlinks=False)
+                    est = e.stat(follow_symlinks=False)
+                    if est.st_dev not in devs:
+                        stats.skipped_external.append(e.path)
+                        continue
+                    yield e.path, rel, kind, est
                 except OSError as exc:
                     stats.errors.append(f"{e.path}: {exc}")
+                    stats.unreadable.append(e.path)
 
 
 _AUDIO_REF = re.compile(r"\.(wav|aif|aiff|caf|aaz|sdir)$", re.I)
@@ -358,6 +433,25 @@ def _parse(
     path: str, kind: str, size: int, known_plugins: set[str]
 ) -> tuple[str | None, dict[str, Any]]:
     """(content_key, info) für eine Datei. Liest Samples nur im Header."""
+    if kind == "apple_loop":
+        return None, {"loop_type": None}
+    if kind in {"midi_file", "pattern", "project_template"}:
+        return None, {}  # Metadatenindex; keine Medien öffnen oder kopieren.
+    if kind == "au_component":
+        import plistlib
+
+        with open(os.path.join(path, "Contents", "Info.plist"), "rb") as f:
+            data = plistlib.load(f)
+        return None, {
+            "bundle_id": data.get("CFBundleIdentifier"),
+            "version": data.get("CFBundleShortVersionString"),
+            "components": [
+                {k: item[k] for k in ("name", "type", "subtype", "manufacturer") if k in item}
+                for item in (data.get("AudioComponents") or [])
+                if isinstance(item, dict)
+            ],
+            "usable_in_logic": None,
+        }
     if kind == "patch":
         info = patchfile.read_patch(path, known_plugins)
         return _sha1_patch(path), info
@@ -403,12 +497,17 @@ def scan(
     index_path: str | None = None,
     full: bool = False,
     progress=None,
+    logic_build=None,
 ) -> tuple[sqlite3.Connection, ScanStats, list[Root]]:
     stats = ScanStats(started=time.time())
     t0 = time.monotonic()
     rlist = resolve_roots(roots, extra_roots)
     con = open_index(index_path)
     devs = internal_devices()
+    stored = con.execute("SELECT value FROM meta WHERE key='logic_build'").fetchone()
+    logic_changed = logic_build is not None and (not stored or stored[0] != logic_build)
+    if logic_changed:
+        plugins.clear_internal_plugin_cache()
     known_plugins = (
         plugin_controls.documented_plugin_names()
         | {p["name"] for p in plugins.logic_internal_plugins()}
@@ -423,6 +522,7 @@ def scan(
     by_inode: dict[tuple[int, int, int, int], str] = {
         (v[3], v[2], v[0], v[1]): p for p, v in old.items()
     }
+    locations = {p: (r, rel) for p, r, rel in con.execute("SELECT path, root, rel FROM files")}
     seen: set[str] = set()
     batch: list[tuple] = []
 
@@ -451,23 +551,29 @@ def scan(
             prev = old.get(path)
             if (
                 not full
+                and not (logic_changed and kind in {"cst", "patch"})
                 and prev
                 and prev[0] == size
                 and prev[1] == mtime
                 and prev[2] == st.st_ino
+                and prev[3] == st.st_dev
                 and prev[4] == kind
                 and prev[5] == pv
             ):
                 stats.reused += 1
-                con.execute(
-                    "UPDATE files SET root=?, rel=? WHERE path=?", (root.root_id, rel, path)
-                )
+                if locations.get(path) != (root.root_id, rel):
+                    con.execute(
+                        "UPDATE files SET root=?, rel=? WHERE path=?", (root.root_id, rel, path)
+                    )
                 continue
-            moved_from = None if full else by_inode.get((st.st_dev, st.st_ino, size, mtime))
+            moved_from = (
+                None if full or logic_changed else by_inode.get((st.st_dev, st.st_ino, size, mtime))
+            )
             if (
                 moved_from
                 and moved_from != path
                 and moved_from not in seen
+                and old[moved_from][4] == kind
                 and old[moved_from][5] == pv
             ):
                 row = con.execute(
@@ -521,16 +627,41 @@ def scan(
             if progress and stats.parsed % 2000 == 0:
                 progress(stats)
     flush()
-    gone = [p for p in old if p not in seen]
-    # Nur Pfade unter gescannten Wurzeln entfernen
-    bases = [r.base for r in rlist]
-    gone = [p for p in gone if any(p.startswith(b + os.sep) or p == b for b in bases)]
+
+    def below(path: str, prefix: str) -> bool:
+        return path == prefix or path.startswith(prefix.rstrip(os.sep) + os.sep)
+
+    protected = set(
+        stats.missing_roots + stats.skipped_external + stats.skipped_symlink + stats.unreadable
+    )
+
+    def is_protected(path: str) -> bool:
+        while path != os.path.dirname(path):
+            if path in protected:
+                return True
+            path = os.path.dirname(path)
+        return path in protected
+
+    gone = [
+        p
+        for p in old
+        if p not in seen
+        and any(below(p, base) for base in stats.scanned_roots)
+        and not is_protected(p)
+    ]
     con.executemany("DELETE FROM files WHERE path=?", [(p,) for p in gone])
     stats.removed = len(gone)
-    _dedupe_samples(con)
+    if stats.parsed or stats.removed:
+        _dedupe_samples(con)
+    if logic_build is not None:
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('logic_build', ?)", (logic_build,))
     con.execute(
         "INSERT OR REPLACE INTO meta(key, value) VALUES ('last_scan', ?)",
-        (json.dumps({"at": time.time(), "roots": [r.__dict__ for r in rlist]}),),
+        (
+            json.dumps(
+                {"at": time.time(), "roots": [r.__dict__ for r in rlist], "stats": stats.as_dict()}
+            ),
+        ),
     )
     con.commit()
     if stats.parsed + stats.removed > 2000:

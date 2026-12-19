@@ -13,6 +13,7 @@ import dataclasses
 import importlib
 import os
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,9 @@ from . import smf as smf_mod
 
 _CATALOG: Any = None
 _CATALOG_LOCK = threading.Lock()
+_REFRESH_LOCK = threading.Lock()
+_REFRESH_THREAD: threading.Thread | None = None
+_REFRESH_FAILED_AT = float("-inf")
 
 
 class ModuleUnavailable(RuntimeError):
@@ -74,7 +78,9 @@ def get_catalog(
     global _CATALOG
     with _CATALOG_LOCK:
         if _CATALOG is not None and not refresh and not extra_roots and not full:
-            return _CATALOG
+            needs_refresh = getattr(_CATALOG, "needs_refresh", None)
+            if not callable(needs_refresh) or not needs_refresh():
+                return _CATALOG
         module = _module("catalog")
         loader = getattr(module, "load_catalog", None)
         if callable(loader) and not refresh and not extra_roots and not full:
@@ -116,37 +122,157 @@ def catalog_scan(extra_roots: list[str] | None = None, full: bool = False) -> di
     return {"ok": True, "summary": to_jsonable(summary() if callable(summary) else summary)}
 
 
+def _refresh_worker() -> None:
+    global _REFRESH_FAILED_AT
+    catalog, _problem = _catalog_or_none()
+    if catalog is None:
+        _REFRESH_FAILED_AT = time.monotonic()
+
+
+def _request_refresh() -> tuple[Any, str]:
+    """Never make a remote request wait for the full initial filesystem walk."""
+    global _REFRESH_THREAD
+    current = _CATALOG
+    needs_refresh = getattr(current, "needs_refresh", None)
+    if current is not None and (not callable(needs_refresh) or not needs_refresh()):
+        return current, "ready"
+    with _REFRESH_LOCK:
+        if _REFRESH_THREAD is not None and _REFRESH_THREAD.is_alive():
+            return current, "indexing"
+        if time.monotonic() - _REFRESH_FAILED_AT < 30:
+            return current, "failed"
+        _REFRESH_THREAD = threading.Thread(
+            target=_refresh_worker, name="logic-library-refresh", daemon=True
+        )
+        _REFRESH_THREAD.start()
+        return current, "indexing"
+
+
+def _live_status(state: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    catalog = _module("catalog")
+    logic = catalog.plugins_mod.logic_version()
+    factory = catalog._factory_profile(logic.get("version"))
+    status = {
+        "logic": logic,
+        "factory": {k: v for k, v in factory.items() if k != "entries"},
+        "last_scan": None,
+        "refresh_interval_seconds": catalog.REFRESH_INTERVAL,
+        "state": state,
+        "stale": True,
+    }
+    return status, factory
+
+
+def _remote_catalog():
+    catalog, state = _request_refresh()
+    if catalog is None:
+        sync, factory = _live_status(state)
+    else:
+        sync = catalog.sync_status(restricted=True)
+        if state == "ready":
+            factory = catalog.factory
+        else:
+            live, factory = _live_status(state)
+            sync.update(logic=live["logic"], factory=live["factory"], stale=True)
+        sync["state"] = state
+    return catalog, sync, factory
+
+
 def catalog_search(
-    query: str, kind: str | None = None, family: str | None = None, limit: int = 20
+    query: str,
+    kind: str | None = None,
+    family: str | None = None,
+    limit: int = 20,
+    *,
+    visible: Callable[[str], bool] | None = None,
+    nonblocking: bool = False,
 ) -> dict[str, Any]:
-    catalog, problem = _catalog_or_none()
-    if catalog is None:
-        return {"error": problem}
+    if nonblocking:
+        catalog, sync, factory = _remote_catalog()
+        if kind == "stock":
+            matches = _module("catalog").stock_entries(factory, query, family)
+            return {
+                "query": query,
+                "kind": kind,
+                "family": family,
+                "results": matches[:limit],
+                "sync": sync,
+            }
+        if catalog is None:
+            return {"query": query, "kind": kind, "family": family, "results": [], "sync": sync}
+    else:
+        catalog, problem = _catalog_or_none()
+        if catalog is None:
+            return {"error": problem}
+        sync = None
     try:
-        hits = catalog.search(query, kind=kind, family=family, limit=limit)
+        kwargs = {"visible": visible} if visible else {}
+        hits = catalog.search(query, kind=kind, family=family, limit=limit, **kwargs)
     except Exception as exc:
-        return {"error": f"Suche fehlgeschlagen: {exc}"}
-    return {"query": query, "kind": kind, "family": family, "results": to_jsonable(hits or [])}
+        return {
+            "error": "Katalogsuche fehlgeschlagen"
+            if visible is not None
+            else f"Suche fehlgeschlagen: {exc}"
+        }
+    result = {"query": query, "kind": kind, "family": family, "results": to_jsonable(hits or [])}
+    if sync is not None:
+        result["sync"] = sync
+    elif callable(status := getattr(catalog, "sync_status", None)):
+        result["sync"] = status() if visible is None else status(restricted=True)
+    return result
 
 
-def catalog_get(catalog_id: str) -> dict[str, Any]:
+def catalog_status(*, restricted: bool = False, nonblocking: bool = False) -> dict[str, Any]:
+    if nonblocking:
+        return _remote_catalog()[1]
     catalog, problem = _catalog_or_none()
-    if catalog is None:
-        return {"error": problem}
+    return {"error": problem} if catalog is None else catalog.sync_status(restricted=restricted)
+
+
+def catalog_get(
+    catalog_id: str, *, visible: Callable[[str], bool] | None = None, nonblocking: bool = False
+) -> dict[str, Any]:
+    sync = None
+    if nonblocking:
+        catalog, sync, factory = _remote_catalog()
+        if catalog_id.startswith("stock:"):
+            entry = next(
+                (e for e in _module("catalog").stock_entries(factory) if e["id"] == catalog_id),
+                None,
+            )
+            return (
+                {"entry": entry, "sync": sync}
+                if entry
+                else {"error": "Katalog-ID nicht verfügbar", "sync": sync}
+            )
+        if catalog is None:
+            return {"error": "Lokaler Katalog noch nicht verfügbar", "sync": sync}
+    else:
+        catalog, problem = _catalog_or_none()
+        if catalog is None:
+            return {"error": problem}
     entry = plan_mod._catalog_lookup(catalog, catalog_id)
     if entry is None:
+        if visible is not None:
+            return {"error": "Katalog-ID nicht verfügbar"}
         return {
             "error": plan_mod.missing_preset_message(
                 catalog_id, plan_mod._suggestions(catalog, catalog_id)
             ),
             "suggestions": plan_mod._suggestions(catalog, catalog_id),
         }
-    return {"entry": to_jsonable(entry)}
+    if visible is not None:
+        if not catalog.visible(entry, visible):
+            return {"error": "Katalog-ID nicht verfügbar"}
+        entry = catalog.scrub_details(entry, visible)
+    return {"entry": to_jsonable(entry), **({"sync": sync} if sync else {})}
 
 
-def catalog_samples(catalog_id: str) -> dict[str, Any]:
+def catalog_samples(
+    catalog_id: str, *, visible: Callable[[str], bool] | None = None, nonblocking: bool = False
+) -> dict[str, Any]:
     """Tatsächlich referenzierte Sample-Dateien inkl. fehlender."""
-    got = catalog_get(catalog_id)
+    got = catalog_get(catalog_id, visible=visible, nonblocking=nonblocking)
     if "error" in got:
         return got
     entry = got["entry"]
