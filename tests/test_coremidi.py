@@ -125,3 +125,43 @@ def test_display_name_repairs_macroman_decoded_utf8_but_keeps_exact_selector():
     assert raw != coremidi.display_port_name(raw)
     icon_name = "iCON iControls_Pro(M) V1.04"
     assert coremidi.display_port_name(icon_name) == icon_name
+
+
+class NamelessModule(FakeRtMidi):
+    """Backend whose endpoint list contains one half-created endpoint without a name."""
+
+    def MidiIn(self, *_):
+        port = FakePort([None, "Keyboard In"])
+        self.inputs.append(port)
+        return port
+
+    def MidiOut(self, *_):
+        port = FakePort(["Synth Out", None])
+        self.outputs.append(port)
+        return port
+
+
+def test_endpoint_without_a_name_is_skipped_and_other_indices_are_kept(monkeypatch):
+    monkeypatch.setattr(coremidi.platform, "system", lambda: "Darwin")
+    module = NamelessModule()
+    system = coremidi.MidiSystem(module)
+
+    listed = [(p["direction"], p["index"], p["name"]) for p in system.ports()]
+    assert listed == [("input", 1, "Keyboard In"), ("output", 0, "Synth Out")]
+    assert system.resolve("input", "Keyboard In") == 1
+    system.send(0, "Synth Out", [0x90, 60, 100])
+    handle = system.open_input("Keyboard In")
+    assert handle.opened_index == 1
+
+
+def test_nameless_endpoint_cannot_be_selected_by_index_or_name(monkeypatch):
+    monkeypatch.setattr(coremidi.platform, "system", lambda: "Darwin")
+    module = NamelessModule()
+    system = coremidi.MidiSystem(module)
+    with pytest.raises(ValueError):
+        system.send(1, None, [0x90, 60, 100])  # the nameless output
+    with pytest.raises(ValueError, match="changed"):
+        system.send(1, "Synth Out", [0x90, 60, 100])
+    with pytest.raises(ValueError, match="not available"):
+        system.resolve("output", None)
+    assert module.outputs[-1].sent == []

@@ -68,7 +68,7 @@ class MidiSystem:
             del midi
         if type(index) is not int or index < 0 or index >= len(names):
             raise ValueError(f"MIDI {direction} port index is no longer available")
-        if names[index] != name:
+        if not isinstance(name, str) or names[index] != name:
             raise ValueError(f"MIDI {direction} port changed; enumerate again before use")
         return MidiPort(
             direction,
@@ -95,9 +95,13 @@ class MidiSystem:
             try:
                 names = midi.get_ports()
                 backend = "CoreMIDI" if self._api is not None else "RtMidi"
+                # CoreMIDI reports no name (None) for an endpoint that another process is
+                # creating or removing right now. Skip it; the index of the others stays
+                # their position in the backend list, so later send/open still match.
                 result.extend(
                     asdict(MidiPort(direction, i, name, backend, display_port_name(name)))
                     for i, name in enumerate(names)
+                    if isinstance(name, str)
                 )
             finally:
                 if midi.is_port_open():
