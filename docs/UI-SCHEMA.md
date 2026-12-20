@@ -657,7 +657,7 @@ The member editor intersects visible Codex choices with uniquely labelled models
 
 ### Family identity colors (desktop v1)
 
-FamilyViewSupport.swift owns FamilyIdentity. Use FNV-1a 32 over the exact UTF-8 bytes
+FamilyViewSupport.swift owns FamilyIdentityColor. Use FNV-1a 32 over the exact UTF-8 bytes
 of kind + ":" + id, modulo eight. Never derive hues from row order, display names
 or process-local hashValue. Explicit object colors win. FamilySidebar keeps CLI
 frames and status dots separate from the agent stripe. KirOS uses the canonical

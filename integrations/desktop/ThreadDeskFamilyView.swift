@@ -10,7 +10,7 @@ private struct ThreadDeskObjectID: Hashable {
 }
 
 private struct ThreadDeskObject {
-    var identityTint: NSColor { FamilyIdentity.color(key.kind.rawValue, key.id) }
+    var identityTint: NSColor { FamilyIdentityColor.color(key.kind.rawValue, key.id) }
     let key: ThreadDeskObjectID
     let title: String
     let board: Bool

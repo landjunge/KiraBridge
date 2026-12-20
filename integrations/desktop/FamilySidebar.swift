@@ -161,7 +161,7 @@ private final class KirOSMemberCard: SurfaceView {
         work.lineBreakMode = .byTruncatingTail
         addSubview(work)
         name.font = .systemFont(ofSize: 12, weight: .semibold)
-        name.textColor = FamilyIdentity.color("agent", member.id.uuidString.lowercased())
+        name.textColor = FamilyIdentityColor.color("agent", member.id.uuidString.lowercased())
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
         for label in [name, detail, process] {
@@ -476,8 +476,8 @@ final class AgentSidebarViewController: NSViewController {
         for (i, agent) in list.enumerated() {
             let row = AgentRowView(frame: .zero)
             row.isSelected = agent.id == selectedID
-            row.identityTint = FamilyIdentity.color("agent", agent.id)
-            row.cliTint = FamilyIdentity.cli(agent.kind)
+            row.identityTint = FamilyIdentityColor.color("agent", agent.id)
+            row.cliTint = FamilyIdentityColor.cli(agent.kind)
             row.setAccessibilityElement(true)
             row.setAccessibilityRole(.button)
             row.setAccessibilityLabel(agent.name + ", " + agent.stateText)

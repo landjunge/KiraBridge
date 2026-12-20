@@ -241,7 +241,7 @@ func workspaceText(_ german: String, _ english: String) -> String {
 }
 
 // Family identity v1. The key is stable across launches, languages and renderers.
-enum FamilyIdentity {
+enum FamilyIdentityColor {
     private static let tones = [
         ("79cbd5","217a85"), ("e8a77c","9c502b"), ("b3a5f4","6651a4"), ("e99abe","9c4472"),
         ("9fc6ff","255ba8"), ("86cea0","286843"), ("e3c571","795910"), ("94b2ed","3d5689")
