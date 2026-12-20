@@ -1,8 +1,11 @@
 """One owner-confirmed Kira callback. Never infer a chat from the last subscription."""
 
+import hashlib
+import hmac
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from uuid import UUID
 
@@ -64,7 +67,25 @@ def enabled(config, agent, session):
     return agent_preferences(config).get(agent, False)
 
 
-def target(teams, work, session, *, creating=False):
+def legacy_enabled(teams, session, assignee):
+    """A legacy grant can never override an agent switch or a paired channel."""
+    try:
+        row = teams.store.db.execute(
+            "SELECT agent FROM host_sessions WHERE id=? AND principal=?", (session, assignee)
+        ).fetchone()
+        if not row or not enabled(teams.config, row[0], session):
+            return False
+        path = channel.private_journal_path()
+        if path:
+            with source(path, timeout=1) as db:
+                if channel.setting(db, channel.PAIR).get("wake_capable"):
+                    return False
+        return True
+    except (OSError, sqlite3.Error, TypeError, ValueError, KeyError, ImportError, BridgeError):
+        return False
+
+
+def target(teams, work, session, *, creating=False, origin=None):
     """The assignment and the callback must both belong to the requesting chat channel."""
     if work["assigned_by"] != "chatgpt" or not session or not work.get("assignee_session"):
         return None
@@ -80,18 +101,42 @@ def target(teams, work, session, *, creating=False):
             or not enabled(teams.config, row[0], session)
         ):
             return None
-        status = channel.control(teams.config)
-        if status["state"] == "connected" and status.get("wake_capable"):
+        path = channel.private_journal_path()
+        if not path:
+            return None
+        with source(path, timeout=1) as db:
+            db.execute("BEGIN")
+            pair = channel.setting(db, channel.PAIR)
+            if not pair.get("wake_capable") or not pair.get("confirmed_at") or pair.get("revoked"):
+                return None
+            if pair["source"] != channel.identity(
+                teams.config.state_path / "bridge.sqlite3", channel.system()
+            ):
+                return None
+            if creating and (
+                not origin
+                or not hmac.compare_digest(
+                    pair.get("origin_hash", ""), hashlib.sha256(origin.encode()).hexdigest()
+                )
+            ):
+                return None
+            if not db.execute(
+                "SELECT 1 FROM subscriptions WHERE id=? AND task_id=? "
+                "AND target='kira:'||id AND principal='chatgpt' AND state='active' "
+                "AND verified>0 AND expires>?",
+                (pair["target"], pair["id"], time.time()),
+            ).fetchone():
+                return None
             if (
                 creating
                 or teams.store.db.execute(
                     "SELECT 1 FROM team_events WHERE team_id=? AND object_id=? "
                     "AND kind='team.work_created' AND principal='chatgpt' "
                     "AND json_extract(metadata,'$.kira_target')=?",
-                    (work["team_id"], work["id"], digest(status["target"])),
+                    (work["team_id"], work["id"], digest(pair["target"])),
                 ).fetchone()
             ):
-                return status["target"]
+                return pair["target"]
     except (OSError, sqlite3.Error, TypeError, ValueError, KeyError, ImportError, BridgeError):
         return None
 
@@ -117,27 +162,6 @@ def authorize(teams, work):
             and meta.get("result_sha256") == digest(work["result"])
         ):
             return {"subscription_id": sid, "event_seq": row["seq"]}
-
-
-def recover(push):
-    if push.principal != "chatgpt":
-        return
-    if not channel.setting(push.db, channel.PAIR).get("wake_capable"):
-        return
-    with push.journal.transaction():
-        push.db.execute("""UPDATE deliveries SET state='unknown',reason='sender_restart'
-        WHERE state='pending' AND notice_id LIKE 'kira:%'""")
-        with source(push.source_db) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='team_events'").fetchone():
-                channel.save(
-                    push.db,
-                    channel.WAKE,
-                    {
-                        "cursor": db.execute(
-                            "SELECT coalesce(max(seq),0) FROM team_events"
-                        ).fetchone()[0]
-                    },
-                )
 
 
 def stage(push):

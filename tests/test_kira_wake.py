@@ -69,7 +69,14 @@ async def test_single_pair_without_coordinator(domain, tmp_path, monkeypatch, pl
                     team_id=TEAM,
                     assignee_session=worker,
                     idempotency_key=key,
-                    notify_chatgpt=True if key == "two" else None,
+                    notify_chatgpt=True,
+                    kira_origin=(
+                        None
+                        if key == "missing"
+                        else "0" * 64
+                        if key == "wrong"
+                        else challenge["data"]["kira_origin"]
+                    ),
                 ),
             )
             ref = dict(team_id=TEAM, work_id=item["id"])
@@ -86,10 +93,20 @@ async def test_single_pair_without_coordinator(domain, tmp_path, monkeypatch, pl
         finish("disabled")
         assert not await push.deliver_once()
         assert kira_wake.set_agent_preference(config, "codex", True) == {"codex": True}
+        for key in ("wrong", "missing"):
+            identifier = finish(key)
+            assert not domain.work_get("chatgpt", TEAM, identifier).get("chatgpt_return")
+            assert not await push.deliver_once()
         for key in ["one", "two"]:
             assert kira_wake.enabled(config, "codex", worker)
             assert channel.control(config)["state"] == "connected"
             identifier = finish(key)
+            if key == "two":
+                assert kira_wake.stage(push)
+            push = EventPush(
+                journal, config.state_path / "bridge.sqlite3", "chatgpt", sender, None, authorize
+            )
+            push.recover()
             assert await push.deliver_once()
             assert not await push.deliver_once()
             event = json.loads(sender.calls[-1][1])
@@ -102,6 +119,20 @@ async def test_single_pair_without_coordinator(domain, tmp_path, monkeypatch, pl
         finish("revoked")
         kira_wake.set_agent_preference(config, "codex", False)
         await push.deliver_once()
-        assert len(sender.calls) == 4
+        assert len(sender.calls) == 6
     finally:
         journal.db.close()
+
+
+async def test_notify_cannot_override_off_switch(domain, tmp_path, monkeypatch):
+    setup(domain, tmp_path)
+    domain.store.db.execute("INSERT INTO team_members VALUES(?, 'chatgpt', 'worker', 1)", (TEAM,))
+    worker = issue(domain.store, "codex", "codex")[0]
+    monkeypatch.delenv("KIRABRIDGE_CHAT_EVENTS_STATE", raising=False)
+    monkeypatch.setattr("kirabridge.kiros_workspace._host_registry", lambda: None)
+    kira_wake.set_agent_preference(domain.config, "codex", False)
+    item = domain.delegate(
+        "chatgpt", work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
+    )
+    assert not domain.work_get("chatgpt", TEAM, item["id"]).get("chatgpt_return")
+    assert not domain._chat_return_requested(item)

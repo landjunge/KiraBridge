@@ -434,6 +434,8 @@ async def make_server(
         "with push:<verified-subscription-id>. Do not invent a subscription. "
         "For opted-in Kira agents use the one owner-confirmed kirabridge.kira.completion "
         "subscription with its pairing ID. Reuse it across assignments. "
+        "Pass the private kira_origin from its initial event in team_work_create.request "
+        "only in that same chat. Never display it. "
         "For separate legacy per-work delivery, subscribe in the intended chat to "
         "kirabridge.team.work with team_id and task_id set to the assigned work_id. "
         "Subscribe before worker acceptance. Use team_work_get to read the result. "

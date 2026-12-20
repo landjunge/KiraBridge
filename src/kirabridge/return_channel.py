@@ -146,6 +146,7 @@ def probe(db, pair, target):
             "SELECT 1 FROM subscriptions WHERE id=? AND target='kira:'||id", (target,)
         ).fetchone()
     )
+    origin = secrets.token_hex(32) if wake_capable else None
     payload = {
         "eventId": event,
         "name": WAKE if wake_capable else PROBE,
@@ -155,6 +156,7 @@ def probe(db, pair, target):
             "task_id": pair["id"],
             "subscription_id": target,
             "receipt_token": token,
+            **({"kira_origin": origin} if origin else {}),
             "code": code,
             "message": f"KiraBridge · Empfangsprobe / Receipt test · {code}",
         },
@@ -177,6 +179,7 @@ def probe(db, pair, target):
         {
             **pair,
             "wake_capable": wake_capable,
+            **({"origin_hash": hashlib.sha256(origin.encode()).hexdigest()} if origin else {}),
             "target": target,
             "event": event,
             "consented_at": time.time(),

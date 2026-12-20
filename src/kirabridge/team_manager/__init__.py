@@ -2168,7 +2168,13 @@ class TeamManager:
             from kirabridge import kira_wake
 
             wake_target = (
-                kira_wake.target(self, self._work(work_id), request.assignee_session, creating=True)
+                kira_wake.target(
+                    self,
+                    self._work(work_id),
+                    request.assignee_session,
+                    creating=True,
+                    origin=request.kira_origin,
+                )
                 if targeted
                 else None
             )
@@ -2184,7 +2190,14 @@ class TeamManager:
                 depth=depth,
                 content_sha256=digest(request.body),
                 **({"kira_target": digest(wake_target)} if wake_target else {}),
-                **({"chatgpt_return": True} if request.notify_chatgpt and not wake_target else {}),
+                **(
+                    {"chatgpt_return": True}
+                    if request.notify_chatgpt
+                    and not request.kira_origin
+                    and not wake_target
+                    and kira_wake.legacy_enabled(self, request.assignee_session, request.assignee)
+                    else {}
+                ),
                 **({"limit_notes": notes} if notes else {}),
             )
         if not targeted:
@@ -2211,6 +2224,15 @@ class TeamManager:
         result = self._checked_work(principal, team_id, work_id)
         if principal == "chatgpt" and (bound := kira_wake.authorize(self, result)):
             result["kira_completion"] = bound
+        if (
+            principal == "chatgpt"
+            and self._chat_return_requested(result)
+            and not kira_wake.legacy_enabled(
+                self, result.get("assignee_session"), result["assignee"]
+            )
+        ):
+            result["chatgpt_event_route_active"] = False
+            return result
         if principal == "chatgpt" and self._chat_return_requested(result):
             result["chatgpt_return"] = True
         if (

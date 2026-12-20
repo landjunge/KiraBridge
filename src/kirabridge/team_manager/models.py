@@ -95,6 +95,13 @@ class TeamWorkCreate(Input):
         pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$",
         exclude_if=lambda value: value is None,
     )
+    kira_origin: str | None = Field(
+        default=None,
+        pattern=r"^[a-f0-9]{64}$",
+        repr=False,
+        exclude_if=lambda value: value is None,
+        description="Private origin proof from the paired Kira callback. Never display or guess.",
+    )
     notify_chatgpt: Literal[True] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
