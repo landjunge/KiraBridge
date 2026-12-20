@@ -960,11 +960,28 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 rows = [evidence]
             }
         }
+        let wake = NSButton(checkboxWithTitle: workspaceText("Kira bei Abschluss wecken",
+            "Wake Kira on completion"), target: self, action: #selector(toggleKiraWake(_:)))
+        wake.state = member.wakeKiraOnCompletion == true ? .on : .off
+        wake.identifier = NSUserInterfaceItemIdentifier(member.id.uuidString)
+        rows.append(wake)
         let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
         properties.render(name: member.displayName, key: key, tab: tab, rows: rows,
                           teamPicker: showsTeamMenuInCenter ? makeTeamPicker() : nil)
         terminalSurface?.isHidden = true
         properties.isHidden = false
+    }
+
+    @objc private func toggleKiraWake(_ sender: NSButton) {
+        guard let teamID = selectedTeam?.id, let memberID = selectedProfileID,
+              sender.identifier?.rawValue == memberID.uuidString else { return }
+        let enabled = sender.state == .on
+        let saved = commit { draft in
+            guard let t = draft.teams.firstIndex(where: { $0.id == teamID }),
+                  let m = draft.teams[t].members.firstIndex(where: { $0.id == memberID }) else { return }
+            draft.teams[t].members[m].wakeKiraOnCompletion = enabled
+        }
+        if !saved { updateProperties() }
     }
 
     private func propertiesText(_ title: String) -> NSTextField {
@@ -2258,6 +2275,8 @@ private final class KirOSMemberRow: NSStackView {
     private let model = NSComboBox()
     private let balanceLabel = NSTextField(labelWithString: "")
     private let role = NSPopUpButton()
+    private let wake = NSButton(checkboxWithTitle: workspaceText("Kira bei Abschluss wecken",
+        "Wake Kira on completion"), target: nil, action: nil)
     var onRemove: (() -> Void)?
     var onRoleChange: (() -> Void)?
     private let readModels: KirOSTeamModelReader?
@@ -2317,7 +2336,11 @@ private final class KirOSMemberRow: NSStackView {
         for control in [nameField, cli, model, role, remove] {
             control.controlSize = .small
         }
-        let modelColumn = NSStackView(views: [model, balanceLabel])
+        wake.controlSize = .small
+        wake.state = member.wakeKiraOnCompletion == true ? .on : .off
+        wake.toolTip = workspaceText("Die Antwort geht an den ursprünglichen Chat.",
+                                     "Send the reply to the originating chat.")
+        let modelColumn = NSStackView(views: [model, balanceLabel, wake])
         modelColumn.orientation = .vertical
         modelColumn.alignment = .leading
         modelColumn.spacing = 2
@@ -2416,6 +2439,9 @@ private final class KirOSMemberRow: NSStackView {
         member.cli = selectedCLI
         member.model = text.isEmpty ? nil : text
         member.role = role.indexOfSelectedItem == 1 ? .coordinator : .worker
+        if (member.wakeKiraOnCompletion == true) != (wake.state == .on) {
+            member.wakeKiraOnCompletion = wake.state == .on
+        }
         return member
     }
 

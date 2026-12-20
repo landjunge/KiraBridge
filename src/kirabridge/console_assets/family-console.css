@@ -474,3 +474,7 @@
 }
 .apple-mark[data-proof="live"] { color: var(--np-success); }
 .apple-mark[data-proof="blocked"], .apple-limit { color: var(--np-warning); }
+
+.cli-card .cli-wake{display:flex;gap:6px;align-items:center;font-size:12px;line-height:1.35;min-height:28px;cursor:pointer}
+.cli-card .cli-wake input{width:16px;height:16px;flex-shrink:0;margin:0;accent-color:var(--np-action)}
+.cli-card .cli-wake:has(:disabled){opacity:.7;cursor:default}

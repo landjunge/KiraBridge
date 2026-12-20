@@ -166,7 +166,7 @@ def build(destination=None, *, kiros_destination=None):
             ],
             check=True,
             # Hosted macOS runners regularly need more than 180 s for this -O build.
-            timeout=600,
+            timeout=1800,
         )
     binary.chmod(0o755)
     # Bundle the Dock icon: the approved dark design icon resized to ~0.89 on a transparent

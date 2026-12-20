@@ -177,6 +177,28 @@ def git_blob(commit, name):
     return subprocess.check_output(["git", "show", f"{commit}:{name}"])
 
 
+def git_blobs(commit, names):
+    """Read verified release blobs in one Git process on large source trees."""
+    if len(names) < 32:
+        return {name: git_blob(commit, name) for name in names}
+    queries = "".join(f"{commit}:{name}\n" for name in names)
+    raw = subprocess.check_output(["git", "cat-file", "--batch"], input=queries.encode())
+    stream = io.BytesIO(raw)
+    output = {}
+    for name in names:
+        header = stream.readline().split()
+        if len(header) != 3 or header[1] != b"blob":
+            raise ValueError(f"Expected Git blob for {name}")
+        size = int(header[2])
+        data = stream.read(size)
+        if len(data) != size or stream.read(1) != b"\n":
+            raise ValueError(f"Truncated Git blob for {name}")
+        output[name] = data
+    if stream.read(1):
+        raise ValueError("Unexpected trailing Git bytes")
+    return output
+
+
 def threaddesk_library(repo):
     """ThreadDesk sources from the pinned desktop dependency, including package metadata."""
     pin = THREADDESK
@@ -300,12 +322,12 @@ Ausführlich: [INSTALL-LINUX-SERVER.de.md](docs/INSTALL-LINUX-SERVER.de.md).
 def write_linux_server_bundle(output, commit, version, license_fields, presentation, kiros_repo):
     """Source package plus the pinned headless CLI. No desktop payload."""
     linux_name = f"KiraBridge-{version}-Linux-x86_64"
-    linux_files = {
-        "payload/" + name: git_blob(commit, name)
-        for name in git("ls-files").splitlines()
+    names = [
+        name for name in git("ls-files").splitlines()
         if name.startswith(("src/", "docs/", "examples/"))
         or name in {"LICENSE", "pyproject.toml", "uv.lock"}
-    }
+    ]
+    linux_files = {"payload/" + name: data for name, data in git_blobs(commit, names).items()}
     # The existing optional Events sender and facade must share this Core source.
     for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
         path = f"integrations/chat-events/{name}"
@@ -456,6 +478,7 @@ def build(
         )
         files.update(native_files)
         files[MACOS_START] = (ROOT / "scripts/start-macos.command").read_bytes()
+    members = {}
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
             "pyproject.toml",
@@ -464,7 +487,9 @@ def build(
             "integrations/chat-events/serve.py",  # Launchd sender runs from the release venv.
         }:
             member = name if name.startswith("docs/") else "payload/" + name
-            files[member] = subprocess.check_output(["git", "show", f"{commit}:{name}"])
+            members[name] = member
+    for name, data in git_blobs(commit, list(members)).items():
+        files[members[name]] = data
     threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.

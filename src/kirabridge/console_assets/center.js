@@ -410,6 +410,34 @@ function updateCard(card,agent){
  details.setAttribute("aria-controls","inline-agent-details");
  details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
 }
+function wakeOption(agent){
+ const label=node("label",undefined,"cli-wake");
+ const check=node("input");
+ check.type="checkbox";
+ check.checked=agent.wake_kira_on_completion===true;
+ check.disabled=agent.configured!==true||agent.retired===true;
+ label.append(check,node("span",localized("Kira bei Abschluss wecken","Wake Kira on completion")));
+ label.title=check.disabled
+  ?localized("Erfordert ein eingerichtetes Agentenprofil.","Requires a configured agent profile.")
+  :localized("Die Antwort geht an den Chat, aus dem der Auftrag kam.","Replies go to the chat that issued the task.");
+ check.addEventListener("change",async()=>{
+  const enabled=check.checked;
+  check.disabled=true;
+  try{
+   const result=await api("/api/cli/wake",{method:"POST",body:JSON.stringify({agent_id:agent.id,enabled})});
+   if(result.agent_id!==agent.id||result.enabled!==enabled)throw Error();
+   agent.wake_kira_on_completion=enabled;
+   notice(enabled&&channelSnapshot?.wake_capable!==true
+    ?localized("Weckoption gespeichert. Weckkanal nicht verbunden.","Preference saved. Wake channel disconnected.")
+    :localized("Weckoption gespeichert.","Wake preference saved."));
+  }catch{
+   check.checked=agent.wake_kira_on_completion===true;
+   notice(localized("Weckoption unbestätigt. Profil wird neu geladen.","Wake preference unconfirmed. Reloading profile."));
+   await loadAgentCards(true);
+  }finally{check.disabled=false;}
+ });
+ return label;
+}
 function agentCard(agent,group){
  const profiles=group?.profiles||[];
  const card=node("article",undefined,"cli-card np-card");
@@ -447,6 +475,7 @@ function agentCard(agent,group){
  }
  const {controls,model,effort,permission}=agentLaunchControls(agent);
  if(controls.children.length&&!agent.retired)card.append(controls);
+ card.append(wakeOption(agent));
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
  const worker=node("button","W","role-indicator worker-role np-button");
@@ -968,8 +997,8 @@ function renderChannel(data){
   prompt.rows=5;
   prompt.setAttribute("aria-label",localized("Nachricht für den Zielchat","Message for the target chat"));
   prompt.value=localized(
-   `Richte die KiraBridge-Empfangsprobe in diesem Chat ein. Nutze das verbundene KiraBridge-Plugin und abonniere das Ereignis kirabridge.channel.probe mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
-   `Set up the KiraBridge delivery test in this chat. Use the connected KiraBridge plugin to subscribe to kirabridge.channel.probe with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
+   `Richte den dauerhaften KiraBridge-Weckkanal für die Empfangsprobe und Antworten ausgewählter Agenten in diesem Chat ein. Nutze das verbundene KiraBridge-Plugin und abonniere das Ereignis kirabridge.kira.completion mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
+   `Set up the persistent KiraBridge channel for a delivery test and selected agents’ replies in this chat. Use the connected KiraBridge plugin to subscribe to kirabridge.kira.completion with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
   const copyStatus=node("p",undefined,"small");
   copyStatus.setAttribute("role","status");
   controls.append(tip,node("p",localized("2. Nachricht kopieren, in den Zielchat einfügen und absenden.","2. Copy the message, paste it into the target chat, and send it.")),prompt);
@@ -995,7 +1024,7 @@ function renderChannel(data){
    label.append(select);
    const agree=node("input");agree.type="checkbox";agree.disabled=true;
    const consent=node("label");
-   consent.append(agree,localized("Diesem Chat einmal einen Prüfcode senden und diese Kopplung nach Unterbrechungen automatisch überprüfen.","Send one verification code to this chat and automatically recheck this pairing after interruptions."));
+   consent.append(agree,localized("Diesem Chat einen Prüfcode senden und das Dauerabo für Antworten der ausgewählten Agenten freigeben.","Send a verification code and authorize the persistent subscription for replies from selected agents."));
    controls.append(label,consent);
    const send=button(localized("Empfangsprobe senden","Send probe"),()=>changeChannel({action:"probe",pairing_id,target:select.value,consent:agree.checked}));
    send.disabled=true;
@@ -1012,9 +1041,9 @@ function renderChannel(data){
   code.oninput=()=>{confirm.disabled=!/^[0-9]{8}$/.test(code.value);};
   code.onkeydown=event=>{if(event.key==="Enter"&&!confirm.disabled)confirm.click();};
  }
- if(state==="connected")controls.append(node("p",localized(
-  "KiraBridge erkennt dieses Abo nach der Wiederverbindung automatisch. Aufträge benötigen weiterhin eigene Freigaben und Abos.",
-  "KiraBridge recognizes this subscription automatically on reconnect. Tasks still need their own authorizations and subscriptions."),"small"));
+ if(state==="connected")controls.append(node("p",data.wake_capable===true?localized(
+  "Dauerabo aktiv. Ausgewählte Agenten antworten nach Abschluss ihres Auftrags in diesem Chat.",
+  "KiraBridge recognizes this subscription automatically on reconnect. Selected agents reply to this chat on completion."):localized("Nur Empfangsprobe bestätigt. Weckkanal nicht verbunden.","Probe only. Wake channel disconnected."),"small"));
  if(pairing_id)button(localized("Lokale Kopplung lösen","Forget local pairing"),()=>changeChannel({action:"disconnect",pairing_id}));
  controls.hidden=!controls.childElementCount;
 }

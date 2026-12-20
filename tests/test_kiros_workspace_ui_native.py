@@ -227,7 +227,7 @@ def compile_workspace_fixture(tmp_path):
             "-o",
             binary,
         ],
-        timeout=240,
+        timeout=900,
     )
     return binary, launcher, pty / "web/index.html"
 

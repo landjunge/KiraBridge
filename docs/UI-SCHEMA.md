@@ -641,3 +641,12 @@ paired KiraBridge and KirOS windows into /Applications. Close the prior user-loc
 GUI and preserve its bundle separately before migration. Keep the existing
 LocalData runtime and its canonical release receipt. Both app copies come from
 the same verified package. Rollback restores the previous system bundles.
+
+### Kira completion notices
+
+Each CLI profile card exposes “Kira bei Abschluss wecken”. The authenticated
+console saves this option by configured agent ID. A discovered executable without
+a profile shows a disabled checkbox. KirOS stores the equivalent setting per
+member in its team or solo workspace. Both the member editor and properties
+view edit this setting. Existing profiles default to off. A connected probe
+alone gives no permission to forward task answers.

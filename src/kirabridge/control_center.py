@@ -34,6 +34,7 @@ class ControlCenter:
             Route("/protocol", self.protocol_page),
             Route("/api/control/status", self.status),
             Route("/api/cli", self.agent_cards),
+            Route("/api/cli/wake", self.agent_wake, methods=["POST"]),
             Route("/api/apple-apps", self.apple_apps),
             Route("/api/control/action", self.action, methods=["POST"]),
             Route("/api/control/doctor", self.doctor, methods=["GET", "POST"]),
@@ -142,7 +143,27 @@ class ControlCenter:
             self._inventory_read = asyncio.create_task(self._read_cli_inventory())
         return await asyncio.shield(self._inventory_read)
 
+    async def agent_wake(self, request):
+        from kirabridge.kira_wake import set_agent_preference
+
+        self.authenticate(request)
+        value = await self.body(request)
+        if (
+            set(value) != {"agent_id", "enabled"}
+            or not isinstance(value["agent_id"], str)
+            or not isinstance(value["enabled"], bool)
+        ):
+            raise BridgeError("invalid_request", "Ungültige Weckoption")
+        config = self.service.config()
+        agent_id = value["agent_id"]
+        if agent_id not in config.agents:
+            raise BridgeError("invalid_request", "Unbekanntes Profil")
+        saved = await asyncio.to_thread(set_agent_preference, config, agent_id, value["enabled"])
+        return JSONResponse({"agent_id": agent_id, "enabled": saved.get(agent_id, False)})
+
     async def agent_cards(self, request):
+        from kirabridge.kira_wake import agent_preferences
+
         self.authenticate(request)
         snapshot, (cli_rows, inventory_error) = await asyncio.gather(
             self.service.snapshot(fresh=request.query_params.get("fresh") == "1"),
@@ -210,6 +231,9 @@ class ControlCenter:
             agents[agent_id] = self.cli_card_agent(cli, agent_id, first_installations[cli])
             card["fallback"] = agent_id
 
+        preferences = await asyncio.to_thread(agent_preferences, config)
+        for key, agent in agents.items():
+            agent["wake_kira_on_completion"] = preferences.get(key, False)
         return JSONResponse(
             {
                 "agents": list(agents.values()),

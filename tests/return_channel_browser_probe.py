@@ -34,7 +34,7 @@ def exercise(browser, platform, shell):
                 elif data["action"] == "confirm":
                     if data["code"] != "01234567":
                         return route.fulfill(status=409, json={"error": "invalid_code"})
-                    snapshot.update(state="connected")
+                    snapshot.update(state="connected", wake_capable=True)
                 elif data["action"] == "disconnect":
                     snapshot.clear()
                     snapshot.update(platform=platform, state="idle")
@@ -59,7 +59,7 @@ def exercise(browser, platform, shell):
         connect = panel.get_by_role("button", name="Weckruf einrichten")
         connect.click()
         prompt = panel.get_by_role("textbox", name="Nachricht für den Zielchat")
-        expect(prompt).to_have_value(re.compile(r"kirabridge\.channel\.probe.*" + PAIR))
+        expect(prompt).to_have_value(re.compile(r"kirabridge\.kira\.completion.*" + PAIR))
         expect(prompt).not_to_be_editable()
         select = panel.locator("select")
         consent = panel.get_by_role("checkbox")
@@ -85,10 +85,11 @@ def exercise(browser, platform, shell):
         code.fill("01234567")
         confirm.click()
         expect(status).to_contain_text("Empfang für diesen Zielchat bestätigt")
+        expect(panel).to_contain_text("Dauerabo aktiv")
         snapshot.update(state="offline")
         page.reload()
         expect(status).to_contain_text("Verbindung unterbrochen")
-        snapshot.update(state="connected")
+        snapshot.update(state="connected", wake_capable=True)
         expect(status).to_contain_text("Empfang für diesen Zielchat bestätigt", timeout=10000)
         expect(status).to_contain_text(TARGETS[1][-10:])
         panel.get_by_role("button", name="Lokale Kopplung lösen").click()

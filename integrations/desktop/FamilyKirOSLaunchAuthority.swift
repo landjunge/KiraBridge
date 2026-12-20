@@ -15,9 +15,11 @@ struct FamilyKirOSLaunchAuthority {
     private static func installPrefix(_ home: URL) -> URL? {
         let path = home.appendingPathComponent(".local/share/kirabridge/install")
         let migrated = home.appendingPathComponent("KiraBridge/LocalData/runtime/install")
-        let resolved = path.resolvingSymlinksInPath()
-        guard resolved.path == path.path || resolved.path == migrated.path else { return nil }
-        return resolved
+        guard let raw = realpath(path.path, nil) else { return nil }
+        defer { free(raw) }
+        guard let resolved = String(validatingUTF8: raw),
+              resolved == path.path || resolved == migrated.path else { return nil }
+        return URL(fileURLWithPath: resolved, isDirectory: true)
     }
 
     private struct App: Decodable, Equatable {

@@ -1005,3 +1005,27 @@ async def test_card_start_gives_the_cli_its_own_session(bridge, monkeypatch, tmp
     with pytest.raises(BridgeError) as failed:
         await control.service_action("claude", "start", "claude-no-session", launch_options={})
     assert failed.value.code == "session_issue_failed"
+
+
+@pytest.mark.asyncio
+async def test_kira_wake_is_bound_to_profile_and_requires_authenticated_origin(bridge):
+    from kirabridge.kira_wake import agent_preferences
+
+    bridge.config.agents.update(
+        {name: AgentConfig(kind="codex", executable="codex") for name in ("left", "right")}
+    )
+    app = ApprovalConsole(operator_application(bridge), KEY)
+    payload = {"agent_id": "left", "enabled": True}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        route = "/api/cli/wake"
+        assert (await client.post(route, json=payload)).status_code == 401
+        result = await client.post(route, headers=headers(), json=payload)
+        assert result.status_code == 200 and result.json() == payload
+        assert agent_preferences(bridge.config) == {"left": True}
+        for invalid in ({"enabled": 1}, {"agent_id": "absent"}, {"chat": "arbitrary"}):
+            result = await client.post(route, headers=headers(), json=payload | invalid)
+            assert result.status_code == 400
+        assert agent_preferences(bridge.config) == {"left": True}
+        result = await client.post(route, headers=headers(), json=payload | {"enabled": False})
+        assert result.status_code == 200
+        assert agent_preferences(bridge.config) == {"left": False}

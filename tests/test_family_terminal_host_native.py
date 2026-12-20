@@ -66,7 +66,7 @@ def test_family_header_retains_own_terminal(tmp_path):
             "-o",
             str(binary),
         ],
-        timeout=240,
+        timeout=900,
     )
     home = tmp_path / "home"
     install = home / ".local/share/kirabridge/install"

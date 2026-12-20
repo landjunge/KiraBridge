@@ -43,6 +43,7 @@ struct KirOSMember: Codable, Equatable, Identifiable {
     var cli: KirOSCLI
     var model: String?
     var role: KirOSRole
+    var wakeKiraOnCompletion: Bool?
     fileprivate(set) var accessReference: KirOSAccessReference?
 
     init(id: UUID = UUID(), name: String = "", cli: KirOSCLI, model: String? = nil,

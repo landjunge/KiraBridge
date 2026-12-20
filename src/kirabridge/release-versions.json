@@ -2,7 +2,7 @@
   "schema": "kirabridge.release-versions.v1",
   "version": "0.8.0rc91",
   "repositories": {
-    "THREADDESK": "ffcff948b4090c4834555467373450cbfac1e41a",
+    "THREADDESK": "8dff7834882c0001090af88483895a35fb52b192",
     "KIROS": "69f51b85b1160f64aa6a5832b97d4b23942e0025",
     "TOLLGATE": "0e97da9cb41940a84c46a7e64c1e737e20aeeede"
   }
