@@ -73,7 +73,7 @@ def visible(bridge, config, monkeypatch):
     async def read(*args):
         return {"text": transport["text"]}
 
-    async def insert(principal, args, *, before_transport=None):
+    async def insert(principal, args, *, before_transport=None, expected_edit=None):
         assert not args.submit
         if before_transport is not None:
             await before_transport()
@@ -89,7 +89,7 @@ def visible(bridge, config, monkeypatch):
             transport["text"] = "╭──────╮\n" + composer + "\n╰────── Grok 1.0 ─╯"
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
-    async def submit(principal, pane, pid, *, expected_screen=None):
+    async def submit(principal, pane, pid, *, expected_screen=None, composer_only=False):
         transport["calls"].append("return")
         target = transport.get("target", "grok")
         # The cooperating test receiver reads the exact submitting ID. Routing

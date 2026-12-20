@@ -123,7 +123,7 @@ async def test_interim_stops_when_catalog_downgrades_before_native_effect(
         assert failure.value.code == "session_catalog_stale"
 
 
-@pytest.mark.parametrize("case", ["user_block", "wrong_pid", "draft", "dialog", "idle"])
+@pytest.mark.parametrize("case", ["user_block", "wrong_pid", "dialog", "idle"])
 async def test_interim_refusals_send_no_input(literal_visible, monkeypatch, case):  # noqa: F811
     bridge, transport, row = literal_visible
     await setup_input(bridge, transport, monkeypatch, row)
@@ -132,8 +132,6 @@ async def test_interim_refusals_send_no_input(literal_visible, monkeypatch, case
         bridge.config.visible_handoffs.allow_interim_messages = False
     elif case == "wrong_pid":
         args["expected_agent_pid"] = 999
-    elif case == "draft":
-        transport["text"] = WORKING.replace("› ", "› user draft")
     elif case == "idle":
         transport["text"] = "› " + FOOTER
     else:
@@ -464,3 +462,30 @@ def test_stream_guard_pins_live_footer_after_progress_row_disappears(hint):
     assert run("2. Ausgabe\n" + composer) == 0
     assert run("Approval required\n" + composer) != 0
     assert run("Done\n" + composer.replace(hint, "← for agents · ? for shortcuts")) != 0
+
+
+async def test_explicit_interim_extends_draft_without_submit(literal_visible, monkeypatch):
+    bridge, transport, row = literal_visible
+    await setup_input(bridge, transport, monkeypatch, row)
+    transport["text"] = WORKING.replace("› ", "› user draft")
+
+    async def insert(pane, text, **guards):
+        assert guards["composer_only"] == "codex"
+        transport["literal_calls"].append(("paste", text))
+        transport["text"] = (
+            transport["text"].replace("user draft", "user draft" + text) + "\nError: provider"
+        )
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    result = await bridge.execute(
+        {
+            "id": "interim-draft",
+            "principal": "chatgpt",
+            "operation": "session.input",
+            "args": arguments(row),
+        },
+        callback,
+        callback,
+    )
+    assert result["draft_preserved"] and not result["submitted"]
+    assert transport["literal_calls"] == [("paste", arguments(row)["text"])]

@@ -4,6 +4,7 @@ import hashlib
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.cli_adapters import adapter_for
+from kirabridge.cli_adapters.editing import edit_state
 from kirabridge.cli_adapters.rendering import (  # legacy imports, not dispatch policy
     _codex_cursor_words,
     _codex_renderer_suffix,
@@ -20,6 +21,7 @@ from kirabridge.cli_adapters.rendering import (  # legacy imports, not dispatch 
     codex_payload_forms,
     codex_wrap_words,
     codex_wrapped_renderings,
+    insertion_matches,
     single_line_renderings,
 )
 
@@ -49,6 +51,8 @@ async def execute(
 
     def release():
         approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
+        if any(ord(c) < 32 and c not in "\n\t" for c in approved.text):
+            raise BridgeError("invalid_arguments", "Literal input cannot contain terminal keys")
         if not adapter.allows_text(approved.text, approved.submit):
             raise BridgeError("cli_action_unsupported", "This text action is not supported here")
         return approved
@@ -56,12 +60,41 @@ async def execute(
     async with bridge.sessions.agent_selection(principal, target, binding):
         navigation_dispatched = False
         approved = None
-        if args.submit:
+        edit = None
+        literal = verifier is insertion_observed
+        if args.submit or literal:
             current = await bridge.visible_handoffs.check_target(principal, target, binding)
             state = await bridge.visible_handoffs.binding_readiness(
                 principal, target, binding, current
             )
-            if "return_to_input" in state.get("allowed_actions", []) and state.get("input_empty"):
+            if literal:
+                edit = edit_state(target, current["text"], binding, state)
+            if literal and edit is None and state.get("ready"):
+                raise BridgeError(
+                    "visible_target_not_ready", "A current editable field is required"
+                )
+            if args.intent == "interim":
+                if args.expected_agent_pid != binding.agent_pid:
+                    raise BridgeError("visible_target_changed", "Selected CLI changed")
+                if not edit or not edit[1] or args.text.lstrip().startswith("/"):
+                    raise BridgeError("visible_target_not_ready", "No active message field")
+            if edit and args.require_idle and not state.get("ready"):
+                # The caller explicitly requested the stricter idle/empty contract.
+                from kirabridge.visible_handoff import VisibleReadinessError
+
+                raise VisibleReadinessError(state)
+            if edit and edit[1]:
+                if args.require_idle:
+                    raise BridgeError("visible_target_working", "Caller requested an idle CLI")
+                if not bridge.config.visible_handoffs.allow_interim_messages:
+                    raise BridgeError(
+                        "interim_messages_disabled", "The user disabled interim messages"
+                    )
+            if (
+                args.submit
+                and "return_to_input" in state.get("allowed_actions", [])
+                and state.get("input_empty")
+            ):
                 from kirabridge.cli_navigation import return_to_input
 
                 approved = release()
@@ -69,8 +102,13 @@ async def execute(
                     bridge, task, target, binding, current, state, running, progress
                 )
                 navigation_dispatched = True
+                edit = None
         await bridge.visible_handoffs.reconcile_target_reservations(
-            principal, target, binding, explicit_paste_task_id=task["id"]
+            principal,
+            target,
+            binding,
+            explicit_paste_task_id=task["id"],
+            explicit_edit=edit is not None,
         )
 
         def evidence(**details):
@@ -81,6 +119,8 @@ async def execute(
                 "expected_pid": args.expected_pid,
                 "agent_pid": binding.agent_pid,
                 "return_sent": False,
+                "active_turn": bool(edit and edit[1]),
+                "interrupt_sent": False,
                 "agent_confirmed": False,
                 "automatic_retry": False,
                 **details,
@@ -90,16 +130,29 @@ async def execute(
             await (progress if navigation_dispatched else running)(evidence(phase="inserting"))
 
         approved = approved or release()
+        draft = bool(edit and edit[0])
+        submit = args.submit and not draft
         before = (
-            await bridge.visible_handoffs.check_target(principal, target, binding, ready=True)
-            if args.submit
-            else None
+            current
+            if edit is not None
+            else (
+                await bridge.visible_handoffs.check_target(principal, target, binding, ready=True)
+                if args.submit
+                else None
+            )
         )
-        if before is not None:
-            await adapter.preflight_input(bridge.sessions, binding, approved.text, before)
+        if before is not None and args.submit:
+            await adapter.preflight_input(
+                bridge.sessions,
+                binding,
+                approved.text,
+                before,
+                **({"composer_only": target} if edit and target == "codex" else {}),
+            )
         before_cwd = (
             await _task_cwd(bridge.sessions, binding)
-            if adapter_for(target).capabilities.cwd_proof
+            if args.submit
+            and adapter_for(target).capabilities.cwd_proof
             and before is not None
             and _needs_cwd_proof(before["text"])
             else None
@@ -108,13 +161,20 @@ async def execute(
             principal,
             approved.model_copy(update={"submit": False}),
             before_transport=paste_attempted,
+            **({"expected_edit": edit} if edit is not None else {}),
         )
-        if args.submit:
+        if args.submit or draft:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
-            verified = verifier(target, view["text"], approved.text, before["text"])
+            exact = edit is not None and insertion_matches(
+                target, before["text"], view["text"], approved.text
+            )
+            verified = exact or (
+                not draft and verifier(target, view["text"], approved.text, before["text"])
+            )
             verifier_options = {}
             if (
                 not verified
+                and not draft
                 and adapter_for(target).capabilities.softwrap
                 and verifier is insertion_observed
             ):
@@ -122,7 +182,10 @@ async def execute(
                 if selection and len(approved.text) <= 1000:
                     try:
                         columns = await bridge.sessions.terminal_app.input_columns(
-                            args.pane_id, identity_guard=selection[2], expected_screen=view["text"]
+                            args.pane_id,
+                            identity_guard=selection[2],
+                            expected_screen=view["text"],
+                            **({"composer_only": target} if edit else {}),
                         )
                     except BridgeError:
                         columns = None
@@ -131,7 +194,7 @@ async def execute(
                         verified = verifier(
                             target, view["text"], approved.text, before["text"], **verifier_options
                         )
-            if not verified and target == "codex" and verifier is insertion_observed:
+            if not draft and not verified and target == "codex" and verifier is insertion_observed:
                 from kirabridge.cli_adapters.rendering import verified_title_frames
 
                 old, new = await verified_title_frames(
@@ -139,7 +202,7 @@ async def execute(
                 )
                 if new != view["text"]:
                     verified = verifier(target, new, approved.text, old, **verifier_options)
-            if not verified and before_cwd is not None:
+            if not draft and not verified and before_cwd is not None:
                 after_cwd = await _task_cwd(bridge.sessions, binding)
                 if after_cwd == before_cwd:
                     verified = verifier(
@@ -150,6 +213,22 @@ async def execute(
                         cwd=before_cwd,
                         **verifier_options,
                     )
+            if edit is not None:
+                latest = await bridge.visible_handoffs.binding_readiness(
+                    principal, target, binding, view
+                )
+                after = edit_state(target, view["text"], binding, latest)
+                if submit and (
+                    not after
+                    or after[1]
+                    and (
+                        args.require_idle
+                        or not bridge.config.visible_handoffs.allow_interim_messages
+                    )
+                    or args.intent == "interim"
+                    and not after[1]
+                ):
+                    verified = False
             verification = {
                 "verifier_version": verifier_version,
                 "reason": "exact_widget_match" if verified else "exact_widget_mismatch",
@@ -173,7 +252,7 @@ async def execute(
                 )
             await progress(
                 evidence(
-                    phase="submitting",
+                    phase="draft_preserved" if draft else "submitting",
                     paste_event_sent=True,
                     insertion_verified=True,
                     verification=verification,
@@ -181,20 +260,27 @@ async def execute(
             )
             # This transport checks both native identities and the exact screen
             # again. A menu after Return is a valid result; no agent ACK is due.
-            await bridge.sessions.press_return(
-                principal, args.pane_id, args.expected_pid, expected_screen=view["text"]
-            )
-            result = {**result, "return_sent": True}
-            await progress(evidence(phase="sent", paste_event_sent=True, return_sent=True))
+            if submit:
+                await bridge.sessions.press_return(
+                    principal,
+                    args.pane_id,
+                    args.expected_pid,
+                    expected_screen=view["text"],
+                    **({"composer_only": target} if edit is not None else {}),
+                )
+                result = {**result, "return_sent": True}
+                await progress(evidence(phase="sent", paste_event_sent=True, return_sent=True))
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         **result,
         "pane_id": args.pane_id,
         "expected_pid": args.expected_pid,
         "input_handed_to_transport": True,
-        "submitted": args.submit,
+        "submitted": submit,
+        "draft_preserved": draft,
+        "requires_explicit_return": draft,
         "text_transferred": True,
-        "insertion_verified": bool(args.submit),
+        "insertion_verified": bool(args.submit or draft),
         "acceptance_observed": False,
         "response_observed": False,
         "execution_confirmed": False,

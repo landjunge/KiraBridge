@@ -34,6 +34,14 @@ def dispatch_case(request, bridge, config, monkeypatch):
     async def reconcile(*_, **__):
         return None
 
+    async def current(*_):
+        return {"text": "› "}
+
+    async def readiness(*_):
+        return {"state": "ready", "ready": True, "input_empty": True}
+
+    monkeypatch.setattr(bridge.visible_handoffs, "check_target", current)
+    monkeypatch.setattr(bridge.visible_handoffs, "binding_readiness", readiness)
     monkeypatch.setattr(bridge.sessions, "agent_selection", selection)
     monkeypatch.setattr(bridge.visible_handoffs, "reconcile_target_reservations", reconcile)
     return bridge, route, calls

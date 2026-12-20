@@ -62,6 +62,10 @@ def same_release_world(installer, monkeypatch, tmp_path, *, healthy=True, deskto
             raise RuntimeError("not ready")
         return health
 
+    def snapshot(*args, desktop_only, local_only):
+        assert desktop_only is healthy and not local_only
+        return {"services": []}
+
     def activate_desktop(api, args, release, active, current):
         calls.append("desktop.activate")
         assert json.loads(current.read_text())["backup"] == active["backup"]
@@ -89,7 +93,7 @@ def same_release_world(installer, monkeypatch, tmp_path, *, healthy=True, deskto
         installer,
         "desktop_module",
         lambda args: SimpleNamespace(
-            snapshot=lambda *a, desktop_only=False, local_only=False: {"services": []},
+            snapshot=snapshot,
             activate=activate_desktop,
             restore=restore_desktop,
         ),
