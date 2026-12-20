@@ -273,6 +273,12 @@ class MidiRuntime:
         except Exception as exc:  # noqa: BLE001
             self.bank = None
             self.mcu_error = f"{type(exc).__name__}: {exc}"
+            return
+        # A rule may name the surface's own virtual port, which only exists from now on. Open
+        # what was missing; otherwise that rule keeps no output and every message it carries
+        # is counted as an error until some later change happens to resync the router.
+        if self.router.rules:
+            self._sync()
 
     def mcu_start(self, name: str = MCU_PORT_NAME, blocks: int = 1) -> dict[str, Any]:
         """Publish `blocks` MCU/XT blocks of eight faders. Changing the layout reopens them."""
