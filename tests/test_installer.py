@@ -1174,7 +1174,7 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
     folder = home / "Library/Application Support/KiraBridge Family/KiraBridge"
     original_config = config.read_bytes()
 
-    def snapshot(*args):
+    def snapshot(*args, desktop_only=False, local_only=False):
         return {"services": services}
 
     def activate_desktop(api, args, release, active, current):
