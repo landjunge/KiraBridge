@@ -682,3 +682,12 @@ def test_clock_stepping_back_never_keeps_an_observation_fresh(visible):
         "UPDATE receiver_presence SET observed_at=? WHERE target='grok'", (time.time() + 3600,)
     )
     assert peer_route_status(bridge, bridge.config, "grok")["state"] == "observation_aged"
+
+
+async def test_exact_background_tab_is_identifiable_without_foreground(visible, monkeypatch):
+    bridge, transport = visible
+    row = started_row(window_id=2767, selection_ambiguous=True, tab_selected=False)
+    setup(bridge, monkeypatch, [row])
+    result = await bridge.visible_handoffs.started_binding(OWNER, "grok", row)
+    assert result["state"] == "bound"
+    assert not transport["calls"]
