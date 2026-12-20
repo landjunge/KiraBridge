@@ -160,7 +160,8 @@ class MidiRuntime:
             r.source for r in self.router.rules.values() if r.enabled and "sysex" in r.kinds
         }
         for name in set(self._inputs):
-            if name not in wanted_in or (name in wanted_sysex) != self._input_sysex.get(name, False):
+            sysex_changed = (name in wanted_sysex) != self._input_sysex.get(name, False)
+            if name not in wanted_in or sysex_changed:
                 self.poller.remove(("router", name))
                 close_handle(self._inputs.pop(name))
                 self._input_sysex.pop(name, None)
