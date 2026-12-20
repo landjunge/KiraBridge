@@ -125,7 +125,7 @@ class Backend:
             )
             and isinstance(data.get("assignee"), str)
             and isinstance(data.get("assignee_session"), str)
-            and data.get("chatgpt_event_route_active") is True
+            and (data.get("chatgpt_event_route_active") is True or data.get("kira_completion"))
         ):
             return data
         if data.get("id") or (data.get("error") or {}).get("code") in {
@@ -432,7 +432,9 @@ async def make_server(
         "For optional chat push, first subscribe in THIS chat to kirabridge.task.completed "
         "with the exact chosen task_id, then use the existing completion_target field "
         "with push:<verified-subscription-id>. Do not invent a subscription. "
-        "For targeted work addressed to this ChatGPT recipient, subscribe in the intended chat to "
+        "For opted-in Kira agents use the one owner-confirmed kirabridge.kira.completion "
+        "subscription with its pairing ID. Reuse it across assignments. "
+        "For separate legacy per-work delivery, subscribe in the intended chat to "
         "kirabridge.team.work with team_id and task_id set to the assigned work_id. "
         "Subscribe before worker acceptance. Use team_work_get to read the result. "
         "For bound Codex progress request standalone commentary KB_EVENT <kind> <step> "
