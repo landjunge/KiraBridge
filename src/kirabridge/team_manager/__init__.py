@@ -2165,6 +2165,13 @@ class TeamManager:
                     )
             else:
                 work_wake.enroll(self, team, work_id, principal, request.assignee, session)
+            from kirabridge import kira_wake
+
+            wake_target = (
+                kira_wake.target(self, self._work(work_id), request.assignee_session, creating=True)
+                if targeted
+                else None
+            )
             self._remember(principal, request.team_id, "work", request, work_id)
             self._event(
                 request.team_id,
@@ -2176,7 +2183,8 @@ class TeamManager:
                 root_id=root_id,
                 depth=depth,
                 content_sha256=digest(request.body),
-                **({"chatgpt_return": True} if request.notify_chatgpt else {}),
+                **({"kira_target": digest(wake_target)} if wake_target else {}),
+                **({"chatgpt_return": True} if request.notify_chatgpt and not wake_target else {}),
                 **({"limit_notes": notes} if notes else {}),
             )
         if not targeted:
@@ -2198,7 +2206,11 @@ class TeamManager:
         )
 
     def work_get(self, principal, team_id, work_id):
+        from kirabridge import kira_wake
+
         result = self._checked_work(principal, team_id, work_id)
+        if principal == "chatgpt" and (bound := kira_wake.authorize(self, result)):
+            result["kira_completion"] = bound
         if principal == "chatgpt" and self._chat_return_requested(result):
             result["chatgpt_return"] = True
         if (
@@ -2500,6 +2512,9 @@ class TeamManager:
                     request.work_id,
                 ),
             )
+            from kirabridge import kira_wake
+
+            sid = kira_wake.target(self, work, session)
             self._remember(principal, request.team_id, "work_complete", request, request.work_id)
             event_seq = self._event(
                 request.team_id,
@@ -2508,6 +2523,7 @@ class TeamManager:
                 request.work_id,
                 result_sha256=digest(request.result),
                 evidence="assignee_report",
+                **({"kira_subscription": sid} if sid else {}),
                 **proof,
                 **(self._completion_report_fields(work) if request.success else {}),
             )

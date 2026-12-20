@@ -17,6 +17,7 @@ from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
+WAKE = "kirabridge.kira.completion"
 PROBE = "kirabridge.channel.probe"
 PAIR = "channel.chatgpt.v1"
 PULSE = PAIR + ".sender"
@@ -85,7 +86,7 @@ async def reconnect(push, pair):
         sub["state"] != "active"
         or sub["expires"] <= time.time()
         or sub["task_id"] != pair["id"]
-        or sub["target"] != "probe:" + pair["target"]
+        or sub["target"] != ("kira:" if pair.get("wake_capable") else "probe:") + pair["target"]
     ):
         return
     push._check_after = time.time() + 30
@@ -127,7 +128,7 @@ def permitted_probe(push, sub, delivery):
     return (
         pair.get("source") == identity(push.source_db, system())
         and sub["principal"] == "chatgpt"
-        and sub["target"] == "probe:" + sub["id"]
+        and sub["target"] == ("kira:" if pair.get("wake_capable") else "probe:") + sub["id"]
         and pair.get("target") == sub["id"]
         and pair.get("id") == sub["task_id"]
         and not pair.get("revoked")
@@ -140,9 +141,14 @@ def probe(db, pair, target):
     code = f"{secrets.randbelow(100_000_000):08d}"
     event = "evt_" + secrets.token_hex(32)
     token = secrets.token_urlsafe(32)
+    wake_capable = bool(
+        db.execute(
+            "SELECT 1 FROM subscriptions WHERE id=? AND target='kira:'||id", (target,)
+        ).fetchone()
+    )
     payload = {
         "eventId": event,
-        "name": PROBE,
+        "name": WAKE if wake_capable else PROBE,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "cursor": None,
         "data": {
@@ -165,7 +171,17 @@ def probe(db, pair, target):
             time.time(),
         ),
     )
-    save(db, PAIR, {**pair, "target": target, "event": event, "consented_at": time.time()})
+    save(
+        db,
+        PAIR,
+        {
+            **pair,
+            "wake_capable": wake_capable,
+            "target": target,
+            "event": event,
+            "consented_at": time.time(),
+        },
+    )
 
 
 def snapshot(db, host, online):
@@ -178,7 +194,7 @@ def snapshot(db, host, online):
         return dict(result, state="idle")
     rows = db.execute(
         "SELECT id,state,expires FROM subscriptions WHERE principal='chatgpt' AND task_id=? "
-        "AND target='probe:'||id AND verified>0 ORDER BY id",
+        "AND target IN ('probe:'||id,'kira:'||id) AND verified>0 ORDER BY id",
         (task,),
     ).fetchall()
     active = [r["id"] for r in rows if r["state"] == "active" and r["expires"] > time.time()]
@@ -203,7 +219,7 @@ def snapshot(db, host, online):
         state = "connected" if pair.get("confirmed_at") else "awaiting_code"
     if state == "connected" and setting(db, PULSE).get("reconnecting"):
         state = "offline"
-    return dict(result, state=state)
+    return dict(result, state=state, wake_capable=bool(pair.get("wake_capable")))
 
 
 def change(db, status, data):
@@ -226,7 +242,7 @@ def change(db, status, data):
         )
         db.execute(
             "UPDATE subscriptions SET state='stopped' WHERE principal='chatgpt' "
-            "AND task_id=? AND target='probe:'||id",
+            "AND task_id=? AND target IN ('probe:'||id,'kira:'||id)",
             (task,),
         )
         db.execute("DELETE FROM settings WHERE key=?", (PAIR,))
