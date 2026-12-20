@@ -2281,6 +2281,7 @@ private final class KirOSMemberRow: NSStackView {
     var onRoleChange: (() -> Void)?
     private let readModels: KirOSTeamModelReader?
     private let workspaceID: UUID?
+    private var chatGPTLogin = false
     private var confirmedModels: Set<String> = []
     private var modelByLabel: [String: String] = [:]
     private var selectedModelID: String { modelByLabel[model.stringValue] ?? model.stringValue }
@@ -2373,6 +2374,7 @@ private final class KirOSMemberRow: NSStackView {
         let request = UUID()
         requestID = request
         let saved = selectedModelID
+        chatGPTLogin = false
         confirmedModels = []
         modelByLabel = [:]
         model.removeAllItems()
@@ -2390,17 +2392,28 @@ private final class KirOSMemberRow: NSStackView {
                 self.balanceLabel.toolTip = [balance.label, balance.as_of].compactMap { $0 }.joined(separator: "\n")
                 self.balanceLabel.isHidden = false
             }
+            if current == .codex && options?.credential_status == "chatgpt_login_required" {
+                self.model.toolTip = workspaceText("Codex benötigt eine Anmeldung mit ChatGPT.", "Sign into Codex using ChatGPT.")
+                return
+            }
             guard let options, options.cli == current, options.status == "available" else {
                 self.model.toolTip = workspaceText("TollGate-Katalog nicht verfügbar.", "TollGate catalogue unavailable.")
                 return
             }
+            self.chatGPTLogin = current == .codex && options.credential_status == "chatgpt_login"
             let selectable = options.models.filter { id in
                 guard let price = options.pricing?[id] else { return false }
-                return price.free || options.credential_status == "configured_access"
+                return price.free || self.chatGPTLogin || options.credential_status == "configured_access"
             }
             self.confirmedModels = Set(selectable)
             let labels = selectable.compactMap { id -> String? in
                 guard let price = options.pricing?[id] else { return nil }
+                if self.chatGPTLogin {
+                    let cache = price.cache_read.map { " · Cache " + $0 } ?? ""
+                    return "\(id) — ChatGPT · " + workspaceText(
+                        "API-Referenz je 1 Mio. Token in USD · Ein \(price.input) · Aus \(price.output)\(cache)",
+                        "API reference per 1M tokens in USD · In \(price.input) · Out \(price.output)\(cache)")
+                }
                 let suffix = price.free ? workspaceText("kostenlos", "free") : workspaceText(
                     "kostenpflichtig · USD \(price.input) Eingabe / \(price.output) Ausgabe je 1 Mio. Token",
                     "paid · USD \(price.input) input / \(price.output) output per 1M tokens"
@@ -2438,6 +2451,9 @@ private final class KirOSMemberRow: NSStackView {
         member.name = nameField.stringValue.trimmingCharacters(in: trim)
         member.cli = selectedCLI
         member.model = text.isEmpty ? nil : text
+        if member.model != original.model || member.cli != original.cli {
+            member.codexChatGPTLogin = member.cli == .codex && chatGPTLogin ? true : nil
+        }
         member.role = role.indexOfSelectedItem == 1 ? .coordinator : .worker
         if (member.wakeKiraOnCompletion == true) != (wake.state == .on) {
             member.wakeKiraOnCompletion = wake.state == .on

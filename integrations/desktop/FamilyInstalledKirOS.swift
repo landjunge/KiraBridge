@@ -65,7 +65,14 @@ struct FamilyInstalledKirOS {
                          "--member-id=" + member.id.uuidString.lowercased()]
         if let model = member.model { arguments += ["--model=" + model] }
         if let bridgeTeamID = team.bridgeTeamID { arguments += ["--team-id=" + bridgeTeamID] }
-        let environment = Self.environment()
+        var launchEnvironment = Self.environment()
+        if member.cli == .codex && member.codexChatGPTLogin == true {
+            arguments.append("--chatgpt-login")
+            for key in ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"] {
+                launchEnvironment.removeValue(forKey: key)
+            }
+        }
+        let environment = launchEnvironment
         return FamilyTerminal(document: launch.document, verifyStart: { stillSelected() && resolve() == launch },
                               allowsInput: allowsInput, localize: localize,
                               allowsWorkerInbox: allowsWorkerInbox,

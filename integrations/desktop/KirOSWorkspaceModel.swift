@@ -16,6 +16,7 @@ struct KirOSModelPrice: Decodable {
     let free: Bool
     let input: String
     let output: String
+    var cache_read: String? = nil
 }
 
 struct KirOSAccessReference: Codable, Hashable {
@@ -43,6 +44,7 @@ struct KirOSMember: Codable, Equatable, Identifiable {
     var cli: KirOSCLI
     var model: String?
     var role: KirOSRole
+    var codexChatGPTLogin: Bool?
     var wakeKiraOnCompletion: Bool?
     fileprivate(set) var accessReference: KirOSAccessReference?
 

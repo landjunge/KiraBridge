@@ -650,3 +650,7 @@ a profile shows a disabled checkbox. KirOS stores the equivalent setting per
 member in its team or solo workspace. Both the member editor and properties
 view edit this setting. Existing profiles default to off. A connected probe
 alone gives no permission to forward task answers.
+
+### KirOS native Codex model selection
+
+The member editor intersects visible Codex choices with uniquely labelled models in the TollGate catalogue. With a confirmed ChatGPT login it displays the login route and USD reference rates for input, output and cached reads. Selecting a model saves the route without starting a worker. Launch checks the login and catalogue again before issuing a session. Existing profiles keep their saved route. This selection grants no API billing permission and does not change the live terminal picker.

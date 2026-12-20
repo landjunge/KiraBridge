@@ -1433,3 +1433,73 @@ async def test_named_access_without_launch_binding_denies_before_any_effect(
     assert error.value.code == "model_invalid"
     daemon.assert_not_awaited()
     assert not work.exists()
+
+
+async def test_chatgpt_catalog_is_native_and_requires_confirmed_login(launch_config, monkeypatch):
+    config, executable, _ = launch_config
+    monkeypatch.setattr(
+        workspace, "_codex_native_models", lambda: [{"slug": "native", "display_name": "GPT-Test"}]
+    )
+    prices = [
+        {
+            "component": key,
+            "amount": "0.02",
+            "unit": "1M_tokens",
+            "currency": "USD",
+            "status": "official",
+        }
+        for key in ("input", "output", "cache_read")
+    ]
+    row = {"provider": "codex", "model": "native", "capabilities": ["text"], "prices": prices}
+    reader = Mock()
+    reader.read_provider = AsyncMock(
+        return_value={"status": "available", "catalog_revision": "v1", "models": [row]}
+    )
+    assert not (await workspace.member_models("codex", config, reader=reader))["models"]
+
+    async def read():
+        return await workspace.member_models("codex", config, reader=reader, native_catalog=True)
+
+    assert (await read())["credential_status"] == "chatgpt_login_required"
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-inherit")
+    executable.write_text(
+        '#!/bin/sh\n[ -z "$OPENAI_API_KEY" ] && [ "$*" = "login status" ] && '
+        'echo "Logged in using ChatGPT" >&2\n'
+    )
+    observed = await read()
+    assert observed["models"] == ["native"]
+    assert observed["credential_status"] == "chatgpt_login"
+    assert observed["pricing"]["native"]["cache_read"] == "0.02"
+    assert observed["pricing"]["native"]["free"] is False
+    prices[-1]["status"] = "unknown"
+    assert not (await read())["models"]
+
+
+async def test_chatgpt_recheck_before_issue(launch_config, monkeypatch):
+    config, _, _ = launch_config
+    choices = {"models": ["native"], "credential_status": "unverified"}
+    monkeypatch.setattr(workspace, "member_models", AsyncMock(return_value=choices))
+    issue = AsyncMock(
+        return_value={
+            "principal": "codex",
+            "session": "codex#3",
+            "file": str(credential_path(config.data_dir, "codex#3")),
+        }
+    )
+
+    async def prepare():
+        return await workspace.prepare(
+            "codex", "native", uuid4(), "/unused", config, chatgpt_login=True, call=issue
+        )
+
+    with pytest.raises(workspace.BridgeError):
+        await prepare()
+    issue.assert_not_awaited()
+    choices["credential_status"] = "chatgpt_login"
+    result = await prepare()
+    assert result["arguments"][-4:] == [
+        "-c",
+        'forced_login_method="chatgpt"',
+        "-c",
+        'model_provider="openai"',
+    ]

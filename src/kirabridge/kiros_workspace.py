@@ -8,6 +8,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import time
 from dataclasses import replace
@@ -223,7 +224,31 @@ def _launch_access_profile(config, cli, team, member_id, model):
     raise BridgeError("model_invalid", "The saved KirOS model and access could not be confirmed")
 
 
-def _catalog_model_price(row):
+def _chatgpt_login(executable):
+    """Observe the native CLI login without fetching credentials or invoking a model."""
+    env = {
+        k: os.environ[k]
+        for k in ("HOME", "CODEX_HOME", "PATH", "LANG", "LC_ALL")
+        if k in os.environ
+    }
+    try:
+        result = subprocess.run(
+            [str(executable), "login", "status"],
+            env=env,
+            cwd=Path.home(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return (
+        result.returncode == 0
+        and (result.stdout + result.stderr).strip() == b"Logged in using ChatGPT"
+    )
+
+
+def _catalog_model_price(row, *, chatgpt=False):
     from kirabridge.model_router.router import _usd_per_mtok
 
     prices = row.get("prices") or []
@@ -233,6 +258,16 @@ def _catalog_model_price(row):
     extras = {
         price["component"] for price in prices if price["component"] not in {"input", "output"}
     }
+    if chatgpt and extras == {"cache_read"}:
+        cache = _usd_per_mtok(prices, "cache_read")
+        if cache is None:
+            return None
+        return {
+            "free": inp == out == cache == 0,
+            "input": str(inp),
+            "output": str(out),
+            "cache_read": str(cache),
+        }
     if any(_usd_per_mtok(prices, component) != 0 for component in extras):
         return None
     return {"free": inp == out == 0, "input": str(inp), "output": str(out)}
@@ -266,6 +301,7 @@ async def member_models(
     member_id=None,
     load_workspace=None,
     live_picker=False,
+    native_catalog=False,
 ):
     """Offer only TollGate models that also have a configured launch route."""
     from kirabridge.agent_manager.tollgate_catalog import (
@@ -350,6 +386,14 @@ async def member_models(
     ):
         return result
     codex_models = _codex_native_models() if cli == "codex" else ()
+    chatgpt = False
+    if native_catalog and cli == "codex":
+        if not codex_models:
+            return result
+        _, exe = executable_for(cli, config, None)
+        chatgpt = await asyncio.to_thread(_chatgpt_login, exe)
+        if not chatgpt:
+            return {**result, "credential_status": "chatgpt_login_required"}
     if scoped is not None:
         reference, engine = scoped
         selectable = kiros_launch_choices({lane.profile: engine})["model"][1:]
@@ -367,7 +411,7 @@ async def member_models(
             if cli == "codex"
             else _native_model_ids(cli)
         )
-        candidates = ((profile.model,) if profile.model else ()) + native
+        candidates = ((profile.model,) if profile.model and not chatgpt else ()) + native
         if cli == "claude" and member is not None:
             candidates += (member.get("model"),)
         routes = {}
@@ -431,7 +475,7 @@ async def member_models(
                 or str(row.get("lifecycle") or "").lower() in _RETIRED
             ):
                 continue
-            price = _catalog_model_price(row)
+            price = _catalog_model_price(row, chatgpt=chatgpt)
             if price is None or (live_picker and not price["free"]):
                 continue
             if scoped is not None and (
@@ -446,6 +490,10 @@ async def member_models(
         if live_picker
         else _codex_priced_labels(codex_models, pricing)
     )
+    if chatgpt:
+        matches.intersection_update(labels.values())
+        pricing = {m: price for m, price in pricing.items() if m in matches}
+        result["credential_status"] = "chatgpt_login"
     if cli == "claude":
         labels = _claude_priced_labels(routes.values(), pricing)
     return {
@@ -810,11 +858,18 @@ async def prepare(
     team_id=None,
     member_id=None,
     owner="swift",
+    chatgpt_login=False,
     call=daemon,
 ):
     if model is not None and not MODEL.fullmatch(model):
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
+    if chatgpt_login:
+        if cli != "codex" or not model:
+            raise BridgeError("model_invalid", "Codex ChatGPT model required")
+        choices = await member_models(cli, config, native_catalog=True)
+        if choices.get("credential_status") != "chatgpt_login" or model not in choices["models"]:
+            raise BridgeError("model_invalid", "Confirm the current Codex model and ChatGPT login")
     api_profile = _launch_access_profile(config, cli, team, member_id, model)
     if (
         api_profile is None
@@ -913,6 +968,10 @@ async def prepare(
                 else:
                     control_socket = str(path)
         arguments = cli_arguments(cli, model, session_file, bridge)
+        if chatgpt_login:
+            arguments.extend(
+                ("-c", 'forced_login_method="chatgpt"', "-c", 'model_provider="openai"')
+            )
         if api_profile is not None:
             arguments.extend(("--api", api_profile))
         return {
@@ -982,6 +1041,7 @@ def main(argv=None):
     start.add_argument("team", type=UUID)
     start.add_argument("bundled_kiros")
     start.add_argument("--model")
+    start.add_argument("--chatgpt-login", action="store_true")
     start.add_argument("--team-id")
     start.add_argument("--member-id")
     start.add_argument("--owner", default="swift", choices=("swift", "python"))
@@ -1014,7 +1074,11 @@ def main(argv=None):
         if args.action == "member-models":
             result = asyncio.run(
                 member_models(
-                    args.cli, config, workspace_id=args.workspace_id, member_id=args.member_id
+                    args.cli,
+                    config,
+                    workspace_id=args.workspace_id,
+                    member_id=args.member_id,
+                    native_catalog=True,
                 )
             )
         elif args.action == "worker-inbox":
@@ -1034,6 +1098,7 @@ def main(argv=None):
                     team_id=args.team_id,
                     member_id=args.member_id,
                     owner=args.owner,
+                    chatgpt_login=args.chatgpt_login,
                 )
             )
         else:
