@@ -114,6 +114,15 @@ final class FamilyWindowMagnet {
         "kiros": "de.netzwerkpunkt.kiros",
     ]
 
+    // Launch Services can point to an archive or a retired build with the same ID.
+    static func installedURL(_ product: String) -> URL? {
+        let names = ["kirabridge":"KiraBridge", "kiros":"KirOS", "agent-authority":"Agent Authority",
+                     "threaddesk":"ThreadDesk", "tollgate":"TollGate", "4allpass":"4AllPass"]
+        guard let name = names[product] else { return nil }
+        return URL(fileURLWithPath: "/Applications", isDirectory: true)
+            .appendingPathComponent(name + ".app", isDirectory: true)
+    }
+
     static func centeredFrame(size: NSSize, in workArea: NSRect) -> NSRect {
         let width = min(size.width, workArea.width).rounded()
         let height = min(size.height, workArea.height).rounded()
@@ -243,9 +252,11 @@ final class FamilyWindowMagnet {
             return
         }
         let target = launchTarget(
-            preferredBundle: preferredBundle,
+            preferredBundle: installedURL(product).flatMap {
+                Bundle(url: $0)?.bundleIdentifier == id ? $0 : nil
+            } ?? preferredBundle,
             runningBundles: instances.compactMap(\.bundleURL),
-            installedBundle: workspace.urlForApplication(withBundleIdentifier: id)
+            installedBundle: installedURL(product)
         )
         guard let url = target.bundle, Bundle(url: url)?.bundleIdentifier == id else {
             completion(false)

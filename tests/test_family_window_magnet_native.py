@@ -30,6 +30,11 @@ close(nextOwner)
 let workArea = NSRect(x: -100, y: 25, width: 1728, height: 1117)
 let preferred = FamilyWindowMagnet.centeredFrame(size: NSSize(width: 1440, height: 780),
                                                  in: workArea)
+precondition(FamilyWindowMagnet.installedURL("agent-authority")?.path == "/Applications/Agent Authority.app")
+precondition(FamilyWindowMagnet.installedURL("../Archive") == nil)
+for id in FamilyWindowMagnet.bundleIDs.keys {
+    precondition(FamilyWindowMagnet.installedURL(id)?.deletingLastPathComponent().path == "/Applications")
+}
 let activeBundle = URL(fileURLWithPath: "/release/active/native/KirOS.app")
 let olderBundle = URL(fileURLWithPath: "/release/older/native/KirOS.app")
 let activeTarget = FamilyWindowMagnet.launchTarget(
