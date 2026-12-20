@@ -41,6 +41,7 @@ class LocalProcessPlatform:
     async def command(self, *argv, timeout=8):
         child = await asyncio.create_subprocess_exec(
             *argv,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

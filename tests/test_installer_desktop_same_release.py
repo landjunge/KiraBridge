@@ -89,7 +89,7 @@ def same_release_world(installer, monkeypatch, tmp_path, *, healthy=True, deskto
         installer,
         "desktop_module",
         lambda args: SimpleNamespace(
-            snapshot=lambda *a: {"services": []},
+            snapshot=lambda *a, desktop_only=False, local_only=False: {"services": []},
             activate=activate_desktop,
             restore=restore_desktop,
         ),
