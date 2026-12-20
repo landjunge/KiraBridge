@@ -225,6 +225,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
+- [CoreMIDI](docs/COREMIDI.md) and [MIDI routing and virtual MCU control](docs/MIDI-ROUTER-MCU.md) (German, optional MIDI backend)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
 - [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)

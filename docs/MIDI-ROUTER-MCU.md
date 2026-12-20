@@ -124,10 +124,16 @@ und die wartet auf das GIL: der Prozess friert ein. Das trat bei sechs virtuelle
   Wiederherstellung (Regeln, Tasten, Kurven, Blockzahl), Rollback bei Speicherfehler,
   Blockadressierung, Rückmeldungszustände, Durchläufe (Touch-Klammern, Abbruch, Sendefehler),
   Validierung aller Task-Eingaben, Veröffentlichung der Tools.
-- **Nicht geprüft:** dass Logic Pro die Blöcke als Mackie Control / Control XT annimmt, Spuren
-  und Namen anzeigt und Fader zurückmeldet; dass Logic im Touch-Modus die Durchläufe als
-  Kurven aufzeichnet; gelernte Zuweisungen in Logic; Netzwerk-MIDI-Sitzung als Routing-Ziel;
-  Hotplug im laufenden Betrieb; Zeitgenauigkeit bei 32 Fadern und 100 Schritten/s unter Last.
+- **Logic Pro am 20.12.2026** · Auf dem Stand `bbba26db` aus [PR #547](https://github.com/landjunge/KiraBridge/pull/547)
+  lief die Startfolge mit einem Mackie Control in einer stummgeschalteten Messkopie.
+  Der Router übertrug im Touch-Lauf 22.894 Nachrichten zum Pult und 29 zurück,
+  im Read-Lauf 20.621 zum Pult und 19 zurück. Inhalt und Reihenfolge stimmten
+  in beiden Richtungen überein. Es gab keine Sendefehler.
+- **Grenzen der Messung** · Die Rückkehr auf +0,7 dB nach einer V-Pot-Drehung
+  entspricht dem erwarteten Touch-Verhalten. Die sichtbare Automationsspur,
+  Latch auf diesem PR-Stand, Write/Trim und ein vollständiger Lauf mit drei XT-Blöcken
+  bleiben offen. Gleiches gilt für Netzwerk-MIDI, Hotplug und die Zeitgenauigkeit
+  bei 32 Fadern und 100 Schritten pro Sekunde unter Last.
 - **Offen:** eigener Netzwerktransport zwischen KiraBridge-Rechnern; Zeitcode-Anzeige nur auf
   Ziffernebene dekodiert; LED-Ringe als Rohwerte (Modus, Wert, Punkt).
 - Protokolltabellen (Tastennoten, Pitchbend-Fader, V-Pot-CCs, SysEx) folgen der öffentlichen

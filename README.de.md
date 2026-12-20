@@ -225,6 +225,7 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 - [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
+- [CoreMIDI](docs/COREMIDI.md) und [MIDI-Router und virtuelles MCU-Pult](docs/MIDI-ROUTER-MCU.md) (optionales MIDI-Backend)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
 - [Codex-Zwischenstände und Abschluss über MCP Events (experimentell)](integrations/chat-events/README.md)
