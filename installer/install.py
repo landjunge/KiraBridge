@@ -2318,7 +2318,22 @@ def _managed_chat_events_senders(args, candidate_sender_digest):
     if previous is not None:
         if not isinstance(previous, dict):
             raise RuntimeError("Previous auxiliary release record is invalid")
-        senders.add(_aux_release_source(args, previous, candidate_sender_digest))
+        previous_sender = _aux_release_source(args, previous, candidate_sender_digest)
+        # A desktop-only transaction records the same Core again. It did not
+        # advance the sender. Admit only the preceding distinct, fully verified
+        # Core, with the exact same pinned sender as this candidate.
+        if (
+            record.get("desktop_local_only") is True
+            and record.get("preserve_aux_services") is True
+            and previous.get("preserve_aux_services") is True
+            and previous_sender in senders
+            and record.get("chat_events_sender_sha256") == candidate_sender_digest
+            and previous.get("chat_events_sender_sha256") == candidate_sender_digest
+        ):
+            prior = previous.get("previous")
+            if isinstance(prior, dict) and prior.get("chat_events_sender_sha256") == candidate_sender_digest:
+                senders.add(_aux_release_source(args, prior, candidate_sender_digest))
+        senders.add(previous_sender)
     return senders
 
 

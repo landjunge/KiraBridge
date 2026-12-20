@@ -802,3 +802,22 @@ def test_legacy_service_identity_rejects_changed_transaction_commit(
 
     with pytest.raises(RuntimeError, match="Legacy service identity could not be proven"):
         installer.validate_service_owner(case.args)
+
+
+@pytest.mark.parametrize("variant", ["preserved", "changed", "not-desktop", "bad-record"])
+def test_aux_preflight_after_same_core_desktop_update(installer, monkeypatch, request, variant):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=False)
+    prior = json.loads(case.current_file.read_text())
+    core = prior.pop("previous")
+    digest = hashlib.sha256(b"verified sender payload\n").hexdigest()
+    prior["chat_events_sender_sha256"] = "0" * 64 if variant == "changed" else digest
+    if variant == "bad-record":
+        prior["files"]["native/test"] = "f" * 64
+    core.update(chat_events_sender_sha256=digest, preserve_aux_services=True, previous=prior)
+    desktop = dict(core, previous=core, desktop_local_only=variant != "not-desktop")
+    case.current_file.write_text(json.dumps(desktop))
+    if variant == "preserved":
+        installer.preflight_localdata_aux_services(case.args, case.candidate)
+    else:
+        with pytest.raises(RuntimeError, match="command/state differs|record differs"):
+            installer.preflight_localdata_aux_services(case.args, case.candidate)
