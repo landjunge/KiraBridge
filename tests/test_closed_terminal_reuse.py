@@ -142,7 +142,7 @@ def install_native_model(monkeypatch, bridge, model):
     async def no_geometry(*args, **kwargs):
         return None
 
-    async def insert(principal, args, *, before_transport=None):
+    async def insert(principal, args, *, before_transport=None, expected_edit=None):
         assert args.submit is False
         if before_transport is not None:
             await before_transport()
@@ -150,7 +150,7 @@ def install_native_model(monkeypatch, bridge, model):
         model["text"] = "› " + args.text
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
-    async def submit(principal, pane, pid, *, expected_screen=None):
+    async def submit(principal, pane, pid, *, expected_screen=None, composer_only=False):
         model["input_calls"].append(("return", pane, pid))
         addressed = bridge.store.db.execute(
             "SELECT message_id FROM visible_handoffs WHERE target='codex' AND state='submitting'"

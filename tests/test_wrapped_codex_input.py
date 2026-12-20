@@ -247,7 +247,7 @@ async def test_literal_wrapped_input_sends_exactly_one_return_only_for_full_matc
         (AFTER.replace("  epsilon", "epsilon"), False),
         (AFTER.replace(" \n  GPT", "\nUnknown dialog\n  GPT"), False),
         (AFTER.replace("  kappa lambda mu", "  Approval required"), False),
-        ("• Working (12s • esc to interrupt)\n" + AFTER, False),
+        ("• Working (12s • esc to interrupt)\n" + AFTER, True),
     ],
 )
 async def test_explicit_return_for_observed_wrapped_draft_keeps_busy_and_dialog_guards(

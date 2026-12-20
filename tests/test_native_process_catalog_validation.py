@@ -28,6 +28,7 @@ def catalog_transport(monkeypatch, output, returncode=0):
     child = SimpleNamespace(
         stdout=SimpleNamespace(read=AsyncMock(side_effect=[output, b""])),
         wait=AsyncMock(),
+        communicate=AsyncMock(return_value=(b"", b"")),
         returncode=returncode,
     )
     spawn = AsyncMock(return_value=child)

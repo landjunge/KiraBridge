@@ -78,9 +78,14 @@ async def execute(
                     raise BridgeError("visible_target_changed", "Selected CLI changed")
                 if not edit or not edit[1] or args.text.lstrip().startswith("/"):
                     raise BridgeError("visible_target_not_ready", "No active message field")
+            if edit and args.require_idle and not state.get("ready"):
+                # The caller explicitly requested the stricter idle/empty contract.
+                from kirabridge.visible_handoff import VisibleReadinessError
+
+                raise VisibleReadinessError(state)
             if edit and edit[1]:
                 if args.require_idle:
-                    raise BridgeError("session_busy", "Caller requested an idle CLI")
+                    raise BridgeError("visible_target_working", "Caller requested an idle CLI")
                 if not bridge.config.visible_handoffs.allow_interim_messages:
                     raise BridgeError(
                         "interim_messages_disabled", "The user disabled interim messages"

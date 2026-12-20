@@ -598,8 +598,12 @@ function widget(screen) {
    start=last(/^[ \t]*[›»]/);
    if(start<0)return null;
    end=start+1;
-   while(end<rows.length&&/^  \S/.test(rows[end])&&!status.test(rows[end].trim())&&
-         !/^  (?:GPT-|gpt-|← |⚠|tab to queue message)/.test(rows[end]))end++;
+   const model=rows.findIndex((s,i)=>i>start&&/^\s*(?:GPT-|gpt-)/.test(s));
+   if(model>start+2&&!rows[model-1].trim()){
+     while(end<model-1&&(/^ {0,2}$/.test(rows[end])||/^  \S/.test(rows[end]))&&
+           !status.test(rows[end].trim())&&!modal.test(rows[end])&&
+           !/^  (?:← |⚠|tab to queue message)/.test(rows[end]))end++;
+   }
    if(end<rows.length&&/^  /.test(rows[end])&&status.test(rows[end].trim()))return null;
    field=rows.slice(start,end).map((s,i)=>i?s.slice(2):s.replace(/^[ \t]*[›»] ?/,''));
  }else return null;

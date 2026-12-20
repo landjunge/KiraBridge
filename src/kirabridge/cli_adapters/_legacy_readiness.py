@@ -341,7 +341,16 @@ def _codex_field(text):
         return None
     first = lines[0].lstrip(" \t")[1:].removeprefix(" ").rstrip()
     rows = [first]
-    for row in lines[1:]:
+    # Distinguish wrapped text from an unknown control beneath a one-line
+    # prompt. A wrapped block must end at a blank divider and a model row.
+    model = next(
+        (i for i, line in enumerate(lines[1:], 1) if codex_model_footer(line.strip())), None
+    )
+    wrapped = bool(model and model > 2 and not lines[model - 1].strip())
+    for i, row in enumerate(lines[1:], 1):
+        if wrapped and first and i < model - 1 and row in {"", " ", "  "}:
+            rows.append("")
+            continue
         # Until the separator a two-space-indented warning may be a literal
         # continuation. Never infer an empty prompt from that ambiguous layout.
         if row.startswith("  ") and status_row(row):
@@ -353,7 +362,13 @@ def _codex_field(text):
             or _CODEX_CONTROLS.fullmatch(row.strip())
         ):
             break
-        if not row.startswith("  ") or not first or _DIALOG.search(row):
+        if (
+            not wrapped
+            or not row.startswith("  ")
+            or not first
+            or _DIALOG.search(row)
+            or "esc to interrupt" in row.lower()
+        ):
             break
         rows.append(row[2:].rstrip())
     footer = lines[len(rows) :]
