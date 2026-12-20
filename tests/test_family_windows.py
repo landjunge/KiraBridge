@@ -386,6 +386,22 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path, monkeypat
     home = tmp_path / "home"
     custom = tmp_path / "Custom Family"
     monkeypatch.setenv("HOME", str(home))
+    migrated = home / "KiraBridge/LocalData/config"
+    migrated.mkdir(parents=True, mode=0o700)
+    compatibility = home / ".config/kirabridge"
+    compatibility.parent.mkdir()
+    probe = [str(binary), "registration-path", str(home)]
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+    compatibility.symlink_to(migrated)
+    assert subprocess.check_output(probe, text=True, timeout=5).strip() == str(migrated / "family-windows.json")
+    compatibility.unlink()
+    compatibility.symlink_to(custom)
+    assert subprocess.check_output(probe, text=True, timeout=5).strip() == str(compatibility / "family-windows.json")
+    compatibility.unlink()
+    compatibility.parent.rmdir()
+    migrated.rmdir()
+    migrated.parent.rmdir()
+    migrated.parent.parent.rmdir()
     for root in (home / "Library/Application Support/KiraBridge Family", custom):
         arguments = [str(binary), "registration-path", str(home)]
         monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)

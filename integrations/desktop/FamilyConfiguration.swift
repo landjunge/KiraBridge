@@ -10,7 +10,18 @@ enum FamilyConfiguration {
     }
 
     static func registrationPath(home: String, familyHome: String?) -> String {
-        let legacy = home + "/.config/kirabridge/family-windows.json"
+        // The operator migration left a compatibility link. Select only the
+        // fixed owner-private directory. The broker still rejects all aliases
+        // in the actual registration, policy, app and executable paths.
+        let compatibility = home + "/.config/kirabridge"
+        let migrated = home + "/KiraBridge/LocalData/config"
+        var link = stat(), directory = stat()
+        let knownMigration = lstat(compatibility, &link) == 0
+            && (link.st_mode & S_IFMT) == S_IFLNK && link.st_uid == getuid()
+            && (try? FileManager.default.destinationOfSymbolicLink(atPath: compatibility)) == migrated
+            && lstat(migrated, &directory) == 0 && (directory.st_mode & S_IFMT) == S_IFDIR
+            && directory.st_uid == getuid() && directory.st_mode & 0o077 == 0
+        let legacy = (knownMigration ? migrated : compatibility) + "/family-windows.json"
         let family = familyHome.flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
             ?? home + "/Library/Application Support/KiraBridge Family"
         let tool = URL(fileURLWithPath: family, isDirectory: true).appendingPathComponent("KiraBridge")
