@@ -141,9 +141,10 @@ class SessionClose(SessionSelect):
 
 
 class SessionInput(SessionReference):
-    """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
+    """Literal text, a bound key, or intent='interim' to the exact working CLI PID.
 
-    Interim messages preserve the current turn and require expected_agent_pid.
+    On terminal: panes, literal text accepts an optional expected_agent_pid and
+    expected_cursor from session.read. Interim messages require the agent PID.
     """
 
     text: str = Field(default="", max_length=16384)
@@ -153,6 +154,61 @@ class SessionInput(SessionReference):
     key: Literal["enter", "escape"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        # The catalog cannot infer cross-field rules from an after validator.
+        schema = handler(core_schema)
+        if handler.mode != "validation":
+            return schema
+        native = {"pattern": "^terminal:"}
+        literal = {"intent": {"const": "literal"}}
+        agent = {"type": "integer"}
+        cursor = {"minLength": 64}
+        empty = {"const": ""}
+        schema["oneOf"] = [
+            {
+                "required": ["text"],
+                "properties": {**literal, "key": {"type": "null"}, "text": {"minLength": 1}},
+                "anyOf": [
+                    {"properties": {"pane_id": native}},
+                    {
+                        "properties": {
+                            "expected_cursor": empty,
+                            "expected_agent_pid": {"type": "null"},
+                        }
+                    },
+                ],
+            },
+            {
+                "required": ["intent", "text", "expected_agent_pid"],
+                "properties": {
+                    "intent": {"const": "interim"},
+                    "pane_id": native,
+                    "key": {"type": "null"},
+                    "text": {"minLength": 1},
+                    "submit": {"const": True},
+                    "require_idle": {"const": False},
+                    "expected_agent_pid": agent,
+                },
+            },
+            {
+                "required": ["key", "expected_cursor"],
+                "properties": {
+                    **literal,
+                    "key": {"enum": ["enter", "escape"]},
+                    "text": empty,
+                    "submit": {"const": True},
+                    "expected_cursor": cursor,
+                },
+                "if": {"properties": {"key": {"const": "escape"}}},
+                "then": {
+                    "required": ["expected_agent_pid"],
+                    "properties": {"expected_agent_pid": agent},
+                },
+            },
+        ]
+        return schema
 
     @model_validator(mode="after")
     def explicit_input_mode(self):
@@ -164,8 +220,8 @@ class SessionInput(SessionReference):
                 or self.expected_agent_pid is None
             ):
                 raise ValueError("Interim input requires text, submit=true and an exact agent PID")
-            if self.expected_cursor or self.require_idle:
-                raise ValueError("Interim input does not require an idle turn or a Return cursor")
+            if not self.pane_id.startswith("terminal:") or self.require_idle:
+                raise ValueError("Interim input requires a native terminal and require_idle=false")
             return self
         if self.key is not None:
             if self.text or not self.submit or not self.expected_cursor:
@@ -174,8 +230,12 @@ class SessionInput(SessionReference):
                 )
             if self.key == "escape" and self.expected_agent_pid is None:
                 raise ValueError("Navigation requires the observed agent PID")
-        elif not self.text or self.expected_cursor or self.expected_agent_pid is not None:
-            raise ValueError("Literal text must be nonempty and cannot include Return-only guards")
+        elif not self.text:
+            raise ValueError("Literal text must be nonempty")
+        elif not self.pane_id.startswith("terminal:") and (
+            self.expected_cursor or self.expected_agent_pid is not None
+        ):
+            raise ValueError("Guarded text requires a native terminal")
         return self
 
 
@@ -258,6 +318,12 @@ class SessionManager:
     def require_current_catalog(self, pane_id):
         """Reject a recorded downgrade at dispatch after an independently checked selection."""
         self._require_current_transport(self._catalog_transport(pane_id))
+
+    def require_input_access(self, principal, pane_id):
+        self.authorization.principal(principal, "session.inspect")
+        self.authorization.principal(principal, "session.input")
+        self.authorization.principal(principal, "terminal.execute")
+        self.require_current_catalog(pane_id)
 
     def observed_binding(self, target, binding):
         """Inventory evidence for a bound process from the latest complete catalog."""
@@ -539,6 +605,33 @@ class SessionManager:
         if original is None:
             target = process["name"]
             original = bindings.get(target)
+        if original is None and selected.get("transport") == "terminal_app":
+            from kirabridge.cli_adapters import adapter_for
+
+            # Only the explicitly selected native row can supply this transient
+            # binding. Never copy a different process's alias or protocol IDs.
+            pane = selected["pane_id"]
+            if (
+                adapter_for(target).capabilities.text
+                and selected.get("process_owner_verified") is True
+                and not selected.get("identity_ambiguous")
+                # A background tab group may have no reported frontmost tab.
+                # This handle is explicit. Native IO still verifies focus,
+                # a single window/TTY, both process identities and the field.
+                and selected.get("window_id") is not None
+                and native_pane_matches(selected, pane)
+                and process["pid"] != selected["expected_pid"]
+            ):
+                original = VisibleTerminalBinding(
+                    pane_id=pane,
+                    expected_pid=selected["expected_pid"],
+                    agent_pid=process["pid"],
+                    ready_pattern={
+                        "codex": r"›(?: Ask Codex to do anything)?",
+                        "claude": "❯",
+                        "grok": r"│\s*❯\s*│",
+                    }.get(target, "(?!)"),
+                )
         if original is None or not selected["pane_id"].startswith("terminal:"):
             raise BridgeError(
                 "visible_target_missing",
@@ -747,7 +840,7 @@ class SessionManager:
             "scope": "selected terminal output; not proof of project completion",
         }
 
-    async def insert(self, principal, args, *, before_transport=None):
+    async def insert(self, principal, args, *, before_transport=None, expected_edit=None):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
         if args.submit or "\x00" in args.text:
@@ -779,29 +872,58 @@ class SessionManager:
                         principal,
                         {"pane_id": args.pane_id, "expected_pid": args.expected_pid, "text": text},
                     )
-                    if not observation or not observation.get("ready"):
+                    if expected_edit is not None:
+                        from kirabridge.cli_adapters.editing import edit_state
+
+                        name, binding = self.current_selection()[:2]
+                        fresh = observation and edit_state(name, text, binding, observation)
+                        if (
+                            not fresh
+                            or fresh.rows != expected_edit.rows
+                            or fresh.field != expected_edit.field
+                            or args.intent == "interim"
+                            and not fresh.working
+                            or args.require_idle
+                            and (fresh.working or not observation.get("ready"))
+                            or fresh.working
+                            and "insert" not in observation.get("allowed_actions", ())
+                        ):
+                            raise BridgeError(
+                                "visible_input_changed", "CLI input changed before paste"
+                            )
+                    elif not observation or not observation.get("ready"):
                         raise BridgeError(
                             "visible_target_not_ready", "Current agent widget is not ready"
                         )
-                self.require_current_catalog(args.pane_id)
+                self.require_input_access(principal, args.pane_id)
                 if before_transport is not None:
                     await before_transport()
+                    self.require_input_access(principal, args.pane_id)
                 await self.terminal_app.insert(
                     args.pane_id,
                     args.text,
                     identity_guard=identities,
                     expected_screen=text,
                     agent_target=target,
+                    **({"composer_only": target} if expected_edit is not None else {}),
                 )
             else:
-                self.require_current_catalog(args.pane_id)
+                self.require_input_access(principal, args.pane_id)
                 if before_transport is not None:
                     await before_transport()
+                    self.require_input_access(principal, args.pane_id)
                 await self.transport(args.pane_id).insert(args.pane_id, args.text)
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
     async def press_return(
-        self, principal, pane_id, expected_pid, *, expected_screen=None, before_transport=None
+        self,
+        principal,
+        pane_id,
+        expected_pid,
+        *,
+        expected_screen=None,
+        before_transport=None,
+        composer_only=False,
     ):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
@@ -818,17 +940,24 @@ class SessionManager:
                 raise BridgeError(
                     "visible_input_unknown", "Return requires the verified inserted widget"
                 )
+            self.require_input_access(principal, pane_id)
             if before_transport is not None:
                 await before_transport()
+                self.require_input_access(principal, pane_id)
             if identities is not None:
                 await self.terminal_app.press_return(
-                    pane_id, identity_guard=identities, expected_screen=expected_screen
+                    pane_id,
+                    identity_guard=identities,
+                    expected_screen=expected_screen,
+                    **({"composer_only": composer_only} if composer_only else {}),
                 )
             else:
                 await self.transport(pane_id).press_return(pane_id)
         return {"return_sent": True, "agent_confirmed": False}
 
-    async def return_key(self, principal, args, *, expected_screen, before_transport):
+    async def return_key(
+        self, principal, args, *, expected_screen, before_transport, composer_only=False
+    ):
         """One key for the separately authorized, observed view; never paste text."""
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
@@ -860,11 +989,13 @@ class SessionManager:
                 if context["screen"] != expected_screen:
                     raise BridgeError("visible_input_changed", "Observed terminal view changed")
                 identities, snapshot = context["identities"], context["snapshot"]
-            self.require_current_catalog(args.pane_id)
+            self.require_input_access(principal, args.pane_id)
             await before_transport()
+            self.require_input_access(principal, args.pane_id)
             guards = {
                 "identity_guard": identities,
                 "expected_screen": expected_screen,
+                **({"composer_only": composer_only} if composer_only else {}),
                 **({"shell_snapshot": snapshot} if snapshot is not None else {}),
             }
             if args.key == "enter":
@@ -1148,7 +1279,7 @@ class SessionManager:
         }
 
     def assigned_agent(self, selected):
-        """Recognized CLI input always needs the persistent original binding."""
+        """Require the current task selection or the exact configured binding."""
         selected = selected or {}
         agents, bindings = self.agent_registry()
         matches = [p for p in selected.get("processes", []) if p["name"] in agents]

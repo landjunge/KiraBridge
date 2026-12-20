@@ -447,7 +447,7 @@ async def test_literal_input_uncertainty_never_repeats_paste_or_return(
     )
 
 
-async def test_literal_input_refuses_existing_input_before_paste(literal_visible):
+async def test_slash_command_never_submits_if_transport_loses_draft(literal_visible):
     bridge, transport, row = literal_visible
     transport["text"] = "› User's unsent draft"
     with pytest.raises(BridgeError) as error:
@@ -461,8 +461,9 @@ async def test_literal_input_refuses_existing_input_before_paste(literal_visible
             callback,
             callback,
         )
-    assert error.value.code == "visible_input_not_empty"
-    assert not transport["literal_calls"]
+    # This fixture echoes only the new text, losing the existing draft.
+    assert error.value.code == "visible_insert_unknown"
+    assert transport["literal_calls"] == [("paste", "/resume")]
 
 
 @pytest.mark.parametrize(

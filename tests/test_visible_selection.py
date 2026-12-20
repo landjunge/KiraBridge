@@ -573,7 +573,7 @@ async def test_paste_only_is_durable_exact_and_never_replayed(
     config.session_input_policy.principals = ["chatgpt"]
     texts = []
 
-    async def paste(principal, args, *, before_transport=None):
+    async def paste(principal, args, *, before_transport=None, expected_edit=None):
         assert before_transport is not None
         await before_transport()
         assert bridge.sessions.current_selection()[0] == "codex"
@@ -643,6 +643,7 @@ async def test_paste_only_rejects_denied_agent_or_active_widget_before_input(
         config.principals["chatgpt"].agents = ["grok"]
     else:
         transport["text"] = "• Working (12s • esc to interrupt)\n› "
+        config.visible_handoffs.allow_interim_messages = False
     with pytest.raises(BridgeError) as failure:
         await bridge.execute(
             {
@@ -659,7 +660,9 @@ async def test_paste_only_rejects_denied_agent_or_active_widget_before_input(
             callback,
             callback,
         )
-    assert failure.value.code == ("agent_denied" if denial == "agent" else "visible_target_working")
+    assert failure.value.code == (
+        "agent_denied" if denial == "agent" else "interim_messages_disabled"
+    )
     assert not transport["calls"]
 
 

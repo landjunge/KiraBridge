@@ -56,6 +56,7 @@ from kirabridge.keyboard_sequence import SEQUENCE_INPUTS, KeyboardSequence
 from kirabridge.live_logs import LiveLogHub, LiveLogsInput
 from kirabridge.message_manager import MessageManager
 from kirabridge.message_manager.receiver import MessageReceiver
+from kirabridge.midi_operations import MIDI_INPUTS, MidiOperations
 from kirabridge.permissions import (
     LEVELS,
     direct_terminal_required,
@@ -97,6 +98,7 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
     **SEQUENCE_INPUTS,
@@ -214,6 +216,7 @@ class Bridge:
         self.filesystem = FilesystemManager()
         self.images = ImageManager()
         self.clipboard = ClipboardManager()
+        self.midi = MidiOperations(state_dir=config.state_path / "midi")
         self.processes = ProcessManager(self.terminal)
         if config.team.routing is not None:
             from kirabridge.capability_routing.native import native_routed_manager
@@ -437,13 +440,23 @@ class Bridge:
             raise BridgeError("unknown_operation", "Operation is not supported")
         try:
             model.model_validate(request.arguments)
-        except ValidationError:
-            raise BridgeError(
-                "invalid_arguments",
-                "For Return without text use session_enter with the observed cursor and agent PID"
-                if request.operation == "session.input" and not request.arguments.get("text")
-                else "Arguments do not match the operation schema",
-            ) from None
+        except ValidationError as exc:
+            detail = "Arguments do not match the operation schema"
+            if request.operation == "session.input":
+                error = exc.errors(include_input=False, include_url=False)[0]
+                location = error["loc"]
+                if location:
+                    field = location[0] if location[0] in model.model_fields else "unknown field"
+                    detail = f"Invalid session.input argument ({field}, {error['type']})"
+                elif not request.arguments.get("key") and not request.arguments.get("text"):
+                    detail = (
+                        "For Return without text use session_enter with the observed "
+                        "cursor and agent PID"
+                    )
+                else:
+                    # Only fixed messages from SessionInput's mode validator. Never echo input.
+                    detail = error["msg"].removeprefix("Value error, ")
+            raise BridgeError("invalid_arguments", detail) from None
 
     def submit(
         self,
@@ -836,6 +849,50 @@ class Bridge:
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)
+        if operation == "midi.ports":
+            await running({"evidence_type": "midi_ports_query"})
+            return await asyncio.to_thread(self.midi.ports)
+        if operation == "midi.send":
+            return await self.midi.send(task, args, running)
+        if operation in {
+            "midi.router.status",
+            "midi.mcu.status",
+            "midi.key.status",
+            "midi.automation.status",
+        }:
+            await running({"evidence_type": "midi_status_query", "operation": operation})
+            return {
+                "midi.router.status": self.midi.router_status,
+                "midi.mcu.status": self.midi.mcu_status,
+                "midi.key.status": self.midi.key_status,
+                "midi.automation.status": self.midi.automation_status,
+            }[operation]()
+        if operation == "midi.router.enable":
+            return await self.midi.router_enable(args, running)
+        if operation == "midi.key.set":
+            return await self.midi.key_set(args, running)
+        if operation == "midi.key.remove":
+            return await self.midi.key_remove(args, running)
+        if operation == "midi.key.press":
+            return await self.midi.key_press(args, running)
+        if operation == "midi.automation.curve_set":
+            return await self.midi.curve_set(args, running)
+        if operation == "midi.automation.curve_remove":
+            return await self.midi.curve_remove(args, running)
+        if operation == "midi.automation.play":
+            return await self.midi.automation_play(args, running)
+        if operation == "midi.automation.stop":
+            return await self.midi.automation_stop(running)
+        if operation == "midi.router.set":
+            return await self.midi.router_set(args, running)
+        if operation == "midi.router.remove":
+            return await self.midi.router_remove(args, running)
+        if operation == "midi.router.rescan":
+            return await self.midi.router_rescan(running)
+        if operation == "midi.mcu.control":
+            return await self.midi.mcu_control(args, running)
+        if operation == "midi.mcu.act":
+            return await self.midi.mcu_act(args, running)
         if operation == "system.report":
             self.macos.require(operation)
             roots = policy.terminal_roots or policy.roots
@@ -1024,6 +1081,18 @@ class Bridge:
                 return await execute(self, task, args, running, progress)
             selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
+            if args.expected_agent_pid is not None or args.expected_cursor:
+                if (
+                    not target
+                    or not selected_binding
+                    or selected_binding.pane_id != args.pane_id
+                    or selected_binding.expected_pid != args.expected_pid
+                    or (
+                        args.expected_agent_pid is not None
+                        and selected_binding.agent_pid != args.expected_agent_pid
+                    )
+                ):
+                    raise BridgeError("visible_target_changed", "Observed CLI identity changed")
             if target:
                 from kirabridge.session_input_router import execute
 
@@ -1408,12 +1477,14 @@ class Bridge:
                         None,
                         {"error": f"{type(error).__name__}: {error}"[:300]},
                     )
+            await self.midi.start()
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
             if self.live_overview is not None:
                 self._overview_task = asyncio.create_task(self.live_overview.maintain())
         except BaseException:
             for stop in (
+                self.midi.stop,
                 self.team_dispatcher.stop,
                 self.message_receiver.stop,
                 self.tasks.stop,
@@ -1432,6 +1503,7 @@ class Bridge:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
         try:
+            await self.midi.stop()
             await self.workplan_loop.stop()
             try:
                 await self.team_dispatcher.stop()

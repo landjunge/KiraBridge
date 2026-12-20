@@ -41,6 +41,11 @@ READ_TOOLS = frozenset(
         "whiteboard_read",
         "whiteboard_search",
         "read_query",
+        "midi_ports",
+        "midi_router_status",
+        "midi_mcu_state",
+        "midi_key_status",
+        "midi_automation_status",
     }
 )
 
