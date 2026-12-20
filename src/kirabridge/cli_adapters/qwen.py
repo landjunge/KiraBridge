@@ -5,7 +5,7 @@ import re
 from typing import NamedTuple
 
 from . import UnsupportedAdapter
-from ._legacy_readiness import STATUS_ROW, display_text, status_row
+from ._legacy_readiness import _DIALOG, STATUS_ROW, display_text, status_row
 from .contract import Capabilities
 
 _PLACEHOLDERS = {"  Type your request, or /usage", "  Type your message or @path/to/file"}
@@ -37,14 +37,20 @@ class Composer(NamedTuple):
 
 def composer(text):
     lines = text.rstrip().split("\n")
+    # Only skip diagnostics outside the bottom border. Identical indented
+    # lines inside the field are literal continuations and must survive.
+    chrome = []
+    for pattern in (_MODE, _MODEL):
+        while lines and (not lines[-1].strip() or status_row(lines[-1])):
+            lines.pop()
+        if not lines or not pattern.fullmatch(lines[-1].strip()):
+            return None
+        chrome.append(lines.pop())
     while lines and (not lines[-1].strip() or status_row(lines[-1])):
         lines.pop()
-    if (
-        len(lines) < 5
-        or not lines[-1].strip()
-        or not (_MODEL.fullmatch(lines[-2].strip()) and _MODE.fullmatch(lines[-1].strip()))
-    ):
+    if len(lines) < 3:
         return None
+    lines.extend(reversed(chrome))
     end = len(lines) - 3
     if not _BOTTOM_RULE.fullmatch(lines[end].rstrip()):
         return None
@@ -189,8 +195,16 @@ class QwenCodeAdapter(UnsupportedAdapter):
             r"const frame=after.replace(/[\r\n \t]+$/,'').split('\n');"
             r"const prior=before.replace(/[\r\n \t]+$/,'').split('\n');"
             f"const status=new RegExp({json.dumps('^' + STATUS_ROW + '$')},'i');"
-            "for(const f of [prior,frame]) while(f.length &&"
-            " (!f[f.length-1].trim() || status.test(f[f.length-1].trim()))) f.pop();"
+            f"const modal=new RegExp({json.dumps(_DIALOG.pattern)},'im');"
+            "for(const f of [prior,frame]) {"
+            " const chrome=[];"
+            " for(let i=0;i<3;i++){"
+            "  while(f.length && (!f[f.length-1].trim() ||"
+            "   (status.test(f[f.length-1].trim())&&!modal.test(f[f.length-1])))) f.pop();"
+            "  if(!f.length)return false;"
+            "  if(i<2)chrome.unshift(f.pop());"
+            " } f.push(...chrome);"
+            "}"
             "const end=frame.length-3, start=end-rows.length;"
             f"const top=new RegExp({json.dumps('^' + _TOP_RULE.pattern + '$')});"
             f"const model=new RegExp({json.dumps('^' + _MODEL.pattern + '$')});"

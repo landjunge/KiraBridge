@@ -562,7 +562,8 @@ _NATIVE_FIELD = r"""
 function widget(screen) {
  const status=new RegExp(__STATUS__, 'i');
  const modal=new RegExp(__DIALOG__, 'im');
- const rows=screen.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'').split('\n');
+ const rows=screen.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'')
+     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,'').split('\n');
  if(rows.some(s=>/[\x00-\x08\x0b-\x1f\x7f]/.test(s)))return null;
  const last=re=>{for(let i=rows.length-1;i>=0;i--)if(re.test(rows[i]))return i;return -1;};
  const rule=/^[ \t]*─{3,}(?: [^─\n]{1,140} ─+)?[ \t]*$/;
@@ -615,8 +616,8 @@ function widget(screen) {
  if(modal.test(pre.split('\n').filter(interactive).join('\n'))||
     modal.test(tail.filter(interactive).join('\n')))return null;
  const footer=tail.map(s=>s.trimEnd()).filter(s=>s.trim()&&!status.test(s.trim()))
-     .map(s=>kind==='codex'?
-         s.replace(/^( *GPT-.*) +⚠ \d+ warnings? · f2 to view$/,'$1').trimEnd():s);
+     .map(s=>kind==='codex'&&(/^[ \t]*(?:GPT-|gpt-)/.test(s)||navigation.test(s.trim()))?
+         s.replace(/[ \t]+⚠ \d+ warnings? · f2 to view$/,''):s);
  const content=field.map(s=>s.replace(/ \u200b$/,'').trimEnd()).join('\n');
  return {raw:rows.slice(start,end),footer,field:content};
 }

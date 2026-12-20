@@ -1361,6 +1361,11 @@ async function applyTerminalDelivery(intent,value){
  if(terminalIntent!==intent)return;
  if(delivery.id!=="input-"+intent.actionId)throw Error(localized("Die Rückmeldung konnte dem Eingabeauftrag nicht zugeordnet werden.","The response did not match this input request."));
  intent.delivery=delivery;
+ if(delivery.state==="not_submitted"&&delivery.accepted===false&&delivery.started===false){
+  terminalIntent=null;updateTerminalInputControls();
+  notice(localized("Die Eingabe wurde vor der Ausführung abgelehnt. Dein Text bleibt erhalten.","Input was rejected before execution. Your text is preserved.")+" ("+delivery.error_code+")",true);
+  return;
+ }
  const finished=["completed","failed","rejected","unknown","cancelled","blocked"].includes(delivery.state);
  if(!finished||delivery.ui_completion?.pending||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery))){notice(terminalDeliveryMessage(intent,delivery),!!delivery.ui_completion?.error||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery)));return;}
  intent.settling=true;

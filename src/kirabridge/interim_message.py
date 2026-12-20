@@ -146,6 +146,18 @@ async def execute(
                     error.observation = state
                     raise error
                 await asyncio.sleep(0.1)
+            if explicit_edit and args.expected_cursor:
+                from kirabridge.cli_adapters.editing import edit_state
+                from kirabridge.session_input_router import check_input_cursor
+
+                check_input_cursor(
+                    bridge,
+                    principal,
+                    args,
+                    target,
+                    before,
+                    edit_state(target, before, binding, state),
+                )
             guard = target if editable else True
             approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
             await adapter.preflight_input(

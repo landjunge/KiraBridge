@@ -43,15 +43,19 @@ def _pattern(target):
     return rf"(?:^|\n)({frame})\n{noise}{footer}\n{noise}$"
 
 
+def match_composer(target, text):
+    tail = "\n".join(text.rstrip().split("\n")[-32:]) + "\n"
+    return re.search(_pattern(target), tail, re.I)
+
+
 def composer_field(target, raw):
     text, controls = display_text(raw)
     if controls:
         return None
-    tail = "\n".join(text.rstrip().split("\n")[-32:]) + "\n"
-    match = re.search(_pattern(target), tail, re.I)
+    match = match_composer(target, text)
     if not match:
         return None
-    block = re.split(r"\n[ \t]*\n", tail[: match.start()].rstrip())[-1]
+    block = re.split(r"\n[ \t]*\n", match.string[: match.start()].rstrip())[-1]
     if _DIALOG.search(block) or _DIALOG.search(match[0]):
         return None
     field = next(g for g in match.groups()[1:] if g is not None).rstrip(" ")
@@ -62,7 +66,8 @@ def field_source(target):
     """Use the same anchored field, placeholder and modal rules before native input."""
     return (
         "function extraField(raw){"
-        r"const clean=raw.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'');"
+        r"const clean=raw.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'')"
+        r".replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,'');"
         r"if(/[\x00-\x08\x0b-\x1f\x7f]/.test(clean))return null;"
         r"const tail=clean.trimEnd().split('\n').slice(-32).join('\n')+'\n';"
         f"const m=new RegExp({json.dumps(_pattern(target))},'i').exec(tail);"

@@ -153,7 +153,9 @@ class SessionClose(SessionSelect):
 class SessionInput(SessionReference):
     """Literal text, a bound key, or intent='interim' to the exact working CLI PID.
 
-    Interim messages preserve the current turn and require expected_agent_pid.
+    On terminal: panes, literal text accepts an optional expected_agent_pid and
+    expected_cursor from session.read. Interim messages require the agent PID.
+    KirOS model selection requires expected_agent_pid equal to expected_pid.
     """
 
     pane_id: str = Field(pattern=_CONTROLLED_PANE)
@@ -170,6 +172,102 @@ class SessionInput(SessionReference):
     )
 
     expected_effort: Literal["low", "medium", "high", "xhigh"] | None = None
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        # The catalog cannot infer cross-field rules from an after validator.
+        schema = handler(core_schema)
+        if handler.mode != "validation":
+            return schema
+        native = {"pattern": "^terminal:"}
+        no_model = {"expected_model": {"type": "null"}, "expected_effort": {"type": "null"}}
+        literal = {"intent": {"const": "literal"}, **no_model}
+        agent = {"type": "integer"}
+        cursor = {"minLength": 64}
+        empty = {"const": ""}
+        schema["oneOf"] = [
+            {
+                "required": ["text"],
+                "properties": {**literal, "key": {"type": "null"}, "text": {"minLength": 1}},
+                "anyOf": [
+                    {"properties": {"pane_id": native}},
+                    {
+                        "properties": {
+                            "expected_cursor": empty,
+                            "expected_agent_pid": {"type": "null"},
+                        }
+                    },
+                ],
+            },
+            {
+                "required": ["intent", "text", "expected_agent_pid"],
+                "properties": {
+                    **no_model,
+                    "intent": {"const": "interim"},
+                    "pane_id": native,
+                    "key": {"type": "null"},
+                    "text": {"minLength": 1},
+                    "submit": {"const": True},
+                    "require_idle": {"const": False},
+                    "expected_agent_pid": agent,
+                },
+            },
+            {
+                "required": ["key", "expected_cursor"],
+                "properties": {
+                    **literal,
+                    "key": {"enum": ["enter", "escape"]},
+                    "text": empty,
+                    "submit": {"const": True},
+                    "expected_cursor": cursor,
+                },
+                "if": {"properties": {"key": {"const": "escape"}}},
+                "then": {
+                    "required": ["expected_agent_pid"],
+                    "properties": {"expected_agent_pid": agent},
+                },
+            },
+            {
+                "required": [
+                    "intent",
+                    "key",
+                    "expected_cursor",
+                    "expected_agent_pid",
+                    "expected_model",
+                ],
+                "properties": {
+                    "intent": {"enum": ["codex_model", "opencode_model"]},
+                    "pane_id": {"pattern": "^kiros:"},
+                    "key": {"enum": ["enter", "up", "down", "session"]},
+                    "text": empty,
+                    "expected_cursor": cursor,
+                    "expected_agent_pid": agent,
+                    "expected_model": {"type": "string"},
+                },
+                "allOf": [
+                    {
+                        "if": {"properties": {"key": {"const": "enter"}}},
+                        "then": {"properties": {"submit": {"const": True}}},
+                        "else": {
+                            "required": ["submit"],
+                            "properties": {"submit": {"const": False}},
+                        },
+                    },
+                    {
+                        "if": {"properties": {"key": {"const": "session"}}},
+                        "then": {
+                            "required": ["expected_effort"],
+                            "properties": {
+                                "intent": {"const": "codex_model"},
+                                "expected_effort": {"type": "string"},
+                            },
+                        },
+                        "else": {"properties": {"expected_effort": {"type": "null"}}},
+                    },
+                ],
+            },
+        ]
+        return schema
 
     @model_serializer(mode="wrap")
     def omit_unused_model(self, handler):
@@ -212,8 +310,8 @@ class SessionInput(SessionReference):
                 or self.expected_agent_pid is None
             ):
                 raise ValueError("Interim input requires text, submit=true and an exact agent PID")
-            if self.expected_cursor or self.require_idle:
-                raise ValueError("Interim input does not require an idle turn or a Return cursor")
+            if not self.pane_id.startswith("terminal:") or self.require_idle:
+                raise ValueError("Interim input requires a native terminal and require_idle=false")
             return self
         if self.key is not None:
             if self.text or not self.submit or not self.expected_cursor:
@@ -222,8 +320,12 @@ class SessionInput(SessionReference):
                 )
             if self.key == "escape" and self.expected_agent_pid is None:
                 raise ValueError("Navigation requires the observed agent PID")
-        elif not self.text or self.expected_cursor or self.expected_agent_pid is not None:
-            raise ValueError("Literal text must be nonempty and cannot include Return-only guards")
+        elif not self.text:
+            raise ValueError("Literal text must be nonempty")
+        elif not self.pane_id.startswith("terminal:") and (
+            self.expected_cursor or self.expected_agent_pid is not None
+        ):
+            raise ValueError("Guarded text requires a native terminal")
         return self
 
 
@@ -1034,9 +1136,17 @@ class SessionManager:
                         from kirabridge.cli_adapters.editing import edit_state
 
                         name, binding = self.current_selection()[:2]
+                        fresh = observation and edit_state(name, text, binding, observation)
                         if (
-                            not observation
-                            or edit_state(name, text, binding, observation) != expected_edit
+                            not fresh
+                            or fresh.rows != expected_edit.rows
+                            or fresh.field != expected_edit.field
+                            or args.intent == "interim"
+                            and not fresh.working
+                            or args.require_idle
+                            and (fresh.working or not observation.get("ready"))
+                            or fresh.working
+                            and "insert" not in observation.get("allowed_actions", ())
                         ):
                             raise BridgeError(
                                 "visible_input_changed", "CLI input changed before paste"

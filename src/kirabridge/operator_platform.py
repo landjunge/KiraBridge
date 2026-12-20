@@ -30,10 +30,13 @@ class LocalDaemonClient:
                 or (value.get("error") and "id" not in value)
             ):
                 error = value.get("error", {}) if isinstance(value, dict) else {}
-                raise BridgeError(
+                failure = BridgeError(
                     error.get("code", "daemon_response"),
                     error.get("message", "Die Bridge hat nicht geantwortet"),
                 )
+                if isinstance(value, dict) and isinstance(value.get("diagnostic"), dict):
+                    failure.diagnostic = value["diagnostic"]
+                raise failure
             return value
 
 

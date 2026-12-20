@@ -279,7 +279,11 @@ class ClaudeCodeAdapter:
         )
 
     def slash_insertion_observed(self, sessions, binding, raw, text, before, **options):
-        return False
+        # Only the literal echo in a current composer proves insertion. Never
+        # infer acceptance from a subsequent picker or transcript line.
+        from .rendering import insertion_matches
+
+        return insertion_matches(self.name, before, raw, text)
 
     def command_result(self, command, before, after, binding, protocol=None):
         return {"acceptance_observed": False, "acceptance_evidence": "unsupported"}

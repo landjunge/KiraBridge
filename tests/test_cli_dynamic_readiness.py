@@ -60,16 +60,23 @@ def test_qwen_busy_echo_survives_status_changes_without_accepting_dialogs():
     adapter = adapter_for("qwen")
     before = "⠋ Working (1s)\n" + widget("qwen", "") + "\n⚠ Warning"
     after = "⠋ Working (3s)\n" + widget("qwen", "probe") + "\nStatus: active"
+    before = before.replace("  ➜", "  Error: network\n  ➜")
+    after = after.replace("  Auto-Modus", "Status: retrying\n  Auto-Modus")
+    assert composer_field("qwen", before) == ""
+    assert composer_field("qwen", after) == "probe"
+    assert composer_field("qwen", after.replace("probe", "a\n  Error: b")) == "a\nError: b"
+    modal = after.replace("Status: retrying", "Error: Approval required")
+    assert composer_field("qwen", modal) is None
     assert adapter.insertion_observed(after, "probe", before)
     assert not adapter.insertion_observed(after + "\nProceed? (y/N)", "probe", before)
     node = shutil.which("node")
     if node:
-        frames = json.dumps([after, after + "\nProceed? (y/N)"])
+        frames = json.dumps([after, modal, after + "\nProceed? (y/N)"])
         source = adapter.paste_source("probe")
         old = json.dumps(before)
         source += f"console.log(JSON.stringify({frames}.map(a=>observedPaste({old},a,80))))"
         result = subprocess.run([node, "-e", source], capture_output=True, text=True, check=True)
-        assert json.loads(result.stdout) == [True, False]
+        assert json.loads(result.stdout) == [True, False, False]
 
 
 def test_claude_standing_hint_does_not_signal_work_but_spinner_does():

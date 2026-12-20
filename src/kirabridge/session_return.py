@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.cli_adapters import adapter_for
-from kirabridge.cli_adapters.editing import edit_state
+from kirabridge.cli_adapters.editing import edit_state, same_field
 from kirabridge.visible_handoff import VisibleReadinessError
 
 
@@ -53,7 +53,7 @@ async def execute(bridge, task, args, running, progress):
                 and current[0]
                 and not current[0].lstrip().startswith("/")
                 and adapter_for(target).allows_text(current[0], True)
-                and current == edit_state(target, expected, binding, observed)
+                and same_field(target, expected, current)
             ):
                 if current[1] and not bridge.config.visible_handoffs.allow_interim_messages:
                     raise BridgeError(

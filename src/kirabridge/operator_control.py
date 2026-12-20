@@ -420,18 +420,40 @@ class OperatorControl:
         for name in ("key", "expected_cursor", "expected_agent_pid"):
             if name in value:
                 arguments[name] = value[name]
-        result = await self.rpc(
-            "action_request",
-            {
-                "completion_target": "ui-input:" + identity,
-                "request": {
-                    "task_id": "input-" + identity,
-                    "idempotency_key": "input-" + identity,
-                    "operation": "session.input",
-                    "arguments": arguments,
+        try:
+            result = await self.rpc(
+                "action_request",
+                {
+                    "completion_target": "ui-input:" + identity,
+                    "request": {
+                        "task_id": "input-" + identity,
+                        "idempotency_key": "input-" + identity,
+                        "operation": "session.input",
+                        "arguments": arguments,
+                    },
                 },
-            },
-        )
+            )
+        except BridgeError as exc:
+            # There is no task to poll after a proven admission rejection.
+            # A timeout or a missing task alone is never proof of non-delivery.
+            report = getattr(exc, "diagnostic", None)
+            if (
+                isinstance(report, dict)
+                and report.get("task_id") == "input-" + identity
+                and report.get("operation") == "session.input"
+                and report.get("error_code") == exc.code
+                and report.get("state") == "not_submitted"
+                and report.get("accepted") is False
+                and report.get("started") is False
+            ):
+                return {
+                    "id": report["task_id"],
+                    "state": "not_submitted",
+                    "error_code": exc.code,
+                    "accepted": False,
+                    "started": False,
+                }
+            raise
         return await self.terminal_input_status(
             identity, wait_seconds=5 if result.get("state") == "queued" else 0
         )

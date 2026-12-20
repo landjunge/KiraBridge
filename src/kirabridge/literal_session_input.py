@@ -42,6 +42,8 @@ async def execute(
     verifier=insertion_observed,
     verifier_version="literal-widget-v3",
 ):
+    from kirabridge.session_input_router import check_input_cursor
+
     principal = task["principal"]
     policy = bridge.security.principal(principal, "agent.execute")
     if target not in policy.agents:
@@ -53,56 +55,51 @@ async def execute(
         approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
         if any(ord(c) < 32 and c not in "\n\t" for c in approved.text):
             raise BridgeError("invalid_arguments", "Literal input cannot contain terminal keys")
-        if not adapter.allows_text(approved.text, approved.submit):
+        if not adapter.allows_text(approved.text, approved.submit and not (edit and edit.field)):
             raise BridgeError("cli_action_unsupported", "This text action is not supported here")
         return approved
 
     async with bridge.sessions.agent_selection(principal, target, binding):
         navigation_dispatched = False
         approved = None
-        edit = None
         literal = verifier is insertion_observed
-        if args.submit or literal:
-            current = await bridge.visible_handoffs.check_target(principal, target, binding)
-            state = await bridge.visible_handoffs.binding_readiness(
-                principal, target, binding, current
-            )
-            if literal:
-                edit = edit_state(target, current["text"], binding, state)
-            if literal and edit is None and state.get("ready"):
-                raise BridgeError(
-                    "visible_target_not_ready", "A current editable field is required"
-                )
-            if args.intent == "interim":
-                if args.expected_agent_pid != binding.agent_pid:
-                    raise BridgeError("visible_target_changed", "Selected CLI changed")
-                if not edit or not edit[1] or args.text.lstrip().startswith("/"):
-                    raise BridgeError("visible_target_not_ready", "No active message field")
-            if edit and args.require_idle and not state.get("ready"):
-                # The caller explicitly requested the stricter idle/empty contract.
-                from kirabridge.visible_handoff import VisibleReadinessError
+        current = await bridge.visible_handoffs.check_target(principal, target, binding)
+        state = await bridge.visible_handoffs.binding_readiness(principal, target, binding, current)
+        edit = edit_state(target, current["text"], binding, state)
+        check_input_cursor(bridge, principal, args, target, current["text"], edit)
+        navigate = (
+            args.submit
+            and "return_to_input" in state.get("allowed_actions", [])
+            and state.get("input_empty")
+        )
+        if (
+            edit is None
+            and not navigate
+            and (args.expected_cursor or literal and state.get("ready"))
+        ):
+            raise BridgeError("visible_target_not_ready", "A current editable field is required")
+        if args.intent == "interim":
+            if args.expected_agent_pid != binding.agent_pid:
+                raise BridgeError("visible_target_changed", "Selected CLI changed")
+            if not edit or not edit.working or args.text.lstrip().startswith("/"):
+                raise BridgeError("visible_target_not_ready", "No active message field")
+        if edit and args.require_idle and not state.get("ready"):
+            # The caller explicitly requested the stricter idle/empty contract.
+            from kirabridge.visible_handoff import VisibleReadinessError
 
-                raise VisibleReadinessError(state)
-            if edit and edit[1]:
-                if args.require_idle:
-                    raise BridgeError("visible_target_working", "Caller requested an idle CLI")
-                if not bridge.config.visible_handoffs.allow_interim_messages:
-                    raise BridgeError(
-                        "interim_messages_disabled", "The user disabled interim messages"
-                    )
-            if (
-                args.submit
-                and "return_to_input" in state.get("allowed_actions", [])
-                and state.get("input_empty")
-            ):
-                from kirabridge.cli_navigation import return_to_input
+            raise VisibleReadinessError(state)
+        if edit and edit.working:
+            if args.require_idle:
+                raise BridgeError("visible_target_working", "Caller requested an idle CLI")
+            if not bridge.config.visible_handoffs.allow_interim_messages:
+                raise BridgeError("interim_messages_disabled", "The user disabled interim messages")
+        if navigate:
+            from kirabridge.cli_navigation import return_to_input
 
-                approved = release()
-                await return_to_input(
-                    bridge, task, target, binding, current, state, running, progress
-                )
-                navigation_dispatched = True
-                edit = None
+            approved = release()
+            await return_to_input(bridge, task, target, binding, current, state, running, progress)
+            navigation_dispatched = True
+            edit = None
         await bridge.visible_handoffs.reconcile_target_reservations(
             principal,
             target,
@@ -119,7 +116,7 @@ async def execute(
                 "expected_pid": args.expected_pid,
                 "agent_pid": binding.agent_pid,
                 "return_sent": False,
-                "active_turn": bool(edit and edit[1]),
+                "active_turn": bool(edit and edit.working),
                 "interrupt_sent": False,
                 "agent_confirmed": False,
                 "automatic_retry": False,
@@ -130,7 +127,7 @@ async def execute(
             await (progress if navigation_dispatched else running)(evidence(phase="inserting"))
 
         approved = approved or release()
-        draft = bool(edit and edit[0])
+        draft = bool(edit and edit.field)
         submit = args.submit and not draft
         before = (
             current
@@ -165,8 +162,10 @@ async def execute(
         )
         if args.submit or draft:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
-            exact = edit is not None and insertion_matches(
-                target, before["text"], view["text"], approved.text
+            exact = (
+                (literal or draft)
+                and edit is not None
+                and insertion_matches(target, before["text"], view["text"], approved.text)
             )
             verified = exact or (
                 not draft and verifier(target, view["text"], approved.text, before["text"])
@@ -220,13 +219,13 @@ async def execute(
                 after = edit_state(target, view["text"], binding, latest)
                 if submit and (
                     not after
-                    or after[1]
+                    or after.working
                     and (
                         args.require_idle
                         or not bridge.config.visible_handoffs.allow_interim_messages
                     )
                     or args.intent == "interim"
-                    and not after[1]
+                    and not after.working
                 ):
                     verified = False
             verification = {

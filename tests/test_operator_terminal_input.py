@@ -202,3 +202,104 @@ async def test_scoped_status_route_requires_operator_authentication_and_never_en
     assert response.headers["cache-control"] == "no-store"
     assert response.json()["task"]["state"] == "completed"
     assert not any(name == "action_request" for name, _ in rpc.calls)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"task_id": "input-different"},
+        {"operation": "other"},
+        {"state": "unknown"},
+        {"accepted": True},
+        {"started": None},
+        None,
+    ],
+)
+async def test_only_exact_pre_task_rejection_can_end_input_without_polling(monkeypatch, change):
+    from kirabridge import operator_platform
+
+    calls = []
+
+    class Pool:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def connect(self, peer):
+            pass
+
+        async def call(self, server, name, args):
+            calls.append(name)
+            reply = {"error": {"code": "invalid_arguments", "message": "Rejected"}}
+            if change is not None:
+                reply["diagnostic"] = {
+                    "operation": "session.input",
+                    "task_id": args["request"]["task_id"],
+                    "error_code": "invalid_arguments",
+                    "state": "not_submitted",
+                    "accepted": False,
+                    "started": False,
+                    **change,
+                }
+            return SimpleNamespace(structuredContent=reply, isError=False)
+
+    monkeypatch.setattr(operator_platform, "MCPClientPool", lambda **kwargs: Pool())
+    monkeypatch.setattr(operator_platform, "peer", lambda *args: None)
+    instance = control(operator_platform.LocalDaemonClient(lambda: None).call)
+    if change == {}:
+        assert await instance.terminal_input(value()) == {
+            "id": "input-intent-1",
+            "state": "not_submitted",
+            "accepted": False,
+            "started": False,
+            "error_code": "invalid_arguments",
+        }
+    else:
+        with pytest.raises(BridgeError, match="Rejected"):
+            await instance.terminal_input(value())
+    assert calls == ["action_request"]
+
+
+def test_rejected_console_intent_releases_controls_without_erasing_draft_or_replaying():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required for isolated input control check")
+    source = (Path(__file__).parents[1] / "src/kirabridge/console_assets/center.js").read_text()
+    functions = source[
+        source.index("function updateTerminalInputControls(") : source.index(
+            "async function pollTerminalInput("
+        )
+    ]
+    subprocess.run(
+        [node, "-"],
+        input=functions
+        + """
+const assert=require("node:assert/strict");
+const fields={"terminal-send":{}, "terminal-return":{}, "terminal-text":{value:"draft"},
+ "terminal-form":{setAttribute(){}}};
+const $=key=>fields[key], selectedTerminal=()=>({}), terminalCatalogAllowsInput=()=>true,
+ displayedTerminalFor=()=>true, localized=s=>s, notice=()=>{};
+let terminalComposing=false, terminalIntent={actionId:"one"};
+(async()=>{
+ const intent=terminalIntent;
+ const report={id:"input-one",state:"not_submitted",accepted:false,started:false,
+   error_code:"invalid_arguments"};
+ await applyTerminalDelivery(intent,{...report,state:"unknown"});
+ assert.equal(terminalIntent,intent);
+ await applyTerminalDelivery(intent,report);
+ assert.equal(terminalIntent,null);
+ assert.equal($("terminal-send").disabled,false);
+ assert.equal($("terminal-return").disabled,false);
+ assert.equal($("terminal-text").value,"draft");
+})().catch(err=>{console.error(err);process.exitCode=1;});
+""",
+        text=True,
+        check=True,
+    )

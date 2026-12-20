@@ -27,7 +27,11 @@ from kirabridge.cli_adapters.rendering import (
 def test_preserve_draft_across_dynamic_chrome(target, frame):
     suffix = "" if target == "kiros" else "\n⚠ warning"
     old = "Warning: noisy\n" + frame.format("draft") + suffix
-    moving = "Working…\n" + frame.format("draft") + suffix.replace("⚠ warning", "Error: provider")
+    moving = (
+        "\x1b]0;title\x07Working…\x1b]0;title\x1b\\\n"
+        + frame.format("draft")
+        + suffix.replace("⚠ warning", "Error: provider")
+    )
     new = moving.replace("draft", "draNEWft")
     assert insertion_matches(target, old, new, "NEW")
     assert not insertion_matches(target, old, moving.replace("draft", "NEW"), "NEW")
@@ -61,11 +65,13 @@ def test_preserve_draft_across_dynamic_chrome(target, frame):
     assert json.loads(result.stdout) == [True, True, False, False, True, False]
 
 
-def test_dynamic_codex_guard_keeps_queue_hint_and_rejects_ambiguous_continuation():
+@pytest.mark.parametrize("model", ["GPT-6", "gpt-6"])
+def test_dynamic_codex_guard_keeps_queue_hint_and_rejects_ambiguous_continuation(model):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node unavailable")
-    old = "» draft\n\n  GPT-6 high · ~/test ⚠ 2 warnings · f2 to view\n  tab to queue message"
+    old = f"» draft\n\n  {model} high · ~/test ⚠ 2 warnings · f2 to view\n  tab to queue message"
+    old += "\nNew activity · enter/esc latest   ⚠ 2 warnings · f2 to view"
     guard = native_composer_guard("codex", old, "frame")
     script = (
         "const old="
@@ -73,7 +79,7 @@ def test_dynamic_codex_guard_keeps_queue_hint_and_rejects_ambiguous_continuation
         + ";function accepts(frame){try{"
         + guard
         + "return true;}catch(e){return false;}}"
-        + "console.log(JSON.stringify([accepts(old.replace('2 warnings','3 warnings')),"
+        + "console.log(JSON.stringify([accepts(old.replace(/2 warnings/g,'3 warnings')),"
         "accepts(old.replace('tab to queue message','enter to steer')),"
         "accepts(old.replace('draft','draft\\n  Error: extra text')),"
         "accepts('Permission required\\n'+old)]));"

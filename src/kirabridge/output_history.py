@@ -226,7 +226,7 @@ class OutputHistory:
             ):
                 return payload["text"]
         raise BridgeError(
-            "visible_capture_unavailable", "Read this exact terminal again before sending Return"
+            "visible_capture_unavailable", "Read this exact terminal again before sending input"
         )
 
     def observe_terminal(self, principal, result):

@@ -48,8 +48,8 @@ def test_key_only_mode_is_explicit_and_normal_text_still_requires_payload():
         {"key": "enter", "text": " ", "expected_cursor": "a" * 64},
         {"key": "enter", "submit": False, "expected_cursor": "a" * 64},
         {"key": "enter", "expected_cursor": "not-a-capture"},
-        {"text": "text", "expected_cursor": "a" * 64},
-        {"text": "text", "expected_agent_pid": 43},
+        {"text": "text", "expected_cursor": "invalid"},
+        {"text": "text", "expected_agent_pid": 0},
     ],
 )
 def test_key_mode_conflicts_or_implicit_empty_input_are_rejected(fields):
