@@ -7,9 +7,9 @@ script publishes. It publishes the blocks, waits until Logic has completed the h
 with each block, moves faders across the blocks and reads back the value Logic reported.
 
 Exit code 0 only if every block was confirmed by Logic and every moved fader was reported
-back with the same value. `sent` alone never counts. The script changes nothing in Logic;
-the Touch-mode recording check (step 3 of the acceptance) is done in Logic and is not
-covered here.
+back with the same value. `sent` alone never counts. Use only a disposable copy because
+these moves change mixer values in Logic. The Touch-mode recording check
+(step 3 of the acceptance) is done separately in Logic.
 """
 
 from __future__ import annotations
