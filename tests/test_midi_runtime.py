@@ -41,6 +41,10 @@ class FakePort:
     def open_virtual_port(self, name):
         self.open, self.virtual = True, name
         self.backend.virtuals.append(self)
+        if self.backend.publish_virtuals:
+            # a virtual destination (MidiIn) is an output to others, a virtual source an input
+            listed = self.backend.outputs if self.kind == "in" else self.backend.inputs
+            listed.append(name)
 
     def close_port(self):
         self.open = False
@@ -69,6 +73,7 @@ class FakeBackend:
         self.inputs, self.outputs = list(inputs), list(outputs)
         self.created, self.virtuals = [], []
         self.fail_send = False
+        self.publish_virtuals = False  # CoreMIDI lists a virtual port in the opposite direction
         self.flush = lambda: None
 
     def get_compiled_api(self):
@@ -202,6 +207,45 @@ def test_rules_and_mcu_choice_survive_a_restart(tmp_path):
     assert status["mcu"]["running"] is True and status["mcu"]["name"] == "Surface A"
     backend2.input_for("Keys").fire([0x90, 60, 1])
     assert backend2.output_for("Synth").sent == [[0x90, 48, 1]]
+
+
+def own_port_rule():
+    return rule(id="keys-pult", target=MCU_PORT_NAME, kinds=("note",))
+
+
+def test_saved_rule_to_the_surfaces_own_port_is_live_after_start(tmp_path):
+    """The surface's virtual port does not exist until the MCU opens; the router must pick it
+    up then instead of keeping a rule without an output."""
+    state = tmp_path / "runtime.json"
+    first_backend = FakeBackend()
+    first_backend.publish_virtuals = True
+    system = MidiSystem(first_backend)
+    first = MidiRuntime(lambda: system, state)
+    first.mcu_start()
+    first.set_rule(own_port_rule())
+    first.stop()
+
+    backend, second = runtime(FakeBackend(), state)
+    backend.publish_virtuals = True
+    status = second.start()
+    assert status["problems"] == {} and MCU_PORT_NAME in status["open_outputs"]
+    backend.input_for("Keys").fire([0x90, 60, 100])
+    assert backend.output_for(MCU_PORT_NAME).sent == [[0x90, 60, 100]]
+    stats = second.status()["rules"][0]["stats"]
+    assert stats["forwarded"] == 1 and stats["errors"] == 0
+
+
+def test_rule_to_the_surfaces_port_starts_working_when_the_surface_is_started_later():
+    backend, rt = runtime()
+    backend.publish_virtuals = True
+    status = rt.set_rule(own_port_rule())
+    assert f"output:{MCU_PORT_NAME}" in status["problems"]  # the port is not there yet
+    status = rt.mcu_start()
+    assert status["running"]
+    assert rt.status()["problems"] == {} and MCU_PORT_NAME in rt.status()["open_outputs"]
+    backend.input_for("Keys").fire([0x90, 60, 100])
+    assert backend.output_for(MCU_PORT_NAME).sent == [[0x90, 60, 100]]
+    assert rt.status()["rules"][0]["stats"]["errors"] == 0
 
 
 def test_unreadable_state_is_reported_and_left_untouched(tmp_path):
