@@ -4236,7 +4236,11 @@ def rollback(args, *, _compensating=False):
             previous.get("release") != active["release"]
             or previous.get("commit") != active["commit"]
             or active.get("preserve_aux_services") is not True
-            or desktop.get("app") != str(Path.home() / "Applications/KiraBridge.app")
+            or desktop.get("app")
+            not in {
+                str(Path.home() / "Applications/KiraBridge.app"),
+                "/Applications/KiraBridge.app",
+            }
             or [(row["name"], row["label"], row["path"]) for row in services]
             != [("approvals", approval_label, str(approval_path))]
             or active.get("aux_services")
@@ -4529,7 +4533,14 @@ def _main():
         help="Keep auxiliary services running during a runtime-compatible Core update "
         "or a same-release desktop and approval-console update",
     )
+    parser.add_argument(
+        "--system-applications",
+        action="store_true",
+        help="Install both desktop apps under /Applications",
+    )
     args = parser.parse_args()
+    if args.system_applications and not args.desktop:
+        parser.error("--system-applications requires --desktop")
     ERROR_LANGUAGE = args.language
     if args.linux_kiros is not None or args.linux_uv is not None:
         if (

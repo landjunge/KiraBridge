@@ -702,7 +702,7 @@ def app_processes(app, executable="KiraBridge"):
     return result
 
 
-def verified_existing_app_commit(app):
+def verified_existing_app_commit(app, identifier="de.netzwerkpunkt.kirabridge"):
     """Return the recorded source commit for a valid, signed KiraBridge app."""
     info = app / "Contents/Info.plist"
     if app.is_symlink() or info.is_symlink() or not info.is_file():
@@ -713,7 +713,7 @@ def verified_existing_app_commit(app):
         return None
     commit = metadata.get("KiraBridgeSourceCommit")
     if (
-        metadata.get("CFBundleIdentifier") != "de.netzwerkpunkt.kirabridge"
+        metadata.get("CFBundleIdentifier") != identifier
         or not isinstance(commit, str)
         or not re.fullmatch(r"[a-f0-9]{40}", commit)
     ):
@@ -752,6 +752,29 @@ def start_app(api, app):
     raise RuntimeError("Desktop application startup not observed")
 
 
+def system_app_files(path):
+    # The standard Applications directory belongs to root and is admin-writable.
+    # Retain strict ownership, canonical paths and signing for the actual app.
+    if path not in (Path("/Applications/KiraBridge.app"), Path("/Applications/KirOS.app")):
+        raise RuntimeError("Unexpected system application destination")
+    parent = path.parent.lstat()
+    if (
+        not stat.S_ISDIR(parent.st_mode)
+        or parent.st_uid != 0
+        or parent.st_mode & 0o002
+        or (parent.st_mode & 0o020 and parent.st_gid != 80)
+    ):
+        raise RuntimeError("Unsafe Applications directory")
+    if path.is_symlink():
+        raise RuntimeError("Symlink application refused")
+    if not path.exists():
+        return None
+    info = path.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise RuntimeError("Unsafe existing application")
+    return files(path)
+
+
 def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=False):
     home = Path.home()
     if args.service != "launchd" or api.LABEL != "com.kirabridge.bridge":
@@ -760,8 +783,23 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
     if not manifest.get("native_app_required"):
         raise RuntimeError("Desktop installation requires the exact native app package")
     app = home / "Applications/KiraBridge.app"
-    api.validate_destination(app)
-    app_before = files(app) if app.exists() else None
+    system = getattr(args, "system_applications", False)
+    if system:
+        if app_processes(app):
+            raise RuntimeError("Close the previous user-local KiraBridge before migration")
+        app = Path("/Applications/KiraBridge.app")
+        app_before = system_app_files(app)
+        peer = Path("/Applications/KirOS.app")
+        peer_before = system_app_files(peer)
+        if app_processes(peer, "KirOS"):
+            raise RuntimeError("Close active KirOS before replacing its application")
+        if peer_before is not None and not verified_existing_app_commit(
+            peer, "de.netzwerkpunkt.kiros"
+        ):
+            raise RuntimeError("Existing KirOS differs; preserved")
+    else:
+        api.validate_destination(app)
+        app_before = files(app) if app.exists() else None
     app_before_commit = None
     app_before_drift = False
     if app_before is not None:
@@ -785,6 +823,8 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
         "app_was_running": bool(app_processes(app)),
         "services": [],
     }
+    if system:
+        state["kiros_before"] = peer_before
     names = ("approvals",) if local_only else ("approvals", "chatgpt", "grok-app", "chat-events")
     for name in names:
         label = "com.kirabridge." + name
@@ -986,6 +1026,23 @@ def activate(api, args, release, active, current):
     api.copy_native(release, staged, active)
     source = staged / "native/KiraBridge.app"
     api.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(source)], capture=True)
+    if "kiros_before" in state:
+        peer = Path("/Applications/KirOS.app")
+        candidate = staged / "native/KirOS.app"
+        api.run(
+            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(candidate)], capture=True
+        )
+        if (
+            system_app_files(peer) != state["kiros_before"]
+            or app_processes(peer, "KirOS")
+            or system_app_files(app) != state["app_before"]
+        ):
+            raise RuntimeError("System apps changed; preserved")
+        state["kiros_expected"] = files(candidate)
+        save(api, current, active)
+        if peer.exists():
+            peer.rename(backup / "kiros.before.app")
+        candidate.rename(peer)
     state["app_expected"] = files(source)
     state["app_stopping"] = True
     save(api, current, active)
@@ -1161,6 +1218,21 @@ def restore(api, active, current=None):
                 detail="Kein vorhandener vorheriger Sender; Paketsender bleibt eingebunden. "
                 "Tunnelbereitschaft nach Rückweg ist nicht geprüft.",
             )
+    if "kiros_expected" in state:
+        peer = Path("/Applications/KirOS.app")
+        prior = backup / "kiros.before.app"
+        observed = system_app_files(peer)
+        if prior.exists() or observed != state["kiros_before"]:
+            if (prior.exists() and files(prior) != state["kiros_before"]) or (
+                not prior.exists() and state["kiros_before"] is not None
+            ):
+                raise RuntimeError("KirOS backup changed; preserved")
+            if observed is not None:
+                if observed != state["kiros_expected"] or app_processes(peer, "KirOS"):
+                    raise RuntimeError("KirOS changed or running; preserved")
+                peer.rename(backup / "kiros.failed.app")
+            if prior.exists():
+                prior.rename(peer)
     if state.get("app_mutating"):
         app = Path(state["app"])
         previous = backup / "desktop.before.app"

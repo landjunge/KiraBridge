@@ -1721,3 +1721,15 @@ def test_previous_chain_walk_stops_on_a_loop(desktop, services):
             backup,
         )
     assert services.log == []
+
+
+def test_system_application_destination_is_exact(desktop, tmp_path):
+    with pytest.raises(RuntimeError, match="Unexpected system application"):
+        desktop.system_app_files(tmp_path / "KiraBridge.app")
+
+
+def test_system_kiros_rollback_preserves_changed_app(desktop, monkeypatch, tmp_path):
+    monkeypatch.setattr(desktop, "system_app_files", lambda path: {"binary": "changed"})
+    state = {"services": [], "kiros_expected": {"binary": "verified"}, "kiros_before": None}
+    with pytest.raises(RuntimeError, match="KirOS changed"):
+        desktop.restore(None, {"backup": str(tmp_path), "desktop": state})

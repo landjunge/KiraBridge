@@ -633,3 +633,11 @@ GPT-6 Luna suggestions. Choosing a suggestion sets only the model ID. The UI doe
 not attest account entitlement or start a provider request when editing a team.
 
 Bei unvollständigem Gesamtkatalog und vollständig erfasster Auswahl benennt die Terminalansicht beide Geltungsbereiche und weist fehlende Quellen einzeln aus. Der Eingabestatus bleibt an die gewählte Quelle gebunden.
+
+### System applications on macOS
+
+Use `--desktop --system-applications --require-visible-terminal` to install the
+paired KiraBridge and KirOS windows into /Applications. Close the prior user-local
+GUI and preserve its bundle separately before migration. Keep the existing
+LocalData runtime and its canonical release receipt. Both app copies come from
+the same verified package. Rollback restores the previous system bundles.
