@@ -1,6 +1,19 @@
 """Route explicit input intent without owning approvals, native IO or retries."""
 
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.cli_adapters.editing import same_field
 from kirabridge.slash_commands import command_name
+
+
+def check_input_cursor(bridge, principal, args, target, raw, edit):
+    if not args.expected_cursor:
+        return
+    bridge.security.principal(principal, "session.inspect")
+    captured = bridge.outputs.captured_input_view(
+        principal, args.pane_id, args.expected_pid, args.expected_cursor
+    )
+    if raw != captured and not same_field(target, captured, edit):
+        raise BridgeError("visible_input_changed", "CLI field changed since session.read")
 
 
 def input_kind(args):
@@ -13,10 +26,12 @@ def input_kind(args):
 
 async def execute(bridge, task, args, target, binding, running, progress):
     kind = input_kind(args)
-    if kind == "interim_message":
+    if kind == "interim_message" and target == "codex":
         from kirabridge.interim_message import execute as interim_execute
 
-        result = await interim_execute(bridge, task, args, target, binding, running, progress)
+        result = await interim_execute(
+            bridge, task, args, target, binding, running, progress, explicit_edit=True
+        )
     elif kind == "observed_return":
         from kirabridge.session_return import execute as return_execute
 

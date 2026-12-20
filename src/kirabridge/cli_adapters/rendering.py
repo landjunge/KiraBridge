@@ -5,13 +5,14 @@ separate receipt/reply protocol; literal input never creates such a message.
 """
 
 import itertools
+import json
 import re
 import unicodedata
 from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
-from ._legacy_readiness import codex_model_footer, display_text, input_view
+from ._legacy_readiness import codex_model_footer, display_text, input_view, stalled_goal_footer
 
 
 def _without_viewport_padding(suffix):
@@ -62,6 +63,8 @@ def _same_hint_warning_footer(before, after):
         or re.fullmatch(r"[ ]*GPT-\S+[^\n]*", old[-2]) is None
     ):
         return False
+    if stalled_goal_footer(old[1:], hint=True) and stalled_goal_footer(new[1:]):
+        return True
     badge = r"(⚠ [1-9][0-9]* warnings? · f2 to view)"
     hint = re.fullmatch(r"([ ]*← for agents · \? for shortcuts[ ]+)" + badge, old[-1])
     warning = re.fullmatch(r"([ ]*)" + badge, new[-1])
@@ -293,7 +296,7 @@ async def check_codex_paste_geometry(
         binding.pane_id,
         identity_guard=selection[2],
         expected_screen=before["text"],
-        **({"composer_only": True} if composer_only else {}),
+        **({"composer_only": composer_only} if composer_only else {}),
     )
     # A full logical-line end renders either as a blank row or as one extra space; both
     # are accepted by the verifier. Refuse only when a width cannot be enumerated.
@@ -457,3 +460,237 @@ async def _task_cwd(sessions, binding):
         if exc.code != "process_cwd_unavailable":
             raise
         return None
+
+
+def canonical_codex_title(raw, cwd, title):
+    """Recognize only the verified thread title on the final model footer."""
+    if not title or not cwd or not Path(cwd).is_absolute():
+        return raw
+    view = input_view("codex", raw)
+    if not view:
+        return raw
+    rows = view.split("\n")
+    end = len(rows)
+    while end and not rows[end - 1].strip():
+        end -= 1
+    if end and rows[end - 1].strip() in {
+        "← for agents · ? for shortcuts",
+        "← for agents · esc to interrupt",
+        "tab to queue message",
+    }:
+        end -= 1
+    for count in (1, 2):
+        i = end - count
+        if i < 2 or not re.fullmatch(" {20,4096}", rows[i - 1]):
+            continue
+        model = re.fullmatch(r"(  GPT-\S+ [^·\n]+ · )(.+?) · (.+)", rows[i])
+        if (
+            not model
+            or not _displays_cwd(model[2], cwd, str(Path.home()))
+            or model[2].endswith("…")
+        ):
+            continue
+        shown = model[3]
+        if count == 2:
+            extra = rows[i + 1]
+            if (
+                not extra.startswith("  ")
+                or len(rows[i]) + 1 + len(extra[2:].split(" ")[0]) <= len(rows[i - 1]) - 2
+            ):
+                continue
+            shown += " " + extra[2:]
+            if shown != title:
+                continue
+        elif shown != title and not (
+            len(rows[i]) == len(rows[i - 1])
+            and shown.endswith("…")
+            and len(shown) > 1
+            and title.startswith(shown[:-1])
+            and len(title) >= len(shown)
+        ):
+            continue
+        rows[i:end] = [model[1] + model[2] + " · " + title]
+        return raw[: -len(view)] + "\n".join(rows)
+    return raw
+
+
+async def verified_title_frames(bridge, binding, *frames):
+    """Resolve the current writer on demand. Never change the native key guard."""
+    from kirabridge.platform_adapters.codex_metadata import read_thread_title
+
+    if not any(re.search(r"(?m)^  GPT-.* · .* · .*\n  \S", frame) for frame in frames):
+        return frames
+    selection = bridge.sessions.current_selection()
+    if not selection or selection[0] != "codex" or selection[1] != binding:
+        return frames
+    cwd = await _task_cwd(bridge.sessions, binding)
+    if not cwd:
+        return frames
+    result = await bridge.visible_handoffs.codex_reply.prepare(
+        binding,
+        process_identity=bridge.sessions.terminal_app.process_identity,
+        expected_identity=selection[2].get(binding.agent_pid),
+        body="",
+        cwd=cwd,
+    )
+    if result.get("state") != "ready":
+        return frames
+    cursor = result["cursor"]
+    title = read_thread_title(cursor["path"], cursor["thread_id"])
+    return tuple(canonical_codex_title(frame, cwd, title) for frame in frames)
+
+
+def insertion_matches(target, before, after, text):
+    """Prove a single literal insertion at any cursor position, including mid-draft."""
+    from ._legacy_readiness import composer_field
+
+    old, new = composer_field(target, before), composer_field(target, after)
+    if old is None or new is None or not text or len(new) != len(old) + len(text):
+        return False
+    # Bound candidate cursor positions by both unchanged sides. A repeating
+    # prefix may overlap the inserted text, so a greedy prefix alone is unsafe.
+    end = next((i for i, char in enumerate(old) if new[i] != char), len(old))
+    start = len(old)
+    while start and old[start - 1] == new[start - 1 + len(text)]:
+        start -= 1
+    return new.find(text, start, end + len(text)) >= 0
+
+
+# Shared by the last native key/paste guard and fresh echo. Preserve raw widget
+# rows for the guard. Only the echo strips frame characters and terminal padding.
+_NATIVE_FIELD = r"""
+function widget(screen) {
+ const status=new RegExp(__STATUS__, 'i');
+ const modal=new RegExp(__DIALOG__, 'im');
+ const rows=screen.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'')
+     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,'').split('\n');
+ if(rows.some(s=>/[\x00-\x08\x0b-\x1f\x7f]/.test(s)))return null;
+ const last=re=>{for(let i=rows.length-1;i>=0;i--)if(re.test(rows[i]))return i;return -1;};
+ const rule=/^[ \t]*─{3,}(?: [^─\n]{1,140} ─+)?[ \t]*$/;
+ let start, end, field;
+ if(kind==='claude'||kind==='qwen'){
+   const prompt=kind==='claude'?/^\s*❯/:/^> /;
+   start=last(prompt)-1;
+   if(start<0||!rule.test(rows[start]))return null;
+   end=start+2;
+   while(end<rows.length&&!rule.test(rows[end]))end++;
+   if(end===rows.length)return null;
+   field=rows.slice(start+1,end).map((s,i)=>i?s.replace(/^  /,''):s.replace(prompt,''));
+   if(kind==='claude')field[0]=field[0].replace(/^[  ]+/,'');
+   end++;
+ }else if(kind==='opencode'){
+   end=last(/^ *╹▀{10,} *$/);
+   start=end;
+   while(start>0&&/^ *┃/.test(rows[start-1]))start--;
+   if(end-start<4)return null;
+   field=rows.slice(start+1,end-1).map(s=>s.replace(/^ *┃ */,'')).filter(s=>s.trim());
+   end++;
+ }else if(kind==='grok'){
+   start=last(/^ *╭/); end=last(/^ *╰/);
+   if(start<0||end<=start+1)return null;
+   field=rows.slice(start+1,end).map(s=>s.replace(/^ *[│┃] */,'').replace(/[│┃] *$/,''));
+   field[0]=field[0].replace(/^❯ ?/,''); end++;
+ }else if(kind==='kiros'){
+   start=last(/^kiros>(?: |$)/);
+   if(start<0||rows.slice(start+1).some(s=>s.trim()))return null;
+   end=start+1;
+   field=[rows[start].replace(/^kiros> ?/,'')];
+ }else if(kind==='codex'){
+   start=last(/^[ \t]*[›»]/);
+   if(start<0)return null;
+   end=start+1;
+   const model=rows.findIndex((s,i)=>i>start&&/^\s*(?:GPT-|gpt-)/.test(s));
+   if(model>start+2&&!rows[model-1].trim()){
+     while(end<model-1&&(/^ {0,2}$/.test(rows[end])||/^  \S/.test(rows[end]))&&
+           !status.test(rows[end].trim())&&!modal.test(rows[end])&&
+           !/^  (?:← |⚠|tab to queue message)/.test(rows[end]))end++;
+   }
+   if(end<rows.length&&/^  /.test(rows[end])&&status.test(rows[end].trim()))return null;
+   field=rows.slice(start,end).map((s,i)=>i?s.slice(2):s.replace(/^[ \t]*[›»] ?/,''));
+ }else return null;
+ const pre=rows.slice(0,start).join('\n').trimEnd().split(/\n[ \t]*\n/).pop();
+ const tail=rows.slice(end);
+ const navigation=new RegExp(String.raw`^New activity · (?:(?:↓ )?Back to bottom · esc|`+
+     String.raw`enter/esc latest(?: · \? shortcuts)?(?:[ \t]+⚠ \d+ warnings? · f2 to view)?)$`);
+ const interactive=s=>kind!=='codex'||!navigation.test(s.trim());
+ if(modal.test(pre.split('\n').filter(interactive).join('\n'))||
+    modal.test(tail.filter(interactive).join('\n')))return null;
+ const footer=tail.map(s=>s.trimEnd()).filter(s=>s.trim()&&!status.test(s.trim()))
+     .map(s=>kind==='codex'&&(/^[ \t]*(?:GPT-|gpt-)/.test(s)||navigation.test(s.trim()))?
+         s.replace(/[ \t]+⚠ \d+ warnings? · f2 to view$/,''):s);
+ const content=field.map(s=>s.replace(/ \u200b$/,'').trimEnd()).join('\n');
+ return {raw:rows.slice(start,end),footer,field:content};
+}
+"""
+
+
+def _widget_source(target):
+    from ._legacy_readiness import _DIALOG, STATUS_ROW
+
+    if target in {"gemini", "copilot"}:
+        from .extra_tui import field_source
+
+        return field_source(target) + (
+            "\nfunction widget(screen){const field=extraField(screen);"
+            "return field===null?null:{field};}\n"
+        )
+    return _NATIVE_FIELD.replace("__STATUS__", json.dumps("^" + STATUS_ROW + "$")).replace(
+        "__DIALOG__", json.dumps(_DIALOG.pattern)
+    )
+
+
+def native_composer_guard(target, expected_screen, frame_expression):
+    """Freeze the last input widget even when transcript and status lines repaint."""
+    from . import adapter_for
+    from ._legacy_readiness import composer_field
+
+    if composer_field(target, expected_screen) is None:
+        raise BridgeError("visible_target_unknown", "No current CLI composer")
+    return (
+        "\n{const kind="
+        + json.dumps(adapter_for(target).name)
+        + ";"
+        + _widget_source(target)
+        + "const expected=widget("
+        + json.dumps(expected_screen)
+        + ");"
+        + "const current=widget("
+        + frame_expression
+        + ");"
+        + "if(!expected||!current||JSON.stringify(current)!==JSON.stringify(expected))"
+        + "throw Error('Selected terminal input changed');}\n"
+    )
+
+
+def native_paste_source(target, expected_screen, text):
+    """Check a fresh insertion without matching output elsewhere on the screen."""
+    from . import adapter_for
+    from ._legacy_readiness import composer_field
+
+    adapter = adapter_for(target)
+    draft = composer_field(target, expected_screen)
+    if draft is None:
+        raise BridgeError("visible_target_unknown", "No current CLI composer")
+    special = (
+        adapter.paste_source(text) if not draft and target not in {"gemini", "copilot"} else None
+    )
+    return (
+        (special or "").replace("function observedPaste(", "function adapterEcho(")
+        + "\nfunction observedPaste(before,after,columns){const kind="
+        + json.dumps(adapter.name)
+        + ";"
+        + _widget_source(target)
+        + "const a=widget(before), b=widget(after);if(!a||!b)return false;"
+        + "const old="
+        + json.dumps(draft)
+        + ", added="
+        + json.dumps(text)
+        + ";"
+        + "if(old&&old!==a.field)return false;"
+        + "let i=0;while(i<old.length&&old[i]===b.field[i])i++;"
+        + "let j=old.length;while(j&&old[j-1]===b.field[j-1+added.length])j--;"
+        + "if(b.field.length===old.length+added.length&&"
+        + "b.field.slice(j,i+added.length).includes(added))return true;"
+        + ("return adapterEcho(before,after,columns);" if special else "return false;")
+        + "}\n"
+    )

@@ -214,8 +214,12 @@ and the existing compare-and-save workspace file. A concurrent change refreshes
 the saved state and leaves the next choice to the user. The selected pane can
 verify the installed launcher and its sealed terminal resources. Workspace
 switching retains the owned sessions and hides their inactive surfaces.
-Terminal input follows the exact selected pane in its active window. Close and
-Quit await each owned terminal and report unconfirmed cleanup.
+Terminal input follows the exact selected pane in its active window.
+**Send** inserts text into the current CLI field, including during an active turn.
+If the field contains a draft, verified insertion refreshes the displayed terminal
+and asks the operator to review the combined text. Only a separate **Return**
+submits that draft. The observed field and native identities must still match.
+Close and Quit await each owned terminal and report unconfirmed cleanup.
 
 **Results** opens the shared native KirOS result inspector alongside the console.
 It reads the selected team's work folder and offers Quick Look and Finder for

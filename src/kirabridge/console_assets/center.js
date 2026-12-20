@@ -1174,6 +1174,7 @@ function updateTerminalInputControls(){
 function terminalDeliveryConfirmed(intent,delivery){
  if(delivery.state!=="completed")return false;
  const result=delivery.result;
+ if(intent.kind==="text"&&result?.draft_preserved===true&&result.insertion_verified===true&&result.return_sent===false&&result.submitted===false)return true;
  return result?.return_sent===true||(intent.kind==="text"&&result?.input_handed_to_transport===true&&result?.submitted===true&&result?.return_sent!==false);
 }
 function terminalDeliveryMessage(intent,delivery){
@@ -1181,6 +1182,7 @@ function terminalDeliveryMessage(intent,delivery){
  if(delivery.ui_completion?.pending)return localized("Die Rückmeldung wird noch abgeglichen. Deine Eingabe bleibt erhalten.","KiraBridge is still checking the result. Your input is kept.");
  if(delivery.state==="completed"){
   if(!terminalDeliveryConfirmed(intent,delivery))return localized("Der Auftrag ist beendet, die Übergabe aber noch nicht bestätigt. Eingabe und Auftrag bleiben erhalten.","The request ended and delivery is still unconfirmed. Your input and request are kept.");
+  if(delivery.result?.draft_preserved&&delivery.result?.requires_explicit_return)return localized("Text eingefügt. Bitte den gesamten Entwurf prüfen und mit Return absenden.","Text inserted. Review the entire draft and press Return to send it.");
   const confirmed=intent.kind==="key"?localized("Return zugestellt.","Return sent."):
    localized("Eingabe an das Terminal übergeben.","Input sent to the terminal.");
   return confirmed+localized(" Die Terminalausgabe zeigt das Ergebnis."," See the terminal output for the result.");
@@ -1199,6 +1201,11 @@ async function applyTerminalDelivery(intent,value){
  if(terminalIntent!==intent)return;
  if(delivery.id!=="input-"+intent.actionId)throw Error(localized("Die Rückmeldung konnte dem Eingabeauftrag nicht zugeordnet werden.","The response did not match this input request."));
  intent.delivery=delivery;
+ if(delivery.state==="not_submitted"&&delivery.accepted===false&&delivery.started===false){
+  terminalIntent=null;updateTerminalInputControls();
+  notice(localized("Die Eingabe wurde vor der Ausführung abgelehnt. Dein Text bleibt erhalten.","Input was rejected before execution. Your text is preserved.")+" ("+delivery.error_code+")",true);
+  return;
+ }
  const finished=["completed","failed","rejected","unknown","cancelled","blocked"].includes(delivery.state);
  if(!finished||delivery.ui_completion?.pending||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery))){notice(terminalDeliveryMessage(intent,delivery),!!delivery.ui_completion?.error||delivery.state==="unknown"||(delivery.state==="completed"&&!terminalDeliveryConfirmed(intent,delivery)));return;}
  intent.settling=true;

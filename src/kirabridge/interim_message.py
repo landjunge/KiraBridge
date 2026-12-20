@@ -12,6 +12,7 @@ import re
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.cli_adapters._legacy_readiness import input_view
+from kirabridge.cli_adapters.rendering import insertion_matches, verified_title_frames
 
 
 def normalized_composer(raw):
@@ -19,7 +20,54 @@ def normalized_composer(raw):
     return re.sub(r"^([ \t]*)»", r"\1›", view, count=1)
 
 
-async def execute(bridge, task, args, target, binding, running, progress):
+def queue_frame(before, after):
+    """Recognize only the final Codex hint row beneath the exact model row."""
+    from kirabridge.cli_adapters._legacy_readiness import codex_model_footer
+
+    old, new = before.split("\n"), after.split("\n")
+    while old and not old[-1].strip():
+        old.pop()
+    while new and not new[-1].strip():
+        new.pop()
+    if not new or "tab to queue message" not in new[-1]:
+        return None
+    if len(new) < 3 or not codex_model_footer(new[-2].strip()):
+        return None
+    label = "tab to queue message"
+    hint = "← for agents · ? for shortcuts"
+    if len(old) < 3 or old[-2] != new[-2] or old[-3].strip() or new[-3] != old[-3]:
+        return None
+    if old[-1].startswith("  ← for agents · esc to interrupt"):
+        from kirabridge.cli_adapters._legacy_readiness import streaming_footer
+
+        if not streaming_footer(old[-3:]):
+            return None
+        hint = "← for agents · esc to interrupt"
+    match = re.fullmatch(r"( *)" + label + r"( *)(Goal stalled \(/goal resume\))?", new[-1])
+    if not match:
+        return None
+    if match[3]:
+        expected = (match[1] + hint).ljust(len(new[-1]) - len(match[3])) + match[3]
+        if len(new[-1]) != len(new[-3]) - 1 or old[-1] != expected:
+            return None
+    elif old[-1].strip() != hint:
+        return None
+    # Undo only that known hint transition for the exact payload comparator.
+    # The native key guard still receives the untouched, current screen.
+    return "\n".join([*new[:-1], old[-1]])
+
+
+async def execute(
+    bridge,
+    task,
+    args,
+    target,
+    binding,
+    running,
+    progress,
+    *,
+    explicit_edit=False,
+):
     principal = task["principal"]
     policy = bridge.security.principal(principal, "agent.execute")
     bridge.security.principal(principal, "session.input")
@@ -65,6 +113,12 @@ async def execute(bridge, task, args, target, binding, running, progress):
                 state = await bridge.visible_handoffs.binding_readiness(
                     principal, target, binding, output
                 )
+                if state.get("reason") == "unrecognized_footer_or_dialog":
+                    (frame,) = await verified_title_frames(bridge, binding, output["text"])
+                    if frame != output["text"]:
+                        state = await bridge.visible_handoffs.binding_readiness(
+                            principal, target, binding, {**output, "text": frame}
+                        )
                 await progress(
                     {
                         "evidence_type": "codex_interim_preflight",
@@ -75,7 +129,10 @@ async def execute(bridge, task, args, target, binding, running, progress):
                         "observation_attempt": attempt + 1,
                     }
                 )
-                if state.get("interim_ready"):
+                editable = (
+                    explicit_edit and state.get("editable") and state.get("input_active_turn")
+                )
+                if editable or state.get("interim_ready"):
                     before = output["text"]
                     break
                 if state.get("state") not in {"unknown", "working"} or attempt == 2:
@@ -83,9 +140,22 @@ async def execute(bridge, task, args, target, binding, running, progress):
                     error.observation = state
                     raise error
                 await asyncio.sleep(0.1)
+            if explicit_edit and args.expected_cursor:
+                from kirabridge.cli_adapters.editing import edit_state
+                from kirabridge.session_input_router import check_input_cursor
+
+                check_input_cursor(
+                    bridge,
+                    principal,
+                    args,
+                    target,
+                    before,
+                    edit_state(target, before, binding, state),
+                )
+            guard = target if editable else True
             approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
             await adapter.preflight_input(
-                bridge.sessions, binding, approved.text, {"text": before}, composer_only=True
+                bridge.sessions, binding, approved.text, {"text": before}, composer_only=guard
             )
             evidence = {
                 "evidence_type": "codex_interim_message",
@@ -102,33 +172,70 @@ async def execute(bridge, task, args, target, binding, running, progress):
             }
             bridge.sessions.require_current_catalog(binding.pane_id)
             await running({**evidence, "phase": "inserting", "return_sent": False})
+            bridge.sessions.require_input_access(principal, binding.pane_id)
             await bridge.sessions.terminal_app.insert(
                 binding.pane_id,
                 approved.text,
                 identity_guard=selection[2],
                 expected_screen=before,
                 agent_target=target,
-                composer_only=True,
+                composer_only=guard,
             )
             after = await bridge.sessions.terminal_app.read(binding.pane_id)
+            if editable and state["draft_present"]:
+                if not insertion_matches(target, before, after, approved.text):
+                    raise UncertainExecution(
+                        "visible_insert_unknown", "Draft change unverified; no Return"
+                    )
+                await progress({**evidence, "phase": "draft_preserved", "return_sent": False})
+                bridge.tasks.input_policy.sent(principal, task["id"])
+                return {
+                    "input_kind": "interim_message",
+                    "submitted": False,
+                    "return_sent": False,
+                    "paste_event_sent": True,
+                    "input_handed_to_transport": True,
+                    "insertion_verified": True,
+                    "requires_explicit_return": True,
+                    "draft_preserved": True,
+                    "agent_confirmed": False,
+                    "execution_confirmed": False,
+                }
             columns = await bridge.sessions.terminal_app.input_columns(
                 binding.pane_id,
                 identity_guard=selection[2],
                 expected_screen=after,
-                composer_only=True,
+                composer_only=guard,
             )
-            if not adapter.insertion_observed(
-                normalized_composer(after),
-                approved.text,
-                normalized_composer(before),
-                columns=columns,
-            ):
+
+            def verify(old, new):
+                previous = normalized_composer(old)
+                current = normalized_composer(new)
+                queued = queue_frame(previous, current)
+                if "tab to queue message" in current and not queued:
+                    return False, None
+                return adapter.insertion_observed(
+                    queued or current, approved.text, previous, columns=columns
+                ), queued
+
+            exact, queued = verify(before, after)
+            if editable and not exact and "tab to queue message" not in normalized_composer(after):
+                exact = insertion_matches(target, before, after, approved.text)
+            if not exact:
+                frames = await verified_title_frames(bridge, binding, before, after)
+                if frames != (before, after):
+                    exact, queued = verify(*frames)
+            if not exact:
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
+            if queued:
+                raise UncertainExecution(
+                    "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
+                )
             await progress({**evidence, "phase": "submitting", "return_sent": False})
             try:
-                bridge.sessions.require_current_catalog(binding.pane_id)
+                bridge.sessions.require_input_access(principal, binding.pane_id)
             except BridgeError as cause:
                 error = UncertainExecution(
                     "visible_insert_unknown", "Interim text may remain in the composer; no Return"
@@ -140,13 +247,15 @@ async def execute(bridge, task, args, target, binding, running, progress):
                     "automatic_retry": False,
                 }
                 raise error from cause
-            await bridge.sessions.terminal_app.press_return(
-                binding.pane_id,
-                identity_guard=selection[2],
-                expected_screen=after,
-                composer_only=True,
-            )
-            await progress({**evidence, "phase": "sent", "return_sent": True})
+            guards = {
+                "identity_guard": selection[2],
+                "expected_screen": after,
+                "composer_only": guard,
+            }
+            terminal = bridge.sessions.terminal_app
+            await terminal.press_return(binding.pane_id, **guards)
+            evidence.update(return_sent=True, tab_sent=False)
+            await progress({**evidence, "phase": "sent"})
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         "success": True,
@@ -154,6 +263,7 @@ async def execute(bridge, task, args, target, binding, running, progress):
         "input_kind": "interim_message",
         "submitted": True,
         "return_sent": True,
+        "tab_sent": False,
         "evidence": evidence,
         "agent_confirmed": False,
         "work_continues": "not_interrupted_by_transport",

@@ -18,6 +18,65 @@ _LIVE_SPINNER = re.compile(r"^[ \t]*[✻✽✶✳✢·*] \S+… \(", re.M)
 _OUTPUT = "⏺"
 
 
+_MODEL_KEYS = "↑/↓ to navigate · s to use this session only · enter to save · esc to cancel"
+_MODEL_HINT = "Your pick is the default for new sessions. For other models, use --model."
+_MODEL_ROW = re.compile(
+    r"(?:(❯) )?(\d{1,2})\. (Default \(recommended\)|Opus|Fable|Sonnet|Haiku)"
+    r"( ✔)? {2,}(.+)"
+)
+_MODEL_PRICE_CONTINUATION = re.compile(
+    r"\$[0-9.]+/\$[0-9.]+ per Mtok(?: \(\$[0-9.]+/\$[0-9.]+ for prompts(?: over [0-9]+k\))?)?"
+    r"|\(\$[0-9.]+/\$[0-9.]+ for prompts over [0-9]+k\)"
+    r"|over [0-9]+k\)"
+)
+
+
+def model_picker(raw):
+    """Read Claude Code's numbered model menu and its independent selection markers."""
+    text, unknown = legacy.display_text(raw)
+    rows = [line.strip() for line in text.splitlines() if line.strip()]
+    if unknown or not rows or rows[-1] != _MODEL_KEYS or "Select model" not in rows:
+        return None
+    heading = len(rows) - 1 - rows[::-1].index("Select model")
+    if rows[heading + 1] != _MODEL_HINT:
+        return None
+    labels = []
+    current = highlighted = None
+    for row in rows[heading + 2 : -1]:
+        if _MODEL_PRICE_CONTINUATION.fullmatch(row):
+            if not labels:
+                return None
+            continue
+        if re.fullmatch(r"[◐○●] .+ effort(?: \(default\))? ←/→ to adjust", row):
+            continue
+        match = _MODEL_ROW.fullmatch(row)
+        if not match:
+            return None
+        cursor, number, family, active, description = match.groups()
+        index = len(labels) + 1
+        if int(number) != index or bool(family.startswith("Default")) != (index == 1):
+            return None
+        if index == 1:
+            if not description.startswith("Use the default model (currently "):
+                return None
+            label = None  # The mutable Default alias is never a selectable target.
+        else:
+            version = re.match(rf"{family} [0-9]+\.[0-9]+(?= · )", description)
+            if version is None or version[0] in labels:
+                return None
+            label = version[0]
+        if (cursor and highlighted is not None) or (active and current is not None):
+            return None
+        if cursor:
+            highlighted = index
+        if active:
+            current = index
+        labels.append(label)
+    if len(labels) < 2 or current is None or highlighted is None:
+        return None
+    return {"labels": labels, "current": current, "highlighted": highlighted}
+
+
 def live_block(above):
     """Rows between the last output block and the input separator.
 
@@ -187,7 +246,11 @@ class ClaudeCodeAdapter:
         )
 
     def slash_insertion_observed(self, sessions, binding, raw, text, before, **options):
-        return False
+        # Only the literal echo in a current composer proves insertion. Never
+        # infer acceptance from a subsequent picker or transcript line.
+        from .rendering import insertion_matches
+
+        return insertion_matches(self.name, before, raw, text)
 
     def command_result(self, command, before, after, binding, protocol=None):
         return {"acceptance_observed": False, "acceptance_evidence": "unsupported"}

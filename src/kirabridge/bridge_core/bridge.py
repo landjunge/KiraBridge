@@ -440,13 +440,23 @@ class Bridge:
             raise BridgeError("unknown_operation", "Operation is not supported")
         try:
             model.model_validate(request.arguments)
-        except ValidationError:
-            raise BridgeError(
-                "invalid_arguments",
-                "For Return without text use session_enter with the observed cursor and agent PID"
-                if request.operation == "session.input" and not request.arguments.get("text")
-                else "Arguments do not match the operation schema",
-            ) from None
+        except ValidationError as exc:
+            detail = "Arguments do not match the operation schema"
+            if request.operation == "session.input":
+                error = exc.errors(include_input=False, include_url=False)[0]
+                location = error["loc"]
+                if location:
+                    field = location[0] if location[0] in model.model_fields else "unknown field"
+                    detail = f"Invalid session.input argument ({field}, {error['type']})"
+                elif not request.arguments.get("key") and not request.arguments.get("text"):
+                    detail = (
+                        "For Return without text use session_enter with the observed "
+                        "cursor and agent PID"
+                    )
+                else:
+                    # Only fixed messages from SessionInput's mode validator. Never echo input.
+                    detail = error["msg"].removeprefix("Value error, ")
+            raise BridgeError("invalid_arguments", detail) from None
 
     def submit(
         self,
@@ -1071,6 +1081,18 @@ class Bridge:
                 return await execute(self, task, args, running, progress)
             selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
+            if args.expected_agent_pid is not None or args.expected_cursor:
+                if (
+                    not target
+                    or not selected_binding
+                    or selected_binding.pane_id != args.pane_id
+                    or selected_binding.expected_pid != args.expected_pid
+                    or (
+                        args.expected_agent_pid is not None
+                        and selected_binding.agent_pid != args.expected_agent_pid
+                    )
+                ):
+                    raise BridgeError("visible_target_changed", "Observed CLI identity changed")
             if target:
                 from kirabridge.session_input_router import execute
 

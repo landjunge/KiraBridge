@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from kirabridge.bridge_core.config import VisibleTerminalBinding
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, canonical, digest
 from kirabridge.cli_adapters import adapter_for
+from kirabridge.cli_adapters.editing import describe_edit
 from kirabridge.message_manager import MessageSend
 from kirabridge.process_lifecycle import fresh_generations, same_generation, valid_generation
 from kirabridge.session_manager import RECEIVER_OWNER, SessionInput, process_is
@@ -897,9 +898,17 @@ class VisibleHandoffs:
                 "target": target,
                 "observed_at": time.time(),
             }
-        protocol = None
         protocol = await adapter_for(target).protocol_state(binding, self.codex_state)
+
         observation = assess(target, output["text"], binding, protocol)
+        observation["protocol"] = protocol
+        describe_edit(
+            target,
+            output["text"],
+            binding,
+            observation,
+            self.config.visible_handoffs.allow_interim_messages,
+        )
         if not self.config.visible_handoffs.allow_interim_messages:
             observation["interim_ready"] = False
             observation["allowed_actions"] = [
@@ -952,6 +961,7 @@ class VisibleHandoffs:
         *,
         busy_message="Existing handoff must finish or reconcile",
         explicit_paste_task_id=None,
+        explicit_edit=False,
         explicit_handoff_task_id=None,
         explicit_return_task_id=None,
         observed_sessions=None,
@@ -972,7 +982,7 @@ class VisibleHandoffs:
                     "visible_selection_required",
                     "Literal paste requires task-owned native identities",
                 )
-            await self.check_target(principal, target, binding, ready=True)
+            await self.check_target(principal, target, binding, ready=not explicit_edit)
         if explicit_return_task_id is not None:
             # The key owner has already validated its scoped observation and
             # current Return frame. This is a resource check, never Paste-ready
@@ -1000,6 +1010,14 @@ class VisibleHandoffs:
             (target,),
         ).fetchall()
         for row in active:
+            if (
+                explicit_edit
+                and (explicit_paste_task_id or explicit_return_task_id)
+                and row["state"] in {"sent", "confirmed"}
+                and VisibleTerminalBinding.model_validate_json(row["binding"]) == binding
+            ):
+                # This turn already received its input. Leave its receipt intact.
+                continue
             if explicit_return_task_id is not None and self.independent_unknown_paste(
                 row, binding, explicit_return_task_id
             ):
