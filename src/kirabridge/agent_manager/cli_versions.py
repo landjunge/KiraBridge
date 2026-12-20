@@ -89,6 +89,7 @@ async def _probe(executable: str) -> dict:
         process = await asyncio.create_subprocess_exec(
             str(path),
             "--version",
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             env={"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home())},
