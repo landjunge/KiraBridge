@@ -9,6 +9,7 @@ name observed during enumeration.
 from __future__ import annotations
 
 import platform
+import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -28,6 +29,9 @@ class MidiPort:
 class MidiMessage:
     data: tuple[int, ...]
     timestamp: float | None = None
+
+
+LIST_ATTEMPTS = 5
 
 
 class MidiUnavailable(RuntimeError):
@@ -56,19 +60,40 @@ class MidiSystem:
             raise MidiUnavailable("python-rtmidi was built without the CoreMIDI backend")
         return api
 
+    def _names(self, midi: Any) -> list[Any]:
+        """List the endpoint names, retrying when one disappears while it is being read.
+
+        CoreMIDI counts the endpoints first and reads each name afterwards; another process
+        creating or removing an endpoint in between makes RtMidi raise InvalidPortError.
+        A new listing is then consistent again. Other errors are not retried.
+        """
+        transient = getattr(self._module, "InvalidPortError", None)
+        for attempt in range(LIST_ATTEMPTS):
+            try:
+                return midi.get_ports()
+            except Exception as exc:  # noqa: BLE001 - narrowed below
+                if (
+                    not isinstance(transient, type)
+                    or not isinstance(exc, transient)
+                    or attempt == LIST_ATTEMPTS - 1
+                ):
+                    raise
+                time.sleep(0.002 * (attempt + 1))
+        raise AssertionError("unreachable")  # pragma: no cover
+
     def _port(self, direction: str, index: int, name: str) -> MidiPort:
         if direction == "input":
             midi = self._new_input()
         else:
             midi = self._new_output()
         try:
-            names = midi.get_ports()
+            names = self._names(midi)
         finally:
             midi.close_port() if midi.is_port_open() else None
             del midi
         if type(index) is not int or index < 0 or index >= len(names):
             raise ValueError(f"MIDI {direction} port index is no longer available")
-        if names[index] != name:
+        if not isinstance(name, str) or names[index] != name:
             raise ValueError(f"MIDI {direction} port changed; enumerate again before use")
         return MidiPort(
             direction,
@@ -93,11 +118,15 @@ class MidiSystem:
         for direction, make in (("input", self._new_input), ("output", self._new_output)):
             midi = make()
             try:
-                names = midi.get_ports()
+                names = self._names(midi)
                 backend = "CoreMIDI" if self._api is not None else "RtMidi"
+                # CoreMIDI reports no name (None) for an endpoint that another process is
+                # creating or removing right now. Skip it; the index of the others stays
+                # their position in the backend list, so later send/open still match.
                 result.extend(
                     asdict(MidiPort(direction, i, name, backend, display_port_name(name)))
                     for i, name in enumerate(names)
+                    if isinstance(name, str)
                 )
             finally:
                 if midi.is_port_open():
@@ -111,7 +140,7 @@ class MidiSystem:
         try:
             midi.open_port(port.index)
             # Recheck after opening: a device can be unplugged/reordered between reads.
-            opened = midi.get_ports()
+            opened = self._names(midi)
             if port.index >= len(opened) or opened[port.index] != port.name:
                 raise ValueError("MIDI output changed while opening; message not sent")
             midi.send_message(list(message.data))
@@ -134,7 +163,7 @@ class MidiSystem:
         midi = self._new_input()
         try:
             midi.open_port(port.index)
-            opened = midi.get_ports()
+            opened = self._names(midi)
             if port.index >= len(opened) or opened[port.index] != port.name:
                 raise ValueError("MIDI input changed while opening")
             midi.ignore_types(sysex=not sysex, timing=True, active_sense=True)
@@ -165,7 +194,7 @@ class MidiSystem:
         midi = self._new_output()
         try:
             midi.open_port(port.index)
-            opened = midi.get_ports()
+            opened = self._names(midi)
             if port.index >= len(opened) or opened[port.index] != port.name:
                 raise ValueError("MIDI output changed while opening")
         except BaseException:
