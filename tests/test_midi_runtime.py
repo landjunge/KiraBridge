@@ -47,6 +47,9 @@ class FakePort:
             listed.append(name)
 
     def close_port(self):
+        if self.open and self.virtual and self.backend.publish_virtuals:
+            listed = self.backend.outputs if self.kind == "in" else self.backend.inputs
+            listed.remove(self.virtual)
         self.open = False
 
     def send_message(self, message):
@@ -289,6 +292,38 @@ def test_rule_to_the_surfaces_port_starts_working_when_the_surface_is_started_la
     backend.input_for("Keys").fire([0x90, 60, 100])
     assert backend.output_for(MCU_PORT_NAME).sent == [[0x90, 60, 100]]
     assert rt.status()["rules"][0]["stats"]["errors"] == 0
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["resize", "stop-start"])
+def test_router_reconnects_only_recreated_surface_ports(restart):
+    backend, rt = runtime()
+    backend.publish_virtuals = True
+    try:
+        rt.mcu_start("Pult", blocks=2)
+        rt.set_rule(rule(id="to-surface", target="Pult"))
+        for name in ("Pult", "Pult XT 1", "Pult Keys"):
+            rt.set_rule(rule(id=name.lower().replace(" ", "-"), source=name, kinds=("sysex",)))
+        old_inputs = {name: backend.input_for(name) for name in ("Pult", "Pult XT 1", "Pult Keys")}
+        old_output = backend.output_for("Pult")
+        keys, synth = backend.input_for("Keys"), backend.output_for("Synth")
+        if restart:
+            rt.mcu_stop()
+            assert rt.status()["open_inputs"] == ["Keys"]
+            assert rt.status()["open_outputs"] == ["Synth"]
+        rt.mcu_start("Pult", blocks=2 if restart else 3)
+        assert not old_output.open and all(not port.open for port in old_inputs.values())
+        assert keys is backend.input_for("Keys") and synth is backend.output_for("Synth")
+        assert rt.status()["problems"] == {}
+        keys.fire([0x90, 60, 100])
+        assert backend.output_for("Pult").sent == [[0x90, 60, 100]]
+        message = [0xF0, 0x7D, 1, 0xF7]
+        for name in old_inputs:
+            port = backend.input_for(name)
+            assert port.ignored[0] is False
+            port.fire(message)
+        assert synth.sent == [message] * len(old_inputs)
+    finally:
+        rt.stop()
 
 
 def test_unreadable_state_is_reported_and_left_untouched(tmp_path):

@@ -145,9 +145,29 @@ class MidiRuntime:
         self._outputs.clear()
 
     def _close_mcu(self) -> None:
-        if self.bank is not None:
-            self.bank.close()
-            self.bank = None
+        if self.bank is None:
+            return
+        # The host can reuse a port name, but a handle still belongs to the old
+        # endpoint. Drop only the router connections to this bank. _open_mcu
+        # will resolve the replacement endpoints after publication.
+        destinations = {device.name for device in self.bank.devices}
+        sources = destinations.copy()
+        if self.bank.keys is not None:
+            sources.add(self.bank.keys.name)
+        for name in sources.intersection(self._inputs):
+            self._close_input(name)
+        retired = [self._outputs.pop(name) for name in destinations.intersection(self._outputs)]
+        if retired:
+            self._publish()
+        self.bank.close()
+        self.bank = None
+        for handle in retired:
+            close_handle(handle)
+
+    def _close_input(self, name: str) -> None:
+        self.poller.remove(("router", name))
+        close_handle(self._inputs.pop(name))
+        self._input_sysex.pop(name, None)
 
     # ---- router ------------------------------------------------------------------------
     def _sync(self) -> None:
@@ -162,9 +182,7 @@ class MidiRuntime:
         for name in set(self._inputs):
             sysex_changed = (name in wanted_sysex) != self._input_sysex.get(name, False)
             if name not in wanted_in or sysex_changed:
-                self.poller.remove(("router", name))
-                close_handle(self._inputs.pop(name))
-                self._input_sysex.pop(name, None)
+                self._close_input(name)
         for name in set(self._outputs) - wanted_out:
             close_handle(self._outputs.pop(name))
         problems: dict[str, str] = {}
