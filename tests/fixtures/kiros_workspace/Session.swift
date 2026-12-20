@@ -154,7 +154,9 @@ struct SessionFixture {
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
         precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
+        var firstQuery: KirOSTeamModelQuery?
         workspace.readTeamModels = { query, done in
+            if firstQuery == nil { firstQuery = query }
             done(KirOSTeamModelOptions(cli: query.cli, status: "available",
                                        models: ["catalogue-model", "paid-model", "unpriced-model"],
                                        pricing: [
@@ -169,6 +171,7 @@ struct SessionFixture {
         precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
         button("Add worker", in: owner).performClick(nil)
         let soloSheet = owner.attachedSheet!
+        precondition(firstQuery?.cli == .codex && firstQuery?.workspaceID == nil && firstQuery?.memberID == nil)
         precondition(workspace.selectedTeam == nil && created.isEmpty)
         controls(in: soloSheet.contentView!, as: NSComboBox.self).first!.selectItem(at: 0)
         button("Confirm selection", in: soloSheet).performClick(nil)

@@ -2054,7 +2054,10 @@ private final class KirOSTeamEditor: NSWindowController {
         draft = team ?? KirOSTeam(name: "")
         self.running = running
         self.singleWorker = singleWorker
-        self.savedMembers = Dictionary(uniqueKeysWithValues: (team?.members ?? []).map { ($0.id, $0) })
+        // The solo sheet receives a new draft member, never a saved workspace binding.
+        self.savedMembers = singleWorker ? [:] : Dictionary(
+            uniqueKeysWithValues: (team?.members ?? []).map { ($0.id, $0) }
+        )
         self.readModels = readModels
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 650, height: 410),
                             styleMask: [.titled], backing: .buffered, defer: false)
