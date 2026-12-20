@@ -35,6 +35,11 @@ READ_OPERATIONS = frozenset(
         "process.inspect",
         "agent.status",
         "logs.live",
+        "midi.ports",
+        "midi.router.status",
+        "midi.mcu.status",
+        "midi.key.status",
+        "midi.automation.status",
         "policy.inspect",
         "handoff.status",
         "handoff.inbox",
@@ -46,7 +51,14 @@ READ_OPERATIONS = frozenset(
     }
 )
 STOP_OPERATIONS = frozenset(
-    {"process.terminate", "workflow.stop", "files.pause", "files.abort", "queue.control"}
+    {
+        "process.terminate",
+        "workflow.stop",
+        "files.pause",
+        "files.abort",
+        "queue.control",
+        "midi.automation.stop",
+    }
 )
 RESERVED_READ_OPERATIONS = frozenset(
     {
@@ -113,7 +125,25 @@ for _name in (
     "clipboard.read",
     "clipboard.write",
     "agent.execute",
+    "midi.send",
+    "midi.router.set",
+    "midi.router.remove",
+    "midi.router.rescan",
+    "midi.router.enable",
+    "midi.key.set",
+    "midi.key.remove",
+    "midi.key.press",
+    "midi.automation.curve_set",
+    "midi.automation.curve_remove",
+    "midi.automation.play",
+    "midi.mcu.control",
+    "midi.mcu.act",
+    "logic.control",
     "logic.project_generate",
+    "etc.select_channel",
+    "etc.record_group",
+    "etc.select_group",
+    "etc.play_cue",
     "handoff.issue",
     "handoff.start",
     "handoff.answer",
@@ -157,6 +187,16 @@ for _name in (
         if _name == "logic.project_generate"
         else "bridge.health"
         if _name == "platform.status"
+        else "accessibility.action"
+        if _name == "logic.control"
+        else "admin.execute"
+        if _name
+        in {
+            "etc.select_channel",
+            "etc.record_group",
+            "etc.select_group",
+            "etc.play_cue",
+        }
         else "threaddesk.manage"
         if _name in {"threaddesk.dynamic", "overview.refresh"}
         else "task.cancel"

@@ -8,6 +8,8 @@ import re
 import struct
 from dataclasses import dataclass
 
+from kirabridge.bridge_core.models import UncertainExecution
+
 MAX_PACKET = 65536
 SLIP_END, SLIP_ESC, SLIP_ESC_END, SLIP_ESC_ESC = 0xC0, 0xDB, 0xDC, 0xDD
 
@@ -165,13 +167,17 @@ def _channel_set(expression: str) -> set[int]:
     return channels
 
 
-async def request(messages: list[OSCMessage], *, timeout: float = 2.0) -> list[OSCMessage]:
+async def request(
+    messages: list[OSCMessage], *, timeout: float = 2.0, on_attempt=None
+) -> list[OSCMessage]:
     """Query local ETCnomad only. TCP 3037 is ETC's third-party OSC port."""
     if not 0.1 <= timeout <= 10 or not messages:
         raise ValueError("invalid OSC request")
     reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", 3037), timeout)
     try:
         writer.write(b"".join(encode(item) for item in messages))
+        if on_attempt is not None:
+            on_attempt()
         await writer.drain()
         replies = []
         decoder = SlipStreamDecoder()
@@ -318,7 +324,7 @@ def _command_failure(feedback, **context) -> dict | None:
     return None
 
 
-async def select_channel(channel: int, expected_show: str) -> dict:
+async def select_channel(channel: int, expected_show: str, *, on_attempt=None) -> dict:
     """Select one channel as KiraBridge's own Eos user without changing its level."""
     if isinstance(channel, bool) or not 1 <= channel <= 99999:
         raise ValueError("channel must be between 1 and 99999")
@@ -326,6 +332,8 @@ async def select_channel(channel: int, expected_show: str) -> dict:
         raise ValueError("provide the exact current show name")
     before = await _require_show(expected_show)
     async with _session(expected_show) as session:
+        if on_attempt is not None:
+            on_attempt()
         feedback = await session.command(f"Chan {channel} Enter")
         if failure := _command_failure(feedback, channel=channel):
             return failure
@@ -346,7 +354,9 @@ async def select_channel(channel: int, expected_show: str) -> dict:
     }
 
 
-async def record_group(channels: list[int], group: int, expected_show: str) -> dict:
+async def record_group(
+    channels: list[int], group: int, expected_show: str, *, on_attempt=None
+) -> dict:
     """Record a new channel group, refusing to overwrite an existing group list."""
     if not expected_show or len(expected_show) > 160:
         raise ValueError("provide the exact current show name")
@@ -386,6 +396,8 @@ async def record_group(channels: list[int], group: int, expected_show: str) -> d
             raise ValueError("group inventory count was not confirmed; refusing to record")
         await _require_show(expected_show)
         chan_expression = " + ".join(str(c) for c in channels)
+        if on_attempt is not None:
+            on_attempt()
         feedback = await session.command(f"Chan {chan_expression} Record Group {group} Enter")
         if failure := _command_failure(feedback, group=group, channels=channels):
             return failure
@@ -441,7 +453,7 @@ async def read_group(group: int, expected_show: str) -> dict:
     }
 
 
-async def select_group(group: int, expected_show: str) -> dict:
+async def select_group(group: int, expected_show: str, *, on_attempt=None) -> dict:
     """Select a stored group as KiraBridge's own user and confirm it on that user."""
     if isinstance(group, bool) or not 1 <= group <= 99999:
         raise ValueError("group must be between 1 and 99999")
@@ -454,6 +466,8 @@ async def select_group(group: int, expected_show: str) -> dict:
         }
     await _require_show(expected_show)
     async with _session(expected_show) as session:
+        if on_attempt is not None:
+            on_attempt()
         feedback = await session.command(f"Group {group} Enter")
         if failure := _command_failure(feedback, group=group):
             return failure
@@ -657,6 +671,7 @@ async def play_cue(
     expected_show: str,
     cue_list: int = 1,
     allow_physical_output: bool = False,
+    on_attempt=None,
 ) -> dict:
     """Fire one cue through documented OSC; patched shows require explicit output consent."""
     _validate_cue(cue_list, cue, expected_show)
@@ -696,7 +711,24 @@ async def play_cue(
             "reason": "cue_not_found_or_unreadable",
         }
     await _require_show(expected_show)
-    replies = await request([OSCMessage(f"/eos/cue/{cue_list}/{cue}/fire")])
+    attempted = False
+
+    def mark_attempted():
+        nonlocal attempted
+        attempted = True
+        if on_attempt is not None:
+            on_attempt()
+
+    try:
+        replies = await request(
+            [OSCMessage(f"/eos/cue/{cue_list}/{cue}/fire")], on_attempt=mark_attempted
+        )
+    except (OSError, TimeoutError):
+        if attempted:
+            raise UncertainExecution(
+                "etc_cue_unknown", "Cue command may have reached Eos; inspect before retrying"
+            ) from None
+        raise
     event_address = f"/eos/out/event/cue/{cue_list}/{cue}/fire"
     event = next(
         (message for message in reversed(replies) if message.address == event_address), None

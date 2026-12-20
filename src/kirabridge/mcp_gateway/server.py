@@ -557,7 +557,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Allowed: bridge_health, clipboard_info, operation_catalog, task_get,
         task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
-        whiteboard_read, whiteboard_search, read_query, Logic knowledge and project reads.
+        whiteboard_read, whiteboard_search, read_query (one non-batch query),
+        plus Logic composition, status, editor, audio, knowledge, Library, plug-in controls
+        and plan preview, ETC status/show/group/cue, and MIDI port inventory. These reads use
+        the same allowlist, principal checks and argument validation as other batched tools.
         JSON text results only: use the original tool for images. The cooperative
         deadline is 12s and the result budget 2 MiB; partial results are explicit.
         Cached clients can use read_query operation=tool.batch with these calls.
@@ -2271,6 +2274,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         read,
         write,
     )
+
+    from kirabridge.mcp_gateway.midi_tools import register_midi_tools
+
+    register_midi_tools(server, bridge, identity, task_request, safe, read)
 
     @server.tool(annotations=read)
     def task_events(task_id: str, ctx: Context, after: int = 0) -> dict[str, Any]:

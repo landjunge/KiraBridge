@@ -12,7 +12,11 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
-from kirabridge.application_tasks import LogicProjectGenerateInput
+from kirabridge.application_tasks import (
+    ETC_INPUTS,
+    LogicControlInput,
+    LogicProjectGenerateInput,
+)
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -61,6 +65,7 @@ from kirabridge.keyboard_sequence import SEQUENCE_INPUTS, KeyboardSequence
 from kirabridge.live_logs import LiveLogHub, LiveLogsInput
 from kirabridge.message_manager import MessageManager
 from kirabridge.message_manager.receiver import MessageReceiver
+from kirabridge.midi_operations import MIDI_INPUTS, MidiOperations
 from kirabridge.permissions import (
     LEVELS,
     direct_terminal_required,
@@ -106,12 +111,15 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **ETC_INPUTS,
+    **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
     **SEQUENCE_INPUTS,
     **ACTION_INPUTS,
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
+    "logic.control": LogicControlInput,
     "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
@@ -201,6 +209,7 @@ class Bridge:
 
         self.handoffs = HandoffManager(self, peer=handoff_peer)
         self.security = SecurityManager(config, self.store)
+        self.logic_lock = asyncio.Lock()
         from kirabridge.file_transfer.authorization import TransferAuthorization
         from kirabridge.file_transfer.repository import TransferRepository
         from kirabridge.file_transfer.service import FileTransferService
@@ -233,6 +242,7 @@ class Bridge:
         self.filesystem = FilesystemManager()
         self.images = ImageManager()
         self.clipboard = ClipboardManager()
+        self.midi = MidiOperations(state_dir=config.state_path / "midi")
         self.processes = ProcessManager(self.terminal)
         if config.team.routing is not None:
             from kirabridge.capability_routing.native import native_routed_manager
@@ -870,10 +880,18 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation == "logic.control":
+            from kirabridge.application_tasks import execute_logic_control
+
+            return await execute_logic_control(self, task, args, running)
         if operation == "logic.project_generate":
             from kirabridge.application_tasks import execute_logic_project_generate
 
             return await execute_logic_project_generate(self, task, args, scope, running)
+        if operation in ETC_INPUTS:
+            from kirabridge.application_tasks import execute_etc_control
+
+            return await execute_etc_control(self, task, operation, args, running)
         if operation in WINDOWS_KEYBOARD_INPUTS:
             return await self.windows_keyboard.execute(task, args, running, progress)
         if operation in WINDOWS_WINDOW_INPUTS:
@@ -910,6 +928,50 @@ class Bridge:
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)
+        if operation == "midi.ports":
+            await running({"evidence_type": "midi_ports_query"})
+            return await asyncio.to_thread(self.midi.ports)
+        if operation == "midi.send":
+            return await self.midi.send(task, args, running)
+        if operation in {
+            "midi.router.status",
+            "midi.mcu.status",
+            "midi.key.status",
+            "midi.automation.status",
+        }:
+            await running({"evidence_type": "midi_status_query", "operation": operation})
+            return {
+                "midi.router.status": self.midi.router_status,
+                "midi.mcu.status": self.midi.mcu_status,
+                "midi.key.status": self.midi.key_status,
+                "midi.automation.status": self.midi.automation_status,
+            }[operation]()
+        if operation == "midi.router.enable":
+            return await self.midi.router_enable(args, running)
+        if operation == "midi.key.set":
+            return await self.midi.key_set(args, running)
+        if operation == "midi.key.remove":
+            return await self.midi.key_remove(args, running)
+        if operation == "midi.key.press":
+            return await self.midi.key_press(args, running)
+        if operation == "midi.automation.curve_set":
+            return await self.midi.curve_set(args, running)
+        if operation == "midi.automation.curve_remove":
+            return await self.midi.curve_remove(args, running)
+        if operation == "midi.automation.play":
+            return await self.midi.automation_play(args, running)
+        if operation == "midi.automation.stop":
+            return await self.midi.automation_stop(running)
+        if operation == "midi.router.set":
+            return await self.midi.router_set(args, running)
+        if operation == "midi.router.remove":
+            return await self.midi.router_remove(args, running)
+        if operation == "midi.router.rescan":
+            return await self.midi.router_rescan(running)
+        if operation == "midi.mcu.control":
+            return await self.midi.mcu_control(args, running)
+        if operation == "midi.mcu.act":
+            return await self.midi.mcu_act(args, running)
         if operation == "system.report":
             self.macos.require(operation)
             roots = policy.terminal_roots or policy.roots
@@ -1542,12 +1604,14 @@ class Bridge:
             self.record_runtime_load()
             await self.message_receiver.start()
             await self.team_dispatcher.start()
+            await self.midi.start()
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())
             if self.live_overview is not None:
                 self._overview_task = asyncio.create_task(self.live_overview.maintain())
         except BaseException:
             for stop in (
+                self.midi.stop,
                 self.team_dispatcher.stop,
                 self.message_receiver.stop,
                 self.tasks.stop,
@@ -1566,6 +1630,7 @@ class Bridge:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
         try:
+            await self.midi.stop()
             await self.workplan_loop.stop()
             try:
                 await self.team_dispatcher.stop()

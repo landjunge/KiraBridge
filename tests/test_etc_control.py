@@ -4,6 +4,7 @@ import pytest
 from test_team_manager import domain as domain_fixture  # noqa: F401
 
 from kirabridge import etc_control
+from kirabridge.bridge_core.models import UncertainExecution
 from kirabridge.mcp_gateway.server import create_server
 
 
@@ -487,9 +488,11 @@ async def test_play_cue_fires_documented_address_and_requires_active_feedback(mo
     async def fake_read_cue(_cue, _show, _cue_list=1):
         return {"verified": True, "parts": [{"label": "Glow 25%"}]}
 
-    async def fake_request(messages, *, timeout=2.0):
+    async def fake_request(messages, *, timeout=2.0, on_attempt=None):
         calls.append(messages[0].address)
         if messages[0].address == "/eos/cue/1/20/fire":
+            if on_attempt is not None:
+                on_attempt()
             return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
         if messages[0].address == "/eos/get/cue/1/20":
             return [
@@ -543,9 +546,11 @@ async def test_play_cue_allows_patched_show_only_with_explicit_output_consent(mo
     async def fake_read_cue(_cue, _show, _cue_list=1):
         return {"verified": True, "parts": [{"label": "Glow 25%"}]}
 
-    async def fake_request(messages, *, timeout=2.0):
+    async def fake_request(messages, *, timeout=2.0, on_attempt=None):
         calls.append(messages[0].address)
         if messages[0].address == "/eos/cue/1/20/fire":
+            if on_attempt is not None:
+                on_attempt()
             return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
         return [etc_control.OSCMessage("/eos/out/active/cue/1/20", (1.0,))]
 
@@ -571,7 +576,9 @@ async def test_play_cue_refuses_without_fire_event_feedback(monkeypatch):
     async def fake_read_cue(_cue, _show, _cue_list=1):
         return {"verified": True, "parts": [{"label": "Glow 25%"}]}
 
-    async def missing_feedback(_messages, *, timeout=2.0):
+    async def missing_feedback(_messages, *, timeout=2.0, on_attempt=None):
+        if on_attempt is not None:
+            on_attempt()
         return []
 
     monkeypatch.setattr(etc_control, "status", fake_status)
@@ -581,6 +588,30 @@ async def test_play_cue_refuses_without_fire_event_feedback(monkeypatch):
     result = await etc_control.play_cue(20, "kirabridgeetctest")
     assert result["verified"] is False
     assert result["reason"] == "cue_fire_feedback_missing"
+
+
+@pytest.mark.asyncio
+async def test_play_cue_timeout_after_socket_write_is_unknown_and_never_replay(monkeypatch):
+    async def fake_status():
+        return {"connected": True, "show": "kirabridgeetctest"}
+
+    async def fake_inventory(_show):
+        return {"verified": True, "counts": {"patch": 0}}
+
+    async def fake_read_cue(_cue, _show, _cue_list=1):
+        return {"verified": True, "parts": [{"label": "Glow 25%"}]}
+
+    async def timed_out_after_write(_messages, *, timeout=2.0, on_attempt=None):
+        assert on_attempt is not None
+        on_attempt()
+        raise TimeoutError("reply window expired")
+
+    monkeypatch.setattr(etc_control, "status", fake_status)
+    monkeypatch.setattr(etc_control, "show_inventory", fake_inventory)
+    monkeypatch.setattr(etc_control, "read_cue", fake_read_cue)
+    monkeypatch.setattr(etc_control, "request", timed_out_after_write)
+    with pytest.raises(UncertainExecution, match="may have reached Eos"):
+        await etc_control.play_cue(20, "kirabridgeetctest")
 
 
 @pytest.mark.asyncio
@@ -603,8 +634,10 @@ async def test_play_cue_rejects_show_change_before_final_readback(monkeypatch):
     async def fake_read_cue(_cue, _show, _cue_list=1):
         return {"verified": True, "parts": [{"label": "Glow 25%"}]}
 
-    async def fake_request(messages, *, timeout=2.0):
+    async def fake_request(messages, *, timeout=2.0, on_attempt=None):
         if messages[0].address == "/eos/cue/1/20/fire":
+            if on_attempt is not None:
+                on_attempt()
             return [etc_control.OSCMessage("/eos/out/event/cue/1/20/fire", ("Glow 25%",))]
         return [etc_control.OSCMessage("/eos/out/active/cue/1/20", (1.0,))]
 
