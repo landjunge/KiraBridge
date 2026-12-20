@@ -373,3 +373,24 @@ def test_cli_version_change_never_sends_team_message(monkeypatch):
         )
     discovery._record_cli_versions(bridge, [])
     assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_probe_never_inherits_the_servers_stdin(monkeypatch, tmp_path):
+    """A `--version` probe that inherits fd 0 can flip the MCP stdio pipe to O_NONBLOCK
+    (Node based CLIs do) and make the server read a spurious EOF and exit."""
+    executable = tmp_path / "gemini"
+    executable.write_text("fixture")
+    executable.chmod(0o700)
+    process = SimpleNamespace(
+        stdout=SimpleNamespace(read=AsyncMock(return_value=b"gemini 1.2.3")),
+        returncode=0,
+        kill=Mock(),
+        wait=AsyncMock(),
+    )
+    spawn = AsyncMock(return_value=process)
+    monkeypatch.setattr(cli_versions.asyncio, "create_subprocess_exec", spawn)
+
+    await cli_versions._probe(str(executable))
+
+    assert spawn.await_args.kwargs["stdin"] == cli_versions.asyncio.subprocess.DEVNULL
