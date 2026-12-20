@@ -18,6 +18,7 @@ from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
+from kirabridge.visible_binding import native_pane_matches
 
 # Status polling reuses one ps/launchctl observation for this long; actions and
 # fresh=True (explicit refresh) always observe again.
@@ -509,7 +510,7 @@ class OperatorControl:
             and row.get("process_owner_verified") is True
             and row.get("configured_binding_current") is True
             and not row.get("identity_ambiguous")
-            and not row.get("selection_ambiguous")
+            and native_pane_matches(row, binding.pane_id)
             for row in catalog.get("sessions", [])
         )
 

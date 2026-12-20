@@ -30,6 +30,7 @@ from kirabridge.process_lifecycle import fresh_generations, same_generation
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
 from kirabridge.terminal_manager import check_executable
 from kirabridge.timing import timed_async
+from kirabridge.visible_binding import native_pane_matches
 
 # The only receiver-management owner: the local operator identity (see VisibleHandoffs).
 RECEIVER_OWNER = "local"
@@ -1371,7 +1372,7 @@ class SessionManager:
                 row.get("pane_id") != started["pane_id"]
                 or row.get("expected_pid") != shell_pid
                 or row.get("identity_ambiguous")
-                or row.get("selection_ambiguous")
+                or not native_pane_matches(row, started["pane_id"])
                 or sum(item == process for item in row.get("processes", [])) != 1
             ):
                 return None
@@ -1487,6 +1488,20 @@ class SessionManager:
                         )
                     selected = matches[0] if matches else None
                     if selected:
+                        # The device name can be recycled or moved before the first
+                        # catalog read. Never adopt another pane on the same TTY.
+                        created = result.get("window_id")
+                        expected = f"terminal:{created}:{Path(result['tty']).name}"
+                        if (
+                            type(created) is not int
+                            or created <= 0
+                            or selected.get("pane_id") != expected
+                            or not native_pane_matches(selected, expected)
+                        ):
+                            raise BridgeError(
+                                "visible_target_changed",
+                                "Catalog pane does not match the created Terminal window",
+                            )
                         if reobserved and (
                             selected.get("window_id") != result["window_id"]
                             or selected.get("visual_window_id") != physical_window["cg_window_id"]

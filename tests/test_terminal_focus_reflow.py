@@ -18,7 +18,7 @@ const tab={tty:()=>state.tty,busy:()=>false,history:()=>state.history,
 const own={id:()=>123,tabs:()=>[tab],selectedTab:()=>tab,name:()=> 'owned target'};
 Object.defineProperty(own,'frontmost',{set:()=>{state.window=123;}});
 Object.defineProperty(own,'index',{set:()=>{state.window=123;}});
-const other={id:()=>456,selectedTab:()=>({tty:()=>'/dev/ttys005'})};
+const other={id:()=>456,tabs:()=>[other.selectedTab()],selectedTab:()=>({tty:()=>'/dev/ttys005'})};
 function windows(){return state.window===123?[own,other]:[other,own];}
 windows.byId=id=>id===123?own:other;
 const app={running:()=>true,windows,activate:()=>{state.focus++;state.foreground=true;
