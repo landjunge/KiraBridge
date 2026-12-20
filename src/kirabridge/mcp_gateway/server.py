@@ -3190,8 +3190,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """Optional assignee_session pins manual work to one active Bridge session.
 
-        For a return to the designated ChatGPT chat, use notify_chatgpt=true with
-        that exact session and confirm the team event subscription before claim.
+        For a paired Kira return use the exact worker session and the private
+        kira_origin received by this chat at pairing. Never share that proof.
+        Only opted-in agents can wake the paired chat. No per-work subscription.
         Optional expected_sender must match session_whoami on this call.
         """
         return team_write(ctx, request, expected_sender, bridge.teams.delegate)

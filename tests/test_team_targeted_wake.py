@@ -302,6 +302,10 @@ async def test_bound_chat_event_evidence(
         "INSERT INTO team_members VALUES(?, 'chatgpt', ?, 1)", (TEAM, chat_role)
     )
     worker = issue(domain.store, "codex", "codex")[0]
+    from kirabridge import kira_wake
+
+    monkeypatch.setattr("kirabridge.kiros_workspace._host_registry", lambda: None)
+    kira_wake.set_agent_preference(domain.config, "codex", True)
     request = work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
     item = domain.delegate(assigner, request, session=origin if assigner == "codex" else None)
     ref = dict(team_id=TEAM, work_id=item["id"])
@@ -490,6 +494,10 @@ async def test_debian_fixed_profile_keeps_exact_terminal_receipt(domain, tmp_pat
     )
     actual_arguments = list(command)
     monkeypatch.setattr(debian_launch, "_running_arguments", lambda pid: actual_arguments)
+    from kirabridge import kira_wake
+
+    monkeypatch.setattr("kirabridge.kiros_workspace._host_registry", lambda: None)
+    kira_wake.set_agent_preference(domain.config, "codex", True)
     request = work(team_id=TEAM, assignee_session=worker, notify_chatgpt=True)
     record["command"] = [command[0], "--model", "different-model", *command[3:]]
     with pytest.raises(BridgeError, match="fixed worker profile"):
