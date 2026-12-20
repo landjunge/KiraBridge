@@ -139,7 +139,7 @@ With a configured and reachable server environment, you can work with ThreadDesk
 - **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
 - **[KirOS](https://github.com/landjunge/KirOS):** The workspace in development for organizing agent teams and starting their terminal sessions.
-- **[BlockDesign](https://github.com/landjunge/BlockDesign):** The design tool within the product family.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign):** A standalone layout editor, not one of the six core Family apps. Integration is not confirmed.
 
 ## The Janitor – Keep your growing knowledge organized
 
@@ -198,6 +198,8 @@ compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
 ## Downloads
+
+**Private test builds:** An installed development build may be newer than the public downloads. Private packages are not public releases.
 
 - **macOS Intel:** Published desktop packages.
 - **Debian x86_64:** Separately published server packages.
