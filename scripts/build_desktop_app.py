@@ -267,20 +267,9 @@ def build_kiros_bundle(destination, companion):
     shutil.copytree(
         source / "Resources", resources, ignore=shutil.ignore_patterns("KiraBridge.icns")
     )
-    subprocess.run(
-        [
-            "/usr/bin/sips",
-            "-s",
-            "format",
-            "icns",
-            str(resources / "ProductHeader/KirOS.png"),
-            "--out",
-            str(resources / "KirOS.icns"),
-        ],
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
+    # The full-bleed header artwork must never be used for the padded Dock icon.
+    dock = Path(__file__).resolve().parents[1] / "assets/dock/KirOS-dock.icns"
+    shutil.copyfile(dock, resources / "KirOS.icns")
     info = plistlib.loads((source / "Info.plist").read_bytes())
     for key in (
         "KiraBridgeSystemProtocol",
