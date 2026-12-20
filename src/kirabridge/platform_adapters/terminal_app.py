@@ -84,13 +84,14 @@ def _process_observation_timeout(phase):
 _INTERPRETERS = {"node", "python", "python3"}
 # Anchored on the CLIs' own install roots; a project dir named grok does not qualify.
 _WRAPPED_CLI = re.compile(
-    r"/(?:\.local/(?:lib|share)|usr/local/lib)/(qwen|grok|opencode)(?:-code)?/"
+    r"/(?:\.local/(?:lib|share)|usr/local/lib)/(qwen|grok|opencode|gemini|copilot)(?:-code|-cli)?/"
 )
 
 
 def _process_name(comm):
     """Executable name; an interpreter launched from a CLI's own install dir is that CLI."""
     name = Path(comm).name
+    name = {"qwen-code": "qwen", "gemini-cli": "gemini", "gh-copilot": "copilot"}.get(name, name)
     if name in _INTERPRETERS and (match := _WRAPPED_CLI.search(comm)):
         return match.group(1)
     return name
@@ -101,8 +102,19 @@ _PYTHON = re.compile(r"[Pp]ython[0-9.]*")
 _KIROS_ARGS = re.compile(r"\S*/[Pp]ython[0-9.]*[ \t]+\S*/bin/kiros(?:[ \t].*)?")
 
 
+_GEMINI_ARGS = re.compile(
+    r"(?:\S*/)?node(?: --no-warnings=DEP0040)? +"
+    r"(?:(?:/usr/local|/opt/homebrew)/(?:Cellar/gemini-cli/[\d.]+/(?:libexec/)?)?bin/gemini"
+    r"|/\S*/node_modules/@google/gemini-cli/bundle/gemini\.js)(?: .*)?"
+)
+
+
 async def _kiros_pids(pids):
-    """PIDs of these interpreter processes that run KirOS; empty when unobservable."""
+    return await _interpreter_pids(pids, _KIROS_ARGS)
+
+
+async def _interpreter_pids(pids, pattern):
+    """Match only the installed CLI entry point, never a project argument."""
     if not pids:
         return frozenset()
     child = None
@@ -130,7 +142,7 @@ async def _kiros_pids(pids):
     # Arguments are matched only; they are never stored or logged.
     for line in output[:1048576].decode("utf-8", errors="replace").splitlines():
         pid, _, args = line.strip().partition(" ")
-        if pid.isdigit() and int(pid) in pids and _KIROS_ARGS.fullmatch(args.strip()):
+        if pid.isdigit() and int(pid) in pids and pattern.fullmatch(args.strip()):
             found.add(int(pid))
     return frozenset(found)
 
@@ -599,6 +611,16 @@ class TerminalAppTransport:
         for owner, pid, parent, tty, comm in processes:
             processes_by_tty.setdefault(tty, []).append((int(owner), int(pid), int(parent), comm))
         uid = os.getuid()
+        gemini = await _interpreter_pids(
+            {
+                int(pid)
+                for owner, pid, _, tty, comm in processes
+                if int(owner) == uid
+                and re.fullmatch(r"ttys[0-9]+", tty)
+                and _process_name(comm) == "node"
+            },
+            _GEMINI_ARGS,
+        )
         kiros = await _kiros_pids(
             {
                 int(pid)
@@ -677,7 +699,11 @@ class TerminalAppTransport:
                         {
                             "pid": p,
                             "ppid": parent,
-                            "name": "kiros" if p in kiros else _process_name(comm),
+                            "name": "kiros"
+                            if p in kiros
+                            else "gemini"
+                            if p in gemini
+                            else _process_name(comm),
                             "image": comm,
                         }
                         for owner, p, parent, comm in all_members
@@ -929,6 +955,12 @@ class TerminalAppTransport:
     def native_screen_guard(expected_screen, *, composer_only=False):
         if expected_screen is None:
             return ""
+        if isinstance(composer_only, str):
+            from kirabridge.cli_adapters.rendering import native_composer_guard
+
+            return native_composer_guard(
+                composer_only, expected_screen, TerminalAppTransport.native_input_tail(65536)
+            )
         if composer_only:
             # The turn output may grow; freeze the exact final composer and footer.
             from kirabridge.cli_adapters._legacy_readiness import (
@@ -1162,6 +1194,8 @@ class TerminalAppTransport:
             # The independent memory-only owner survives a killed/cancelled GUI
             # worker. native() reaps that worker before the lease requests restore.
             async with self.clipboard_owner(text) as lease:
+                from kirabridge.cli_adapters.rendering import native_paste_source
+
                 focus_prefix = (
                     self.native_target(pane_id)
                     + '\nconst se=Application("System Events");'
@@ -1173,7 +1207,11 @@ class TerminalAppTransport:
                     focus_prefix
                     + self.native_write_inventory(pane_id)
                     + self.native_identity_guard(identity_guard)
-                    + self.native_paste_observation(text, target=agent_target)
+                    + (
+                        native_paste_source(composer_only, expected_screen, text)
+                        if isinstance(composer_only, str)
+                        else self.native_paste_observation(text, target=agent_target)
+                    )
                     + f"""
         ObjC.import("AppKit");
         function checkClipboard() {{

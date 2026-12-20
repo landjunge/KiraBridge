@@ -13,10 +13,12 @@ def input_kind(args):
 
 async def execute(bridge, task, args, target, binding, running, progress):
     kind = input_kind(args)
-    if kind == "interim_message":
+    if kind == "interim_message" and target == "codex":
         from kirabridge.interim_message import execute as interim_execute
 
-        result = await interim_execute(bridge, task, args, target, binding, running, progress)
+        result = await interim_execute(
+            bridge, task, args, target, binding, running, progress, explicit_edit=True
+        )
     elif kind == "observed_return":
         from kirabridge.session_return import execute as return_execute
 

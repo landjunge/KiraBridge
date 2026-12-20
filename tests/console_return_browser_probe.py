@@ -83,6 +83,7 @@ CASES = [
     "freeze_selection_before_queue",
     "pending_until_terminal",
     "failed_preserves_draft",
+    "verified_terminal_draft",
     "unknown_preserves_intent",
     "network_error_preserves_intent",
     "ack_pending_preserves_intent",
@@ -148,6 +149,14 @@ class Fixture:
             self.post_network_error = self.status_network_error = True
         if name == "ack_pending_preserves_intent":
             self.completion_pending = True
+        if name == "verified_terminal_draft":
+            self.result = {
+                "draft_preserved": True,
+                "requires_explicit_return": True,
+                "insertion_verified": True,
+                "return_sent": False,
+                "submitted": False,
+            }
         if name == "completed_missing_result":
             self.result = None
         if name == "completed_explicit_false":
@@ -550,6 +559,8 @@ async def run_case(browser, engine, name, output):
                 if name in {"empty_enter", "mobile_empty_enter"}
                 else "  "
                 if name == "whitespace_text"
+                else "Nachtrag"
+                if name == "verified_terminal_draft"
                 else "/resume"
             )
             await field.fill(draft)
@@ -647,6 +658,9 @@ async def run_case(browser, engine, name, output):
                 assert await field.input_value() == (
                     draft if key or name == "failed_preserves_draft" else ""
                 )
+                if name == "verified_terminal_draft":
+                    assert "Entwurf prüfen" in await page.locator("#notice").inner_text()
+                    assert await page.locator("#terminal-return").is_enabled()
                 if name == "legacy_shell_text_result":
                     assert "an das Terminal übergeben" in await page.locator("#notice").inner_text()
             assert len(fixture.posts) == 1

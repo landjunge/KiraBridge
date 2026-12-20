@@ -89,6 +89,7 @@ def default_registry():
     if _default is None:
         from .claude import ClaudeCodeAdapter
         from .codex import CodexAdapter
+        from .extra_tui import ExtraTuiAdapter
         from .grok import GrokBuildAdapter
         from .kiros import KirosAdapter
         from .opencode import OpenCodeAdapter
@@ -102,6 +103,8 @@ def default_registry():
                 OpenCodeAdapter(),
                 QwenCodeAdapter(),
                 KirosAdapter(),
+                ExtraTuiAdapter("gemini"),
+                ExtraTuiAdapter("copilot"),
             ]
         )
     return _default

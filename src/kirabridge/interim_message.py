@@ -12,7 +12,7 @@ import re
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.cli_adapters._legacy_readiness import input_view
-from kirabridge.cli_adapters.rendering import verified_title_frames
+from kirabridge.cli_adapters.rendering import insertion_matches, verified_title_frames
 
 
 def normalized_composer(raw):
@@ -58,7 +58,16 @@ def queue_frame(before, after):
 
 
 async def execute(
-    bridge, task, args, target, binding, running, progress, *, coordinator_return=False
+    bridge,
+    task,
+    args,
+    target,
+    binding,
+    running,
+    progress,
+    *,
+    coordinator_return=False,
+    explicit_edit=False,
 ):
     principal = task["principal"]
     policy = bridge.security.principal(principal, "agent.execute")
@@ -122,8 +131,13 @@ async def execute(
                         "observation_attempt": attempt + 1,
                     }
                 )
-                if state.get("interim_ready") or (
-                    coordinator_return and state.get("ready") and state.get("input_empty")
+                editable = (
+                    explicit_edit and state.get("editable") and state.get("input_active_turn")
+                )
+                if (
+                    editable
+                    or state.get("interim_ready")
+                    or (coordinator_return and state.get("ready") and state.get("input_empty"))
                 ):
                     before = output["text"]
                     break
@@ -132,9 +146,10 @@ async def execute(
                     error.observation = state
                     raise error
                 await asyncio.sleep(0.1)
+            guard = target if editable else True
             approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
             await adapter.preflight_input(
-                bridge.sessions, binding, approved.text, {"text": before}, composer_only=True
+                bridge.sessions, binding, approved.text, {"text": before}, composer_only=guard
             )
             evidence = {
                 "evidence_type": "codex_interim_message",
@@ -157,14 +172,33 @@ async def execute(
                 identity_guard=selection[2],
                 expected_screen=before,
                 agent_target=target,
-                composer_only=True,
+                composer_only=guard,
             )
             after = await bridge.sessions.terminal_app.read(binding.pane_id)
+            if editable and state["draft_present"]:
+                if not insertion_matches(target, before, after, approved.text):
+                    raise UncertainExecution(
+                        "visible_insert_unknown", "Draft change unverified; no Return"
+                    )
+                await progress({**evidence, "phase": "draft_preserved", "return_sent": False})
+                bridge.tasks.input_policy.sent(principal, task["id"])
+                return {
+                    "input_kind": "interim_message",
+                    "submitted": False,
+                    "return_sent": False,
+                    "paste_event_sent": True,
+                    "input_handed_to_transport": True,
+                    "insertion_verified": True,
+                    "requires_explicit_return": True,
+                    "draft_preserved": True,
+                    "agent_confirmed": False,
+                    "execution_confirmed": False,
+                }
             columns = await bridge.sessions.terminal_app.input_columns(
                 binding.pane_id,
                 identity_guard=selection[2],
                 expected_screen=after,
-                composer_only=True,
+                composer_only=guard,
             )
 
             def verify(old, new):
@@ -178,6 +212,8 @@ async def execute(
                 ), queued
 
             exact, queued = verify(before, after)
+            if editable and not exact and "tab to queue message" not in normalized_composer(after):
+                exact = insertion_matches(target, before, after, approved.text)
             if not exact:
                 frames = await verified_title_frames(bridge, binding, before, after)
                 if frames != (before, after):
@@ -207,7 +243,7 @@ async def execute(
             guards = {
                 "identity_guard": selection[2],
                 "expected_screen": after,
-                "composer_only": True,
+                "composer_only": guard,
             }
             terminal = bridge.sessions.terminal_app
             await terminal.press_return(binding.pane_id, **guards)
