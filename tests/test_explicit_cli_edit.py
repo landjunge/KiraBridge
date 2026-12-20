@@ -165,3 +165,24 @@ async def test_active_turn_uses_native_enter(key_visible, monkeypatch, cli):  # 
         ),
     )
     assert result["submitted"] and calls == ["B", "Return"]
+
+
+def test_group_focus_is_distinct_from_the_explicit_window_and_tty(visible):  # noqa: F811
+    from test_visible_selection import new_row
+
+    bridge, _ = visible
+    row = new_row()
+    configure(bridge, row, "claude")
+    row.update(
+        transport="terminal_app", tab_count=7, selection_ambiguous=True, identity_ambiguous=False
+    )
+    target, binding = bridge.sessions.explicit_agent_binding(row)
+    assert target == "claude" and binding.pane_id == row["pane_id"] and binding.agent_pid == 901
+    for conflict in (
+        {"identity_ambiguous": True},
+        {"window_id": 203},
+        {"tty": "/dev/ttys002"},
+        {"process_owner_verified": False},
+    ):
+        with pytest.raises(BridgeError):
+            bridge.sessions.explicit_agent_binding({**row, **conflict})

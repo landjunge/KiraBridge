@@ -703,7 +703,9 @@ class SessionManager:
                 adapter_for(target).capabilities.text
                 and selected.get("process_owner_verified") is True
                 and not selected.get("identity_ambiguous")
-                and not selected.get("selection_ambiguous")
+                # A background tab group may have no reported frontmost tab.
+                # This handle is explicit. Native IO still verifies focus,
+                # a single window/TTY, both process identities and the field.
                 and selected.get("window_id") is not None
                 and native_pane_matches(selected, pane)
                 and process["pid"] != selected["expected_pid"]
