@@ -32,7 +32,7 @@ def manager_for_open(tmp_path, rows):
     )
     native = SimpleNamespace(
         desktop=object(),
-        open=AsyncMock(return_value={"tty": "/dev/ttys004", "opened": True}),
+        open=AsyncMock(return_value={"tty": "/dev/ttys004", "opened": True, "window_id": 123}),
         catalog=AsyncMock(return_value=deepcopy(rows)),
         process_identity=AsyncMock(return_value="501 ttys004 Sun Nov 1 12:00:00 2026 344 /bin/zsh"),
         process_working_directory=AsyncMock(return_value=str(tmp_path)),
@@ -456,3 +456,18 @@ async def test_owned_launch_keeps_receipt_when_generation_is_unstable(
         receipt.assert_called_once_with("codex", before[901])
     else:
         receipt.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "wrong,created", [(row(window=124), 123), (row(window_id=124), 123), (row(), None)]
+)
+async def test_first_catalog_must_match_created_window(
+    tmp_path, native_session_platform, wrong, created
+):
+    manager, native, _ = manager_for_open(tmp_path, [wrong])
+    native.open.return_value.update(window_id=created)
+    with pytest.raises(UncertainExecution) as error:
+        await manager.open("local", SessionOpen(cwd=str(tmp_path), argv=[sys.executable]))
+    assert error.value.code == "visible_target_changed"
+    native.send_confirmed.assert_not_awaited()
+    manager.read.assert_not_awaited()

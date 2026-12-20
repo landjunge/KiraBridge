@@ -19,6 +19,7 @@ from kirabridge.visible_binding import (
     clear_refresh,
     distinct_window_processes,
     load_refresh,
+    native_pane_matches,
     refresh_destination,
     refresh_entry,
     refresh_state,
@@ -1706,7 +1707,7 @@ class VisibleHandoffs:
                 and row.get("expected_pid") == shell
                 and row.get("transport") == "terminal_app"
                 and row.get("identity_ambiguous") is not True
-                and not row.get("selection_ambiguous")
+                and native_pane_matches(row, pane_id)
                 and row.get("tty") == "/dev/" + tty
                 and sum(p.get("pid") == agent for p in processes) == 1
                 and sum(p.get("pid") == agent and p.get("name") == target for p in processes) == 1

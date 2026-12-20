@@ -37,6 +37,21 @@ def refresh_entry(config, target):
     return json.loads(json.dumps(item)) if isinstance(item, dict) else None
 
 
+def native_pane_matches(row, pane_id):
+    """Visual grouping cannot identify a tab. Use the script window and its TTY."""
+    window = row.get("window_id")
+    if window is None:
+        # Legacy observations lack independent window evidence.
+        return not row.get("selection_ambiguous")
+    return (
+        type(window) is int
+        and window > 0
+        and isinstance(pane_id, str)
+        and pane_id.startswith(f"terminal:{window}:")
+        and row.get("tty") == "/dev/" + pane_id.split(":", 2)[2]
+    )
+
+
 def binding_still_present(binding, sessions) -> bool:
     """True when this pane or either saved PID is still in the fresh catalog."""
     pids = {binding.expected_pid, binding.agent_pid}

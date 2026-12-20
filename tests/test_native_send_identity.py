@@ -35,7 +35,9 @@ def native_manager(monkeypatch):
             """
 const vm=require('node:vm');
 const calls=[];
-const tab={tty:()=>'/dev/ttys004',busy:()=>false,contents:()=>PROMPT,history:()=>PROMPT};
+let tty='/dev/ttys004';
+const tab={tty:()=>tty,busy:()=>false,contents:()=>PROMPT,history:()=>{
+ if(REORDER)tty='/dev/ttys005';return PROMPT;}};
 const win={id:()=>123,tabs:()=>[tab]};
 function windows(){return [win];} windows.byId=()=>win;
 const app={running:()=>true,windows:windows,doScript:(text)=>calls.push(text)};
@@ -46,6 +48,7 @@ try{result=JSON.parse(vm.runInNewContext(SOURCE,{Application}));}
 catch(e){error=e.message;}
 process.stdout.write(JSON.stringify({result,error,calls}));
 """.replace("IDENTITY", json.dumps(current["identity"]))
+            .replace("REORDER", json.dumps(current.get("reorder", False)))
             .replace("SOURCE", json.dumps(source))
             .replace("PROMPT", json.dumps(PROMPT))
         )
@@ -151,3 +154,15 @@ async def test_native_send_requires_a_process_identity_even_without_idle_check(m
         await native.send("terminal:123:ttys004", "write once", submit=True, require_idle=False)
     assert error.value.code == "visible_selection_required"
     assert current["calls"] == []
+
+
+async def test_tab_reorder_during_identical_prompt_read_cannot_redirect_submit(monkeypatch):
+    manager, _, release, current = native_manager(monkeypatch)
+    current["reorder"] = True
+    with pytest.raises(BridgeError, match="identity changed"):
+        await manager.send(
+            "local",
+            SessionInput(pane_id="terminal:123:ttys004", expected_pid=345, text="write once"),
+        )
+    assert current["calls"] == []
+    release.sent.assert_not_called()

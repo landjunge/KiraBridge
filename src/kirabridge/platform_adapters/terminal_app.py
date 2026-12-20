@@ -704,6 +704,32 @@ class TerminalAppTransport:
     const tab = tabs[0];"""
 
     @staticmethod
+    def native_write_inventory(pane_id):
+        """Check all views before the final process and buffer observations."""
+        _, window, tty = pane_id.split(":")
+        return (
+            TerminalAppTransport.ended_creation_tabs_source()
+            + f"""
+    const writeTTY={json.dumps("/dev/" + tty)};
+    try {{
+     endedCreationTabs(app.windows().filter(w=>w.id()!=={int(window)}),writeTTY);
+     if(targetWindow.id()!=={int(window)} ||
+        targetWindow.tabs().filter(t=>t.tty()===writeTTY).length!==1 ||
+        tab.tty()!==writeTTY) throw Error();
+    }} catch (_) {{ throw Error("Selected target identity changed"); }}
+"""
+        )
+
+    @staticmethod
+    def native_keyboard_guard():
+        return """
+    // Global keys and Paste can reach a search field or sheet inside Terminal.
+    const focused=se.processes.byName("Terminal").attributes.byName("AXFocusedUIElement");
+    if(focused.value().role()!=="AXTextArea")
+     throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+"""
+
+    @staticmethod
     def native_focus_check(pane_id):
         window, tty = pane_id.split(":")[1:]
         return f"""
@@ -1145,6 +1171,7 @@ class TerminalAppTransport:
                 )
                 await self.native(
                     focus_prefix
+                    + self.native_write_inventory(pane_id)
                     + self.native_identity_guard(identity_guard)
                     + self.native_paste_observation(text, target=agent_target)
                     + f"""
@@ -1185,6 +1212,10 @@ class TerminalAppTransport:
         const beforePaste="""
                     + self.native_input_tail(65536)
                     + """;
+        checkFocus();
+"""
+                    + self.native_keyboard_guard()
+                    + """
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
         let echoed=false; const echoDeadline=Date.now()+4000;
@@ -1964,6 +1995,7 @@ JSON.stringify(detach());
         await self.verify_shell_readiness(row, screen)
         return await self.native(
             target
+            + self.native_write_inventory(row["pane_id"])
             + identity_guard
             + own_boundary
             + identity_check
@@ -2022,10 +2054,13 @@ JSON.stringify(detach());
         code = {"enter": 36, "escape": 53, "tab": 48}[key]
         await self.native(
             self.native_focus(pane_id)
+            + self.native_write_inventory(pane_id)
             + self.native_identity_guard(identity_guard)
             + (self.native_shell_guard(shell_snapshot) if shell_snapshot is not None else "")
             + "\ncheckFocus();"
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
+            + "\ncheckFocus();"
+            + self.native_keyboard_guard()
             + "\ncheckFocus();\nse.keyCode("
             + str(code)
             + "); JSON.stringify({key_sent:true});",
@@ -2046,9 +2081,11 @@ JSON.stringify(detach());
         await self.verify_shell_readiness(row if row is not None else {"pane_id": pane_id}, screen)
         await self.native(
             self.native_target(pane_id)
+            + self.native_write_inventory(pane_id)
             + ('\nif(tab.busy()) throw Error("Selected terminal is busy");' if require_idle else "")
             + self.native_identity_guard(identity_guard)
             + self.native_screen_guard(screen)
+            + '\nif(tab.tty()!==writeTTY) throw Error("Selected target identity changed");'
             + "\napp.doScript("
             + json.dumps(text)
             + ", {in:tab}); JSON.stringify({sent:true});",

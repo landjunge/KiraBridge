@@ -119,7 +119,7 @@ def test_native_read_tail_bounds_complete_unicode_points(javascript):
 
 
 @pytest.mark.parametrize("operation", ["paste", "return"])
-@pytest.mark.parametrize("change", ["stable", "switch", "reorder"])
+@pytest.mark.parametrize("change", ["stable", "switch", "reorder", "search", "duplicate", "ended"])
 async def test_last_buffer_read_cannot_redirect_native_input(javascript, operation, change):
     @asynccontextmanager
     async def clipboard(_):
@@ -152,12 +152,16 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
         }};
         const win={id:()=>123,tabs:()=>[{tty:()=>other},view],
           bounds:()=>({x:1,y:2,width:800,height:600}),selectedTab:()=>({tty:()=>selected})};
-        const windows=()=>[win]; windows.byId=()=>win;
+        const sibling={id:()=>456,tabs:()=>[{tty:()=>target,
+          busy:()=>change==='duplicate',contents:()=>'[Process completed]'}]};
+        const windows=()=>['duplicate','ended'].includes(change)?[win,sibling]:[win];
+        windows.byId=()=>win;
         const paste={name:()=>'Paste',enabled:()=>true,actions:{
           name:()=>['AXPress'],byName:()=>({perform:()=>sent++})}};
         const menu={menuItems:()=>({6:paste}),actions:{byName:()=>({perform:()=>{}})}};
         const edit={click:()=>{},menus:()=>[menu]};
-        const owner={frontmost:()=>true,menuBars:()=>[{menuBarItems:()=>({3:edit})}]};
+        const owner={frontmost:()=>true,attributes:{byName:()=>({value:()=>({
+          role:()=>change==='search'?'AXTextField':'AXTextArea'})})},menuBars:()=>[{menuBarItems:()=>({3:edit})}]};
         const Application=name=>name==='System Events'
           ?{processes:{byName:()=>owner},keyCode:()=>sent++}
           :{running:()=>true,windows,activate:()=>{}};
@@ -169,11 +173,13 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
         process.stdout.write(JSON.stringify({sent,error}));
         """
     )
-    if change == "stable":
+    if change in {"stable", "ended"}:
         assert observed == {"sent": 1, "error": None}
     else:
         assert observed["sent"] == 0
-        assert "focus changed" in observed["error"]
+        assert ("identity changed" if change == "duplicate" else "focus changed") in observed[
+            "error"
+        ]
 
 
 async def test_read_discards_history_when_positional_tab_moves(javascript):

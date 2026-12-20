@@ -213,6 +213,7 @@ async def test_argv_for_all_principals_waits_for_full_binding_and_fresh_cwd(
     manager.ports = replace(manager.ports, visible_required=lambda _: direct)
     receipt = {
         "tty": selected["tty"],
+        "window_id": 123,
         "opened": True,
         "separate_window": True,
         "physical_window": {"proof": "native"},
