@@ -165,3 +165,69 @@ def test_nameless_endpoint_cannot_be_selected_by_index_or_name(monkeypatch):
     with pytest.raises(ValueError, match="not available"):
         system.resolve("output", None)
     assert module.outputs[-1].sent == []
+
+
+class InvalidPortError(Exception):
+    """Stands in for rtmidi.InvalidPortError."""
+
+
+class FlakyListPort(FakePort):
+    def __init__(self, names, failures, error):
+        super().__init__(names)
+        self.failures, self.error, self.calls = failures, error, 0
+
+    def get_ports(self):
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise self.error("endpoint vanished while listing")
+        return list(self.names)
+
+
+class FlakyModule(FakeRtMidi):
+    InvalidPortError = InvalidPortError
+
+    def __init__(self, failures, error=InvalidPortError):
+        super().__init__()
+        self.failures, self.error = failures, error
+
+    def MidiIn(self, *_):
+        port = FlakyListPort(["Keyboard In"], self.failures, self.error)
+        self.inputs.append(port)
+        return port
+
+    def MidiOut(self, *_):
+        port = FlakyListPort(["Synth Out"], self.failures, self.error)
+        self.outputs.append(port)
+        return port
+
+
+def test_listing_is_retried_when_an_endpoint_vanishes_while_names_are_read(monkeypatch):
+    monkeypatch.setattr(coremidi.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(coremidi.time, "sleep", lambda _s: None)
+    module = FlakyModule(failures=3)
+    system = coremidi.MidiSystem(module)
+
+    assert [p["name"] for p in system.ports()] == ["Keyboard In", "Synth Out"]
+    assert module.inputs[-1].calls == 4  # three transient failures, then a clean listing
+    assert system.resolve("output", "Synth Out") == 0
+    assert system.send(0, "Synth Out", [0x90, 60, 100])["state"] == "sent"
+
+
+def test_listing_gives_up_after_the_attempt_limit_and_raises_the_original_error(monkeypatch):
+    monkeypatch.setattr(coremidi.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(coremidi.time, "sleep", lambda _s: None)
+    module = FlakyModule(failures=10**6)
+    system = coremidi.MidiSystem(module)
+    with pytest.raises(InvalidPortError):
+        system.ports()
+    assert module.inputs[-1].calls == coremidi.LIST_ATTEMPTS
+
+
+def test_other_listing_errors_are_not_retried(monkeypatch):
+    monkeypatch.setattr(coremidi.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(coremidi.time, "sleep", lambda _s: None)
+    module = FlakyModule(failures=1, error=RuntimeError)
+    system = coremidi.MidiSystem(module)
+    with pytest.raises(RuntimeError):
+        system.ports()
+    assert module.inputs[-1].calls == 1
