@@ -197,6 +197,8 @@ for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+The development macOS bundle uses dedicated, padded KirOS artwork for the Dock while preserving the original full-bleed Family header icon.
+
 ## Downloads
 
 **Private test builds:** An installed development build may be newer than the public downloads. Private packages are not public releases.
