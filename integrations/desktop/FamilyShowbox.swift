@@ -100,6 +100,8 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate {
         tabs.segmentCount = 2
         tabs.trackingMode = .selectOne
         tabs.segmentStyle = .texturedSquare
+        tabs.segmentDistribution = .fillEqually
+        tabs.selectedSegmentBezelColor = Bundle.main.bundleIdentifier == "de.netzwerkpunkt.kiros" ? Palette.kirosBrand : Palette.brand
         tabs.target = self
         tabs.action = #selector(tabChanged)
         tabs.identifier = NSUserInterfaceItemIdentifier("FamilyShowboxTabs.\(side.rawValue)")

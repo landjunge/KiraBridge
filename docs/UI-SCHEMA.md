@@ -654,3 +654,13 @@ alone gives no permission to forward task answers.
 ### KirOS native Codex model selection
 
 The member editor intersects visible Codex choices with uniquely labelled models in the TollGate catalogue. With a confirmed ChatGPT login it displays the login route and USD reference rates for input, output and cached reads. Selecting a model saves the route without starting a worker. Launch checks the login and catalogue again before issuing a session. Existing profiles keep their saved route. This selection grants no API billing permission and does not change the live terminal picker.
+
+### Family identity colors (desktop v1)
+
+FamilyViewSupport.swift owns FamilyIdentity. Use FNV-1a 32 over the exact UTF-8 bytes
+of kind + ":" + id, modulo eight. Never derive hues from row order, display names
+or process-local hashValue. Explicit object colors win. FamilySidebar keeps CLI
+frames and status dots separate from the agent stripe. KirOS uses the canonical
+lowercase UUID. ThreadDeskFamilyView repeats the thread key on list, links and title.
+The selected product frame and Showbox tabs use the host brand. Status text,
+keyboard focus and other independent state indicators remain visible.

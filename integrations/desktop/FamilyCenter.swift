@@ -381,7 +381,7 @@ final class CenterViewController: NSViewController {
             card.actionButton.toolTip = card.actionButton.title
         }
         list(state.agents, empty: "center.noAgents", row: {
-            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
+            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : FamilyIdentity.color("agent", $0.id))
         }, dot: { $0.dotColor }, in: agentList)
         if unlinked && previewTeam == nil {
             let notice: String
