@@ -1,4 +1,4 @@
-NSApplication.shared.setActivationPolicy(.prohibited)
+NSApplication.shared.setActivationPolicy(.accessory)
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
 configuration.websiteDataStore = .nonPersistent()
@@ -246,6 +246,16 @@ try JSONSerialization.data(withJSONObject: legacy).write(to: receiptURL)
 workspace.startPane(pane)
 precondition(created == 0)
 try receiptData.write(to: receiptURL)
+// A real launch now requires a visible, key terminal in the active app.
+owner.title = "KirOS · lokaler Terminaltest"
+owner.center()
+owner.makeKeyAndOrderFront(nil)
+NSApp.activate(ignoringOtherApps: true)
+let deadline = Date().addingTimeInterval(5)
+while !(NSApp.isActive && owner.isKeyWindow && owner.isVisible) && Date() < deadline {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+}
+defer { owner.orderOut(nil) }
 workspace.startPane(pane)
 precondition(created == 1)
 content.view.layoutSubtreeIfNeeded()
