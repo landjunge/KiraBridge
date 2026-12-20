@@ -188,6 +188,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "Send input only to an exact pane_id and expected_pid using operation session.input. "
         "session.input sends literal text and slash commands; submit=false pastes without Return. "
         "Use agent.execute or message_send(kind=work) for addressed agent assignments. "
+        "An existing CLI draft is extended without submission. If requires_explicit_return "
+        "is true, read the combined draft and obtain explicit consent before session_enter. "
         "session_input_policy is an optional confirmation buffer, not a terminal enable switch. "
         "agent_status includes existing interactive_terminal_sessions. Cached clients can use "
         "live_logs for bounded live logs/status of bridge-run CLIs and agents (omit source_id "

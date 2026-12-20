@@ -287,3 +287,231 @@ def assess(target, raw, binding, protocol=None):
     if re.search(r"Back to bottom|enter/esc latest", current, re.I):
         return result("scrolled", "current_scroll_controls")
     return result("ready", "current_empty_widget")
+
+
+# These rows are presentation outside a recognized input, never a way to
+# establish a widget by themselves. Keep the pattern usable by JXA too.
+STATUS_ROW = (
+    r"(?:[⚠❌✗✖‼ℹ][^\n]*|(?:warnings?|warnung|errors?|fehler|status|info|api error)"
+    r"(?:\s*[:·-]| +)[^\n]*|[⠀-⣿] [^\n]*|[0-9]+% (?:context|kontext)[^\n]*)"
+)
+_DIALOG = re.compile(
+    r"(?:^[ \t]*(?:[❯›»] *)?(?:\d+[.)] *)?(?:allow once|allow always|always allow|"
+    r"deny|einmal erlauben|immer erlauben|ablehnen)\b[ \t]*$|"
+    r"\b(?:approval required|permission required|confirm execution|"
+    r"select (?:a )?model|resume a previous|enter (?:to )?(?:confirm|copy|select)|"
+    r"do you want to (?:allow|proceed)|would you like to (?:run|make)|"
+    r"press enter to|waiting for startup|berechtigung erforderlich|back to bottom|"
+    r"enter/esc latest|esc latest|enter default|select reasoning level)\b|"
+    r"[\[(](?:y/n|j/n|yes/no)[\])]|^\s*[❯›»]\s*\d+\.\s*(?:yes|no|ja|nein)\b)",
+    re.I | re.M,
+)
+
+
+def status_row(row):
+    return not _DIALOG.search(row) and bool(re.fullmatch(STATUS_ROW, row.strip(), re.I))
+
+
+def _dialog_above(rows):
+    # Only the current block can own the widget. Earlier quoted prompts and
+    # finished confirmations remain ordinary transcript output.
+    block = re.split(r"\n[ \t]*\n", "\n".join(rows).rstrip())[-1]
+    return bool(_DIALOG.search(block))
+
+
+_CODEX_CONTROLS = re.compile(
+    r"(?:← for agents · )?(?:tab to queue message|esc to interrupt|"
+    r"enter to steer|enter to send|\? for shortcuts)|─{8,}",
+    re.I,
+)
+
+
+def _codex_field(text):
+    from .codex_menus import unsupported_confirmation_frame
+
+    view = input_view("codex", text)
+    if not view or unsupported_confirmation_frame(text):
+        return None
+    if _dialog_above(
+        [line for line in text[: -len(view)].splitlines() if not _codex_transcript_navigation(line)]
+    ):
+        return None
+    lines = view.splitlines()
+    if re.match(r"^\s*[›»]\s*\d+\.\s*(?:yes|no|ja|nein)\b", lines[0], re.I):
+        return None
+    first = lines[0].lstrip(" \t")[1:].removeprefix(" ").rstrip()
+    rows = [first]
+    for row in lines[1:]:
+        # Until the separator a two-space-indented warning may be a literal
+        # continuation. Never infer an empty prompt from that ambiguous layout.
+        if row.startswith("  ") and status_row(row):
+            return None
+        if (
+            not row.strip()
+            or codex_input_footer(row)
+            or status_row(row)
+            or _CODEX_CONTROLS.fullmatch(row.strip())
+        ):
+            break
+        if not row.startswith("  ") or not first or _DIALOG.search(row):
+            break
+        rows.append(row[2:].rstrip())
+    footer = lines[len(rows) :]
+    if _DIALOG.search("\n".join(row for row in footer if not _codex_transcript_navigation(row))):
+        return None
+    if any("f2 to view" in row and not row.strip().endswith("f2 to view") for row in footer):
+        return None
+    # A queue hint belongs below the model row, never inside the draft.
+    for index, row in enumerate(footer):
+        if row.strip() == "tab to queue message" and any(
+            codex_model_footer(line.strip()) for line in footer[index + 1 :]
+        ):
+            return None
+    if not codex_input_footer_group(footer) and any(
+        row.strip()
+        and not codex_input_footer(row)
+        and not status_row(row)
+        and not _CODEX_CONTROLS.fullmatch(row.strip())
+        for row in footer
+    ):
+        return None
+    if len(rows) == 1 and first in (*CODEX_PLACEHOLDERS, "Ask Codex to do anything"):
+        return ""
+    return "\n".join(rows)
+
+
+def composer_field(target, raw):
+    """Current field independent of work state, or None without a usable widget.
+
+    Only for exact, already bound terminal input. An empty field does not
+    establish idle state, submission permission, protocol or a recipient.
+    """
+    text, controls = display_text(raw)
+    if controls:
+        return None
+    if target in {"gemini", "copilot"}:
+        from . import extra_tui
+
+        return extra_tui.composer_field(target, raw)
+    if target == "codex":
+        return _codex_field(text)
+    if target in {"claude", "local"}:
+        from . import claude
+
+        found = claude.composer(text)
+        if not found or claude.model_picker(text):
+            return None
+        above, rows, footer = found
+        if (
+            _dialog_above(above)
+            or _DIALOG.search("\n".join(footer))
+            or re.match(r"^\s*❯\s*\d+\.\s*(?:yes|no|ja|nein)\b", rows[0], re.I)
+        ):
+            return None
+        if any(line.lstrip().startswith("❯") for line in footer):
+            return None
+        return claude.typed(rows)
+    if target == "opencode":
+        from . import opencode
+
+        frame = opencode.composer(text)
+        if not frame or opencode._shell_mode(frame) or opencode.model_picker(text):
+            return None
+        lines = text.split("\n")
+        if _dialog_above(lines[: frame["start"]]):
+            return None
+        suffix = lines[frame["end"] + 1 :]
+        if _DIALOG.search("\n".join(suffix)) or any("┃" in line for line in suffix):
+            return None
+        return "" if opencode._input_empty(frame) else opencode._typed(frame)
+    if target == "qwen":
+        from . import qwen
+
+        frame = qwen.composer(text)
+        if not frame or _dialog_above(frame.previous):
+            return None
+        if qwen._empty(frame) or frame.field == ("",):
+            return ""
+        return "\n".join(frame.field).removesuffix(qwen._END_CURSOR)
+    if target == "grok":
+        view = input_view("grok", text)
+        empty = grok_input_state(view)
+        if empty is None or _dialog_above(text[: -len(view)].splitlines()):
+            return None
+        lines = view.splitlines()
+        end = next(i for i, line in enumerate(lines) if line.lstrip().startswith("╰"))
+        if _DIALOG.search("\n".join(lines[end + 1 :])):
+            return None
+        if empty:
+            return ""
+        cells = [row.strip()[1:-1].rstrip() for row in lines[1:end]]
+        cells[0] = cells[0].lstrip()[1:].removeprefix(" ")
+        return "\n".join(cells)
+    if target == "kiros":
+        from . import kiros
+
+        rows = kiros._rows(text)
+        if rows and (rows[-1] == kiros.PROMPT or rows[-1].startswith(kiros.PROMPT_ROW)):
+            return kiros._typed(rows)
+    return None
+
+
+def composer_working(target, raw, binding, protocol=None):
+    """Activity and field content are independent, including while editing a draft."""
+    text, controls = display_text(raw)
+    if controls:
+        return False
+    if target in {"gemini", "copilot"}:
+        from . import adapter_for
+
+        return adapter_for(target).observe(raw, binding).get("work_state") == "working"
+    if target == "codex":
+        if protocol and protocol.get("state") == "working":
+            return True
+        view = input_view(target, text)
+        if not view:
+            return False
+        block = re.split(r"\n[ \t]*\n", text[: -len(view)].rstrip())[-1]
+        footer = "\n".join(view.splitlines()[1:])
+        return bool(
+            view.lstrip().startswith("»")
+            or re.search(r"(?m)^[ \t]*[•◦]\s+[^\n]*esc to interrupt", block)
+            or re.search(r"tab to queue message|esc to interrupt|enter to steer", footer, re.I)
+        )
+    if target in {"claude", "local"}:
+        from . import claude
+
+        frame = claude.composer(text)
+        return bool(frame and claude._LIVE_SPINNER.search("\n".join(claude.live_block(frame[0]))))
+    if target == "qwen":
+        from . import qwen
+
+        frame = qwen.composer(text)
+        return bool(frame and qwen._busy(frame, binding))
+    if target == "kiros":
+        from . import kiros
+
+        return kiros._state(kiros._rows(text))[0] == "working"
+    if target == "opencode":
+        from . import opencode
+
+        frame = opencode.composer(text)
+        if not frame:
+            return False
+        lines = text.split("\n")
+        above, below = lines[: frame["start"]], lines[frame["end"] + 1 :]
+    elif target == "grok":
+        view = input_view(target, text)
+        if grok_input_state(view) is None:
+            return False
+        above = text[: -len(view)].splitlines()
+        below = view.split("╰", 1)[1].splitlines()
+    else:
+        return False
+    status = next((s for s in reversed(above) if s.strip() and not status_row(s)), "")
+    chrome = "\n".join([status, *below])
+    pattern = getattr(binding, "busy_pattern", "")
+    return bool(
+        re.search(r"\[stop\]|esc to interrupt|Thinking…|Working…", chrome, re.I)
+        or (pattern and re.search(pattern, chrome, re.I))
+    )

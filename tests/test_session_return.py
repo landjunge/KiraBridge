@@ -215,8 +215,6 @@ async def test_stale_or_untrusted_return_capture_sends_no_key(key_visible, failu
 @pytest.mark.parametrize(
     "screen",
     [
-        "» Queued draft",
-        "• Working (12s • esc to interrupt)\n› Existing draft",
         "› Existing draft\nApprove an unexpected operation?",
         "Back to bottom\n› Existing draft",
         "Resume a previous session\nUnrecognized dialog controls",
@@ -224,8 +222,6 @@ async def test_stale_or_untrusted_return_capture_sends_no_key(key_visible, failu
         "› Existing draft\n  Approval required\n  GPT-6.1-Sol max · ~\n",
         "› Existing draft\n  ⚠ 1 warning · f2 to view\n",
         "› Existing draft\n  GPT-6.1-Sol xhigh · ~\n  ⚠ 1 warning · f2 to view EXECUTE\n",
-        "› Existing draft\n  GPT-6.1-Sol xhigh · ~\n"
-        "  ⚠ 1 warning · f2 to view\n  ⚠ 1 warning · f2 to view\n",
         "› Existing draft\n  Approval required\n  GPT-6.1-Sol xhigh · ~\n"
         "  ⚠ 1 warning · f2 to view\n",
         "• Working (12s • esc to interrupt)\n" + RESUME_MENU,
@@ -573,4 +569,25 @@ async def test_wrapped_standalone_warning_return_uses_one_cursor_bound_key_in_fi
         assert task["result"]["return_sent"] and not task["result"]["paste_event_sent"]
         assert not task["result"]["execution_confirmed"]
         assert bridge.submit("chatgpt", value, "")["state"] == "completed"
+    assert transport["literal_calls"] == [("return", None)]
+
+
+@pytest.mark.parametrize(
+    "screen",
+    [
+        "» Queued draft",
+        "• Working (12s • esc to interrupt)\n› Existing draft",
+        "› Existing draft\n  GPT-6.1-Sol xhigh · ~\n"
+        "  ⚠ 1 warning · f2 to view\n  ⚠ 1 warning · f2 to view\n",
+    ],
+)
+async def test_explicit_return_during_work_or_repeated_warning(key_visible, screen):
+    bridge, transport, _, observed = key_visible
+    args = await observed(screen)
+    result = await bridge.execute(
+        {"id": "active-return", "principal": "chatgpt", "operation": "session.input", "args": args},
+        callback,
+        callback,
+    )
+    assert result["return_sent"]
     assert transport["literal_calls"] == [("return", None)]

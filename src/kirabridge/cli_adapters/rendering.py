@@ -5,6 +5,7 @@ separate receipt/reply protocol; literal input never creates such a message.
 """
 
 import itertools
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -295,7 +296,7 @@ async def check_codex_paste_geometry(
         binding.pane_id,
         identity_guard=selection[2],
         expected_screen=before["text"],
-        **({"composer_only": True} if composer_only else {}),
+        **({"composer_only": composer_only} if composer_only else {}),
     )
     # A full logical-line end renders either as a blank row or as one extra space; both
     # are accepted by the verifier. Refuse only when a width cannot be enumerated.
@@ -537,3 +538,154 @@ async def verified_title_frames(bridge, binding, *frames):
     cursor = result["cursor"]
     title = read_thread_title(cursor["path"], cursor["thread_id"])
     return tuple(canonical_codex_title(frame, cwd, title) for frame in frames)
+
+
+def insertion_matches(target, before, after, text):
+    """Prove a single literal insertion at any cursor position, including mid-draft."""
+    from ._legacy_readiness import composer_field
+
+    old, new = composer_field(target, before), composer_field(target, after)
+    if old is None or new is None or not text or len(new) != len(old) + len(text):
+        return False
+    # Bound candidate cursor positions by both unchanged sides. A repeating
+    # prefix may overlap the inserted text, so a greedy prefix alone is unsafe.
+    end = next((i for i, char in enumerate(old) if new[i] != char), len(old))
+    start = len(old)
+    while start and old[start - 1] == new[start - 1 + len(text)]:
+        start -= 1
+    return new.find(text, start, end + len(text)) >= 0
+
+
+# Shared by the last native key/paste guard and fresh echo. Preserve raw widget
+# rows for the guard. Only the echo strips frame characters and terminal padding.
+_NATIVE_FIELD = r"""
+function widget(screen) {
+ const status=new RegExp(__STATUS__, 'i');
+ const modal=new RegExp(__DIALOG__, 'im');
+ const rows=screen.replace(/\r\n/g,'\n').replace(/\x1b\[[0-9;:]*m/g,'').split('\n');
+ if(rows.some(s=>/[\x00-\x08\x0b-\x1f\x7f]/.test(s)))return null;
+ const last=re=>{for(let i=rows.length-1;i>=0;i--)if(re.test(rows[i]))return i;return -1;};
+ const rule=/^[ \t]*─{3,}(?: [^─\n]{1,140} ─+)?[ \t]*$/;
+ let start, end, field;
+ if(kind==='claude'||kind==='qwen'){
+   const prompt=kind==='claude'?/^\s*❯/:/^> /;
+   start=last(prompt)-1;
+   if(start<0||!rule.test(rows[start]))return null;
+   end=start+2;
+   while(end<rows.length&&!rule.test(rows[end]))end++;
+   if(end===rows.length)return null;
+   field=rows.slice(start+1,end).map((s,i)=>i?s.replace(/^  /,''):s.replace(prompt,''));
+   if(kind==='claude')field[0]=field[0].replace(/^[  ]+/,'');
+   end++;
+ }else if(kind==='opencode'){
+   end=last(/^ *╹▀{10,} *$/);
+   start=end;
+   while(start>0&&/^ *┃/.test(rows[start-1]))start--;
+   if(end-start<4)return null;
+   field=rows.slice(start+1,end-1).map(s=>s.replace(/^ *┃ */,'')).filter(s=>s.trim());
+   end++;
+ }else if(kind==='grok'){
+   start=last(/^ *╭/); end=last(/^ *╰/);
+   if(start<0||end<=start+1)return null;
+   field=rows.slice(start+1,end).map(s=>s.replace(/^ *[│┃] */,'').replace(/[│┃] *$/,''));
+   field[0]=field[0].replace(/^❯ ?/,''); end++;
+ }else if(kind==='kiros'){
+   start=last(/^kiros>(?: |$)/);
+   if(start<0||rows.slice(start+1).some(s=>s.trim()))return null;
+   end=start+1;
+   field=[rows[start].replace(/^kiros> ?/,'')];
+ }else if(kind==='codex'){
+   start=last(/^[ \t]*[›»]/);
+   if(start<0)return null;
+   end=start+1;
+   while(end<rows.length&&/^  \S/.test(rows[end])&&!status.test(rows[end].trim())&&
+         !/^  (?:GPT-|gpt-|← |⚠|tab to queue message)/.test(rows[end]))end++;
+   if(end<rows.length&&/^  /.test(rows[end])&&status.test(rows[end].trim()))return null;
+   field=rows.slice(start,end).map((s,i)=>i?s.slice(2):s.replace(/^[ \t]*[›»] ?/,''));
+ }else return null;
+ const pre=rows.slice(0,start).join('\n').trimEnd().split(/\n[ \t]*\n/).pop();
+ const tail=rows.slice(end);
+ const navigation=new RegExp(String.raw`^New activity · (?:(?:↓ )?Back to bottom · esc|`+
+     String.raw`enter/esc latest(?: · \? shortcuts)?(?:[ \t]+⚠ \d+ warnings? · f2 to view)?)$`);
+ const interactive=s=>kind!=='codex'||!navigation.test(s.trim());
+ if(modal.test(pre.split('\n').filter(interactive).join('\n'))||
+    modal.test(tail.filter(interactive).join('\n')))return null;
+ const footer=tail.map(s=>s.trimEnd()).filter(s=>s.trim()&&!status.test(s.trim()))
+     .map(s=>kind==='codex'?
+         s.replace(/^( *GPT-.*) +⚠ \d+ warnings? · f2 to view$/,'$1').trimEnd():s);
+ const content=field.map(s=>s.replace(/ \u200b$/,'').trimEnd()).join('\n');
+ return {raw:rows.slice(start,end),footer,field:content};
+}
+"""
+
+
+def _widget_source(target):
+    from ._legacy_readiness import _DIALOG, STATUS_ROW
+
+    if target in {"gemini", "copilot"}:
+        from .extra_tui import field_source
+
+        return field_source(target) + (
+            "\nfunction widget(screen){const field=extraField(screen);"
+            "return field===null?null:{field};}\n"
+        )
+    return _NATIVE_FIELD.replace("__STATUS__", json.dumps("^" + STATUS_ROW + "$")).replace(
+        "__DIALOG__", json.dumps(_DIALOG.pattern)
+    )
+
+
+def native_composer_guard(target, expected_screen, frame_expression):
+    """Freeze the last input widget even when transcript and status lines repaint."""
+    from . import adapter_for
+    from ._legacy_readiness import composer_field
+
+    if composer_field(target, expected_screen) is None:
+        raise BridgeError("visible_target_unknown", "No current CLI composer")
+    return (
+        "\n{const kind="
+        + json.dumps(adapter_for(target).name)
+        + ";"
+        + _widget_source(target)
+        + "const expected=widget("
+        + json.dumps(expected_screen)
+        + ");"
+        + "const current=widget("
+        + frame_expression
+        + ");"
+        + "if(!expected||!current||JSON.stringify(current)!==JSON.stringify(expected))"
+        + "throw Error('Selected terminal input changed');}\n"
+    )
+
+
+def native_paste_source(target, expected_screen, text):
+    """Check a fresh insertion without matching output elsewhere on the screen."""
+    from . import adapter_for
+    from ._legacy_readiness import composer_field
+
+    adapter = adapter_for(target)
+    draft = composer_field(target, expected_screen)
+    if draft is None:
+        raise BridgeError("visible_target_unknown", "No current CLI composer")
+    special = (
+        adapter.paste_source(text) if not draft and target not in {"gemini", "copilot"} else None
+    )
+    return (
+        (special or "").replace("function observedPaste(", "function adapterEcho(")
+        + "\nfunction observedPaste(before,after,columns){const kind="
+        + json.dumps(adapter.name)
+        + ";"
+        + _widget_source(target)
+        + "const a=widget(before), b=widget(after);if(!a||!b)return false;"
+        + "const old="
+        + json.dumps(draft)
+        + ", added="
+        + json.dumps(text)
+        + ";"
+        + "if(old&&old!==a.field)return false;"
+        + "let i=0;while(i<old.length&&old[i]===b.field[i])i++;"
+        + "let j=old.length;while(j&&old[j-1]===b.field[j-1+added.length])j--;"
+        + "if(b.field.length===old.length+added.length&&"
+        + "b.field.slice(j,i+added.length).includes(added))return true;"
+        + ("return adapterEcho(before,after,columns);" if special else "return false;")
+        + "}\n"
+    )

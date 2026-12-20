@@ -1334,6 +1334,7 @@ function updateTerminalInputControls(){
 function terminalDeliveryConfirmed(intent,delivery){
  if(delivery.state!=="completed")return false;
  const result=delivery.result;
+ if(intent.kind==="text"&&result?.draft_preserved===true&&result.insertion_verified===true&&result.return_sent===false&&result.submitted===false)return true;
  return result?.return_sent===true||(intent.kind==="text"&&result?.input_handed_to_transport===true&&result?.submitted===true&&result?.return_sent!==false);
 }
 function terminalDeliveryMessage(intent,delivery){
@@ -1341,6 +1342,7 @@ function terminalDeliveryMessage(intent,delivery){
  if(delivery.ui_completion?.pending)return localized("Die Rückmeldung wird noch abgeglichen. Deine Eingabe bleibt erhalten.","KiraBridge is still checking the result. Your input is kept.");
  if(delivery.state==="completed"){
   if(!terminalDeliveryConfirmed(intent,delivery))return localized("Der Auftrag ist beendet, die Übergabe aber noch nicht bestätigt. Eingabe und Auftrag bleiben erhalten.","The request ended and delivery is still unconfirmed. Your input and request are kept.");
+  if(delivery.result?.draft_preserved&&delivery.result?.requires_explicit_return)return localized("Text eingefügt. Bitte den gesamten Entwurf prüfen und mit Return absenden.","Text inserted. Review the entire draft and press Return to send it.");
   const confirmed=intent.kind==="key"?localized("Return zugestellt.","Return sent."):
    localized("Eingabe an das Terminal übergeben.","Input sent to the terminal.");
   return confirmed+localized(" Die Terminalausgabe zeigt das Ergebnis."," See the terminal output for the result.");

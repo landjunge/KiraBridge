@@ -151,7 +151,7 @@ class SessionClose(SessionSelect):
 
 
 class SessionInput(SessionReference):
-    """Literal text, a bound key, or intent='interim' to the exact working Codex PID.
+    """Literal text, a bound key, or intent='interim' to the exact working CLI PID.
 
     Interim messages preserve the current turn and require expected_agent_pid.
     """
@@ -693,6 +693,31 @@ class SessionManager:
         if original is None:
             target = process["name"]
             original = bindings.get(target)
+        if original is None and selected.get("transport") == "terminal_app":
+            from kirabridge.cli_adapters import adapter_for
+
+            # Only the explicitly selected native row can supply this transient
+            # binding. Never copy a different process's alias or protocol IDs.
+            pane = selected["pane_id"]
+            if (
+                adapter_for(target).capabilities.text
+                and selected.get("process_owner_verified") is True
+                and not selected.get("identity_ambiguous")
+                and not selected.get("selection_ambiguous")
+                and selected.get("window_id") is not None
+                and native_pane_matches(selected, pane)
+                and process["pid"] != selected["expected_pid"]
+            ):
+                original = VisibleTerminalBinding(
+                    pane_id=pane,
+                    expected_pid=selected["expected_pid"],
+                    agent_pid=process["pid"],
+                    ready_pattern={
+                        "codex": r"›(?: Ask Codex to do anything)?",
+                        "claude": "❯",
+                        "grok": r"│\s*❯\s*│",
+                    }.get(target, "(?!)"),
+                )
         if original is None or not selected["pane_id"].startswith("terminal:"):
             raise BridgeError(
                 "visible_target_missing",
@@ -972,7 +997,7 @@ class SessionManager:
                     self.lock.release()
         raise BridgeError("session_catalog_stale", "Terminal changed during selection")
 
-    async def insert(self, principal, args, *, before_transport=None):
+    async def insert(self, principal, args, *, before_transport=None, expected_edit=None):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
         if args.submit or "\x00" in args.text:
@@ -1003,7 +1028,18 @@ class SessionManager:
                         principal,
                         {"pane_id": args.pane_id, "expected_pid": args.expected_pid, "text": text},
                     )
-                    if not observation or not observation.get("ready"):
+                    if expected_edit is not None:
+                        from kirabridge.cli_adapters.editing import edit_state
+
+                        name, binding = self.current_selection()[:2]
+                        if (
+                            not observation
+                            or edit_state(name, text, binding, observation) != expected_edit
+                        ):
+                            raise BridgeError(
+                                "visible_input_changed", "CLI input changed before paste"
+                            )
+                    elif not observation or not observation.get("ready"):
                         raise BridgeError(
                             "visible_target_not_ready", "Current agent widget is not ready"
                         )
@@ -1017,6 +1053,7 @@ class SessionManager:
                     identity_guard=identities,
                     expected_screen=text,
                     agent_target=target,
+                    **({"composer_only": target} if expected_edit is not None else {}),
                 )
             else:
                 self._input_guard(principal, args.pane_id)
@@ -1027,7 +1064,14 @@ class SessionManager:
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
 
     async def press_return(
-        self, principal, pane_id, expected_pid, *, expected_screen=None, before_transport=None
+        self,
+        principal,
+        pane_id,
+        expected_pid,
+        *,
+        expected_screen=None,
+        before_transport=None,
+        composer_only=False,
     ):
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
@@ -1049,13 +1093,18 @@ class SessionManager:
                 self._input_guard(principal, pane_id)
             if identities is not None:
                 await self.terminal_app.press_return(
-                    pane_id, identity_guard=identities, expected_screen=expected_screen
+                    pane_id,
+                    identity_guard=identities,
+                    expected_screen=expected_screen,
+                    **({"composer_only": composer_only} if composer_only else {}),
                 )
             else:
                 await self.transport(pane_id).press_return(pane_id)
         return {"return_sent": True, "agent_confirmed": False}
 
-    async def return_key(self, principal, args, *, expected_screen, before_transport):
+    async def return_key(
+        self, principal, args, *, expected_screen, before_transport, composer_only=False
+    ):
         """One key for the separately authorized, observed view; never paste text."""
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
@@ -1092,6 +1141,7 @@ class SessionManager:
             guards = {
                 "identity_guard": identities,
                 "expected_screen": expected_screen,
+                **({"composer_only": composer_only} if composer_only else {}),
                 **({"shell_snapshot": snapshot} if snapshot is not None else {}),
             }
             if args.key == "enter":
@@ -1388,7 +1438,7 @@ class SessionManager:
         }
 
     def assigned_agent(self, selected):
-        """Recognized CLI input always needs the persistent original binding."""
+        """Require the current task selection or the exact configured binding."""
         selected = selected or {}
         agents, bindings = self.agent_registry()
         matches = [p for p in selected.get("processes", []) if p["name"] in agents]

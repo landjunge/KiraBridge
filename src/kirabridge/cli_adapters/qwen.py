@@ -5,17 +5,20 @@ import re
 from typing import NamedTuple
 
 from . import UnsupportedAdapter
-from ._legacy_readiness import display_text
+from ._legacy_readiness import STATUS_ROW, display_text, status_row
 from .contract import Capabilities
 
 _PLACEHOLDERS = {"  Type your request, or /usage", "  Type your message or @path/to/file"}
 _TOP_RULE = re.compile(r"─{10,}(?: [^─\n]{1,140} ──)?")
 _BOTTOM_RULE = re.compile(r"─{10,}")
 _MODEL = re.compile(r"➜[ \t]+[^·\n]+·[ \t]+\S[^\n]*")
+# Qwen Code 0.28.6 uses Enter to steer and Ctrl+Q for its separate queue.
+_STEER = r"Enter to steer · Ctrl\+Q to queue"
 _MODE = re.compile(
+    rf"(?:{_STEER}|(?:{_STEER} +· +)?"
     r"(?:Auto[- ]mode|plan mode|auto-accept edits|⏸ ?(?:Ask permissions|Berechtigung anfragen)"
     r"|Planungsmodus|Änderungen automatisch akzeptieren|Auto-Modus)"
-    r" *(?:\((?:Shift \+ )?Tab (?:to cycle|zum Wechseln)\))",
+    r" *(?:\((?:Shift \+ )?Tab (?:to cycle|zum Wechseln)\)))",
     re.I,
 )
 _BUSY = re.compile(r"\b(?:esc(?:ape)? to cancel|esc(?:ape)? zum abbrechen)\b|[⠀-⣿]", re.I)
@@ -34,8 +37,12 @@ class Composer(NamedTuple):
 
 def composer(text):
     lines = text.rstrip().split("\n")
-    if len(lines) < 5 or not (
-        _MODEL.fullmatch(lines[-2].strip()) and _MODE.fullmatch(lines[-1].strip())
+    while lines and (not lines[-1].strip() or status_row(lines[-1])):
+        lines.pop()
+    if (
+        len(lines) < 5
+        or not lines[-1].strip()
+        or not (_MODEL.fullmatch(lines[-2].strip()) and _MODE.fullmatch(lines[-1].strip()))
     ):
         return None
     end = len(lines) - 3
@@ -67,7 +74,11 @@ def _busy(frame, binding=None):
         start -= 1
     block = "\n".join(frame.previous[start:end])
     configured = getattr(binding, "busy_pattern", "")
-    return bool(_BUSY.search(block) or (configured and re.search(configured, block, re.I)))
+    return bool(
+        re.match(_STEER, frame.chrome[-1].strip(), re.I)
+        or _BUSY.search(block)
+        or (configured and re.search(configured, block, re.I))
+    )
 
 
 def _wrappable_lines(text):
@@ -147,8 +158,7 @@ class QwenCodeAdapter(UnsupportedAdapter):
             and current
             and _empty(previous)
             and current.chrome == previous.chrome
-            and not _busy(previous)
-            and not _busy(current)
+            and _busy(previous) == _busy(current)
             and not _empty(current)
         ):
             return False
@@ -178,6 +188,9 @@ class QwenCodeAdapter(UnsupportedAdapter):
             f"if(rows.length>{_VIEWPORT_ROWS}) return false;"
             r"const frame=after.replace(/[\r\n \t]+$/,'').split('\n');"
             r"const prior=before.replace(/[\r\n \t]+$/,'').split('\n');"
+            f"const status=new RegExp({json.dumps('^' + STATUS_ROW + '$')},'i');"
+            "for(const f of [prior,frame]) while(f.length &&"
+            " (!f[f.length-1].trim() || status.test(f[f.length-1].trim()))) f.pop();"
             "const end=frame.length-3, start=end-rows.length;"
             f"const top=new RegExp({json.dumps('^' + _TOP_RULE.pattern + '$')});"
             f"const model=new RegExp({json.dumps('^' + _MODEL.pattern + '$')});"
