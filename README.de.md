@@ -235,6 +235,8 @@ Manuelle Aufträge müssen vor dem Abschluss angenommen werden. Wer einen Auftra
 - [Codex-Zwischenstände und Abschluss über MCP Events (experimentell)](integrations/chat-events/README.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)
 
+KirOS prüft vor der Weitergabe manueller Eingaben das ausgewählte Terminal und das aktive Eingabefeld.
+
 ## Lizenz
 
 [Netzwerkpunkt Personal Use License 1.0](LICENSE)
