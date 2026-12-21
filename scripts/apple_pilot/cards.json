@@ -1,0 +1,23 @@
+{
+  "schema": "apple-pilot/1",
+  "cards": [
+    {
+      "action": "finder.select_one",
+      "bundle": "com.apple.finder",
+      "input": {"fixture": "pair-47", "target": "A/Probe-47.txt", "timeout_seconds": 5},
+      "expected": {"selection": ["A/Probe-47.txt"], "folder": "A", "identity": "same", "visible": true}
+    },
+    {
+      "action": "notes.find",
+      "bundle": "com.apple.Notes",
+      "input": {"fixture": "notes-47", "account": "test", "folder": "A", "keyword": "küstenprobe-47"},
+      "expected": {"title": "Nordlicht 47", "modified": "2027-01-11T16:35:00+01:00"}
+    },
+    {
+      "action": "calendar.next",
+      "bundle": "com.apple.iCal",
+      "input": {"fixture": "week-47", "calendar": "A", "at": "2027-01-12T10:00:00+01:00", "zone": "Europe/Berlin", "days": 7},
+      "expected": {"title": "KB-47", "start": "2027-01-12T10:15:00+01:00", "end": "2027-01-12T10:40:00+01:00"}
+    }
+  ]
+}
