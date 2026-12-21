@@ -3301,7 +3301,8 @@ def snapshot_file(path, backup, name):
     if path.is_symlink():
         raise RuntimeError(f"Symlink file refused: {path}")
     if path.exists():
-        atomic(backup / name, path.read_bytes(), path.stat().st_mode & 0o777)
+        atomic(backup / name, path.read_bytes(), path.stat().st_mode & 0o777,
+               exact_mode=name.endswith(".before.plist"))
         return True
     return False
 
@@ -3736,6 +3737,8 @@ def activate(args, release):
     private_dir(backup)
     had_wrapper = snapshot_file(args.launcher, backup, "launcher.before")
     kiros_path = args.launcher.with_name("kiros") if manifest.get("kiros") else None
+    if getattr(args, "bridge_only", False):
+        kiros_path = None
     had_kiros = None
     prior_kiros_release = None
     prior_kiros_identity = None
@@ -4318,7 +4321,7 @@ def rollback(args, *, _compensating=False):
                                 lambda value: canonicalize_config_references(args, value),
                             )
                             saved_bytes = plistlib.dumps(definition)
-                    atomic(path, saved_bytes, saved.stat().st_mode & 0o777)
+                    atomic(path, saved_bytes, saved.stat().st_mode & 0o777, exact_mode=path == args.plist)
                 else:
                     path.unlink(missing_ok=True)
             if active.get("threaddesk_config"):
@@ -4553,7 +4556,11 @@ def _main():
         action="store_true",
         help="Install both desktop apps under /Applications",
     )
+    parser.add_argument("--bridge-only", action="store_true",
+                        help="Install KiraBridge without replacing the KirOS app or global launcher")
     args = parser.parse_args()
+    if args.bridge_only and not args.system_applications:
+        parser.error("--bridge-only requires --system-applications")
     if args.system_applications and not args.desktop:
         parser.error("--system-applications requires --desktop")
     ERROR_LANGUAGE = args.language

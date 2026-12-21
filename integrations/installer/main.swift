@@ -87,7 +87,7 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
             if !CommandLine.arguments.contains("--install") {
                 let alert = NSAlert()
                 alert.messageText = "KiraBridge installieren"
-                alert.informativeText = "Version \(receipt["version"] ?? "")\n\nInstalliert oder aktualisiert KiraBridge für deinen Benutzer. Vorhandene Einstellungen und Verbindungen bleiben erhalten.\n\nVoraussetzungen: macOS 15 oder 26, Python 3.11 und uv 0.11.6.\n\nDie Installation wird in einem eigenen sichtbaren Terminalfenster ausgeführt. Dort siehst du Fortschritt und Ergebnis."
+                alert.informativeText = "Version \(receipt["version"] ?? "")\n\nInstalliert oder aktualisiert /Applications/KiraBridge.app und den getrennten lokalen Hintergrunddienst (launchd) für deinen Benutzer. KirOS.app bleibt unverändert. Vorhandene Einstellungen und Verbindungen bleiben erhalten.\n\nBenötigt macOS 15 oder 26, Python 3.11, uv 0.11.6, Schreibrecht in /Applications und ggf. Internet für Python-Pakete. Das DMG bis zum Abschluss geöffnet lassen.\n\nDie Installation wird in einem eigenen sichtbaren Terminalfenster ausgeführt. Dort siehst du Fortschritt und Ergebnis."
                 alert.addButton(withTitle: "Installieren")
                 alert.addButton(withTitle: "Abbrechen")
                 guard alert.runModal() == .alertFirstButtonReturn else { NSApp.terminate(nil); return }
