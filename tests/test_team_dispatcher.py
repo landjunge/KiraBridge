@@ -599,6 +599,16 @@ async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_onl
                 idempotency_key=f"historical-{index}",
             ),
         )
+        from kirabridge.team_manager.models import TeamWorkClaim
+
+        bridge.teams.work_claim(
+            "local",
+            TeamWorkClaim(
+                team_id="restart-team",
+                work_id=historical["id"],
+                idempotency_key="claim-" + historical["id"],
+            ),
+        )
         bridge.teams.work_complete(
             "local",
             TeamWorkComplete(

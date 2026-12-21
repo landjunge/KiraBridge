@@ -184,6 +184,14 @@ def create_followup_team(bridge):
 def enqueue_followup(bridge, *, key):
     teams = bridge.teams
     original = teams.delegate("codex", TeamWorkCreate(**team_order("local", "Original order", key)))
+    from kirabridge.team_manager.models import TeamWorkClaim
+
+    teams.work_claim(
+        "local",
+        TeamWorkClaim(
+            team_id="e2e", work_id=original["id"], idempotency_key="claim-" + original["id"]
+        ),
+    )
     teams.work_complete(
         "local",
         TeamWorkComplete(
@@ -493,6 +501,12 @@ async def test_team_and_both_routes_recover_exactly_after_restart(
         reread = await call(clients, "local", "message_get", message_id=sent["id"])
         assert reread["processing"]["result"]["text"] == "PONG"
 
+        await call(
+            clients,
+            "local",
+            "team_work_claim",
+            request={"team_id": "e2e", "work_id": order["id"], "idempotency_key": "worker-claim"},
+        )
         await call(
             clients,
             "local",

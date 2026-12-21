@@ -20,6 +20,14 @@ def manual_completed(domain, key="manual-work", team_id=TEAM_ID):
     pending = domain.delegate(
         "local", work(team_id=team_id, assignee="local", idempotency_key=key, body="PRIVATE PLAN")
     )
+    from kirabridge.team_manager.models import TeamWorkClaim
+
+    domain.work_claim(
+        "local",
+        TeamWorkClaim(
+            team_id=team_id, work_id=pending["id"], idempotency_key="claim-" + pending["id"]
+        ),
+    )
     original = domain.work_complete(
         "local",
         TeamWorkComplete(

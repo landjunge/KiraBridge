@@ -1326,6 +1326,8 @@ class TeamManager:
 
     def send(self, principal, request: TeamMessageSend, *, session=None):
         """``session`` is the sender's authenticated CLI session (session_identity)."""
+        if session:
+            self._active_session(session, principal)
         token = SENDER_SESSION.set(session)
         try:
             return self._send_entry(principal, request)
@@ -1941,11 +1943,43 @@ class TeamManager:
     def _active_session(self, session_id, principal):
         from kirabridge.session_identity import sessions
 
-        if not any(
-            row["id"] == session_id and row["state"] == "active"
-            for row in sessions(self.store, principal)
-        ):
-            raise BridgeError("session_unknown", "No active session of this recipient by that id")
+        for row in sessions(self.store, principal):
+            if (
+                row["id"] == session_id
+                and row["state"] == "active"
+                and row["lifecycle"] != "archived"
+            ):
+                return row
+        raise BridgeError("session_unknown", "No active session of this recipient by that id")
+
+    def _reporter(self, principal, work, session):
+        # The gateway authenticates the header. Recheck that exact identity
+        # under the work transaction so a stale receipt cannot grant rights.
+        if not session:
+            return {"mode": "manual", "principal": principal}
+        row = self._active_session(session, principal)
+        launch = self.store.db.execute(
+            "SELECT task_id,process_generation FROM host_session_launches WHERE session_id=?",
+            (session,),
+        ).fetchone()
+        if launch and (row["lifecycle"] != "current" or not launch["process_generation"]):
+            raise BridgeError("session_unknown", "Launch generation not confirmed")
+        return {
+            "mode": "session",
+            "principal": principal,
+            "session": session,
+            "assignment": digest(
+                [
+                    work["team_id"],
+                    work["id"],
+                    principal,
+                    session,
+                    row["created"],
+                    launch["task_id"] if launch else None,
+                    launch["process_generation"] if launch else None,
+                ]
+            ),
+        }
 
     def ack(self, principal, team_id, message_id, *, session=None):
         with self.store.transaction():
@@ -2189,7 +2223,7 @@ class TeamManager:
             result["truncated"] = True
         return result
 
-    def work_claim(self, principal, request: TeamWorkClaim):
+    def work_claim(self, principal, request: TeamWorkClaim, *, session=None):
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
             work = self.work_get(principal, request.team_id, request.work_id)
@@ -2197,8 +2231,11 @@ class TeamManager:
                 raise BridgeError(
                     "team_assignee_denied", "Only the manual assignee may acknowledge work"
                 )
+            reporter = self._reporter(principal, work, session)
             prior = self._previous(principal, request.team_id, "work_claim", request)
             if prior:
+                if work["evidence"].get("reporter") != reporter:
+                    raise BridgeError("team_assignee_denied", "Different work owner")
                 return work
             if not self.store.can_claim(work["created"]):
                 self.store.assert_accepting()
@@ -2208,7 +2245,9 @@ class TeamManager:
                 "UPDATE team_work SET state='accepted_manual',claimed=?,evidence=? WHERE id=?",
                 (
                     time.time(),
-                    canonical({"kind": "assignee_receipt", "principal": principal}),
+                    canonical(
+                        {"kind": "assignee_receipt", "principal": principal, "reporter": reporter}
+                    ),
                     request.work_id,
                 ),
             )
@@ -2216,7 +2255,7 @@ class TeamManager:
             self._event(request.team_id, principal, "team.work_received", request.work_id)
         return self._work(request.work_id)
 
-    def work_complete(self, principal, request: TeamWorkComplete):
+    def work_complete(self, principal, request: TeamWorkComplete, *, session=None):
         self._size(request.result, self.config.team.max_result_bytes)
         with self.store.transaction():
             self._team(principal, request.team_id, "team.write", write=True)
@@ -2225,14 +2264,18 @@ class TeamManager:
                 raise BridgeError(
                     "team_assignee_denied", "Only the external assignee may report completion"
                 )
+            reporter = self._reporter(principal, work, session)
+            if work["evidence"].get("reporter") != reporter:
+                raise BridgeError("team_assignee_denied", "Claim work with the same owner first")
             prior = self._previous(principal, request.team_id, "work_complete", request)
             if prior:
                 return work
-            if work["state"] not in {"queued_manual", "accepted_manual"}:
-                raise BridgeError("state_conflict", "Manual work already has a terminal outcome")
+            if work["state"] != "accepted_manual":
+                raise BridgeError("state_conflict", "Manual work is not accepted")
             state = "completed" if request.success else "failed"
             evidence = {
                 "kind": "assignee_report",
+                "reporter": reporter,
                 "principal": principal,
                 "project_completion_verified": False,
                 "result_sha256": digest(request.result),

@@ -55,6 +55,14 @@ def test_failed_and_manual_completions_are_also_recorded(domain):
     failed = domain.delegate("codex", work(assignee="grok", idempotency_key="order-f"))
     domain.fail(failed["id"], "failed", "agent_timeout", {})
     manual = domain.delegate("codex", work(assignee="chatgpt", idempotency_key="order-m"))
+    from kirabridge.team_manager.models import TeamWorkClaim
+
+    domain.work_claim(
+        "chatgpt",
+        TeamWorkClaim(
+            team_id="test-team", work_id=manual["id"], idempotency_key="claim-" + manual["id"]
+        ),
+    )
     domain.work_complete(
         "chatgpt",
         TeamWorkComplete(

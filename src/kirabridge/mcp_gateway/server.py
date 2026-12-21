@@ -2217,7 +2217,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Start the CLI with KIRABRIDGE_SESSION_FILE=<path>; its `kirabridge connect` then
         speaks as this session. Session ids are never reused.
         """
-        from kirabridge.session_identity import credential_path, issue, write_file
+        from kirabridge.session_identity import credential_path, issue
 
         def run():
             _owner(ctx)
@@ -2226,11 +2226,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 r"control-[a-zA-Z0-9_-]{1,120}", launch_task_id
             ):
                 raise BridgeError("invalid_request", "Expected an operator card launch task ID")
-            session_id, key = issue(
-                bridge.store, principal_name, agent, launch_task_id=launch_task_id
+            session_id, _ = issue(
+                bridge.store,
+                principal_name,
+                agent,
+                launch_task_id=launch_task_id,
+                data_dir=bridge.config.data_dir,
             )
             path = credential_path(bridge.config.data_dir, session_id)
-            write_file(path, session_id, key)
             return {"session": session_id, "principal": principal_name, "file": str(path)}
 
         return safe(run)
@@ -2287,12 +2290,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     @server.tool(annotations=write)
     def team_work_claim(request: TeamWorkClaim, ctx: Context) -> dict[str, Any]:
         """External/manual assignee accepts its own work; cannot claim another agent's identity."""
-        return safe(lambda: bridge.teams.work_claim(identity(ctx), request))
+        return safe(
+            lambda: bridge.teams.work_claim(identity(ctx), request, session=session_of(ctx))
+        )
 
     @server.tool(annotations=write)
     def team_work_complete(request: TeamWorkComplete, ctx: Context) -> dict[str, Any]:
         """External assignee reports its own result; evidence explicitly remains assignee_report."""
-        return safe(lambda: bridge.teams.work_complete(identity(ctx), request))
+        return safe(
+            lambda: bridge.teams.work_complete(identity(ctx), request, session=session_of(ctx))
+        )
 
     @server.tool(annotations=write)
     def team_work_reprocess(request: TeamWorkReprocess, ctx: Context) -> dict[str, Any]:

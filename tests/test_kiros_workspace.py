@@ -264,6 +264,14 @@ class FakeRegistry:
         self.registered.append(record)
         return record
 
+    claim_external = register_external
+
+    def read_registry(self):
+        return list(self.registered)
+
+    def find_active(self, records, team, member):
+        return None
+
     def unregister(self, session_id):
         self.unregistered.append(session_id)
         return True
@@ -367,20 +375,18 @@ async def test_prepare_never_launches_a_second_owner(launch_config, monkeypatch,
         assert calls == []
 
 
-async def test_launch_without_registry_is_unchanged(launch_config, monkeypatch):
+@pytest.mark.parametrize("registry", [None, object()])
+async def test_bound_launch_requires_exclusive_registry(launch_config, monkeypatch, registry):
     config, _, _ = launch_config
-    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
-    session = "codex#5"
-    session_file = str(credential_path(config.data_dir, session))
+    monkeypatch.setattr(workspace, "_host_registry", lambda: registry)
 
-    async def daemon(tool, *_):
-        assert tool == "session_issue"
-        return {"principal": "codex", "session": session, "file": session_file}
+    async def daemon(*args):
+        pytest.fail("No identity may be issued")
 
-    prepared = await workspace.prepare(
-        "codex", None, uuid4(), "/unused/kiros", config, member_id="m1", call=daemon
-    )
-    assert prepared["session"] == session
+    with pytest.raises(BridgeError, match="exclusive registry"):
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused/kiros", config, member_id="m1", call=daemon
+        )
 
 
 async def test_cli_without_principal_shares_no_identity(launch_config, fake_registry):
