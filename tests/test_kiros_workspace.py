@@ -301,6 +301,15 @@ class FakeRegistry:
         self.registered = []
         self.unregistered = []
 
+    def read_registry(self):
+        return list(self.registered)
+
+    def find_active(self, *args):
+        return None
+
+    def claim_external(self, record):
+        return self.register_external(record)
+
     def register_external(self, record):
         self.registered.append(record)
         return record
@@ -578,20 +587,15 @@ async def test_prepare_never_launches_a_second_owner(launch_config, monkeypatch,
         assert calls == []
 
 
-async def test_launch_without_registry_is_unchanged(launch_config, monkeypatch):
+async def test_linked_member_requires_registry_before_issue(launch_config, monkeypatch):
     config, _, _ = launch_config
     monkeypatch.setattr(workspace, "_host_registry", lambda: None)
-    session = "codex#5"
-    session_file = str(credential_path(config.data_dir, session))
-
-    async def daemon(tool, *_):
-        assert tool == "session_issue"
-        return {"principal": "codex", "session": session, "file": session_file}
-
-    prepared = await workspace.prepare(
-        "codex", None, uuid4(), "/unused/kiros", config, member_id=str(uuid4()), call=daemon
-    )
-    assert prepared["session"] == session
+    daemon = AsyncMock()
+    with pytest.raises(BridgeError, match="exclusive registry"):
+        await workspace.prepare(
+            "codex", None, uuid4(), "/unused/kiros", config, member_id=str(uuid4()), call=daemon
+        )
+    daemon.assert_not_awaited()
 
 
 async def test_cli_without_principal_shares_no_identity(launch_config, fake_registry):
@@ -1228,7 +1232,7 @@ async def test_named_kiros_model_launch_binds_the_exact_api_profile(launch_confi
     }
     reader = Mock(return_value=saved)
     monkeypatch.setattr(workspace, "_saved_model_access", reader)
-    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
+    monkeypatch.setattr(workspace, "_host_registry", lambda: FakeRegistry())
     session_id = "kiros#7"
     session_file = str(credential_path(config.data_dir, session_id))
     daemon = AsyncMock(
@@ -1351,7 +1355,7 @@ async def test_live_opencode_picker_requires_exact_zen_prices(launch_config):
 
 async def test_opencode_launch_keeps_model_state_per_member(launch_config, monkeypatch):
     config, _, work = launch_config
-    monkeypatch.setattr(workspace, "_host_registry", lambda: None)
+    monkeypatch.setattr(workspace, "_host_registry", lambda: FakeRegistry())
     team, first, second = uuid4(), uuid4(), uuid4()
     session = "opencode#7"
     ticket = AsyncMock(
@@ -1503,3 +1507,13 @@ async def test_chatgpt_recheck_before_issue(launch_config, monkeypatch):
         "-c",
         'model_provider="openai"',
     ]
+
+
+@pytest.mark.parametrize(
+    "field", ["team_id", "member_id", "owner", "bridge_session", "state", "cli"]
+)
+def test_claim_must_confirm_exact_linked_member(field):
+    record = dict(id="codex#9", owner="swift", cli="codex", team_id="team",
+                  member_id="member", bridge_session="codex#9", state="running")
+    with pytest.raises(BridgeError, match="registration mismatch"):
+        workspace._register_session(object(), record, lambda row: {**row, field: "other"})

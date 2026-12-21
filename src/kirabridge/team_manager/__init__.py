@@ -1420,6 +1420,8 @@ class TeamManager:
 
     def send(self, principal, request: TeamMessageSend, *, session=None):
         """``session`` is the sender's authenticated CLI session (session_identity)."""
+        if session:
+            self._active_session(session, principal)
         token = SENDER_SESSION.set(session)
         try:
             return self._send_entry(principal, request)
@@ -2028,6 +2030,7 @@ class TeamManager:
 
         if not any(
             row["id"] == session_id and row["state"] == "active"
+            and row["lifecycle"] != "archived"
             for row in sessions(self.store, principal)
         ):
             raise BridgeError("session_unknown", "No active session of this recipient by that id")
