@@ -31,6 +31,13 @@ TOLLGATE = RELEASE_VERSIONS["TOLLGATE"]
 # Pins are loaded from the packaged, validated release-versions.json source.
 
 
+def macos_cpu():
+    cpu = os.environ.get("KB_MACOS_TARGET", platform.machine())
+    if cpu not in {"x86_64", "arm64"}:
+        raise ValueError("Unsupported macOS target")
+    return cpu
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
@@ -90,8 +97,8 @@ def native_payload(output, commit, version, *, linked_tauri=None):
                 .decode("ascii")
                 .split()
             )
-            if architecture != [platform.machine()] or architecture[0] not in {"x86_64", "arm64"}:
-                raise RuntimeError(f"{bundle_name} CPU architecture differs from build host")
+            if architecture != [macos_cpu()] or architecture[0] not in {"x86_64", "arm64"}:
+                raise RuntimeError(f"{bundle_name} CPU architecture differs from build target")
             metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
             if (
                 metadata.get("CFBundleIdentifier") != bundle_id
@@ -553,7 +560,7 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         "commit": commit,
         "source_commit": commit,
         **license_fields,
-        "platforms": ["Darwin-" + platform.machine()],
+        "platforms": ["Darwin-" + macos_cpu()],
         "wheel": "wheel/" + wheel.name,
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
         "native_app_required": True,

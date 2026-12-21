@@ -26,6 +26,13 @@ PRODUCT_HEADER_ASSETS = (
 )
 
 
+def macos_cpu():
+    cpu = os.environ.get("KB_MACOS_TARGET", platform.machine())
+    if cpu not in {"x86_64", "arm64"}:
+        raise ValueError("Unsupported macOS target")
+    return cpu
+
+
 def _release_source(root):
     if subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True):
         raise RuntimeError("Commit all source changes before building the companion")
@@ -110,7 +117,7 @@ def build(destination=None, *, kiros_destination=None):
     binary.parent.mkdir(parents=True, exist_ok=True)
     pty = root / "integrations/desktop/pty"
     child = binary.parent / "FamilyPTYChild"
-    clang = ["/usr/bin/xcrun", "clang", "-arch", platform.machine(), "-mmacosx-version-min=12.0"]
+    clang = ["/usr/bin/xcrun", "clang", "-arch", macos_cpu(), "-mmacosx-version-min=12.0"]
     _build_pty_child(pty, child, clang)
     with tempfile.TemporaryDirectory(prefix="kirabridge-pty-") as build_dir:
         pty_object = Path(build_dir) / "FamilyOwnedPTY.o"
@@ -128,7 +135,7 @@ def build(destination=None, *, kiros_destination=None):
                 "-D",
                 "FAMILY_WINDOW_BROKER",
                 "-target",
-                f"{platform.machine()}-apple-macosx12.0",
+                f"{macos_cpu()}-apple-macosx12.0",
                 "-O",
                 "-whole-module-optimization",
                 "-import-objc-header",
