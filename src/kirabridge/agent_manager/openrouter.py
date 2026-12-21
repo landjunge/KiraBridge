@@ -225,6 +225,11 @@ class OpenRouterAdapter:
                         raise BridgeError(
                             "provider_paid_budget", "DeepSeek price exceeds the approved ceiling"
                         )
+                    # A price ceiling is not an account-bound reservation.
+                    # rc88 can validate public catalog data, but cannot authorize a paid turn.
+                    raise BridgeError(
+                        "tollgate_required", "Paid requests require a bound TollGate dispatcher"
+                    )
                 tool_context = None
                 if has_tool_scope:
                     if self.bridge_config is None or not config.openrouter_mcp_tools:

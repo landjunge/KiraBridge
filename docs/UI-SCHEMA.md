@@ -495,3 +495,5 @@ error, and empty states. Record the outer-frame and content dimensions separatel
 - ThreadDesk references are **KiraBridge Arbeiten** `ba619be9cbf4`, decision `06c66a448aa1`, and **Agent Authority Arbeiten** `dc7564478949`, reference `3f91e047ba0b`.
 
 Manual KirOS input requires the selected pane and an active visible key window with the terminal or its WebKit content as first responder. Focus requests are checked. Background PTY control alone gives no proof of visible focus.
+
+OpenRouter model choices expose configured paid routes in blocked_models with reason tollgate_required. Only verified free routes are selectable on rc88.

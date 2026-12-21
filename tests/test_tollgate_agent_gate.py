@@ -467,7 +467,10 @@ def test_openrouter_inventory_lists_selectable_models_and_tool_operations():
             openrouter_paid_max_cost_usd=0.01,
         )
     )
-    assert {"id": "deepseek/deepseek-v4.1-flash", "paid": True, "tools": True} in paid[
-        "selectable_models"
-    ]
+    assert not any(m["paid"] for m in paid["selectable_models"])
+    assert {
+        "id": "deepseek/deepseek-v4.1-flash",
+        "paid": True,
+        "reason": "tollgate_required",
+    } in paid["blocked_models"]
     assert paid["tool_operations"] == []
