@@ -710,11 +710,16 @@ class AgentManager:
             OPENROUTER_TOOL_MODELS,
         )
 
-        paid = OPENROUTER_PAID_MODELS if config.openrouter_allow_paid else frozenset()
+        # This release has no worker-bound reservation dispatcher.
         return {
             "selectable_models": [
-                {"id": model, "paid": model in paid, "tools": model in OPENROUTER_TOOL_MODELS}
-                for model in sorted(OPENROUTER_FREE_MODELS | paid)
+                {"id": model, "paid": False, "tools": model in OPENROUTER_TOOL_MODELS}
+                for model in sorted(OPENROUTER_FREE_MODELS)
+            ],
+            "blocked_models": [
+                {"id": model, "paid": True, "reason": "tollgate_required"}
+                for model in sorted(OPENROUTER_PAID_MODELS)
+                if config.openrouter_allow_paid
             ],
             "tool_operations": list(config.openrouter_mcp_operations)
             if config.bridge_tools

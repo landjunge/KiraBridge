@@ -199,6 +199,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 ## Downloads
 
+Dem rc88-Adapter fehlt die kontogebundene TollGate-Reservierung. Kostenpflichtige OpenRouter-Modelle bleiben auch mit gesetzter Preisgrenze gesperrt.
+
 **Private Testpakete:** Installierte Entwicklungsstände können aktueller sein als die öffentlichen Downloads. Private Pakete sind keine öffentlichen Releases.
 
 - **macOS Intel:** Veröffentlichte Desktop-Pakete.

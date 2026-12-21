@@ -199,6 +199,8 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 ## Downloads
 
+The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter models are blocked even when a price limit is configured.
+
 **Private test builds:** An installed development build may be newer than the public downloads. Private packages are not public releases.
 
 - **macOS Intel:** Published desktop packages.

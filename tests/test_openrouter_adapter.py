@@ -572,7 +572,7 @@ async def test_openrouter_task_server_policy_binds_task_owner_args_cwd_and_read_
             pytest.fail("read-only task must not receive a write operation")
 
 
-async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(monkeypatch):
+async def test_paid_loop_at_unit_price_ceiling_blocks_before_tools_without_reservation(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
     api_calls = []
 
@@ -589,22 +589,8 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
                     ]
                 },
             )
-        body = json.loads(request.content)
-        api_calls.append(body)
-        response = (
-            _function_response(arguments='{"request":{"task_id":"child_1"}}')
-            if len(api_calls) == 1
-            else {
-                "id": "paid-final",
-                "model": "deepseek/deepseek-v4.1-flash",
-                "choices": [
-                    {"message": {"content": "done", "role": "assistant"}, "finish_reason": "stop"}
-                ],
-                "usage": {"prompt_tokens": 20, "completion_tokens": 3, "cost": "0.0000001"},
-            }
-        )
-        response["model"] = "deepseek/deepseek-v4.1-flash"
-        return httpx.Response(200, json=response)
+        api_calls.append(request.method)
+        pytest.fail("unexpected paid turn")
 
     _mock_client(monkeypatch, handler)
     proxy = _fake_task_proxy(monkeypatch)
@@ -619,25 +605,18 @@ async def test_paid_openrouter_loop_sends_provider_unit_price_ceiling_each_turn(
         openrouter_paid_max_output_tokens=16,
         openrouter_paid_max_cost_usd=Decimal("0.001"),
     )
-    result = await OpenRouterAdapter(bridge_config=object()).execute(
-        {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
-        _args(local_tools=True, mcp_operations=["file.write"]),
-        config,
-        ["/tmp"],
-        _callback,
-        _callback,
-    )
-    assert result["success"]
-    assert len(api_calls) == 2
-    assert all(body["models"] == ["deepseek/deepseek-v4.1-flash"] for body in api_calls)
-    assert all(body["provider"]["allow_fallbacks"] is False for body in api_calls)
-    assert all(
-        body["provider"]["max_price"] == {"prompt": 0.0498, "completion": 0.1992}
-        for body in api_calls
-    )
-    assert result["evidence"]["reported_cost_usd"] == "1E-7"
-    assert result["evidence"]["paid_cost_upper_bound_usd"] is not None
-    assert len(proxy["calls"]) == 1
+    with pytest.raises(BridgeError) as err:
+        await OpenRouterAdapter(bridge_config=object()).execute(
+            {"id": "task_1", "principal": "local", "args": {"agent": "openrouter", "cwd": "/tmp"}},
+            _args(local_tools=True, mcp_operations=["file.write"]),
+            config,
+            ["/tmp"],
+            _callback,
+            _callback,
+        )
+    assert err.value.code == "tollgate_required"
+    assert not api_calls
+    assert not proxy["calls"]
 
 
 def test_paid_model_requires_explicit_opt_in_and_bounded_prompt_output_cost():
@@ -1063,3 +1042,37 @@ async def test_attempt_evidence_is_bounded_by_actual_progress(monkeypatch, stage
     assert events == ["provider_request_prepared"] + (
         [] if stage == "prepare" else ["provider_request_attempted"]
     )
+
+
+async def test_paid_route_with_acceptable_price_but_no_dispatcher_never_posts(monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        assert request.method == "GET" and "Authorization" not in request.headers
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "deepseek/deepseek-v4.1-flash",
+                        "pricing": {"prompt": "0.00000004", "completion": "0.0000001"},
+                    }
+                ]
+            },
+        )
+
+    _mock_client(monkeypatch, handler)
+    config = AgentConfig(
+        kind="openrouter_api",
+        model="deepseek/deepseek-v4.1-flash",
+        openrouter_fallback_models=[],
+        openrouter_allow_paid=True,
+        openrouter_paid_max_prompt_bytes=1000,
+        openrouter_paid_max_output_tokens=50,
+        openrouter_paid_max_cost_usd=Decimal("1"),
+    )
+    with pytest.raises(BridgeError) as err:
+        await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
+    assert err.value.code == "tollgate_required"
+    assert calls == ["GET"]
