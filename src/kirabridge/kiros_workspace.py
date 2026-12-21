@@ -739,8 +739,16 @@ def _register_session(registry, record, claim):
             pass
         return
     current = claim(record)
-    if current is None:
+    if not isinstance(current, dict):
         raise BridgeError("identity_unavailable", "KirOS could not register the session")
+    if current.get("id") == record["id"] and (
+        any(
+            current.get(k) != record[k]
+            for k in ("owner", "cli", "team_id", "member_id", "bridge_session")
+        )
+        or current.get("state") not in {"starting", "running"}
+    ):
+        raise BridgeError("identity_unavailable", "KirOS registration mismatch")
     return current
 
 
@@ -897,6 +905,8 @@ async def prepare(
     if cli in config.principals:
         registry = _host_registry()
         claim = getattr(registry, "claim_external", None) if member_id else None
+        if member_id and not callable(claim):
+            raise BridgeError("identity_unavailable", "KirOS requires an exclusive registry")
         if claim is not None:
             _require_session_owner(
                 registry.find_active(registry.read_registry(), str(team), member_id)
