@@ -513,3 +513,27 @@ async def test_visible_task_reports_ack_even_without_reply(visible):
     assert notice["agent_confirmed"] and not notice["agent_work_completion_verified"]
     assert not notice["request_reply_satisfied"]
     assert transport["calls"] == ["insert", "return"]
+
+
+def test_submission_is_not_agent_work_or_a_reply():
+    for source in ("task", "message"):
+        for scope in ("visible_input_delivery", "native_input_delivery"):
+            task = dict(
+                id="sample",
+                message_id="sample",
+                operation="agent.execute",
+                updated=1.0,
+                result=dict(scope=scope, agent_confirmed=True),
+            )
+            for state in ("completed", "unknown", "failed"):
+                payload = completion_payload({**task, "state": state}, 1, source=source)
+                assert (
+                    payload["outcome"]
+                    == {"completed": "submitted", "unknown": "unknown", "failed": "error"}[state]
+                )
+                assert payload["input_submitted"] is (True if state == "completed" else None)
+                assert payload["agent_confirmed"] is (
+                    scope == "visible_input_delivery" and state == "completed"
+                )
+                assert not payload["agent_work_completion_verified"]
+                assert not payload["request_reply_satisfied"]

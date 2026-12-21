@@ -356,11 +356,11 @@ class OpenRouterAdapter:
                     "agent": args.agent,
                     "adapter": "openrouter_api",
                     "model": model,
-                    "event": "provider_request_sent",
+                    "event": "provider_request_prepared",
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
-                raw = await self._post_chat(client, body, config)
+                raw = await self._post_chat(client, body, config, progress, request_evidence)
                 final_result, choice, message = self._parse_completion(raw)
                 usage = final_result.get("usage")
                 if isinstance(usage, dict):
@@ -639,11 +639,12 @@ class OpenRouterAdapter:
     def _bounded_string(value, limit):
         return value[:limit] if isinstance(value, str) else None
 
-    async def _post_chat(self, client, body, config):
+    async def _post_chat(self, client, body, config, progress, evidence):
         key = _credential(config)
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         del key
         try:
+            await progress({**evidence, "event": "provider_request_attempted"})
             async with client.stream(
                 "POST", OPENROUTER_CHAT_API, headers=headers, json=body
             ) as response:
@@ -668,6 +669,7 @@ class OpenRouterAdapter:
                         }.get(status, "provider"),
                     }
                     raise error
+                await progress({**evidence, "event": "provider_request_accepted"})
                 return await _bounded_body(response, _MAX_RESPONSE_BYTES)
         finally:
             headers.clear()
