@@ -91,7 +91,7 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
         _config(),
         [],
         lambda value: _record(events, value),
-        _callback,
+        lambda value: _record(events, value),
     )
 
     assert result["success"] is True
@@ -108,6 +108,11 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
     assert result["evidence"]["reported_cost_usd"] == "0"
     assert secret not in json.dumps(result)
     assert secret not in json.dumps(events)
+    assert [row["event"] for row in events] == [
+        "provider_request_prepared",
+        "provider_request_attempted",
+        "provider_request_accepted",
+    ]
 
 
 async def _record(events, value):
@@ -1028,3 +1033,33 @@ def test_tool_guide_names_reads_through_task_request_without_read_query():
     assert "file.read, file.list" in text and "file.write" not in text
     assert "task_get" in text and "read_query" not in text
     assert "read_query" in tool_guide({"id": "t"}, args, {"read_query"})
+
+
+@pytest.mark.parametrize("stage", ["prepare", "rejection", "timeout"])
+async def test_attempt_evidence_is_bounded_by_actual_progress(monkeypatch, stage):
+    events = []
+    calls = []
+
+    def synthetic_config(_):
+        if stage == "prepare":
+            raise RuntimeError("local setup failed")
+        return "synthetic"
+
+    def handler(request):
+        calls.append(True)
+        if stage == "timeout":
+            raise httpx.ReadTimeout("synthetic")
+        return httpx.Response(429)
+
+    monkeypatch.setattr("kirabridge.agent_manager.openrouter._credential", synthetic_config)
+    _mock_client(monkeypatch, handler)
+
+    async def record(row):
+        events.append(row["event"])
+
+    with pytest.raises((RuntimeError, BridgeError, UncertainExecution)):
+        await OpenRouterAdapter().execute({}, _args(), _config(), [], record, record)
+    assert calls == ([] if stage == "prepare" else [True])
+    assert events == ["provider_request_prepared"] + (
+        [] if stage == "prepare" else ["provider_request_attempted"]
+    )
