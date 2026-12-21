@@ -111,6 +111,12 @@ def test_pinned_accounting_controls_leave_worker_workflow_budget_intact(monkeypa
     control.configure_budget(scope, "fixture-actor", "fixture-consumer", 25)
     worker_budget = control.status(scope)
     assert worker_budget["budgets"][0]["limit"] == 25
+    monkeypatch.setattr(tollgate_gate, "_local_budget_host", lambda: False)
+    with pytest.raises(BridgeError) as catalog:
+        tollgate_gate.write_budget_policy(settings, {"scope": "global", "limit_microusd": 1000})
+    assert catalog.value.code == "tollgate_catalog_only"
+    assert not tollgate_gate.read_budget_status(settings)["initialized"]
+    monkeypatch.setattr(tollgate_gate, "_local_budget_host", lambda: True)
     accounting = tollgate_gate.write_budget_policy(
         settings,
         {
@@ -177,10 +183,27 @@ async def test_worker_budget_control_binds_exact_configured_workspace_and_actor(
             evidence,
         )
 
+    monkeypatch.setattr(tollgate_gate, "_local_budget_host", lambda: False)
+    with pytest.raises(BridgeError) as catalog:
+        await operation("status", ids)
+    assert catalog.value.code == "tollgate_catalog_only"
+    monkeypatch.setattr(tollgate_gate, "_local_budget_host", lambda: True)
     read = await operation("status", ids)
     assert read["budget"] is None
     assert "OPENROUTER_API_KEY" not in repr(read)
     wanted = {**ids, "expected_binding": read["binding"], "limit_microusd": 10_000_000}
+    lane = settings.openrouter_workers[member]
+    with monkeypatch.context() as patch:
+        patch.setattr(tollgate_gate, "_local_budget_host", lambda: False)
+        with pytest.raises(BridgeError) as refused:
+            await operation("set_limit", wanted)
+        assert refused.value.code == "tollgate_catalog_only"
+    with monkeypatch.context() as patch:
+        patch.setitem(lane.accounts, "duplicate", next(iter(lane.accounts.values())))
+        with pytest.raises(BridgeError) as refused:
+            await operation("set_limit", wanted)
+        assert refused.value.code == "tollgate_worker_budget_unbound"
+    assert (await operation("status", ids))["budget"] is None
     bridge.config.principals["other"].capabilities.remove("tollgate.worker_budget.set_limit")
     with pytest.raises(BridgeError):
         await operation("set_limit", wanted, "other")

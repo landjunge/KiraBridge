@@ -73,6 +73,10 @@ def test_named_worker_authority_rechecks_exact_session_process_and_access(monkey
         authority.status(REFERENCE_A, "openrouter", "model-a", identity)
         is CredentialStatus.AVAILABLE
     )
+    lane = next(iter(config.workflow_control.openrouter_workers.values()))
+    with monkeypatch.context() as patch:
+        patch.setitem(lane.accounts, "B", REFERENCE_A)
+        assert authority.grant_for(task, "model-a") is None
     assert authority.grant_for(task, "model-a").account_id == "A"
     assert authority.grant_for({**task, "principal": "other"}, "model-a") is None
     assert authority.grant_for({**task, "args": {"agent": "other-profile"}}, "model-a") is None

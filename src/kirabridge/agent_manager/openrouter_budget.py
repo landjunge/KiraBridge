@@ -7,7 +7,7 @@ import threading
 from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
-from kirabridge.agent_manager.tollgate_gate import load_pinned_tollgate
+from kirabridge.agent_manager.tollgate_gate import require_paid_contract
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.model_router.credentials import CredentialIdentity
 
@@ -113,7 +113,7 @@ class TollGateOpenRouterDispatcher:
 
         def dispatch():
             try:
-                load_pinned_tollgate(self.settings)
+                require_paid_contract(self.settings)
                 from tollgate.workflow_control import (
                     AttemptIdentity,
                     Quote,

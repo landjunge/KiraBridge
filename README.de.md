@@ -509,6 +509,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 </details>
 
+Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
+
 ## Downloads
 
 - **macOS Intel:** Veröffentlichte Desktop-Pakete.

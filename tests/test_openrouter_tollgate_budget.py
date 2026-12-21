@@ -113,6 +113,23 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             progress,
         )
 
+    from kirabridge.agent_manager import tollgate_gate
+
+    for missing in ("catalog_only", "reserve_after_denial", "wrong_signature"):
+        with monkeypatch.context() as patch:
+            if missing == "catalog_only":
+                patch.setattr(tollgate_gate, "_local_budget_host", lambda: False)
+            elif missing == "wrong_signature":
+                patch.setattr(WorkflowControl, "reserve_after_denial", lambda self: None)
+            else:
+                patch.delattr(WorkflowControl, missing)
+            before = control.status(scope)["budgets"]
+            with pytest.raises(BridgeError) as refused:
+                await turn("A")
+            assert refused.value.code == "tollgate_required"
+            assert not sends
+            assert control.status(scope)["budgets"] == before
+
     results = await asyncio.gather(turn("A"), turn("B"), return_exceptions=True)
     assert sends in (["Bearer synthetic-key-A"], ["Bearer synthetic-key-B"])
     assert sum(isinstance(result, dict) and result["success"] for result in results) == 1
@@ -364,3 +381,8 @@ def test_provider_cost_rounds_up_before_scaling(cost, microusd):
     body = json.dumps({"id": "test-provider-id", "model": model, "usage": {"cost": cost}})
     amount, _ = _verified_cost(body, model)
     assert amount == microusd
+
+
+@pytest.fixture(autouse=True)
+def local_ledger_role(monkeypatch):
+    monkeypatch.setattr("kirabridge.agent_manager.tollgate_gate._local_budget_host", lambda: True)

@@ -487,6 +487,8 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 <details>
 <summary>Download and setup details</summary>
 
+Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
+
 ## Downloads
 
 - **macOS Intel:** Published desktop packages.
