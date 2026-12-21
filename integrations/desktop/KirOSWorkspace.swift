@@ -389,7 +389,8 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
               session.terminal.processID == identity.pid, session.terminal.bridgeSessionID == identity.bridgeSessionID,
               !session.terminal.view.isHiddenOrHasHiddenAncestor,
               let window = session.terminal.view.window, window.isKeyWindow else { return false }
-        return window === (session.window ?? view.window)
+        return window === (session.window ?? view.window) &&
+            familyTerminalHasFocus(session.terminal.view, in: window)
     }
 
     func permitsTerminalControl(in paneID: UUID) -> Bool {

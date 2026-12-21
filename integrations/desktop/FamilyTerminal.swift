@@ -162,7 +162,11 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if view.url == nil && !view.isLoading && !closed {
             view.loadFileURL(document, allowingReadAccessTo: document.deletingLastPathComponent())
         }
-        if focus { view.window?.makeFirstResponder(view) }
+        if focus {
+            guard let window = view.window, window.makeFirstResponder(view),
+                  familyTerminalHasFocus(view, in: window) else { return }
+            if ready { view.evaluateJavaScript("terminal.focus()", completionHandler: nil) }
+        }
     }
 
     private func pasteFromClipboard(_ text: String) {
@@ -232,6 +236,9 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
               let body = message.body as? [String: Any] else { return }
         if body.count == 1, body["ready"] as? Bool == true, !ready {
             ready = true
+            if familyTerminalHasFocus(view, in: view.window) {
+                view.evaluateJavaScript("terminal.focus()", completionHandler: nil)
+            }
             start()
         } else if body.count == 1, let text = body["input"] as? String,
                   session != nil, allowsInput(), let data = text.data(using: .utf8), data.count <= 65536 {
@@ -358,7 +365,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     }
 
     private var canShowInbox: Bool {
-        guard !closed, allowsWorkerInbox(), processConfirmed, bridgeSessionID != nil,
+        guard !closed, allowsWorkerInbox(), allowsInput(), processConfirmed, bridgeSessionID != nil,
               let window = view.window, window.isVisible, !window.isMiniaturized else { return false }
         return !view.isHiddenOrHasHiddenAncestor && view.visibleRect.width > 0 && view.visibleRect.height > 0
     }
@@ -566,6 +573,12 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 reply(result)
             }
         case "bridge.input":
+            // Read-only observation can run off focus. Writes must recheck the selected surface.
+            let allowed = {
+                self.canControlTerminal && self.allowsInput() &&
+                    ProcessInfo.processInfo.systemUptime < transportDeadline - 0.05
+            }
+            guard allowed() else { reply(["error": "session_selection_changed"]); return }
             if let key = request["key"] as? String, let cursor = request["cursor"] as? String {
                 let modelLabel = request["model_label"] as? String
                 if modelLabel != nil && !allowsModelPickerKeys {
@@ -705,4 +718,14 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         close()
         onFailure?()
     }
+}
+
+@MainActor
+func familyTerminalHasFocus(_ terminal: NSView, in expected: NSWindow?) -> Bool {
+    guard let window = terminal.window, window === expected,
+          NSApp.isActive, window.isKeyWindow, window.isOnActiveSpace,
+          window.isVisible, !window.isMiniaturized,
+          !terminal.isHiddenOrHasHiddenAncestor, !terminal.visibleRect.isEmpty,
+          let responder = window.firstResponder as? NSView else { return false }
+    return responder === terminal || responder.isDescendant(of: terminal)
 }

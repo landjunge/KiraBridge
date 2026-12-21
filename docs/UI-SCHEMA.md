@@ -664,3 +664,5 @@ frames and status dots separate from the agent stripe. KirOS uses the canonical
 lowercase UUID. ThreadDeskFamilyView repeats the thread key on list, links and title.
 The selected product frame and Showbox tabs use the host brand. Status text,
 keyboard focus and other independent state indicators remain visible.
+
+Manual KirOS input requires the selected pane and an active visible key window with the terminal or its WebKit content as first responder. Focus requests are checked. Background PTY control alone gives no proof of visible focus.
