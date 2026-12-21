@@ -74,6 +74,32 @@ def load_pinned_tollgate(settings):
     return tollgate
 
 
+def _local_budget_host():
+    import sys
+
+    return sys.platform == "darwin"
+
+
+def require_paid_contract(settings):
+    """Check the local ledger role and capabilities before any reservation or limit update."""
+    import inspect
+
+    if not _local_budget_host():
+        raise ValueError("catalog-only host")
+    load_pinned_tollgate(settings)
+    from tollgate.workflow_control import Quote, WorkflowControl
+
+    try:
+        inspect.signature(Quote).bind(*([None] * 6), credential_ref_sha256=None)
+        for method in ("reserve", "reserve_after_denial", "dispatch"):
+            operation = getattr(WorkflowControl, method, None)
+            if not callable(operation):
+                raise ValueError("incomplete paid contract")
+            inspect.signature(operation).bind(None, None, None)
+    except TypeError as exc:
+        raise ValueError("incompatible paid contract") from exc
+
+
 def load_pinned_agent_gate(settings):
     """Load tollgate.agent_gate only from the pinned, fingerprint-checked package."""
     load_pinned_tollgate(settings)
@@ -118,6 +144,9 @@ def write_budget_policy(settings, arguments):
     from pydantic import ValidationError
 
     from kirabridge.bridge_core.models import BridgeError
+
+    if not _local_budget_host():
+        raise BridgeError("tollgate_catalog_only", "This host provides catalog data only")
 
     try:
         load_pinned_tollgate(settings)
@@ -171,6 +200,10 @@ def worker_budget(
         raise BridgeError(
             "tollgate_worker_budget_unbound", "No TollGate budget is bound to this worker"
         )
+    if not _local_budget_host():
+        raise BridgeError("tollgate_catalog_only", "This host provides catalog data only")
+    if not lane.accounts or len(set(lane.accounts.values())) != len(lane.accounts):
+        raise BridgeError("tollgate_worker_budget_unbound", "Ambiguous account binding")
     profile = config.agents.get(lane.profile)
     if profile is None or profile.kind != "openrouter_api":
         raise BridgeError("tollgate_worker_budget_unbound", "The worker API profile is unavailable")
@@ -186,7 +219,7 @@ def worker_budget(
         raise BridgeError("tollgate_worker_budget_changed", "The worker budget binding changed")
 
     try:
-        load_pinned_tollgate(settings)
+        require_paid_contract(settings)
         from tollgate.workflow_control import ControlError, WorkflowControl, WorkflowScope
 
         control = WorkflowControl()

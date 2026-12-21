@@ -69,6 +69,8 @@ class KirosOpenRouterAuthority:
         account = access.get("accessID")
         if access.get("providerID") != "openrouter" or account not in lane.accounts:
             return None
+        if len(set(lane.accounts.values())) != len(lane.accounts):
+            return None
         return member_id, lane, account, lane.accounts[account]
 
     def selectable_models(self, session, profile):

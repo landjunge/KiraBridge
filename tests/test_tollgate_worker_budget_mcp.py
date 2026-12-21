@@ -149,3 +149,8 @@ async def test_worker_budget_mcp_requires_approval_and_never_reapplies_the_write
             assert control.status(scope)["budgets"] == [
                 {**before_replay["budgets"][0], "limit": 5_000_000, "available": 5_000_000},
             ]
+
+
+@pytest.fixture(autouse=True)
+def local_ledger_role(monkeypatch):
+    monkeypatch.setattr("kirabridge.agent_manager.tollgate_gate._local_budget_host", lambda: True)
