@@ -28,3 +28,29 @@ Die Standardausgabe des ersten Befehls ist der JSON-Bericht. [result.json](resul
 3. **Kalender** bewertet konkrete synthetische Vorkommen im offenen Zeitintervall nach dem Stichtag bis vor dem siebten Folgetag zur gleichen Uhrzeit. Gleichstand bleibt mehrdeutig. Ausgefallene Vorkommen sind als abgesagt modelliert. EventKit-Serienauflösung bleibt offen. Erst im isolierten Profil mit vorhandenem Vollzugriff die feste Testkalender-ID auflösen. Ausschließlich diesen Kalender an EventKit übergeben. Weder nil noch eine Gesamtabfrage verwenden.
 
 Für alle drei Wege bleibt die gezielte AX-Kontrolle ein separater Ausweichweg mit vorhandenen Rechten und bestätigtem Testfenster. Keine Zuordnung allein anhand von Koordinaten oder Titeln. Frühere ICS-, HTML- und Menüprüfungen bestätigen diese drei Funktionen nicht.
+
+## Separater Stopptest zu #9–13
+
+Nur die neuen Fälle mit `python3.11 -B -S stop_cases.py` aus diesem Ordner ausführen.
+[stop_result.json](stop_result.json) enthält das Protokoll im Format `target-stop/1`.
+Exit 0 bedeutet, dass auch alle vorgeschriebenen Stopps und offenen Ergebnisse
+erkannt wurden. Die beiden Bestätigungen beziehen sich ausschließlich auf das
+synthetische Modell. App- und OS-Build bleiben in dieser Simulation leer.
+
+`stop_probe.probe` erhält die erwartete Zielidentität und drei fest im Code
+verdrahtete Funktionen. `focus` liefert die aktive Bindung, `perform` übernimmt
+den einzigen Ausführungsversuch, `read` erhebt einen neuen Messwert unabhängig
+von der Aufrufquittung. Das Ziel umfasst App, PID, Fenster, Tab und Dokument
+oder Ordner. Der Titel dient nur zur Darstellung. Ein Zähler macht beobachtete
+Wechsel auch nach der Rückkehr zur selben Ansicht erkennbar. Unbeobachtete
+Wechsel zwischen zwei Messungen kann diese Probe nicht ausschließen.
+Die Obergrenze von einem Aufruf gilt pro Probe. Es gibt keine Wiederholung
+oder alternative Eingabe bei ungewissem Ausgang.
+
+Die Finder-Simulation trennt den NSWorkspace-Aufruf von der Abfrage der aktiven
+Ansicht und ihrer Auswahl. Eine Bestätigung verlangt den gebundenen Ordner
+sowie genau eine passende URL und Datei-ID. Beim echten Test zusätzlich die
+Sichtbarkeit und Zeitgrenze aus #9 prüfen. Für einen späteren Windows-Piloten
+dieselbe Probe mit Prozess, HWND, Tab und Ordner bzw. Dokument belegen.
+Für Explorer sind Shell-Aufruf und Auswahl der gebundenen Ansicht getrennte
+Schritte. Windows-Adapter und eine echte Geräteabnahme bleiben offen.
