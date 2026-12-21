@@ -515,6 +515,8 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 ## Technical documentation
 
+Input-only completion reports submitted. It does not confirm work or a reply. OpenRouter progress distinguishes preparation, attempt and HTTP acceptance.
+
 Manual workers must claim an assignment before completing it. If you claim through a CLI session, complete the work from that same active session. An archived session can still acknowledge earlier deliveries. Linked KirOS members require a registry that supports exclusive claims.
 
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)

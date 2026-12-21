@@ -618,17 +618,17 @@ class OpenRouterAdapter:
                     "agent": args.agent,
                     "adapter": "openrouter_api",
                     "model": model,
-                    "event": "provider_request_prepared"
-                    if get_key or not is_free
-                    else "provider_request_sent",
+                    "event": "provider_request_prepared",
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
                 if is_free:
-                    raw = await self._post_chat(client, body, config, get_key=get_key)
+                    raw = await self._post_chat(
+                        client, body, config, progress, request_evidence, get_key=get_key
+                    )
                 else:
 
-                    async def send(credential_ref, *, body=body):
+                    async def send(credential_ref, *, body=body, evidence=request_evidence):
                         expected = selected_reference
                         if (
                             expected is None
@@ -640,7 +640,9 @@ class OpenRouterAdapter:
                                 "tollgate_required",
                                 "Paid OpenRouter access differs from reservation",
                             )
-                        return await self._post_chat(client, body, config, get_key=get_key)
+                        return await self._post_chat(
+                            client, body, config, progress, evidence, get_key=get_key
+                        )
 
                     dispatch_args = {
                         "task": task,
@@ -957,12 +959,13 @@ class OpenRouterAdapter:
     def _bounded_string(value, limit):
         return value[:limit] if isinstance(value, str) else None
 
-    async def _post_chat(self, client, body, config, *, get_key=None):
+    async def _post_chat(self, client, body, config, progress, evidence, *, get_key=None):
         key = await get_key() if get_key else _credential(config)
         if get_key and key in json.dumps(body, ensure_ascii=False):
             raise BridgeError("agent_auth", "OpenRouter credential appears in the request body")
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         try:
+            await progress({**evidence, "event": "provider_request_attempted"})
             async with client.stream(
                 "POST", OPENROUTER_CHAT_API, headers=headers, json=body
             ) as response:
@@ -987,6 +990,7 @@ class OpenRouterAdapter:
                         }.get(status, "provider"),
                     }
                     raise error
+                await progress({**evidence, "event": "provider_request_accepted"})
                 raw = await _bounded_body(response, _MAX_RESPONSE_BYTES)
                 if get_key:
                     try:
