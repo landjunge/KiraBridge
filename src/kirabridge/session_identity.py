@@ -58,7 +58,12 @@ def _hash(key: str) -> str:
 
 
 def issue(
-    store, principal: str, agent: str, *, launch_task_id: str | None = None
+    store,
+    principal: str,
+    agent: str,
+    *,
+    launch_task_id: str | None = None,
+    data_dir: Path | None = None,
 ) -> tuple[str, str]:
     """A new, never reused session id for this agent and its key (returned once)."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,40}", agent):
@@ -82,7 +87,19 @@ def issue(
             "ON CONFLICT(agent) DO UPDATE SET last=excluded.last",
             (agent, number),
         )
-        session_id = f"{agent}#{number}"
+    # Commit the number first so even an interrupted delivery cannot reuse
+    # a credential path. The identity becomes visible only after provisioning.
+    session_id = f"{agent}#{number}"
+    if not SESSION_ID.fullmatch(session_id):
+        raise BridgeError("session_unavailable", "Session range exhausted")
+    with store.transaction() as db:
+        if (
+            launch_task_id is not None
+            and db.execute(
+                "SELECT 1 FROM host_session_launches WHERE task_id=?", (launch_task_id,)
+            ).fetchone()
+        ):
+            raise BridgeError("session_launch_exists", "This launch already has a session")
         db.execute(
             "INSERT INTO host_sessions(id,principal,agent,key_sha256,state,created) "
             "VALUES(?,?,?,?,'active',?)",
@@ -93,6 +110,8 @@ def issue(
                 "INSERT INTO host_session_launches(session_id,task_id) VALUES(?,?)",
                 (session_id, launch_task_id),
             )
+        if data_dir is not None:
+            write_file(credential_path(data_dir, session_id), session_id, key)
     return session_id, key
 
 

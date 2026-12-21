@@ -110,20 +110,21 @@ def _require_session_owner(current, session_id=None):
 
 
 async def _register_session(registry, record, claim, config, call):
-    if registry is None:
-        return
-    if claim is None:
-        try:
-            registry.register_external(record)
-        except Exception:
-            # Older KirOS versions support only best-effort registration.
-            pass
+    if not record.get("member_id"):
+        # Standalone sessions have no workspace member to reserve.
         return
     try:
+        if registry is None or claim is None:
+            raise BridgeError("identity_unavailable", "KirOS requires an exclusive registry")
         current = claim(record)
-        if current is None:
+        if not isinstance(current, dict):
             raise BridgeError("identity_unavailable", "KirOS could not register the session")
         _require_session_owner(current, record["id"])
+        if any(
+            current.get(k) != record[k]
+            for k in ("owner", "cli", "team_id", "member_id", "bridge_session")
+        ) or current.get("state") not in {"starting", "running"}:
+            raise BridgeError("identity_unavailable", "KirOS registration mismatch")
     except Exception:
         # A concurrent owner won, or the registry could not establish ownership.
         # The unreturned credential must never reach a child.
@@ -177,6 +178,8 @@ async def prepare(
     if cli in config.principals:
         registry = _host_registry()
         claim = getattr(registry, "claim_external", None) if member_id else None
+        if member_id and not callable(claim):
+            raise BridgeError("identity_unavailable", "KirOS requires an exclusive registry")
         if claim is not None:
             _require_session_owner(
                 registry.find_active(registry.read_registry(), str(team), member_id)

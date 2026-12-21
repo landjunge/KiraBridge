@@ -912,6 +912,10 @@ def test_manual_completion_skips_unusable_report_route(domain, route):
     request = TeamWorkComplete(
         team_id="test-team", work_id=item["id"], result="Done", idempotency_key="manual-report"
     )
+    domain.work_claim(
+        item["assignee"],
+        TeamWorkClaim(team_id="test-team", work_id=item["id"], idempotency_key="route-claim"),
+    )
     assert domain.work_complete(item["assignee"], request)["state"] == "completed"
     events = domain.events("local", "test-team")["events"]
     finished = [event for event in events if event["kind"] == "team.work_completed"]
@@ -924,6 +928,10 @@ def test_manual_completion_route_rolls_back_with_completion_event(domain, monkey
     request = TeamWorkComplete(
         team_id="test-team", work_id=item["id"], result="Done", idempotency_key="manual-report"
     )
+    domain.work_claim(
+        "local",
+        TeamWorkClaim(team_id="test-team", work_id=item["id"], idempotency_key="rollback-claim"),
+    )
     event = domain._event
 
     def fail_after_event(*args, **kwargs):
@@ -934,7 +942,7 @@ def test_manual_completion_route_rolls_back_with_completion_event(domain, monkey
         patch.setattr(domain, "_event", fail_after_event)
         with pytest.raises(RuntimeError, match="fixture failure"):
             domain.work_complete("local", request)
-    assert domain.work_get("local", "test-team", item["id"])["state"] == "queued_manual"
+    assert domain.work_get("local", "test-team", item["id"])["state"] == "accepted_manual"
     assert not any(
         e["kind"] == "team.work_completed" for e in domain.events("local", "test-team")["events"]
     )
@@ -1147,6 +1155,12 @@ def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byt
     for index in range(21):
         item = domain.delegate(
             "codex", work(assignee="chatgpt", idempotency_key=f"context-{index}")
+        )
+        domain.work_claim(
+            "chatgpt",
+            TeamWorkClaim(
+                team_id="test-team", work_id=item["id"], idempotency_key=f"context-claim-{index}"
+            ),
         )
         domain.work_complete(
             "chatgpt",
@@ -1804,3 +1818,27 @@ def test_qwen_owned_idle_resume_revalidates_seal_and_generation(domain, fault):
         domain.config.agents["codex"].model = "other"
     with pytest.raises(BridgeError):
         proof.validate_effect(task, args, profile)
+
+
+def test_same_session_claim_required_at_completion(domain):
+    from kirabridge.session_identity import end, issue
+
+    item = domain.delegate("codex", work(assignee="chatgpt"))
+    first, _ = issue(domain.store, "chatgpt", "chatgpt")
+    second, _ = issue(domain.store, "chatgpt", "chatgpt")
+    claim = TeamWorkClaim(team_id="test-team", work_id=item["id"], idempotency_key="accepted")
+    done = TeamWorkComplete(
+        team_id="test-team", work_id=item["id"], result="ok", idempotency_key="completed"
+    )
+    with pytest.raises(BridgeError):
+        domain.work_complete("chatgpt", done, session=first)
+    domain.work_claim("chatgpt", claim, session=first)
+    for wrong in (None, second):
+        with pytest.raises(BridgeError):
+            domain.work_claim("chatgpt", claim, session=wrong)
+        with pytest.raises(BridgeError):
+            domain.work_complete("chatgpt", done, session=wrong)
+    end(domain.store, first)
+    with pytest.raises(BridgeError):
+        domain.work_complete("chatgpt", done, session=first)
+    assert domain.work_get("local", "test-team", item["id"])["state"] == "accepted_manual"

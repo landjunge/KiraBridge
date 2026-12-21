@@ -225,6 +225,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 ## Technische Dokumentation
 
+Manuelle Aufträge müssen vor dem Abschluss angenommen werden. Wer einen Auftrag in einer CLI-Sitzung annimmt, schließt ihn in derselben aktiven Sitzung ab. Archivierte Sitzungen können frühere Zustellungen weiterhin quittieren. Für verknüpfte KirOS-Mitglieder muss das Register eine exklusive Zuordnung unterstützen.
+
 - [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
 - [CoreMIDI](docs/COREMIDI.md) und [MIDI-Router und virtuelles MCU-Pult](docs/MIDI-ROUTER-MCU.md) (optionales MIDI-Backend)

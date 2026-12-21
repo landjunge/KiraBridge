@@ -225,6 +225,8 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 ## Technical documentation
 
+Manual workers must claim an assignment before completing it. If you claim through a CLI session, complete the work from that same active session. An archived session can still acknowledge earlier deliveries. Linked KirOS members require a registry that supports exclusive claims.
+
 - [Technical reference and platform evidence](docs/README-REFERENCE.md)
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CoreMIDI](docs/COREMIDI.md) and [MIDI routing and virtual MCU control](docs/MIDI-ROUTER-MCU.md) (German, optional MIDI backend)

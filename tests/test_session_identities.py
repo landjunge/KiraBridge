@@ -424,6 +424,8 @@ async def test_archive_uses_exact_process_ownership_and_keeps_addressed_receipts
     assert rows[recovered]["lifecycle"] == rows[unbound]["lifecycle"] == "unknown"
     assert rows[legacy]["lifecycle"] == "unknown"
     assert verify(store, "codex", header) == reused
+    with pytest.raises(BridgeError):
+        domain.send("codex", message(idempotency_key="archived-send"), session=reused)
     assert domain.ack("codex", "test-team", answer["id"], session=reused)["acknowledged"]
 
 
@@ -495,3 +497,21 @@ def test_legacy_session_reader_preserves_schema_keys_and_id_counter(domain):
     ).fetchone()
     assert issue(store, "codex", "codex", launch_task_id="control-new")[0] == "codex#2"
     assert {row["id"] for row in sessions(store)} == {"codex#1", "codex#2"}
+
+
+def test_failed_provisioning_never_activates_or_reuses_identity(domain, tmp_path, monkeypatch):
+    from kirabridge import session_identity
+
+    def fail(*args):
+        raise OSError("synthetic delivery error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(session_identity, "write_file", fail)
+        with pytest.raises(OSError):
+            issue(domain.store, "codex", "codex", launch_task_id="control-test", data_dir=tmp_path)
+    assert sessions(domain.store, "codex") == []
+    identity, _ = issue(
+        domain.store, "codex", "codex", launch_task_id="control-test", data_dir=tmp_path
+    )
+    assert identity == "codex#2"
+    assert session_identity.credential_path(tmp_path, identity).stat().st_mode & 0o077 == 0
