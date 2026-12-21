@@ -164,6 +164,16 @@ async function run() {
     assert.equal(await native.locator("html").getAttribute("data-showbox-theme"), "light");
     await native.locator(".showbox[data-showbox-app=kiros][data-showbox-state=ready]").waitFor();
     assert.equal(await native.locator(".showbox").getAttribute("data-showbox-seite"), "rechts");
+    const nativeChannels = [];
+    for (const app of ["kirabridge", "kiros"]) {
+      for (const side of ["links", "rechts"]) {
+        await native.goto(fixture.url + `/showbox-panel?app=${app}&seite=${side}&lang=en&theme=light`);
+        const panel = native.locator(`.showbox[data-showbox-app=${app}][data-showbox-seite=${side}][data-showbox-state=ready]`);
+        await panel.waitFor();
+        if (!live) assert.equal(await panel.getAttribute("data-showbox-campaign"), `${app}-${side}`);
+        nativeChannels.push(`${app}/${side}`);
+      }
+    }
     const hostSource = await readFile(join(root, "integrations/desktop/tauri/FamilyTauriProductShell.swift"), "utf8");
     const presentation = hostSource.split('private static let presentationScript = """')[1].split('"""')[0];
     const tauriConsole = await context.newPage();
@@ -209,7 +219,7 @@ async function run() {
     assert.equal(await tauriConsole.evaluate(() => window.__kbFamilySwitch), undefined);
 
     console.log(JSON.stringify({ live, kirabridge: normal,
-      panelWidths, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
+      panelWidths, nativeChannels, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
       tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
       localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {
