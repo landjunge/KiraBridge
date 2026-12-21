@@ -9,6 +9,7 @@ const labels = {
 let currentApp = "kirabridge";
 let rails = [];
 let lastKirOSStatus = null;
+let helpReference;
 
 function element(tag, attributes = {}) {
   const item = document.createElement(tag);
@@ -146,13 +147,14 @@ function updateRail(rail) {
   rail.showboxTab.textContent = name;
   rail.name.textContent = name;
   rail.aside.dataset.familyShowboxApp = currentApp;
-  rail.tabs.hidden = !rail.enabled.checked;
-  rail.regular.hidden = rail.showing;
+  const helping = rail.side === "links" && helpReference?.enabled;
+  rail.tabs.hidden = helping || !rail.enabled.checked;
+  rail.regular.hidden = helping || rail.showing;
   rail.regularTab.setAttribute("aria-selected", String(!rail.showing));
   rail.showboxTab.setAttribute("aria-selected", String(rail.showing));
   rail.regularTab.tabIndex = rail.showing ? -1 : 0;
   rail.showboxTab.tabIndex = rail.showing ? 0 : -1;
-  const playerVisible = rail.enabled.checked && rail.showing && panelVisible(rail);
+  const playerVisible = !helping && rail.enabled.checked && rail.showing && panelVisible(rail);
   rail.content.hidden = !playerVisible;
   if (!playerVisible) {
     unloadFrame(rail);
@@ -172,8 +174,9 @@ function switchApp(app) {
   for (const rail of rails) {
     rail.enabled.checked = readPreference(rail.side, "visible") !== "false";
     rail.showing = rail.enabled.checked && readPreference(rail.side, "open") === "true";
-    updateRail(rail);
   }
+  helpReference?.setAvailable(app === "kirabridge");
+  for (const rail of rails) updateRail(rail);
 }
 
 if (settings && window.__kbNativeFamilyShowboxes === true) settings.hidden = true;
@@ -181,6 +184,7 @@ if (settings && window.__kbNativeFamilyShowboxes === true) settings.hidden = tru
 if (workspace && settings && !settings.hidden && !document.documentElement.classList.contains("native-shell")) {
   rails = layout.map(createRail);
   function localize() {
+    helpReference?.localize(document.documentElement.lang);
     settings.querySelector("h3").textContent = (labels[document.documentElement.lang] ?? labels.de).settings;
     updateStatus();
     for (const rail of rails) updateRail(rail);
@@ -204,4 +208,12 @@ if (workspace && settings && !settings.hidden && !document.documentElement.class
   });
   switchApp(workspace.dataset.familyWorkspaceApp ?? "kirabridge");
   localize();
+  if (new URLSearchParams(location.search).get("showbox-help") === "reference") {
+    const { attachActiveHelpReference } = await import("./showbox-active-help.mjs");
+    const header = document.querySelector(".kb-top-chrome");
+    if (header?.querySelector(".kb-header-actions")) {
+      helpReference = attachActiveHelpReference(header, rails[0].aside, () => updateRail(rails[0]));
+      helpReference.setAvailable(currentApp === "kirabridge");
+    }
+  }
 }

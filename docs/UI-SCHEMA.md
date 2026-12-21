@@ -631,3 +631,39 @@ error, and empty states. Record the outer-frame and content dimensions separatel
 Manual KirOS input requires the selected pane and an active visible key window with the terminal or its WebKit content as first responder. Focus requests are checked. Background PTY control alone gives no proof of visible focus.
 
 OpenRouter model choices expose configured paid routes in blocked_models with reason tollgate_required. Only verified free routes are selectable on rc88.
+
+### Showbox-Aktivhilfe im KiraBridge-Browser · Referenz
+
+Die isolierte Browser-Referenz wird am bestehenden KiraBridge-Console-Endpunkt
+mit `?showbox-help=reference` angeboten. Der Schalter **Aktivhilfe** sitzt in
+der Kopfzeile. Er ist in der Referenz anfangs ausgeschaltet. Beim Einschalten
+nimmt die Hilfe vorübergehend den bestehenden linken Showbox-Bereich ein.
+Ein Ausschalten stellt die zuvor gewählte linke Ansicht wieder her. Beim
+Wechsel aus KiraBridge wird die Hilfe geschlossen.
+
+Die drei Schichten des vorhandenen Showbox-Renderers zeigen in der Referenz
+Zweck, Bedienschritte sowie sichtbares Ergebnis und Fehlerhinweis. Die
+Schichten fließen im schmalen Bereich untereinander. Die Referenz hat
+keinen eigenen Feed, Medienabruf oder gespeicherten Zustandszeiger.
+
+| Bedienelement im Host | Stabile Hilfe-ID |
+| --- | --- |
+| Kopfzeile, Schaltfläche Rechte | `kirabridge.header.permissions` |
+| Kopfzeile, Schaltfläche Einstellungen | `kirabridge.header.settings` |
+| Kopfzeile, Dienststatus (`role=status`) | `kirabridge.header.service-status` |
+
+`showbox-active-help.mjs` führt das nach App gruppierte Hilferegister.
+Der Kopfzeilen-Adapter bindet einen Eintrag nur bei einem eindeutigen
+Selektor im Host-Bereich. Pointer und Fokus liefern ausschließlich ID
+und Herkunft an die Hilfe. Die Fachaktionen und ihre Click-Handler
+bleiben beim Host. Der Statuspunkt ist während der aktiven Hilfe per
+Tab erreichbar. Verlassen ohne verbleibenden Fokus zeigt die
+Standardhilfe. Die Auswahlliste in der Showbox ist ein bewusster
+Aufruf für Touch und lässt sich auch per Tastatur bedienen.
+
+Prüfung mit `node tests/showbox_active_help_browser_probe.cjs`,
+vorhandener Playwright-Installation und für die Console-Fixture
+geeignetem Python. Der Test verwendet die echte Console-Kopfzeile mit
+synthetischem Fixture-Zustand und blockiert externe Browser-Anfragen.
+Die Referenz ist als Browserpfad geprüft. Die native Desktop-Bridge
+ist ein weiterer Integrationsschritt.
