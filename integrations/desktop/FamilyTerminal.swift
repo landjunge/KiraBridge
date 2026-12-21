@@ -91,7 +91,11 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if view.url == nil && !view.isLoading && !closed {
             view.loadFileURL(document, allowingReadAccessTo: document.deletingLastPathComponent())
         }
-        if focus { view.window?.makeFirstResponder(view) }
+        if focus {
+            guard let window = view.window, window.makeFirstResponder(view),
+                  familyTerminalHasFocus(view, in: window) else { return }
+            if ready { view.evaluateJavaScript("terminal.focus()", completionHandler: nil) }
+        }
     }
 
     // Transferring the retained view is independent of closing the owned child.
@@ -153,6 +157,9 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
               let body = message.body as? [String: Any] else { return }
         if body.count == 1, body["ready"] as? Bool == true, !ready {
             ready = true
+            if familyTerminalHasFocus(view, in: view.window) {
+                view.evaluateJavaScript("terminal.focus()", completionHandler: nil)
+            }
             start()
         } else if body.count == 1, let text = body["input"] as? String,
                   session != nil, allowsInput(), let data = text.data(using: .utf8), data.count <= 65536 {
@@ -288,4 +295,14 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         close()
         onFailure?()
     }
+}
+
+@MainActor
+func familyTerminalHasFocus(_ terminal: NSView, in expected: NSWindow?) -> Bool {
+    guard let window = terminal.window, window === expected,
+          NSApp.isActive, window.isKeyWindow, window.isOnActiveSpace,
+          window.isVisible, !window.isMiniaturized,
+          !terminal.isHiddenOrHasHiddenAncestor, !terminal.visibleRect.isEmpty,
+          let responder = window.firstResponder as? NSView else { return false }
+    return responder === terminal || responder.isDescendant(of: terminal)
 }

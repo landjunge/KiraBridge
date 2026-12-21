@@ -237,6 +237,8 @@ Manual workers must claim an assignment before completing it. If you claim throu
 - [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
+KirOS checks the selected terminal and the active input field before forwarding manual input.
+
 ## License
 
 [Netzwerkpunkt Personal Use License 1.0](LICENSE)

@@ -493,3 +493,5 @@ error, and empty states. Record the outer-frame and content dimensions separatel
 - Run `python tests/console_return_browser_probe.py --case catalog_status --case catalog_status_native` with Playwright to check catalog states, keyboard input and DE/EN in isolated browser and embedded-content fixtures.
 - Compare the wide capture with the [1728 × 1240 Agent Authority reference](evidence/family-console-p1-20261126/agent-authority-reference-20261012.png). The reference supplies the Family header, compact controls, and split geometry. KiraBridge supplies its own cards and tools.
 - ThreadDesk references are **KiraBridge Arbeiten** `ba619be9cbf4`, decision `06c66a448aa1`, and **Agent Authority Arbeiten** `dc7564478949`, reference `3f91e047ba0b`.
+
+Manual KirOS input requires the selected pane and an active visible key window with the terminal or its WebKit content as first responder. Focus requests are checked. Background PTY control alone gives no proof of visible focus.
