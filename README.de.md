@@ -537,6 +537,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 ## Technische Dokumentation
 
+Eine reine Eingabe meldet submitted. Arbeit und Antwort bleiben unbestätigt. OpenRouter unterscheidet Vorbereitung, Versuch und HTTP-Annahme.
+
 Manuelle Aufträge müssen vor dem Abschluss angenommen werden. Wer einen Auftrag in einer CLI-Sitzung annimmt, schließt ihn in derselben aktiven Sitzung ab. Archivierte Sitzungen können frühere Zustellungen weiterhin quittieren. Für verknüpfte KirOS-Mitglieder muss das Register eine exklusive Zuordnung unterstützen.
 
 - [Technische Referenz und Plattformnachweise](docs/README-REFERENCE.de.md)
