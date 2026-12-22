@@ -199,6 +199,8 @@ for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+The development macOS bundle uses dedicated, padded KirOS artwork for the Dock while preserving the original full-bleed Family header icon.
+
 ## Downloads
 
 The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter models are blocked even when a price limit is configured.

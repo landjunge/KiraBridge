@@ -199,6 +199,8 @@ markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie brauch
 eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
 sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+Das macOS-Entwicklungspaket verwendet für KirOS ein eigenes Dock-Symbol mit Rand und lässt das randfüllende Symbol in der Family-Kopfleiste unverändert.
+
 ## Downloads
 
 Dem rc88-Adapter fehlt die kontogebundene TollGate-Reservierung. Kostenpflichtige OpenRouter-Modelle bleiben auch mit gesetzter Preisgrenze gesperrt.

@@ -212,6 +212,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     icon_fixture.write_bytes(icon_bytes)
     # The reused family header resolves its product icons from the bundle, driven by the
     # pinned shared manifest; both must be bundled byte-identically.
+    (root / "assets/dock/KirOS-dock.icns").write_bytes(b"padded-dock")
     asset_source = Path(__file__).resolve().parents[1] / "src/kirabridge/console_assets"
     asset_bytes = {
         name: (asset_source / name).read_bytes() for name in builder.PRODUCT_HEADER_ASSETS
@@ -319,7 +320,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert kiros_info["KiraBridgeSourceCommit"] == commit
     assert "KiraBridgeSystemProtocol" not in kiros_info
     assert (kiros / "Contents/MacOS/KirOS").read_bytes() == b"compiled-fixture"
-    assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"raster-fixture"
+    assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"padded-dock"
     for path in kiros.rglob("*"):
         if path.is_file():
             expected_mode = (
