@@ -14,8 +14,14 @@ jobs:
         include:
           - os: macos-15
             runner: macos-15
+            system: Darwin
+            arch: arm64
+            approval: KB_ARM_CANDIDATE_SHA
           - os: ubuntu-24.04-container-on-debian-13
             runner: kirabridge-linux-smoke
+            system: Linux
+            arch: x86_64
+            approval: KB_LINUX_CANDIDATE_SHA
     runs-on: ${{ matrix.runner }}
     env:
       UV_PYTHON: '3.11'
@@ -34,6 +40,11 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/kb-release.XXXXXXXX")
           printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Require approved installation source
+        id: source
+        env:
+          APPROVED_SHA: ${{ vars[matrix.approval] }}
+        run: bash scripts/check_build_source.sh ${{ matrix.system }} ${{ matrix.arch }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
         with:

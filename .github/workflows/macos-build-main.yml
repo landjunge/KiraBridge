@@ -1,5 +1,5 @@
 name: macOS package on main
-# Every push to main builds the installable macOS package of that exact commit on
+# Each approved main commit can build the installable macOS package of that exact commit on
 # GitHub and keeps it as an artifact. Workers download it (scripts/fetch_release.py)
 # instead of building locally. The heavy install/upgrade/rollback acceptance stays
 # in "macOS package acceptance" (manual). Release assets are untouched, so
@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   # One group per commit, never cancelled: GitHub keeps only one pending run per
-  # group, so a shared group would drop queued commits. Every main commit gets its artifact.
+  # group, so a shared group would drop queued commits. Approval is per commit.
   group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
@@ -21,6 +21,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Require approved installation source
+        id: source
+        env:
+          APPROVED_SHA: ${{ vars.KB_INTEL_PACKAGE_SHA }}
+        run: bash scripts/check_build_source.sh Darwin x86_64
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.11'

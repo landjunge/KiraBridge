@@ -11,11 +11,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        include:
+          - os: macos-15-intel
+            arch: x86_64
+            approval: KB_INTEL_ACCEPTANCE_SHA
+          - os: macos-15
+            arch: arm64
+            approval: KB_ARM_ACCEPTANCE_SHA
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Require approved installation source
+        id: source
+        env:
+          APPROVED_SHA: ${{ vars[matrix.approval] }}
+        run: bash scripts/check_build_source.sh Darwin ${{ matrix.arch }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.11'
@@ -47,7 +58,7 @@ jobs:
           --previous-wheel dist/previous/kirabridge-0.8.0rc84-py3-none-any.whl
           --previous-commit d0cacf4428b53cf4280fe9a39e1fd57bb83422c4
       - name: Collect isolated package acceptance report
-        if: ${{ !cancelled() && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
         continue-on-error: true
         env:
           KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
@@ -79,7 +90,7 @@ jobs:
             --release-evidence dist/accept-ci-rc15/evidence.json \
             --output dist/accept-ci-rc15/normalized
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !cancelled() && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
         with:
           name: KiraBridge-macos-${{ matrix.os }}
           path: |
