@@ -589,8 +589,21 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
         assert (await submit("foreign"))["error"]["code"] == "session_unauthorized"
         assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
 
+        assert (await submit("bound"))["error"]["code"] == "credential_session_required"
+        from kirabridge.session_identity import record_launch
+
+        with bridge.store.transaction() as db:
+            db.execute(
+                "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,"
+                "state,created,updated) "
+                "VALUES('synthetic-launch','local','synthetic-launch','hash','session.open','{}','running',1,1)"
+            )
+            record_launch(
+                bridge.store, "synthetic-launch", {"pid": 42, "boot": "boot-fixture", "birth": "12"}
+            )
+            db.execute("UPDATE tasks SET state='completed' WHERE id='synthetic-launch'")
         created = await submit("bound")
-        assert created["id"] == task.task_id and created["state"] == "created"
+        assert created.get("id") == task.task_id and created.get("state") == "created", created
         assert (await submit("bound"))["id"] == task.task_id
         assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
         assert bridge.tasks.credential_session(task.task_id, "local") == bound
@@ -618,7 +631,12 @@ async def test_named_openrouter_task_admission_binds_verified_session(http_bridg
         with pytest.raises(BridgeError, match="Original task session and route"):
             await bridge._execute_operation(stored, None, None)
         assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
-        assert bridge.store.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
+        assert (
+            bridge.store.db.execute(
+                "SELECT COUNT(*) FROM tasks WHERE operation='agent.execute'"
+            ).fetchone()[0]
+            == 1
+        )
 
 
 async def test_housekeeper_order_requires_bound_session_and_stable_order_id(http_bridge):

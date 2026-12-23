@@ -98,6 +98,18 @@ def _tollgate_catalog_reader(model, *, input_price="0.0498", output_price="0.199
     return Reader()
 
 
+def _scoped_catalogue():
+    catalog = _tollgate_catalog_reader(OPENROUTER_DEFAULT_MODEL, input_price="0", output_price="0")
+
+    async def read_provider(provider, model_ids):
+        assert provider == "openrouter"
+        result = await catalog.read_openrouter(model_ids)
+        result["models"][0]["capabilities"] = ["text"]
+        return result
+
+    return SimpleNamespace(read_provider=read_provider)
+
+
 async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monkeypatch):
     secret = "synthetic-request-key"
     monkeypatch.setenv("OPENROUTER_API_KEY", secret)

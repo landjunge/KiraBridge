@@ -171,15 +171,19 @@ class NativeAdmission:
         )
 
     def posted_wrapper(self, owner, reserved, task):
-        """Only explicit agent text can coexist with a posted visible command."""
+        """Explicit agent text or a bound Return may follow a posted, live wrapper."""
         args = task.get("args", {})
-        if (
-            task["operation"] != "session.input"
-            or not args.get("expected_agent_pid")
-            or args.get("key")
-            or not args.get("text")
-            or args["text"].lstrip().startswith("/")
-        ):
+        if task["operation"] != "session.input" or not args.get("expected_agent_pid"):
+            return None
+        if args.get("key"):
+            if (
+                args["key"] != "enter"
+                or not args.get("expected_cursor")
+                or args.get("text")
+                or not args.get("submit")
+            ):
+                return None
+        elif not args.get("text") or args["text"].lstrip().startswith("/"):
             return None
         wrapper = self.manager.store.get(owner, resolve_output=False)
         proof = wrapper.get("evidence") or {}

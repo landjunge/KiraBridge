@@ -380,10 +380,10 @@ def team_read(
 
 
 def observe(bridge, principal, **arguments):
-    """Capability-checked entry point used by the MCP tool, including the receive hook."""
+    """Capability-checked history for the operator; no delivery or acknowledgement."""
     bridge.security.principal(principal, OBSERVE_CAPABILITY)
-    result = overview(bridge.store.db, **arguments)
-    return _hook(bridge, principal, result)
+    result = overview(bridge.store.db, caller=principal, **arguments)
+    return _history(bridge, result)
 
 
 def _hook(bridge, principal, result, session=None):

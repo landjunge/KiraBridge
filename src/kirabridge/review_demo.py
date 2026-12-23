@@ -28,6 +28,24 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+async def read_history(call, identity, sent):
+    """Correlate this stage's exact record under the intended recipient's credentials."""
+    record = await call(identity, "message_get", message_id=sent["id"])
+    if (
+        record["recipient"] != identity
+        or any(
+            record[key] != sent[key]
+            for key in ("id", "conversation_id", "sender", "kind", "body", "reply_to")
+        )
+        or any(
+            record[key] is not None
+            for key in ("processing", "delivered", "receipt", "acknowledged")
+        )
+    ):
+        raise RuntimeError("Review history correlation failed")
+    return record
+
+
 class Demo:
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -35,11 +53,14 @@ class Demo:
         self.record = self.root / "evidence.json"
 
     async def call(self, identity, tool, **arguments):
-        async with MCPClientPool(call_timeout=15) as pool:
+        # Each stage starts isolated stdio peers, including a cold Python import.
+        async with MCPClientPool(call_timeout=60) as pool:
             await pool.connect(
                 Peer(
                     identity,
                     command=sys.executable,
+                    # The isolated stdio peer must run the same source as the demo.
+                    env={"PYTHONPATH": str(Path(__file__).resolve().parents[1])},
                     args=(
                         "-m",
                         "kirabridge.cli",
@@ -71,39 +92,6 @@ class Demo:
             },
         )
 
-    def receive(self, identity, sent):
-        """Read the exact MCP entry, then use the isolated demo's authorized observer."""
-        from kirabridge.bridge_core.bridge import Bridge
-        from kirabridge.bridge_core.config import load_config
-        from kirabridge.message_overview import observe
-
-        config = load_config(str(self.config))
-        if config.state_path.resolve() != self.root / "state":
-            raise RuntimeError("Demo state must remain inside its own directory")
-        bridge = Bridge(config)
-        try:
-            with bridge.store.transaction():
-                item = bridge.messages.get(identity, sent["id"])
-                if (
-                    item["recipient"] != identity
-                    or item["acknowledged"] is not None
-                    or any(
-                        item[field] != sent[field]
-                        for field in ("id", "seq", "sender", "conversation_id", "body")
-                    )
-                ):
-                    raise RuntimeError("Demo message does not match the outstanding request")
-                page = observe(
-                    bridge, identity, recipient=identity, after_direct=item["seq"] - 1, limit=1
-                )
-                if [row["id"] for row in page["items"]] != [sent["id"]] or page[
-                    "acknowledged_by_read"
-                ] != {"direct": [item["seq"]], "team": []}:
-                    raise RuntimeError("Demo receipt not confirmed")
-            return bridge.messages.get(identity, sent["id"])
-        finally:
-            bridge.store.close()
-
     def save(self, data):
         self.record.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
@@ -111,10 +99,7 @@ class Demo:
         if stage == "start":
             self.root.mkdir(mode=0o700)  # refuse overwrite/reuse of any existing demo
             state = json.dumps(str(self.root / "state"))
-            policy = (
-                f"data_dir = {state}\n[team]\n"
-                "auto_ack_on_observe = ['user', 'codex', 'grok-sim']\n[agents]\n"
-            )
+            policy = f"data_dir = {state}\n[agents]\n"
             for identity, peers in [
                 ("user", ["codex"]),
                 ("codex", ["user", "grok-sim"]),
@@ -122,8 +107,7 @@ class Demo:
             ]:
                 policy += (
                     f"[principals.{identity}]\napproval_mode = 'automatic'\n"
-                    "capabilities = ['message.send', 'message.read', 'message.ack', "
-                    "'messages.observe']\n"
+                    "capabilities = ['message.send', 'message.read', 'message.ack']\n"
                     f"message_peers = {json.dumps(peers)}\n"
                 )
             self.config.write_text(policy)
@@ -131,12 +115,12 @@ class Demo:
             request = await self.send(
                 "user", "codex", "demo-work", "user-work", PROMPT, kind="work"
             )
-            delivered = self.receive("codex", request)
+            history = await read_history(self.call, "codex", request)
             self.save(
                 {
                     "phase": "awaiting_initial_codex_edit",
                     "request": request,
-                    "delivery": delivered,
+                    "request_history": history,
                     "execution": "current Codex session",
                     "grok": "deterministic simulation; no provider configured",
                     "chatgpt_connector_verified": False,
@@ -166,7 +150,7 @@ class Demo:
                     "SIMULATION: Prüfe den Webseitenauftrag. SHA256=" + data["initial_sha256"],
                     kind="work",
                 )
-                received = self.receive("grok-sim", review)
+                received = await read_history(self.call, "grok-sim", review)
                 reply = await self.send(
                     "grok-sim",
                     "codex",
@@ -176,11 +160,11 @@ class Demo:
                     kind="answer",
                     reply_to=received["id"],
                 )
-                delivery = self.receive("codex", reply)
+                history = await read_history(self.call, "codex", reply)
                 data.update(
                     review_request=review,
                     simulated_reply=reply,
-                    rework_delivery=delivery,
+                    rework_history=history,
                     phase="awaiting_codex_rework",
                 )
             else:
@@ -208,7 +192,7 @@ class Demo:
                 )
                 data.update(
                     result=result,
-                    result_delivery=self.receive("user", result),
+                    result_history=await read_history(self.call, "user", result),
                     final_sha256=sha(page),
                     phase="completed",
                 )

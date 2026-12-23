@@ -131,7 +131,7 @@ async def test_two_accounts_share_actor_budget(monkeypatch, tmp_path):
             assert control.status(scope)["budgets"] == before
 
     results = await asyncio.gather(turn("A"), turn("B"), return_exceptions=True)
-    assert sends in (["Bearer synthetic-key-A"], ["Bearer synthetic-key-B"])
+    assert sends in (["Bearer synthetic-key-A"], ["Bearer synthetic-key-B"]), results
     assert sum(isinstance(result, dict) and result["success"] for result in results) == 1
     assert [r.code for r in results if isinstance(r, BridgeError)] == ["tollgate_budget_denied"]
     (budget,) = control.status(scope)["budgets"]

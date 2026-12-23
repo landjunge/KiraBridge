@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from kirabridge.agent_manager.openrouter_budget import BudgetDenied
+from kirabridge.agent_manager.openrouter_budget import BudgetDenied, TollGateOpenRouterDispatcher
 from kirabridge.agent_manager.openrouter_credentials import (
     exact_local_credential,
     keychain_or_opencode_credential,
@@ -334,9 +334,22 @@ class OpenRouterAdapter:
 
     async def _execute_bounded(self, task, args, config, roots, running, progress) -> dict:
         model = args.model or config.model
-        # The main integration does not authorize paid turns, even with an injected dispatcher.
+        # Paid execution is disabled unless an exact, real TollGate ledger dispatcher and
+        # explicit credential route were supplied. Main still has no implicit paid dispatcher.
         if model in OPENROUTER_PAID_MODELS and config.openrouter_allow_paid:
-            raise BridgeError("tollgate_required", "Paid OpenRouter turns are not enabled")
+            if (
+                not isinstance(self.paid_dispatcher, TollGateOpenRouterDispatcher)
+                or config.openrouter_credential_routes is None
+            ):
+                raise BridgeError("tollgate_required", "Paid OpenRouter turns are not enabled")
+            from kirabridge.agent_manager.tollgate_gate import require_paid_contract
+
+            try:
+                require_paid_contract(self.paid_dispatcher.settings)
+            except Exception:
+                raise BridgeError(
+                    "tollgate_required", "TollGate paid contract unavailable"
+                ) from None
         has_tool_scope = bool(args.mcp_grants or args.mcp_operations or args.mcp_read_roots)
         model_catalog_revision = None
         paid_catalog = None
@@ -612,7 +625,11 @@ class OpenRouterAdapter:
                     "allow_fallbacks": False,
                     "max_price": max_price,
                 }
-                if not is_free:
+                if not is_free and (
+                    not isinstance(self.paid_dispatcher, TollGateOpenRouterDispatcher)
+                    or credential_identity is None
+                    or selected_reference is None
+                ):
                     raise BridgeError(
                         "tollgate_required", "Paid OpenRouter calls require a TollGate reservation"
                     )

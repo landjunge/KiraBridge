@@ -538,3 +538,49 @@ async def test_only_exact_interim_can_follow_a_delivered_turn(bridge):
     finally:
         finish.set()
         await bridge.tasks.stop()
+
+
+def test_posted_wrapper_allows_bound_return_but_not_unbound_or_interrupt():
+    from types import SimpleNamespace
+
+    from kirabridge.task_manager.direct import NativeAdmission
+
+    pane = "terminal:123:ttys004"
+    wrapper = {
+        "operation": "terminal.visible",
+        "state": State.RUNNING,
+        "lease_owner": "owner",
+        "principal": "local",
+        "evidence": {
+            "evidence_type": "visible_command_posted",
+            "pane_id": pane,
+            "expected_pid": 1234,
+            "shell_identity": "verified-shell",
+        },
+    }
+    manager = SimpleNamespace(owner="owner", store=SimpleNamespace(get=lambda *_, **__: wrapper))
+    admission = NativeAdmission(manager)
+    args = {
+        "pane_id": pane,
+        "expected_pid": 1234,
+        "expected_agent_pid": 5678,
+        "expected_cursor": "a" * 64,
+        "text": "",
+        "key": "enter",
+        "submit": True,
+    }
+
+    def check(**changes):
+        return admission.posted_wrapper(
+            "wrapper",
+            ("pane", pane),
+            {"operation": "session.input", "principal": "local", "args": {**args, **changes}},
+        )
+
+    assert check() == "verified-shell"
+    assert check(expected_pid=1235) is None
+    assert check(expected_cursor="") is None
+    assert check(expected_agent_pid=None) is None
+    assert check(key="escape") is None
+    assert check(text="not an observed key") is None
+    assert check(submit=False) is None
