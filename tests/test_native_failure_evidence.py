@@ -44,6 +44,36 @@ CASES = [
     ),
     (
         "keyboard.inspect",
+        "Keyboard focused window AX observation failed",
+        False,
+        "keyboard_focused_window_observation",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused AX element is unavailable",
+        False,
+        "keyboard_focused_element_lookup",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused element window is not corroborated by the app window list",
+        False,
+        "keyboard_window_corroboration",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused element belongs to a different or unknown window",
+        False,
+        "keyboard_window_ownership",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard window role or visible state is unavailable",
+        False,
+        "keyboard_window_state",
+    ),
+    (
+        "keyboard.inspect",
         "Keyboard subrole observation failed",
         False,
         "keyboard_focus_metadata",

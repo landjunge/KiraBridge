@@ -39,3 +39,47 @@ async def test_repeated_project_guard_validates_and_rejects_restarted_worker():
     worker += 1
     with pytest.raises(ValueError, match="helper changed"):
         await logic.check()
+
+
+async def test_window_sharing_overlay_and_real_dialog_are_distinguished():
+    project = {
+        "role": "AXWindow",
+        "subrole": "AXStandardWindow",
+        "title": "Session.logicx - Spuren",
+        "element_token": "project",
+    }
+    overlay = {
+        "role": "AXWindow",
+        "subrole": "AXDialog",
+        "title": "Window",
+        "size": [52, 20],
+        "focused": False,
+        "element_token": "overlay",
+    }
+    root = [overlay, project]
+    sharing = [{"role": "AXButton", "title": "WindowSharingSessionButton"}]
+
+    async def read(operation, args):
+        if operation == "apps.list":
+            return {
+                "applications": [{"bundle_id": "com.apple.logic10", "pid": 7, "started_at": 123.25}]
+            }
+        if "element_token" in args:
+            return {"children": sharing if args["element_token"] == "overlay" else [], "eof": True}
+        return {
+            "application": {"active": True},
+            "helper_pid": 42,
+            "worker_generation": "g",
+            "children": root,
+            "eof": True,
+        }
+
+    logic = Logic(read, None, project["title"], None, None)
+    await logic.check()
+    root.append({**project, "title": "Other.logicx - Spuren"})
+    with pytest.raises(ValueError, match="Other.logicx"):
+        await logic.check()
+    root.pop()
+    sharing[0]["title"] = "Cancel"
+    with pytest.raises(ValueError, match="dialog blocks control"):
+        await logic.check()

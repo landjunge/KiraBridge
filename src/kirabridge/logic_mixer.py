@@ -14,7 +14,7 @@ def _one(nodes):
     return nodes[0]
 
 
-async def selected(ui):
+async def _headers(ui):
     # The track rail is inside two nested split groups. Ignore the timeline and
     # region backgrounds, which can carry the same track description.
     groups = await ui.children(ui.window)
@@ -28,17 +28,43 @@ async def selected(ui):
                 role = child.get("role")
                 if _label(child) in ("Spuren Titel", "Tracks Headers", "Track Headers"):
                     rails.append(child)
-                elif role in ("AXGroup", "AXScrollArea", "AXSplitGroup"):
+                elif role in ("AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea"):
                     following.append(child)
         if rails:
             break
         level = following
-    headers = await ui.children(_one(rails))
-    selected = _one([h for h in headers if h.get("selected") is True])
-    match = re.fullmatch(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"]', _label(selected))
-    if not match or selected.get("description_truncated"):
+    if len(rails) != 1:
+        raise ValueError(f"Expected one Logic track-header rail; found {len(rails)}")
+    return await ui.children(rails[0])
+
+
+def _identity(header):
+    match = re.fullmatch(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"]', _label(header))
+    if not match or header.get("description_truncated"):
         raise ValueError("Unreadable selected Logic track")
     number, name = match.groups()
+    return int(number), name
+
+
+async def selected(ui, headers=None):
+    headers = await _headers(ui) if headers is None else headers
+    active = [h for h in headers if h.get("selected") is True]
+    if not active:
+        for header in headers:
+            if not _label(header).startswith(("Spur ", "Track ")):
+                continue
+            children = await ui.children(header)
+            if any(
+                c["role"] == "AXRadioButton"
+                and _label(c) in ("Hat Fokus", "Has Focus", "Has focus")
+                and c.get("value") == 1
+                for c in children
+            ):
+                active.append(header)
+    if len(active) != 1:
+        raise ValueError(f"Expected one selected Logic track; found {len(active)}")
+    selected = active[0]
+    number, name = _identity(selected)
     if ui.track:
         if (
             name != ui.track
@@ -46,7 +72,51 @@ async def selected(ui):
             != 1
         ):
             raise ValueError("Selected track changed or name is ambiguous")
-    return int(number), name, selected
+    return number, name, selected
+
+
+async def select_neighbor(ui, offset):
+    headers = await _headers(ui)
+    number, name, _ = await selected(ui, headers)
+    candidate = _one(
+        [
+            h
+            for h in headers
+            if _label(h).startswith((f"Spur {number + offset} ", f"Track {number + offset} "))
+        ]
+    )
+    target_number, target_name = _identity(candidate)
+    controls = await ui.children(candidate)
+    radio = [
+        c
+        for c in controls
+        if c["role"] == "AXRadioButton"
+        and _label(c) in ("Hat Fokus", "Has Focus", "Has focus")
+        and c.get("enabled") is not False
+        and "AXPress" in c.get("actions", ())
+    ]
+    if len(radio) == 1:
+        await ui.press(radio[0])
+    else:
+        name_field = _one(
+            [c for c in controls if c["role"] == "AXTextField" and _label(c) == target_name]
+        )
+        await ui.click(name_field)
+    before = {"track": name, "number": number}
+    expected = {"track": target_name, "number": target_number}
+    after = before
+    ui.track = None
+    try:
+        for _ in range(5):
+            await ui.check()
+            number, name, _ = await selected(ui)
+            after = {"track": name, "number": number}
+            if after == expected:
+                return {"verified": True, "before": before, "after": after}
+            await asyncio.sleep(0.1)
+    finally:
+        ui.track = before["track"]
+    return {"verified": False, "before": before, "after": after, "expected": expected}
 
 
 async def _header(ui):

@@ -6,6 +6,7 @@ import re
 
 from . import logic_mixer as mixer
 from . import logic_patches as patches
+from .logic_project_switch import _is_dialog, _is_sharing_overlay, _named_window
 
 
 class Halt(Exception):
@@ -19,10 +20,15 @@ class Logic:
         self.target = {}
         self.steps = []
         self.editor = None
+        self.window_token = None
+        self.editor_token = None
 
-    async def check(self, floating=False):
+    async def check(self):
         if not self.target:
-            apps = (await self.read("apps.list", {"limit": 1000}))["applications"]
+            inventory = await self.read("apps.list", {"limit": 1000})
+            if inventory.get("eof") is False:
+                raise ValueError("Incomplete Logic process inventory")
+            apps = inventory["applications"]
             app = mixer._one([a for a in apps if a.get("bundle_id") == "com.apple.logic10"])
             self.target = {"pid": app["pid"], "expected_started_at": app["started_at"]}
         process = {key: self.target[key] for key in ("pid", "expected_started_at")}
@@ -32,35 +38,76 @@ class Logic:
         for key in ("helper_pid", "worker_generation"):
             if self.target.setdefault(key, root[key]) != root[key]:
                 raise ValueError("Native helper changed")
-        windows = [w for w in root["children"] if w["role"] == "AXWindow"]
-        self.window = mixer._one(
-            [
-                w
-                for w in windows
-                if w.get("subrole") == "AXStandardWindow"
-                and w["title"].endswith((" - Spuren", " - Tracks"))
-                and not w.get("title_truncated")
-            ]
-        )
+        windows = [
+            w
+            for w in root["children"]
+            if (w["role"] == "AXWindow" or _is_dialog(w)) and not await _is_sharing_overlay(self, w)
+        ]
+        projects = [w for w in windows if _named_window(w)]
+        if len(projects) != 1:
+            raise ValueError(
+                f"Expected one Logic project window; AX reports {self.window_names(windows)}"
+            )
+        self.window = projects[0]
+        token = self.window["element_token"]
+        if self.window_token is not None and token != self.window_token:
+            raise ValueError("Logic project window was replaced")
+        self.window_token = token
+        others = [w for w in windows if w is not self.window and w.get("minimized") is not True]
+        dialogs = [w for w in (*others, *await self.children(self.window)) if _is_dialog(w)]
+        if dialogs:
+            raise ValueError(f"Logic dialog blocks control: {self.window_names(dialogs)}")
         if self.editor is not None:
-            if len(windows) != 2 or windows[0] == self.window or windows[0].get("title_truncated"):
-                raise ValueError("Require one foreground plug-in editor and one project")
-            self.panel = windows[0]
-            if not self.panel["title"] or (self.editor and self.editor != self.panel["title"]):
-                raise ValueError("Editor changed")
+            panels = [
+                w
+                for w in others
+                if w.get("title")
+                and not w.get("title_truncated")
+                and (not self.editor or w["title"] == self.editor)
+            ]
+            if len(panels) != 1 or any(w is not panels[0] and not self.utility(w) for w in others):
+                raise ValueError(
+                    f"Cannot isolate Logic plug-in editor: {self.window_names(others)}"
+                )
+            self.panel = panels[0]
+            token = self.panel["element_token"]
+            if self.editor_token is not None and token != self.editor_token:
+                raise ValueError("Logic plug-in editor was replaced")
+            self.editor_token = token
             self.editor = self.panel["title"]
-            floating = True
-        if not floating and (windows[0] != self.window or len(windows) != 1):
-            raise ValueError("Close additional Logic windows before controlling Logic")
+        else:
+            blockers = [w for w in others if not self.utility(w)]
+            if blockers:
+                raise ValueError(
+                    f"Other Logic window blocks control: {self.window_names(blockers)}"
+                )
         title = self.window["title"]
         if self.project is None:
             self.project = title
-        if title != self.project or any(
-            c["role"] == "AXSheet" for c in await self.children(self.window)
-        ):
-            raise ValueError("Project changed or dialog open")
+        if title != self.project:
+            raise ValueError(f"Logic project changed to {title}")
+
+    @staticmethod
+    def window_names(windows):
+        return (
+            ", ".join(
+                repr(w.get("title") or w.get("description") or w.get("identifier") or "untitled")
+                + f" ({w.get('subrole') or w['role']})"
+                for w in windows
+            )
+            or "no windows"
+        )
+
+    @staticmethod
+    def utility(window):
+        return window.get("subrole") == "AXFloatingWindow" or (
+            window.get("size") in ([0, 0], [1, 1])
+            and not any(window.get(k) for k in ("title", "description", "identifier", "focused"))
+        )
 
     async def inspect(self, node, **extra):
+        if not node.get("element_token"):
+            raise ValueError(f"Logic {node.get('role', 'element')} has no observation token")
         return await self.read(
             "accessibility.inspect",
             {**self.target, "element_token": node["element_token"], "limit": 250, **extra},
@@ -77,7 +124,7 @@ class Logic:
         return items
 
     async def strip(self, expected_name=None):
-        await self.check(floating=expected_name is not None)
+        await self.check()
         original = self.track
         try:
             self.track = expected_name or original
@@ -91,6 +138,9 @@ class Logic:
     async def write(self, node, operation, **args):
         await self.check()
         await mixer.selected(self)
+        transport, _, _ = await self.transport()
+        if transport["recording"] not in (False, 0):
+            raise ValueError("Recording active or unknown before Logic action")
         live = (await self.inspect(node))["element"]
         if live["revision"] != node["revision"]:
             raise ValueError("Logic element changed before action")
@@ -104,6 +154,43 @@ class Logic:
                     strict=True,
                 )
             )
+            window = self.panel if self.editor is not None else self.window
+            expected_start = f"{self.target['expected_started_at']:.6f}"
+            inventory = await self.read(
+                "windows.list",
+                {
+                    "owner_pid": self.target["pid"],
+                    "expected_start": expected_start,
+                    "include_titles": True,
+                    "limit": 100,
+                },
+            )
+            if inventory.get("truncated"):
+                raise ValueError("Incomplete Logic display window inventory")
+            bounds = dict(
+                zip(("X", "Y", "Width", "Height"), window["position"] + window["size"], strict=True)
+            )
+            matches = [
+                w
+                for w in inventory["windows"]
+                if w.get("on_screen") is True
+                and w.get("layer") == 0
+                and w.get("title", window["title"]) == window["title"]
+                and all(
+                    abs(w.get("bounds", {}).get(k, math.inf) - v) <= 2 for k, v in bounds.items()
+                )
+            ]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"Cannot bind click to the visible Logic window {window['title']!r}"
+                )
+            display = matches[0]
+            args["window"] = {
+                "window_id": display["window_id"],
+                "expected_pid": self.target["pid"],
+                "expected_start": expected_start,
+                "expected_revision": display["revision"],
+            }
         else:
             args.update(
                 self.target, element_token=node["element_token"], expected_revision=live["revision"]
@@ -143,54 +230,153 @@ class Logic:
             nodes,
         )
 
-    async def sliders(self):
+    async def toggle_mixer(self, wanted, nodes):
+        if type(wanted) is not bool:
+            raise ValueError("Provide the desired mixer visibility as a Boolean")
+        button = patches._one(nodes, "AXCheckBox", "Mixer")
+        before = button.get("value")
+        if before not in (0, 1):
+            raise ValueError("Mixer button state is unreadable")
+        if before != wanted:
+            await self.press(button)
+        for _ in range(6):
+            await self.check()
+            await mixer.selected(self)
+            _, _, controls = await self.transport()
+            observed = patches._one(controls, "AXCheckBox", "Mixer").get("value")
+            panel = bool(patches._find(await self.children(self.window), "AXGroup", "Mixer"))
+            if observed == wanted and panel == wanted:
+                return {"verified": True, "before": bool(before), "after": wanted}
+            await asyncio.sleep(0.1)
+        return {
+            "verified": False,
+            "before": bool(before),
+            "button": observed,
+            "mixer_visible": panel,
+        }
+
+    async def sliders(self, effect):
         await self.check()
-        _, track, _ = await mixer.selected(self)
-        nodes = [self.panel]
+        number, track, _ = await mixer.selected(self)
+        if self.editor != track and (
+            not effect
+            or self.editor
+            not in (
+                f"{effect} – {track}",
+                f"{effect} - {track}",
+                f"{track} – {effect}",
+                f"{track} - {effect}",
+            )
+        ):
+            raise ValueError(
+                f"Plug-in editor {self.editor!r} does not identify selected track {track!r}"
+            )
+        nodes = [(self.panel, 0)]
         sliders = []
-        for _ in range(64):
-            if not nodes:
-                return track, sliders
-            for child in await self.children(nodes.pop()):
-                if child["role"] in ("AXSheet", "AXDialog"):
-                    raise ValueError("Close editor dialogs")
-                if child["role"] in ("AXGroup", "AXScrollArea", "AXSplitGroup", "AXTabGroup"):
-                    nodes.append(child)
+        names = {self.editor} if self.editor != track else set()
+        slots = await mixer._slots(self, track)
+        slot_names = {slot["name"] for slot in slots or []}
+        examined = 0
+        while nodes:
+            node, depth = nodes.pop()
+            children = await self.children(node)
+            examined += len(children)
+            if depth >= 14 or examined > 1024:
+                raise ValueError("Editor exceeds inspection limit")
+            for child in children:
+                if _is_dialog(child):
+                    raise ValueError(f"Editor dialog blocks control: {self.window_names([child])}")
+                role = child["role"]
+                label = mixer._label(child)
+                readable = not (child.get("description_truncated") or child.get("title_truncated"))
+                if readable and role in ("AXGroup", "AXStaticText", "AXImage") and depth <= 3:
+                    if label in slot_names:
+                        names.add(label)
+                    if role == "AXStaticText" and not label and child.get("value_sha256"):
+                        reading = await self.inspect(child)
+                        if reading.get("value_eof") and reading.get("value") in slot_names:
+                            names.add(reading["value"])
+                if role in (
+                    "AXGroup",
+                    "AXScrollArea",
+                    "AXSplitGroup",
+                    "AXTabGroup",
+                    "AXLayoutArea",
+                    "AXLayoutItem",
+                    "AXRow",
+                    "AXCell",
+                    "AXTable",
+                    "AXList",
+                    "AXUnknown",
+                ):
+                    nodes.append((child, depth + 1))
                 if (
-                    child["role"] == "AXSlider"
-                    and mixer._label(child)
-                    and not (child.get("description_truncated") or child.get("title_truncated"))
+                    role == "AXSlider"
+                    and label
+                    and readable
                     and type(child.get("value")) in (float, int)
                 ):
                     sliders.append(child)
-        raise ValueError("Editor exceeds inspection limit")
+        if effect:
+            matches = [slot for slot in slots or [] if slot["name"] == effect]
+            if len(matches) != 1 or (effect not in names and self.editor == track):
+                raise ValueError(
+                    f"Cannot bind editor {self.editor!r} to one {effect!r} on {track!r}"
+                )
+        observed_effects = sorted(names & slot_names)
+        return (
+            number,
+            track,
+            effect or (observed_effects[0] if len(observed_effects) == 1 else None),
+            sliders,
+        )
+
+    @staticmethod
+    def slider_readback(node):
+        return {
+            "name": mixer._label(node),
+            "value": node["value"],
+            "display_value": node.get("value_description"),
+        }
 
     async def parameter(self, effect, parameter, current, target):
-        track, sliders = await self.sliders()
+        if self.submit is not None and not effect:
+            raise ValueError("Provide the exact plug-in name")
+        number, track, observed_effect, sliders = await self.sliders(effect)
         if self.submit is None:
             return {
                 "project": self.project,
                 "track": track,
+                "number": number,
+                "effect": observed_effect,
                 "editor": self.editor,
-                "sliders": [{"name": mixer._label(x), "value": x["value"]} for x in sliders],
+                "sliders": [self.slider_readback(x) for x in sliders],
             }
-        if not effect or effect not in self.editor or track not in self.editor:
-            raise ValueError("Editor title must identify the track and plug-in")
-        slots = await mixer._slots(self, track)
-        mixer._one([x for x in slots or [] if x["name"] == effect])
         state, _, _ = await self.transport()
         if state["recording"] != 0 or state["playing"] != 0:
             raise ValueError("Stop transport before editing")
         if not all(type(v) in (float, int) and math.isfinite(v) for v in (current, target)):
             raise ValueError("Provide numeric current and target values")
         node = mixer._one([x for x in sliders if mixer._label(x) == parameter])
-        if node["value"] != current or not node.get("enabled"):
+        if (
+            not math.isclose(node["value"], current, rel_tol=1e-8, abs_tol=1e-8)
+            or node.get("enabled") is False
+        ):
             raise ValueError("Slider changed or disabled")
         if current != target:
             await self.set_value(node, target)
-        _, after = await self.sliders()
-        observed = mixer._one([x for x in after if mixer._label(x) == parameter])["value"]
-        return {"verified": observed == target, "before": current, "after": observed}
+        before = self.slider_readback(node)
+        for _ in range(5):
+            number_after, _, _, after = await self.sliders(effect)
+            if number_after != number:
+                raise ValueError("Selected track number changed during editor operation")
+            observed = self.slider_readback(
+                mixer._one([x for x in after if mixer._label(x) == parameter])
+            )
+            if math.isclose(observed["value"], target, rel_tol=1e-8, abs_tol=1e-8):
+                return {"verified": True, "before": before, "after": observed}
+            await asyncio.sleep(0.1)
+        return {"verified": False, "before": before, "after": observed}
 
     async def run(self, command, value, category, effect, format_name, patch):
         if command != "status" and (
@@ -205,6 +391,12 @@ class Logic:
             return {"project": self.project, **state, **await mixer.snapshot(self)}
         if state["recording"] not in (False, 0):
             raise ValueError("Recording active or unknown")
+        if command in ("previous_track", "next_track"):
+            return await mixer.select_neighbor(self, -1 if command == "previous_track" else 1)
+        if command == "mixer":
+            return await self.toggle_mixer(value, nodes)
+        if command in ("reverb_automation", "pan_automation", "phrase_end_delay"):
+            raise ValueError("Passage-based automation and phrase-end delay are unsupported")
         if command == "bypass":
             return await mixer.bypass(self, effect, value)
         if command in ("mute", "solo", "volume", "pan"):
@@ -215,6 +407,8 @@ class Logic:
             if command == "insert":
                 return await patches.insert(self, category, effect, format_name)
             return await patches.load_patch(self, patch)
+        if command not in ("play", "stop", "cycle"):
+            raise ValueError("Unsupported Logic command")
         key = "cycle" if command == "cycle" else "playing"
         wanted = value if key == "cycle" else command == "play"
         if type(wanted) is not bool or state[key] not in (0, 1):

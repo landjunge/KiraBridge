@@ -29,6 +29,18 @@ struct KeyboardContextHarness {
             catch let error as SystemBridgeFailure { precondition(!error.effectUnknown); checks += 1 }
             catch { fatalError("Unexpected error: \(error)") }
         }
+        precondition(SystemKeyboard.absentAttribute(.noValue, nil))
+        precondition(SystemKeyboard.absentAttribute(.attributeUnsupported, nil))
+        precondition(!SystemKeyboard.absentAttribute(.failure, nil))
+        precondition(!SystemKeyboard.absentAttribute(.cannotComplete, nil))
+        precondition(!SystemKeyboard.absentAttribute(.success, nil))
+        let exact = try SystemKeyboard.corroboratedWindow(3, in: [2, 3, 5], matches: ==)
+        precondition(exact == 3)
+        refuse { _ = try SystemKeyboard.corroboratedWindow(nil, in: [2, 3, 5], matches: ==) }
+        refuse { _ = try SystemKeyboard.corroboratedWindow(3, in: nil, matches: ==) }
+        refuse { _ = try SystemKeyboard.corroboratedWindow(3, in: [3, 3], matches: ==) }
+        refuse { _ = try SystemKeyboard.corroboratedWindow(3, in: [2, 5], matches: ==) }
+        refuse { _ = try SystemKeyboard.corroboratedWindow(3, in: Array(1...257), matches: ==) }
         let ordinary = try context()
         precondition(ordinary.field == nil && ordinary.metadata["text_supported"] as? Bool == false)
         precondition(ordinary.metadata["subrole"] is NSNull && ordinary.metadata["secure"] is NSNull)

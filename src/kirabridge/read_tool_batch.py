@@ -52,6 +52,7 @@ READ_TOOLS = frozenset(
         "logic_project_check",
         "logic_status",
         "logic_editor",
+        "logic_save_dialog",
         "etc_status",
         "etc_show_inventory",
         "etc_read_group",

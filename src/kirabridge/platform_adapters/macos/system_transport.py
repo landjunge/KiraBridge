@@ -38,6 +38,15 @@ def _failure_stage(operation, error):
         "Exact focused window/field is unavailable": "focused_window_lookup",
         "Focused keyboard window is unavailable": "focused_window_lookup",
         "Focused field/window ownership is unavailable": "focused_window_lookup",
+        "Keyboard focused window AX observation failed": "keyboard_focused_window_observation",
+        "Keyboard focused AX element is unavailable": "keyboard_focused_element_lookup",
+        "Keyboard focused element window is not corroborated by the app window list": (
+            "keyboard_window_corroboration"
+        ),
+        "Keyboard focused element belongs to a different or unknown window": (
+            "keyboard_window_ownership"
+        ),
+        "Keyboard window role or visible state is unavailable": "keyboard_window_state",
         "Keyboard AX timeout could not be configured": "keyboard_focus_metadata",
         "Keyboard subrole observation failed": "keyboard_focus_metadata",
         "Keyboard subrole has an invalid value": "keyboard_focus_metadata",
@@ -286,7 +295,10 @@ def _failure_stage(operation, error):
     message = error.get("message")
     if not isinstance(message, str) or len(message) > 256:
         return "unspecified"
-    return stages.get((operation, error["code"]), {}).get(message, "unspecified")
+    code = error["code"]
+    if code == "keyboard_focus_unavailable":
+        code = "keyboard_unsupported"  # Use the same exact-message allowlist as RC91.
+    return stages.get((operation, code), {}).get(message, "unspecified")
 
 
 def _private_file(path, limit):

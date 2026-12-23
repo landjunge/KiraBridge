@@ -1763,6 +1763,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     logic_lock = asyncio.Lock()
+    prepared_logic_switches = {}
 
     async def logic_call(
         ctx,
@@ -1778,8 +1779,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         editor="",
         parameter="",
         current=None,
+        dialog_text="",
+        choice=None,
+        expected_project=None,
     ):
         from kirabridge.logic_control import Halt, Logic
+        from kirabridge.logic_project_switch import inspect_save_dialog, resolve_save_dialog
 
         async def native_read(op, args):
             reply = await read_query(
@@ -1803,7 +1808,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         async with logic_lock:
             ui = Logic(
                 native_read,
-                None if command in ("status", "editor") else submit,
+                None if command in ("status", "editor", "inspect_save_dialog") else submit,
                 project,
                 track,
                 request_id,
@@ -1816,17 +1821,56 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                         not project
                         or not track
                         or not editor
-                        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", request_id)
+                        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", request_id or "")
                     ):
                         raise ValueError("Provide project, track, editor and request ID")
                     ui.editor = editor
                     result = await ui.parameter(effect, parameter, current, value)
+                elif command == "inspect_save_dialog":
+                    result = await inspect_save_dialog(ui)
+                elif command == "prepare_project_switch":
+                    await ui.check()
+                    state, _, _ = await ui.transport()
+                    if any(state[key] not in (False, 0) for key in ("playing", "recording")):
+                        raise ValueError(
+                            "Stop recording and playback before preparing a project switch"
+                        )
+                    now = time.monotonic()
+                    expired = [
+                        key for key, entry in prepared_logic_switches.items() if entry[0] <= now
+                    ]
+                    for key in expired:
+                        del prepared_logic_switches[key]
+                    if len(prepared_logic_switches) >= 32:
+                        raise ValueError("Too many pending Logic project switches")
+                    prepared_logic_switches[(identity(ctx), project)] = (now + 120, dict(ui.target))
+                    result = {
+                        "verified": True,
+                        "project": ui.project,
+                        "transport": state,
+                        "valid_for_seconds": 120,
+                    }
+                elif command == "resolve_save_dialog":
+                    prepared = prepared_logic_switches.get((identity(ctx), project))
+                    stopped_target = (
+                        prepared[1] if prepared and prepared[0] > time.monotonic() else None
+                    )
+                    result = await resolve_save_dialog(
+                        ui,
+                        dialog_text=dialog_text,
+                        choice=choice,
+                        expected_project=expected_project,
+                        stopped_target=stopped_target,
+                    )
                 else:
                     result = await ui.run(command, value, category, effect, format_name, patch)
             except Halt as exc:
                 result = {"verified": False, "receipt": exc.args[0]}
             except (ValueError, KeyError, TypeError, IndexError) as exc:
                 result = {"verified": False, "error": str(exc)}
+            finally:
+                if command == "resolve_save_dialog" and ui.steps:
+                    prepared_logic_switches.pop((identity(ctx), project), None)
             return {**result, "task_ids": ui.steps}
 
     @server.tool(annotations=read)
@@ -1959,9 +2003,52 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return {"verified": False, "error": str(exc)[:240]}
 
     @server.tool(annotations=read)
-    async def logic_editor(ctx: Context) -> dict[str, Any]:
-        """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
-        return await logic_call(ctx, "editor")
+    async def logic_editor(
+        ctx: Context,
+        project: str | None = None,
+        track: str | None = None,
+        editor: str = "",
+        effect: str = "",
+    ) -> dict[str, Any]:
+        """Read named sliders with numeric and displayed AX values.
+        Specify the exact effect to require a verified channel-strip association.
+        """
+        return await logic_call(ctx, "editor", project, track, editor=editor, effect=effect)
+
+    @server.tool(annotations=read)
+    async def logic_save_dialog(ctx: Context, project: str) -> dict[str, Any]:
+        """Read the exact save prompt and available choices for a pending project switch."""
+        return await logic_call(ctx, "inspect_save_dialog", project=project)
+
+    @server.tool(annotations=write)
+    async def logic_prepare_project_switch(ctx: Context, project: str) -> dict[str, Any]:
+        """Record a short-lived stopped transport observation before requesting a project open."""
+        if not project.strip():
+            return {"verified": False, "error": "Provide the exact current Logic project title"}
+        return await logic_call(ctx, "prepare_project_switch", project=project)
+
+    @server.tool(annotations=write)
+    async def logic_resolve_save_dialog(
+        ctx: Context,
+        project: str,
+        dialog_text: str,
+        choice: Literal["save", "discard", "cancel"],
+        request_id: str,
+        expected_project: str | None = None,
+    ) -> dict[str, Any]:
+        """Apply one explicitly approved choice to the observed prompt.
+        Save and discard require the exact destination Logic window title.
+        Cancel verifies the original title. Follow-up dialogs are left for separate review.
+        """
+        return await logic_call(
+            ctx,
+            "resolve_save_dialog",
+            project=project,
+            request_id=request_id,
+            dialog_text=dialog_text,
+            choice=choice,
+            expected_project=expected_project,
+        )
 
     @server.tool(annotations=read)
     async def logic_status(ctx: Context) -> dict[str, Any]:
@@ -1986,6 +2073,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "load_patch",
             "bypass",
             "parameter",
+            "previous_track",
+            "next_track",
+            "mixer",
+            "reverb_automation",
+            "pan_automation",
+            "phrase_end_delay",
         ],
         project: str,
         track: str,
@@ -2002,8 +2095,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         """Control foreground Logic using exact project and selected track from logic_status.
         Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
         bypass uses effect and boolean value. Integer raw volume 0..173 or pan 0..128.
-        For parameter use exact editor, parameter, current from logic_editor, effect and
-        numeric target value. Editor title must include track and effect.
+        For parameter use exact editor, effect, parameter name and current raw AX value
+        from logic_editor, and a raw numeric target. The returned display value carries
+        Logic's units when exposed. The mixer command takes a desired Boolean visibility.
+        Previous/next track verifies the adjacent track number and name.
+        Passage reverb/pan automation and phrase-end delay return unsupported.
         Insert requires exact stock menu path
         category/effect/format_name. load_patch can replace the chain. Both require
         visible mixer and stopped transport. Avoid mouse input during changes.

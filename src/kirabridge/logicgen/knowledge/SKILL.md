@@ -29,6 +29,20 @@ einen belegten Regler änderst. Prüfe danach erneut aus Logic.
 `logic_plugin_controls` unterscheidet dokumentierte Parameter, installierte
 Plug-ins und bestätigte Steuerbarkeit.
 
+`logic_control` überprüft mit `previous_track` und `next_track` die
+Spurnummer und den Spurnamen nach dem Wechsel. `mixer` erhält die gewünschte
+Sichtbarkeit als Boolean und prüft Schaltfläche und Mixer. Verwende für
+`parameter` den rohen AX-Wert aus `logic_editor`. Wenn Logic eine Anzeige
+mit Einheit liefert, steht sie als `display_value` daneben. Passagebezogene
+Hall- und Pan-Automation sowie Delay am Phrasenende sind derzeit nicht unterstützt.
+
+Vor einem Projektwechsel liest `logic_prepare_project_switch` das aktuelle
+Projekt und den gestoppten Transport. Wenn Logic nach Änderungen fragt,
+liefert `logic_save_dialog` den Wortlaut und die verfügbaren Schaltflächen.
+Mit `logic_resolve_save_dialog` bedienst du die ausdrücklich gewählte
+Schaltfläche. Gib für Sichern oder Nicht sichern auch den erwarteten Titel des
+Zielprojekts an. Bestätige den Wechsel erst nach erfolgreichem Rücklesen.
+
 ## Shortcuts und eigene Tastaturkombinationen
 
 Prüfe für den konkreten Logic-Befehl die aktive Zuordnung unter
