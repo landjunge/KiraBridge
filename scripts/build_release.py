@@ -11,6 +11,7 @@ import json
 import os
 import platform
 import plistlib
+import re
 import stat
 import subprocess
 import sys
@@ -179,9 +180,22 @@ def git_blob(commit, name):
     return subprocess.check_output(["git", "show", f"{commit}:{name}"])
 
 
-def threaddesk_library(repo):
+def intel_release_pins(commit, version):
+    """Read the exact Intel RC91 source manifest before any output or wheel step."""
+    data = git_blob(commit, "src/kirabridge/release-versions.json")
+    if hashlib.sha256(data).hexdigest() != (
+        "f4807689bc4affd058c4313e07e8893e74fdc995c4fe824e9eae2c86388dad8e"
+    ):
+        raise SystemExit("Unexpected Intel RC91 release manifest")
+    manifest = json.loads(data)
+    if version != manifest["version"]:
+        raise SystemExit("Intel project and release manifest versions differ")
+    return manifest["repositories"]
+
+
+def threaddesk_library(repo, *, pin=None):
     """ThreadDesk sources from the pinned desktop dependency, including package metadata."""
-    pin = THREADDESK
+    pin = THREADDESK if pin is None else pin
     if git("-C", str(repo), "rev-parse", "--verify", pin + "^{commit}") != pin:
         raise SystemExit(f"ThreadDesk {pin} not in {repo}")
     archive = subprocess.check_output(
@@ -219,14 +233,14 @@ def pinned_wheel(repo, commit, name, paths):
         return {f"{name}/" + wheel.name: wheel.read_bytes()}
 
 
-def kiros_wheel(repo):
-    return pinned_wheel(repo, KIROS, "kiros", ("src", "pyproject.toml", "LICENSE"))
+def kiros_wheel(repo, *, pin=None):
+    pin = KIROS if pin is None else pin
+    return pinned_wheel(repo, pin, "kiros", ("src", "pyproject.toml", "LICENSE"))
 
 
-def tollgate_wheel(repo):
-    return pinned_wheel(
-        repo, TOLLGATE, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md")
-    )
+def tollgate_wheel(repo, *, pin=None):
+    pin = TOLLGATE if pin is None else pin
+    return pinned_wheel(repo, pin, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md"))
 
 
 def presentation_for(commit):
@@ -297,8 +311,32 @@ Ausführlich: [INSTALL-LINUX-SERVER.de.md](docs/INSTALL-LINUX-SERVER.de.md).
     return text.encode()
 
 
-def write_linux_server_bundle(output, commit, version, license_fields, presentation):
-    """Source package for an existing Linux host. No native app and no network."""
+def linux_kiros_pin(commit, version):
+    """Use the committed Family source, independently of desktop builder constants."""
+    path = Path("src/kirabridge/release-versions.json")
+    if path.read_bytes() != git_blob(commit, str(path)):
+        raise SystemExit("Linux release source differs from commit")
+    source = Path(__file__).resolve().parents[1] / "src/kirabridge/release_versions.py"
+    spec = importlib.util.spec_from_file_location("_linux_versions", source)
+    loader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loader)
+    pins = loader.load_release_versions(path)
+    project = tomllib.loads(git_blob(commit, "pyproject.toml").decode())["project"]
+    packages = tomllib.loads(git_blob(commit, "uv.lock").decode())["package"]
+    (host,) = [p for p in packages if p["name"] == "kirabridge"]
+    if not pins["version"] == version == project["version"] == host["version"]:
+        raise SystemExit("Linux release version mismatch")
+    if (
+        "pypdf>=6.19,<7" not in project["dependencies"]
+        or {"name": "pypdf"} not in host["dependencies"]
+        or not any(p["name"] == "pypdf" for p in packages)
+    ):
+        raise SystemExit("Missing Linux PDF runtime")
+    return pins["KIROS"]
+
+
+def write_linux_server_bundle(output, commit, version, license_fields, presentation, kiros_repo):
+    """Linux source package with a pinned headless KirOS wheel."""
     linux_name = f"KiraBridge-{version}-Linux-x86_64"
     linux_files = {
         "payload/" + name: git_blob(commit, name)
@@ -306,6 +344,13 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
         if name.startswith(("src/", "docs/", "examples/"))
         or name in {"LICENSE", "pyproject.toml", "uv.lock"}
     }
+    pin = linux_kiros_pin(commit, version)
+    for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
+        path = f"integrations/chat-events/{name}"
+        content = git_blob(commit, path)
+        if not content:
+            raise SystemExit("Empty Events component: " + name)
+        linux_files["payload/" + path] = content
     linux_files.update(
         {
             name.removeprefix("payload/"): data
@@ -313,9 +358,21 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
             if name.startswith(("payload/docs/", "payload/examples/"))
         }
     )
+    bootstrap = git_blob(commit, "scripts/release-install.sh")
+    if bootstrap.count(b"@KIROS@") != 1:
+        raise SystemExit("Missing or ambiguous Linux KirOS bootstrap")
+    wheels = pinned_wheel(kiros_repo, pin, "kiros", ("src", "pyproject.toml", "LICENSE"))
+    if len(wheels) != 1:
+        raise SystemExit("Expected exactly one Linux KirOS wheel")
+    (wheel,) = wheels
+    if (
+        not re.fullmatch(r"kiros/kiros-[A-Za-z0-9_.]+-py3-none-any\.whl", wheel)
+        or not wheels[wheel]
+    ):
+        raise SystemExit("Invalid Linux KirOS wheel")
+    linux_files.update(wheels)
     linux_files["install.sh"] = (
-        Path("scripts/release-install.sh")
-        .read_bytes()
+        bootstrap.replace(b"@KIROS@", pin.encode())
         .replace(b"@PLATFORM@", b"Linux-x86_64")
         .replace(b"@SOURCE_SHORT@", commit[:12].encode())
         .replace(b"@SOURCE@", commit.encode())
@@ -338,6 +395,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
                 "source_commit": commit,
                 "platform": "Linux-x86_64",
                 "role": "linux-server",
+                "kiros": {"commit": pin, "wheel": wheel},
                 "service": "systemd-user",
                 "desktop_gui": "unavailable",
                 "gui_parity": False,
@@ -394,6 +452,11 @@ def build(
     commit = git("rev-parse", "HEAD")
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
     version = project["version"]
+    if sys.platform == "darwin" and target != "linux-server":
+        if platform.machine() == "x86_64":
+            desktop_pins = intel_release_pins(commit, version)
+        else:
+            desktop_pins = {"THREADDESK": THREADDESK, "KIROS": KIROS, "TOLLGATE": TOLLGATE}
     license_bytes = Path("LICENSE").read_bytes()
     license_fields = {
         "license": project["license"],
@@ -405,7 +468,9 @@ def build(
         # Explicit server artifact. The default macOS release still returns
         # before any Linux bytes are written.
         presentation = presentation_for(commit)
-        bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+        bundle = write_linux_server_bundle(
+            output, commit, version, license_fields, presentation, kiros_repo
+        )
         (output / "SHA256SUMS").write_text(
             hashlib.sha256(bundle.read_bytes()).hexdigest()
             + "  "
@@ -442,15 +507,23 @@ def build(
     threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
-        threaddesk_pin, threaddesk_files = threaddesk_library(threaddesk_repo)
+        threaddesk_pin, threaddesk_files = threaddesk_library(
+            threaddesk_repo, pin=desktop_pins["THREADDESK"]
+        )
         files.update(threaddesk_files)
         # Desktop only: installed --no-deps into the release venv, launcher `kiros`.
-        kiros_files = kiros_wheel(kiros_repo)
+        kiros_files = kiros_wheel(kiros_repo, pin=desktop_pins["KIROS"])
         files.update(kiros_files)
-        kiros = {"commit": KIROS, "wheel": next(iter(kiros_files))}
-        tollgate_files = tollgate_wheel(tollgate_repo)
+        kiros = {
+            "commit": desktop_pins["KIROS"],
+            "wheel": next(iter(kiros_files)),
+        }
+        tollgate_files = tollgate_wheel(tollgate_repo, pin=desktop_pins["TOLLGATE"])
         files.update(tollgate_files)
-        tollgate = {"commit": TOLLGATE, "wheel": next(iter(tollgate_files))}
+        tollgate = {
+            "commit": desktop_pins["TOLLGATE"],
+            "wheel": next(iter(tollgate_files)),
+        }
     for name in (
         "installer/install.py",
         "installer/desktop.py",
@@ -574,7 +647,9 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         print(json.dumps({"version": version, "commit": commit, "bundle": str(bundle)}, indent=2))
         return
     # Preserve the existing Linux route for builds performed on Linux.
-    linux_bundle = write_linux_server_bundle(output, commit, version, license_fields, presentation)
+    linux_bundle = write_linux_server_bundle(
+        output, commit, version, license_fields, presentation, kiros_repo
+    )
     (output / "SHA256SUMS").write_text(
         "".join(
             hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n"

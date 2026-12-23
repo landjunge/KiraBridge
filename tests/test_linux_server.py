@@ -222,7 +222,10 @@ def test_systemd_start_stop_restart_and_foreign_unit(monkeypatch, tmp_path):
         installer.loaded(args)
 
 
-def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monkeypatch):
+@pytest.mark.parametrize("with_kiros", [False, True])
+def test_update_and_rollback_keep_config_credentials_and_unknowns(
+    tmp_path, monkeypatch, with_kiros
+):
     installer = installer_module()
     prefix = tmp_path / "install"
     prefix.mkdir(mode=0o700)
@@ -259,7 +262,15 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
     old_unit = unit.read_bytes()
     release = prefix / "releases/new"
     release.mkdir(parents=True)
-    (release / "release.json").write_text(json.dumps({"version": "0.8.0rc40", "commit": "b" * 40}))
+    manifest = {"version": "0.8.0rc40", "commit": "b" * 40}
+    if with_kiros:
+        (release / ".venv/bin").mkdir(parents=True)
+        (release / ".venv/bin/python3").write_text("fixture")
+        (release / ".venv/bin/kiros").write_text("fixture")
+        manifest.update(
+            kiros="c" * 40, kiros_launcher_sha256=installer.sha(release / ".venv/bin/kiros")
+        )
+    (release / "release.json").write_text(json.dumps(manifest))
     args = SimpleNamespace(
         prefix=prefix,
         config=config,
@@ -286,6 +297,11 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
 
     monkeypatch.setattr(installer, "_systemctl", systemctl)
     installer.activate(args, release)
+    shim = launcher.with_name("kiros")
+    if with_kiros:
+        assert str(release / ".venv/bin/kiros") in shim.read_text()
+    else:
+        assert not shim.exists()
     assert "NoNewPrivileges=true" in unit.read_text()
     assert str(config) in unit.read_text()
     with sqlite3.connect(database) as db:
@@ -296,6 +312,7 @@ def test_update_and_rollback_keep_config_credentials_and_unknowns(tmp_path, monk
         ("daemon-reload",),
         ("disable", "--", unit.name),
     ]
+    assert not shim.exists()
     assert unit.read_bytes() == old_unit
     assert config.read_bytes() == before_config
     assert credentials.read_bytes() == before_credentials

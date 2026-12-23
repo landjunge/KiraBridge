@@ -39,6 +39,13 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private let allowsInput: () -> Bool
     private let localize: (String) -> String
     private var session: OpaquePointer?
+    private var originalBirth: UInt64 = 0
+
+    private func acceptsInput(_ child: OpaquePointer) -> Bool {
+        guard allowsInput(), session == child, originalBirth != 0 else { return false }
+        return family_pty_birth(child) == originalBirth
+    }
+
     private var release: ((@escaping (Int32) -> Void) -> Void)?
     private var timer: Timer?
     private var ready = false
@@ -162,7 +169,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
             }
             start()
         } else if body.count == 1, let text = body["input"] as? String,
-                  session != nil, allowsInput(), let data = text.data(using: .utf8), data.count <= 65536 {
+                  let session, acceptsInput(session), let data = text.data(using: .utf8), data.count <= 65536 {
             guard input.count <= 65536 - data.count else { return }
             input.append(data)
         } else if body.count == 2, let cols = body["cols"] as? Int, let rows = body["rows"] as? Int,
@@ -232,6 +239,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
         release = prepared.release
         bridgeSessionID = prepared.bridgeSessionID
+        originalBirth = family_pty_birth(owned)
         session = owned
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in self?.pump() }
         self.timer = timer
@@ -249,7 +257,7 @@ final class FamilyTerminal: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private func pump() {
         guard let session else { return }
         let fd = family_pty_master(session)
-        if !allowsInput() { input.removeAll() }
+        if !input.isEmpty && !acceptsInput(session) { input.removeAll() }
         if !input.isEmpty {
             let count = input.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
             if count > 0 { input.removeFirst(count) }

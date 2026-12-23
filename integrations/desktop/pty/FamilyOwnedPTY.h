@@ -1,6 +1,7 @@
 #ifndef KIRABRIDGE_FAMILY_OWNED_PTY_H
 #define KIRABRIDGE_FAMILY_OWNED_PTY_H
 
+#include <stdint.h>
 #include <sys/types.h>
 
 /* Internal Family host transport. One serialized owner, with no external PID or
@@ -24,6 +25,9 @@ int family_pty_start_in_directory(FamilyOwnedPTY **result, const char *launcher,
 
 /* PID of the current, unreaped child. Zero after a confirmed exit. */
 pid_t family_pty_pid(const FamilyOwnedPTY *session);
+
+/* Kernel birth in microseconds, or zero without a live owned child. */
+uint64_t family_pty_birth(const FamilyOwnedPTY *session);
 
 /* Borrowed nonblocking master, valid until close. The owner detaches any I/O
  * sources before closing; consumers never close or duplicate this descriptor. */

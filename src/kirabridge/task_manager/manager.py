@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 import uuid
+from hashlib import sha256
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -51,6 +52,70 @@ class TaskManager:
 
         self.native = NativeAdmission(self)
 
+    def requires_credential_session(self, operation: str, agent) -> bool:
+        if operation != "agent.execute" or not isinstance(agent, str):
+            return False
+        config = self.config.agents.get(agent)
+        return bool(
+            config
+            and config.kind == "openrouter_api"
+            and config.openrouter_credential_routes is not None
+        )
+
+    def _bound_credential_session(self, task_id: str, principal: str):
+        return self.store.db.execute(
+            "SELECT s.session_id FROM task_credential_sessions s "
+            "JOIN tasks t ON s.task_id=t.id WHERE s.task_id=? AND t.principal=?",
+            (task_id, principal),
+        ).fetchone()
+
+    def credential_session(self, task_id: str, principal: str) -> str | None:
+        row = self._bound_credential_session(task_id, principal)
+        if row and self._credential_session_active(principal, row[0]):
+            return row[0]
+        return None
+
+    def authorize_credential_session(self, task: dict) -> None:
+        named = self.requires_credential_session(task["operation"], task["args"].get("agent"))
+        principal = task["principal"]
+        bound = self._bound_credential_session(task["id"], principal)
+        if named or bound is not None:
+            if (
+                not named
+                or bound is None
+                or not self._credential_session_active(principal, bound[0])
+            ):
+                raise BridgeError(
+                    "credential_session_conflict", "Original task session and route are required"
+                )
+        order = task["args"].get("housekeeper_order")
+        if order is not None:
+            self._authorize_housekeeper(
+                principal, bound[0] if bound else None, order, task["id"], named
+            )
+
+    def _authorize_housekeeper(self, principal, session, order_id, task_id, named):
+        from kirabridge.roles import housekeeper_assignment
+
+        stable_id = "kiros-order-" + sha256(f"{principal}\0{order_id}".encode()).hexdigest()
+        if (
+            not named
+            or stable_id != task_id
+            or not session
+            or housekeeper_assignment(self.config.roles, principal, session) is None
+        ):
+            raise BridgeError(
+                "housekeeper_order_denied", "The bound Hausmeister session and order are required"
+            )
+
+    def _credential_session_active(self, principal: str, session: str) -> bool:
+        from kirabridge.session_identity import reporter_identity
+
+        try:
+            return reporter_identity(self.store, principal, session) is not None
+        except BridgeError:
+            return False
+
     def enqueue(
         self,
         principal: str,
@@ -60,6 +125,7 @@ class TaskManager:
         attempt: int = 1,
         pending: bool = False,
         completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         from kirabridge.completion_manager import valid_target
 
@@ -80,6 +146,14 @@ class TaskManager:
             raise BridgeError("api_version", "Unsupported API version")
         if len(canonical(request.model_dump()).encode()) > self.config.max_task_bytes:
             raise BridgeError("payload_limit", "Task exceeds configured byte limit")
+        requires_session = self.requires_credential_session(
+            request.operation, request.arguments.get("agent")
+        )
+        order = (
+            request.arguments.get("housekeeper_order")
+            if request.operation == "agent.execute"
+            else None
+        )
         with self.store.transaction():
             existing = self.store.db.execute(
                 "SELECT id,request_hash,state FROM tasks WHERE principal=? AND idem=?",
@@ -90,6 +164,24 @@ class TaskManager:
                     raise BridgeError(
                         "idempotency_conflict", "Idempotency key belongs to a different request"
                     )
+                bound = self._bound_credential_session(existing["id"], principal)
+                if requires_session or bound is not None:
+                    if (
+                        bound is None
+                        or not self._credential_session_active(principal, bound[0])
+                        or (not approval and credential_session != bound[0])
+                    ):
+                        raise BridgeError(
+                            "credential_session_conflict", "Original task session is required"
+                        )
+                if order is not None:
+                    self._authorize_housekeeper(
+                        principal,
+                        bound[0] if bound else None,
+                        order,
+                        existing["id"],
+                        requires_session,
+                    )
                 route = self.store.db.execute(
                     "SELECT target FROM completion_routes WHERE task_id=?", (existing["id"],)
                 ).fetchone()
@@ -99,6 +191,15 @@ class TaskManager:
                     raise BridgeError(
                         "completion_route_conflict", "Original return target is fixed"
                     )
+                if credential_session is not None:
+                    scope = self.store.db.execute(
+                        "SELECT session_id FROM task_credential_sessions WHERE task_id=?",
+                        (existing["id"],),
+                    ).fetchone()
+                    if scope is None or scope[0] != credential_session:
+                        raise BridgeError(
+                            "credential_session_conflict", "Original credential session is fixed"
+                        )
                 if approval and existing["state"] == State.CREATED:
                     self.store.assert_accepting()
                     if request.task_id != existing["id"]:
@@ -114,6 +215,21 @@ class TaskManager:
                     self.native.submit(existing["id"])
                     self.wake.set()
                 return self.store.get(existing["id"], principal)
+            if requires_session and (
+                credential_session is None
+                or not self._credential_session_active(principal, credential_session)
+            ):
+                raise BridgeError(
+                    "credential_session_required", "An authenticated task session is required"
+                )
+            if order is not None:
+                self._authorize_housekeeper(
+                    principal, credential_session, order, request.task_id, requires_session
+                )
+                if request.idempotency_key != request.task_id:
+                    raise BridgeError(
+                        "housekeeper_order_denied", "Reuse the original Hausmeister order key"
+                    )
             self.store.assert_accepting(
                 continuation_id=request.task_id,
                 principal=principal,
@@ -189,6 +305,11 @@ class TaskManager:
                 "INSERT INTO completion_routes(task_id,target) VALUES(?,?)",
                 (request.task_id, effective_target),
             )
+            if credential_session is not None:
+                self.store.db.execute(
+                    "INSERT INTO task_credential_sessions(task_id,session_id) VALUES(?,?)",
+                    (request.task_id, credential_session),
+                )
             for state in (State.CREATED,) if pending else (State.CREATED, State.QUEUED):
                 evidence = {"persisted": True}
                 if state == State.QUEUED and automatic:
@@ -536,14 +657,33 @@ class TaskManager:
             )
             raise
         except Exception as exc:
-            state = (
-                State.UNKNOWN
-                if observed_effect or isinstance(exc, UncertainExecution)
-                else State.FAILED
-            )
             # Exception text from subprocesses, HTTP and validation may include secrets.
             code = exc.code if isinstance(exc, BridgeError) else "execution_error"
             native_failure = getattr(exc, "native_failure", None)
+            # The worker maps this exact guard, before AXUIElementPerformAction.
+            # A sent IPC request is not evidence that the guarded click ran.
+            rejected_before_action = (
+                isinstance(native_failure, NativeFailureEvidence)
+                and task["operation"] == native_failure.operation == "accessibility.action"
+                and code == "macos_element_changed"
+                and native_failure.stage == "target_revalidation"
+                and not native_failure.backend_effect_unknown
+            )
+            # These worker-budget errors are raised before TollGate commits a
+            # limit. A failed or conflicting readback has its own uncertain code.
+            if task["operation"] == "tollgate.worker_budget.set_limit" and code in {
+                "tollgate_worker_budget_unbound",
+                "tollgate_worker_budget_changed",
+                "tollgate_worker_budget_refused",
+                "tollgate_worker_budget_unavailable",
+            }:
+                rejected_before_action = True
+            state = (
+                State.UNKNOWN
+                if isinstance(exc, UncertainExecution)
+                or (observed_effect and not rejected_before_action)
+                else State.FAILED
+            )
             self.store.transition(
                 task["id"],
                 state,

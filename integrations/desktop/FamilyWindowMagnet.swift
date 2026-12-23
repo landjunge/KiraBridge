@@ -114,6 +114,14 @@ final class FamilyWindowMagnet {
         "kiros": "de.netzwerkpunkt.kiros",
     ]
 
+    static func installedURL(_ product: String) -> URL? {
+        let names = ["kirabridge":"KiraBridge", "kiros":"KirOS", "agent-authority":"Agent Authority",
+                     "threaddesk":"ThreadDesk", "tollgate":"TollGate", "4allpass":"4AllPass"]
+        guard let name = names[product] else { return nil }
+        return URL(fileURLWithPath: "/Applications", isDirectory: true)
+            .appendingPathComponent(name + ".app", isDirectory: true)
+    }
+
     static func centeredFrame(size: NSSize, in workArea: NSRect) -> NSRect {
         let width = min(size.width, workArea.width).rounded()
         let height = min(size.height, workArea.height).rounded()
@@ -184,6 +192,19 @@ final class FamilyWindowMagnet {
         return (installedBundle, false)
     }
 
+    // An explicit release binding takes priority. Never choose an arbitrary
+    // Launch Services match or request a second instance on a path conflict.
+    static func uniqueTarget(_ product: String, preferred: URL?, running: [URL]) -> URL? {
+        guard let installed = installedURL(product), running.count <= 1 else { return nil }
+        let expected = preferred ?? installed
+        let target = launchTarget(preferredBundle: preferred, runningBundles: running,
+                                  installedBundle: installed)
+        guard expected.isFileURL, expected.standardizedFileURL.path == expected.path,
+              !target.createsNewInstance, target.bundle?.path == expected.path,
+              running.allSatisfy({ $0.path == expected.path }) else { return nil }
+        return expected
+    }
+
     /// The user's native icon click uses Launch Services only for fixed Family bundle identities.
     /// The authenticated WebKit and MCP switch path retains its existing contract.
     static func focus(_ product: String, preferredBundle: URL? = nil,
@@ -191,19 +212,18 @@ final class FamilyWindowMagnet {
         guard let id = bundleIDs[product] else { completion(false); return }
         let workspace = NSWorkspace.shared
         let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { !$0.isTerminated && $0.bundleURL != nil }
-        let target = launchTarget(
-            preferredBundle: preferredBundle,
-            runningBundles: instances.compactMap(\.bundleURL),
-            installedBundle: workspace.urlForApplication(withBundleIdentifier: id)
-        )
-        guard let url = target.bundle, Bundle(url: url)?.bundleIdentifier == id else {
+            .filter { !$0.isTerminated }
+        let running = instances.compactMap(\.bundleURL)
+        guard running.count == instances.count,
+              let url = uniqueTarget(product, preferred: preferredBundle, running: running),
+              url.resolvingSymlinksInPath().path == url.path,
+              Bundle(url: url)?.bundleIdentifier == id else {
             completion(false)
             return
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
-        configuration.createsNewApplicationInstance = target.createsNewInstance
+        configuration.createsNewApplicationInstance = false
         workspace.openApplication(at: url, configuration: configuration) { application, error in
             DispatchQueue.main.async {
                 completion(

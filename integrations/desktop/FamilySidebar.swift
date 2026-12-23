@@ -10,6 +10,8 @@ final class AgentRowView: SurfaceView {
     var onChoose: (() -> Void)?
     var isSelected = false { didSet { needsDisplay = true } }
     var drawsSurface = true
+    var identityTint: NSColor?
+    var cliTint: NSColor?
     override var acceptsFirstResponder: Bool { true }
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -38,7 +40,12 @@ final class AgentRowView: SurfaceView {
             let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
             (isSelected ? Palette.raised : Palette.background).setFill()
             card.fill()
-            (isSelected ? Palette.brand : Palette.border).setStroke()
+            (cliTint ?? (isSelected ? Palette.brand : Palette.border)).setStroke()
+            card.lineWidth = isSelected ? 2 : 1
+            if let identityTint {
+                identityTint.setFill()
+                NSBezierPath(roundedRect: NSRect(x: 5, y: 7, width: 3, height: max(0, bounds.height-14)), xRadius: 1.5, yRadius: 1.5).fill()
+            }
             card.stroke()
         }
         if window?.firstResponder === self {
@@ -143,7 +150,7 @@ private final class KirOSMemberCard: SurfaceView {
         header.setAccessibilityLabel(member.displayName + ", " + member.profileDetail)
         header.toolTip = member.displayName + " · " + member.profileDetail
         name.font = .systemFont(ofSize: 12, weight: .semibold)
-        name.textColor = Palette.accent
+        name.textColor = FamilyIdentityColor.color("agent", member.id.uuidString.lowercased())
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
         for label in [name, detail] {
@@ -424,6 +431,8 @@ final class AgentSidebarViewController: NSViewController {
         for (i, agent) in list.enumerated() {
             let row = AgentRowView(frame: .zero)
             row.isSelected = agent.id == selectedID
+            row.identityTint = FamilyIdentityColor.color("agent", agent.id)
+            row.cliTint = FamilyIdentityColor.cli(agent.kind)
             row.setAccessibilityElement(true)
             row.setAccessibilityRole(.button)
             row.setAccessibilityLabel(agent.name + ", " + agent.stateText)

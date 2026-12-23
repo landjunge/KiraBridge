@@ -2278,3 +2278,23 @@ def test_diagnostic_schema_rollback_checks_live_version(installer, tmp_path, mon
     assert journal.read_bytes() == original_journal
     with sqlite3.connect(db) as connection:
         assert connection.execute("SELECT id FROM original_work").fetchall() == [("new-work",)]
+
+
+def test_pinned_release_service_drops_ambient_python_overrides(installer):
+    environment = {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": "/Users/example/.local/share/kirabridge/logic/extension",
+        "PYTHONHOME": "/tmp/python",
+        "UV_PROJECT_ENVIRONMENT": "/tmp/venv",
+        "VIRTUAL_ENV": "/tmp/venv",
+        "EXAMPLE_USER": "operator",
+        "EXAMPLE_SETTING": "preserve-me",
+    }
+
+    assert installer.pinned_service_environment(environment) == {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "EXAMPLE_USER": "operator",
+        "EXAMPLE_SETTING": "preserve-me",
+    }

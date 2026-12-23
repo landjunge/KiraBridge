@@ -8,7 +8,7 @@ def rows(push):
     return push.db.execute(
         "SELECT d.rowid AS position,d.*,s.task_id,s.principal,s.verified AS created "
         "FROM deliveries d JOIN subscriptions s ON s.id=d.subscription_id "
-        "WHERE s.principal=? ORDER BY d.rowid",
+        "WHERE s.principal=? AND s.target='push:'||s.id ORDER BY d.rowid",
         (push.principal,),
     ).fetchall()
 
@@ -34,6 +34,8 @@ def entries(push, after=0, limit=50):
             continue
         body = json.loads(row["body"])
         body.pop("receipt_token", None)
+        if isinstance(body.get("data"), dict):
+            body["data"].pop("receipt_token", None)
         result.append(
             {
                 **{

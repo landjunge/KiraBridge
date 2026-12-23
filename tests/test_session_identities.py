@@ -112,7 +112,7 @@ def test_reading_as_a_sibling_session_does_not_acknowledge_foreign_mail(domain):
     row = domain.store.db.execute(
         "SELECT acknowledged FROM team_messages WHERE id=?", (answer["id"],)
     ).fetchone()
-    assert row["acknowledged"] is not None
+    assert row["acknowledged"] is None
 
 
 def test_a_message_can_name_one_active_session_of_the_recipient(domain):

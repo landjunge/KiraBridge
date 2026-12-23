@@ -198,12 +198,16 @@ if n==1:
   {'type':'task','assignee':'grok','title':'Pruefen','body':'Harmlose Folgearbeit'}]}
 else:
  answer={'kirabridge_team':'1','result':'COORDINATOR_FINAL_DECISION','actions':[]}
-for event in [{'type':'thread.started','thread_id':'01a1ce14-57d2-75f3-85c9-7208392ce422'},
- {'type':'turn.started'},
- {'type':'item.completed','item':{'type':'agent_message','text':json.dumps(answer)}},
- {'type':'turn.completed'}]:
- print(json.dumps(event),flush=True)
 from pathlib import Path
+reply_id = "answer-" + Path(sys.argv[sys.argv.index("--output-last-message")+1]).parent.name
+for event in [{'type':'thread.started','thread_id':'01a1ce14-57d2-75f3-85c9-7208392ce422'},
+    {"type":"turn.started"},
+    {"type":"item.started","item":{"type":"agent_message","phase":"final_answer","id":reply_id}},
+    {"type":"item.completed","item":{"type":"agent_message","phase":"final_answer",
+        "id":reply_id,"text":json.dumps(answer)}},
+    {"type":"turn.completed"}
+]:
+ print(json.dumps(event),flush=True)
 Path(sys.argv[sys.argv.index('--output-last-message')+1]).write_text(json.dumps(answer))
 """
 

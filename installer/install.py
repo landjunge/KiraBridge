@@ -31,6 +31,9 @@ import uuid
 from pathlib import Path
 
 LABEL = "com.kirabridge.bridge"
+PYTHON_SERVICE_OVERRIDES = frozenset(
+    {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
+)
 PRESENTER = None
 OUTPUT_TARGET = None
 ACTIVE_TERMINAL_TASK_ENV = "KIRABRIDGE_ACTIVE_TERMINAL_TASK_ID"
@@ -1201,6 +1204,96 @@ def prepare_bundle(args):
     return destination
 
 
+def prepare_linux_kiros(root, bundle, manifest, saved, expected, uv):
+    """Verify the package pin and prepare only the CLI in the Linux release venv."""
+    package = json.loads(bundle_member(bundle, "release.json").read_text())
+    if (
+        not isinstance(package, dict)
+        or package.get("platform") != "Linux-x86_64"
+        or package.get("gui_parity") is not False
+        or "tollgate" in package
+        or "native_apps" in package
+        or "threaddesk" in package
+        or not isinstance(package.get("files"), dict)
+        or any(package.get(key) != manifest[key] for key in manifest)
+        or python(root).parent != root / ".venv/bin"
+        or (root / ".venv").is_symlink()
+        or (root / ".venv/bin").is_symlink()
+    ):
+        raise RuntimeError("Linux package and prepared runtime differ")
+    if saved is not None and any(saved.get(key) != value for key, value in manifest.items()):
+        raise RuntimeError("Existing Linux release receipt differs")
+    files = package["files"]
+
+    def verified_payload(name):
+        member = "payload/" + name
+        source = bundle_member(bundle, member)
+        installed = bundle_member(root, name)
+        if (
+            not source.stat().st_size
+            or sha(source) != files.get(member)
+            or sha(installed) != files[member]
+        ):
+            raise RuntimeError("Linux payload mismatch: " + name)
+        return installed
+
+    for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
+        verified_payload("integrations/chat-events/" + name)
+    versions = json.loads(verified_payload("src/kirabridge/release-versions.json").read_text())
+    if (
+        versions.get("version") != manifest["version"]
+        or versions.get("schema") != "kirabridge.release-versions.v1"
+        or versions.get("repositories", {}).get("KIROS") != expected
+    ):
+        raise RuntimeError("Linux source pin mismatch")
+    verified_payload("pyproject.toml")
+    locked = tomllib.loads(verified_payload("uv.lock").read_text())["package"]
+    pdf = [item["version"] for item in locked if item["name"] == "pypdf"]
+    if (
+        len(pdf) != 1
+        or run([python(root), "-I", "-c", "import pypdf;print(pypdf.__version__)"], capture=True)
+        .decode()
+        .strip()
+        != pdf[0]
+    ):
+        raise RuntimeError("Linux PDF runtime mismatch")
+    pin, wheel = bundled_kiros(bundle, package)
+    if not pin or pin == "0" * 40 or pin != expected:
+        raise RuntimeError("Linux KirOS pin missing or mismatched")
+    wheel_digest = package["files"][package["kiros"]["wheel"]]
+    if {name for name in files if name.endswith(".whl")} != {package["kiros"]["wheel"]} or set(
+        (bundle / "kiros").glob("*.whl")
+    ) != {wheel}:
+        raise RuntimeError("Unexpected Linux wheel inventory")
+    if not wheel.stat().st_size or sha(wheel) != wheel_digest:
+        raise RuntimeError("Linux KirOS wheel checksum mismatch")
+    receipt = {"kiros": pin, "kiros_wheel_sha256": wheel_digest}
+    if saved is None:
+        if not uv or os.path.lexists(root / ".venv/bin/kiros"):
+            raise RuntimeError("Missing Linux KirOS bootstrap or receipt")
+        run(
+            [
+                uv,
+                "pip",
+                "install",
+                "--offline",
+                "--no-deps",
+                "--reinstall",
+                "--python",
+                python(root),
+                wheel,
+            ]
+        )
+    elif any(saved.get(key) != value for key, value in receipt.items()):
+        raise RuntimeError("Existing Linux KirOS differs; preserved")
+    launcher = bundle_member(root, ".venv/bin/kiros")
+    receipt["kiros_launcher_sha256"] = sha(launcher)
+    if saved is not None and saved.get("kiros_launcher_sha256") != receipt["kiros_launcher_sha256"]:
+        raise RuntimeError("Existing Linux KirOS launcher differs; preserved")
+    kiros_smoke(root)
+    return receipt
+
+
 def adopt_release(args):
     """Use a runtime already prepared by install.sh. Do not download or rebuild it."""
     supplied = args.release_root.expanduser()
@@ -1236,13 +1329,41 @@ def adopt_release(args):
         "gui_parity": False,
     }
     manifest_path = root / "release.json"
+    saved = None
+    if manifest_path.is_symlink():
+        raise RuntimeError("Symlink release manifest refused")
     if manifest_path.exists():
-        if manifest_path.is_symlink():
-            raise RuntimeError("Symlink release manifest refused")
         saved = json.loads(manifest_path.read_text())
-        if saved.get("commit", ref) != ref or saved.get("version", version) != version:
+        if (
+            not isinstance(saved, dict)
+            or saved.get("commit") != ref
+            or saved.get("version") != version
+            or ("source_commit" in saved and saved["source_commit"] != ref)
+        ):
             raise RuntimeError("Existing release identity differs; preserved")
-    else:
+    expected = getattr(args, "linux_kiros", None)
+    uv = getattr(args, "linux_uv", None)
+    # A later install --release-root can reuse a prepared release without uv.
+    # A legacy source without the Family manifest may still have no KirOS.
+    bundle = Path(__file__).resolve().parents[1]
+    declared = bundle / "release.json"
+    if (
+        expected
+        or uv
+        or os.path.lexists(root / "src/kirabridge/release-versions.json")
+        or (
+            declared.is_file()
+            and json.loads(bundle_member(bundle, "release.json").read_text()).get("commit") == ref
+            and (bundle / "payload/src/kirabridge/release-versions.json").is_file()
+        )
+        or (saved and "kiros" in saved)
+    ):
+        if not expected and not uv and saved:
+            expected = saved.get("kiros")
+        if not expected or (saved is None and not uv):
+            raise RuntimeError("Missing Linux KirOS bootstrap or receipt")
+        manifest.update(prepare_linux_kiros(root, bundle, manifest, saved, expected, uv))
+    if saved is None:
         jwrite(manifest_path, manifest)
     return root
 
@@ -1362,7 +1483,7 @@ def prepare(args):
 
 
 def bundled_wheel(bundle, manifest, name):
-    """Desktop bundles carry pinned KirOS and TollGate wheels; server packages have none."""
+    """Validate a bundled wheel under its own package directory."""
     pin = manifest.get(name)
     if pin is None:
         return None, None
@@ -2662,6 +2783,13 @@ def service_argv(release, config):
     ]
 
 
+def pinned_service_environment(environment):
+    """Keep a release service from importing code through ambient Python overrides."""
+    if not isinstance(environment, dict):
+        return environment
+    return {key: value for key, value in environment.items() if key not in PYTHON_SERVICE_OVERRIDES}
+
+
 def running_release_health(args, release, version):
     """Health of a loaded bridge already serving exactly *release*, else None.
 
@@ -2924,6 +3052,10 @@ def activate(args, release):
                     # Interactive HTTP callers cannot wait for idle desktop I/O.
                     if plist.get("ProcessType") == "Background":
                         plist["ProcessType"] = "Standard"
+                    if "EnvironmentVariables" in plist:
+                        plist["EnvironmentVariables"] = pinned_service_environment(
+                            plist["EnvironmentVariables"]
+                        )
                     plist["ProgramArguments"] = service_argv(release, args.config)
                     logs = args.prefix / "logs"
                     private_dir(logs)
@@ -3362,6 +3494,8 @@ def _main():
         type=Path,
         help="Already prepared Linux source runtime; skips download and uv sync",
     )
+    parser.add_argument("--linux-kiros", help="Exact KirOS commit from the Linux bootstrap")
+    parser.add_argument("--linux-uv", type=Path, help="Verified uv used by the Linux bootstrap")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "workspace/KiraBridge")
     parser.add_argument("--port", type=int, default=8765, help="Fresh config only; loopback port")
     parser.add_argument(
@@ -3403,6 +3537,15 @@ def _main():
         help="Upgrade the matched desktop app, console and linked ChatGPT service transactionally",
     )
     args = parser.parse_args()
+    if args.linux_kiros is not None or args.linux_uv is not None:
+        if (
+            not args.release_root
+            or args.bundle
+            or not args.linux_uv
+            or not re.fullmatch("[a-f0-9]{40}", args.linux_kiros or "")
+            or args.action not in {"prepare", "install"}
+        ):
+            parser.error("Linux KirOS requires a pinned bootstrap and a prepared release root")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     if args.service == "systemd-user" and args.require_visible_terminal:
@@ -3442,6 +3585,10 @@ def _main():
 
     signal.signal(signal.SIGTERM, interrupted)
     os.umask(0o077)
+    if args.action == "prepare" and args.linux_kiros:
+        # install.sh holds the release lock. Preparation must not touch the live prefix.
+        adopt_release(args)
+        return
     if args.action != "status":
         begin_presentation(
             args.bundle or Path(__file__).resolve().parents[1],

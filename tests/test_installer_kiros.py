@@ -501,3 +501,246 @@ def test_directory_named_kiros_is_left_alone(installer, monkeypatch, tmp_path):
     assert (tmp_path / "bin/kiros").is_dir()
     installer.rollback(args)
     assert (tmp_path / "bin/kiros").is_dir()
+
+
+def linux_fixture(installer, tmp_path, monkeypatch):
+    bundle, manifest = make_bundle(tmp_path)
+    (bundle / manifest.pop("wheel")).unlink()
+    manifest.update(
+        role="linux-server",
+        platform="Linux-x86_64",
+        source_commit=COMMIT,
+        service="systemd-user",
+        desktop_gui="unavailable",
+        gui_parity=False,
+    )
+    payload = bundle / "payload"
+    source = payload / "src/kirabridge/release-versions.json"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        json.dumps(
+            dict(
+                schema="kirabridge.release-versions.v1",
+                version=VERSION,
+                repositories=dict(KIROS=PIN, THREADDESK="a" * 40, TOLLGATE="b" * 40),
+            )
+        )
+    )
+    (payload / "uv.lock").write_text('[[package]]\nname="pypdf"\nversion="6.21.4"\n')
+    events = payload / "integrations/chat-events"
+    events.mkdir(parents=True)
+    for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
+        (events / name).write_text(name)
+    manifest["files"] = {
+        p.relative_to(bundle).as_posix(): installer.sha(p)
+        for p in bundle.rglob("*")
+        if p.is_file() and p.name != "release.json"
+    }
+    (bundle / "release.json").write_text(json.dumps(manifest))
+    monkeypatch.setattr(installer, "__file__", str(bundle / "installer/install.py"))
+    root = tmp_path / "linux"
+    import shutil
+
+    shutil.copytree(payload, root)
+    binaries = root / ".venv/bin"
+    binaries.mkdir(parents=True)
+    (binaries / "python3").write_text("fixture")
+    (root / ".kirabridge-source").write_text(COMMIT)
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(map(str, argv)))
+        if argv[1:3] == ["pip", "install"]:
+            (binaries / "kiros").write_bytes(b"fixture launcher")
+        elif argv[-1] == "--version":
+            assert argv[0] == binaries / "kiros"
+            return b"kiros 0.1.0"
+        elif "pypdf.__version__" in argv[-1]:
+            return b"6.21.4"
+        elif "kirabridge.__version__" in argv[-1]:
+            return VERSION.encode()
+        else:
+            assert argv[-1] == "import kirabridge.kiros_api"
+
+    monkeypatch.setattr(installer, "run", fake_run)
+    return SimpleNamespace(release_root=root, linux_kiros=PIN, linux_uv="/stub/uv"), bundle, calls
+
+
+def test_linux_wheel_receipt_and_repeat_without_mutating_active_venv(
+    installer, tmp_path, monkeypatch
+):
+    args, bundle, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    root = installer.prepare(args)
+    assert installer.prepare(args) == root
+    installs = [argv for argv in calls if argv[1:3] == ["pip", "install"]]
+    assert installs == [
+        [
+            "/stub/uv",
+            "pip",
+            "install",
+            "--offline",
+            "--no-deps",
+            "--reinstall",
+            "--python",
+            str(root / ".venv/bin/python3"),
+            str(bundle / WHEEL),
+        ]
+    ]
+    receipt = json.loads((root / "release.json").read_text())
+    assert receipt["kiros"] == PIN and receipt["desktop_gui"] == "unavailable"
+    assert receipt["kiros_wheel_sha256"] == installer.sha(bundle / WHEEL)
+    assert receipt["kiros_launcher_sha256"] == installer.sha(root / ".venv/bin/kiros")
+    (root / ".venv/bin/kiros").write_text("changed")
+    with pytest.raises(RuntimeError, match="launcher differs"):
+        installer.prepare(args)
+
+
+@pytest.mark.parametrize("fault", ["wrong-pin", "missing", "corrupt", "symlink", "smoke"])
+def test_linux_refuses_invalid_kiros_before_activation(installer, tmp_path, monkeypatch, fault):
+    args, bundle, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    wheel = bundle / WHEEL
+    if fault == "wrong-pin":
+        args.linux_kiros = "f" * 40
+    elif fault == "missing":
+        manifest = json.loads((bundle / "release.json").read_text())
+        del manifest["kiros"]
+        (bundle / "release.json").write_text(json.dumps(manifest))
+    elif fault == "corrupt":
+        wheel.write_bytes(b"other")
+    elif fault == "symlink":
+        wheel.rename(bundle / "other")
+        wheel.symlink_to(bundle / "other")
+    else:
+
+        def fail(_):
+            raise RuntimeError("failed smoke")
+
+        monkeypatch.setattr(installer, "kiros_smoke", fail)
+    with pytest.raises(RuntimeError):
+        installer.prepare(args)
+    if fault != "smoke":
+        assert not any(argv[1:3] == ["pip", "install"] for argv in calls)
+    assert not (args.release_root / "release.json").exists()
+
+
+@pytest.mark.parametrize("independent", [False, True])
+def test_linux_headless_update_and_rollback(installer, tmp_path, monkeypatch, independent):
+    args, _, _ = linux_fixture(installer, tmp_path, monkeypatch)
+    first = installer.prepare(args)
+    config = tmp_path / "config.toml"
+    config.write_text(f'data_dir = "{tmp_path / "state"}"\n')
+    prefix = tmp_path / "install"
+    prefix.mkdir(mode=0o700)
+    activation_args = SimpleNamespace(
+        prefix=prefix,
+        config=config,
+        launcher=tmp_path / "bin/kirabridge",
+        plist=tmp_path / "unused.service",
+        service="none",
+        full_access=False,
+    )
+    shim = activation_args.launcher.with_name("kiros")
+    if independent:
+        shim.parent.mkdir()
+        shim.write_text("external")
+    installer.activate(activation_args, first)
+    before = shim.read_text()
+    assert before == ("external" if independent else installer.kiros_launcher_text(first))
+    import shutil
+
+    second = tmp_path / "linux-next"
+    shutil.copytree(first, second)
+    installer.activate(activation_args, second)
+    assert shim.read_text() == (
+        "external" if independent else installer.kiros_launcher_text(second)
+    )
+    installer.rollback(activation_args)
+    assert shim.read_text() == before
+    installer.rollback(activation_args)
+    if independent:
+        assert shim.read_text() == "external"
+    else:
+        assert not shim.exists()
+    assert not activation_args.plist.exists()
+
+
+@pytest.mark.parametrize(
+    "member", ["README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"]
+)
+def test_linux_requires_each_events_member(installer, tmp_path, monkeypatch, member):
+    args, bundle, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    path = "integrations/chat-events/" + member
+    (bundle / "payload" / path).unlink()
+    with pytest.raises(RuntimeError, match="bundle member"):
+        installer.prepare(args)
+    assert not (args.release_root / "release.json").exists()
+    assert not any(a[1:3] == ["pip", "install"] for a in calls)
+
+
+@pytest.mark.parametrize(
+    "fault", ["receipt", "pin", "wheel", "launcher", "source_commit", "payload", "flags"]
+)
+def test_linux_adoption_requires_matching_receipt(installer, tmp_path, monkeypatch, fault):
+    args, bundle, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    root = args.release_root
+    plain = SimpleNamespace(release_root=root)
+    with pytest.raises(RuntimeError, match="bootstrap or receipt"):
+        installer.prepare(plain)
+    installer.prepare(args)
+    path = root / "release.json"
+    assert installer.prepare(plain) == root
+    saved = json.loads(path.read_text())
+    if fault == "receipt":
+        path.unlink()
+    elif fault == "payload":
+        (root / "integrations/chat-events/serve.py").write_text("modified")
+    elif fault == "flags":
+        plain.linux_kiros = "f" * 40
+    else:
+        key = {
+            "pin": "kiros",
+            "wheel": "kiros_wheel_sha256",
+            "launcher": "kiros_launcher_sha256",
+            "source_commit": "source_commit",
+        }[fault]
+        del saved[key]
+        path.write_text(json.dumps(saved))
+    before = path.read_bytes() if path.exists() else None
+    with pytest.raises(RuntimeError):
+        installer.prepare(plain)
+    assert (path.read_bytes() if path.exists() else None) == before
+    assert len([a for a in calls if a[1:3] == ["pip", "install"]]) == 1
+
+
+@pytest.mark.parametrize(
+    "fault", ["platform", "commit", "source", "wheel", "extra", "pdf", "unlisted", "no-source"]
+)
+def test_linux_refuses_mixed_package_before_install(installer, tmp_path, monkeypatch, fault):
+    args, bundle, calls = linux_fixture(installer, tmp_path, monkeypatch)
+    path = bundle / "release.json"
+    package = json.loads(path.read_text())
+    if fault == "platform":
+        package["platform"] = "Darwin-x86_64"
+    elif fault == "commit":
+        package["source_commit"] = "f" * 40
+    elif fault == "source":
+        package["kiros"]["commit"] = "f" * 40
+    elif fault == "wheel":
+        (bundle / WHEEL).unlink()
+    elif fault == "extra":
+        (bundle / "kiros/other.whl").write_bytes(b"other")
+    elif fault == "pdf":
+        for root in (bundle / "payload", args.release_root):
+            lock = root / "uv.lock"
+            lock.write_text(lock.read_text().replace("6.21.4", "6.21.3"))
+        package["files"]["payload/uv.lock"] = installer.sha(lock)
+    elif fault == "unlisted":
+        del package["files"]["payload/integrations/chat-events/serve.py"]
+    else:
+        (args.release_root / "src/kirabridge/release-versions.json").unlink()
+        args = SimpleNamespace(release_root=args.release_root)
+    path.write_text(json.dumps(package))
+    with pytest.raises(RuntimeError):
+        installer.prepare(args)
+    assert not any(a[1:3] == ["pip", "install"] for a in calls)
+    assert not (args.release_root / "release.json").exists()

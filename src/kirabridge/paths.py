@@ -76,6 +76,53 @@ def work_dir() -> Path:
     return _pick("work", Path.home() / ".local/share/kirabridge/work")
 
 
+def application_work_dir(app_name: str) -> Path:
+    """User-facing files for a Family app. Internal state uses a different root."""
+    _validate_app(app_name)
+    return documents_root() / FAMILY_DIR / app_name
+
+
+def _validate_app(name: str) -> None:
+    if not name or name in (".", "..") or any(c in name for c in "/\\:\0"):
+        raise ValueError("Expected one Family app name")
+
+
+def documents_root() -> Path:
+    home = Path.home()
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            ) as key:
+                value = os.path.expandvars(winreg.QueryValueEx(key, "Personal")[0])
+                if Path(value).is_absolute():
+                    return Path(value)
+        except (ImportError, OSError):
+            pass
+    elif sys.platform.startswith("linux"):
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        try:
+            for line in (config / "user-dirs.dirs").read_text(encoding="utf-8").splitlines():
+                if line.startswith('XDG_DOCUMENTS_DIR="') and line.endswith('"'):
+                    value = line.split('"')[1]
+                    if value.startswith("$HOME/"):
+                        value = str(home) + value[5:]
+                    if Path(value).is_absolute() and Path(value) != home:
+                        return Path(value)
+        except (OSError, UnicodeError):
+            pass
+    return home / "Documents"
+
+
+def application_data_dir(app_name: str) -> Path:
+    """Internal state for a Family app."""
+    _validate_app(app_name)
+    return family_root() / app_name
+
+
 def log_dir() -> Path:
     if layout_active():
         return tool_root() / "state/logs"

@@ -157,6 +157,11 @@ class Store:
                 from kirabridge.queue_management import install_schema
 
                 install_schema(self)
+                self.db.execute(
+                    "CREATE TABLE IF NOT EXISTS task_credential_sessions ("
+                    "task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,"
+                    "session_id TEXT NOT NULL)"
+                )
                 from kirabridge.completion_manager import SCHEMA as COMPLETION_SCHEMA
 
                 for statement in COMPLETION_SCHEMA:
@@ -493,6 +498,9 @@ class Store:
         return self.db.execute(
             "SELECT count(*) FROM tasks WHERE state IN ('queued','accepted','running')"
         ).fetchone()[0]
+
+    def operator_pending_count(self):
+        return self.db.execute("SELECT count(*) FROM tasks WHERE state='created'").fetchone()[0]
 
     def operator_pending(self, limit=20):
         return [

@@ -10,6 +10,7 @@ private struct ThreadDeskObjectID: Hashable {
 }
 
 private struct ThreadDeskObject {
+    var identityTint: NSColor { FamilyIdentityColor.color(key.kind.rawValue, key.id) }
     let key: ThreadDeskObjectID
     let title: String
     let board: Bool
@@ -529,7 +530,7 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
         guard matches.indices.contains(index) else { return nil }
         let entry = matches[index]
-        return cell(entry.title, detail: entry.typeTitle)
+        return cell(entry.title, detail: entry.typeTitle, tint: entry.identityTint)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -596,6 +597,7 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
     }
 
     private func updateDocumentStatus() {
+        documentTitle.textColor = selected?.identityTint ?? Palette.accent
         documentTitle.stringValue = documentHeading ?? selected?.title ?? workspaceText("Thread auswählen", "Select a thread")
         documentType.stringValue = selected?.typeTitle ?? ""
         documentType.isHidden = selected == nil
@@ -709,7 +711,7 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        if let link = item as? ThreadDeskLink { return cell(link.object.title, detail: link.relationshipTitle) }
+        if let link = item as? ThreadDeskLink { return cell(link.object.title, detail: link.relationshipTitle, tint: link.object.identityTint) }
         if let action = item as? ThreadDeskMore, let branch = action.branch { return cell(pagingLabel(branch), detail: nil) }
         return nil
     }
@@ -740,17 +742,30 @@ final class ThreadDeskFamilyView: NSSplitViewController, NSTableViewDataSource, 
         filterRows()
     }
 
-    private func cell(_ title: String, detail: String?) -> NSView {
+    private func cell(_ title: String, detail: String?, tint: NSColor? = nil) -> NSView {
         let label = NSTextField(labelWithString: detail.map { title + " · " + $0 } ?? title)
         label.font = .systemFont(ofSize: 12)
         label.lineBreakMode = .byTruncatingTail
         label.toolTip = label.stringValue
         let view = NSTableCellView()
         view.textField = label
+        if let tint {
+            let stripe = SurfaceView(frame: .zero)
+            stripe.color = tint
+            stripe.rounded = 1.5
+            stripe.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(stripe)
+            NSLayoutConstraint.activate([
+                stripe.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+                stripe.widthAnchor.constraint(equalToConstant: 3),
+                stripe.heightAnchor.constraint(equalToConstant: 14),
+                stripe.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            ])
+        }
         label.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: tint == nil ? 5 : 10),
             label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])

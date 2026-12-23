@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from kirabridge.bridge_core.models import Input
 from kirabridge.roles import TeamRole as Role
@@ -70,7 +70,41 @@ class TeamMessageSend(Input):
     )
 
 
+class TeamTurnClaim(Input):
+    team_id: str = Field(min_length=1, max_length=128)
+    message_id: str = Field(pattern=r"^tm-[0-9a-f]{32}$")
+    sender_session: str = Field(min_length=1, max_length=80)
+    recipient_session: str = Field(pattern=r"^kiros#[1-9][0-9]{0,6}$")
+    body_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class VisibleWorkerTurnClaim(Input):
+    visible_worker: Literal[True]
+    team_id: str = Field(min_length=1, max_length=128)
+    message_id: str = Field(pattern=r"^tm-[0-9a-f]{32}$")
+    recipient_session: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$")
+    nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
 class TeamWorkCreate(Input):
+    # Preserve pre-session operation digests, including an explicit null parent_id.
+    assignee_session: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6}$",
+        exclude_if=lambda value: value is None,
+    )
+    kira_origin: str | None = Field(
+        default=None,
+        pattern=r"^[a-f0-9]{64}$",
+        repr=False,
+        exclude_if=lambda value: value is None,
+        description="Private origin proof from the paired Kira callback. Never display or guess.",
+    )
+    notify_chatgpt: Literal[True] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     team_id: str = Field(min_length=1, max_length=128)
     assignee: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     title: str = Field(min_length=1, max_length=256)
@@ -83,6 +117,18 @@ class TeamWorkClaim(Input):
     team_id: str = Field(min_length=1, max_length=128)
     work_id: str = Field(min_length=1, max_length=128)
     idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class TeamWorkProgress(TeamWorkClaim):
+    summary: str = Field(min_length=1, max_length=240)
+    status: Literal["progress", "blocked"] = "progress"
+
+    @field_validator("summary")
+    @classmethod
+    def single_line(cls, value):
+        if not value.strip() or not value.isprintable():
+            raise ValueError("Provide a short, printable, single-line status")
+        return value.strip()
 
 
 class TeamWorkComplete(Input):

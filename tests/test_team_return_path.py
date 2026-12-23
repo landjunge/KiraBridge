@@ -1,4 +1,4 @@
-"""Team return path: passive pull is reported truthfully; only real recipient ACK counts.
+"""Team return path: history is reported truthfully; only real recipient ACK counts.
 
 #369/#370 shape: a stored, directed reply is retrievable by its authenticated recipient,
 but neither storage, retrieval nor a status read is an ACK, and no push exists.
@@ -53,17 +53,15 @@ async def test_directed_reply_is_pull_only_and_counts_only_real_recipient_ack(ht
         )
         question_id = question.structuredContent["id"]
         owner = await channel(pool, "owner")
-        assert owner["delivery_mode"] == "passive_pull"
+        assert owner["delivery_mode"] == "history_only"
         assert owner["push"]["team_reply_push"] == "not_supported"
         assert owner["incoming"]["unacknowledged"] == 1
         reference = owner["incoming"]["references"][0]
         assert reference["message_id"] == question_id and "body" not in reference
-        assert (await channel(pool, "peer"))["outgoing"]["awaiting_recipient_ack"] == 1
+        outgoing = (await channel(pool, "peer"))["outgoing"]
+        assert outgoing["awaiting_recipient_ack"] == 0
+        assert outgoing["historical_unacknowledged"] == 1
 
-        # Retrieval and status reads are not acknowledgement.
-        pulled = await pool.call("owner", "team_messages", {"team_id": "gateway"})
-        assert any(m["id"] == question_id for m in pulled.structuredContent["messages"])
-        assert (await channel(pool, "owner"))["incoming"]["unacknowledged"] == 1
         # The sender cannot acknowledge on the recipient's behalf.
         forged = await pool.call(
             "peer", "team_message_ack", {"team_id": "gateway", "message_id": question_id}
@@ -71,12 +69,25 @@ async def test_directed_reply_is_pull_only_and_counts_only_real_recipient_ack(ht
         assert forged.structuredContent["error"]["code"] == "not_found"
         assert (await channel(pool, "peer"))["outgoing"]["recipient_acknowledged"] == 0
 
+        # Retrieval and status reads are not acknowledgement.
+        pulled = await pool.call("owner", "team_messages", {"team_id": "gateway"})
+        assert (
+            bridge.store.db.execute(
+                "SELECT acknowledged FROM team_messages WHERE id=?", (question_id,)
+            ).fetchone()[0]
+            is None
+        )
+        assert "error" not in pulled.structuredContent
+        assert any(m["id"] == question_id for m in pulled.structuredContent["messages"])
+        assert (await channel(pool, "owner"))["incoming"]["unacknowledged"] == 1
+
         # Real recipient ACK, then a directed reply (#370 shape) stays unacknowledged.
         acked = await pool.call(
             "owner", "team_message_ack", {"team_id": "gateway", "message_id": question_id}
         )
         assert acked.structuredContent["acknowledged"] is not None
         assert (await channel(pool, "peer"))["outgoing"]["recipient_acknowledged"] == 1
+        assert (await channel(pool, "peer"))["outgoing"]["historical_unacknowledged"] == 0
         reply = await pool.call(
             "owner",
             "team_message_send",
@@ -224,16 +235,28 @@ def test_role_handoff_never_lets_the_new_coordinator_ack_old_role_mail(domain):
 
 
 async def test_public_pull_after_direct_claim_has_no_second_automatic_effect(delivery):
-    """Characterization: same ID and receipt on pull; no re-claim, no second input."""
+    """A direct claim stays private and stable across repeated public pulls."""
     bridge, transport, direct, _, _ = delivery
     sent = new_message(bridge, "after-claim")
     claimed = bridge.message_receiver._claim(sent["id"], direct=True)
     assert claimed is not None
-    first = bridge.messages.receive("grok")["messages"]
-    second = bridge.messages.receive("grok")["messages"]
-    mine = [m for m in first if m["id"] == sent["id"]]
-    again = [m for m in second if m["id"] == sent["id"]]
-    assert mine and again and mine[0]["receipt"] == again[0]["receipt"]
+
+    def claim_state():
+        return tuple(
+            bridge.store.db.execute(
+                "SELECT m.id,m.receipt,j.run_id FROM messages m JOIN message_jobs j "
+                "ON m.id=j.message_id WHERE m.id=?",
+                (sent["id"],),
+            ).fetchone()
+        )
+
+    before = claim_state()
+    assert before[0] == sent["id"] and before[2] == claimed[1]
+    first = bridge.messages.receive("grok")
+    assert claim_state() == before
+    second = bridge.messages.receive("grok")
+    assert first == second == {"messages": [], "next_cursor": 0, "redelivery": False}
+    assert claim_state() == before
     assert bridge.messages.get("chatgpt", sent["id"])["acknowledged"] is None
     assert not direct.submit("chatgpt", sent["id"])
     assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)

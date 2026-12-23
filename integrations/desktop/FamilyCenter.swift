@@ -362,7 +362,7 @@ final class CenterViewController: NSViewController {
             card.actionButton.toolTip = card.actionButton.title
         }
         list(state.agents, empty: "center.noAgents", row: {
-            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
+            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : FamilyIdentityColor.color("agent", $0.id))
         }, dot: { $0.dotColor }, in: agentList)
         list(state.inbox, empty: "center.noMessages", row: {
             (displayPrincipal($0.sender) + " → " + displayPrincipal($0.recipient) + "  ·  " +

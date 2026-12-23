@@ -230,3 +230,27 @@ class LayoutView: SurfaceView {
 func workspaceText(_ german: String, _ english: String) -> String {
     FamilyLocalization.language == "de" ? german : english
 }
+
+// Family identity v1. The key is stable across launches, languages and renderers.
+enum FamilyIdentityColor {
+    private static let tones = [
+        ("79cbd5","217a85"), ("e8a77c","9c502b"), ("b3a5f4","6651a4"), ("e99abe","9c4472"),
+        ("9fc6ff","255ba8"), ("86cea0","286843"), ("e3c571","795910"), ("94b2ed","3d5689")
+    ].map { Palette.adaptive($0.0, $0.1) }
+
+    static func color(_ kind: String, _ id: String) -> NSColor {
+        let hash = (kind + ":" + id).utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
+        return tones[Int(hash) % tones.count]
+    }
+
+    static func cli(_ id: String) -> NSColor? {
+        switch id.lowercased() {
+        case "codex": return tones[0]
+        case "claude", "claude_code": return tones[1]
+        case "qwen", "qwen_acp", "qwen_cli": return tones[2]
+        case "kiros": return tones[3]
+        case "grok", "grok_acp": return Palette.adaptive("bac4d0","657386")
+        default: return nil
+        }
+    }
+}

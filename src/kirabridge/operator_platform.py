@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
@@ -20,8 +21,18 @@ class LocalDaemonClient:
             from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
 
             timeout = max(timeout, TERMINAL_QUERY_SECONDS + 2)
-        async with MCPClientPool(call_timeout=timeout) as pool:
-            await pool.connect(peer(self.config(), principal))
+        async with self.session(principal, timeout) as invoke:
+            return await invoke(tool, arguments)
+
+    @asynccontextmanager
+    async def session(self, principal="local", timeout=8):
+        """One owned transport for a serial operation. Never reconnect or replay."""
+        endpoint = peer(self.config(), principal)
+        owner = asyncio.current_task()
+
+        async def invoke(tool, arguments=None):
+            if asyncio.current_task() is not owner or peer(self.config(), principal) != endpoint:
+                raise BridgeError("session_changed", "Daemon identity changed during operation")
             result = await pool.call("daemon", tool, arguments or {})
             value = result.structuredContent
             if (
@@ -38,6 +49,10 @@ class LocalDaemonClient:
                     failure.diagnostic = value["diagnostic"]
                 raise failure
             return value
+
+        async with MCPClientPool(call_timeout=timeout) as pool:
+            await pool.connect(endpoint)
+            yield invoke
 
 
 class LocalProcessPlatform:

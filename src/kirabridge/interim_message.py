@@ -66,6 +66,7 @@ async def execute(
     running,
     progress,
     *,
+    coordinator_return=False,
     explicit_edit=False,
 ):
     principal = task["principal"]
@@ -132,7 +133,11 @@ async def execute(
                 editable = (
                     explicit_edit and state.get("editable") and state.get("input_active_turn")
                 )
-                if editable or state.get("interim_ready"):
+                if (
+                    editable
+                    or state.get("interim_ready")
+                    or (coordinator_return and state.get("ready") and state.get("input_empty"))
+                ):
                     before = output["text"]
                     break
                 if state.get("state") not in {"unknown", "working"} or attempt == 2:
@@ -165,7 +170,7 @@ async def execute(
                 "payload_sha256": digest(approved.text),
                 "native_route": "existing_terminal_codex_enter_steer",
                 "app_server_steer": "not_bound",
-                "new_agent_turn": False,
+                "new_agent_turn": bool(state.get("ready")),
                 "interrupt_sent": False,
                 "automatic_retry": False,
                 "terminal_input_attempted": True,

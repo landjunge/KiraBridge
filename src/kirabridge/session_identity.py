@@ -19,7 +19,7 @@ import secrets
 import time
 from pathlib import Path
 
-from kirabridge.bridge_core.models import BridgeError, canonical
+from kirabridge.bridge_core.models import BridgeError, canonical, digest
 from kirabridge.process_lifecycle import (
     boot_identity,
     process_generation,
@@ -130,6 +130,59 @@ def _table(db, table):
         db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
         is not None
     )
+
+
+def reporter_identity(store, principal, session):
+    """Revalidate a verified header inside the work transaction, including archival."""
+    db = store.db
+    issued = _table(db, "host_sessions")
+    if session is None:
+        # A manual inbox without any CLI history still uses principal authentication.
+        if (
+            not issued
+            or not db.execute(
+                "SELECT 1 FROM host_sessions WHERE principal=? LIMIT 1", (principal,)
+            ).fetchone()
+        ):
+            return None
+    elif issued:
+        row = db.execute(
+            "SELECT id,agent,created FROM host_sessions WHERE id=? AND principal=? "
+            "AND state='active' AND ended IS NULL",
+            (session, principal),
+        ).fetchone()
+        if row:
+            launch = None
+            if _table(db, "host_session_launches"):
+                launch = db.execute(
+                    "SELECT task_id,process_generation,archived_at FROM host_session_launches "
+                    "WHERE session_id=?",
+                    (session,),
+                ).fetchone()
+            if not launch or (
+                launch["archived_at"] is None
+                and launch["process_generation"]
+                and db.execute(
+                    "SELECT 1 FROM tasks WHERE id=? AND state='completed' "
+                    "AND principal='local' AND operation='session.open'",
+                    (launch["task_id"],),
+                ).fetchone()
+            ):
+                return digest([list(row), list(launch) if launch else None])
+    raise BridgeError("session_unauthorized", "Active worker session required")
+
+
+def completed_supervisor_identity(store, principal, session, finished):
+    """Historical identity for a previously committed supervisor receipt only."""
+    row = store.db.execute(
+        "SELECT id,agent,created FROM host_sessions WHERE id=? AND principal=? "
+        "AND state='ended' AND ended>=? AND NOT EXISTS "
+        "(SELECT 1 FROM host_session_launches WHERE session_id=host_sessions.id)",
+        (session, principal, finished),
+    ).fetchone()
+    if not row:
+        raise BridgeError("session_unauthorized", "No matching completed worker identity")
+    return digest([list(row), None])
 
 
 def sessions(store, principal: str | None = None) -> list[dict]:
