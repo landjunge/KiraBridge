@@ -269,7 +269,10 @@ async def test_coordinator_handoff_during_visible_preinput_callback_is_refused(
     assert result["state"] == "failed"
     assert result["error"] == "coordinator_route_changed"
     assert result["evidence"]["terminal_input_attempted"] is False
-    assert stored["delivered"] is not None and stored["receipt"] is not None
+    assert stored["delivered"] is None and stored["receipt"] is not None
+    with pytest.raises(BridgeError) as error:
+        bridge.messages.ack("grok", sent["id"], stored["receipt"])
+    assert error.value.code == "receipt_conflict"
     assert stored["acknowledged"] is None
     assert connected == ["grok"]
     assert not transport["calls"]
@@ -326,7 +329,12 @@ async def test_selection_race_after_internal_receipt_is_failed_without_requeue(
     await direct.wait_delivery(sent["id"])
     current = job(bridge, sent)
     assert current["claimed"] is not None and current["started"] is None
-    assert bridge.messages.get("chatgpt", sent["id"])["delivered"] is not None
+    stored = bridge.messages.get("chatgpt", sent["id"])
+    assert stored["receipt"] and stored["delivered"] is None
+    with pytest.raises(BridgeError) as error:
+        bridge.messages.ack("grok", sent["id"], stored["receipt"])
+    assert error.value.code == "receipt_conflict"
+    assert bridge.messages.get("chatgpt", sent["id"])["acknowledged"] is None
     assert current["state"] == "failed" and current["error"] == "session_selection_changed"
     assert current["evidence"]["terminal_input_attempted"] is False
     assert not transport["calls"]
@@ -416,17 +424,23 @@ async def test_postclaim_observation_timeout_stays_an_unretried_failure(
     assert not transport["calls"]
 
 
-async def test_old_unsent_message_is_delivered_once_but_evidenced_input_stays_blocked(
-    delivery, monkeypatch
+async def test_old_message_discarded_fresh_work_runs_once_and_evidenced_input_stays_blocked(
+    delivery,
 ):
-    bridge, transport, direct, _, pool = delivery
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", pool)
-    monkeypatch.setattr(
-        "kirabridge.message_manager.receiver.peer", lambda config, recipient: recipient
-    )
+    bridge, transport, direct, _, _ = delivery
     stale = time.time() - bridge.config.queue_stale_seconds - 5
     sent = new_message(bridge, "aged-unsent")
     bridge.store.db.execute("UPDATE messages SET created=? WHERE id=?", (stale, sent["id"]))
+    assert not direct.submit("chatgpt", sent["id"])
+    discarded = job(bridge, sent)
+    assert discarded["state"] == "failed" and discarded["error"] == "queue_disabled"
+    assert discarded["evidence"]["automatic_retry"] is False
+    assert discarded["evidence"]["terminal_input_attempted"] is False
+    assert not transport["calls"] and not direct.active
+    assert not direct.submit("chatgpt", sent["id"])
+
+    # Only a fresh, independently authorized request can cause an input.
+    sent = new_message(bridge, "fresh-work")
     assert direct.submit("chatgpt", sent["id"])
     await direct.wait_delivery(sent["id"])
     await settled(direct)
@@ -576,7 +590,10 @@ async def test_submit_cannot_reactivate_an_old_or_conflicting_record(delivery, c
             "UPDATE message_jobs SET claimed=1 WHERE message_id=?", (sent["id"],)
         )
     elif change == "receipt":
-        bridge.messages.receive("grok", conversation_id=sent["conversation_id"])
+        # A persisted legacy receipt alone must prevent admission, even without an ACK.
+        bridge.store.db.execute(
+            "UPDATE messages SET receipt='legacy-receipt' WHERE id=?", (sent["id"],)
+        )
     elif change == "evidence":
         bridge.store.db.execute(
             "UPDATE message_jobs SET evidence=? WHERE message_id=?",

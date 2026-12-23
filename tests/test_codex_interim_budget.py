@@ -1,11 +1,12 @@
 """Delivery-only questions never consume later model-turn admission budgets."""
 # ruff: noqa: F811
 
+import asyncio
 import json
 import time
 
 import pytest
-from test_direct_delivery import delivery  # noqa: F401
+from test_direct_delivery import delivery, settled  # noqa: F401
 from test_visible_handoff import visible  # noqa: F401
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
@@ -80,18 +81,17 @@ async def test_interim_delivery_does_not_charge_future_model_budget(
 
 @pytest.mark.parametrize("budget", ["conversation", "hourly"])
 @pytest.mark.parametrize("state", ["completed", "failed", "unknown"])
-async def test_managed_dispatch_of_interim_target_counts_after_failure_and_reopen(
+async def test_managed_dispatch_with_late_interim_marker_counts_after_failure_and_reopen(
     delivery, budget, state, monkeypatch
 ):
-    bridge, _, direct, _, Pool = delivery
+    bridge, _, direct, _, _ = delivery
     limits = bridge.config.messaging
     limits.max_runs_per_conversation = 1 if budget == "conversation" else 10
     limits.max_runs_per_hour = 1 if budget == "hourly" else 10
     limits.separate_managed_after = time.time() - 1
     receiver = bridge.message_receiver
     bridge.messages.delivery_hook = receiver._submit_new
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", Pool)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.peer", lambda _cfg, who: who)
+    receiver.loop = asyncio.get_running_loop()
     calls = []
 
     async def model(task, args, policy, running, progress, **options):
@@ -112,15 +112,11 @@ async def test_managed_dispatch_of_interim_target_counts_after_failure_and_reope
             idempotency_key="managed-original-target",
             body="Synthetic question",
             request_reply=False,
-            interim_session={
-                "pane_id": "terminal:202:ttys006",
-                "expected_pid": 900,
-                "expected_agent_pid": 901,
-            },
+            kind="work",
         ),
     )
-    assert not direct.active
-    assert await receiver._dispatch_next("codex", include_visible=False)
+    await settled(direct)
+    assert not await receiver._dispatch_next("codex", include_visible=False)
     assert len(calls) == 1 and calls[0]["separate_managed"] is True
     assert bridge.messages.get("chatgpt", sent["id"])["processing"]["state"] == state
 
@@ -135,6 +131,9 @@ async def test_managed_dispatch_of_interim_target_counts_after_failure_and_reope
     receiver = MessageReceiver(bridge)
     assert tuple(bridge.store.db.execute("SELECT * FROM message_jobs").fetchone()) == original
     assert [tuple(r) for r in bridge.store.db.execute("SELECT * FROM message_events")] == events
+    receiver.loop = asyncio.get_running_loop()
+    receiver.direct.accepting = True
+    bridge.messages.delivery_hook = receiver._submit_new
     later = bridge.messages.send(
         "chatgpt",
         MessageSend(
@@ -146,7 +145,8 @@ async def test_managed_dispatch_of_interim_target_counts_after_failure_and_reope
             request_reply=False,
         ),
     )
-    assert await receiver._dispatch_next("codex", include_visible=False)
+    await settled(receiver.direct)
+    assert not await receiver._dispatch_next("codex", include_visible=False)
     assert len(calls) == 2
     job = bridge.messages.get("chatgpt", later["id"])["processing"]
     assert job["state"] == state
@@ -197,3 +197,40 @@ async def test_unknown_direct_steer_keeps_its_budget_exemption_after_reopen(deli
         ),
     )
     assert receiver._claim(later["id"], direct=True)
+
+
+async def test_stale_explicit_interim_never_becomes_a_managed_turn(delivery, monkeypatch):
+    bridge, transport, direct, _, _ = delivery
+    bridge.config.messaging.separate_managed_after = time.time() - 1
+    receiver = bridge.message_receiver
+    receiver.loop = asyncio.get_running_loop()
+    bridge.messages.delivery_hook = receiver._submit_new
+    calls = []
+
+    async def unexpected(*args, **kwargs):
+        calls.append("managed")
+        pytest.fail("An explicit interim target cannot start model work")
+
+    monkeypatch.setattr(bridge.agents, "execute", unexpected)
+    sent = bridge.messages.send(
+        "chatgpt",
+        MessageSend(
+            recipient="codex",
+            conversation_id="future-work",
+            idempotency_key="stale-interim-target",
+            body="Synthetic question",
+            request_reply=False,
+            interim_session={
+                "pane_id": "terminal:202:ttys006",
+                "expected_pid": 900,
+                "expected_agent_pid": 901,
+            },
+        ),
+    )
+    await settled(direct)
+    assert not await receiver._dispatch_next("codex", include_visible=False)
+    current = bridge.messages.get("chatgpt", sent["id"])
+    assert current["processing"]["error"] == "session_selection_changed"
+    assert current["processing"]["claimed"] is None
+    assert current["delivered"] is None and current["acknowledged"] is None
+    assert not calls and not transport["calls"]
