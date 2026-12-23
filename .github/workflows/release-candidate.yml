@@ -71,7 +71,7 @@ jobs:
         run: |
           git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$TMPDIR/kiros"
           test "$(git -C "$TMPDIR/kiros" rev-parse --verify 69f51b85b1160f64aa6a5832b97d4b23942e0025^{commit})" = 69f51b85b1160f64aa6a5832b97d4b23942e0025
-          uv run python scripts/build_release.py --out dist/candidate --kiros-repo "$TMPDIR/kiros"
+          uv run python scripts/build_release.py --target linux-server --out dist/candidate --kiros-repo "$TMPDIR/kiros"
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
       - name: Smoke Linux package in non-root Ubuntu 24.04 userland
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
@@ -94,7 +94,7 @@ jobs:
           archive = Path(sys.argv[1])
           digest, name = archive.with_name(archive.name + ".sha256").read_text().split()
           assert name == archive.name
-          evidence = json.loads(Path("dist/candidate/smoke-Linux-x86_64.json").read_text())
+          evidence = json.loads(Path("dist/candidate/smoke-linux-server-Linux-x86_64.json").read_text())
           container = evidence["ci_container"]
           context = {
               "environment": {
@@ -111,7 +111,7 @@ jobs:
           uv run --no-sync python scripts/run_e2e_perspectives.py \
             --context dist/linux-smoke-report-context.json \
             --release-artifact "$1" \
-            --release-evidence dist/candidate/smoke-Linux-x86_64.json \
+            --release-evidence dist/candidate/smoke-linux-server-Linux-x86_64.json \
             --output dist/candidate/normalized
       - name: Smoke macOS package natively
         if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
