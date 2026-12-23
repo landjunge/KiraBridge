@@ -54,9 +54,14 @@ async def test_restored(queues, bridge):
     assert [m["id"] for m in history["messages"]] == ["one", "two"]
     with pytest.raises(BridgeError) as exc:
         await queues.control("local", queue_command(queues, "messages/other", "one", "restore"))
-    # Inert historical jobs were never in flight. Cancel did not create an owner hold.
+    # Explicit cancellation fences the first ticket even before dispatch.
+    assert exc.value.code == "state_conflict"
+    assert queues.get("local", "messages/other", "one")["hold"]["actor"] == "local"
+    # The untouched second ticket has no owner hold to restore.
+    with pytest.raises(BridgeError) as exc:
+        await queues.control("local", queue_command(queues, "messages/other", "two", "restore"))
     assert exc.value.code == "forbidden"
-    assert not queues.get("local", "messages/other", "one")["hold"]
+    assert not queues.get("local", "messages/other", "two")["hold"]
     assert bridge.messages.conversation("other", "conversation") == history
     restored = bridge.messages.receive("other", after=page["next_cursor"])
     assert not restored["messages"]
