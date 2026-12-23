@@ -1522,6 +1522,15 @@ class TeamManager:
                 >= self.config.team.max_messages
             ):
                 notes.append("message_store_full")
+            count = self.store.db.execute(
+                "SELECT count(*) FROM team_messages WHERE team_id=? AND recipient=? "
+                "AND recipient_session IS ? AND acknowledged IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
+                "h.queue_id='team-messages' AND h.item_id=team_messages.id)",
+                (request.team_id, recipient, recipient_session),
+            ).fetchone()[0]
+            if count >= self.config.team.max_pending_per_member:
+                notes.append("message_queue_full")
             new_message = message_id is None
             direct_request = (
                 new_message
@@ -2310,13 +2319,26 @@ class TeamManager:
         ]
         for item in work:
             work_reporter.public_target(item)
+        # Read-only context. The dispatcher excludes message history from worker input.
+        pending = self.store.db.execute(
+            "SELECT * FROM team_messages WHERE team_id=? AND recipient=? "
+            "AND (recipient_session IS NULL OR recipient_session IS ?) "
+            "AND acknowledged IS NULL "
+            "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
+            "h.queue_id='team-messages' AND h.item_id=team_messages.id) ORDER BY seq LIMIT 16",
+            (team_id, principal, session),
+        ).fetchall()
         latest = self.store.db.execute(
             "SELECT * FROM team_messages WHERE team_id=? "
             "AND NOT (recipient=? AND recipient_session IS NOT NULL "
             "AND recipient_session IS NOT ?) ORDER BY seq DESC LIMIT 16",
             (team_id, principal, session),
         ).fetchall()
-        messages = [dict(row) for row in latest]
+        messages, seen = [], set()
+        for row in [*pending, *latest]:
+            if row["id"] not in seen:
+                seen.add(row["id"])
+                messages.append(dict(row))
 
         def snapshot(text_bytes, work_rows, message_rows):
             def excerpt(value):
@@ -2352,7 +2374,7 @@ class TeamManager:
                 "max_bytes": 32768,
                 "selection": {
                     "work": "newest_16_first",
-                    "messages": "newest_16_shared_history",
+                    "messages": ("oldest_16_own_unacknowledged_then_newest_16_shared_deduplicated"),
                 },
             }
 
