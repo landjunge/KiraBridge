@@ -1,0 +1,259 @@
+{
+  "schema": "kirabridge.logic.independent.matrix.v1",
+  "note": "Catalog of independent acceptance scenarios. Fixture names are requirements, not proof that any installed Logic build exposes those routes.",
+  "fixture": {
+    "name": "Kira Independent Logic Acceptance",
+    "minimum_tracks": 32,
+    "bank_target_tracks": [
+      "T01",
+      "T08",
+      "T09",
+      "T10",
+      "T11",
+      "T16",
+      "T17",
+      "T24",
+      "T25",
+      "T32"
+    ],
+    "master_id": "MASTER",
+    "initial_automation_mode": "read",
+    "initial_transport": "stopped",
+    "requires_saved_blank_automation_baseline": true,
+    "bank_starts": [
+      1,
+      9,
+      17,
+      25
+    ],
+    "bank_jump_track_pairs": [
+      [
+        "T01",
+        "T09"
+      ],
+      [
+        "T09",
+        "T17"
+      ],
+      [
+        "T17",
+        "T25"
+      ],
+      [
+        "T25",
+        "T32"
+      ],
+      [
+        "T32",
+        "T01"
+      ],
+      [
+        "T25",
+        "T17"
+      ],
+      [
+        "T17",
+        "T09"
+      ],
+      [
+        "T09",
+        "T01"
+      ]
+    ],
+    "groups": [
+      {
+        "id": "group-a",
+        "members": [
+          "T10",
+          "T11"
+        ],
+        "linked": [
+          "volume"
+        ],
+        "activation": "disabled in isolation cases; enabled only in the group-specific case"
+      }
+    ],
+    "optional_followup_groups": [
+      {
+        "id": "group-b",
+        "members": [
+          "T08",
+          "T09"
+        ],
+        "linked": [
+          "volume"
+        ],
+        "status": "planned cross-bank group, no executable test row in this revision"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "session-identity",
+      "area": "preflight",
+      "must_prove": "New named saved disposable copy, matched project/path, one stable endpoint, stopped transport, no dialog, recording disabled, fixed track order and slot inventory"
+    },
+    {
+      "id": "transport-play-stop",
+      "area": "transport",
+      "must_prove": "Logic position advances during Play, freezes on Stop; a command receipt alone is not proof"
+    },
+    {
+      "id": "cycle-toggle",
+      "area": "transport",
+      "must_prove": "Logic reports activation and restoration for the known cycle range"
+    },
+    {
+      "id": "selection-native-vs-mcu",
+      "area": "navigation",
+      "must_prove": "Stable track identity and actual bank on a native route and separately on MCU, including the Bank 2 Select 2/3/5 regressions"
+    },
+    {
+      "id": "group-isolation",
+      "area": "mixer",
+      "must_prove": "T10/T11 group-disabled and group-enabled compared; other channels and master remain unchanged. A group spanning T08/T09 is a separate planned follow-up."
+    },
+    {
+      "id": "bank-edge-and-master",
+      "area": "mcu",
+      "must_prove": "All 32 track controls, four logical eight-channel bank starts 1/9/17/25, jumps both directions and independent master. T10 and T11 observed separately. Distinguish a four-block surface layout from one block scrolled through four banks, inspect actual map; lack of XT is not a pass."
+    },
+    {
+      "id": "mute-solo",
+      "area": "mixer",
+      "must_prove": "Solo and mute state read back per channel with restoration; distinguish implicit solo muting from explicitly setting another channel's mute"
+    },
+    {
+      "id": "record-arm-observation",
+      "area": "mixer",
+      "must_prove": "Confirm unsupported or defer intentional record-arm testing; no Record or Write in the default protocol"
+    },
+    {
+      "id": "pan-volume",
+      "area": "mixer",
+      "must_prove": "At least two same-unit non-baseline samples per continuous control, known target and untouched neighbours/master when ungrouped; confirm final restoration"
+    },
+    {
+      "id": "editor-insert-identity",
+      "area": "plugin",
+      "must_prove": "Track, slot, plugin and instance plus parameter page identified; duplicate plugin on another track is a negative control"
+    },
+    {
+      "id": "plugin-control-types",
+      "area": "plugin",
+      "must_prove": "Every readable discovered control for each scoped instance classified writable/read-only/unknown; sweep valid distinct positions for continuous controls, legal values for toggles/enums; omissions reported, never passed silently"
+    },
+    {
+      "id": "touch-volume-and-plugin",
+      "area": "automation",
+      "must_prove": "Separate Touch region for volume and each explicitly supported plugin target; independent editable lane identity, positions, units and values"
+    },
+    {
+      "id": "save-reopen-playback",
+      "area": "automation",
+      "must_prove": "Save only the disposable copy and reopen the same path; compare editable points, then measure motion during replay with no input"
+    },
+    {
+      "id": "disconnect",
+      "area": "negative",
+      "must_prove": "No retry of a write or green result if transport/session identity is lost; distinguish an interruption from a failing DUT check"
+    },
+    {
+      "id": "cleanup",
+      "area": "cleanup",
+      "must_prove": "Stop and restore Read only for the verified test copy and its test service; no unrelated process, original or system setting touched"
+    }
+  ],
+  "plugin_instances": [
+    {
+      "track": "T01",
+      "slot": "instrument",
+      "plugin": "Retro Synth",
+      "targets": [
+        "filter cutoff",
+        "filter resonance",
+        "amplifier envelope release"
+      ],
+      "automation_anchor": "filter cutoff"
+    },
+    {
+      "track": "T02",
+      "slot": "audio_fx_1",
+      "plugin": "Channel EQ",
+      "targets": [
+        "bell frequency",
+        "bell gain",
+        "bell Q",
+        "band enabled"
+      ],
+      "automation_anchor": "bell gain"
+    },
+    {
+      "track": "T03",
+      "slot": "audio_fx_1",
+      "plugin": "Compressor",
+      "targets": [
+        "threshold",
+        "ratio",
+        "attack",
+        "release",
+        "mix"
+      ],
+      "automation_anchor": "threshold"
+    },
+    {
+      "track": "T04",
+      "slot": "audio_fx_1",
+      "plugin": "Tape Delay",
+      "targets": [
+        "feedback",
+        "wet level",
+        "tempo sync"
+      ],
+      "automation_anchor": "feedback"
+    },
+    {
+      "track": "T05",
+      "slot": "audio_fx_1",
+      "plugin": "ChromaVerb",
+      "targets": [
+        "decay",
+        "pre-delay",
+        "wet level"
+      ],
+      "automation_anchor": "wet level"
+    },
+    {
+      "track": "T06",
+      "slot": "audio_fx_1",
+      "plugin": "AutoFilter",
+      "targets": [
+        "cutoff",
+        "resonance",
+        "envelope amount"
+      ],
+      "automation_anchor": "cutoff"
+    },
+    {
+      "track": "T07",
+      "slot": "audio_fx_1",
+      "plugin": "Gain",
+      "targets": [
+        "gain",
+        "phase invert",
+        "mono where available"
+      ],
+      "automation_anchor": "gain"
+    },
+    {
+      "track": "T09",
+      "slot": "audio_fx_1",
+      "plugin": "Channel EQ",
+      "targets": [
+        "bell gain"
+      ],
+      "automation_anchor": null,
+      "purpose": "duplicate plug-in instance negative control"
+    }
+  ]
+}

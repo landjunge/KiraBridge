@@ -1,0 +1,38 @@
+# Unabhängige Logic-Abnahme
+
+Zweck: Wiederholbar unterscheiden, ob die bisherige Suite einen falschen Maßstab verwendet oder Logic/KiraBridge am richtigen Ziel tatsächlich nicht reagiert. Diese Abnahme verwendet nicht Claudes Testsuite. Der Testplan und seine Auswertung benötigen weder Logic noch einen laufenden MIDI-Dienst. Ein grüner Offline-Test belegt keine Live-Funktion.
+
+## Aufbau und Vergleich
+
+1. **Feste Testbasis.** Eine neue, sinnvoll benannte Logic-Testdatei vorbereiten, speichern und wieder öffnen. Kein Umbau im Messlauf. 32 eindeutig nummerierte Spuren, vier Achterblöcke oder ein Block mit vier logisch adressierten Banken (getrennt ausweisen), ein separat identifizierbarer Master, feste Plug-in-Slots und Gruppenzuweisungen, Lesemodus und leere Automationsspuren. Dieselbe Vorlage pro Lauf in eine separate Messkopie sichern. Die zweite Instanz desselben Plug-ins ist eine Negativkontrolle.
+2. **Rahmenbedingungen zuerst notieren.** Logic-Version, Build/Commit des Testdienstes, sichtbare Bank, exakte Spurauswahl, Bedienoberflächen-Gruppe und iCON an/ab als getrennte Angaben. Vorhandene Hardware-Konfiguration nicht zwischen den beiden Suiten verändern. Dieselbe Konfiguration heißt nicht dieselbe bereits veränderte Kopie.
+3. **Pro Messung drei getrennte Beobachtungen.** Vorherzustand, Aktion mit eindeutiger Kennung, danach unabhängig neu gelesener Logic-Zustand. Ein gesendeter MIDI-Befehl, eine Quittung oder der virtuelle Pultwert allein ist keine Logic-Bestätigung. Ein Echo kann in mehreren Strips erscheinen; tatsächliche Änderungen an Nachbarspur und Master getrennt prüfen.
+4. **Spurwahl und Regler.** Bankgrenzen 8/9, 16/17 und 24/25 in beide Richtungen prüfen, dazu direkte Sprünge 1 → 32 → 1 und ein Wechsel von einem Plug-in in Bank 4 zurück zu einem Insert in Bank 1. T10/T11, Master, Mute/Solo, Pan und Volume unabhängig beobachten. Logics Spurgruppen getrennt von MCU-Blöcken testen: Ohne Gruppe darf nur der Sollkanal reagieren, bei freigegebener Volume-Gruppe genau die vordefinierten Mitglieder; T10/T11 sind der ausgeführte Prüfplan für erwartete Gruppenkopplung; eine zusätzliche Gruppe T08/T09 über die Bankgrenze ist als Folgefall ausgewiesen. Bei Plug-ins immer Spur, Slot, Plug-in und Parameter-ID mit Einheit festhalten; wenn keine stabile ID verfügbar ist, ordne die Beobachtung über eindeutige Instanz und sichtbare Bezeichnung zu oder markiere sie unbelegt. Kontinuierliche Regler an zwei sinnvoll getrennten Werten prüfen, Schalter und Listen auf erlaubte Zustände. Parameter-Katalog bedeutet keine garantierte Live-Bedienbarkeit.
+5. **Automation.** Nur an der Messkopie kontrolliert Touch schreiben. Lage, Parameter-ID und echte bearbeitbare Punkte vor Sichern und nach Wiederöffnen derselben Datei vergleichen; anschließend bei Wiedergabe ohne neue Eingabe Sollbewegung prüfen. Aufnahme und Write sind nicht Teil des sicheren Standardlaufs. Keine fehlende Kurveninformation durch MIDI-Echos, einen Bounce oder bloße Dateizeit ersetzen.
+6. **Wenn die Verbindung abreißt.** Lauf auswertbar beenden; nicht neu verbinden und unklaren Schreibvorgang wiederholen. Was danach nicht gemessen wurde, als nicht belegt statt fehlgeschlagen markieren. Vor dem Schließen wieder Read und Stop nur über eine noch eindeutig gebundene Testkopie; sonst Zustand melden und nicht blind eingreifen.
+
+## Was „umfangreich“ hier bedeutet
+
+Die [Prüfmatrix](../../scripts/fixtures/logic_independent_matrix.json) benennt Pflichtbereiche, Werks-Plug-ins und Negativkontrollen. Für **alle Regler** eines gewählten Plug-ins ist zusätzlich eine Inventarliste der in dieser Instanz und auf ihren Parameterseiten sichtbaren Regler erforderlich. In den Ergebnisbericht gehören die Anzahlen: entdeckt, erfolgreich geprüft, fehlgeschlagen, nicht beobachtbar, absichtlich ausgelassen. Ein nicht erreichbarer oder schreibgeschützter Regler ist kein bestandener Test. Der Umfang bezieht sich auf die definierten Testinstanzen, nicht auf jedes verfügbare Drittanbieter-Plug-in.
+
+## Ausführung und Nachweis
+
+Der Runner `scripts/accept_logic_independent.py` dient der reproduzierbaren Planerstellung und Auswertung. Für die spätere Gegentest-Runde erhebt eine Bedienperson oder eine ausdrücklich geprüfte Logic-Schnittstelle die Vorher/Nachher-Beobachtungen in der Testkopie. Der vorhandene Basisstand garantiert keine lesbare Spurautomation, keinen sicheren Mehrkanal-Readback und keine Steuerbarkeit jedes Parameters über die vorhandenen MCP-Aufrufe. Fehlende Live-Routen bleiben offen, statt durch vorgetäuschte Messdaten ersetzt zu werden.
+
+1. `python3 scripts/accept_logic_independent.py --help` für die unterstützten Eingaben ansehen.
+2. Eigenen Plan für die benannte Testkopie erzeugen; keine echten Songdateien und keine Belege in Git ablegen.
+3. Die Logic-Beobachtungen separat erfassen. Niemals einen synthetischen Testdatensatz als tatsächliche Logic-Messung beschreiben.
+4. Zwei im selben Format ausgewertete Berichte lassen sich mit `python3 scripts/compare_logic_independent_reports.py bericht-a.json bericht-b.json` gegenüberstellen. Keine Einigung aus zwei unbelegten Ergebnissen ableiten. Den Bericht mit Claudes Lauf **pro Kanal, Plug-in-Instanz und Parameter** vergleichen. Stimmen beide Tests beim selben Ziel und Zustand überein, spricht das gegen einen reinen Messfehler. Widersprechen sie sich, zuerst belegte Identität, Zeitpunkt, Einheit und die Quelle der Rückmeldung vergleichen, bevor man eine Ursache behauptet.
+
+Entwickelt im separaten lokalen Checkout; keine Änderung am installierten Dienst oder an bestehenden Logic-Projekten. Der Live-Lauf bleibt getrennt und findet nicht parallel zu Claudes Prüfung statt.
+
+## Reproduzierbare Logic-Projektvorlage
+
+1. **MIDI-Rohbau, offline:** `PYTHONPATH=src python3 scripts/build_logic_independent_midi_seed.py --out /pfad/zum/neuen/Testordner/Logic-Independent-Seed.mid`. Er enthält T01 bis T32, festes Tempo und MIDI-Noten über die Automationsfenster. Bestehende Dateien werden nicht überschrieben; keine Program Changes oder Automation.
+2. **Native Vorlage erst nach Claudes Lauf:** MIDI in ein neues Logic-Projekt importieren. Sicherstellen, dass Logic 32 getrennte Spuren erzeugt und keine Spuren wegen mehrfach belegter MIDI-Kanalnummern zusammenfasst. Spurnamen T01–T32, Slots und Gruppen gemäß Matrix setzen; die Kontrollwege separat identifizieren. Matrixbezeichnungen für Regler sind Klang-/Bediennamen, keine ungeprüften native IDs.
+3. Aufnahme und Wiedergabe aus, alle Spuren in Read, keine geschriebenen Kurven, Cycle-Rahmen passend zur Suite, fester Ausgangsbank-/Auswahlzustand. Projekt als eigene `.logicx`-Vorlage im Testordner sichern, schließen und genau diese Datei wieder öffnen. Projektbindung, Gruppenzuordnung, Slot- und Reglerinventar zurücklesen. Solange dies nicht belegt ist, existiert nur der MIDI-Rohbau, kein freigegebenes Logic-Template.
+4. Jeder Durchlauf beginnt unter einem eigenen Namen („Suite-A“, „Suite-B“) vom identischen Vorlagenstand. Ausschließlich die jeweilige Messkopie darf geschrieben und für den Persistenztest erneut geöffnet werden.
+
+### Optionale MIDI-Testphrasen
+
+`PYTHONPATH=src python3 scripts/build_logic_independent_midi_phrases.py --out-dir /pfad/zum/Testordner` erzeugt vier ausgetestete SMF-Dateien zusätzlich zum 32-Spur-Rohbau: Bankgrenzen, T10/T11-Gruppe mit T12 als Kontrolle, Anschlag/Filter und Delay/Hall mit Pausen. Die relativen Phrasen sind Testmaterial, keine Automation. Beim nativen Aufbau die benötigten Regionen nach gleicher Spurbezeichnung auf die **bereits vorhandenen** Kanäle übernehmen. Nicht alle Dateien als neue Spuren in dieselbe Vorlage importieren, sonst ändern sich Reihenfolge und Bankzuordnung.
