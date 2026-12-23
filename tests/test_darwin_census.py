@@ -194,3 +194,29 @@ async def test_native_second_empty_check_requires_caller_again(kernel, monkeypat
     assert exc.value.cleanup_diagnostic["stage"] == "post_kill_verify"
     assert exc.value.cleanup_diagnostic["reason"] == "Process census lacks its live caller anchor"
     kernel.system.killpg.assert_not_called()
+
+
+async def test_pipe_eof_before_census_still_verifies_owned_session(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    child = SimpleNamespace(
+        _transport=Mock(),
+        stdin=Mock(wait_closed=AsyncMock()),
+        stdout=None,
+        stderr=None,
+        returncode=None,
+    )
+
+    async def exit_after_eof():
+        child.stdin.close.assert_called_once()
+        child.returncode = 0
+
+    async def verify(proc):
+        assert proc.returncode == 0
+        raise UncertainExecution("process_cleanup_unknown", "Unverified descendant")
+
+    child.wait = exit_after_eof
+    monkeypatch.setattr(platform, "_DARWIN_CENSUS", True)
+    monkeypatch.setattr(platform, "stop_process", verify)
+    with pytest.raises(UncertainExecution, match="Unverified descendant"):
+        await platform.reap_process(child)

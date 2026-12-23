@@ -108,7 +108,6 @@ async def test_existing_inbox_only_switch_is_an_effective_return_workaround(
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
 
 
-@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_requester(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -118,7 +117,6 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
-    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     root = Path(config.principals["grok"].roots[0])
 
@@ -135,12 +133,12 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
             "explicit-work-" + str(number),
         )
         sent = await invoke("codex", *arguments)
-        async with asyncio.timeout(45):
-            while channel.get("codex", sent["id"])["processing"]["state"] != "completed":
+        async with asyncio.timeout(15):
+            while channel.get("codex", sent["id"])["processing"]["state"] in {"queued", "running"}:
                 await asyncio.sleep(0.02)
         # The original parent result is the completion; no prompt acknowledgement.
         result = channel.get("codex", sent["id"])
-        assert result["processing"]["state"] == "completed"
+        assert result["processing"]["state"] == "completed", str(result["processing"])
         page = await invoke("codex", "conversation", "explicit-followup")
         returned = [row for row in page["messages"] if row["reply_to"] == sent["id"]]
         assert len(returned) == 1
@@ -161,7 +159,6 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
     )
 
 
-@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_another_turn(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -171,7 +168,6 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
-    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     message = MessageSend(
         recipient="grok",
@@ -191,7 +187,7 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
             )
         ).structuredContent
     notice = await invoke(
-        "codex", "--target", "cli-owner", "--once", "--timeout", "45", command="watch"
+        "codex", "--target", "cli-owner", "--once", "--timeout", "10", command="watch"
     )
     assert notice["payload"]["message_id"] == sent["id"]
     assert notice["payload"]["source"] == "message"

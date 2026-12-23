@@ -531,7 +531,18 @@ async def reap_process(
                 pass
 
     async def cleanup():
-        stopping = asyncio.create_task(stop_process(process))
+        async def shutdown():
+            if _DARWIN_CENSUS and process.stdin is not None and process.returncode is None:
+                # EOF can reap the leader between getsid and proc_pidinfo. Give
+                # cooperative children a bounded exit window before the census.
+                # Always verify the entire pinned session, even after exit.
+                try:
+                    await asyncio.wait_for(process.wait(), min(0.2, cleanup_timeout / 4))
+                except TimeoutError:
+                    pass
+            await stop_process(process)
+
+        stopping = asyncio.create_task(shutdown())
         drains = [
             asyncio.create_task(discard(process.stdout)),
             asyncio.create_task(discard(process.stderr)),

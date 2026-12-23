@@ -1,4 +1,5 @@
-NSApplication.shared.setActivationPolicy(.accessory)
+NSApplication.shared.setActivationPolicy(.regular)
+NSApp.finishLaunching()
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
 configuration.websiteDataStore = .nonPersistent()
@@ -255,7 +256,10 @@ let deadline = Date().addingTimeInterval(5)
 while !(NSApp.isActive && owner.isKeyWindow && owner.isVisible) && Date() < deadline {
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
 }
-defer { owner.orderOut(nil) }
+guard NSApp.isActive, owner.isKeyWindow, owner.isVisible, owner.isOnActiveSpace else {
+    FileHandle.standardError.write(Data("Fixture window active=\(NSApp.isActive) key=\(owner.isKeyWindow) visible=\(owner.isVisible) space=\(owner.isOnActiveSpace)".utf8))
+    exit(1)
+}
 workspace.startPane(pane)
 precondition(created == 1)
 content.view.layoutSubtreeIfNeeded()
@@ -335,5 +339,6 @@ while finalClosure == nil && Date() < finalDeadline {
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
 }
 precondition(finalClosure == 0 && terminal.exitMessage == "family.kirosEnded" && created == 2)
+owner.orderOut(nil)
 precondition(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
-print("Family header fixture retained genuine terminal renderer and PTY, no windows opened")
+print("Family header fixture retained genuine terminal renderer and PTY, test window closed")

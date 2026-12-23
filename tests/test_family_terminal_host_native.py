@@ -273,5 +273,5 @@ esac
             "KIROS_FIXTURE_TRACE": str(trace),
         },
     )
-    assert "retained genuine terminal renderer and PTY, no windows opened" in output
+    assert "retained genuine terminal renderer and PTY, test window closed" in output
     assert trace.read_text().splitlines() == ["prepare", "end", "prepare", "end"]
