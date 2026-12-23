@@ -136,7 +136,19 @@ class QueueManager(QueueViews):
             }
         if action == "withdraw":
             return self._withdraw_unknown(principal, family, entry, reason)
-        if action in {"cancel", "clear"} and not entry["delivery_active"]:
+        # Explicit cancellation may fence a pristine ticket even before a driver
+        # is active. Never skip linked-ticket and unresolved-attempt checks.
+        hold_request = (
+            action == "cancel"
+            and state == "queued"
+            and not entry["hold"]
+            and not entry["withdrawal"]
+            and (
+                family == "team-messages"
+                or (family == "messages" and entry["detail"].get("processing") is not None)
+            )
+        )
+        if action in {"cancel", "clear"} and not entry["delivery_active"] and not hold_request:
             return {
                 "id": identifier,
                 "delivery_active": False,
@@ -207,7 +219,11 @@ class QueueManager(QueueViews):
                 if (
                     detail["delivered"]
                     or detail["acknowledged"]
-                    or (detail["processing"] or {}).get("run_id")
+                    or detail.get("receipt")
+                    or any(
+                        (detail["processing"] or {}).get(k) is not None
+                        for k in ("run_id", "claimed", "started")
+                    )
                 ):
                     raise BridgeError(
                         "execution_unresolved", "Claimed/delivered messages need reconciliation"

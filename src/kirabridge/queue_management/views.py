@@ -145,8 +145,10 @@ class QueueViews:
                 in self.messages.in_flight()
             )
             mail_status = {
-                "awaiting_ack": False,
-                "counts_toward_pending": False,
+                "awaiting_ack": row["acknowledged"] is None,
+                "counts_toward_pending": (
+                    row["acknowledged"] is None and not hold if source == "team" else bool(active)
+                ),
                 "archive": archive,
             }
         if family == "voice-buffers" or (

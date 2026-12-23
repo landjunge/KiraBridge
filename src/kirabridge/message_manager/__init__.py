@@ -100,7 +100,9 @@ class MessageManager:
                 "SELECT m.id,m.idem,m.sender,m.recipient FROM messages m "
                 "JOIN message_jobs j ON j.message_id=m.id WHERE m.id=? "
                 "AND j.state IN ('queued','running') AND m.delivered IS NULL "
-                "AND m.acknowledged IS NULL",
+                "AND m.acknowledged IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM queue_holds "
+                "WHERE queue_id='messages' AND item_id=m.id)",
                 (identifier,),
             ).fetchone()
             if row:
@@ -608,6 +610,17 @@ class MessageManager:
                     raise BridgeError("conversation_full", "Conversation message limit reached")
             if current_message_count(self.store.db, "messages") >= limits.max_total:
                 raise BridgeError("message_store_full", "Message archive capacity reached")
+            # Only untransferred direct attempts consume admission capacity.
+            # Stored history, replies and held entries must never strand a receiver.
+            if (
+                dispatch
+                and sum(
+                    source == "direct" and recipient == message.recipient
+                    for source, _, _, recipient in self.in_flight()
+                )
+                >= limits.max_pending_per_recipient
+            ):
+                raise BridgeError("message_queue_full", "Recipient queue is full")
             if self.store.db.execute("SELECT 1 FROM messages WHERE id=?", (message_id,)).fetchone():
                 raise BridgeError("message_id_conflict", "Message ID is already reserved")
             now = time.time()

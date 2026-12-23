@@ -191,7 +191,7 @@ async def test_team_hold_refuses_an_attempt_and_suppresses_pre_attempt_paths(tea
     parent = team.send("local", request)
     db = bridge.store.db
     team._event(parent["team_id"], "local", "team.message_native_ping_queued", parent["id"])
-    assert team.pending_native_pings()[0]["object_id"] == parent["id"]
+    assert team.pending_native_pings() == []
     await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
     assert queues.entries("local", "team-messages")["entries"] == []
     with internal_ticket_keys():
@@ -199,10 +199,12 @@ async def test_team_hold_refuses_an_attempt_and_suppresses_pre_attempt_paths(tea
     with pytest.raises(BridgeError) as exc:
         bridge.messages.send("local", ticket)
     assert exc.value.code == "team_ticket_inactive"
-    team.restore_tickets()
+    assert team.send("local", request)["id"] == parent["id"]
     assert not db.execute("SELECT 1 FROM messages").fetchall()
-    await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
-    assert team.pending_native_pings()[0]["object_id"] == parent["id"]
+    with pytest.raises(BridgeError, match="cannot be restored"):
+        await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
+    assert team.pending_native_pings() == []
+    parent = team.send("local", team_request("fresh-attempt", kind="work"))
     team._event(parent["team_id"], "local", "team.message_native_ping_submitting", parent["id"])
     with pytest.raises(BridgeError) as exc:
         await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
@@ -281,15 +283,14 @@ async def test_team_original_and_existing_ticket_are_held_and_restored_in_safe_o
     await queues.control("local", command(queues, "messages", ticket["id"], "cancel"))
     await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
     assert bridge.message_receiver._claim(ticket["id"]) is None
-    with pytest.raises(BridgeError, match="original team message first"):
-        await queues.control("local", command(queues, "messages", ticket["id"], "restore"))
-    await queues.control("local", command(queues, "team-messages", parent["id"], "restore"))
-    result = await queues.control("local", command(queues, "messages", ticket["id"], "restore"))
-    assert result["results"][0]["delivery_active"]
+    for family, item in (("messages", ticket), ("team-messages", parent), ("messages", ticket)):
+        with pytest.raises(BridgeError, match="cannot be restored"):
+            await queues.control("local", command(queues, family, item["id"], "restore"))
+        assert not queues.get("local", family, item["id"])["delivery_active"]
     assert team.send("local", team_request("linked", kind="work"))["id"] == parent["id"]
     assert bridge.messages.send("local", delivery)["id"] == ticket["id"]
     assert db.execute("SELECT count(*) FROM messages").fetchone()[0] == 1
-    assert db.execute("SELECT count(*) FROM queue_holds").fetchone()[0] == 0
+    assert db.execute("SELECT count(*) FROM queue_holds").fetchone()[0] == 2
 
 
 async def test_archive_schema_is_additive_for_an_existing_acknowledged_database(
