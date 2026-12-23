@@ -12,8 +12,8 @@
   ],
   "platforms": {
     "Darwin-x86_64": {
-      "commit": "98feac6b491753896d95969467e237227b752450",
-      "tree": "67ca467683d8f8f527dbebef4be565c740d45456",
+      "commit": "a7699c5fd9cf4f447088ec39e25f730abd338024",
+      "tree": "b663cee7377e1b3a466204ffbc78f4b337169596",
       "release": {
         "schema": "kirabridge.release-versions.v1",
         "version": "0.8.0rc91",
@@ -37,11 +37,11 @@
         ".github/workflows/native-macos-dmg.yml": "3fc2d6a5a2faad6e59861f28e4d5f51f712f80e45e83efa03b320b9f436048bd",
         ".github/workflows/release-candidate.yml": "0adb3f4c2135a4a0a455150fc2c2e4ee2e79c96d68077850276e64c712e62779"
       },
-      "projection_sha256": "9fda5ebca36ec1653d9c9a783fcfba0890bec447470d536ae29af43d5245f56c"
+      "projection_sha256": "848659031357fb105930478d65b1b57fcffaa56ca8bcd1c82aa4bc93b9962175"
     },
     "Linux-x86_64": {
-      "commit": "98feac6b491753896d95969467e237227b752450",
-      "tree": "67ca467683d8f8f527dbebef4be565c740d45456",
+      "commit": "a7699c5fd9cf4f447088ec39e25f730abd338024",
+      "tree": "b663cee7377e1b3a466204ffbc78f4b337169596",
       "release": {
         "schema": "kirabridge.release-versions.v1",
         "version": "0.8.0rc91",
@@ -65,7 +65,7 @@
         ".github/workflows/native-macos-dmg.yml": "3fc2d6a5a2faad6e59861f28e4d5f51f712f80e45e83efa03b320b9f436048bd",
         ".github/workflows/release-candidate.yml": "0adb3f4c2135a4a0a455150fc2c2e4ee2e79c96d68077850276e64c712e62779"
       },
-      "projection_sha256": "9fda5ebca36ec1653d9c9a783fcfba0890bec447470d536ae29af43d5245f56c"
+      "projection_sha256": "848659031357fb105930478d65b1b57fcffaa56ca8bcd1c82aa4bc93b9962175"
     },
     "Darwin-arm64": null
   },
