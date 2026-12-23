@@ -2378,24 +2378,35 @@ def _managed_chat_events_senders(args, candidate_sender_digest):
         if not isinstance(previous, dict):
             raise RuntimeError("Previous auxiliary release record is invalid")
         previous_sender = _aux_release_source(args, previous, candidate_sender_digest)
-        # A desktop-only transaction records the same Core again. It did not
-        # advance the sender. Admit only the preceding distinct, fully verified
-        # Core, with the exact same pinned sender as this candidate.
-        if (
-            record.get("desktop_local_only") is True
-            and record.get("preserve_aux_services") is True
-            and previous.get("preserve_aux_services") is True
-            and previous_sender in senders
-            and record.get("chat_events_sender_sha256") == candidate_sender_digest
-            and previous.get("chat_events_sender_sha256") == candidate_sender_digest
-        ):
-            prior = previous.get("previous")
-            if (
-                isinstance(prior, dict)
-                and prior.get("chat_events_sender_sha256") == candidate_sender_digest
-            ):
-                senders.add(_aux_release_source(args, prior, candidate_sender_digest))
         senders.add(previous_sender)
+        # Each local desktop update repeats its Core record. Follow only
+        # complete preserved pairs, verifying every manifest and sender pin.
+        desktop, core = record, previous
+        while (
+            desktop.get("desktop_local_only") is True
+            and desktop.get("preserve_aux_services") is True
+            and core.get("preserve_aux_services") is True
+            and not core.get("desktop_local_only")
+            and desktop["commit"] == core["commit"]
+            and desktop.get("chat_events_sender_sha256") == candidate_sender_digest
+            and core.get("chat_events_sender_sha256") == candidate_sender_digest
+        ):
+            prior = core.get("previous")
+            if (
+                not isinstance(prior, dict)
+                or prior.get("chat_events_sender_sha256") != candidate_sender_digest
+            ):
+                break
+            senders.add(_aux_release_source(args, prior, candidate_sender_digest))
+            predecessor = prior.get("previous")
+            if (
+                not isinstance(predecessor, dict)
+                or predecessor.get("preserve_aux_services") is not True
+            ):
+                break
+            desktop, core = prior, predecessor
+            if _aux_release_source(args, core, candidate_sender_digest) not in senders:
+                break
     return senders
 
 

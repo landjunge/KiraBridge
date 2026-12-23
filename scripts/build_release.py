@@ -367,12 +367,13 @@ def linux_kiros_pin(commit, version):
 def write_linux_server_bundle(output, commit, version, license_fields, presentation, kiros_repo):
     """Linux source package with a pinned headless KirOS wheel."""
     linux_name = f"KiraBridge-{version}-Linux-x86_64"
-    linux_files = {
-        "payload/" + name: git_blob(commit, name)
+    members = [
+        name
         for name in git("ls-files").splitlines()
         if name.startswith(("src/", "docs/", "examples/", "tools/eos-dmx/src/"))
         or name in {"LICENSE", "pyproject.toml", "uv.lock"}
-    }
+    ]
+    linux_files = {"payload/" + name: data for name, data in git_blobs(commit, members).items()}
     pin = linux_kiros_pin(commit, version)
     for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
         path = f"integrations/chat-events/{name}"

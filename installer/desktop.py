@@ -775,6 +775,18 @@ def system_app_files(path):
     return files(path)
 
 
+def _existing_tunnel_config(api, args, profile_dir):
+    """Validate the installed spelling before activation migrates it to LocalData."""
+    config = Path(profile_dir).parent / "config.toml"
+    if (
+        str(config.parent / "tunnel") != profile_dir
+        or not api.config_directory_argument_matches(args, profile_dir)
+        or not api.config_argument_matches(args, str(config))
+    ):
+        raise RuntimeError("Existing ChatGPT tunnel service differs; preserved")
+    return config
+
+
 def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=False):
     home = Path.home()
     if args.service != "launchd" or api.LABEL != "com.kirabridge.bridge":
@@ -898,9 +910,9 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
                 if name == "chatgpt":
                     if (
                         not isinstance(argv, list)
-                        or len(argv) < 6
+                        or len(argv) != 6
                         or argv[1:3] != ["run", "--profile-dir"]
-                        or not api.config_directory_argument_matches(args, argv[3])
+                        or not isinstance(argv[3], str)
                         or argv[4:] != ["--profile", "kirabridge"]
                     ):
                         raise RuntimeError("Existing ChatGPT tunnel service differs; preserved")
@@ -913,8 +925,9 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
                         "import pathlib,sys; p=pathlib.Path(sys.argv[1]); "
                         "b=local_client(p); "
                         "assert b, 'Existing ChatGPT tunnel client missing'; "
-                        "ensure_chatgpt_service(p, b, dry_run=True)",
+                        "ensure_chatgpt_service(pathlib.Path(sys.argv[2]), b, dry_run=True)",
                         str(args.config),
+                        str(_existing_tunnel_config(api, args, argv[3])),
                     ],
                     capture=True,
                     timeout=15,

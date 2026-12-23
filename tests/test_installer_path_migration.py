@@ -821,3 +821,30 @@ def test_aux_preflight_after_same_core_desktop_update(installer, monkeypatch, re
     else:
         with pytest.raises(RuntimeError, match="command/state differs|record differs"):
             installer.preflight_localdata_aux_services(case.args, case.candidate)
+
+
+@pytest.mark.parametrize("defect", [None, "pin", "record", "not-preserved"])
+def test_aux_preflight_multiple_preserved_pairs(installer, monkeypatch, request, defect):
+    case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=False)
+    prior = json.loads(case.current_file.read_text())
+    core = prior.pop("previous")
+    digest = hashlib.sha256(b"verified sender payload\n").hexdigest()
+    prior["chat_events_sender_sha256"] = digest
+    core.update(chat_events_sender_sha256=digest, preserve_aux_services=True, previous=prior)
+    desktop = dict(core, previous=core, desktop_local_only=True)
+    latest = dict(core, previous=desktop)
+    current = dict(latest, previous=latest, desktop_local_only=True)
+    if defect == "pin":
+        core["chat_events_sender_sha256"] = "0" * 64
+    elif defect == "record":
+        core["files"] = {"native/test": "f" * 64}
+    elif defect == "not-preserved":
+        core["preserve_aux_services"] = False
+    case.current_file.write_text(json.dumps(current))
+    if defect:
+        with pytest.raises(
+            RuntimeError, match="sender is unsafe|command/state differs|record differs"
+        ):
+            installer.preflight_localdata_aux_services(case.args, case.candidate)
+    else:
+        installer.preflight_localdata_aux_services(case.args, case.candidate)

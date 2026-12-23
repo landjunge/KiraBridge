@@ -1746,3 +1746,12 @@ def test_bridge_only_keeps_standalone_kiros(desktop, services, monkeypatch, tmp_
     assert checked == [Path("/Applications/KiraBridge.app")]
     assert "kiros_before" not in state
     assert state["app"] == str(checked[0])
+
+
+def test_tunnel_preflight_requires_exact_existing_config(desktop, services):
+    args, api = services.args, services.api
+    directory = args.config.parent / "tunnel"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    assert desktop._existing_tunnel_config(api, args, str(directory)) == args.config
+    with pytest.raises(RuntimeError, match="service differs"):
+        desktop._existing_tunnel_config(api, args, str(directory.parent / "other"))
