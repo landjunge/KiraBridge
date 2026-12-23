@@ -512,6 +512,18 @@ def builder_fixture(tmp_path, monkeypatch, host):
         "docs/INSTALL-MACOS.md": b"fixture install",
         f"docs/RELEASE-{VERSION}.md": b"fixture release",
     }
+    if host == "linux":
+        from test_release_package_contract import LINUX_PIN, linux_metadata
+
+        linux_metadata(inputs, VERSION)
+        for member in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
+            inputs[f"integrations/chat-events/{member}"] = member.encode()
+
+        def wheel(repo, pin, name, paths):
+            assert pin == LINUX_PIN and name == "kiros"
+            return {"kiros/kiros-1-py3-none-any.whl": b"isolated fixture"}
+
+        monkeypatch.setattr(module, "pinned_wheel", wheel)
     for name, data in inputs.items():
         put(tmp_path, name, data)
 
