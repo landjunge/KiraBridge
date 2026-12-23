@@ -99,6 +99,21 @@ def _record_admissions(receiver, monkeypatch):
     return admitted
 
 
+@pytest.fixture
+async def admissions(domain, monkeypatch):
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+
+    async def start():
+        await receiver.start()
+        return admitted
+
+    try:
+        yield start
+    finally:
+        await receiver.stop()
+
+
 async def test_ticket_and_coordinator_notification_never_both_fire(domain, monkeypatch):
     _available_coordinator(domain)
     receiver = domain.bridge.message_receiver
@@ -135,13 +150,17 @@ def test_message_to_a_bound_worker_creates_one_ticket_and_replay_none(domain):
     assert rows[0]["recipient"] == "grok"
 
 
-def test_automatic_worker_without_a_terminal_still_gets_the_headless_ticket(domain):
+async def test_automatic_worker_without_a_terminal_still_gets_the_headless_ticket(
+    domain, admissions
+):
     """codex is an automatic worker (team.workers + messaging.receivers) with no visible
     binding here; it must still get exactly one ticket, delivered through the headless
     (separate_managed_session) receiver lane, not left inbox-only like a true manual member.
     """
     wire(domain, "grok")
+    admitted = await admissions()
     sent = domain.send("local", message(recipient="codex", idempotency_key="w2"))
+    assert admitted == [("local", tickets(domain)[0]["id"])]
     assert (sent["wake_state"], sent["wake_reason"]) == ("waking", "delivery_ticket")
     rows = tickets(domain)
     assert [r["idem"] for r in rows] == ["team:" + sent["id"]]
@@ -189,10 +208,12 @@ def test_message_send_alias_now_routes_an_automatic_worker_through_team_send(dom
     assert tickets(domain)[0]["recipient"] == "codex"
 
 
-def test_delivery_outcome_is_written_back_to_the_team_log(domain):
-    wire(domain, "chatgpt")
+async def test_delivery_outcome_is_written_back_to_the_team_log(domain, admissions):
+    _available_coordinator(domain)
+    admitted = await admissions()
     sent = to_coordinator(domain, "k7")
     ticket = tickets(domain)[0]
+    assert admitted == [("grok", tickets(domain)[0]["id"])]
     with domain.store.transaction():
         domain.bridge.message_receiver._finish(ticket["id"], "completed", {})
     event = domain.store.db.execute(
@@ -217,16 +238,18 @@ def test_the_local_binding_matches_the_claude_process(domain):
     assert not SessionManager.binding_matches(selected, binding, "grok")
 
 
-def test_ticket_to_the_coordinator_always_gets_a_job_even_when_presence_is_not_live(domain):
+async def test_ticket_to_the_coordinator_always_gets_a_job_even_when_presence_is_not_live(
+    domain, admissions
+):
     from kirabridge.bridge_core.models import canonical
 
     wire(domain, "grok")
     role(domain, "grok", "coordinator")
-    # Dead or unobserved pane: presence flaps, so the ticket still gets its job and waits
-    # unsent in the receiver (it observes the exact binding itself before any input).
+    admitted = await admissions()
+    # History without exact live presence must never become deferred input.
     domain.send("chatgpt", message(recipient="coordinator", idempotency_key="live0"))
     assert len(tickets(domain)) == 1
-    assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
+    assert not admitted and not domain.store.db.execute("SELECT 1 FROM message_jobs").fetchone()
     binding = domain.config.visible_handoffs.bindings["grok"]
     domain.store.db.execute(
         "INSERT INTO receiver_presence VALUES(?,?,?,?,?)",
@@ -234,7 +257,8 @@ def test_ticket_to_the_coordinator_always_gets_a_job_even_when_presence_is_not_l
     )
     domain.send("chatgpt", message(recipient="coordinator", idempotency_key="live1"))
     assert len(tickets(domain)) == 2
-    assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 2
+    assert admitted == [("chatgpt", tickets(domain)[1]["id"])]
+    assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
 
 
 def test_tickets_never_appear_in_message_receive_get_or_overview(domain):
@@ -332,9 +356,9 @@ def test_replay_restores_a_ticket_lost_in_the_install_or_drain_window(domain, mo
     monkeypatch.setattr(domain.bridge.messages, "send", real)
     again = to_coordinator(domain, "lost-ticket")  # the caller retries with the same key
     assert again["id"] == first["id"]
-    assert len(tickets(domain)) == 1
-    to_coordinator(domain, "lost-ticket")
-    assert len(tickets(domain)) == 1  # never a second one
+    assert first["wake_state"] == "failed"
+    assert not tickets(domain)
+    assert not domain.store.db.execute("SELECT 1 FROM message_jobs").fetchone()
 
 
 async def test_restart_never_retries_failed_open_acknowledged_or_old_messages(domain, monkeypatch):
@@ -429,52 +453,64 @@ def test_restore_tickets_failure_is_visible_not_swallowed(domain, monkeypatch):
     _fail_ticket_once(domain, monkeypatch)
     sent = to_coordinator(domain, "restore-boom")
 
-    def boom(*args, **kwargs):
-        raise RuntimeError("disk on fire")
-
-    monkeypatch.setattr(domain, "_delivery_ticket", boom)
-    domain.restore_tickets()
+    assert sent["wake_state"] == "failed"
     event = domain.store.db.execute(
         "SELECT metadata FROM team_events WHERE kind='team.message_delivery_failed' "
         "AND object_id=?",
         (sent["id"],),
     ).fetchone()
-    assert event is not None and "disk on fire" in event["metadata"]
+    assert event is not None
+    evidence = json.loads(event["metadata"])
+    assert evidence["error_code"] == "receiver_unavailable"
+    assert evidence["automatic_retry"] is False
+    assert not tickets(domain)
 
 
-def test_double_start_restores_exactly_one_ticket_and_one_job(domain, monkeypatch):
-    wire(domain, "chatgpt")
-    real = _fail_ticket_once(domain, monkeypatch)
-    to_coordinator(domain, "double")
-    monkeypatch.setattr(domain.bridge.messages, "send", real)
-    domain.restore_tickets()
-    domain.restore_tickets()
-    assert len(tickets(domain)) == 1
+async def test_double_start_restores_exactly_one_ticket_and_one_job(domain, monkeypatch):
+    """Only the fresh attempt has authority. Neither restart can restore it."""
+    _available_coordinator(domain)
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+    for _ in range(2):
+        await receiver.start()
+        try:
+            sent = to_coordinator(domain, "double")
+        finally:
+            await receiver.stop()
+    (ticket,) = tickets(domain)
+    assert ticket["idem"] == "team:" + sent["id"]
+    assert admitted == [("grok", ticket["id"])]
+    job = domain.store.db.execute(
+        "SELECT state,error FROM message_jobs WHERE message_id=?", (ticket["id"],)
+    ).fetchone()
+    assert tuple(job) == ("failed", "queue_disabled")
     assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
 
 
-def test_automatic_worker_ticket_survives_restart_restore_as_exactly_one_job(domain, monkeypatch):
-    """A team send to an automatic (headless, unbound) worker must drive exactly one
-    message_jobs row end to end: the lost-ticket replay and the restart restore give it
-    the same single-dispatch guarantee the visible/bound lane already has, with no
-    second ticket and no second job appearing from either path.
-    """
+async def test_automatic_worker_ticket_survives_restart_restore_as_exactly_one_job(
+    domain, monkeypatch
+):
+    """A refused ticket must not be reconstructed on restart or duplicate send."""
     wire(domain, "grok")
     real = _fail_ticket_once(domain, monkeypatch)
-    sent = domain.send("local", message(recipient="codex", idempotency_key="auto-once"))
-    assert tickets(domain) == []  # ticket write failed (simulated drain); message is stored
+    request = message(recipient="codex", idempotency_key="auto-once")
+    sent = domain.send("local", request)
+    assert sent["wake_state"] == "failed" and not tickets(domain)
     monkeypatch.setattr(domain.bridge.messages, "send", real)
-    again = domain.send(
-        "local", message(recipient="codex", idempotency_key="auto-once")
-    )  # caller retries with the same key
-    assert again["id"] == sent["id"]
-    assert len(tickets(domain)) == 1
-    domain.send("local", message(recipient="codex", idempotency_key="auto-once"))
-    assert len(tickets(domain)) == 1  # never a second one
-    domain.restore_tickets()
-    domain.restore_tickets()
-    assert len(tickets(domain)) == 1
-    assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+    await receiver.start()
+    try:
+        assert domain.send("local", request)["id"] == sent["id"]
+        assert not admitted and not tickets(domain)
+        assert not domain.store.db.execute("SELECT 1 FROM message_jobs").fetchone()
+        fresh = domain.send("local", request.model_copy(update={"idempotency_key": "new-work"}))
+        (ticket,) = tickets(domain)
+        assert ticket["idem"] == "team:" + fresh["id"]
+        assert admitted == [("local", ticket["id"])]
+        assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
+    finally:
+        await receiver.stop()
 
 
 def test_ack_closes_only_the_ticket_of_that_sender_and_recipient(domain):
@@ -490,9 +526,13 @@ def test_ack_closes_only_the_ticket_of_that_sender_and_recipient(domain):
     assert row["acknowledged"] is None
 
 
-def test_wake_state_is_in_the_send_result_for_ticket_failure_and_inbox_only(domain, monkeypatch):
-    wire(domain, "chatgpt")
+async def test_wake_state_is_in_the_send_result_for_ticket_failure_and_inbox_only(
+    domain, monkeypatch, admissions
+):
+    _available_coordinator(domain)
+    admitted = await admissions()
     ok = to_coordinator(domain, "w-ticket")
+    assert admitted == [("grok", tickets(domain)[0]["id"])]
     assert (ok["wake_state"], ok["wake_reason"]) == ("waking", "delivery_ticket")
     real = _fail_ticket_once(domain, monkeypatch)
     failed = to_coordinator(domain, "w-failed")
@@ -502,7 +542,7 @@ def test_wake_state_is_in_the_send_result_for_ticket_failure_and_inbox_only(doma
     quiet = domain.send(
         "chatgpt", message(team_id="test-team", recipient="grok", idempotency_key="w-quiet")
     )
-    assert (quiet["wake_state"], quiet["wake_reason"]) == ("inbox_only", "no_visible_binding")
+    assert (quiet["wake_state"], quiet["wake_reason"]) == ("failed", "no_visible_binding")
 
 
 def _worker_team(domain, worker):
@@ -548,11 +588,15 @@ def _worker_team(domain, worker):
 
 
 @pytest.mark.parametrize("worker", ["codex", "qwen"])
-def test_worker_with_a_bound_terminal_gets_the_hidden_ticket_and_one_job(domain, worker):
+async def test_worker_with_a_bound_terminal_gets_the_hidden_ticket_and_one_job(
+    domain, worker, admissions
+):
     team_id = _worker_team(domain, worker)
+    admitted = await admissions()
     sent = domain.send(
         "chatgpt", message(team_id=team_id, recipient=worker, idempotency_key="wk-" + worker)
     )
+    assert admitted == [("chatgpt", tickets(domain)[0]["id"])]
     assert (sent["wake_state"], sent["wake_reason"]) == ("waking", "delivery_ticket")
     rows = tickets(domain)
     assert [r["idem"] for r in rows] == ["team:" + sent["id"]]
@@ -566,6 +610,7 @@ def test_worker_with_a_bound_terminal_gets_the_hidden_ticket_and_one_job(domain,
         "chatgpt", message(team_id=team_id, recipient=worker, idempotency_key="wk-" + worker)
     )
     assert len(tickets(domain)) == 1
+    assert admitted == [("chatgpt", rows[0]["id"])]
     assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
     # answers and results never wake
     answer = domain.send(
@@ -581,16 +626,20 @@ def test_worker_with_a_bound_terminal_gets_the_hidden_ticket_and_one_job(domain,
     assert closed["acknowledged"] is not None
 
 
-def test_automatic_worker_without_a_binding_still_gets_the_headless_ticket(domain):
+async def test_automatic_worker_without_a_binding_still_gets_the_headless_ticket(
+    domain, admissions
+):
     """qwen is both bound and automatic in _worker_team. Removing only the visible binding
     must not drop it to inbox-only: its automatic (messaging.receivers) lane still wakes it,
     exactly the incident this step fixes (team send to an automatic worker going unanswered).
     """
     team_id = _worker_team(domain, "qwen")
     del domain.config.visible_handoffs.bindings["qwen"]
+    admitted = await admissions()
     sent = domain.send(
         "chatgpt", message(team_id=team_id, recipient="qwen", idempotency_key="wk-nobinding")
     )
+    assert admitted == [("chatgpt", tickets(domain)[0]["id"])]
     assert (sent["wake_state"], sent["wake_reason"]) == ("waking", "delivery_ticket")
     rows = tickets(domain)
     assert [r["idem"] for r in rows] == ["team:" + sent["id"]]
@@ -612,7 +661,7 @@ def test_truly_manual_worker_without_binding_or_receiver_stays_inbox_only(domain
     sent = domain.send(
         "chatgpt", message(team_id=team_id, recipient="qwen", idempotency_key="wk-manual")
     )
-    assert (sent["wake_state"], sent["wake_reason"]) == ("inbox_only", "no_visible_binding")
+    assert (sent["wake_state"], sent["wake_reason"]) == ("failed", "no_visible_binding")
     assert tickets(domain) == []
 
 

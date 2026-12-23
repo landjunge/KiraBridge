@@ -238,9 +238,23 @@ def test_session_addressed_messages_take_no_name_based_wake(domain):
             recipient="grok", kind="question", recipient_session=target, idempotency_key="wake"
         ),
     )
-    assert (sent["wake_state"], sent["wake_reason"]) == ("inbox_only", "session_addressed")
+    assert (sent["wake_state"], sent["wake_reason"]) == ("failed", "session_addressed")
     assert tickets(domain) == []
-    domain.restore_tickets()
+    assert sent["recipient_session"] == target
+    sibling, _ = credential(domain, "grok")
+
+    def context_ids(session):
+        return {
+            row["id"] for row in domain.context("grok", "test-team", session=session)["messages"]
+        }
+
+    assert sent["id"] in context_ids(target)
+    assert sent["id"] not in context_ids(sibling) and sent["id"] not in context_ids(None)
+    assert domain._message("test-team", sent["id"])["acknowledged"] is None
+    with pytest.raises(BridgeError) as denied:
+        domain.ack("grok", "test-team", sent["id"], session=sibling)
+    assert denied.value.code == "not_found"
+    assert domain.ack("grok", "test-team", sent["id"], session=target)["acknowledged"]
     assert tickets(domain) == []
 
 
@@ -291,10 +305,10 @@ def test_existing_scoped_receipt_replays_only_for_its_recorded_session(domain, m
         == 1
     )
 
-    def unexpected_ticket(*args):
+    def unexpected_ticket(*args, **kwargs):
         pytest.fail("A foreign historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
+    monkeypatch.setattr(domain, "_delivery_ticket", unexpected_ticket)
     with pytest.raises(BridgeError) as denied:
         domain.send("codex", literal)
     assert denied.value.code == "idempotency_conflict"
@@ -309,14 +323,15 @@ def test_legacy_digest_collision_fails_closed_but_proved_different_request_can_s
     legacy = domain.send("codex", literal)
     assert domain.send("codex", literal)["id"] == legacy["id"]
 
-    def unexpected_ticket(*args):
+    def unexpected_ticket(*args, **kwargs):
         pytest.fail("An ambiguous historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
-    with pytest.raises(BridgeError) as denied:
-        domain.send("codex", scoped, session=session)
-    assert denied.value.code == "idempotency_conflict"
-    assert domain.store.db.execute("SELECT COUNT(*) FROM team_messages").fetchone()[0] == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(domain, "_delivery_ticket", unexpected_ticket)
+        with pytest.raises(BridgeError) as denied:
+            domain.send("codex", scoped, session=session)
+        assert denied.value.code == "idempotency_conflict"
+        assert domain.store.db.execute("SELECT COUNT(*) FROM team_messages").fetchone()[0] == 1
     proved_different = scoped.model_copy(update={"body": "Proved different submission"})
     separate = domain.send("codex", proved_different, session=session)
     assert separate["id"] != legacy["id"] and separate["sender_session"] == session
@@ -329,10 +344,10 @@ def test_legacy_operation_with_unverifiable_message_owner_cannot_dispatch(domain
     previous = domain.send("codex", literal)
     domain.store.db.execute("UPDATE team_messages SET sender='grok' WHERE id=?", (previous["id"],))
 
-    def unexpected_ticket(*args):
+    def unexpected_ticket(*args, **kwargs):
         pytest.fail("An unverifiable historical receipt must not reach delivery")
 
-    monkeypatch.setattr(domain, "_ensure_ticket", unexpected_ticket)
+    monkeypatch.setattr(domain, "_delivery_ticket", unexpected_ticket)
     for request, owner in ((literal, None), (scoped, session)):
         with pytest.raises(BridgeError) as denied:
             domain.send("codex", request, session=owner)

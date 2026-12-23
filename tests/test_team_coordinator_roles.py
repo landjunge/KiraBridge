@@ -4,6 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from test_one_channel import _record_admissions, tickets, wire
 from test_team_manager import core, create, message, work
 from test_team_manager import domain as imported_domain
 
@@ -14,7 +15,7 @@ from kirabridge.bridge_core.config import (
     TeamWorkerConfig,
     VisibleTerminalBinding,
 )
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.message_manager import MessageSend
 from kirabridge.team_manager.models import TeamCoordinatorHandoff, TeamSessionClear
 
@@ -197,23 +198,58 @@ def test_visible_terminal_coordinator_requires_exact_recorded_process_binding(do
     assert domain.coordinator_roles._eligible(TEAM, "codex") is None
 
 
-def test_visible_terminal_coordinator_inbox_message_is_queued_for_bound_session(domain):
+async def _bound_ticket(domain, monkeypatch, principal, session, key):
+    """Observe only the direct admission. Notification work must never run in parallel."""
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+    await receiver.start()
+    try:
+        sent = role_message(domain, key)
+        assert role_message(domain, key)["id"] == sent["id"]
+        assert sent["wake_state"] == "waking", sent["wake_reason"]
+        (ticket,) = tickets(domain)
+        assert ticket["recipient"] == principal and ticket["idem"] == "team:" + sent["id"]
+        assert admitted == [("local", ticket["id"])]
+        assert not domain.store.db.execute(
+            "SELECT 1 FROM team_coordinator_notifications WHERE message_id=?", (sent["id"],)
+        ).fetchone()
+        binding = domain.coordinator_roles.binding(TEAM)
+        assert binding["session_id"] == session
+        event = domain.store.db.execute(
+            "SELECT evidence FROM message_events WHERE message_id=? AND kind='message.queued'",
+            (ticket["id"],),
+        ).fetchone()
+        evidence = json.loads(event[0])
+        assert evidence["coordinator_scope_team_id"] == TEAM
+        assert evidence["coordinator_session_sha256"] == digest(binding)
+        receiver.direct._verify_coordinator_route(ticket)
+        route = domain.bridge.messages.coordinator_resolver()
+        for change in ({"session_id": "other-session"}, {"generation": binding["generation"] + 1}):
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    domain.bridge.messages,
+                    "coordinator_resolver",
+                    lambda change=change: {**route, "session": {**binding, **change}},
+                )
+                with pytest.raises(BridgeError) as denied:
+                    receiver.direct._verify_coordinator_route(ticket)
+                assert denied.value.code == "coordinator_route_changed"
+        return sent
+    finally:
+        await receiver.stop()
+
+
+async def test_visible_terminal_coordinator_inbox_message_is_queued_for_bound_session(
+    domain, monkeypatch
+):
+    wire(domain)
     setup_team(domain, coordinator="codex")
     _bind_visible_codex(domain)
     record(domain, "codex", session="codex-visible-inbox")
     assert domain.coordinator_status("local", TEAM)["coordinator"] == "codex"
-
-    sent = role_message(domain, "visible-coordinator-inbox")
-    notification = domain.store.db.execute(
-        "SELECT n.work_id,n.session,w.assignee,w.state FROM team_coordinator_notifications n "
-        "JOIN team_work w ON w.id=n.work_id WHERE n.message_id=?",
-        (sent["id"],),
-    ).fetchone()
-    assert notification is not None
-    assert notification["assignee"] == "codex"
-    assert notification["state"] == "queued"
-    assert json.loads(notification["session"])["session_id"] == "codex-visible-inbox"
-    assert domain.wake.is_set()
+    await _bound_ticket(
+        domain, monkeypatch, "codex", "codex-visible-inbox", "visible-coordinator-inbox"
+    )
 
 
 def test_stale_visible_terminal_binding_keeps_inbox_message_but_does_not_wake_old_target(domain):
@@ -590,28 +626,26 @@ def test_parallel_claude_sessions_are_distinct_without_provider_model_claim(doma
     assert status(domain)["candidates"] == []
 
 
-def test_managed_notification_uses_exact_session_and_records_real_ack(domain):
+async def test_managed_notification_uses_exact_session_and_records_real_ack(domain, monkeypatch):
+    wire(domain)
     setup_team(domain)
     record(domain, "grok")
-    stored = role_message(domain, "once")
-    duplicate = role_message(domain, "once")
-    assert duplicate["id"] == stored["id"]
-    notification = domain.store.db.execute(
-        "SELECT work_id FROM team_coordinator_notifications WHERE message_id=?",
-        (stored["id"],),
-    ).fetchone()
-    claim = domain.claim(notification["work_id"])
-    assert claim["resume_session"] == "grok-session"
+    stored = await _bound_ticket(domain, monkeypatch, "grok", "grok-session", "once")
     assert domain._message(TEAM, stored["id"])["acknowledged"] is None
-    result = "ACK COORDINATOR MESSAGE " + stored["id"] + "\nA completed reply."
-    observed = core(
-        domain,
-        claim,
-        evidence={"adapter": "codex", "session_id": "grok-session"},
-        result={"success": True, "text": result},
+    with pytest.raises(BridgeError):
+        domain.ack("codex", TEAM, stored["id"])
+    domain.ack("grok", TEAM, stored["id"])
+    domain.send(
+        "grok",
+        message(
+            team_id=TEAM,
+            recipient="local",
+            kind="answer",
+            reply_to=stored["id"],
+            body="A completed reply.",
+            idempotency_key="once-answer",
+        ),
     )
-    domain.bind_task(claim["id"], observed)
-    domain.finish(claim["id"], result, {"model_turn_completed": True})
     original = domain._message(TEAM, stored["id"])
     assert original["acknowledged"] is not None
     replies = [
