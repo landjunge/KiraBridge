@@ -3,7 +3,7 @@
 
 import pytest
 from test_mcp import http_bridge  # noqa: F401
-from test_visible_handoff import callback, visible  # noqa: F401
+from test_visible_handoff import callback, claim_visible, visible  # noqa: F401
 
 from kirabridge.bridge_core.config import ReceiverConfig
 from kirabridge.bridge_core.models import AgentInput, BridgeError, canonical
@@ -91,7 +91,11 @@ def acknowledged_reservation(bridge, *, target="codex", state="unknown"):
             dispatch=False,
         ),
     )
-    delivered = bridge.messages.receive(target, conversation_id=key)["messages"][0]
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["recipient"] == target
+    delivered = bridge.messages.claim_receipt(target, sent["id"])
+    assert delivered["receipt"] and delivered["delivered"] is None
+    bridge.messages.mark_input_started(target, sent["id"])
     bridge.messages.ack(target, sent["id"], delivered["receipt"])
     binding = bridge.config.visible_handoffs.bindings[target]
     bridge.store.db.execute(
@@ -143,7 +147,18 @@ async def test_idle_codex_allows_next_handoff_without_replaying_previous_message
     old_id = acknowledged_reservation(bridge)
 
     result = await bridge.visible_handoffs.execute(
-        {"id": "new-codex-run", "principal": "chatgpt"},
+        {
+            "id": "new-codex-run",
+            "principal": "chatgpt",
+            "visible_message_id": claim_visible(
+                bridge,
+                transport,
+                "codex",
+                "new-codex-run",
+                "One new authorized task",
+                request_reply=True,
+            ),
+        },
         AgentInput(agent="codex", prompt="One new authorized task", cwd="/tmp"),
         callback,
         callback,

@@ -6,7 +6,7 @@ import json
 
 import pytest
 from test_visible_dispatch_wait import enqueue, fake_receiver
-from test_visible_handoff import callback, visible  # noqa: F401
+from test_visible_handoff import callback, claim_visible, visible  # noqa: F401
 
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import VisibleTerminalBinding
@@ -43,6 +43,11 @@ GROK_EMPTY_FULL = GROK_BOX_TOP + "\n│ ❯      │\n" + GROK_BOX_BOTTOM
 GROK_IDLE_FULL = "Alte Zeile Thinking… [stop]\nDie Antwort ist fertig.\n" + GROK_EMPTY_FULL
 
 
+def claimed_grok_task(bridge, transport, key, prompt):
+    message_id = claim_visible(bridge, transport, "grok", key, prompt, request_reply=True)
+    return {"id": key, "principal": "chatgpt", "visible_message_id": message_id}
+
+
 def fullbox_grok_transport(bridge, transport):
     transport["text"] = GROK_IDLE_FULL
 
@@ -50,6 +55,8 @@ def fullbox_grok_transport(bridge, transport):
         assert not args.submit
         if before_transport is not None:
             await before_transport()
+        if "claimed_id" in transport:
+            bridge.messages.mark_input_started("grok", transport.pop("claimed_id"))
         transport["calls"].append("insert")
         transport["inserted_body"] = args.text
         transport["text"] = GROK_BOX_TOP + "\n│ ❯ " + args.text + " │\n" + GROK_BOX_BOTTOM
@@ -303,7 +310,8 @@ async def test_dead_reservation_does_not_busy_lock_the_replacement_or_replay(vis
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
+        message = bridge.messages.get("grok", task["visible_message_id"])
+        assert message["body"] == transport["inserted_body"] and message["delivered"] is not None
         bridge.messages.ack("grok", message["id"], message["receipt"])
         bridge.messages.send(
             "grok",
@@ -320,9 +328,11 @@ async def test_dead_reservation_does_not_busy_lock_the_replacement_or_replay(vis
         )
 
     bridge.sessions.press_return = submit
+    args = AgentInput(agent="grok", prompt="Ein neuer Auftrag", cwd="/tmp")
+    task = claimed_grok_task(bridge, transport, "fresh-after-dead-reservation", args.prompt)
     result = await bridge.visible_handoffs.execute(
-        {"id": "fresh-after-dead-reservation", "principal": "chatgpt"},
-        AgentInput(agent="grok", prompt="Ein neuer Auftrag", cwd="/tmp"),
+        task,
+        args,
         callback,
         callback,
     )
@@ -489,7 +499,8 @@ async def test_two_consecutive_replies_each_return_once_then_reopen_keeps_result
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
+        message = bridge.messages.get("grok", task["visible_message_id"])
+        assert message["body"] == transport["inserted_body"] and message["delivered"] is not None
         bridge.messages.ack("grok", message["id"], message["receipt"])
         sent = bridge.messages.send(
             "grok",
@@ -508,9 +519,11 @@ async def test_two_consecutive_replies_each_return_once_then_reopen_keeps_result
 
     bridge.sessions.press_return = submit
     for index in (1, 2):
+        args = AgentInput(agent="grok", prompt=f"Auftrag {index}", cwd="/tmp")
+        task = claimed_grok_task(bridge, transport, f"run-{index}", args.prompt)
         result = await bridge.visible_handoffs.execute(
-            {"id": f"run-{index}", "principal": "chatgpt"},
-            AgentInput(agent="grok", prompt=f"Auftrag {index}", cwd="/tmp"),
+            task,
+            args,
             callback,
             callback,
         )
@@ -538,7 +551,8 @@ async def test_sent_dead_reservation_leaves_the_index_without_a_second_delivery(
     async def submit(principal, pane, pid, *, expected_screen=None):
         transport["calls"].append("return")
         transport["text"] = GROK_EMPTY_FULL
-        message = bridge.messages.receive("grok")["messages"][-1]
+        message = bridge.messages.get("grok", task["visible_message_id"])
+        assert message["body"] == transport["inserted_body"] and message["delivered"] is not None
         bridge.messages.ack("grok", message["id"], message["receipt"])
         bridge.messages.send(
             "grok",
@@ -555,9 +569,11 @@ async def test_sent_dead_reservation_leaves_the_index_without_a_second_delivery(
         )
 
     bridge.sessions.press_return = submit
+    args = AgentInput(agent="grok", prompt="Nur der neue Auftrag", cwd="/tmp")
+    task = claimed_grok_task(bridge, transport, "after-sent-dead", args.prompt)
     result = await bridge.visible_handoffs.execute(
-        {"id": "after-sent-dead", "principal": "chatgpt"},
-        AgentInput(agent="grok", prompt="Nur der neue Auftrag", cwd="/tmp"),
+        task,
+        args,
         callback,
         callback,
     )

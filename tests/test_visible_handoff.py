@@ -386,6 +386,10 @@ async def test_default_observer_timeout_does_not_reactivate_released_input_slot(
     transport.update(ack=False, reply=False)
     args = AgentInput(agent="grok", prompt="Original work", cwd="/tmp", timeout=0.35)
     task = {"id": "waiting-and-released", "principal": "chatgpt"}
+    if late_ack:
+        task["visible_message_id"] = claim_visible(
+            bridge, transport, "grok", task["id"], args.prompt, request_reply=True
+        )
     waiter = asyncio.create_task(bridge.visible_handoffs.execute(task, args, callback, callback))
     async with asyncio.timeout(1):
         while "return" not in transport["calls"]:
@@ -406,7 +410,8 @@ async def test_default_observer_timeout_does_not_reactivate_released_input_slot(
         },
     )
     if late_ack:
-        original = bridge.messages.receive("grok")["messages"][0]
+        original = bridge.messages.get("grok", task["visible_message_id"])
+        assert original["delivered"] is not None and original["acknowledged"] is None
         bridge.messages.ack("grok", original["id"], original["receipt"])
     with pytest.raises(UncertainExecution) as error:
         await waiter
@@ -519,15 +524,19 @@ async def test_released_body_only_slot_does_not_override_current_return_guards(
     args = AgentInput(
         agent="codex", prompt="Original body", cwd="/tmp", timeout=0.01, wait_for_reply=False
     )
-    result = await bridge.visible_handoffs.execute(
-        {"id": "released-before-menu", "principal": "chatgpt"}, args, callback, callback
-    )
+    task = {"id": "released-before-menu", "principal": "chatgpt"}
+    if late_ack:
+        task["visible_message_id"] = claim_visible(
+            bridge, transport, "codex", task["id"], args.prompt, request_reply=False
+        )
+    result = await bridge.visible_handoffs.execute(task, args, callback, callback)
     binding = bridge.config.visible_handoffs.bindings["codex"]
     await bridge.visible_handoffs.reconcile_target_reservations("chatgpt", "codex", binding)
     before = bridge.visible_handoffs.status("chatgpt", "released-before-menu")
     assert bridge.visible_handoffs.body_only_input_released(before)
     if late_ack:
-        original = bridge.messages.receive("codex")["messages"][0]
+        original = bridge.messages.get("codex", task["visible_message_id"])
+        assert original["delivered"] is not None and original["acknowledged"] is None
         assert original["id"] == result["message_id"]
         bridge.messages.ack("codex", original["id"], original["receipt"])
     transport["text"] = frame
@@ -645,8 +654,10 @@ async def test_legacy_hash_without_wait_field_accepts_genuine_late_reply_without
     bridge, transport = visible
     args = AgentInput(agent="grok", prompt="Historical body", cwd="/tmp", timeout=0.01)
     original = retain_legacy_handoff(bridge, args)
-    delivered = bridge.messages.receive("grok")["messages"][0]
-    bridge.messages.ack("grok", delivered["id"], delivered["receipt"])
+    from receiver_fixtures import observe_addressed
+
+    observed = observe_addressed(bridge, "grok", original["id"])
+    assert observed["processing"] is None
     bridge.messages.send(
         "grok",
         MessageSend(
