@@ -15,7 +15,7 @@ jobs:
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     # Apple Silicon runners are billed; that leg is only planned when the
     # repository variable BUILD_APPLE_SILICON is 'true'. The Intel installer is
-    # always built and attached.
+    # always planned. Each build requires its own approved commit.
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -25,9 +25,9 @@ jobs:
       - id: matrix
         run: |
           set -euo pipefail
-          include='{"runner":"macos-15-intel","arch":"x86_64","suffix":"Intel"}'
+          include='{"runner":"macos-15-intel","arch":"x86_64","suffix":"Intel","approval":"KB_INTEL_DMG_SHA"}'
           if [ "$BUILD_APPLE_SILICON" = "true" ]; then
-            include="$include"',{"runner":"macos-15","arch":"arm64","suffix":"AppleSilicon"}'
+            include="$include"',{"runner":"macos-15","arch":"arm64","suffix":"AppleSilicon","approval":"KB_ARM_DMG_SHA"}'
           fi
           echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
   dmg:
@@ -39,6 +39,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Require approved installation source
+        id: source
+        env:
+          APPROVED_SHA: ${{ vars[matrix.approval] }}
+        run: bash scripts/check_build_source.sh Darwin ${{ matrix.arch }}
+      - uses: ./.github/actions/rc91-source
+        id: family
       - name: Build and validate native drag-and-drop DMG
         run: |
           set -euo pipefail
@@ -76,10 +83,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
+          INTEL_SHA: ${{ vars.KB_INTEL_DMG_SHA }}
+          ARM_SHA: ${{ vars.KB_ARM_DMG_SHA }}
         run: |
           set -euo pipefail
+          # A retried attach job may see a changed tag or withdrawn approval.
+          test "$GITHUB_REF" = "refs/tags/$TAG"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          test "$current" = "$GITHUB_SHA" || { echo "::error::Release tag moved"; exit 1; }
           cd dist
           for f in *.dmg; do
+            case "$f" in
+              KiraBridge-macOS-Intel.dmg) approved=$INTEL_SHA ;;
+              KiraBridge-macOS-AppleSilicon.dmg) approved=$ARM_SHA ;;
+              *) exit 1 ;;
+            esac
+            test "$approved" = "$GITHUB_SHA" || { echo "::error::DMG approval missing"; exit 1; }
             want="$(awk '{print $1}' "$f.sha256")"
             got="$(sha256sum "$f" | awk '{print $1}')"
             test "$want" = "$got"
