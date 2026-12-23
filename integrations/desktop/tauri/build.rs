@@ -4,6 +4,7 @@ const SWIFT: &[&str] = &[
     "../DesktopConsoleBootstrap.swift",
     "../FamilyConfiguration.swift",
     "../FamilyViewSupport.swift",
+    "../ProtocolExport.swift",
     "../FamilyComponents.swift",
     "../FamilyCollectionBar.swift",
     "../ThreadDeskFamilyView.swift",

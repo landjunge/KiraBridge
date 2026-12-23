@@ -435,3 +435,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .worker-card[data-state="working"] .worker-light { animation: worker-pulse 1.5s ease-in-out infinite; }
 }
+.family-workspace .main-panel > .tabs { flex-wrap: wrap; flex-shrink: 0; }
+#inbox-items article { padding: 12px; margin-block: 8px; overflow-wrap: anywhere; }
+#inbox-items p { white-space: pre-wrap; user-select: text; }

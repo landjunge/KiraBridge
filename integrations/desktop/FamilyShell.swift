@@ -332,16 +332,7 @@ final class FamilyHeaderView: LayoutView {
 
     func setBridgeStatus(_ status: FamilyServiceStatus) {
         bridgeStatus = status
-        let key: String, color: NSColor
-        switch status {
-        case .checking: key = "status.loading"; color = Palette.muted
-        case .unknown: key = "status.unknown"; color = Palette.muted
-        case .ready: key = "status.running"; color = Palette.green
-        case .working: key = "status.working"; color = Palette.green
-        case .paused: key = "status.inactive"; color = Palette.amber
-        case .maintenance: key = "status.maintenance"; color = Palette.amber
-        case .failed: key = "status.failed"; color = Palette.risk
-        }
+        let (key, color) = status.presentation
         statusDot.color = color
         statusDot.toolTip = L(key)
         statusDot.setAccessibilityLabel(L(key))

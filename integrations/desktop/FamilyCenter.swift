@@ -23,6 +23,20 @@ struct InboxItem: Equatable {
 enum FamilyServiceStatus: Equatable {
     case checking, unknown, ready, working, paused, maintenance, failed
 
+    var presentation: (String, NSColor) {
+        let key: String, color: NSColor
+        switch self {
+        case .checking: key = "status.loading"; color = Palette.muted
+        case .unknown: key = "status.unknown"; color = Palette.muted
+        case .ready: key = "status.running"; color = Palette.green
+        case .working: key = "status.working"; color = Palette.green
+        case .paused: key = "status.inactive"; color = Palette.amber
+        case .maintenance: key = "status.maintenance"; color = Palette.amber
+        case .failed: key = "status.failed"; color = Palette.risk
+        }
+        return (key, color)
+    }
+
     init(snapshot: [String: Any]?) {
         guard let snapshot, let bridge = snapshot["bridge"] as? [String: Any] else { self = .unknown; return }
         if snapshot["maintenance"] as? Bool == true { self = .maintenance; return }
@@ -66,7 +80,7 @@ final class MetricCard: SurfaceView {
     }
 }
 
-/// A flipped list with one scroll view; rows are fixed-height text lines, optionally led by a status dot.
+/// A flipped list with one scroll view; rows wrap at the current width, optionally led by a status dot.
 final class ListPage: LayoutView {
     let scroll = NSScrollView(), document = SurfaceView(frame: .zero)
     private var lines: [NSTextField] = [], dots: [SurfaceView?] = []
@@ -83,7 +97,11 @@ final class ListPage: LayoutView {
         dots.forEach { $0?.removeFromSuperview() }
         lines = items.map { text, color in
             let f = NSTextField(labelWithString: text)
-            f.font = .systemFont(ofSize: 12); f.textColor = color; f.lineBreakMode = .byTruncatingTail
+            f.font = .systemFont(ofSize: 12); f.textColor = color; f.lineBreakMode = .byWordWrapping
+            f.cell?.wraps = true
+            f.cell?.usesSingleLineMode = false
+            f.maximumNumberOfLines = 0
+            f.isSelectable = true
             document.addSubview(f); return f
         }
         dotted = !colors.isEmpty
@@ -96,14 +114,18 @@ final class ListPage: LayoutView {
     }
     func place(in rect: NSRect) {
         scroll.frame = rect
-        let h = max(CGFloat(lines.count) * FamilyLayout.rowPitch, rect.height)
-        document.frame = NSRect(x: 0, y: 0, width: rect.width, height: h)
+        let width = scroll.contentSize.width
+        let inset: CGFloat = dotted ? 17 : 0
+        let textWidth = max(1, width - inset - 10)
+        var y: CGFloat = 0
         for (i, f) in lines.enumerated() {
-            let y = CGFloat(i) * FamilyLayout.rowPitch
-            let inset: CGFloat = dotted ? 17 : 0
+            let size = NSSize(width: textWidth, height: .greatestFiniteMagnitude)
+            let height = max(18, ceil(f.cell?.cellSize(forBounds: NSRect(origin: .zero, size: size)).height ?? 18))
             dots[i]?.frame = NSRect(x: 0, y: y + 11, width: 7, height: 7)
-            f.frame = NSRect(x: inset, y: y + 6, width: max(0, rect.width - inset), height: 18)
+            f.frame = NSRect(x: inset, y: y + 6, width: textWidth, height: height)
+            y += max(FamilyLayout.rowPitch, height + 12)
         }
+        document.frame = NSRect(x: 0, y: 0, width: width, height: max(y, rect.height))
     }
 }
 
@@ -111,6 +133,7 @@ final class CenterViewController: NSViewController {
     enum Page: Int { case workspace, status, inbox }
     let webView: WKWebView
     var api: ConsoleAPI?
+    private let heading = NSTextField(labelWithString: "")
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
     let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
     private var refreshButton: NSButton!
@@ -166,7 +189,7 @@ final class CenterViewController: NSViewController {
         webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
         webFallback.addSubview(webNotice)
         webFallback.addSubview(webRetry)
-        for v in [tabs, toolsMenu, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
+        for v in [heading, tabs, toolsMenu, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.workspace)
@@ -202,10 +225,12 @@ final class CenterViewController: NSViewController {
     private func arrange(_ r: NSRect) {
         let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
         tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
+        let compact = w < 650
+        let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
         let toolsWidth: CGFloat = 160
-        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: 11, width: toolsWidth, height: FamilyLayout.buttonHeight)
-        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 108, y: 11, width: 100, height: FamilyLayout.buttonHeight)
-        let top: CGFloat = 12 + FamilyLayout.buttonHeight + 12
+        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
+        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
+        var top = toolsY + FamilyLayout.buttonHeight + 12
         if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds
@@ -214,6 +239,8 @@ final class CenterViewController: NSViewController {
             webRetry.frame = NSRect(x: pad, y: 62, width: webRetry.fittingSize.width, height: FamilyLayout.buttonHeight)
             return
         }
+        heading.frame = NSRect(x: pad, y: top, width: w, height: 22)
+        top += 30
         let gap: CGFloat = 10, cw = (w - 2 * gap) / 3
         let cardHeight: CGFloat = 90
         for (i, c) in cards.enumerated() {
@@ -231,11 +258,13 @@ final class CenterViewController: NSViewController {
         page = p; tabs.selectedSegment = p.rawValue
         let native = p == .status
         cards.forEach { $0.isHidden = !native }
+        heading.isHidden = p == .workspace
+        updateHeading()
         agentList.isHidden = !native
         inboxList.isHidden = p != .inbox
         refreshButton.isHidden = p == .workspace
         renderConsole()
-        view.needsLayout = true
+        workspaceSurface.needsLayout = true
     }
     @objc private func tabChanged() {
         let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
@@ -347,7 +376,13 @@ final class CenterViewController: NSViewController {
         view.setLines(status + values.map(row), dots: dots)
     }
 
+    private func updateHeading() {
+        heading.stringValue = page == .status ? L(state.bridge.presentation.0) :
+            workspaceText("Postfach · Die letzten 30 Teamnachrichten", "Inbox · Latest 30 team messages")
+    }
+
     private func render() {
+        updateHeading()
         guard isViewLoaded else { return }
         let cardData: [(String, String, String, String?)] = [
             ("center.coordinator", metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
@@ -366,10 +401,10 @@ final class CenterViewController: NSViewController {
         }, dot: { $0.dotColor }, in: agentList)
         list(state.inbox, empty: "center.noMessages", row: {
             (displayPrincipal($0.sender) + " → " + displayPrincipal($0.recipient) + "  ·  " +
-             $0.body.replacingOccurrences(of: "\n", with: " "),
+             ($0.acknowledged ? workspaceText("Bestätigt", "Acknowledged") : workspaceText("Offen", "Pending")) + "\n" + $0.body,
              $0.acknowledged ? Palette.muted : Palette.accent)
         }, in: inboxList)
-        view.needsLayout = true
+        workspaceSurface.needsLayout = true
     }
 
     func startPolling(sample: DesktopSnapshotScenario?) {

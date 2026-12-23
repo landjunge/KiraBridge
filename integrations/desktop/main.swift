@@ -917,6 +917,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let configuration = suppliedConfiguration ?? mainConsoleConfiguration()
         configuration.applicationNameForUserAgent = "KiraBridgeDesktop"
         let view = WKWebView(frame: .zero, configuration: configuration)
+        ProtocolExport.install(on: view)
         view.uiDelegate = self
         view.navigationDelegate = self
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)

@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
+const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -74,7 +74,31 @@ async function observe(path,options={}){
  finally{clearTimeout(deadline);}
 }
 function uuid(){return crypto.randomUUID().replaceAll("-","");}
+async function loadInbox(){
+ const button=$("inbox-refresh"),state=$("inbox-state"),items=$("inbox-items");
+ if(button.disabled)return;
+ button.disabled=true;
+ items.replaceChildren();
+ state.textContent=localized("Nachrichten werden geladen …","Loading messages …");
+ try{
+  const {teams}=await observe("/api/team",{cache:"no-store"});
+  const team=teams.find(item=>item.id==="kirabridge-team")||teams[0];
+  if(!teams.length){state.textContent=localized("Kein Team eingerichtet.","No team configured.");return;}
+  if(!team?.id)throw Error();
+  const {messages}=await observe("/api/team/"+encodeURIComponent(team.id)+"/messages?latest=1&limit=30",{cache:"no-store"});
+  state.textContent=team.id+" · "+(messages.length?localized("Letzte Nachrichten (maximal 30)","Latest messages (up to 30)"):localized("Keine Nachrichten.","No messages."));
+  items.replaceChildren(...messages.slice().reverse().map(message=>{
+   const row=node("article",undefined,"np-card");
+   const receipt=message.acknowledged==null?localized("Offen","Pending"):localized("Bestätigt","Acknowledged");
+   row.append(node("strong",message.sender+" → "+message.recipient+" · "+receipt),node("p",message.body));
+   return row;
+  }));
+ }catch{
+  state.textContent=localized("Postfach nicht erreichbar. Bitte aktualisieren.","Inbox unavailable. Please refresh.");
+ }finally{button.disabled=false;}
+}
 function showView(name, fromHost=false){
+ if(nativeConsole&&(name==="status"||name==="inbox"))return false;
  if(!consoleViews.has(name)||!$(name))return false;
  if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
  activeView=name;
@@ -91,6 +115,9 @@ function showView(name, fromHost=false){
  }
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
  document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
+ if(name==="keyboard")window.dispatchEvent(new Event("kb-keyboard-open"));
+ if(name==="status")refresh();
+ if(name==="inbox")loadInbox();
  if(name==="terminals")loadTerminals();
  if(name==="doctor")doctor(false);
  if(name==="permissions")loadApprovals();
@@ -150,6 +177,9 @@ function renderStatusTime(){
 }
 function renderHeaderStatus(state,label,restartAvailable=false){
  const indicator=$("bridge-indicator"),restart=$("header-restart");
+ $("status-current").textContent=label;
+ $("status-services").replaceChildren(...(statusError?[]:(statusData?.services||[]).map(service=>
+  node("p",service.name+" · "+serviceLabel(service.detail)))));
  indicator.dataset.state=state;
  indicator.title=label;
  if($("bridge-status-text").textContent!==label)$("bridge-status-text").textContent=label;
@@ -935,8 +965,7 @@ function refresh(announce=false){
  if(refreshPromise)return refreshPromise;
  refreshPromise=observe("/api/control/status").then(data=>{
   renderStatus(data);updateAgentCardStatuses();
-  if(announce)notice(data.bridge?.dispatcher_active?localized("Dienststatus geprüft.","Service status checked."):
-   localized("KiraBridge antwortet nicht. Prüfe den Dienst.","KiraBridge is not responding. Check the service."),!data.bridge?.dispatcher_active);
+  if(announce)notice($("bridge-status-text").textContent,Boolean(data.bridge?.error));
  },error=>{
   statusError=true;
   renderServices();renderStatusTime();updateAgentCardStatuses();
@@ -948,6 +977,8 @@ function refresh(announce=false){
  }).finally(()=>{refreshPromise=null;});
  return refreshPromise;
 }
+$("inbox-refresh").addEventListener("click",loadInbox);
+$("status-refresh").addEventListener("click",()=>refresh(true));
 $("header-restart").addEventListener("click",()=>perform(()=>act("bridge","restart")));
 let actionQueue=Promise.resolve();function perform(callback){const pending=actionQueue.then(async()=>{busy=true;try{await callback();}catch(e){notice(e.message,true);}finally{busy=false;}});actionQueue=pending.catch(()=>{});return pending;}
 function renderDoctor(){
