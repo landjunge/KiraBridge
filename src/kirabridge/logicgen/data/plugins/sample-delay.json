@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:sample-delay",
+ "name_en": "Sample Delay",
+ "name_de": "Sample Delay",
+ "kind": "audio_fx",
+ "category_en": "Delay",
+ "category_de": "Verzögerungseffekte (Delay)",
+ "menu_path_en": "Audio FX > Delay > Sample Delay",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 259,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef18b8738/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Sample Delay/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Sample Delay",
+   "DefaultPluginMapping.plist: EMAG|0259|0000 = 'Sample Delay'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Sample Delay/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"left_delay","param_id":0,"name_en":"Left Delay","name_de":"Left Delay","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":512.0,"presets":10},"quickhelp":{"key":"259_0_1","title_en":"Delay knob (L/R) and field","title_de":"Drehregler und Feld „Delay“ (L/R)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:259_0_1","pst:10"]},"status":"ok"},
+  {"key":"right_delay","param_id":1,"name_en":"Right Delay","name_de":"Right Delay","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":512.0,"presets":10},"quickhelp":{"key":"259_0_2","title_en":"Delay knob (L/R) and field","title_de":"Drehregler und Feld „Delay“ (L/R)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:259_0_2","pst:10"]},"status":"ok"},
+  {"key":"link_l_r","param_id":2,"name_en":"Link L & R","name_de":"Link L & R","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":10,"distinct":[0.0]},"quickhelp":{"key":"259_0_3","title_en":"Link L & R button","title_de":"Taste „Link L/R“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:259_0_3","pst:10"]},"status":"ok"},
+  {"key":"unit","param_id":3,"name_en":"Unit","name_de":"Unit","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"259_0_4_val0","title_en":"Unit buttons","title_de":"Tasten „Unit“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView]","QuickHelp:259_0_4_val0,259_0_4_val1"]},"status":"ok"},
+  {"key":"left_delay_4","param_id":4,"name_en":"Left Delay","name_de":"Left Delay","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView]"]},"status":"ok"},
+  {"key":"right_delay_5","param_id":5,"name_en":"Right Delay","name_de":"Right Delay","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView]"]},"status":"ok"}
+ ]
+}

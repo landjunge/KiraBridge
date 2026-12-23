@@ -4,3 +4,17 @@ html, body { height: 100%; margin: 0; background: #17191c; }
 .xterm .xterm-viewport { background-color: #17191c; scrollbar-color: #3a3f45 #17191c; }
 .xterm .xterm-viewport::-webkit-scrollbar { width: 10px; background: #17191c; }
 .xterm .xterm-viewport::-webkit-scrollbar-thumb { background: #3a3f45; border-radius: 5px; border: 2px solid #17191c; }
+
+body { display: flex; flex-direction: column; }
+#terminal { flex: 1; min-height: 0; height: auto; }
+#worker-inbox {
+    max-height: 30%;
+    overflow: auto;
+    border-bottom: 1px solid #3a3f45;
+    color: #e7ecee;
+    padding: 6px 12px;
+    font: 13px -apple-system, sans-serif;
+}
+#worker-inbox details { padding: 2px 0; }
+#worker-inbox summary { cursor: pointer; overflow-wrap: anywhere; }
+#worker-inbox p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 6px 16px; }

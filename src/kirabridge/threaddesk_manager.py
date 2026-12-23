@@ -314,13 +314,14 @@ class ThreadDeskManager:
         self.tool_schemas = {item.name: item.inputSchema for item in catalog}
         self.available_tools = set(self.tool_schemas)
 
-    async def connect(self) -> None:
+    async def connect(self) -> bool:
+        """Return True only when this caller established and catalogued the peer."""
         self.check_configuration()
         if "threaddesk" in self.pool.sessions:
-            return
+            return False
         async with self.connect_lock:
             if "threaddesk" in self.pool.sessions:
-                return
+                return False
             wait = self.retry_at - time.monotonic()
             if wait > 0:
                 raise self.diagnose(
@@ -362,6 +363,7 @@ class ThreadDeskManager:
                 ):
                     await self.pool.disconnect("threaddesk")
                     raise BridgeError("threaddesk_version", "Peer lacks the required Fachvertrag")
+                return True
             except BridgeError as exc:
                 await self.pool.disconnect("threaddesk")
                 self._auth_key = None

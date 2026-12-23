@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import socket
 import time
 import uuid
@@ -39,8 +40,14 @@ CREATE TABLE IF NOT EXISTS team_session_observations (
  principal TEXT NOT NULL, session_id TEXT NOT NULL, agent TEXT NOT NULL, model TEXT,
  model_source TEXT, observed_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_codex_threads (
+ work_id TEXT PRIMARY KEY REFERENCES team_session_observations(work_id) ON DELETE CASCADE,
+ thread_id TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS team_session_observation_team
  ON team_session_observations(team_id,principal,session_id);
+CREATE INDEX IF NOT EXISTS team_thread_dispatch ON team_events(team_id,object_id)
+ WHERE kind='team.work_dispatching';
 """
 
 SESSION_KEYS = ("principal", "agent", "adapter", "session_id", "generation", "cwd")
@@ -157,9 +164,9 @@ class CoordinatorRoles:
                 },
             )
         if not candidates:
-            inbox = self._inbox_route(teams)
-            if inbox is not None:
-                return inbox
+            unbound = self._unbound_route(teams)
+            if unbound is not None:
+                return unbound
             code = (
                 "coordinator_session_unavailable" if configured_roles else "coordinator_unassigned"
             )
@@ -171,15 +178,8 @@ class CoordinatorRoles:
             )
         return next(iter(candidates.values()))
 
-    def _inbox_route(self, teams):
-        """Inbox-only route to the registered coordinator when no session is bound.
-
-        Messages to the role must not vanish just because the coordinator is an interactive
-        or unbound agent: they are stored in that principal's inbox, never pushed into a
-        live session (the caller disables dispatch for ``delivery == "inbox"``). Stays closed
-        while a coordinator handoff is pending (the outgoing holder may no longer read) and
-        when several distinct principals hold the role.
-        """
+    def _unbound_route(self, teams):
+        """Resolve the recipient for history without scheduling a delivery."""
         holders = {}
         for team in teams:
             if self.db.execute(
@@ -201,7 +201,7 @@ class CoordinatorRoles:
                         "session": None,
                         "team_id": team["id"],
                         "revision": team["revision"],
-                        "delivery": "inbox",
+                        "delivery": "history_only",
                     },
                 )
         if len(holders) > 1:
@@ -210,6 +210,55 @@ class CoordinatorRoles:
                 "More than one distinct team coordinator is active; direct role routing is unsafe",
             )
         return next(iter(holders.values()), None)
+
+    def codex_return_target(self, team_id):
+        """Freeze the operator's exact local coordinator, never a name-only route."""
+        session = self.binding(team_id)
+        if not session or session["principal"] != "codex" or not self.native_ping_matches(team_id):
+            return None
+        handoff = self._handoff_view(self._latest(team_id))
+        if handoff and handoff["state"] == "pending":
+            return None
+        from kirabridge.session_identity import sessions
+
+        config = self.manager.config
+        assignment = config.visible_handoffs.codex_return
+        if not assignment or not any(
+            row["id"] == assignment.host_session
+            and row["agent"] == "codex"
+            and row["state"] == "active"
+            and row["lifecycle"] != "archived"
+            for row in sessions(self.manager.store, "codex")
+        ):
+            return None
+        worker = config.team.workers["codex"]
+        if worker.agent != "codex":
+            return None
+        scope = worker.execution_scope
+        if scope == "existing_native_codex_root":
+            binding = config.visible_handoffs.native_codex
+            if (
+                binding is None
+                or binding.source != "cli"
+                or binding.thread_id != assignment.thread_id
+            ):
+                return None
+        elif scope == "existing_visible_terminal":
+            binding = config.visible_handoffs.bindings.get("codex")
+            if not config.visible_handoffs.enabled or binding is None:
+                return None
+            if session["session_id"] != assignment.thread_id:
+                return None
+            if binding.codex_thread_id and binding.codex_thread_id != session["session_id"]:
+                return None
+        else:
+            return None
+        return {
+            "scope": scope,
+            "session": session,
+            "binding": digest(binding.model_dump()),
+            "host_session": assignment.host_session,
+        }
 
     def native_ping_matches(self, team_id):
         expected = self.binding(team_id)
@@ -432,11 +481,105 @@ class CoordinatorRoles:
             "session": session if can_inspect else None,
             "candidates": candidates,
             "inventory": inventory,
+            **(self._codex_threads(team_id) if can_inspect else {}),
             "pending": pending,
             "last_handoff": last if not pending else None,
             "can_manage": can_manage,
             "lifecycle_enabled": self.lifecycle_enabled(team_id, team),
         }
+
+    def _codex_threads(self, team_id):
+        """Historical observations only. Never resolve an old ID through today's config."""
+        from kirabridge.session_identity import SESSION_ID
+        from kirabridge.team_manager import SESSION
+
+        limit = 20
+        rows = self.db.execute(
+            """
+            SELECT o.principal,o.session_id,o.observed_at,o.work_id,w.session_generation,
+                   c.thread_id,
+                   COALESCE(json_extract(w.evidence,'$.native_evidence.session_id'),
+                            json_extract(w.evidence,'$.session_id')) AS work_session,
+                   COALESCE(json_extract(w.evidence,'$.native_evidence.thread_id'),
+                            json_extract(w.evidence,'$.thread_id')) AS work_thread,
+                   r.session AS cli_session_id,
+                   CASE WHEN json_valid(e.metadata) THEN json_extract(e.metadata,'$.session_scope')
+                   END AS scope
+            FROM team_session_observations o
+            JOIN team_work w ON w.id=o.work_id AND w.team_id=o.team_id AND w.assignee=o.principal
+            LEFT JOIN team_codex_threads c ON c.work_id=o.work_id
+            LEFT JOIN team_work_reporters r ON r.work_id=w.id AND r.generation=w.session_generation
+            LEFT JOIN team_events e ON e.team_id=w.team_id AND e.object_id=w.id
+                AND e.principal=w.assignee AND e.kind='team.work_dispatching'
+                AND CASE WHEN json_valid(e.metadata)
+                         THEN json_extract(e.metadata,'$.core_task_id') END=w.core_task_id
+            WHERE o.team_id=? AND o.agent='codex'
+            ORDER BY CASE WHEN typeof(o.observed_at) IN ('integer','real')
+                     AND o.observed_at > 0 THEN o.observed_at END DESC,w.seq DESC
+            """,
+            (team_id,),
+        )
+        items = []
+        seen = set()
+        for row in rows:
+            provider = row["session_id"]
+            if not isinstance(provider, str) or not SESSION.fullmatch(provider):
+                continue
+            scope = row["scope"]
+            source = {
+                "existing_native_codex_root": "native",
+                "existing_visible_terminal": "cli",
+                "separate_managed_session": "cli",
+            }.get(scope, "unknown")
+            thread = row["thread_id"]
+            # Legacy observations may still have the pair in the same work receipt.
+            if row["work_session"] == provider and thread is None:
+                thread = row["work_thread"]
+            # The CLI stores thread.started.thread_id as its provider session.
+            # App-server sessions have an independent thread ID.
+            if source == "cli" and thread is None:
+                thread = provider
+            if (
+                row["work_session"] not in (None, provider)
+                or row["work_thread"] not in (None, thread)
+                or (source == "cli" and thread != provider)
+            ):
+                thread = None
+            if not isinstance(thread, str) or not SESSION.fullmatch(thread):
+                thread = None
+            cli = row["cli_session_id"]
+            if (
+                not isinstance(cli, str)
+                or not SESSION_ID.fullmatch(cli)
+                or not cli.startswith("codex#")
+            ):
+                cli = None
+            generation = row["session_generation"]
+            if type(generation) is not int or generation < 0:
+                generation = None
+            at = row["observed_at"]
+            if type(at) not in (int, float) or not math.isfinite(at) or at <= 0:
+                at = None
+            key = (row["principal"], source, cli, provider, thread, generation)
+            if key in seen:
+                continue
+            seen.add(key)
+            if len(items) == limit:
+                break
+            items.append(
+                {
+                    "principal": row["principal"],
+                    "source": source,
+                    "cli_session_id": cli,
+                    "provider_session_id": provider,
+                    "thread_id": thread,
+                    "generation": generation,
+                    "observed_at": at,
+                    "work_id": row["work_id"],
+                    "live_state": "unknown",
+                }
+            )
+        return {"codex_threads": items, "codex_threads_truncated": len(seen) > limit}
 
     def inventory(self, team_id, binding, *, candidates=(), pending=None):
         """Group durable observations by provider identity; archive only proven ends."""
@@ -588,8 +731,16 @@ class CoordinatorRoles:
             model = worker.routing.model if worker.routing else None
             model = model or (agent.model if agent else None)
             source = "configured" if model else None
-        self.db.execute(
-            "INSERT INTO team_session_observations VALUES(?,?,?,?,?,?,?,?) "
+        thread_id = native.get("thread_id")
+        if (
+            worker.agent != "codex"
+            or not isinstance(thread_id, str)
+            or not SESSION.fullmatch(thread_id)
+        ):
+            thread_id = None
+        observed = self.db.execute(
+            "INSERT INTO team_session_observations(work_id,team_id,principal,session_id,agent,"
+            "model,model_source,observed_at) VALUES(?,?,?,?,?,?,?,?) "
             "ON CONFLICT(work_id) DO UPDATE SET "
             "model=CASE WHEN excluded.model_source='provider_reported' THEN excluded.model "
             "ELSE COALESCE(model,excluded.model) END,"
@@ -607,6 +758,14 @@ class CoordinatorRoles:
                 time.time(),
             ),
         )
+        # A conflicting provider session is rejected by the observation upsert.
+        # Its thread must not replace the thread of the accepted work.
+        if observed.rowcount == 1 and thread_id is not None:
+            self.db.execute(
+                "INSERT INTO team_codex_threads(work_id,thread_id) VALUES(?,?) "
+                "ON CONFLICT(work_id) DO UPDATE SET thread_id=excluded.thread_id",
+                (work["id"], thread_id),
+            )
 
     def request_handoff(self, principal, request):
         manager = self.manager
@@ -683,6 +842,7 @@ class CoordinatorRoles:
 
     def _working_state(self, team, request, handoff_id):
         from kirabridge.team_manager.dispatcher import VISIBLE_PROMPT_CHARS
+        from kirabridge.team_manager.work_reporter import public_state
 
         rows = self.db.execute(
             "SELECT id,state,assignee,count(*) OVER() AS total FROM team_work "
@@ -710,6 +870,7 @@ class CoordinatorRoles:
         self.manager._size(body, body_limit)
         for row in rows:
             entry = {name: row[name] for name in ("id", "state", "assignee")}
+            entry["state"] = public_state(row["state"])
             open_work = [*snapshot["open_work"], entry]
             updated = {
                 **snapshot,
@@ -869,45 +1030,3 @@ class CoordinatorRoles:
                     original["id"],
                     error_code=exc.code,
                 )
-
-    def queue_notification(self, principal, message_id, team_id, recipient):
-        session = self.binding(team_id)
-        worker = self.manager.config.team.workers.get(recipient)
-        current = self._eligible(team_id, recipient)
-        if (
-            session is None
-            or session["principal"] != recipient
-            or worker is None
-            or worker.execution_scope
-            not in {"separate_managed_session", "existing_visible_terminal"}
-            or current is None
-            or self._reference(current) != session
-        ):
-            return False
-        try:
-            work = self.manager.delegate(
-                principal,
-                TeamWorkCreate(
-                    team_id=team_id,
-                    assignee=recipient,
-                    title="Coordinator inbox notification",
-                    body=message_id,
-                    idempotency_key="coordinator-message-" + message_id,
-                ),
-            )
-        except BridgeError as exc:
-            if exc.code != "service_maintenance":
-                raise
-            self.manager._event(
-                team_id,
-                principal,
-                "team.coordinator_notification_unavailable",
-                message_id,
-                error_code=exc.code,
-            )
-            return False
-        self.db.execute(
-            "INSERT INTO team_coordinator_notifications VALUES(?,?,?,?)",
-            (message_id, work["id"], team_id, canonical(session)),
-        )
-        return True

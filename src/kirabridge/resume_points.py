@@ -75,6 +75,8 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
     team_work carries no project key, so the join goes over core_task_id into
     tasks.args.cwd and over team_sessions.cwd for sessions without a core task.
     """
+    from kirabridge.team_manager.work_reporter import public_state
+
     if not project_cwds:
         return {}
     rows = store.db.execute(
@@ -84,6 +86,7 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
         " FROM team_work w"
         " LEFT JOIN tasks t ON t.id = w.core_task_id"
         " LEFT JOIN team_sessions s ON s.work_id = w.id"
+        " AND s.team_id = w.team_id AND s.principal = w.assignee"
         " ORDER BY w.seq DESC LIMIT 4000"
     ).fetchall()
     grouped: dict[str, list[dict]] = {}
@@ -105,15 +108,16 @@ def orders_for_project(store, project_cwds: dict[str, list[str]], *, stale_secon
         # Subtracting None from now is a TypeError, and an unhandled one here would
         # kill the daemon's refresh loop for the rest of its life.
         since = started if isinstance(started, (int, float)) else None
+        state = public_state(row["state"])
         grouped.setdefault(project, []).append(
             {
                 "id": row["id"],
                 "title": row["title"],
-                "state": row["state"],
+                "state": state,
                 "assignee": row["assignee"],
                 "since": since,
                 "age_hours": round((now - since) / 3600, 1) if since else None,
-                "stale": bool(row["state"] in OPEN_STATES)
+                "stale": state in OPEN_STATES
                 and since is not None
                 and (now - since) > stale_seconds,
                 "error": row["task_error"] or row["error"],
@@ -153,6 +157,11 @@ def resume_for(
             str((row.get("git") or {}).get("uncommitted", {}).get("total")),
         )
     )
+    # A claim changes responsibility even when title and open count stay fixed.
+    # Keep phases without manual receipts stable and exclude identity and timing data.
+    accepted = sorted(item["id"] for item in open_orders if item["state"] == "accepted_manual")
+    if accepted:
+        phase += "|accepted_manual=" + json.dumps(accepted, separators=(",", ":"))
     return {
         "project": project,
         "last_step": last_step,

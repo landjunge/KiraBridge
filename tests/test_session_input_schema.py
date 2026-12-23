@@ -34,6 +34,13 @@ def test_native_text_guards_match_catalog_and_dispatch(
     assert model.expected_cursor == args.get("expected_cursor", "")
 
 
+PICKER = dict(
+    pane_id="kiros:codex#1",
+    intent="codex_model",
+    expected_model="test",
+    expected_agent_pid=42,
+    expected_cursor=CURSOR,
+)
 INTERIM = dict(intent="interim", text="Test", expected_agent_pid=43)
 
 
@@ -44,7 +51,7 @@ INTERIM = dict(intent="interim", text="Test", expected_agent_pid=43)
         (dict(text="Test", expected_cursor="bad"), False),
         (dict(text="Test", pane_id="%1", expected_agent_pid=43), False),
         (dict(text="Test", pane_id="linux:4", expected_cursor=CURSOR), False),
-        (dict(text="Test", pane_id="kiros:codex#1"), False),
+        (dict(text="Test", pane_id="kiros:codex#1"), True),
         (dict(text="Test", expected_model="test"), False),
         (INTERIM, True),
         (dict(INTERIM, expected_cursor=CURSOR), True),
@@ -56,6 +63,17 @@ INTERIM = dict(intent="interim", text="Test", expected_agent_pid=43)
         (dict(key="enter", expected_cursor=CURSOR, text="Test"), False),
         (dict(key="escape", expected_cursor=CURSOR), False),
         (dict(key="escape", expected_cursor=CURSOR, expected_agent_pid=43), True),
+        (dict(PICKER, key="enter"), True),
+        (dict(PICKER, key="down"), False),
+        (dict(PICKER, key="down", submit=False), True),
+        (dict(PICKER, key="session", submit=False), False),
+        (dict(PICKER, key="session", submit=False, expected_effort="low"), True),
+        (
+            dict(
+                PICKER, key="session", submit=False, expected_effort="low", intent="opencode_model"
+            ),
+            False,
+        ),
     ],
 )
 def test_catalog_expresses_mode_constraints(fields, valid):

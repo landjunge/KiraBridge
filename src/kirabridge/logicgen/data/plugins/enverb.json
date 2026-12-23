@@ -1,0 +1,69 @@
+{
+ "plugin_id": "logic:enverb",
+ "name_en": "EnVerb",
+ "name_de": "EnVerb",
+ "kind": "audio_fx",
+ "category_en": "Reverb",
+ "category_de": "Reverb-Effekte",
+ "menu_path_en": "Audio FX > Reverb > EnVerb",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 166,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef29696a2/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/EnVerb/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/EnVerb",
+   "DefaultPluginMapping.plist: EMAG|0166|0000 = 'EnVerb'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/EnVerb/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"unknown","default":{"value":25.0,"source":"#default.pst"},"observed":{"min":25.0,"max":50.0,"presets":10,"distinct":[25.0,35.0,50.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","pst:10"]},"status":"ok"},
+  {"key":"dry_signal_delay","param_id":1,"name_en":"Dry Signal Delay","name_de":"Dry Signal Delay","name_source":"CSParameterOrder","type":"field","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":500.0,"presets":10,"distinct":[0.0,20.0,50.0,150.0,230.0,500.0]},"quickhelp":{"key":"166_0_2","title_en":"Dry Signal Delay handle and field","title_de":"Aktivpunkt und Feld „Dry Signal Delay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:166_0_2","pst:10"]},"status":"ok"},
+  {"key":"predelay","param_id":2,"name_en":"Predelay","name_de":"Predelay","name_source":"CSParameterOrder","type":"field","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":10.0,"max":380.0,"presets":10,"distinct":[10.0,170.0,380.0]},"quickhelp":{"key":"166_0_3","title_en":"Predelay field","title_de":"Feld „Predelay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:166_0_3","pst:10"]},"status":"ok"},
+  {"key":"attack","param_id":3,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"field","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":10.0,"max":630.0,"presets":10,"distinct":[10.0,50.0,70.0,100.0,170.0,470.0,510.0,630.0]},"quickhelp":{"key":"166_0_4","title_en":"Attack handle and field","title_de":"Aktivpunkt und Feld „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:166_0_4","pst:10"]},"status":"ok"},
+  {"key":"decay","param_id":4,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"field","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":10.0,"max":480.0,"presets":10,"distinct":[10.0,30.0,80.0,90.0,480.0]},"quickhelp":{"key":"166_0_5_6","title_en":"Decay handle and field","title_de":"Aktivpunkt und Feld „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:166_0_5_6","pst:10"]},"status":"ok"},
+  {"key":"sustain","param_id":5,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":10,"distinct":[0.0,30.0,48.0,56.0,81.0,100.0]},"quickhelp":{"key":"166_0_6_7","title_en":"Sustain (Hold) handle and field","title_de":"Aktivpunkt und Feld „Sustain (Hold)“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:166_0_6_7","pst:10"]},"status":"ok"},
+  {"key":"hold","param_id":6,"name_en":"Hold","name_de":"Hold","name_source":"CSParameterOrder","type":"field","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":10.0,"max":1000.0,"presets":10,"distinct":[10.0,50.0,90.0,110.0,470.0,1000.0]},"quickhelp":{"key":"166_0_7","title_en":"Hold (Sustain) handle and field","title_de":"Aktivpunkt und Feld „Hold (Sustain)“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:166_0_7","pst:10"]},"status":"ok"},
+  {"key":"release","param_id":7,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"field","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":10.0,"max":240.0,"presets":10,"distinct":[10.0,20.0,50.0,60.0,70.0,150.0,240.0]},"quickhelp":{"key":"166_0_8","title_en":"Release handle and field","title_de":"Aktivpunkt und Feld „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:166_0_8","pst:10"]},"status":"ok"},
+  {"key":"density","param_id":8,"name_en":"Density","name_de":"Density","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":80.0,"max":100.0,"presets":10,"distinct":[80.0,85.0,100.0]},"quickhelp":{"key":"166_0_9","title_en":"Density knob and field","title_de":"Drehregler und Feld „Density“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:166_0_9","pst:10"]},"status":"ok"},
+  {"key":"crossover","param_id":9,"name_en":"Crossover","name_de":"Crossover","name_source":"CSParameterOrder","type":"knob","default":{"value":500.0,"source":"#default.pst"},"observed":{"min":200.0,"max":720.0,"presets":10,"distinct":[200.0,240.0,330.0,350.0,500.0,720.0]},"quickhelp":{"key":"166_0_10","title_en":"Crossover knob and field","title_de":"Drehregler und Feld „Crossover“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:166_0_10","pst:10"]},"status":"ok"},
+  {"key":"low_freq_level","param_id":10,"name_en":"Low Freq Level","name_de":"Low Freq Level","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":0.0,"presets":10,"distinct":[-100.0,-26.0,-2.0,0.0]},"quickhelp":{"key":"166_0_11","title_en":"Low Freq Level knob and field","title_de":"Drehregler und Feld „Low Freq Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:166_0_11","pst:10"]},"status":"ok"},
+  {"key":"high_cut","param_id":11,"name_en":"High Cut","name_de":"High Cut","name_source":"CSParameterOrder","type":"knob","default":{"value":5000.0,"source":"#default.pst"},"observed":{"min":2400.0,"max":8100.0,"presets":10,"distinct":[2400.0,5000.0,5300.0,5800.0,8100.0]},"quickhelp":{"key":"166_0_12","title_en":"High Cut knob and field","title_de":"Drehregler und Feld „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:166_0_12","pst:10"]},"status":"ok"},
+  {"key":"spread","param_id":12,"name_en":"Spread","name_de":"Spread","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":80.0,"max":200.0,"presets":10,"distinct":[80.0,100.0,160.0,180.0,190.0,200.0]},"quickhelp":{"key":"166_0_13","title_en":"Spread knob and field","title_de":"Drehregler und Feld „Spread“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:166_0_13","pst:10"]},"status":"ok"},
+  {"key":"dry_wet","param_id":13,"name_en":"Dry/Wet","name_de":"Dry/Wet","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"166_0_14","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["QuickHelp:166_0_14"]},"status":"unverified"},
+  {"key":"dry_wet_14","param_id":14,"name_en":"Dry/Wet","name_de":"Dry/Wet","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"166_0_15","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["QuickHelp:166_0_15"]},"status":"unverified"}
+ ]
+}

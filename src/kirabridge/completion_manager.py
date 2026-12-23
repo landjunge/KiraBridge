@@ -257,7 +257,10 @@ def record_codex_progress(store, task, event_seq):
         or not 1 <= ev["step"] <= 99
     ):
         return
-    binding = digest([ev["session_id"], ev["turn_id"]])
+    if ev.get("execution_id") == task["id"]:
+        binding = digest(["managed_codex_exec", ev["session_id"], task["id"]])
+    else:
+        binding = digest([ev["session_id"], ev["turn_id"]])
     if not _matches_progress(store, task["id"], target, binding, ev["step"]):
         return
     record_notice(
@@ -325,6 +328,24 @@ def record_task_completion(store, task_id, event_seq):
             and ev.get("task_complete_observed") is True
             and ev.get("final_item_id")
         )
+        if ev.get("reply_source") == "managed_codex_exec":
+            binding = digest(["managed_codex_exec", ev.get("session_id"), task_id])
+            verified = bool(
+                task["state"] == "completed"
+                and task["operation"] == "agent.execute"
+                and ev.get("adapter") == "codex"
+                and ev.get("session_id")
+                and ev.get("execution_id") == ev.get("handoff_id") == task_id
+                and ev.get("completion_scope") == "local_agent_turn"
+                and ev.get("turn_completed") is True
+                and ev.get("turn_failed") is False
+                and ev.get("timed_out") is False
+                and ev.get("terminated") is False
+                and ev.get("exit_code") == 0
+                and ev.get("pid")
+                and ev.get("final_item_id")
+                and _matches_progress(store, task_id, route[0], binding)
+            )
         payload.update(
             phase="final" if verified else "unconfirmed",
             agent_turn_completed=verified,

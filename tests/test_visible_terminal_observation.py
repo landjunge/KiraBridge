@@ -110,7 +110,7 @@ async def test_visible_command_keeps_final_selection_screens_and_no_replay(comma
     assert state["catalogs_at_dispatch"] == 2
     assert state["reads_at_dispatch"] == 1
     assert state["reads"] == [1, 2]
-    assert state["identities"] == [345] and len(state["posts"]) == 1
+    assert state["identities"] == [345, 345] and len(state["posts"]) == 1
 
 
 async def test_visible_command_final_busy_change_still_stops_before_any_input(command):
@@ -125,7 +125,24 @@ async def test_visible_command_final_busy_change_still_stops_before_any_input(co
         )
     assert failure.value.code == "visible_target_changed"
     assert state["catalogs"] == 2 and state["reads"] == [1]
-    assert not state["identities"] and not state["posts"]
+    assert state["identities"] == [345] and not state["posts"]
+    running.assert_not_awaited()
+
+
+async def test_reopened_tab_with_reused_window_tty_and_pid_is_not_the_selected_shell(command):
+    bridge, state, args = command
+    bridge.sessions.terminal_app.process_identity = AsyncMock(
+        side_effect=["501 ttys004 Wed Nov 4 12:00:00 2026", "501 ttys004 Wed Nov 4 12:00:01 2026"]
+    )
+    running = AsyncMock()
+    with pytest.raises(BridgeError) as failure:
+        await bridge.visible_terminal.execute(
+            {"id": "reopened", "principal": "local"},
+            VisibleTerminalInput.model_validate(args),
+            running,
+        )
+    assert failure.value.code == "visible_target_changed"
+    assert state["catalogs"] == 2 and not state["posts"]
     running.assert_not_awaited()
 
 
@@ -135,7 +152,7 @@ async def test_visible_command_checks_catalog_after_process_identity(command, mo
 
     def require_current(pane):
         assert pane == args["pane_id"]
-        assert state["identities"] == [345]
+        assert state["identities"] == [345, 345]
         raise BridgeError("session_catalog_incomplete", "New observation is incomplete")
 
     monkeypatch.setattr(bridge.sessions, "require_current_catalog", require_current, raising=False)
@@ -163,7 +180,7 @@ async def test_visible_command_revalidates_process_and_authority_before_dispatch
             running,
         )
     assert state["catalogs"] == 2 and state["reads"] == [1]
-    assert not state["identities"] and not state["posts"]
+    assert state["identities"] == [345] and not state["posts"]
     running.assert_not_awaited()
 
 
@@ -191,7 +208,7 @@ async def test_visible_command_retains_canonical_row_for_legacy_and_created_shel
         AsyncMock(),
     )
     assert result["expected_pid"] == 345 and result["exit_code"] == 0
-    assert state["identities"] == [345] and len(state["posts"]) == 1
+    assert state["identities"] == [345, 345] and len(state["posts"]) == 1
     if target == "created":
         bridge.sessions.open.assert_awaited_once()
 
@@ -470,6 +487,7 @@ async def test_layout_change_of_other_windows_does_not_abort_the_dispatch(comman
         rows = await original()
         if calls["n"] >= 2:
             for row in rows:
+                row.update(tab_index=3, tab_count=4, visual_window_id=91)
                 row["ui_window_count"] = 5
                 row["tab_selected"] = True
         return rows

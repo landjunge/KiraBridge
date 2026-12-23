@@ -47,7 +47,9 @@ class AuditReader:
 
     def recent_connection_checks(self):
         rows = self.store.db.execute(
-            "SELECT at,principal,metadata FROM audit WHERE kind='connection.checked' "
+            # Match audit_kind_at's collation, then retain the exact event spelling.
+            "SELECT at,principal,metadata FROM audit "
+            "WHERE kind COLLATE NOCASE='connection.checked' AND kind='connection.checked' "
             "ORDER BY seq DESC LIMIT 50"
         )
         return [

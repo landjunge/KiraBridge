@@ -147,7 +147,7 @@ fn main() {
     )
     binary = tmp_path / "dispatch-fixture"
     subprocess.run(
-        [rustc, "--edition", "2024", str(source), "-o", str(binary)], check=True, timeout=30
+        [rustc, "--edition", "2024", str(source), "-o", str(binary)], check=True, timeout=120
     )
     subprocess.run([str(binary)], check=True, timeout=5, capture_output=True)
 

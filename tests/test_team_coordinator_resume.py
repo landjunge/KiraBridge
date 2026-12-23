@@ -198,12 +198,16 @@ if n==1:
   {'type':'task','assignee':'grok','title':'Pruefen','body':'Harmlose Folgearbeit'}]}
 else:
  answer={'kirabridge_team':'1','result':'COORDINATOR_FINAL_DECISION','actions':[]}
-for event in [{'type':'thread.started','thread_id':'01a1ce14-57d2-75f3-85c9-7208392ce422'},
- {'type':'turn.started'},
- {'type':'item.completed','item':{'type':'agent_message','text':json.dumps(answer)}},
- {'type':'turn.completed'}]:
- print(json.dumps(event),flush=True)
 from pathlib import Path
+reply_id = "answer-" + Path(sys.argv[sys.argv.index("--output-last-message")+1]).parent.name
+for event in [{'type':'thread.started','thread_id':'01a1ce14-57d2-75f3-85c9-7208392ce422'},
+    {"type":"turn.started"},
+    {"type":"item.started","item":{"type":"agent_message","phase":"final_answer","id":reply_id}},
+    {"type":"item.completed","item":{"type":"agent_message","phase":"final_answer",
+        "id":reply_id,"text":json.dumps(answer)}},
+    {"type":"turn.completed"}
+]:
+ print(json.dumps(event),flush=True)
 Path(sys.argv[sys.argv.index('--output-last-message')+1]).write_text(json.dumps(answer))
 """
 
@@ -415,3 +419,20 @@ async def test_visible_lane_prompt_is_trimmed_to_the_terminal_input_limit(
     assert len(prompt) <= VISIBLE_PROMPT_CHARS
     assert current["id"] in prompt and "Decide the next step." in prompt
     assert '"context_truncated":true' in prompt
+
+
+def test_core_blocker_resumes_once_without_replaying_work(domain):
+    domain.config.team.coordinator_resume = True
+    item = domain.delegate("codex", work(assignee="grok"))
+    claimed = domain.claim(item["id"])
+    blocked = core(domain, claimed, state="blocked", error={"code": "needs_input"})
+    for _ in range(2):
+        domain.bind_task(item["id"], blocked)
+    assert len(notices(domain)) == 1
+    assert domain.resume_coordinators() == 1
+    assert domain.resume_coordinators() == 0
+    link = domain.store.db.execute("SELECT * FROM team_coordinator_resumes").fetchone()
+    resume = domain._work(link["resume_work_id"])
+    assert link["work_id"] == item["id"]
+    assert resume["assignee"] == "codex" and "blocked" in resume["body"]
+    assert domain._work(item["id"])["state"] == "blocked"

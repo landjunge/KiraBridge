@@ -45,7 +45,7 @@ async def test_restart_requires_ack_and_stored_reply_for_completion(visible, sta
     bridge, transport = visible
     sent = _running_handoff(bridge, "answered", state)
     if acknowledged:
-        incoming = bridge.messages.receive("grok")["messages"][0]
+        incoming = _receive_handoff(bridge, sent)
         bridge.messages.ack("grok", incoming["id"], incoming["receipt"])
     bridge.messages.send(
         "grok",
@@ -96,7 +96,12 @@ async def test_restart_keeps_only_a_delivered_handoff(visible, state, kept):
 
 
 def _receive_handoff(bridge, sent):
-    return bridge.messages.receive("grok", conversation_id=sent["conversation_id"])["messages"][0]
+    target = sent["recipient"]
+    ticket = bridge.messages.claim_receipt(target, sent["id"])
+    assert ticket and ticket["receipt"] and ticket["delivered"] is None
+    assert ticket["conversation_id"] == sent["conversation_id"]
+    bridge.messages.mark_input_started(target, sent["id"])
+    return ticket
 
 
 def _store_reply(bridge, sent, kind="result"):
@@ -306,8 +311,10 @@ async def test_final_reply_at_limit_releases_the_visible_reservation(visible):  
             dispatch=False,
         ),
     )
-    delivered = bridge.messages.receive("grok")["messages"][0]
-    bridge.messages.ack("grok", note["id"], delivered["receipt"])
+    # Undispatched context counts towards the limit but has no delivery ticket.
+    history = bridge.messages.get("grok", note["id"])
+    assert history["processing_route"] == "history_only"
+    assert history["receipt"] is None and history["acknowledged"] is None
     sent = enqueue(bridge, key="full-visible")
     message, run_id = bridge.message_receiver._claim(sent["id"])
     await bridge.message_receiver._process(LocalRecipientPool(bridge, "grok"), message, run_id)
@@ -336,7 +343,9 @@ def test_accepted_request_leaves_capacity_for_its_answer(visible):  # noqa: F811
         )
     sent = enqueue(bridge, target="codex", key=conversation)
     assert sent["request_reply"]
-    incoming = bridge.messages.receive("codex", after=sent["seq"] - 1)["messages"][0]
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"]
+    incoming = _receive_handoff(bridge, sent)
     bridge.messages.ack("codex", sent["id"], incoming["receipt"])
     try:
         bridge.messages.send(

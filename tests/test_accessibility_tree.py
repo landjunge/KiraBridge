@@ -10,7 +10,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from kirabridge.platform_adapters.macos.control_models import AccessibilityInspectInput
+from kirabridge.platform_adapters.macos.control_models import (
+    AccessibilityInspectInput,
+    AccessibilityMetadataInput,
+)
 
 APP = {"pid": 123, "expected_started_at": 123.0}
 TOKEN = {
@@ -108,6 +111,13 @@ def observation(harness, scenario):
         current[key] == 0 for key in ("native_ui_calls", "permission_requests", "input_posts")
     )
     return current
+
+
+def test_guarded_mouse_hit_rejects_occlusion_and_wrong_identity(tree_harness):
+    result = observation(tree_harness, "guarded_mouse_hit")
+    assert result["visible"] and result["transparent"]
+    for key in ("occluded", "same_app_overlay", "wrong_owner", "outside", "unobservable_overlay"):
+        assert result[key] is False
 
 
 def test_full_snapshot_covers_a_nested_workload_in_one_operation(tree_harness):
@@ -244,3 +254,72 @@ def test_malformed_or_excessive_native_arrays_do_not_claim_a_complete_tree(
     tree_harness, scenario, error
 ):
     assert observation(tree_harness, "decode_" + scenario)["error"] == error
+
+
+@pytest.mark.parametrize(
+    "scenario, error, reads",
+    [
+        ("foreign", "macos_target_changed", 0),
+        ("stale", "macos_element_changed", 1),
+        ("secure", "macos_element_changed", 1),
+        ("legacy", "macos_element_changed", 1),
+        ("unsupported", "macos_action_unsupported", 1),
+    ],
+)
+def test_metadata_press_rejects_changed_target_before_effect(tree_harness, scenario, error, reads):
+    result = observation(tree_harness, f"press_metadata_{scenario}")
+    assert result["error"] == error
+    assert result["reads"] == reads
+    assert result["attempts"] == 0
+
+
+@pytest.mark.parametrize("scenario, status", [("valid", 0), ("unknown", -25204)])
+def test_metadata_press_attempts_action_once(tree_harness, scenario, status):
+    result = observation(tree_harness, f"press_metadata_{scenario}")
+    assert result["status"] == status
+    assert result["attempts"] == 1
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "valid",
+        "wrong_id",
+        "wrong_name",
+        "wrong_path",
+        "foreign_app",
+        "disabled",
+    ],
+)
+def test_native_lock_guard_only_presses_the_named_control(tree_harness, scenario):
+    result = observation(tree_harness, "fourallpass_lock_" + scenario)
+    assert result["confirmed"] is (scenario == "valid")
+    assert result["attempts"] == int(scenario == "valid")
+
+
+def test_native_section_guard_matches_only_the_requested_existing_button(tree_harness):
+    result = observation(tree_harness, "fourallpass_section_guard")
+    assert result["settings"] is True
+    assert result["other"] is result["wrong_identifier"] is result["unlisted"] is False
+
+
+def test_fourallpass_controls_prune_the_vault_content_before_the_node_limit(tree_harness):
+    result = observation(tree_harness, "fourallpass_bounded_controls")
+    assert result["complete"] is True
+    assert result["visited"] == 5
+    assert result["controls"] == [
+        "fourallpass-active-section",
+        "fourallpass-section-settings",
+        "fourallpass-vault-lock-status",
+    ]
+
+
+def test_fourallpass_control_scope_requires_a_fresh_app_root():
+    assert (
+        AccessibilityMetadataInput(**APP, control_scope="fourallpass", max_depth=16).control_scope
+        == "fourallpass"
+    )
+    with pytest.raises(ValidationError):
+        AccessibilityMetadataInput(**APP, control_scope="fourallpass")
+    with pytest.raises(ValidationError):
+        AccessibilityMetadataInput(**APP, **TOKEN, control_scope="fourallpass", max_depth=16)

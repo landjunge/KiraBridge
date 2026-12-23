@@ -207,20 +207,15 @@ for line in sys.stdin:
             reply_events = None
             if job.get("reply_id"):
                 reply = await call(pool, "operator", "message_get", {"message_id": job["reply_id"]})
-                inbox = await call(
-                    pool,
-                    "operator",
-                    "message_receive",
-                    {"conversation_id": submission["conversation_id"]},
-                )
-                actual = next(m for m in inbox["messages"] if m["id"] == reply["id"])
-                await call(
-                    pool,
-                    "operator",
-                    "message_ack",
-                    {"message_id": actual["id"], "receipt": actual["receipt"]},
-                )
-                reply = await call(pool, "operator", "message_get", {"message_id": reply["id"]})
+                if (
+                    reply["reply_to"] != submission["id"]
+                    or reply["sender"] != submission["recipient"]
+                    or reply["recipient"] != submission["sender"]
+                    or reply["conversation_id"] != submission["conversation_id"]
+                    or reply["kind"] not in {"answer", "result"}
+                    or reply["processing"] is not None
+                ):
+                    raise RuntimeError("Unexpected receiver reply")
                 reply_events = await call(
                     pool, "operator", "message_events", {"message_id": reply["id"]}
                 )
@@ -243,6 +238,10 @@ for line in sys.stdin:
                 "run_id": job["run_id"],
                 "session_id": job["evidence"].get("session_id"),
                 "exact_answer": bool(reply and reply["body"] == ANSWER),
+                "reply_history_verified": bool(
+                    reply
+                    and reply["receipt"] is reply["delivered"] is reply["acknowledged"] is None
+                ),
                 "reply_received_and_acknowledged": bool(
                     reply and reply["delivered"] and reply["acknowledged"]
                 ),

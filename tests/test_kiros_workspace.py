@@ -23,7 +23,7 @@ from kirabridge.session_identity import ENVIRONMENT, credential_path
 def launch_config(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     work = root / "work"
-    monkeypatch.setattr(workspace.paths, "work_dir", lambda: work)
+    monkeypatch.setattr(workspace.paths, "application_work_dir", lambda app: work / app)
     executable = root / "installed program"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o700)
@@ -69,7 +69,7 @@ async def test_linked_team_launch_and_release_use_the_exact_session(launch_confi
         cli, "chosen-model-v1", team, "/unused/kiros", config, team_id=bridge_team, call=daemon
     )
     assert prepared["executable"] == str(executable)
-    expected_directory = work / "kiros" / str(team)
+    expected_directory = work / "KirOS" / str(team)
     assert prepared["directory"] == str(expected_directory)
     assert expected_directory.is_dir()
     if sys.platform != "win32":
@@ -139,7 +139,7 @@ async def test_cli_without_principal_does_not_issue_a_session(launch_config):
     assert prepared == {
         "executable": str(executable),
         "arguments": ["--model", "model/name"],
-        "directory": str(work / "kiros" / str(team)),
+        "directory": str(work / "KirOS" / str(team)),
         "environment": {},
         "session": None,
     }
@@ -240,7 +240,15 @@ async def test_real_gateway_issues_two_active_sessions_and_revokes_only_one(
     async with MCPClientPool() as clients:
         await clients.connect(peer(config, "codex"))
         identity = (await clients.call("daemon", "session_whoami", {})).structuredContent
-        assert identity == {"session": first["session"], "principal": "codex"}
+        assert first["session"]
+        assert identity == {
+            "session": first["session"],
+            "principal": "codex",
+            "team_expected_sender_v1": True,
+            "tollgate_budget_resume_v1": True,
+        }
+        assert identity["team_expected_sender_v1"] is True
+        assert identity["tollgate_budget_resume_v1"] is True
 
     second = await workspace.prepare("codex", None, team, "/unused/kiros", config)
     assert first["session"] != second["session"]
@@ -284,10 +292,22 @@ def fake_registry(monkeypatch):
     return fake
 
 
-async def test_prepare_shares_identity_and_end_releases_it(launch_config, fake_registry):
+@pytest.fixture
+def saved_member(monkeypatch):
+    team, member = uuid4(), str(uuid4())
+    state = {"teams": [{"id": str(team).upper(), "members": [{"id": member}]}]}
+    read = workspace._saved_model_access
+    monkeypatch.setattr(
+        workspace, "_saved_model_access", lambda t, m: read(t, m, load_workspace=lambda: state)
+    )
+    return team, member
+
+
+async def test_prepare_shares_identity_and_end_releases_it(
+    launch_config, fake_registry, saved_member
+):
     config, _, _ = launch_config
-    team = uuid4()
-    member_id = str(uuid4())
+    team, member_id = saved_member
     session = "codex#3"
     session_file = str(credential_path(config.data_dir, session))
 
@@ -310,7 +330,9 @@ async def test_prepare_shares_identity_and_end_releases_it(launch_config, fake_r
     assert fake_registry.unregistered == [session]
 
 
-async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake_registry):
+async def test_prepare_owner_python_is_recorded_for_the_host(
+    launch_config, fake_registry, saved_member
+):
     config, _, _ = launch_config
     session = "codex#4"
     session_file = str(credential_path(config.data_dir, session))
@@ -322,10 +344,10 @@ async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake
     await workspace.prepare(
         "codex",
         None,
-        uuid4(),
+        saved_member[0],
         "/unused/kiros",
         config,
-        member_id="m1",
+        member_id=saved_member[1],
         owner="python",
         call=daemon,
     )
@@ -334,9 +356,11 @@ async def test_prepare_owner_python_is_recorded_for_the_host(launch_config, fake
 
 
 @pytest.mark.parametrize("concurrent", [False, True])
-async def test_prepare_never_launches_a_second_owner(launch_config, monkeypatch, concurrent):
+async def test_prepare_never_launches_a_second_owner(
+    launch_config, monkeypatch, concurrent, saved_member
+):
     config, _, _ = launch_config
-    team, member = uuid4(), str(uuid4())
+    team, member = saved_member
     existing = {"id": "codex#3", "owner": "python", "state": "running"}
     registry = Mock()
     registry.read_registry.return_value = [] if concurrent else [existing]
@@ -376,7 +400,9 @@ async def test_prepare_never_launches_a_second_owner(launch_config, monkeypatch,
 
 
 @pytest.mark.parametrize("registry", [None, object()])
-async def test_bound_launch_requires_exclusive_registry(launch_config, monkeypatch, registry):
+async def test_bound_launch_requires_exclusive_registry(
+    launch_config, monkeypatch, registry, saved_member
+):
     config, _, _ = launch_config
     monkeypatch.setattr(workspace, "_host_registry", lambda: registry)
 
@@ -385,17 +411,88 @@ async def test_bound_launch_requires_exclusive_registry(launch_config, monkeypat
 
     with pytest.raises(BridgeError, match="exclusive registry"):
         await workspace.prepare(
-            "codex", None, uuid4(), "/unused/kiros", config, member_id="m1", call=daemon
+            "codex",
+            None,
+            saved_member[0],
+            "/unused/kiros",
+            config,
+            member_id=saved_member[1],
+            call=daemon,
         )
 
 
-async def test_cli_without_principal_shares_no_identity(launch_config, fake_registry):
+async def test_cli_without_principal_shares_no_identity(launch_config, fake_registry, saved_member):
     config, _, _ = launch_config
 
     async def unexpected(*_):
         pytest.fail("Unlinked CLI launch called the daemon")
 
     prepared = await workspace.prepare(
-        "qwen", None, uuid4(), "/unused/kiros", config, member_id="m1", call=unexpected
+        "qwen",
+        None,
+        saved_member[0],
+        "/unused/kiros",
+        config,
+        member_id=saved_member[1],
+        call=unexpected,
     )
     assert prepared["session"] is None and fake_registry.registered == []
+
+
+@pytest.mark.parametrize(
+    "change", ["upper", "lower", "workspace", "member", "origin", "team", "cli"]
+)
+async def test_exact_debian_launch_origin(launch_config, saved_member, fake_registry, change):
+    from contextvars import ContextVar
+
+    config, _, _ = launch_config
+    team, member = saved_member
+    raw = str(team) if change == "lower" else str(team).upper()
+    origin = dict(source="launch", team_id=raw, member_id=member, bridge_team_id="bridge")
+    attempt = dict(cli="codex", team_id=raw, member_id=member, origin=origin)
+    if change == "workspace":
+        attempt["team_id"] = origin["team_id"] = str(uuid4())
+    elif change == "member":
+        origin["member_id"] = str(uuid4())
+    elif change == "origin":
+        origin["team_id"] = str(uuid4())
+    elif change == "team":
+        origin["bridge_team_id"] = "other"
+    elif change == "cli":
+        attempt["cli"] = "other"
+    fake_registry.launch_attempt = ContextVar("attempt", default=attempt)
+    calls = []
+
+    async def daemon(tool, arguments, _):
+        calls.append(tool)
+        if tool == "team_context":
+            assert arguments == {"team_id": "bridge"}
+            return {}
+        assert tool == "session_issue"
+        return dict(
+            principal="codex",
+            session="codex#4",
+            file=str(credential_path(config.data_dir, "codex#4")),
+        )
+
+    pending = workspace.prepare(
+        "codex",
+        None,
+        team,
+        "/unused/kiros",
+        config,
+        team_id="bridge",
+        member_id=member,
+        owner="python",
+        call=daemon,
+    )
+    if change in {"upper", "lower"}:
+        await pending
+        assert calls == ["team_context", "session_issue"]
+        (record,) = fake_registry.registered
+        assert record["team_id"] == raw and record["member_id"] == member
+    else:
+        with pytest.raises(BridgeError, match="launch origin mismatch"):
+            await pending
+        assert calls == ["team_context"]
+        assert not fake_registry.registered

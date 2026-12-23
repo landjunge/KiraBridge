@@ -1,8 +1,6 @@
 """Authenticated team-message pings into an already-active native Codex turn."""
 
 import asyncio
-import json
-import time
 
 import pytest
 from test_mcp import http_bridge as live_http_fixture
@@ -81,7 +79,7 @@ class RacingNativeHost(FakeNativeHost):
         self.prepared += 1
         if self.prepared == 2:
             self.both_prepared.set()
-        await self.both_prepared.wait()
+        await asyncio.wait_for(self.both_prepared.wait(), timeout=5)
         return result
 
 
@@ -204,7 +202,8 @@ async def test_http_team_reply_stays_in_codex_inbox_without_native_wake(
             "idempotency_key": "passive-return",
         }
         bridge.teams.wake.clear()
-        dispatcher.ping_wake.clear()
+        await dispatcher.start()
+        assert dispatcher.ping_worker is None
         returned = (
             await clients.call("local", "team_message_send", {"request": request})
         ).structuredContent
@@ -217,11 +216,11 @@ async def test_http_team_reply_stays_in_codex_inbox_without_native_wake(
         ).structuredContent
         assert repeated == returned
         assert not bridge.teams.wake.is_set()
-        assert not dispatcher.ping_wake.is_set()
+        assert dispatcher.ping_worker is None
         events = bridge.store.db.execute(
             "SELECT kind FROM team_events WHERE object_id=? ORDER BY seq", (message_id,)
         ).fetchall()
-        assert [row["kind"] for row in events] == ["team.message_queued"]
+        assert [row["kind"] for row in events] == ["team.message_recorded"]
         assert bridge.teams.pending_native_pings() == []
         assert (
             bridge.store.db.execute(
@@ -257,6 +256,7 @@ async def test_http_team_reply_stays_in_codex_inbox_without_native_wake(
         ).structuredContent
         assert ack["id"] == message_id and ack["acknowledged"] is not None
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -274,21 +274,6 @@ def _record_pre_attempt_host_failure(bridge, message_id, **overrides):
     )
 
 
-def _make_latest_pre_attempt_retry_due(bridge, message_id):
-    row = bridge.store.db.execute(
-        "SELECT seq,metadata FROM team_events WHERE team_id='team-codex' AND object_id=? "
-        "AND kind='team.message_native_ping_pre_attempt_deferred' ORDER BY seq DESC LIMIT 1",
-        (message_id,),
-    ).fetchone()
-    assert row is not None
-    metadata = json.loads(row["metadata"])
-    metadata["retry_after"] = time.time() - 1
-    bridge.store.db.execute(
-        "UPDATE team_events SET metadata=? WHERE seq=?",
-        (json.dumps(metadata, sort_keys=True, separators=(",", ":")), row["seq"]),
-    )
-
-
 @pytest.mark.asyncio
 async def test_native_ping_restart_does_not_reissue_durable_submitting(
     http_bridge, config, monkeypatch, tmp_path
@@ -298,7 +283,7 @@ async def test_native_ping_restart_does_not_reissue_durable_submitting(
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
     try:
         message = await _send_codex_ping(clients, key="crash-after-submitting")
-        original = bridge.teams.pending_native_pings(limit=1)[0]
+        original = {"team_id": "team-codex", "object_id": message["id"], "sender": "local"}
         bridge.teams._event(
             "team-codex",
             "local",
@@ -314,11 +299,12 @@ async def test_native_ping_restart_does_not_reissue_durable_submitting(
         assert host.prepare_calls == 0 and not host.deliveries
         assert bridge.teams._message("team-codex", message["id"])["acknowledged"] is None
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
 @pytest.mark.asyncio
-async def test_restart_recovers_only_exact_durable_pre_attempt_host_failure(
+async def test_restart_never_reissues_pre_attempt_host_failure(
     http_bridge, config, monkeypatch, tmp_path
 ):
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
@@ -327,13 +313,14 @@ async def test_restart_recovers_only_exact_durable_pre_attempt_host_failure(
         message_id = message["id"]
         _record_pre_attempt_host_failure(bridge, message_id)
 
-        # A new dispatcher represents the process restart; the same persisted
-        # queue item is rediscovered from the original event and exact ID.
+        # Requested events are evidence only, never restart authority.
         from kirabridge.team_manager.dispatcher import TeamDispatcher
 
         restarted = TeamDispatcher(bridge)
         recovered = FakeNativeHost(config.visible_handoffs.native_codex)
         restarted.codex_host = recovered
+        await restarted.start()
+        await restarted.stop()
         assert bridge.teams.pending_native_pings(limit=1) == []
         assert recovered.deliveries == [] and recovered.prepare_calls == 0
         events = bridge.store.db.execute(
@@ -341,28 +328,36 @@ async def test_restart_recovers_only_exact_durable_pre_attempt_host_failure(
             (message_id,),
         ).fetchall()
         kinds = [row["kind"] for row in events]
-        assert kinds.count("team.message_native_ping_queued") == 1
+        assert kinds.count("team.message_native_ping_requested") == 1
         assert kinds.count("team.message_native_ping_failed") == 1
         assert "team.message_native_ping_submitting" not in kinds
         assert "team.message_native_ping_submitted" not in kinds
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
 @pytest.mark.asyncio
-async def test_invalid_old_ping_does_not_starve_later_queued_ping(
+async def test_native_ping_host_unavailable_has_no_retry_even_when_host_recovers(
     http_bridge, config, monkeypatch, tmp_path
 ):
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
+    dispatcher = bridge.team_dispatcher
+    host = PreAttemptUnavailableHost(config.visible_handoffs.native_codex)
+    dispatcher.codex_host = host
+    await dispatcher.start()
     try:
         old = await _send_codex_ping(clients, key="old-terminal")
         _record_pre_attempt_host_failure(bridge, old["id"])
+        host = FakeNativeHost(config.visible_handoffs.native_codex)
+        bridge.team_dispatcher.codex_host = host
+        await bridge.team_dispatcher.start()
         later = await _send_codex_ping(clients, key="later-eligible")
-
-        pending = bridge.teams.pending_native_pings(limit=1)
-        assert len(pending) == 1
-        assert pending[0]["object_id"] == later["id"]
+        await bridge.team_dispatcher.ping_worker
+        assert bridge.teams.pending_native_pings(limit=1) == []
+        assert [item[0] for item in host.deliveries] == [later["id"]]
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -433,7 +428,7 @@ async def test_http_team_send_steers_only_exact_active_coordinator_and_never_rep
         assert (
             bridge.store.db.execute(
                 "SELECT count(*) FROM team_events WHERE team_id='team-codex' AND object_id=? "
-                "AND kind='team.message_native_ping_queued'",
+                "AND kind='team.message_native_ping_requested'",
                 (first["id"],),
             ).fetchone()[0]
             == 1
@@ -441,7 +436,7 @@ async def test_http_team_send_steers_only_exact_active_coordinator_and_never_rep
         assert (
             bridge.store.db.execute(
                 "SELECT count(*) FROM team_events WHERE team_id='team-other' "
-                "AND object_id=? AND kind='team.message_native_ping_queued'",
+                "AND object_id=? AND kind='team.message_native_ping_requested'",
                 (other_team["id"],),
             ).fetchone()[0]
             == 0
@@ -504,6 +499,7 @@ async def test_idle_codex_starts_exact_root_for_ping_without_ack(
     bridge, endpoint, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
     host = FakeNativeHost(config.visible_handoffs.native_codex, operation="turn/start")
     bridge.team_dispatcher.codex_host = host
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -537,10 +533,9 @@ async def test_idle_codex_starts_exact_root_for_ping_without_ack(
         ).structuredContent
         await clients.connect(Peer("daemon", url=endpoint, token="codex-team-test-" + "x" * 40))
         prompt = await bridge.team_dispatcher._prompt(clients, work)
-        assert result["id"] in prompt
+        assert result["id"] not in prompt  # No historical messages in a later work turn.
         assert bridge.teams._message("team-codex", result["id"])["acknowledged"] is None
 
-        await bridge.team_dispatcher.start()
         for _ in range(100):
             if bridge.store.db.execute(
                 "SELECT 1 FROM team_events WHERE team_id='team-codex' AND object_id=? "
@@ -586,6 +581,7 @@ async def test_native_ping_steer_respects_disabled_interim_messages(
     bridge.config.visible_handoffs.allow_interim_messages = False
     host = FakeNativeHost(config.visible_handoffs.native_codex, operation="turn/steer")
     bridge.team_dispatcher.codex_host = host
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -602,8 +598,8 @@ async def test_native_ping_steer_respects_disabled_interim_messages(
                 },
             )
         ).structuredContent
-        queued = bridge.teams.pending_native_pings(limit=1)[0]
-        await bridge.team_dispatcher._run_native_ping(queued)
+        assert result["wake_state"] == "waking"
+        await bridge.team_dispatcher.ping_worker
 
         assert host.prepare_calls == 1 and host.deliveries == []
         assert bridge.teams._message("team-codex", result["id"])["acknowledged"] is None
@@ -615,6 +611,7 @@ async def test_native_ping_steer_respects_disabled_interim_messages(
         assert outcome is not None
         assert '"error_code":"interim_messages_disabled"' in outcome["metadata"]
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -632,6 +629,7 @@ async def test_idle_native_ping_user_budget_denial_prevents_start(
         raise BridgeError("tollgate_budget_reached", "user-set budget reached")
 
     monkeypatch.setattr(bridge.agents, "budget_note", denied_budget)
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -648,8 +646,8 @@ async def test_idle_native_ping_user_budget_denial_prevents_start(
                 },
             )
         ).structuredContent
-        queued = bridge.teams.pending_native_pings(limit=1)[0]
-        await bridge.team_dispatcher._run_native_ping(queued)
+        assert result["wake_state"] == "waking"
+        await bridge.team_dispatcher.ping_worker
 
         assert budget_calls == ["codex"]
         assert host.prepare_calls == 1 and host.deliveries == []
@@ -669,6 +667,7 @@ async def test_idle_native_ping_user_budget_denial_prevents_start(
             is None
         )
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -681,6 +680,7 @@ async def test_idle_native_ping_unknown_is_attempted_once_without_replay(
         config.visible_handoffs.native_codex, operation="turn/start", uncertain=True
     )
     bridge.team_dispatcher.codex_host = host
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -697,9 +697,11 @@ async def test_idle_native_ping_unknown_is_attempted_once_without_replay(
                 },
             )
         ).structuredContent
-        queued = bridge.teams.pending_native_pings(limit=1)[0]
-        await bridge.team_dispatcher._run_native_ping(queued)
-        await bridge.team_dispatcher._run_native_ping(queued)
+        assert result["wake_state"] == "waking"
+        await bridge.team_dispatcher.ping_worker
+        await bridge.team_dispatcher._run_native_ping(
+            {"team_id": "team-codex", "object_id": result["id"], "sender": "local"}
+        )
 
         assert host.prepare_calls == 1
         assert len(host.deliveries) == 1 and host.deliveries[0][2] == "turn/start"
@@ -719,6 +721,7 @@ async def test_idle_native_ping_unknown_is_attempted_once_without_replay(
         ).fetchone()
         assert unknown is not None and '"automatic_retry":false' in unknown["metadata"]
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -729,6 +732,13 @@ async def test_competing_lanes_cannot_claim_or_finalize_each_others_ping(
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
     host = RacingNativeHost(config.visible_handoffs.native_codex)
     bridge.team_dispatcher.codex_host = host
+    run = bridge.team_dispatcher._run_native_ping
+
+    async def compete(item):
+        await asyncio.gather(run(item), run(dict(item)))
+
+    monkeypatch.setattr(bridge.team_dispatcher, "_run_native_ping", compete)
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -745,12 +755,8 @@ async def test_competing_lanes_cannot_claim_or_finalize_each_others_ping(
                 },
             )
         ).structuredContent
-        queued = bridge.teams.pending_native_pings(limit=1)[0]
-        await asyncio.gather(
-            bridge.team_dispatcher._run_native_ping(queued),
-            bridge.team_dispatcher._run_native_ping(queued),
-        )
-
+        assert result["wake_state"] == "waking"
+        await bridge.team_dispatcher.ping_worker
         assert len(host.deliveries) == 1
         events = bridge.store.db.execute(
             "SELECT kind FROM team_events WHERE team_id='team-codex' AND object_id=?",
@@ -762,6 +768,7 @@ async def test_competing_lanes_cannot_claim_or_finalize_each_others_ping(
         assert "team.message_native_ping_unknown" not in kinds
         assert bridge.teams._message("team-codex", result["id"])["acknowledged"] is None
     finally:
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)
 
 
@@ -772,6 +779,15 @@ async def test_held_team_message_never_reaches_native_host(
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
     host = FakeNativeHost(config.visible_handoffs.native_codex)
     bridge.team_dispatcher.codex_host = host
+    run = bridge.team_dispatcher._run_native_ping
+    release = asyncio.Event()
+
+    async def wait_for_hold(item):
+        await release.wait()
+        await run(item)
+
+    monkeypatch.setattr(bridge.team_dispatcher, "_run_native_ping", wait_for_hold)
+    await bridge.team_dispatcher.start()
     try:
         result = (
             await clients.call(
@@ -789,8 +805,9 @@ async def test_held_team_message_never_reaches_native_host(
             )
         ).structuredContent
         bridge.queues._place_hold("local", "team-messages", result["id"], "isolated_test_hold")
-        queued = bridge.teams.pending_native_pings(limit=1)[0]
-        await bridge.team_dispatcher._run_native_ping(queued)
+        release.set()
+        assert result["wake_state"] == "waking"
+        await bridge.team_dispatcher.ping_worker
 
         assert host.prepare_calls == 0 and host.deliveries == []
         assert bridge.teams._message("team-codex", result["id"])["acknowledged"] is None
@@ -800,4 +817,6 @@ async def test_held_team_message_never_reaches_native_host(
             (result["id"],),
         ).fetchone()
     finally:
+        release.set()
+        await bridge.team_dispatcher.stop()
         await clients.__aexit__(None, None, None)

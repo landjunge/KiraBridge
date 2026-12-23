@@ -1,0 +1,62 @@
+{
+ "plugin_id": "logic:limiter",
+ "name_en": "Limiter",
+ "name_de": "Limiter",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > Limiter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 199,
+  "sub": 0
+ },
+ "presets_factory": 3,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1becd08/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Limiter/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Limiter",
+   "DefaultPluginMapping.plist: EMAG|0199|0000 = 'Limiter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Limiter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"gain","param_id":0,"name_en":"Gain","name_de":"Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":6.0,"presets":3,"distinct":[0.0,3.0,6.0]},"quickhelp":{"key":"199_0_1","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:199_0_1","pst:3"]},"status":"ok"},
+  {"key":"lookahead","param_id":1,"name_en":"Lookahead","name_de":"Lookahead","name_source":"CSParameterOrder","type":"knob","default":{"value":5.0,"source":"#default.pst"},"observed":{"min":2.0,"max":5.0,"presets":3,"distinct":[2.0,2.9,5.0]},"quickhelp":{"key":"199_0_2","title_en":"Lookahead knob and field","title_de":"Drehregler und Feld „Lookahead“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:199_0_2","pst:3"]},"status":"ok"},
+  {"key":"softknee","param_id":2,"name_en":"Softknee","name_de":"Softknee","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":3,"distinct":[1.0]},"quickhelp":{"key":"199_0_3","title_en":"Soft Knee button (Legacy mode)","title_de":"Taste „Soft Knee“ (Legacy-Modus)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:199_0_3","pst:3"]},"status":"ok"},
+  {"key":"release","param_id":3,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"knob","default":{"value":250.0,"source":"#default.pst"},"observed":{"min":3.8,"max":250.0,"presets":3,"distinct":[3.8,20.0,250.0]},"quickhelp":{"key":"199_0_4","title_en":"Release knob and field","title_de":"Drehregler und Feld „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:199_0_4","pst:3"]},"status":"ok"},
+  {"key":"output_level","param_id":4,"name_en":"Output Level","name_de":"Output Level","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":3,"distinct":[0.0]},"quickhelp":{"key":"199_0_5","title_en":"Output Level knob and field","title_de":"Drehregler und Feld „Output Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:199_0_5","pst:3"]},"status":"ok"},
+  {"key":"gain_reduction","param_id":5,"name_en":"Gain Reduction","name_de":"Gain Reduction","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:1"]},"status":"ok"},
+  {"key":"inter_sample_peak_detection","param_id":6,"name_en":"Inter Sample Peak Detection","name_de":"Inter Sample Peak Detection","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"199_0_7","title_en":"True Peak Detection button (Precision mode)","title_de":"Taste „True Peak Detection“ (im Modus „Precision“)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:199_0_7","pst:1"]},"status":"ok"},
+  {"key":"mode","param_id":7,"name_en":"Mode","name_de":"Mode","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":1,"distinct":[1.0]},"quickhelp":{"key":"199_0_8","title_en":"Mode pop-up menu","title_de":"Einblendmenü „Mode“"},"installed":{"status":"ja","evidence":["QuickHelp:199_0_8","pst:1"]},"status":"unverified"}
+ ]
+}

@@ -51,6 +51,7 @@ def refuse_policy(argv: list[str]) -> None:
 
 
 HARNESS_FILES = (
+    "src/kirabridge/release-versions.json",
     "scripts/windows_parity_package.py",
     "scripts/accept_windows_parity.py",
     "scripts/accept_windows_keyboard.py",
@@ -70,7 +71,7 @@ def payload_files() -> list[Path]:
     if not license_file.is_file() or license_file.is_symlink():
         raise SystemExit("LICENSE is required by pyproject license-files and is missing")
     files.append(license_file)
-    for relative in HARNESS_FILES:
+    for relative in (*HARNESS_FILES, "src/kirabridge/release-versions.json"):
         path = ROOT / relative
         if not path.is_file() or path.is_symlink():
             raise SystemExit(f"Required package file is missing: {relative}")

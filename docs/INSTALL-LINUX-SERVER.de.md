@@ -66,6 +66,24 @@ Zugangsdaten werden nicht ersetzt. Neue Aufgaben, Ergebnisse und
 UNKNOWN-Zustände bleiben in der bestehenden Datenbank. Ein Rollback schreibt
 kein altes Datenbankbackup darüber.
 
+**KirOS ohne GUI im Entwicklungspaket.** Das Archiv enthält ein Wheel aus
+dem in der zentralen Versionsquelle eingetragenen KirOS-Commit. Der Installer
+prüft Commit und SHA-256, installiert dieses Wheel offline in der Laufzeit
+des Releases und prüft `kiros --version`. Die erste Vorbereitung von
+KiraBridge braucht weiterhin Netzwerkzugriff. Es startet keine Desktop-App
+und kein zusätzlicher Dienst.
+
+Nach der Aktivierung kannst du `~/.local/bin/kiros --version` aufrufen.
+Bei eigenem `--launcher` liegt der verwaltete Befehl neben `kirabridge`.
+Wenn dort schon eine eigene Datei oder ein Link liegt oder du nur
+`--prepare-only` verwendet hast, nutze `<install-dir>/.venv/bin/kiros --version`.
+In älteren Paketen kann KirOS fehlen.
+
+Die passende ChatGPT-Events-Fassade und der Sender liegen als Quellstand unter
+`<install-dir>/integrations/chat-events/` und verwenden den Core aus diesem
+Paket. Richte die vorhandenen Events-Dienste getrennt nach der enthaltenen
+README ein. Die Vorbereitung lässt bestehende Dienste weiterlaufen.
+
 Der Dienst ist die Benutzerunit `kirabridge.service`:
 
 ```sh
@@ -145,5 +163,9 @@ Mit denselben Pfaden wie bei der Installation:
   --service systemd-user
 ```
 
-Zurück kommen der vorherige Launcher und die vorherige Unit. Konfiguration,
-Zugangsdaten, Tasks und UNKNOWN-Zustände bleiben die aktuellen Dateien.
+Der Rückweg stellt den vorherigen Launcher und die Unit wieder her. Für
+`kiros` stellt er den vorherigen verwalteten Launcher wieder her oder entfernt
+den erstmals angelegten Launcher. Fremde oder nachträglich ersetzte Launcher
+bleiben erhalten. Konfiguration, Zugangsdaten, Aufgaben und UNKNOWN-Zustände
+behalten ihren aktuellen Stand.
+Paketversion sowie ThreadDesk-, KirOS- und TollGate-Quellcommits stehen gemeinsam in [der validierten Versionsquelle](../src/kirabridge/release-versions.json). Linux-Serverpakete und Desktoppakete verwenden dieselbe Quelle.

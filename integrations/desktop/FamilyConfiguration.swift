@@ -10,11 +10,30 @@ enum FamilyConfiguration {
     }
 
     static func registrationPath(home: String, familyHome: String?) -> String {
-        let legacy = home + "/.config/kirabridge/family-windows.json"
+        // The operator migration left a compatibility link. Select only the
+        // fixed owner-private directory. The broker still rejects all aliases
+        // in the actual registration, policy, app and executable paths.
+        let compatibility = home + "/.config/kirabridge"
+        let migrated = home + "/KiraBridge/LocalData/config"
+        var link = stat(), directory = stat()
+        let knownMigration = lstat(compatibility, &link) == 0
+            && (link.st_mode & S_IFMT) == S_IFLNK && link.st_uid == getuid()
+            && (try? FileManager.default.destinationOfSymbolicLink(atPath: compatibility)) == migrated
+            && lstat(migrated, &directory) == 0 && (directory.st_mode & S_IFMT) == S_IFDIR
+            && directory.st_uid == getuid() && directory.st_mode & 0o077 == 0
+        let legacy = (knownMigration ? migrated : compatibility) + "/family-windows.json"
         let family = familyHome.flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
             ?? home + "/Library/Application Support/KiraBridge Family"
         let tool = URL(fileURLWithPath: family, isDirectory: true).appendingPathComponent("KiraBridge")
-        guard let data = try? read(tool.appendingPathComponent("tool.json").path),
+        let marker = tool.appendingPathComponent("tool.json").path
+        let current = tool.appendingPathComponent("config/family-windows.json").path
+        let candidates = [marker, home + "/.config/kirabridge",
+                          home + "/.local/share/kirabridge", home + "/.local/state/kirabridge"]
+        if (familyHome ?? "").isEmpty && candidates.allSatisfy({ path in
+            var info = stat()
+            return lstat(path, &info) == -1 && errno == ENOENT
+        }) { return current }
+        guard let data = try? read(marker),
               let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               manifest["layout_state"] as? String == "active" else { return legacy }
         return tool.appendingPathComponent("config/family-windows.json").path

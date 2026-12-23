@@ -46,6 +46,12 @@ nicht aus diesem Store behauptet werden. Der optionale Chat-Events-Adapter biete
 separat `event_queue_entries`/`event_queue_control` für seine eigene authentifizierte
 Webhook-Outbox; Callback-Secrets, URLs und Receipt-Tokens werden dort nicht ausgegeben.
 
+Bei `team-work/<assignee>` gelten dieselben Teamrechte wie bei `team-work`.
+Der Filter verwendet das Empfängerkonto. Nur das autorisierte Detail enthält
+bei adressierten Aufträgen die explizit für die jeweilige `work_id` gespeicherte
+`assignee_session`. Andere Fenster, frühere Quittungen und spätere
+Sitzungswechsel liefern kein Ersatzziel. Die Zielbindung belegt keine Zustellung.
+
 ### Sicherer Ablauf
 
 1. Queue und Einträge einschließlich Historie prüfen. `queued` ist keine Ausführung.

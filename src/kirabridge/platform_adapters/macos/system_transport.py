@@ -38,6 +38,15 @@ def _failure_stage(operation, error):
         "Exact focused window/field is unavailable": "focused_window_lookup",
         "Focused keyboard window is unavailable": "focused_window_lookup",
         "Focused field/window ownership is unavailable": "focused_window_lookup",
+        "Keyboard focused window AX observation failed": "keyboard_focused_window_observation",
+        "Keyboard focused AX element is unavailable": "keyboard_focused_element_lookup",
+        "Keyboard focused element window is not corroborated by the app window list": (
+            "keyboard_window_corroboration"
+        ),
+        "Keyboard focused element belongs to a different or unknown window": (
+            "keyboard_window_ownership"
+        ),
+        "Keyboard window role or visible state is unavailable": "keyboard_window_state",
         "Keyboard AX timeout could not be configured": "keyboard_focus_metadata",
         "Keyboard subrole observation failed": "keyboard_focus_metadata",
         "Keyboard subrole has an invalid value": "keyboard_focus_metadata",
@@ -167,6 +176,9 @@ def _failure_stage(operation, error):
             "Window activation outcome is unknown": "application_activation",
             "Application identity changed after window raise": "target_revalidation",
         },
+        ("accessibility.action", "macos_element_changed"): {
+            "Secure or changed element cannot be mutated": "target_revalidation",
+        },
         ("keyboard.inspect", "keyboard_unsupported"): keyboard_focus_stages,
         ("keyboard.key", "keyboard_unsupported"): keyboard_key_stages,
         ("keyboard.chord", "keyboard_unsupported"): keyboard_key_stages,
@@ -245,6 +257,10 @@ def _failure_stage(operation, error):
             ),
             "Accessibility child belongs to a different application": "accessibility_owner_check",
             "Accessibility element owner cannot be confirmed": "accessibility_owner_check",
+            "WebKit accessibility guest could not be attested": "accessibility_webkit_attestation",
+            "WebKit accessibility connector parent or window did not match": (
+                "accessibility_webkit_connector"
+            ),
             "WebKit accessibility connector changed or crosses the target window": (
                 "accessibility_webkit_connector"
             ),
@@ -279,7 +295,10 @@ def _failure_stage(operation, error):
     message = error.get("message")
     if not isinstance(message, str) or len(message) > 256:
         return "unspecified"
-    return stages.get((operation, error["code"]), {}).get(message, "unspecified")
+    code = error["code"]
+    if code == "keyboard_focus_unavailable":
+        code = "keyboard_unsupported"  # Use the same exact-message allowlist as RC91.
+    return stages.get((operation, code), {}).get(message, "unspecified")
 
 
 def _private_file(path, limit):
@@ -710,7 +729,14 @@ class SystemModules:
         await self.transport.close()
 
     async def execute(
-        self, operation, arguments, *, principal="", task_id="", automatic_only=False
+        self,
+        operation,
+        arguments,
+        *,
+        principal="",
+        task_id="",
+        automatic_only=False,
+        revalidate=None,
     ):
         if automatic_only and (operation not in READ_OPERATIONS or self.authorize is None):
             raise BridgeError("forbidden", "Automatic read requires a current authorization check")
@@ -727,15 +753,18 @@ class SystemModules:
                 raise BridgeError("system_context_required", "Notification requires its task owner")
             native["identifier"] = hashlib.sha256((principal + "\0" + task_id).encode()).hexdigest()
         options = {"principal": principal}
-        if self.authorize is not None:
+        if self.authorize is not None or revalidate is not None:
 
             def authorize_send():
-                decision = self.authorize(principal, operation)
-                if automatic_only and decision["approval_required"]:
-                    raise BridgeError(
-                        "approval_required",
-                        "Native read requires approval; submit the operation using task_request",
-                    )
+                if self.authorize is not None:
+                    decision = self.authorize(principal, operation)
+                    if automatic_only and decision["approval_required"]:
+                        raise BridgeError(
+                            "approval_required",
+                            "Native read requires approval; submit it using task_request",
+                        )
+                if revalidate is not None:
+                    revalidate()
 
             options["before_send"] = authorize_send
         result = await self.transport.request(operation, native, **options)

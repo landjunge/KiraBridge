@@ -6,7 +6,7 @@ import json
 from pydantic import Field, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, Input
-from kirabridge.read_query import ReadQuery, read_query_async
+from kirabridge.read_query import ReadQuery, read_error, read_query_async
 
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 READ_BATCH_SECONDS = 12.0
@@ -41,7 +41,7 @@ async def read_queries(bridge, principal, request):
             async with asyncio.timeout_at(deadline):
                 value = await read_query_async(bridge, principal, query)
         except BridgeError as error:
-            value = {"error": {"code": error.code, "message": str(error)}}
+            value = read_error(error)
         except TimeoutError:
             results.append(
                 {"index": index, "operation": query.operation, "error": {"code": "read_timeout"}}

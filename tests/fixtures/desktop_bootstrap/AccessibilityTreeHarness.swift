@@ -1,5 +1,6 @@
 import Foundation
 import ApplicationServices
+import CoreGraphics
 
 /// Synthetic production traversal/summary calls only. Never creates a real AX
 /// element, inspects another application, asks for grants or posts UI effects.
@@ -7,6 +8,144 @@ import ApplicationServices
 struct AccessibilityTreeHarness {
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
+        if scenario == "fourallpass_bounded_controls" {
+            let region = "fourallpass-active-section"
+            let button = "fourallpass-section-settings"
+            let indicator = "fourallpass-vault-lock-status"
+            let largeVault = (0..<2000).map { "fixture-entry-\($0)" }
+            let children = ["root": [indicator, "navigation", region], "navigation": [button], region: largeVault]
+            var visited: [String] = []
+            let snapshot = try! SystemControl.observedTree(
+                root: "root", maxDepth: 8, maxNodes: 16, maxBytes: 16384, budgetMS: 1500
+            ) { node, _ in
+                visited.append(node)
+                let marker = try SystemControl.fourAllPassControlIdentifier(native: nil, dom: node)
+                return SystemControl.TreeObservation(
+                    node: node, token: node,
+                    metadata: marker.map { ["identifier": $0] } ?? [:],
+                    children: SystemControl.fourAllPassDescends(into: marker) ? children[node] ?? [] : []
+                )
+            }
+            let nodes = snapshot.tree["nodes"] as! [[String: Any]]
+            let projection = nodes.compactMap { $0["identifier"] as? String }
+            let receipt: [String: Any] = [
+                "complete": snapshot.tree["complete"] as! Bool, "visited": visited.count,
+                "controls": projection.sorted(), "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
+        if scenario == "fourallpass_section_guard" {
+            let path = "/Applications/4AllPass.app"
+            let bundle = "de.netzwerkpunkt.fourallpass"
+            let metadata: [String: Any] = [
+                "value_omitted": true, "secure_value_redacted": false,
+                "role": kAXButtonRole, "identifier": "", "title": "4AllPass · Einstellungen",
+                "enabled": true,
+            ]
+            func matches(_ section: String, _ id: String) -> Bool {
+                SystemControl.matchesFourAllPassSection(
+                    section, bundle: bundle, appPath: path, expectedPath: path,
+                    domIdentifier: id, metadata: metadata
+                )
+            }
+            let receipt: [String: Any] = [
+                "settings": matches("settings", "fourallpass-section-settings"),
+                "other": matches("access", "fourallpass-section-settings"),
+                "wrong_identifier": matches("settings", "fourallpass-section-browser"),
+                "unlisted": matches("import", "fourallpass-section-import"),
+                "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
+        if scenario.hasPrefix("fourallpass_lock_") {
+            let path = "/Applications/4AllPass.app"
+            let bundle = scenario == "fourallpass_lock_foreign_app"
+                ? "org.example.other" : "de.netzwerkpunkt.fourallpass"
+            let identifier = scenario == "fourallpass_lock_wrong_id"
+                ? "logout" : "fourallpass-vault-lock-action"
+            let title = scenario == "fourallpass_lock_wrong_name" ? "4AllPass · Sign out" : "4AllPass · Sperren"
+            var attempts = 0
+            let metadata: [String: Any] = [
+                "revision": "observed", "value_omitted": true, "secure_value_redacted": false,
+                "role": kAXButtonRole, "identifier": "", "title": title,
+                "enabled": scenario != "fourallpass_lock_disabled", "actions": [kAXPressAction],
+            ]
+            let result = try? SystemControl.performMetadataPress(expectedRevision: "observed",
+                revalidate: {}, freshSummary: {
+                    guard SystemControl.matchesFourAllPassLock(
+                        bundle: bundle, appPath: path,
+                        expectedPath: scenario == "fourallpass_lock_wrong_path" ? "/Elsewhere/4AllPass.app" : path,
+                        domIdentifier: identifier, metadata: metadata
+                    ) else {
+                        throw SystemControl.failure("macos_element_changed", "Wrong synthetic Lock button")
+                    }
+                    return metadata
+                }, perform: {
+                    attempts += 1
+                    return .success
+                })
+            let receipt: [String: Any] = [
+                "confirmed": result == .success, "attempts": attempts,
+                "native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+            ]
+            let bytes = try! JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print(String(data: bytes, encoding: .utf8)!)
+            return
+        }
+        if scenario.hasPrefix("press_metadata_") {
+            var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
+            var attempts = 0, reads = 0
+            do {
+                let status = try SystemControl.performMetadataPress(expectedRevision: "observed",
+                    revalidate: {
+                        if scenario == "press_metadata_foreign" {
+                            throw SystemControl.failure("macos_target_changed", "Synthetic owner changed")
+                        }
+                    }, freshSummary: {
+                        reads += 1
+                        return [
+                            "revision": scenario == "press_metadata_stale" ? "changed" : "observed",
+                            "value_omitted": scenario != "press_metadata_legacy",
+                            "secure_value_redacted": scenario == "press_metadata_secure",
+                            "actions": scenario == "press_metadata_unsupported" ? [] : [kAXPressAction],
+                        ]
+                    }, perform: {
+                        attempts += 1
+                        return scenario == "press_metadata_unknown" ? .cannotComplete : .success
+                    })
+                result["status"] = status.rawValue
+            } catch let failure as SystemBridgeFailure { result["error"] = failure.code }
+            catch { result["error"] = "unexpected" }
+            result["attempts"] = attempts
+            result["reads"] = reads
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
+        if scenario == "guarded_mouse_hit" {
+            func row(_ id: Int, _ pid: Int, x: Double = 0, alpha: Double = 1) -> [String: Any] {
+                [kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid,
+                 kCGWindowAlpha as String: alpha,
+                 kCGWindowBounds as String: ["X": x, "Y": 0, "Width": 100, "Height": 100]]
+            }
+            let target = row(10, 100)
+            func matches(_ rows: [[String: Any]]) -> Bool {
+                SystemMouse.frontWindowMatches(rows, at: CGPoint(x: 10, y: 10), windowID: 10, pid: 100)
+            }
+            let result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0,
+                "visible": matches([target]), "occluded": matches([row(11, 200), target]),
+                "same_app_overlay": matches([row(11, 100), target]),
+                "wrong_owner": matches([row(10, 200)]), "outside": matches([row(10, 100, x: 200)]),
+                "unobservable_overlay": matches([[:], target]),
+                "transparent": matches([row(11, 200, alpha: 0), target])]
+            let data = try! JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+            return
+        }
         if scenario.hasPrefix("retry_") {
             var result: [String: Any] = ["native_ui_calls": 0, "permission_requests": 0, "input_posts": 0]
             var calls = 0, clock = 0.0

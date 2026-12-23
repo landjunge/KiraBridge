@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 
 import pytest
-from macos_provider_fixture import bind_macos_provider
+from macos_provider_fixture import bind_keyboard_provider
 from pydantic import ValidationError
 
 from kirabridge import keyboard_profiles
@@ -49,12 +49,7 @@ def definition(*, modifiers=(), provenance="user", key="enter"):
 
 def setup(bridge, config, **definition_args):
     config.principals["local"].capabilities += ["keyboard.execute", "keyboard.profiles.read"]
-    bind_macos_provider(bridge)
-    bridge.macos.capability_probe.facts.update(platform="darwin", os_version="15.7.4")
-    bridge.macos.capability_probe.native_metadata = lambda: {
-        "available": True,
-        "keyboard_protocol": 1,
-    }
+    bind_keyboard_provider(bridge)
     store = KeyboardProfileStore(config.state_path)
     snapshot = store.put(definition(**definition_args))
     bridge.keyboard_profiles._store = store

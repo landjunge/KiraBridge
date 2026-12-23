@@ -2,6 +2,8 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <libproc.h>
+#include <sys/proc.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -139,6 +141,18 @@ int family_pty_start_in_directory(FamilyOwnedPTY **result, const char *launcher,
 
 pid_t family_pty_pid(const FamilyOwnedPTY *session) {
     return session->child;
+}
+
+uint64_t family_pty_birth(const FamilyOwnedPTY *session) {
+    pid_t pid = family_pty_pid(session);
+    struct proc_bsdinfo info;
+    int size = (int)sizeof(info);
+    if (pid <= 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) != size ||
+        info.pbi_pid != (uint32_t)pid || info.pbi_ppid != (uint32_t)getpid() ||
+        info.pbi_uid != getuid() || info.pbi_status == SZOMB || !info.pbi_start_tvsec) {
+        return 0;
+    }
+    return info.pbi_start_tvsec * 1000000ULL + info.pbi_start_tvusec;
 }
 
 int family_pty_master(const FamilyOwnedPTY *session) {

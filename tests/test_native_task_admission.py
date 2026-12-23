@@ -474,3 +474,113 @@ async def test_owned_session_load_ack_stops_admission_without_claiming_model_sta
     finally:
         finish.set()
         await bridge.tasks.stop()
+
+
+async def test_only_exact_interim_can_follow_a_delivered_turn(bridge):
+    import json
+
+    setup_native(bridge)
+    bridge.config.principals["local"].capabilities.append("session.inspect")
+    binding = bridge.config.visible_handoffs.bindings["codex"]
+    finish = asyncio.Event()
+    entered = []
+
+    async def executor(task, running, progress):
+        entered.append(task["id"])
+        await running({"handoff_id": task["id"], "state": "sent"})
+        if task["id"] == "active":
+            await finish.wait()
+        return {"success": True}
+
+    def interim(key, pid):
+        value = request(
+            "session.input",
+            {
+                "pane_id": binding.pane_id,
+                "expected_pid": binding.expected_pid,
+                "expected_agent_pid": pid,
+                "intent": "interim",
+                "text": "Follow up",
+            },
+            task_id=key,
+        )
+        return bridge.tasks.enqueue("local", value, bridge.security.grant("local", value))
+
+    bridge.tasks.executor = executor
+    await bridge.tasks.start()
+    try:
+        enqueue(bridge, "active")
+        await bridge.tasks.wait_delivery("active")
+        bridge.store.db.execute(
+            "INSERT INTO visible_handoffs VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                "active",
+                "local",
+                "codex",
+                "hash",
+                binding.model_dump_json(),
+                "message",
+                "sent",
+                1,
+                1,
+                "{}",
+            ),
+        )
+        assert interim("unproven", binding.agent_pid)["state"] == "failed"
+        bridge.store.db.execute(
+            "INSERT INTO visible_handoff_events(id,at,state,evidence) VALUES(?,?,?,?)",
+            ("active", 1, "sent", json.dumps({"return_sent": True, "input_field_cleared": True})),
+        )
+        assert interim("wrong-agent", binding.agent_pid + 1)["state"] == "failed"
+        assert interim("exact-agent", binding.agent_pid)["state"] == "accepted"
+        await bridge.tasks.wait_delivery("exact-agent")
+        assert entered == ["active", "exact-agent"]
+    finally:
+        finish.set()
+        await bridge.tasks.stop()
+
+
+def test_posted_wrapper_allows_bound_return_but_not_unbound_or_interrupt():
+    from types import SimpleNamespace
+
+    from kirabridge.task_manager.direct import NativeAdmission
+
+    pane = "terminal:123:ttys004"
+    wrapper = {
+        "operation": "terminal.visible",
+        "state": State.RUNNING,
+        "lease_owner": "owner",
+        "principal": "local",
+        "evidence": {
+            "evidence_type": "visible_command_posted",
+            "pane_id": pane,
+            "expected_pid": 1234,
+            "shell_identity": "verified-shell",
+        },
+    }
+    manager = SimpleNamespace(owner="owner", store=SimpleNamespace(get=lambda *_, **__: wrapper))
+    admission = NativeAdmission(manager)
+    args = {
+        "pane_id": pane,
+        "expected_pid": 1234,
+        "expected_agent_pid": 5678,
+        "expected_cursor": "a" * 64,
+        "text": "",
+        "key": "enter",
+        "submit": True,
+    }
+
+    def check(**changes):
+        return admission.posted_wrapper(
+            "wrapper",
+            ("pane", pane),
+            {"operation": "session.input", "principal": "local", "args": {**args, **changes}},
+        )
+
+    assert check() == "verified-shell"
+    assert check(expected_pid=1235) is None
+    assert check(expected_cursor="") is None
+    assert check(expected_agent_pid=None) is None
+    assert check(key="escape") is None
+    assert check(text="not an observed key") is None
+    assert check(submit=False) is None

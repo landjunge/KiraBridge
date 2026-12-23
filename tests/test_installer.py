@@ -959,6 +959,26 @@ def test_target_readiness_checks_health_without_agent_inventory(installer, monke
     )
 
 
+def test_pinned_release_service_drops_ambient_python_overrides(installer):
+    environment = {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": "/Users/example/.local/share/kirabridge/logic/extension",
+        "PYTHONHOME": "/tmp/python",
+        "UV_PROJECT_ENVIRONMENT": "/tmp/venv",
+        "VIRTUAL_ENV": "/tmp/venv",
+        "OPENCODE_SERVER_USERNAME": "operator",
+        "OPENCODE_SERVER_PASSWORD": "preserve-me",
+    }
+
+    assert installer.pinned_service_environment(environment) == {
+        "HOME": "/Users/example",
+        "PATH": "/usr/bin:/bin",
+        "OPENCODE_SERVER_USERNAME": "operator",
+        "OPENCODE_SERVER_PASSWORD": "preserve-me",
+    }
+
+
 @pytest.mark.parametrize(
     "timeout_failure", [False, True], ids=["bootstrap-error", "bootstrap-timeout"]
 )
@@ -981,6 +1001,11 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     old_plist = plistlib.dumps(
         {
             "Label": installer.LABEL,
+            "EnvironmentVariables": {
+                "PYTHONPATH": str(tmp_path / "stale-extension"),
+                "PYTHONHOME": str(tmp_path / "python-home"),
+                "OPENCODE_SERVER_PASSWORD": "preserve-me",
+            },
             "ProgramArguments": [
                 "old-python",
                 "-m",
@@ -1009,6 +1034,7 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     monkeypatch.setattr(installer, "cli", lambda *a, **kw: {"version": "0.5.2"})
     monkeypatch.setattr(installer, "wait_health", lambda *a, **kw: {"version": "0.5.2"})
     operations = []
+    candidate_environment = []
     monkeypatch.setattr(installer, "stop_service", lambda args: operations.append("stop"))
 
     failure = (
@@ -1020,6 +1046,9 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
     def start(args):
         operations.append("start")
         if operations.count("start") == 1:
+            candidate_environment.append(
+                plistlib.loads(plist.read_bytes()).get("EnvironmentVariables")
+            )
             raise failure
 
     monkeypatch.setattr(installer, "start_service", start)
@@ -1039,6 +1068,7 @@ def test_launchd_failure_restores_previous_definition_without_config_restore(
         with pytest.raises(type(failure), match="SIMULATED"):
             installer.activate(args, release)
     assert config.read_bytes() == original_config
+    assert candidate_environment == [{"OPENCODE_SERVER_PASSWORD": "preserve-me"}]
     if rollback_failure:
         assert (prefix / "current.json").exists()
         assert operations == ["stop", "start"]
@@ -1144,7 +1174,8 @@ def test_desktop_chatgpt_activation_disables_followup_aux_tunnel_restart(
     folder = home / "Library/Application Support/KiraBridge Family/KiraBridge"
     original_config = config.read_bytes()
 
-    def snapshot(*args):
+    def snapshot(*args, desktop_only, local_only):
+        assert not desktop_only and not local_only
         return {"services": services}
 
     def activate_desktop(api, args, release, active, current):
@@ -1437,7 +1468,10 @@ def test_guided_service_supports_the_recorded_launcher(monkeypatch, tmp_path):
     assert definition["RunAtLoad"] and definition["KeepAlive"] == {"SuccessfulExit": False}
 
 
-def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkeypatch, tmp_path):
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_activate_and_rollback_release_sqlite_before_bootstrap(
+    installer, monkeypatch, tmp_path, capsys, language
+):
     import sqlite3
 
     prefix = tmp_path / "install"
@@ -1453,6 +1487,7 @@ def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkey
     release.mkdir()
     (release / "release.json").write_text(json.dumps({"version": "0.8.0rc15", "commit": "a" * 40}))
     args = SimpleNamespace(
+        language=language,
         prefix=prefix,
         config=config,
         launcher=tmp_path / "bin/kirabridge",
@@ -1483,9 +1518,29 @@ def test_activate_and_rollback_release_sqlite_before_bootstrap(installer, monkey
     assert tunnel_restarts == [args.plist.parent]
     installer.rollback(args)
     assert tunnel_restarts == [args.plist.parent, args.plist.parent]
+    summary = capsys.readouterr().err
+    assert ("is installed" if language == "en" else "ist installiert") in summary
+    assert (
+        "Previous version restored" if language == "en" else "Vorherige Version wiederhergestellt"
+    ) in summary
     assert writes == ["bootstrap", "bootstrap"]
     with sqlite3.connect(database) as db:
         assert db.execute("select count(*) from preserved").fetchone()[0] == 2
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("cancelled", [True, False])
+def test_installer_localized_exit(installer, monkeypatch, capsys, language, cancelled):
+    def fail():
+        if cancelled:
+            raise KeyboardInterrupt
+        raise RuntimeError("test")
+
+    monkeypatch.setattr(installer, "_main", fail)
+    monkeypatch.setattr(installer, "ERROR_LANGUAGE", language)
+    assert installer.main() == (130 if cancelled else 1)
+    expected = ("Cancelled", "ERROR") if language == "en" else ("ABGEBROCHEN", "FEHLER")
+    assert capsys.readouterr().err.startswith(expected[0 if cancelled else 1])
 
 
 def test_rollback_retains_core_checkpoint_until_tunnel_restart_succeeds(
@@ -2018,6 +2073,17 @@ def test_final_check_is_compact_and_never_fails_the_installation(installer, caps
     assert "-- Abschlussprüfung nicht möglich (daemon unreachable)" in capsys.readouterr().err
 
 
+def test_isolated_final_check_never_reads_hostwide_doctor(installer, capsys, monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("The isolated service already passed its exact readiness check")
+
+    monkeypatch.setattr(installer, "cli", unexpected_call)
+    installer.final_check(
+        SimpleNamespace(config="c", test_label="com.kirabridge.test.isolated"), "r"
+    )
+    assert "Hostweite Prüfungen beim isolierten Dienst ausgelassen" in capsys.readouterr().err
+
+
 def _evidence_linked_job(installer, monkeypatch, tmp_path, *, extra_active=False):
     config, task_id = _idle_guard_fixture(tmp_path)
     db = sqlite3.connect(tmp_path / "state" / "bridge.sqlite3")
@@ -2278,3 +2344,19 @@ def test_diagnostic_schema_rollback_checks_live_version(installer, tmp_path, mon
     assert journal.read_bytes() == original_journal
     with sqlite3.connect(db) as connection:
         assert connection.execute("SELECT id FROM original_work").fetchall() == [("new-work",)]
+
+
+def test_receipt_history_stays_within_native_reader_budget(installer, tmp_path):
+    record = None
+    for i in range(100):
+        record = {
+            "commit": str(i),
+            "previous": record,
+            "files": {str(n): "a" * 64 for n in range(250)},
+        }
+    assert len(json.dumps(record, indent=2)) > 4 * 1024 * 1024
+    for name in ("current.json", "transaction.json"):
+        path = tmp_path / name
+        installer.jwrite(path, record)
+        assert path.stat().st_size < 4 * 1024 * 1024
+        assert json.loads(path.read_text()) == record

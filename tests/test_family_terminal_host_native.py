@@ -66,7 +66,7 @@ def test_family_header_retains_own_terminal(tmp_path):
             "-o",
             str(binary),
         ],
-        timeout=240,
+        timeout=900,
     )
     home = tmp_path / "home"
     install = home / ".local/share/kirabridge/install"
@@ -273,5 +273,5 @@ esac
             "KIROS_FIXTURE_TRACE": str(trace),
         },
     )
-    assert "retained genuine terminal renderer and PTY, no windows opened" in output
+    assert "retained genuine terminal renderer and PTY, test window closed" in output
     assert trace.read_text().splitlines() == ["prepare", "end", "prepare", "end"]

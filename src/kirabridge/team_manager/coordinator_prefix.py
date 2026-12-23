@@ -43,7 +43,7 @@ def is_coordinator(bridge, principal):
 def is_unambiguous_coordinator(bridge, principal):
     """Like is_coordinator, but closed on an open handoff or several distinct holders.
 
-    Same rule as coordinator_roles._inbox_route: while the role is in transition or
+    Same rule as coordinator_roles._unbound_route: while the role is in transition or
     ambiguous, no automatic hook may fire for anyone.
     """
     db = bridge.store.db

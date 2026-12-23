@@ -126,8 +126,9 @@ spawn models. No automatic infinite conversation or role-changing model action.
 MCP tools: team_create(request), team_list(), team_get(team_id),
 team_set_role(request), team_message_send(request), team_messages(team_id,after,limit),
 team_message_ack(team_id,message_id), team_work_create(request),
-team_work_get(team_id,work_id), team_work_list(team_id,after,limit),
-team_context(team_id), team_work_claim(request), team_work_complete(request),
+team_work_get(team_id,work_id), team_work_list(team_id,after,limit,compact),
+team_context(team_id), team_work_claim(request), team_work_progress(request),
+team_work_complete(request),
 team_work_reprocess(request), team_events(team_id,after,limit).
 Principal always comes from existing authenticated MCP context.
 
@@ -151,3 +152,112 @@ Bounded generated context prioritizes the recipient's oldest pending messages an
 recent shared results. Only included recipient messages receive authenticated
 acknowledgments; an acknowledgment proves receipt of context (which can be
 truncated), not complete semantic reading or successful execution.
+
+
+## Codex thread evidence
+
+`team_coordinator_status(team_id)` and its alias `coordinator_status` include
+[`codex_threads`](contracts/codex-threads.v1.schema.json) and
+`codex_threads_truncated` only for the team owner and current coordinator.
+Read access is sufficient. The list keeps the latest observation per
+principal, source, CLI identity, provider session, thread and generation.
+It returns up to 20 rows ordered by observation time, then work sequence,
+newest first. The flag indicates further distinct rows.
+
+| Field | Evidence |
+| --- | --- |
+| `principal`, `work_id` | Team member and work that supplied the observation |
+| `source` | Stored dispatch route, either `cli` for managed or visible Codex, `native` for the native root, or `unknown` |
+| `cli_session_id` | Bridge identity such as `codex#2` recorded for the same work and generation |
+| `provider_session_id` | Provider session recorded in the team's observation |
+| `thread_id` | Codex CLI records its thread as the provider session. Native sessions need a separate explicit thread ID. Conflicting IDs leave this field empty. |
+| `generation` | Team session generation at claim time, including zero |
+| `observed_at` | Stored observation time in Unix seconds |
+| `live_state` | Always `unknown`. This read neither probes nor resumes a thread. |
+
+Missing identifiers, generation and time are `null`. A historical observation
+does not authorize input or a handoff. Only `candidates` lists eligible targets.
+
+### Session observation rollback
+
+`team_session_observations` keeps its eight columns in their original order
+(`work_id`, `team_id`, `principal`, `session_id`, `agent`, `model`, `model_source`,
+`observed_at`). The releases at `ac9f33c8` and `13b6c58a` insert by position.
+`team_codex_threads` stores an optional row per observation, keyed by `work_id`,
+with a non-null `thread_id`. An observation rejected for a different provider
+session leaves that row unchanged.
+
+For databases opened by the preview at `e5137817`, the corrected version
+copies non-null thread IDs and removes the extra column in one transaction
+before rollback. The original eight-column schema needs no column migration.
+The MCP response schema stays unchanged.
+
+## Worker progress
+
+`team_work_progress` accepts this MCP argument shape.
+
+```json
+{
+  "request": {
+    "team_id": "project",
+    "work_id": "tw-example",
+    "summary": "Waiting for review",
+    "status": "blocked",
+    "idempotency_key": "tw-example-step-1"
+  }
+}
+```
+
+The authenticated assignee needs active team membership and write access.
+The gateway reads the Bridge session from the authenticated header. The
+request cannot supply a session or generation. A manual CLI claim records
+`worker_session` and `session_generation` in the receipt. The same binding
+protects progress, success, failure and idempotent retries. An ended or
+archived identity, changed recorded process generation, team session clear or
+missing legacy binding denies further reports. Historical events remain
+available. Manual accounts without a CLI profile or any issued CLI session
+retain principal authentication and can complete directly.
+
+Manual progress requires `accepted_manual`. Automatic progress requires a
+running Core task, current lease and verified start for the exact thread.
+The supported host-to-thread mapping is `visible_handoffs.codex_return` with
+a matching native CLI or visible terminal binding at dispatch and report time.
+A provider session ID or process start alone cannot authorize a CLI report.
+Core execution and its own completion path remain independent.
+
+Use one printable line
+of up to 240 characters for `summary`. Keep credentials and logs out of the
+shared report. The optional `status` defaults to `progress`. A temporary
+`blocked` report leaves the execution state unchanged.
+
+For targeted `accepted_manual` work, `team_work_get` optionally returns
+`progress_evidence` with exactly five fields. The positive integer `seq`
+identifies the latest work progress event. Its `status` is `progress` or
+`blocked`. The `principal`, `worker_session` and integer `session_generation`
+must still match the active target and the recorded receipt. A subsequent
+team role change or coordinator rebinding invalidates that evidence.
+Missing or invalid evidence omits the field without falling back to an
+earlier event. The field conveys no summary, history or live activity.
+The receipt and work state remain unchanged.
+
+For addressed CLI work with a verified Codex return route, a claim records
+receipt only. The first authenticated `progress` event maps to `started` on
+the return channel. Subsequent `progress` events retain their status.
+A blocker never consumes the first step. The worker request and compact
+view still use `progress` or `blocked`. Each return attempt references the
+source `work_id`, `event_seq` and a digest of the bound destination. Failed
+or uncertain input is never replayed.
+
+One writer serializes freshly reserved events in submission order, including
+reports arriving during an earlier send. The in-memory key expires for input
+after 30 seconds. Each attempt rechecks the route and both session generations.
+The reported status belongs to its source event. A later report or completion
+can already have superseded a blocker. Read `team_work_get` for current state.
+No stored row can recreate a pending attempt.
+
+While work is active, repeating a key with identical fields returns the same
+event sequence. A different payload under that key raises `idempotency_conflict`.
+Use a distinct key per update within each team and worker. The latest report
+appears as `progress` with `seq`, `summary` and `status` in
+`team_work_list(compact=true)`. After completion, earlier reports remain in
+`team_events` as `team.work_progress`.

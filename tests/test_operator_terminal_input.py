@@ -192,16 +192,39 @@ async def test_scoped_status_route_requires_operator_authentication_and_never_en
     app = ApprovalConsole(operator_application(bridge), key)
     rpc = InputRPC()
     rpc.complete()
-    monkeypatch.setattr(app.control_center.service, "rpc", rpc)
+    from kirabridge.operator_platform import MCPClientPool
+
+    # Exercise the actual session owner and peer checks with a synthetic transport.
+    bridge.config.principals["local"].token_env = "TEST_OPERATOR_TOKEN"
+    monkeypatch.setenv("TEST_OPERATOR_TOKEN", "local-test-" + "x" * 40)
+    connections = []
+
+    async def connect(pool, peer):
+        assert peer.id == "daemon"
+        connections.append(pool)
+
+    async def call(pool, server, name, args):
+        assert server == "daemon" and connections == [pool]
+        return SimpleNamespace(structuredContent=await rpc(name, args), isError=False)
+
+    monkeypatch.setattr(MCPClientPool, "connect", connect)
+    monkeypatch.setattr(MCPClientPool, "call", call)
     headers = {"Authorization": "Bearer " + signed_token(key, "session"), "Origin": ORIGIN}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
         route = "/api/control/terminal/input/intent-1"
         assert (await client.get(route)).status_code == 401
+        assert not connections and not rpc.calls
         response = await client.get(route, headers=headers)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json()["task"]["state"] == "completed"
     assert not any(name == "action_request" for name, _ in rpc.calls)
+    assert [name for name, _ in rpc.calls] == [
+        "task_get",
+        "completion_receive",
+        "task_get",
+        "completion_ack",
+    ]
 
 
 @pytest.mark.parametrize(

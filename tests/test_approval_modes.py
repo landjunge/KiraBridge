@@ -180,3 +180,30 @@ async def test_real_stdio_automatic_mode_and_optional_token(tmp_path):
         for tool in tools:
             if tool.name in {"task_submit", "clipboard_read", "clipboard_write"}:
                 assert "approval" not in tool.inputSchema.get("required", [])
+
+
+@pytest.mark.parametrize(
+    "level,legacy,expected",
+    [
+        ("full", "manual", "automatic"),
+        ("ask", "automatic", "manual"),
+        ("medium", "automatic", "manual"),
+        (None, "automatic", "automatic"),
+    ],
+)
+def test_operator_and_connector_report_effective_default(bridge, config, level, legacy, expected):
+    from kirabridge.grok_connector.administration import ConnectorAdministration
+    from kirabridge.operator_actions import OperatorTaskDecisions
+    from kirabridge.readiness import ReadinessInput, readiness
+
+    policy = config.principals["local"]
+    policy.permission_level = level
+    policy.approval_mode = legacy
+    admin = ConnectorAdministration(lambda: config)
+    config.principals[admin.settings().principal] = policy
+    operator = OperatorTaskDecisions(bridge.tasks, bridge.store, lambda: config)
+    assert bridge.health("local")["approval_mode"] == expected
+    assert readiness(bridge, "local", ReadinessInput())["approval_mode"] == expected
+    assert operator.listing()["approval_modes"]["local"] == expected
+    assert admin.status()["task_approval_mode"] == expected
+    assert policy.approval_mode == legacy

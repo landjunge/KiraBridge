@@ -13,8 +13,9 @@ from conftest import request
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.config import load_config
 from kirabridge.bridge_core.models import BridgeError, canonical
-from kirabridge.operations_service import OperationsService, installed_source_sha, replace_section
+from kirabridge.operations_service import OperationsService, replace_section
 from kirabridge.operator_application import operator_application
+from kirabridge.readiness import runtime_snapshot
 from kirabridge.task_manager.store import SCHEMA_VERSION
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX ownership and launchd supervisor")
@@ -67,13 +68,7 @@ def operations(config, tmp_path):
         state.health = {
             **bridge.health("local"),
             "dispatcher_active": True,
-            "runtime": {
-                **bridge.runtime,
-                "instance_id": "restarted-" + str(len(state.commands)),
-                "config_sha256": loaded._source_sha256,
-                "effective_config_sha256": loaded._effective_sha256,
-                "source_tree_sha256": installed_source_sha(),
-            },
+            "runtime": runtime_snapshot(loaded),
         }
         return 0, "", ""
 
@@ -507,11 +502,15 @@ async def test_unfinished_team_result_blocks_restart_and_keeps_config(operations
     assert rig.bridge.store.maintenance_state() is None
 
 
-def external_wait(rig, state="confirmed"):
+def external_wait(rig, state="confirmed", *, running=False):
     from test_activation_queries import authenticated_delivery
 
     message_id, receipt = authenticated_delivery(rig.bridge)
     rig.bridge.messages.ack("other", message_id, receipt)
+    if not running:
+        # A standalone external wait must not leave the synthetic receiver running.
+        with rig.bridge.store.transaction():
+            rig.bridge.message_receiver._finish(message_id, "completed", {})
     rig.bridge.store.db.execute(
         "INSERT INTO visible_handoffs VALUES('external-wait','local','other','hash','{}',"
         "?,?,1,1,'{}')",
@@ -604,15 +603,20 @@ async def test_principal_grant_never_bypasses_bridge_work_or_partial_native_inpu
 
     rig = operations
     message_id = external_wait(
-        rig, state=work if work in {"inserting", "submitting", "return_sent"} else "confirmed"
+        rig,
+        running=work == "running-job",
+        state=work if work in {"inserting", "submitting", "return_sent"} else "confirmed",
     )
     if work == "queued-task":
         rig.bridge.prepare(
             "local", request("file.list", {"path": rig.bridge.config.principals["local"].roots[0]})
         )
     elif work == "running-job":
-        rig.bridge.store.db.execute(
-            "INSERT INTO message_jobs(message_id,state) VALUES(?,'running')", (message_id,)
+        assert (
+            rig.bridge.store.db.execute(
+                "SELECT state FROM message_jobs WHERE message_id=?", (message_id,)
+            ).fetchone()[0]
+            == "running"
         )
     elif work == "team-result":
         processing_result_fixture(rig.bridge.store)

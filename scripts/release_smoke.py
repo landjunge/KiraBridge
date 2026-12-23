@@ -89,7 +89,117 @@ def _checksums(root, entries):
             raise RuntimeError("Package checksum mismatch")
 
 
-def package_contract(artifacts, folder, target):
+def _server_archive(bundle, root, pin, names, sums):
+    """Both modes use the same tar writer. Check the outer inventory too."""
+    sidecar = hashlib.sha256(bundle.read_bytes()).hexdigest() + "  " + bundle.name + "\n"
+    if (
+        root.name != f"KiraBridge-{pin['version']}-Linux-x86_64"
+        or bundle.name != root.name + ".tar.gz"
+        or (bundle.parent / (bundle.name + ".sha256")).read_text() != sidecar
+        or (bundle.parent / "SHA256SUMS").read_text()
+        != sidecar + pin["license_sha256"] + "  LICENSE\n"
+        or pin.get("role") != "linux-server"
+        or pin.get("service") != "systemd-user"
+        or pin.get("desktop_gui") != "unavailable"
+        or pin.get("gui_parity") is not False
+        or {"wheel", "platforms", "native_apps", "tollgate", "threaddesk"} & pin.keys()
+    ):
+        raise RuntimeError("Expected explicit Linux server artifacts")
+    files = pin["files"]
+    required = {
+        "LICENSE",
+        "payload/LICENSE",
+        "install.sh",
+        "installer/install.py",
+        "payload/pyproject.toml",
+        "payload/uv.lock",
+        "payload/src/kirabridge/release-versions.json",
+    }
+    required.update(
+        "payload/integrations/chat-events/" + n
+        for n in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock")
+    )
+    if (
+        not required <= files.keys()
+        or sums.keys() != files.keys() | {"release.json"}
+        or {root.name + "/" + n for n in [*sums, "SHA256SUMS"]} != set(names)
+        or any(not (root / n).stat().st_size for n in required)
+    ):
+        raise RuntimeError("Incomplete Linux server inventory")
+    payload = root / "payload"
+    source = json.loads((payload / "src/kirabridge/release-versions.json").read_text())
+    project = tomllib.loads((payload / "pyproject.toml").read_text())["project"]
+    packages = tomllib.loads((payload / "uv.lock").read_text())["package"]
+    (host,) = [p for p in packages if p["name"] == "kirabridge"]
+    if (
+        source.get("schema") != "kirabridge.release-versions.v1"
+        or not source["version"] == project["version"] == host["version"] == pin["version"]
+        or project["license"] != pin["license"]
+        or "pypdf>=6.19,<7" not in project["dependencies"]
+        or {"name": "pypdf"} not in host["dependencies"]
+        or sum(p["name"] == "pypdf" and bool(p.get("version")) for p in packages) != 1
+    ):
+        raise RuntimeError("Linux version, license or PDF runtime mismatch")
+    cli = pin.get("kiros", {})
+    path = cli.get("wheel", "")
+    commit = cli.get("commit", "")
+    if (
+        not re.fullmatch(r"kiros/kiros-[A-Za-z0-9_.]+-py3-none-any\.whl", path)
+        or {n for n in files if n.endswith(".whl")} != {path}
+        or not re.fullmatch("[0-9a-f]{40}", commit)
+        or commit == "0" * 40
+        or source["repositories"]["KIROS"] != commit
+        or f"--linux-kiros '{commit}'" not in (root / "install.sh").read_text()
+    ):
+        raise RuntimeError("Invalid Linux KirOS binding")
+    with zipfile.ZipFile(root / path) as wheel:
+        (metadata,) = [n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")]
+        meta = email.message_from_bytes(wheel.read(metadata))
+        if meta["Name"] != "kiros" or path != f"kiros/kiros-{meta['Version']}-py3-none-any.whl":
+            raise RuntimeError("Unexpected Linux CLI wheel")
+
+
+def _server_receipt(installed, pin, python):
+    receipt = installed / "release.json"
+    launcher = installed / ".venv/bin/kiros"
+    expected = {
+        k: pin[k]
+        for k in (
+            "commit",
+            "source_commit",
+            "role",
+            "version",
+            "service",
+            "desktop_gui",
+            "gui_parity",
+        )
+    }
+    if receipt.is_symlink() or launcher.is_symlink() or not launcher.is_file():
+        raise RuntimeError("Unsafe Linux receipt or launcher")
+    expected.update(
+        kiros=pin["kiros"]["commit"],
+        kiros_wheel_sha256=pin["files"][pin["kiros"]["wheel"]],
+        kiros_launcher_sha256=hashlib.sha256(launcher.read_bytes()).hexdigest(),
+    )
+    saved = json.loads(receipt.read_text())
+    if any(saved.get(k) != v for k, v in expected.items()):
+        raise RuntimeError("Linux installation receipt mismatch")
+    _checksums(
+        installed,
+        {
+            n.removeprefix("payload/"): v
+            for n, v in pin["files"].items()
+            if n == "payload/uv.lock" or n.startswith("payload/integrations/chat-events/")
+        },
+    )
+    packages = tomllib.loads((installed / "uv.lock").read_text())["package"]
+    (pdf,) = [p["version"] for p in packages if p["name"] == "pypdf"]
+    if run([python, "-I", "-c", "import pypdf; print(pypdf.__version__)"]).stdout.strip() != pdf:
+        raise RuntimeError("Linux PDF runtime mismatch")
+    return expected, pdf
+
+
+def package_contract(artifacts, folder, target, *, server=False):
     candidates = list(artifacts.glob("KiraBridge-*-" + target + ".tar.gz"))
     if target.startswith("Darwin-") and (artifacts / "KiraBridge-macos.tar.gz").exists():
         candidates.append(artifacts / "KiraBridge-macos.tar.gz")
@@ -126,7 +236,14 @@ def package_contract(artifacts, folder, target):
         raise RuntimeError("Invalid release pin")
     if pin.get("platform", target) != target or target not in pin.get("platforms", [target]):
         raise RuntimeError("Package platform does not match this host")
+    if server and (
+        target != "Linux-x86_64"
+        or pin.get("platform") != target
+        or not {"commit", "source_commit", "license", "license_sha256"} <= pin.keys()
+    ):
+        raise RuntimeError("Explicit Linux server identity required")
     pin["source_commit"] = commit
+    sums = {}
     checksums = pin.get("files", {})
     if (extracted / "SHA256SUMS").exists():
         rows = [
@@ -160,6 +277,11 @@ def package_contract(artifacts, folder, target):
     if separate_license:
         assert (artifacts / "LICENSE").read_bytes() == license_bytes
     wheels = list(artifacts.glob("*.whl"))
+    if server:
+        if wheels:
+            raise RuntimeError("Host wheel in server output")
+        _server_archive(bundle, extracted, pin, names, sums)
+        return bundle, extracted, pin, separate_license
     if len(wheels) != 1:
         raise RuntimeError("Expected one release wheel")
     with zipfile.ZipFile(wheels[0]) as wheel:
@@ -249,14 +371,18 @@ def wait_for_dispatcher(base, port, process, dispatcher_log, *, timeout=30):
     raise RuntimeError("Isolated dispatcher did not reach authenticated readiness before timeout")
 
 
-def smoke(artifacts: Path):
+def smoke(artifacts: Path, *, server=False):
     target = platform.system() + "-" + platform.machine()
     with tempfile.TemporaryDirectory(prefix="kirabridge-release-") as tmp:
         folder = Path(tmp).resolve()
-        bundle, extracted, pin, separate_license = package_contract(artifacts, folder, target)
+        bundle, extracted, pin, separate_license = package_contract(
+            artifacts, folder, target, server=server
+        )
         installed = folder / "isolated-runtime"
         command, python, _ = preparation(extracted, installed, folder, pin, target)
         run(command, input="yes\n")
+        if server:
+            receipt, pdf = _server_receipt(installed, pin, python)
         config = folder / "isolated-config/config.toml"
         workspace = folder / "project"
         with socket.socket() as listener:
@@ -347,13 +473,21 @@ def smoke(artifacts: Path):
             "new_chatgpt_account_call": "not performed",
             "real_user_service_manager": "not exercised",
         }
-        (artifacts / ("smoke-" + target + ".json")).write_text(
-            json.dumps(evidence, indent=2) + "\n"
-        )
+        if server:
+            del evidence["license_in_bundle_payload_wheel_and_separate_asset"]
+            evidence.update(
+                license_in_bundle_payload_and_separate_asset=separate_license,
+                linux_server_receipt=receipt,
+                pypdf=pdf,
+            )
+        prefix = "smoke-linux-server-" if server else "smoke-"
+        (artifacts / (prefix + target + ".json")).write_text(json.dumps(evidence, indent=2) + "\n")
         print(json.dumps(evidence, indent=2))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("artifacts", type=Path)
-    smoke(parser.parse_args().artifacts.absolute())
+    parser.add_argument("--target", choices=("host", "linux-server"), default="host")
+    args = parser.parse_args()
+    smoke(args.artifacts.absolute(), server=args.target == "linux-server")

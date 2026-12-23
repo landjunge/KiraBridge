@@ -25,8 +25,10 @@ class Store:
             CREATE TABLE tasks (id TEXT PRIMARY KEY, args TEXT, error TEXT);
             CREATE TABLE team_work (id TEXT PRIMARY KEY, title TEXT, state TEXT,
                 assignee TEXT, core_task_id TEXT, evidence TEXT, error TEXT,
-                created REAL, started REAL, finished REAL, seq INTEGER);
-            CREATE TABLE team_sessions (work_id TEXT, cwd TEXT);
+                created REAL, started REAL, finished REAL, seq INTEGER,
+                team_id TEXT DEFAULT 'team');
+            CREATE TABLE team_sessions (work_id TEXT, cwd TEXT,
+                team_id TEXT DEFAULT 'team', principal TEXT DEFAULT 'qwen');
             """
         )
 
@@ -293,3 +295,62 @@ def test_entry_text_carries_every_field_the_next_agent_asked_for(tmp_path):
         assert marker in text
     assert "[LIVE-RESUME] KiraBridge" in text
     assert "codex" in text and "Weitermachen" in text
+
+
+def test_targeted_work_age_uses_the_public_manual_state():
+    store = Store()
+    for phase in ("queued", "accepted"):
+        for age in (60, 7200):
+            store.work(
+                f"{phase}-{age}", title=phase, state=phase + "_targeted", cwd=PROJECT, age=age
+            )
+    store.work("done", title="done", state="completed", cwd=PROJECT, age=7200)
+    store.flush()
+    before = store.db.total_changes
+    found = {row["id"]: (row["state"], row["stale"]) for row in orders(store)}
+    assert found == {
+        "queued-60": ("queued_manual", False),
+        "queued-7200": ("queued_manual", True),
+        "accepted-60": ("accepted_manual", False),
+        "accepted-7200": ("accepted_manual", True),
+        "done": ("completed", False),
+    }
+    assert store.db.total_changes == before
+
+
+def test_manual_claim_changes_phase_without_using_session_or_elapsed_time():
+    store = Store()
+    for work_id in ("a", "b"):
+        store.work(work_id, title="Same", state="queued_targeted", cwd=PROJECT)
+    store.flush()
+
+    def phase():
+        return rp.resume_for("KiraBridge", base_row(), orders(store))["phase_sha256"]
+
+    queued = phase()
+    store.db.execute("UPDATE team_work SET state='accepted_targeted' WHERE id='a'")
+    accepted = phase()
+    assert accepted != queued
+    store.db.execute(
+        "UPDATE team_work SET started=1, evidence=? WHERE id='a'",
+        (json.dumps({"worker_session": "codex#2"}),),
+    )
+    assert phase() == accepted
+    store.db.execute("UPDATE team_work SET state='accepted_targeted' WHERE id='b'")
+    assert phase() not in {queued, accepted}
+
+
+def test_project_session_requires_exact_work_team_and_assignee():
+    store = Store()
+    store.work("target", title="Same", state="queued_targeted")
+    store.db.executemany(
+        "INSERT INTO team_sessions(work_id,cwd,team_id,principal) VALUES(?,?,?,?)",
+        [
+            ("other", PROJECT, "team", "qwen"),
+            ("target", PROJECT, "foreign", "qwen"),
+            ("target", PROJECT, "team", "other"),
+        ],
+    )
+    assert orders(store) == []
+    store.db.execute("INSERT INTO team_sessions(work_id,cwd) VALUES(?,?)", ("target", PROJECT))
+    assert [item["id"] for item in orders(store)] == ["target"]

@@ -94,6 +94,7 @@ class TerminalManager:
         env: dict | None = None,
         stdin: bytes | None = None,
         line_callback: Callable[[str], Awaitable[None]] | None = None,
+        strict_event_utf8: bool = False,
         allow_any_executable: bool = False,
         before_spawn: Callable[[], None] | None = None,
     ) -> dict:
@@ -149,6 +150,12 @@ class TerminalManager:
                 )
             raise
 
+        def decode_event(raw):
+            try:
+                return raw.decode("utf-8", errors="strict" if strict_event_utf8 else "replace")
+            except UnicodeDecodeError as exc:
+                raise UncertainExecution("agent_protocol", "Invalid event encoding") from exc
+
         async def drain(reader, buffer, events=False):
             pending = bytearray()
             while chunk := await reader.read(65536):
@@ -178,11 +185,11 @@ class TerminalManager:
                     for line in lines:
                         if len(line) > 1048576:
                             raise BridgeError("agent_protocol", "Agent event exceeds byte limit")
-                        await line_callback(line.decode("utf-8", errors="replace"))
+                        await line_callback(decode_event(line))
                     if len(pending) > 1048576:
                         raise BridgeError("agent_protocol", "Agent event exceeds byte limit")
             if events and pending and line_callback:
-                await line_callback(pending.decode("utf-8", errors="replace"))
+                await line_callback(decode_event(pending))
             if self.live_logs is not None:
                 self._record_live_output(session, "stdout" if events else "stderr", b"", final=True)
 

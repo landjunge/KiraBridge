@@ -139,10 +139,13 @@ else:
 with Path("verified-worker-invocations.jsonl").open("a") as ledger:
     ledger.write(json.dumps({{"principal":{principal!r},"subject":subject,"result":answer}})+"\\n")
 Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(answer, encoding="utf-8")
+reply_id = "answer-" + Path(sys.argv[sys.argv.index("--output-last-message")+1]).parent.name
 for event in [
     {{"type":"thread.started","thread_id":{SESSION[principal]!r}}},
     {{"type":"turn.started"}},
-    {{"type":"item.completed","item":{{"type":"agent_message","text":answer}}}},
+    {{"type":"item.started","item":{{"type":"agent_message","phase":"final_answer","id":reply_id}}}},
+    {{"type":"item.completed","item":{{"type":"agent_message","phase":"final_answer",
+        "id":reply_id,"text":answer}}}},
     {{"type":"turn.completed"}}
 ]:
     print(json.dumps(event),flush=True)

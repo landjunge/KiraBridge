@@ -1,6 +1,8 @@
 """Local browser authentication and real durable team operations, without models."""
 
 import json
+import shutil
+import subprocess
 
 import httpx
 import pytest
@@ -406,3 +408,152 @@ async def test_browser_rejects_oversized_duplicate_nonobject_and_unknown_json(te
             await client.post(endpoint, headers=request_headers, content=oversized)
         ).status_code == 413
     assert team_bridge.store.db.execute("SELECT count(*) FROM team_messages").fetchone()[0] == 0
+
+
+def test_message_form_attempts_once_without_retaining_a_pending_intent():
+    from kirabridge.team_console import JAVASCRIPT
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed for the team form behavior")
+    script = JAVASCRIPT[JAVASCRIPT.index("async function api(") : JAVASCRIPT.index("function key(")]
+    script += JAVASCRIPT[
+        JAVASCRIPT.index("async function mutate(") : JAVASCRIPT.index('$("create-team").addEvent')
+    ]
+    script += r"""
+const assert = require("node:assert/strict");
+let busy = false, uncertain = false, seen;
+const pendingIntents = {}, localStorage = {getItem: () => ""};
+const fields = {"message-body": {}, "message-reply": {}};
+const $ = key => fields[key], t = key => key, notice = key => {seen = key;};
+const fail = code => ({code}), loadSelected = async () => {};
+const form = {id: "send-message", disabled: false};
+(async () => {
+  for (const [outcome, label] of [
+    ["waking", "messageAttempt"], ["failed", "messageFailed"],
+    [undefined, "messageLogged"], ["disconnect", "messageUnknown"]
+  ]) {
+    let calls = 0;
+    $("message-body").value = "one attempt";
+    $("message-reply").value = "reference";
+    global.fetch = async (path, options) => {
+      calls++;
+      assert.equal(options.redirect, "error");
+      assert.equal(JSON.parse(options.body).idempotency_key, "fresh");
+      if (outcome === "disconnect") throw Error("offline");
+      return {ok: true, json: async () => ({wake_state: outcome})};
+    };
+    await mutate(form, "/api/team/test/messages", {idempotency_key: "fresh"});
+    assert.equal(calls, 1);
+    assert.equal(seen, label);
+    assert.equal($("message-body").value, "");
+    assert.equal($("message-reply").value, "");
+    assert.deepEqual(pendingIntents, {});
+    assert.equal(form.disabled || busy || uncertain, false);
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script], check=True, timeout=10)
+
+
+async def test_local_console_never_supplies_a_target_session(team_bridge):
+    from kirabridge.team_manager.models import TeamWorkClaim
+
+    new_team(team_bridge)
+    sid, secret = issue(team_bridge.store, "local", "codex")
+    item = team_bridge.teams.delegate(
+        "grok",
+        TeamWorkCreate(
+            team_id="test-team",
+            assignee="local",
+            assignee_session=sid,
+            title="Addressed",
+            body="Only this window",
+            idempotency_key="target",
+        ),
+    )
+    endpoint = "/api/team/test-team/work/" + item["id"]
+    async with browser(team_bridge) as client:
+        for state, action, fields in (
+            ("queued_manual", "claim", {}),
+            ("accepted_manual", "complete", {"result": "wrong window"}),
+        ):
+            page = await client.get("/api/team/test-team/work", headers=headers())
+            row = page.json()["work"][0]
+            assert row["assignee_session"] == sid and row["state"] == state
+            assert secret not in page.text
+            response = await client.post(
+                endpoint + "/" + action,
+                headers=headers(),
+                json={"idempotency_key": "browser-" + action, **fields},
+            )
+            assert response.json()["error"] == "session_unauthorized"
+            assert (await client.get(endpoint, headers=headers())).json() == row
+            if action == "claim":
+                team_bridge.teams.work_claim(
+                    "local",
+                    TeamWorkClaim(team_id="test-team", work_id=item["id"], idempotency_key="cli"),
+                    session=sid,
+                )
+
+
+def test_render_work_displays_target_as_text_and_only_offers_local_inbox_actions():
+    from kirabridge.team_console import JAVASCRIPT
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed for the team work DOM probe")
+    script = JAVASCRIPT[: JAVASCRIPT.index("function notice(")]
+    script += JAVASCRIPT[
+        JAVASCRIPT.index("function members(") : JAVASCRIPT.index("function selectOptions(")
+    ]
+    script += JAVASCRIPT[
+        JAVASCRIPT.index("function detail(") : JAVASCRIPT.index("function renderMessages(")
+    ]
+    script += r"""
+const assert = require("node:assert/strict");
+const document = {
+  createElement: tag => ({
+    tag, children: [], append(...items) {this.children.push(...items)},
+    replaceChildren() {this.children = []}, addEventListener() {},
+    set innerHTML(_) {throw Error("unexpected HTML")}
+  }),
+  getElementById: () => root
+};
+const root = document.createElement("div");
+catalog = {principal: "local"};
+current = {members: {local: "worker"}};
+function check(row, action) {
+  workRows.set(1, {id: 1, title: "Work", assigned_by: "lead", assignee: "local", ...row});
+  renderWork();
+  assert.equal(root.children.length, 1);
+  const items = root.children[0].children;
+  const target = items.find(x => x.className === "work-target");
+  if (row.assignee_session != null) {
+    const label = language === "de" ? "Zielsitzung" : "Target session";
+    assert.equal(target.textContent, label + " · " + row.assignee_session);
+    assert.ok(items.indexOf(target) < items.findIndex(x => x.tag === "details"));
+  } else assert.equal(target, undefined);
+  assert.deepEqual(items.filter(x => ["button", "form"].includes(x.tag)).map(x => x.tag),
+                   action ? [action] : []);
+}
+for (language of ["de", "en"]) {
+  for (const [state, action] of [["queued_manual","button"], ["accepted_manual","form"]]) {
+    for (const assignee_session of ["codex#1", "codex#2", "<b>literal</b>"]) {
+      check({state, assignee_session});
+    }
+    check({state, assignee:"codex", assignee_session:"codex#3"});
+    check({state, assignee:"codex"});
+    check({state}, action);
+    check({state, assignee_session:null}, action);
+    check({state, core_task_id:"automatic"});
+    check({state, evidence:{worker_session:"codex#1"}});
+    current.members.local = "observer";
+    check({state});
+    current.members.local = "worker";
+  }
+  check({state:"completed", assignee_session:"codex#1", result:"ok"});
+  check({state:"queued"});
+}
+"""
+    subprocess.run([node, "-"], input=script, text=True, check=True, timeout=10)

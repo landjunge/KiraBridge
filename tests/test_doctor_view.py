@@ -346,3 +346,32 @@ def test_opencode_http_agent_is_reported_as_a_configured_server():
         ("info", "Anmeldungen werden nicht getestet"),
     ]
     assert section["items"][0]["detail"] == "http://127.0.0.1:58836"
+
+
+def test_relay_denial_overrides_recent_success_without_showing_url(tmp_path):
+    relay, log = relay_files(tmp_path, success_age=20)
+    prior = doctor.last_relay_success(log)
+    with log.open("a") as stream:
+        stream.write(
+            '2026-12-14 05:40:00,1 INFO HTTP Request: POST https://secret/api "HTTP/1.1 401"\n'
+        )
+    section = doctor.threaddesk_section(
+        threaddesk_config(tmp_path),
+        {},
+        None,
+        services={doctor.RELAY_LABEL: (99, 0)},
+        relay_config=relay,
+        relay_log=log,
+    )
+    assert doctor.last_relay_success(log) == prior
+    assert statuses(section)[-1] == ("warn", "Server lehnt Relay-Zugriff ab")
+    assert section["items"][-1]["detail"] == "HTTP 401"
+    assert "secret" not in str(section)
+
+
+@pytest.mark.parametrize("kind", ["openrouter_api", "grok_api"])
+def test_api_is_not_a_missing_executable(kind):
+    config = SimpleNamespace(agents={"profile": SimpleNamespace(kind=kind)})
+    section = doctor.agents_section(config, {"agents": [{"id": "profile"}]})
+    assert statuses(section)[0] == ("info", "Profile")
+    assert section["items"][0]["detail"] == "API konfiguriert"

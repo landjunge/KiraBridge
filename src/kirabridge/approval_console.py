@@ -83,6 +83,7 @@ class ApprovalConsole:
                 Route("/networkpunkt.css", self.asset),
                 Route("/center.js", self.asset),
                 Route("/center-showboxes.mjs", self.asset),
+                Route("/showbox-active-help.mjs", self.asset),
                 Route("/showbox.mjs", self.asset),
                 Route("/showbox.css", self.asset),
                 Route("/showbox-panel.mjs", self.asset),

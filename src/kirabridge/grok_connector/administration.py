@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.grok_connector import effective_settings, state_dir
 from kirabridge.grok_connector.auth_store import OAuthStore
+from kirabridge.permissions import default_approval_mode
 
 
 class ConnectorAdministration:
@@ -54,7 +55,7 @@ class ConnectorAdministration:
             "mobile_app_call": "unverified",
             "eve_voice_tools": "unverified",
             "principal_configured": policy is not None,
-            "task_approval_mode": policy.approval_mode if policy else "unknown",
+            "task_approval_mode": default_approval_mode(policy) if policy else "unknown",
             "capabilities": policy.capabilities if policy else [],
             "pending": [],
             "authorization": None,

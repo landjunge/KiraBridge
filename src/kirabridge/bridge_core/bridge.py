@@ -12,6 +12,11 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.application_tasks import (
+    ETC_INPUTS,
+    LogicControlInput,
+    LogicProjectGenerateInput,
+)
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -40,6 +45,10 @@ from kirabridge.bridge_core.models import (
     ThreadDeskKnowledgeInput,
     ThreadDeskManageInput,
     ThreadDeskReadInput,
+    TollGateAdmissionInput,
+    TollGateBudgetPolicyInput,
+    TollGateWorkerBudgetInput,
+    TollGateWorkerBudgetSetInput,
     WorkflowStopInput,
     WriteInput,
 )
@@ -58,11 +67,14 @@ from kirabridge.message_manager import MessageManager
 from kirabridge.message_manager.receiver import MessageReceiver
 from kirabridge.midi_operations import MIDI_INPUTS, MidiOperations
 from kirabridge.permissions import (
-    LEVELS,
     direct_terminal_required,
-    level_for,
+    permission_overview,
     state_exclusions,
     visible_execution,
+)
+from kirabridge.platform_adapters.macos.control_models import (
+    ApplicationTargetInput,
+    FourAllPassSectionInput,
 )
 from kirabridge.platform_adapters.macos.status import PlatformStatusInput
 from kirabridge.platform_adapters.macos.system_identity import installed_native_contract
@@ -98,6 +110,7 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **ETC_INPUTS,
     **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
@@ -105,6 +118,8 @@ INPUTS = {
     **ACTION_INPUTS,
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
+    "logic.control": LogicControlInput,
+    "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
     "queue.control": QueueControl,
@@ -152,6 +167,15 @@ INPUTS = {
     "overview.refresh": LiveOverviewInput,
     "workflow.stop": WorkflowStopInput,
     "agent.status": EmptyInput,
+    "tollgate.admission.status": EmptyInput,
+    "tollgate.admission.set_frozen": TollGateAdmissionInput,
+    "tollgate.budget.status": EmptyInput,
+    "tollgate.budget.set_policy": TollGateBudgetPolicyInput,
+    "tollgate.worker_budget.status": TollGateWorkerBudgetInput,
+    "fourallpass.vault.lock": ApplicationTargetInput,
+    "fourallpass.section.open": FourAllPassSectionInput,
+    "fourallpass.show": EmptyInput,
+    "tollgate.worker_budget.set_limit": TollGateWorkerBudgetSetInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
     "admin.execute": TerminalInput,
@@ -184,6 +208,7 @@ class Bridge:
 
         self.handoffs = HandoffManager(self, peer=handoff_peer)
         self.security = SecurityManager(config, self.store)
+        self.logic_lock = asyncio.Lock()
         from kirabridge.file_transfer.authorization import TransferAuthorization
         from kirabridge.file_transfer.repository import TransferRepository
         from kirabridge.file_transfer.service import FileTransferService
@@ -224,6 +249,11 @@ class Bridge:
             self.agents = native_routed_manager(self, routing_guard)
         else:
             self.agents = AgentManager(config, self.terminal)
+        from kirabridge.agent_manager.openrouter import bridge_scoped_credentials
+
+        self.agents.adapters["openrouter_api"].scoped_credentials = bridge_scoped_credentials(
+            config, self.store, self.security
+        )
         from kirabridge.configured_workflow import configured_workflow_control
 
         self.workflow_control = configured_workflow_control(self)
@@ -418,6 +448,12 @@ class Bridge:
         self.teams = TeamManager(self)
         self.messages.coordinator_resolver = self.teams.coordinator_roles.resolve_global
         self.agents.qwen_session_guard = self.teams.qwen_session_proof
+        self.kiros_openrouter_authority = None
+        if self.config.workflow_control.openrouter_workers:
+            from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
+
+            self.kiros_openrouter_authority = KirosOpenRouterAuthority(self)
+            self.kiros_openrouter_authority.attach(self.agents.adapters["openrouter_api"])
         self.messages.voice_policy.teams = self.teams
         self.team_dispatcher = TeamDispatcher(self)
         from kirabridge.queue_management import QueueManager
@@ -465,23 +501,38 @@ class Bridge:
         approval: str = "",
         *,
         completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, approval, completion_target=completion_target
+                principal,
+                request,
+                approval,
+                completion_target=completion_target,
+                credential_session=credential_session,
             )
         except BridgeError as exc:
             self.rejection(principal, request, exc)
             raise
 
     def prepare(
-        self, principal: str, request: TaskRequest, *, completion_target: str | None = None
+        self,
+        principal: str,
+        request: TaskRequest,
+        *,
+        completion_target: str | None = None,
+        credential_session: str | None = None,
     ) -> dict:
         try:
             self.validate(request)
             return self.tasks.enqueue(
-                principal, request, "", pending=True, completion_target=completion_target
+                principal,
+                request,
+                "",
+                pending=True,
+                completion_target=completion_target,
+                credential_session=credential_session,
             )
         except BridgeError as exc:
             self.rejection(principal, request, exc)
@@ -513,10 +564,12 @@ class Bridge:
         """
         policy = self.security.principal(principal, "bridge.health")
         from kirabridge.discovery import snapshot
-        from kirabridge.permissions import automatic_for, permission_summary
+        from kirabridge.permissions import permission_summary
         from kirabridge.terminal_access import terminal_access
         from kirabridge.workplan_loop import availability as workplan_availability
 
+        overview = permission_overview(policy)
+        automatic = overview["approval_mode"] == "automatic"
         result = {
             "name": "KiraBridge",
             "discovery": snapshot(self, principal),
@@ -540,18 +593,14 @@ class Bridge:
                 "mode": "durable_inbox_with_waiting_consumer",
                 "unsolicited_chatgpt_wakeup": "unavailable_on_current_transport",
             },
-            "local_approval_url": LOCAL_APPROVAL_URL,
-            "approval_mode": policy.approval_mode,
-            "permission_level": level_for(policy),
-            "permission_label": LEVELS[level_for(policy)],
+            **({"local_approval_url": LOCAL_APPROVAL_URL} if not automatic else {}),
+            **overview,
             "permission_detail": permission_summary(self.config, principal),
-            "approval_required": not automatic_for(policy, "terminal.execute"),
+            "approval_required": not automatic,
             "approval_required_scope": (
                 "default execution; inspect each operation permission_decision"
             ),
-            "effective_approval_mode": "automatic"
-            if automatic_for(policy, "terminal.execute")
-            else "per_operation",
+            "effective_approval_mode": "automatic" if automatic else "per_operation",
             "session_input_policy": self.config.session_input_policy.model_dump(),
             "terminal_access": terminal_access(self.config, principal),
             "automatic_operations": policy.automatic_operations,
@@ -838,6 +887,18 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation == "logic.control":
+            from kirabridge.application_tasks import execute_logic_control
+
+            return await execute_logic_control(self, task, args, running)
+        if operation == "logic.project_generate":
+            from kirabridge.application_tasks import execute_logic_project_generate
+
+            return await execute_logic_project_generate(self, task, args, scope, running)
+        if operation in ETC_INPUTS:
+            from kirabridge.application_tasks import execute_etc_control
+
+            return await execute_etc_control(self, task, operation, args, running)
         if operation in WINDOWS_KEYBOARD_INPUTS:
             return await self.windows_keyboard.execute(task, args, running, progress)
         if operation in WINDOWS_WINDOW_INPUTS:
@@ -846,6 +907,31 @@ class Bridge:
             return await self.windows_apps.execute(task, args, running, progress)
         if operation in WINDOWS_CONSOLE_INPUTS:
             return await self.windows_console.execute(task, args, running, progress)
+        if operation in {"tollgate.admission.status", "tollgate.admission.set_frozen"}:
+            from kirabridge.agent_manager.tollgate_gate import admission_state
+
+            requested = args.frozen if operation == "tollgate.admission.set_frozen" else None
+            await running({"evidence_type": "tollgate_admission", "operation": operation})
+            return await asyncio.to_thread(
+                admission_state, self.config.workflow_control, frozen=requested
+            )
+        if operation == "tollgate.budget.status":
+            from kirabridge.agent_manager.tollgate_gate import read_budget_status
+
+            await running({"evidence_type": "tollgate_budget_query"})
+            return await asyncio.to_thread(read_budget_status, self.config.workflow_control)
+        if operation == "tollgate.budget.set_policy":
+            from kirabridge.agent_manager.tollgate_gate import write_budget_policy
+
+            await running({"evidence_type": "tollgate_budget_policy_update"})
+            return await asyncio.to_thread(
+                write_budget_policy, self.config.workflow_control, args.model_dump()
+            )
+        if operation in {"tollgate.worker_budget.status", "tollgate.worker_budget.set_limit"}:
+            from kirabridge.agent_manager.tollgate_gate import worker_budget
+
+            await running({"evidence_type": "tollgate_worker_budget", "operation": operation})
+            return await asyncio.to_thread(worker_budget, self.config, **args.model_dump())
         if operation == "platform.status":
             await running({"evidence_type": "platform_status_query"})
             return await self.platform_status(principal, check_helpers=args.check_helpers)
@@ -947,6 +1033,14 @@ class Bridge:
             return await self.keyboard_profiles.execute(task, args, running)
         if operation in KEYBOARD_INPUTS:
             return await self.keyboard.execute(task, args, running, progress)
+        if operation == "fourallpass.show":
+            from kirabridge.fourallpass_status import show_app
+
+            return await show_app(self, principal, task["id"], scope, running)
+        if operation in {"fourallpass.vault.lock", "fourallpass.section.open"}:
+            from kirabridge.fourallpass_status import operate_vault
+
+            return await operate_vault(self, principal, task["id"], operation, args, running)
         if operation in SYSTEM_LEAVES:
             if operation == "apps.launch":
                 # Launching a bundle does not bypass the caller's filesystem roots.
@@ -1040,7 +1134,11 @@ class Bridge:
                 args.expected_pid,
                 before_transport=session_control_attempted,
                 **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
-                **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
+                **(
+                    {"worker": args.model_dump(exclude_none=True)}
+                    if focus and args.agent_pid is not None
+                    else {}
+                ),
             )
         if visible_execution(
             self.config,
@@ -1075,11 +1173,53 @@ class Bridge:
                 },
             }
         if operation == "session.input":
+            if args.pane_id.startswith("kiros:"):
+                from kirabridge import kiros_terminal
+
+                def authorize_kiros_input(cli):
+                    for capability in ("session.inspect", "session.input", "terminal.execute"):
+                        self.sessions.authorization.principal(principal, capability)
+                    policy = self.security.principal(principal, "agent.execute")
+                    if cli not in policy.agents:
+                        raise BridgeError("agent_denied", "KirOS terminal agent is not authorized")
+
+                async def mark_kiros_input(cli):
+                    authorize_kiros_input(cli)
+                    released = self.sessions.input_release.dispatch(principal, args, task["id"])
+                    if args.key is not None:
+                        cursor = self.sessions.consume_kiros_read_cursor(
+                            principal, args.pane_id, args.expected_pid, args.expected_cursor
+                        )
+                        released = released.model_copy(update={"expected_cursor": cursor})
+                    await running(
+                        {
+                            "evidence_type": "session_input_dispatch",
+                            "terminal_input_attempted": True,
+                            "pane_id": args.pane_id,
+                            "expected_pid": args.expected_pid,
+                            "automatic_retry": False,
+                        }
+                    )
+                    authorize_kiros_input(cli)
+                    return released
+
+                result = await kiros_terminal.send(args, mark_kiros_input, config=self.config)
+                self.sessions.input_release.sent(principal, task["id"])
+                return {**result, "pane_id": args.pane_id, "agent_confirmed": False}
             if args.key is not None:
                 from kirabridge.session_return import execute
 
                 return await execute(self, task, args, running, progress)
-            selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
+            selected = await self.sessions.handoff_selected(
+                principal, args.pane_id, args.expected_pid
+            )
+            wrapper_identity = self.tasks.native.followups.get(task["id"])
+            if (
+                wrapper_identity
+                and await self.sessions.terminal_app.process_identity(args.expected_pid)
+                != wrapper_identity
+            ):
+                raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
             if args.expected_agent_pid is not None or args.expected_cursor:
                 if (
@@ -1145,9 +1285,9 @@ class Bridge:
                 **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":
-            self.teams.authorize_execution(task)
+            self.tasks.authorize_credential_session(task)
+            work_id = self.teams.authorize_execution(task)
             # Only a sealed team assignment may select its configured dedicated worker.
-            # Direct agent requests retain the existing visible route.
             work = self.store.db.execute(
                 "SELECT assignee FROM team_work WHERE core_task_id=?", (task["id"],)
             ).fetchone()
@@ -1170,6 +1310,27 @@ class Bridge:
                     raise BridgeError(
                         "invalid_codex_session", "Use a direct Mac Codex task with a push target"
                     )
+            event_turn = None
+            if (
+                not work
+                and sys.platform == "linux"
+                and policy.linux_codex_event_state
+                and args.agent == "codex"
+                and args.wait_for_reply
+                and "codex" not in self.config.visible_handoffs.bindings
+                and "codex" in self.config.agents
+                and self.config.agents["codex"].kind == "codex"
+            ):
+                from kirabridge.agent_manager.codex_events import (
+                    CodexEventTurn,
+                    require_subscription,
+                )
+                from kirabridge.completion_manager import codex_push_target
+
+                if target := codex_push_target(self.store, task["id"]):
+                    require_subscription(policy.linux_codex_event_state, task, target)
+                    event_turn = CodexEventTurn(task["id"])
+                    managed = True
             if worker and worker.execution_scope == "existing_native_codex_root":
                 if worker.agent != "codex" or self.config.agents[worker.agent].kind != "codex":
                     raise BridgeError("native_codex_unsupported", "Native route is Codex only")
@@ -1202,6 +1363,8 @@ class Bridge:
                 progress,
                 separate_managed=managed,
                 team_turn=worker is not None,
+                **({"work_id": work_id} if work_id else {}),
+                **({"event_turn": event_turn} if event_turn else {}),
             )
         if operation.startswith("handoff."):
             return await self.handoffs.execute(task, args, policy, running, progress)
@@ -1387,7 +1550,7 @@ class Bridge:
                 if self.config.visible_handoffs.bindings.get(target) != binding:
                     continue
                 try:
-                    self.visible_handoffs.record_presence(
+                    self.visible_handoffs.record_unproven_presence(
                         principal, target, "unknown", binding, {"reason": reason}
                     )
                 except Exception:  # noqa: BLE001 - reporting never stops the sweep
@@ -1467,16 +1630,6 @@ class Bridge:
             self.record_runtime_load()
             await self.message_receiver.start()
             await self.team_dispatcher.start()
-            try:
-                self.teams.restore_tickets()
-            except Exception as error:  # noqa: BLE001 - a restore fault never blocks start
-                with self.store.transaction():
-                    self.store.audit(
-                        "team.ticket_restore_failed",
-                        "local",
-                        None,
-                        {"error": f"{type(error).__name__}: {error}"[:300]},
-                    )
             await self.midi.start()
             if sys.platform == "darwin":
                 self._binding_task = asyncio.create_task(self._binding_refresher())

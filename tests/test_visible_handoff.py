@@ -4,11 +4,35 @@ import time
 
 import pytest
 from conftest import request
+from receiver_fixtures import observe_addressed
 from test_mcp import http_bridge  # noqa: F401
 
-from kirabridge.bridge_core.config import AgentConfig, VisibleTerminalBinding
+from kirabridge.bridge_core.config import AgentConfig, ReceiverConfig, VisibleTerminalBinding
 from kirabridge.bridge_core.models import AgentInput, BridgeError, UncertainExecution
 from kirabridge.message_manager import MessageSend
+
+
+def claim_visible(bridge, transport, target, key, body, *, request_reply):
+    """Bind the simulated input to an admitted job without polling history."""
+    bridge.config.messaging.receivers[target] = ReceiverConfig(cwd="/tmp", timeout=3)
+    sent = bridge.messages.send(
+        "chatgpt",
+        MessageSend(
+            recipient=target,
+            conversation_id=key,
+            idempotency_key=key,
+            body=body,
+            kind="work",
+            dispatch=True,
+            request_reply=request_reply,
+        ),
+    )
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"] and claimed["recipient"] == target
+    ticket = bridge.messages.claim_receipt(target, sent["id"])
+    assert ticket["receipt"] and ticket["delivered"] is None
+    transport.update(target=target, claimed_id=sent["id"])
+    return sent["id"]
 
 
 @pytest.fixture
@@ -63,6 +87,8 @@ def visible(bridge, config, monkeypatch):
         assert not args.submit
         if before_transport is not None:
             await before_transport()
+        if "claimed_id" in transport:
+            bridge.messages.mark_input_started(transport["target"], transport.pop("claimed_id"))
         transport["calls"].append("insert")
         transport["inserted_body"] = args.text
         if transport.get("target") == "codex":
@@ -91,11 +117,21 @@ def visible(bridge, config, monkeypatch):
         )
         if transport["fail"]:
             raise UncertainExecution("uncertain_return", "Unknown return delivery")
-        messages = bridge.messages.receive(target)["messages"]
         if not addressed:
             return  # Literal session.input sends no work message and requires no ACK.
-        message = next(m for m in messages if m["id"] == addressed[0])
-        if transport["ack"]:
+        if not (transport["ack"] or transport["reply"]):
+            # A silent receiver verifies the exact target without claiming or acknowledging.
+            stored = bridge.messages.get(target, addressed[0])
+            assert stored["id"] == addressed[0] and stored["recipient"] == target
+            assert stored["acknowledged"] is None
+            return
+        message = bridge.messages.get(target, addressed[0])
+        assert message["recipient"] == target
+        if transport["ack"] and transport.get("observe_on_return"):
+            assert message["body"] == transport["inserted_body"]
+            message = observe_addressed(bridge, target, addressed[0])
+        elif transport["ack"]:
+            assert message["delivered"] is not None and message["receipt"]
             bridge.messages.ack(target, message["id"], message["receipt"])
         if transport["reply"]:
             bridge.messages.send(
@@ -126,6 +162,7 @@ async def test_final_session_preflight_refusal_is_not_an_uncertain_paste(
     visible, monkeypatch, code
 ):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     original_insert = bridge.sessions.insert
 
     async def refused(principal, args, *, before_transport=None):
@@ -306,8 +343,14 @@ async def test_real_authenticated_reply_has_priority_over_transport_receipt(
     args = AgentInput(
         agent="grok", prompt="Only this exact body", cwd="/tmp", wait_for_reply=wait_for_reply
     )
+    message_id = claim_visible(
+        bridge, transport, "grok", "genuine-reply", args.prompt, request_reply=wait_for_reply
+    )
     result = await bridge.visible_handoffs.execute(
-        {"id": "genuine-reply", "principal": "chatgpt"}, args, callback, callback
+        {"id": "genuine-reply", "principal": "chatgpt", "visible_message_id": message_id},
+        args,
+        callback,
+        callback,
     )
     assert result["scope"] == "agent_turn" and result["text"] == "independent review"
     assert result["evidence"]["agent_confirmed"] and result["evidence"]["reply_id"]
@@ -348,6 +391,10 @@ async def test_default_observer_timeout_does_not_reactivate_released_input_slot(
     transport.update(ack=False, reply=False)
     args = AgentInput(agent="grok", prompt="Original work", cwd="/tmp", timeout=0.35)
     task = {"id": "waiting-and-released", "principal": "chatgpt"}
+    if late_ack:
+        task["visible_message_id"] = claim_visible(
+            bridge, transport, "grok", task["id"], args.prompt, request_reply=True
+        )
     waiter = asyncio.create_task(bridge.visible_handoffs.execute(task, args, callback, callback))
     async with asyncio.timeout(1):
         while "return" not in transport["calls"]:
@@ -368,7 +415,8 @@ async def test_default_observer_timeout_does_not_reactivate_released_input_slot(
         },
     )
     if late_ack:
-        original = bridge.messages.receive("grok")["messages"][0]
+        original = bridge.messages.get("grok", task["visible_message_id"])
+        assert original["delivered"] is not None and original["acknowledged"] is None
         bridge.messages.ack("grok", original["id"], original["receipt"])
     with pytest.raises(UncertainExecution) as error:
         await waiter
@@ -481,15 +529,19 @@ async def test_released_body_only_slot_does_not_override_current_return_guards(
     args = AgentInput(
         agent="codex", prompt="Original body", cwd="/tmp", timeout=0.01, wait_for_reply=False
     )
-    result = await bridge.visible_handoffs.execute(
-        {"id": "released-before-menu", "principal": "chatgpt"}, args, callback, callback
-    )
+    task = {"id": "released-before-menu", "principal": "chatgpt"}
+    if late_ack:
+        task["visible_message_id"] = claim_visible(
+            bridge, transport, "codex", task["id"], args.prompt, request_reply=False
+        )
+    result = await bridge.visible_handoffs.execute(task, args, callback, callback)
     binding = bridge.config.visible_handoffs.bindings["codex"]
     await bridge.visible_handoffs.reconcile_target_reservations("chatgpt", "codex", binding)
     before = bridge.visible_handoffs.status("chatgpt", "released-before-menu")
     assert bridge.visible_handoffs.body_only_input_released(before)
     if late_ack:
-        original = bridge.messages.receive("codex")["messages"][0]
+        original = bridge.messages.get("codex", task["visible_message_id"])
+        assert original["delivered"] is not None and original["acknowledged"] is None
         assert original["id"] == result["message_id"]
         bridge.messages.ack("codex", original["id"], original["receipt"])
     transport["text"] = frame
@@ -607,8 +659,10 @@ async def test_legacy_hash_without_wait_field_accepts_genuine_late_reply_without
     bridge, transport = visible
     args = AgentInput(agent="grok", prompt="Historical body", cwd="/tmp", timeout=0.01)
     original = retain_legacy_handoff(bridge, args)
-    delivered = bridge.messages.receive("grok")["messages"][0]
-    bridge.messages.ack("grok", delivered["id"], delivered["receipt"])
+    from receiver_fixtures import observe_addressed
+
+    observed = observe_addressed(bridge, "grok", original["id"])
+    assert observed["processing"] is None
     bridge.messages.send(
         "grok",
         MessageSend(
@@ -730,6 +784,9 @@ async def test_already_claimed_visible_turn_and_return_complete_while_draining(v
         ),
     )
     _, run_id = bridge.message_receiver._claim(original["id"])
+    ticket = bridge.messages.claim_receipt(target, original["id"])
+    assert ticket["receipt"] and ticket["delivered"] is None
+    transport["claimed_id"] = original["id"]
     hold_activation(bridge, "draining")
     with pytest.raises(BridgeError) as error:
         bridge.prepare(
@@ -760,6 +817,7 @@ async def test_already_claimed_visible_turn_and_return_complete_while_draining(v
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app", "codex", "grok"])
 async def test_four_senders_use_same_visible_route_and_distinct_confirmation(visible, sender):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     target = "codex" if sender == "grok" else "grok"
     transport["target"] = target
     transport["text"] = "› " if target == "codex" else "╭──────╮\n│ ❯      │\n╰────── Grok 1.0 ─╯"
@@ -835,6 +893,7 @@ async def test_unclear_transport_or_reply_is_never_repeated(visible, failure):
 
 async def test_in_flight_window_rejects_second_handoff(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     transport["reply"] = False
     args = AgentInput(agent="grok", prompt="test", cwd="/tmp", timeout=2)
     first = asyncio.create_task(
@@ -876,6 +935,7 @@ async def test_prompt_limit_rejects_before_creating_inbox_or_pasting(visible):
 async def test_late_authenticated_reply_reconciles_without_paste_or_return(visible):
     bridge, transport = visible
     transport["reply"] = False
+    transport["observe_on_return"] = True
     task = {"id": "late-reply", "principal": "codex"}
     args = AgentInput(agent="grok", prompt="test", cwd="/tmp", timeout=0.02)
     with pytest.raises(UncertainExecution):
@@ -1018,6 +1078,7 @@ async def test_raw_cli_input_uses_the_literal_owner_for_every_sender(visible, mo
 
 async def test_team_style_self_turn_still_uses_existing_visible_window(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     result = await bridge.visible_handoffs.execute(
         {"id": "self-owned-team-task", "principal": "grok"},
         AgentInput(agent="grok", prompt="Assigned team work", cwd="/tmp"),
@@ -1375,12 +1436,7 @@ async def test_wait_for_reply_handoff_catalog_call_count(bridge, config, monkeyp
         addressed = bridge.store.db.execute(
             "SELECT message_id FROM visible_handoffs WHERE target='grok' AND state='submitting'"
         ).fetchone()
-        message = next(
-            item
-            for item in bridge.messages.receive("grok")["messages"]
-            if item["id"] == addressed[0]
-        )
-        bridge.messages.ack("grok", message["id"], message["receipt"])
+        message = observe_addressed(bridge, "grok", addressed[0])
         bridge.messages.send(
             "grok",
             MessageSend(
@@ -1424,6 +1480,7 @@ async def test_unconfirmed_paste_lock_releases_on_fresh_empty_ready_input(
 ):
     """An unknown paste keeps its lock only while text may still sit in the input."""
     bridge, transport = visible
+    transport["observe_on_return"] = True
     real_insert = bridge.sessions.insert
 
     async def unconfirmed(principal, args, *, before_transport=None):

@@ -27,13 +27,42 @@ class CodexAdapter:
 
     def _special(self, raw, binding, protocol):
         text, controls = legacy.display_text(raw)
-        from .codex_menus import model_selector, unsupported_confirmation_frame
+        from .codex_menus import model_selector, reasoning_selector, unsupported_confirmation_frame
 
         if unsupported_confirmation_frame(text):
             return None
         if controls or (protocol is not None and protocol.get("state") != "idle"):
             return None
-        if model_selector(text):
+        if re.search(r"(?m)^[ \t]*Waiting for startup[ \t]+·[ \t]+esc cancel\s*\Z", text):
+            return {
+                "target": self.name,
+                "ready": False,
+                "state": "starting",
+                "reason": "observed_codex_startup_queue",
+                "ui_state": "startup_queue",
+                "work_state": "unknown",
+                "input_empty": False,
+                "allowed_actions": [],
+            }
+        reasoning = reasoning_selector(text)
+        if reasoning is not None:
+            header = text.rfind("Select Reasoning Level for ")
+            previous = re.split(r"\n[ \t]*\n", text[:header].rstrip())[-1]
+            if re.search(r"esc to interrupt|tab to queue message|Approval required", previous):
+                return None
+            return {
+                "target": self.name,
+                "ready": False,
+                "state": "navigation_required",
+                "reason": "known_model_reasoning_selector",
+                "ui_state": "model_reasoning_menu",
+                "work_state": "idle" if protocol else "unknown",
+                "input_empty": False,
+                "allowed_actions": [],
+                "reasoning_menu": reasoning,
+            }
+        menu = model_selector(text)
+        if menu is not None:
             header = text.rfind("Select Model and Effort")
             previous = re.split(r"\n[ \t]*\n", text[:header].rstrip())[-1]
             if re.search(r"esc to interrupt|tab to queue message|Approval required", previous):
@@ -44,6 +73,7 @@ class CodexAdapter:
                 "state": "navigation_required",
                 "reason": "known_model_selector",
                 "ui_state": "model_menu",
+                "model_menu": menu,
                 "work_state": "idle" if protocol else "unknown",
                 "input_empty": False,
                 "allowed_actions": ["return_to_input"],
@@ -132,6 +162,34 @@ class CodexAdapter:
             "allowed_actions": (["insert", "submit"] if result["ready"] else [])
             + (["interim_message"] if interim["ready"] else []),
         }
+
+    def current_model_footer(self, raw, binding):
+        """Read only the model and effort below the current idle composer."""
+        text, controls = legacy.display_text(raw)
+        if controls:
+            return None
+        view = self.input_view(text)
+        rows = view.splitlines(keepends=True)
+        if len(rows) > 1 and re.fullmatch(r"─{8,4096}", rows[1].strip()):
+            normalized = text[: len(text) - len(view)] + rows[0] + "".join(rows[2:])
+        else:
+            normalized = text
+        if not self.observe(normalized, binding)["ready"]:
+            return None
+        matched = [
+            match
+            for row in rows[1:]
+            if (
+                match := re.fullmatch(
+                    r"(GPT-[A-Za-z0-9. -]{1,120}?|gpt-[a-z0-9.-]{1,120}) "
+                    r"(default|minimal|low|medium|high|xhigh) · [~/][^\n]*",
+                    row.strip(),
+                )
+            )
+        ]
+        if len(matched) != 1:
+            return None
+        return {"label": matched[0][1], "effort": matched[0][2]}
 
     def interim_readiness(self, raw, binding, protocol=None, *, observed=None):
         """A working turn can accept text; an existing draft/dialog cannot."""

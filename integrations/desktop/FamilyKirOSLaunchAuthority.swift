@@ -10,6 +10,18 @@ struct FamilyKirOSLaunchAuthority {
     let version: String
     let commit: String
 
+    // A migrated installation uses one specific LocalData target. Reject
+    // unrelated redirects before reading any launch authority or executable.
+    private static func installPrefix(_ home: URL) -> URL? {
+        let path = home.appendingPathComponent(".local/share/kirabridge/install")
+        let migrated = home.appendingPathComponent("KiraBridge/LocalData/runtime/install")
+        guard let raw = realpath(path.path, nil) else { return nil }
+        defer { free(raw) }
+        guard let resolved = String(validatingUTF8: raw),
+              resolved == path.path || resolved == migrated.path else { return nil }
+        return URL(fileURLWithPath: resolved, isDirectory: true)
+    }
+
     private struct App: Decodable, Equatable {
         let schema: String
         let path: String
@@ -61,7 +73,7 @@ struct FamilyKirOSLaunchAuthority {
     /// as the embedded workspace. The desktop bundle supplies no executable path.
     static func forActiveRelease(home: URL) -> Self? {
         let reader = Self(home: home, bundle: home, version: "", commit: "")
-        let prefix = home.appendingPathComponent(".local/share/kirabridge/install")
+        guard let prefix = Self.installPrefix(home) else { return nil }
         guard let active: Activation = reader.receipt(prefix.appendingPathComponent("current.json")),
               active.version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?$"#,
                                    options: .regularExpression) != nil,
@@ -80,7 +92,7 @@ struct FamilyKirOSLaunchAuthority {
         guard let homePath = canonicalPath(home), let bundlePath = canonicalPath(bundle) else { return nil }
         let home = URL(fileURLWithPath: homePath, isDirectory: true)
         let bundle = URL(fileURLWithPath: bundlePath, isDirectory: true)
-        let prefix = home.appendingPathComponent(".local/share/kirabridge/install")
+        guard let prefix = Self.installPrefix(home) else { return nil }
         let releases = prefix.appendingPathComponent("releases")
         let release = releases.appendingPathComponent(version + "-" + commit.prefix(12))
         let bin = release.appendingPathComponent("source/.venv/bin")
@@ -153,7 +165,7 @@ struct FamilyKirOSLaunchAuthority {
 
     func standaloneAppBundle() -> URL? {
         guard resolve() != nil else { return nil }
-        let prefix = home.appendingPathComponent(".local/share/kirabridge/install")
+        guard let prefix = Self.installPrefix(home) else { return nil }
         guard let active: Activation = receipt(prefix.appendingPathComponent("current.json")),
               let apps = active.native_apps,
               let descriptor = apps["kiros"],
@@ -170,7 +182,10 @@ struct FamilyKirOSLaunchAuthority {
         let activeFiles = active.files.filter { $0.key.hasPrefix(memberPrefix) }
         guard !installedFiles.isEmpty, installedFiles == activeFiles,
               let modes = installed.file_modes else { return nil }
-        let bundle = release.appendingPathComponent(descriptor.path)
+        let system = URL(fileURLWithPath: "/Applications/KirOS.app")
+        let useSystem = home.path == FileManager.default.homeDirectoryForCurrentUser.path &&
+            FileManager.default.fileExists(atPath: system.path)
+        let bundle = useSystem ? system : release.appendingPathComponent(descriptor.path)
         guard safeDirectory(bundle),
               let enumerator = FileManager.default.enumerator(
                 at: bundle, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
@@ -180,19 +195,19 @@ struct FamilyKirOSLaunchAuthority {
             guard let values = try? path.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   values.isSymbolicLink != true else { return nil }
             if values.isDirectory == true { continue }
-            let relative = String(path.path.dropFirst(release.path.count + 1))
+            let relative = memberPrefix + String(path.path.dropFirst(bundle.path.count + 1))
             actual.insert(relative)
         }
         guard actual == Set(installedFiles.keys) else { return nil }
         for (name, expected) in installedFiles {
-            let path = release.appendingPathComponent(name)
+            let path = bundle.appendingPathComponent(String(name.dropFirst(memberPrefix.count)))
             guard let mode = modes[name], mode == 0o644 || mode == 0o755,
                   let data = regularFile(path, maximum: 32 * 1024 * 1024, owner: true),
                   digest(data) == expected else { return nil }
             var info = stat()
             guard lstat(path.path, &info) == 0, Int(info.st_mode & 0o777) == mode else { return nil }
         }
-        let executablePath = release.appendingPathComponent(memberPrefix + "Contents/MacOS/KirOS")
+        let executablePath = bundle.appendingPathComponent("Contents/MacOS/KirOS")
         guard let executableData = regularFile(
             executablePath, maximum: 32 * 1024 * 1024, owner: true, executable: true
         ), digest(executableData) == descriptor.binary_sha256,
@@ -205,7 +220,7 @@ struct FamilyKirOSLaunchAuthority {
             | (UInt32(executableData[6]) << 16)
             | (UInt32(executableData[7]) << 24)
         guard cpuType == (architecture == "x86_64" ? 0x01000007 : 0x0100000c) else { return nil }
-        let infoPath = release.appendingPathComponent(memberPrefix + "Contents/Info.plist")
+        let infoPath = bundle.appendingPathComponent("Contents/Info.plist")
         guard let infoData = regularFile(infoPath, maximum: 65536, owner: true),
               let infoValue = try? PropertyListSerialization.propertyList(from: infoData, format: nil),
               let info = infoValue as? [String: Any],

@@ -42,6 +42,9 @@
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
+
+</details>
+
 <sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
@@ -57,11 +60,13 @@ The buttons link to published installers from the latest eligible desktop releas
 [Connect ChatGPT](docs/CHATGPT.md) after installation. Downloading or installing KiraBridge does not connect your account.
 
 <!-- family-discovery-v1 -->
-## The KiraBridge Family
+### The KiraBridge Family
 
 **Say what needs doing. Let several AI CLIs work on one task.**
 
 Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
+
+Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt. The Events connector can send signed progress, blocker and completion reports for an explicitly bound TeamWork assignment to its authorized chat. See [the return path setup](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
 ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
 
@@ -96,13 +101,145 @@ KiraBridge connects ChatGPT to your computer, your servers and a family of speci
 
 KiraBridge connects configured terminal agents such as Codex, Claude and Qwen through shared messaging channels. Agents can communicate, exchange tasks and report results.
 
-In the development version, KiraBridge checks the selected Mac terminal tab again before pasting and pressing Return. An acknowledgement confirms that the recipient received the message. A reply and task completion are tracked separately. If the outcome is unclear, check the task status. Do not send the same message again without confirming it was not accepted.
+<details>
+<summary>How the team hands off work</summary>
+
+The development version attempts direct delivery once. On Mac, KiraBridge checks the selected terminal tab before pasting and again before pressing Return. A busy or mismatched target gets no later delivery. Success, failure and uncertain outcomes stay in history. Reading history never sends or acknowledges a message. Only the addressed recipient can acknowledge a message with the matching receipt once KiraBridge has recorded the start of input. Replies and task completion are tracked separately. The E2E report tracks history separately. A history check provides no evidence of delivery, acknowledgement or a chat wake-up. If the outcome is unclear, check task status and do not resend until non-acceptance is confirmed.
+
+In a separately managed Codex session, KiraBridge reserves the receipt first. The adapter normally signals the start of input with `turn.started`. The reserved receipt alone cannot authorize an acknowledgement.
+
+For `kiros team codex-once`, the addressed KirOS session can claim a new question or work request sent directly to it once within 30 seconds. KiraBridge checks the team and message IDs, both active sessions, the SHA-256 hash of the UTF-8 body, the revision and a single-use nonce. The send status `offered` indicates availability. Only `newly_claimed` authorizes KirOS to start a new turn. Acknowledgement remains separate.
+
+History reads and resending with the same key cannot create another offer. KiraBridge never polls for messages to start work. Restarting the daemon invalidates open offers. A claim stays consumed even if the response is lost.
+
+To return team replies automatically to a local Codex coordinator, set `visible_handoffs.codex_return` to pair the authenticated CLI session (`host_session`, for example `codex#2`) with the bound Codex thread UUID (`thread_id`). Only a new request from that exact session can trigger a direct return. Without the assignment or session authentication, the reply stays in history.
+
+KiraBridge attempts to send identical reply text back to Codex only once per request (`reply_to`). A new idempotency key creates a separate history entry without triggering another send, even while the first attempt is pending or its outcome is unknown. A second user entry during log writer verification leaves input acceptance unconfirmed.
+
+For a visible terminal, the CLI process itself must write the thread log. A shared daemon alone cannot establish that link. If KiraBridge detects another user input or a turn transition after pasting, it skips Return. The pasted text may remain as a draft. Only a matching native turn receipt or a fresh matching user entry in the bound Codex log confirms input acceptance. Acknowledgement and completion remain separate. Earlier messages are never replayed.
+
+In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
+
+Use `message get <ID>` to read an authorized record. For an automatic reply, look up `processing.reply_id` on the original request and read that ID directly. `message receive` never redelivers history. An uncertain send still returns a CLI error when the same key is used again.
+
+In the RC91 development version, opening message history leaves acknowledgements unchanged. Direct delivery gets one attempt.
 
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
 
+For a short team overview, call `team_work_list` with `compact=true` and
+`limit` from 1 to 100 (default 50). The response contains `work` and
+`truncated`. Open assignments come first, newest first in each group.
+`after` filters by sequence number. Bodies, results and raw evidence stay out
+of the snapshot. Only recorded numeric usage and budget values appear.
+Omit `compact` for the usual cursor-based list.
+
+Use `team-work/codex` to filter authorized queue entries by assignee.
+For addressed work, `queue_entry` includes the assignment's `assignee_session`
+in the detail. Queue summaries keep the principal as the target. A manual
+claim changes the project's resume phase once the work is linked to a project.
+Elapsed time alone leaves the phase unchanged.
+
+To address one active manual window, set `assignee_session` on
+`team_work_create` or use `team assign TEAM codex "Review" --assignee-session 'codex#2'`.
+Use the Bridge session ID belonging to the assignee. Only that authenticated
+window in the original generation can claim the work. Other windows cannot
+extend the claimed work via `parent_id`. The board remains shared. This starts
+no CLI. Omitting the field preserves the existing inbox and retry keys.
+On downgrade to `ac9f33c8`, queued and claimed targeted work must wait
+for an upgrade before it can be claimed or completed.
+
+An existing Codex window (`existing_native_codex_root`) or Claude Code window
+(`separate_managed_session`) can also claim one explicitly addressed assignment.
+Each step rechecks CLI authorization, the unchanged profile and the session.
+A model pin, worker routing, local tool requests or MCP grants exclude this
+path. Omit the target to keep the configured automatic dispatch.
+
+The team console shows the **Target session** on the work card.
+Assignment alone sends no inbox message and starts no worker. Only a claim
+for this assignment proves receipt. Claim and
+complete addressed work in that CLI window. The console offers these actions
+only for your own unaddressed manual work with write access and no CLI binding.
+
+Before `team_work_create`, `team_work_claim`, `team_work_progress`,
+`team_work_complete` or `team_coordinator_handoff`, the bundled KirOS CLI
+checks the existing `session_whoami` response.
+Proceed only if `team_expected_sender_v1` is the JSON boolean `true`.
+Older servers may silently ignore unknown arguments. No extra call is needed.
+Pass only `principal` and `session` from that response in `expected_sender`
+alongside `request`. Keep an explicit `null` for a sessionless caller.
+The gateway compares both fields with the authenticated caller on each
+write, including retries. A mismatch stops the call before any team action.
+The check grants no rights and leaves idempotency unchanged. Older clients
+can omit `expected_sender`.
+
+Claim manual CLI work with `team_work_claim` first. Only the same authenticated
+Bridge session can then report progress, complete the work or retrieve a
+receipt by retrying. Another window of the same worker has its own session.
+Ending or archiving the session or clearing the team session invalidates the
+binding. A new idempotency key cannot transfer the assignment.
+
+For automatic work, the CLI session must already be linked to the executing
+thread at dispatch. Without that proof the task continues without CLI reports.
+Use a new key for each update and reuse it for an identical retry.
+
+```sh
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Waiting for review" --blocked --key "$WORK-step-1"
+kirabridge --principal "$WORKER" team progress "$TEAM" "$WORK" "Review complete" --key "$WORK-step-2"
+kirabridge --principal "$WORKER" team work "$TEAM" --compact
+```
+
+MCP exposes the same operation as `team_work_progress(request)`. The compact
+board shows the latest `progress` entry. A temporary blocker clears on the
+next progress report. Both reports leave the task running. [Request fields](docs/TEAM-CONTRACT.md#worker-progress)
+
+For addressed work in `accepted_manual`, `team_work_get` can include
+`progress_evidence`. It identifies the latest verified worker report by
+`seq`, `status` (`progress` or `blocked`), `worker_session`,
+`session_generation` and `principal`. It contains no summary or history.
+After a role change, a fresh report is required. A report alone cannot
+establish whether the worker is active now.
+
+With `team.coordinator_resume=false`, a new TeamWork assignment can notify
+the Codex coordinator that created it. The authenticated session must match
+`visible_handoffs.codex_return` at creation and delivery. A new `blocked`,
+`failed` or `completed` outcome triggers one immediate attempt through the
+existing Codex input channel, subject to the sender’s grants. Only the work
+reference and event status are sent. A changed binding or uncertain receipt
+ends the attempt. For unaddressed work a busy channel also ends the attempt.
+
+For a new assignment to a specific Codex or Claude CLI, a claim records
+receipt only. The first verified `progress` report signals the reported
+start of work (`started`). Later reports signal `progress`. A `blocked`
+report always signals a blocker, even before work starts. Each start,
+progress report, blocker and final result gets one direct attempt per
+`work_id`, `event_seq` and bound Codex destination. This requires no
+Kira or Dot binding. The bridge rechecks team revision, active roles, grants,
+identities and generations of both sessions just before input. Two Codex
+windows must have distinct sessions.
+
+One writer handles closely spaced reports in event order, even when a
+blocker and completion arrive together. A report describes its own event.
+Check `team_work_get` for current status before acting on a blocker.
+Pending attempts live only in memory and expire 30 seconds after submission.
+There is no retry or catch-up after restart.
+
+For a targeted assignment with a verified chat subscription, call
+`completion_event_status` with its `subscription_id` on the originating host.
+Each event shows the send attempt, HTTP response and authenticated payload
+receipt separately. A claim confirms acceptance only. A receipt cannot prove
+that the intended chat woke up or displayed the message.
+
+With `team.coordinator_resume` and completion notices enabled, a blocker or
+completion wakes the automated delegator once per notice. For pinned
+Continuation tasks, a blocker only informs the bound coordinator. Further
+work stays on hold until a completed assignment passes the matching review.
+
 In development, the opt-in Workplan Loop continues an unfinished plan in the same supported CLI session when ThreadDesk confirms the plan status and the CLI is ready. [Workplan Loop](docs/WORKPLAN-LOOP.md)
+
+
+</details>
 
 You do not have to operate every terminal yourself or pass on every task individually.
 
@@ -138,7 +275,7 @@ With a configured and reachable server environment, you can work with ThreadDesk
 - **KiraBridge:** Computer control, communication and collaboration between ChatGPT, computers, servers and AI agents.
 - **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Connected knowledge, ideas, projects, whiteboards, development plans and decisions.
 - **[4AllPass](https://github.com/landjunge/4AllPass):** Protected management of credentials and API keys, separate from agent work.
-- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents.
+- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, usage and spending limits for AI agents. Its central family catalog is in development; KiraBridge's OpenRouter model metadata and paid-price checks use the read-only TollGate MCP catalog when available.
 - **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Traceability of agent activities, responsibilities and evidence of work.
 - **[KirOS](https://github.com/landjunge/KirOS):** The workspace in development for organizing agent teams and starting their terminal sessions.
 - **[BlockDesign](https://github.com/landjunge/BlockDesign):** A standalone layout editor, not one of the six core Family apps. Integration is not confirmed.
@@ -158,6 +295,8 @@ It is intended to regularly review project structures, identify related topics, 
 - **Home users:** Simplify digital tasks using natural language.
 - **People with limited access to conventional controls:** Explore alternative ways to operate a computer.
 
+**Tracking a team assignment in this source version.** Keep the full `work_id` when you switch windows. Check the recipient, acceptance and completion separately. A session can display a task before a worker has accepted it. For upgrades and rollback, compare the source commit and bundled component revisions as well as the version number.
+
 ## Desktop and Server
 
 ### KiraBridge Desktop
@@ -168,13 +307,20 @@ In the current macOS source, KiraBridge keeps a visible command’s confirmed ex
 
 In the development version, the ThreadDesk dashboard has two distinct tool names: `td_dashboard` for the original interface and `td_command_dashboard` for the command with workspace and arguments. At call time the bridge requests only the schema it needs.
 
+In the RC91 Mac app, a colored stripe helps you match a ThreadDesk entry to its links and document title. Both tabs in each Showbox sidebar share the available width equally.
+
 ### KiraBridge Server
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
 
+The RC91 Linux x86_64 server package includes the KirOS command line, Chat Events files and PDF reader dependency. The [RC91 release notes](docs/RELEASE-0.8.0rc91.md) describe the source candidate. Download links above refer to published builds.
+
 ### Showbox campaign panels — development source
 
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
+
+
+</details>
 
 ## Your AI. Your rules.
 
@@ -184,6 +330,46 @@ KiraBridge uses defined permissions, authenticated connections and traceable wor
 
 Depending on platform, configuration and permissions, available capabilities include local computer control, MCP communication, messaging channels, agent coordination and collaboration with ThreadDesk. The shared KirOS session environment, cross-product Janitor and additional integrations are at various stages of development and testing. The technical references document the current capabilities.
 
+<details>
+<summary>Features in development</summary>
+
+The desktop release candidate uses the package and repository pins recorded in [the machine-readable release version source](src/kirabridge/release-versions.json). Release tooling and package-contract checks read that file on macOS, Linux and Windows. The Windows parity ZIP includes this file in its checksummed inventory so the extracted runtime can load its version.
+The bundled ThreadDesk source handles legacy work references in sync checkpoints and keeps invalid pending operations available for reconciliation.
+
+ThreadDesk uses the KiraBridge runtime’s `pypdf` package for PDF imports. During preparation, the installer checks that the release interpreter can import `PdfReader` without opening a document.
+
+KiraBridge uses the local TollGate budget gate and usage ledger. Both work without a running TollGate web server. To use the web interface, set up the server separately with its own dependencies.
+
+An authorized ChatGPT connection can read the local accounting budget through KiraBridge. Submit `tollgate.budget.status` with empty arguments via `task_request`, then read the result with `task_get`. This requires the `tollgate.budget.status` capability and a compatible, fingerprint-approved TollGate package. The read does not create alerts. With the separate `tollgate.budget.set_policy` capability, submit a policy update for a global, provider, account or project scope. Limits are integer USD microdollars. Read the resulting policy through the status operation.
+
+The separately granted `tollgate.admission.status` and `tollgate.admission.set_frozen` operations read and change the local TollGate gateway admission setting. The write takes a boolean `frozen` and verifies the stored setting. An environment override takes precedence. The result describes the local runtime and does not attest traffic admission in another process with a different environment.
+
+For macOS navigation, `accessibility.inspect_metadata` reads control labels, roles and actions without requesting AXValue. Pass the exact target, element token, worker identity and element revision to `accessibility.press_metadata` for one AXPress. Read the resulting view to verify the app acted. Labels and descriptions still come from the target app.
+
+The `fourallpass_vault_status` MCP read takes the PID and start time from `apps.list`. It uses the registered 4AllPass installation and the existing automatic metadata-read permission. It returns `locked`, `unlocked` or `unknown` from the visible header indicator. The native read restricts the snapshot to the named header and navigation controls and skips the vault contents.
+
+To lock that vault, request `fourallpass.vault.lock` with the same PID and start time. The separately granted operation uses the current Lock button and reports success after observing the locked indicator. An uncertain reply does not trigger a repeat press. An older helper must be updated before it can verify this Lock control.
+
+To show the registered desktop app, request `fourallpass.show`. It submits one open request and gives the desktop time to start its local core before confirming a window for the same process. An uncertain receipt never triggers another open. The caller needs the capabilities for `fourallpass.show`, `apps.launch` and `windows.list`, and its allowed filesystem roots must include the registered app bundle. An existing scoped installation keeps its configured rights on update.
+
+For navigation in an already unlocked vault, request `fourallpass.section.open` for `entries`, `browser`, `access` or `settings`. The receipt confirms which section opened. Choosing a section never triggers an action inside it.
+
+KirOS displays the last stored balance for the exact saved OpenRouter access under the model field. If TollGate cannot verify that account's snapshot, the display identifies that same account as unavailable.
+
+For one configured KirOS worker, call `tollgate.worker_budget.status` with its workspace and member IDs. The separately granted `tollgate.worker_budget.set_limit` takes the returned `binding` as `expected_binding` and an absolute limit in USD microdollars. TollGate retains the worker's existing spend and rejects increases unless `authorize_increase` is explicitly set. This sets a workflow budget without changing the provider's account balance. If the configured access mapping changes, read the worker budget again before approving an update.
+
+The team owner can pass `workspace_id` and `member_id` to `team_kiros_models` to read model prices and the balance for that member's linked access. The response omits credential references and keys. For a managed KirOS worker, the team owner can pass that `workspace_revision`, the current `access_binding` and the selected model's exact `pricing` as `expected_revision`, `expected_access_binding` and `expected_pricing` to `team_kiros_set_model`. An accepted change is picked up on the worker's next turn without starting a session.
+
+For paid OpenRouter turns from a registered KirOS worker, the operator can map the existing worker ID under `workflow_control.openrouter_workers` to an existing TollGate project, workflow and consumer. Set the exact KirOS workspace and KiraBridge profile, plus allowed TollGate account IDs and their local environment references. The authenticated session, its process generation, the saved model and access, and the TollGate reservation must agree before sending. Set the budget in TollGate. Changing the saved model or access keeps the same budget lane. The managed KirOS launch passes the configured API profile explicitly and refuses a mismatch between the saved access and the model route.
+
+The Hausmeister review uses the existing ThreadDesk order ID and prompt. If ThreadDesk confirms that it could not book a job, KiraBridge returns those values for the explicit KirOS order. KiraBridge requires the exact operator-bound Hausmeister session and the same order ID at admission and execution.
+
+When KiraBridge records usage for a verified team assignment, it passes the work ID to a compatible TollGate recorder. Older recorders still receive one booking without the reference. The ID comes from the sealed assignment. Prompts and provider responses cannot supply it.
+
+The Agent Authority observation export includes the work ID for an owned task only when the sealed request still matches and the reader has team read access and active membership. The reference identifies the assignment. It does not authenticate the exported event or prove completion.
+
+Keep each returned `source_id` in a separate segment directory. Exports with visible team references use `kb-work-` and older projections use `kb-audit-`. If visibility changes, start a separate collection. A lost booking response is reported as unknown and never retried automatically.
+
 The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions.
 In the development source, the macOS installer prepares the KiraBridge folder
 under the Family root reported by `kirabridge paths`. The default is
@@ -191,13 +377,76 @@ under the Family root reported by `kirabridge paths`. The default is
 and data remain in place.
 Running terminals keep the same session through team switches, splits,
 resizing and detaching. The team sidebar shows the roster and links, and the
-result sidebar previews files from the team's work folder.
+result sidebar previews files from the team's work folder. On macOS, new KirOS
+work folders are under `~/Documents/KiraBridge Family/KirOS/` and isolated
+OpenCode state is under `~/Library/Application Support/KiraBridge Family/KirOS/`.
+Existing folders stay on disk. The sidebar can still show the previous team
+folder until a new one has been created.
+
+In the macOS development version, **Codex original** is available in
+**Side by side** and **Grid**. Check both the thread and session IDs and
+choose **Show original** only for your own session. Only then does the
+view read the latest turn and show public assistant progress and answers.
+With six terminals side by side, a separate row opens below them. Focus,
+order, column widths and dividers stay in place. Closing the view restores
+the full terminal height.
+
+The [selector](docs/UI-SCHEMA.md#kiros-original) uses the existing local
+`visible_handoffs.native_codex` binding. No extra JSON file is required.
+**Unknown** means the binding or current turn could not be verified.
+The view saves no transcript and starts no session.
+The read-only view accepts a turn up to 8 MiB. Larger responses leave the view in the unknown state.
+
+In KirOS and KiraBridge, each team profile shows the state of its sessions in
+this workspace. Multiple sessions are counted by process state. A saved layout
+alone shows no running process. **Work unverified** means the process status
+cannot tell you whether the model is working. The display reads no terminal
+input or output.
 [Workspace controls and verification](docs/UI-SCHEMA.md#kiros-team-workspace)
+
+After a native terminal starts, KiraBridge reports its process ID and
+kernel-verified process generation to KirOS once. For a running session,
+`started` records the kernel process birth time and `reserved_at` keeps the
+original reservation time. A slow launch or delayed report therefore leaves
+the process age accurate. The report applies only
+to the reserved team, profile and Bridge session. If the binding changes or
+verification fails, the sidebar shows the process as unverified. Switching
+views never resends the report or starts another session.
+
+KiraBridge removes a session from the KirOS registry only when the daemon
+returns the exact session ID and `ended: true`. A timeout, a different ID or
+`ended: false` leaves the entry in place. If launch preparation fails after
+identity verification, only the responsible host requests cleanup, once.
+
+If another owner claims the team member between issuance and registration,
+KiraBridge requests release of only the newly issued ID. The other session
+stays registered. An unconfirmed release stops the launch without a retry.
+
+When a CLI process that KiraBridge started has already exited with code 0,
+KiraBridge checks its process session twice. Two complete checks that find
+no members let cleanup finish without a third scan. If a child appears
+between checks, KiraBridge verifies group ownership again before acting and
+checks the session afterward. Incomplete evidence leaves cleanup unconfirmed.
+The time limits stay the same.
+
+On macOS, KiraBridge uses libproc to list PIDs and checks session and group
+IDs for each process. It reads detailed identity data only for the caller,
+the target session and all members of its groups. This needs no extra
+privileges. Missing required data or an identity change leaves cleanup
+unconfirmed (`process_cleanup_unknown`). Other systems keep using `/bin/ps`.
 
 The macOS development source also provides a read-only **ThreadDesk** work area
 for marked threads, whiteboards and their visible dependencies. It requires a
 compatible ThreadDesk connection. The full ThreadDesk app remains available
 from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
+
+
+</details>
+
+<details>
+<summary>Download and setup details</summary>
+
+Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
 ## Downloads
 
@@ -227,6 +476,8 @@ The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter model
 - [Windows](docs/WINDOWS-SETUP.md)
 - [Connect ChatGPT](docs/CHATGPT.md)
 
+</details>
+
 ## Technical documentation
 
 Input-only completion reports submitted. It does not confirm work or a reply. OpenRouter progress distinguishes preparation, attempt and HTTP acceptance.
@@ -237,8 +488,9 @@ Manual workers must claim an assignment before completing it. If you claim throu
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CoreMIDI](docs/COREMIDI.md) and [MIDI routing and virtual MCU control](docs/MIDI-ROUTER-MCU.md) (German, optional MIDI backend)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Local hardware adapters and Soundcraft Ui24R controls](docs/HARDWARE-ADAPTERS.md) (development)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
-- [Codex progress and final replies over MCP Events (experimental)](integrations/chat-events/README.md)
+- [Codex progress and final replies over MCP Events (experimental, isolated Debian test)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
 
 KirOS checks the selected terminal and the active input field before forwarding manual input.

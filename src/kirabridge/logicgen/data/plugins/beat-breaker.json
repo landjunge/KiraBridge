@@ -1,0 +1,67 @@
+{
+ "plugin_id": "logic:beat-breaker",
+ "name_en": "Beat Breaker",
+ "name_de": "Beat Breaker",
+ "kind": "audio_fx",
+ "category_en": "Multi Effects",
+ "category_de": "Multi-Effekte",
+ "menu_path_en": "Audio FX > Multi Effects > Beat Breaker",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 301,
+  "sub": 0
+ },
+ "presets_factory": 33,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcpd8d5d067/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Beat Breaker",
+   "/Library/Application Support/Logic/Plug-In Settings/Beat Breaker",
+   "DefaultPluginMapping.plist: EMAG|0301|0000 = 'Beat Breaker'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Beat Breaker/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"curve","param_id":-1,"name_en":"Curve","name_de":"Curve","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":-0.0095,"source":"#default.pst"},"quickhelp":{"key":"301_0_0_curve","title_en":"Curve","title_de":"Curve"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_0_curve,301_0_0_inputBeat,301_0_0_speed"]},"status":"unverified"},
+  {"key":"repeats","param_id":0,"name_en":"Repeats","name_de":"Repeats","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":33,"distinct":[0.0]},"quickhelp":{"key":"301_0_1_repeats","title_en":"Repeats","title_de":"Repeats"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_1_repeats","pst:33"]},"status":"unverified"},
+  {"key":"pattern","param_id":1,"name_en":"Pattern","name_de":"Pattern","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":33,"distinct":[1.0]},"quickhelp":{"key":"301_0_2","title_en":"Pattern buttons","title_de":"Pattern-Tasten"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_2,301_0_2_curve,301_0_2_slope,301_0_2_volume","pst:33"]},"status":"unverified"},
+  {"key":"rename_pattern","param_id":2,"name_en":"Rename Pattern","name_de":"Rename Pattern","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":8.0,"max":8.0,"presets":33,"distinct":[8.0]},"quickhelp":{"key":"301_0_3_0","title_en":"Rename Pattern","title_de":"Option „Rename Pattern"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_3_0,301_0_3_1,301_0_3_10,301_0_3_11","pst:33"]},"status":"unverified"},
+  {"key":"preset_pattern_list","param_id":3,"name_en":"Preset pattern list","name_de":"Preset pattern list","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":2.0,"max":10314.0,"presets":33,"distinct":[2.0,10034.0,10314.0]},"quickhelp":{"key":"301_0_4","title_en":"Preset pattern list","title_de":"Pattern-Liste „Preset“"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_4,301_0_4_0","pst:33"]},"status":"unverified"},
+  {"key":"mix_value","param_id":100,"name_en":"Mix value","name_de":"Mix value","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":33,"distinct":[1.0]},"quickhelp":{"key":"301_0_101","title_en":"Mix value","title_de":"Wert „Mix“"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_101","pst:33"]},"status":"unverified"},
+  {"key":"de_click_value","param_id":101,"name_en":"De-click value","name_de":"De-click value","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.5,"max":1.0,"presets":33,"distinct":[0.5,0.6,0.63,1.0]},"quickhelp":{"key":"301_0_102","title_en":"De-click value","title_de":"Wert „De-click“"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_102","pst:33"]},"status":"unverified"},
+  {"key":"length","param_id":102,"name_en":"Length","name_de":"Length","name_source":"QuickHelp-Titel","type":"menu","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":0.25,"max":8.0,"presets":33,"distinct":[0.25,1.0,4.0,8.0]},"quickhelp":{"key":"301_0_103","title_en":"Length pop-up menu","title_de":"Einblendmenü „Length“"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_103","pst:33"]},"status":"unverified"},
+  {"key":"bypass_below","param_id":103,"name_en":"Bypass Below","name_de":"Bypass Below","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"301_0_104","title_en":"Bypass Below field","title_de":"Feld „Bypass Below“"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_104"]},"status":"unverified"},
+  {"key":"snap_output_beat","param_id":200,"name_en":"Snap Output Beat","name_de":"Snap Output Beat","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":32.0,"source":"#default.pst"},"observed":{"min":16.0,"max":32.0,"presets":33,"distinct":[16.0,32.0]},"quickhelp":{"key":"301_0_201","title_en":"Snap Output Beat","title_de":"Snap Output Beat"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_201","pst:33"]},"status":"unverified"},
+  {"key":"snap_input_beat","param_id":201,"name_en":"Snap Input Beat","name_de":"Snap Input Beat","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":8.0,"max":16.0,"presets":33,"distinct":[8.0,16.0]},"quickhelp":{"key":"301_0_202","title_en":"Snap Input Beat","title_de":"Snap Input Beat"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_202","pst:33"]},"status":"unverified"},
+  {"key":"snap_speed","param_id":202,"name_en":"Snap Speed","name_de":"Snap Speed","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":2.0,"presets":33,"distinct":[1.0,2.0]},"quickhelp":{"key":"301_0_203","title_en":"Snap Speed","title_de":"Snap Speed"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_203","pst:33"]},"status":"unverified"},
+  {"key":"edit_mode","param_id":300,"name_en":"Edit Mode","name_de":"Edit Mode","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":33,"distinct":[0.0,2.0]},"quickhelp":{"key":"301_0_301","title_en":"Edit Mode buttons","title_de":"Tasten für den Bearbeitungsmodus"},"installed":{"status":"ja","evidence":["QuickHelp:301_0_301","pst:33"]},"status":"unverified"}
+ ]
+}

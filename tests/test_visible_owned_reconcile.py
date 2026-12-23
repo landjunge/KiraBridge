@@ -27,6 +27,7 @@ def without_task_read(bridge, principal="chatgpt"):
 @pytest.mark.parametrize("wait_for_reply", [True, False])
 async def test_post_return_bookkeeping_needs_no_public_task_read(visible, wait_for_reply):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     without_task_read(bridge)
     transport.update(ack=wait_for_reply, reply=wait_for_reply)
     identifier = f"owned-reconcile-{wait_for_reply}"
@@ -58,6 +59,7 @@ async def test_post_return_bookkeeping_needs_no_public_task_read(visible, wait_f
 
 async def test_owned_reexecution_never_replays_and_needs_no_task_read(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     without_task_read(bridge)
     task = {"id": "owned-reentry", "principal": "chatgpt"}
     args = AgentInput(agent="grok", prompt="Only once", cwd="/tmp")
@@ -87,22 +89,14 @@ async def test_uncertain_reply_still_classified_without_public_read(visible, mon
 
 
 def test_ack_stays_recipient_only(visible):
-    from kirabridge.message_manager import MessageSend
-
     bridge, _ = visible
-    sent = bridge.messages.send(
-        "chatgpt",
-        MessageSend(
-            recipient="grok",
-            conversation_id="ack-scope",
-            idempotency_key="ack-scope",
-            body="note",
-            kind="note",
-            dispatch=False,
-        ),
-    )
-    received = bridge.messages.receive("grok")["messages"]
-    receipt = next(m for m in received if m["id"] == sent["id"])["receipt"]
+    from test_visible_dispatch_wait import enqueue
+
+    sent = enqueue(bridge, key="ack-scope")
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"]
+    receipt = bridge.messages.claim_receipt("grok", sent["id"])["receipt"]
+    bridge.messages.mark_input_started("grok", sent["id"])
     with pytest.raises(BridgeError) as error:
         bridge.messages.ack("chatgpt", sent["id"], receipt)
     assert error.value.code == "not_found"
@@ -142,6 +136,7 @@ async def test_next_same_pane_send_releases_original_transport_only_reservation(
 
 async def test_independent_sender_cannot_reenter_another_senders_handoff(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     args = AgentInput(agent="grok", prompt="Original body", cwd="/tmp")
     handoffs = bridge.visible_handoffs
     await handoffs.execute(

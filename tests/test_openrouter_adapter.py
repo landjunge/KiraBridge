@@ -7,19 +7,19 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
 from kirabridge.agent_manager import openrouter_credentials
-from kirabridge.agent_manager.openrouter import OpenRouterAdapter
+from kirabridge.agent_manager.openrouter import OpenRouterAdapter, _paid_prices
 from kirabridge.bridge_core.config import AgentConfig
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TaskRequest, UncertainExecution
 from kirabridge.mcp_gateway.agent_policy import AgentTaskPolicy
 from kirabridge.mcp_gateway.server import create_server
-from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+from kirabridge.openrouter_models import OPENROUTER_DEEPSEEK_MAX_PRICE, OPENROUTER_DEFAULT_MODEL
 
 
 def _config(**kwargs):
@@ -57,6 +57,57 @@ def _mock_client(monkeypatch, handler):
         return original(*args, transport=transport, **kwargs)
 
     monkeypatch.setattr("kirabridge.agent_manager.openrouter.httpx.AsyncClient", client)
+
+
+def _tollgate_catalog_reader(model, *, input_price="0.0498", output_price="0.1992", stale=False):
+    class Reader:
+        async def read_openrouter(self, model_ids):
+            assert model_ids == [model]
+            return {
+                "schema": "kirabridge.tollgate-model-catalog.v1",
+                "source": "tollgate",
+                "status": "available",
+                "contract": "tollgate.kiros.v1",
+                "provider": "openrouter",
+                "models": [
+                    {
+                        "provider": "openrouter",
+                        "model": model,
+                        "prices": [
+                            {
+                                "component": "input",
+                                "amount": input_price,
+                                "currency": "USD",
+                                "unit": "1M_tokens",
+                                "status": "official",
+                            },
+                            {
+                                "component": "output",
+                                "amount": output_price,
+                                "currency": "USD",
+                                "unit": "1M_tokens",
+                                "status": "official",
+                            },
+                        ],
+                    }
+                ],
+                "catalog_revision": {"epoch": "synthetic", "revision": 7},
+                "sync": {"synced": True, "stale_warning": stale},
+            }
+
+    return Reader()
+
+
+def _scoped_catalogue():
+    catalog = _tollgate_catalog_reader(OPENROUTER_DEFAULT_MODEL, input_price="0", output_price="0")
+
+    async def read_provider(provider, model_ids):
+        assert provider == "openrouter"
+        result = await catalog.read_openrouter(model_ids)
+        result["models"][0]["capabilities"] = ["text"]
+        return result
+
+    return SimpleNamespace(read_provider=read_provider)
 
 
 async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monkeypatch):
@@ -97,10 +148,10 @@ async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monke
     assert result["success"] is True
     assert result["text"] == "synthetic"
     assert observed["headers"]["Authorization"] == f"Bearer {secret}"
-    assert observed["body"]["models"] == [
-        OPENROUTER_DEFAULT_MODEL,
-        "baidu/ernie-5.5-flash-preview:free",
-    ]
+    assert observed["body"]["models"] == [OPENROUTER_DEFAULT_MODEL]
+    assert observed["body"]["provider"]["allow_fallbacks"] is False
+    assert observed["body"]["provider"]["max_price"] == {"prompt": 0, "completion": 0}
+    assert result["evidence"]["requested_models"] == [OPENROUTER_DEFAULT_MODEL]
     assert observed["body"]["max_tokens"] == 1024
     assert "tools" not in observed["body"]
     assert result["evidence"]["tools_enabled"] is False
@@ -860,25 +911,54 @@ async def test_agent_manager_routes_openrouter_api_without_visible_terminal(tmp_
     assert visible.called is False
 
 
-async def test_paid_cost_guard_checks_live_metadata_before_chat_request(monkeypatch):
-    calls = []
-
-    def handler(request):
-        calls.append(request.method)
-        assert "Authorization" not in request.headers
-        return httpx.Response(
-            200,
-            json={
-                "data": [
+def _priced_catalog(model, prompt, completion):
+    return {
+        "source": "tollgate",
+        "provider": "openrouter",
+        "status": "available",
+        "sync": {"synced": True, "stale_warning": False},
+        "catalog_revision": {"revision": 1},
+        "models": [
+            {
+                "provider": "openrouter",
+                "model": model,
+                "prices": [
                     {
-                        "id": "deepseek/deepseek-v4.1-flash",
-                        "pricing": {"prompt": "0.000001", "completion": "0.000001"},
+                        "component": component,
+                        "currency": "USD",
+                        "unit": "1M_tokens",
+                        "status": "official",
+                        "amount": amount,
                     }
-                ]
-            },
-        )
+                    for component, amount in (("input", prompt), ("output", completion))
+                ],
+            }
+        ],
+    }
 
-    _mock_client(monkeypatch, handler)
+
+async def _assert_paid_blocked_before_lookup(config, catalog, *, dispatcher):
+    reader = AsyncMock()
+    reader.read_openrouter.return_value = catalog
+    reader.read_provider.return_value = catalog
+    client = Mock(side_effect=AssertionError("paid route must stop before HTTP"))
+    adapter = OpenRouterAdapter(
+        client_factory=client, model_catalog_reader=reader, paid_dispatcher=dispatcher
+    )
+    running, progress = AsyncMock(), AsyncMock()
+    with pytest.raises(BridgeError) as err:
+        await adapter.execute({}, _args(), config, [], running, progress)
+    assert err.value.code == "tollgate_required"
+    reader.read_openrouter.assert_not_called()
+    reader.read_provider.assert_not_called()
+    client.assert_not_called()
+    if dispatcher is not None:
+        dispatcher.assert_not_called()
+    running.assert_not_called()
+    progress.assert_not_called()
+
+
+async def test_paid_cost_guard_stops_before_metadata_even_with_dispatcher():
     config = AgentConfig(
         kind="openrouter_api",
         model="deepseek/deepseek-v4.1-flash",
@@ -892,33 +972,25 @@ async def test_paid_cost_guard_checks_live_metadata_before_chat_request(monkeypa
         openrouter_paid_max_cost_usd=Decimal("0.00001"),
     )
 
-    with pytest.raises(BridgeError) as exc:
-        await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
-    assert exc.value.code == "provider_paid_budget"
-    assert calls == ["GET"]
+    catalog = _priced_catalog(config.model, "0.0498", "0.1992")
+    prompt, completion = _paid_prices(catalog, config.model)
+    assert (prompt, completion) == (Decimal("0.0000000498"), Decimal("0.0000001992"))
+    # Even the prompt alone plus a full completion exceeds this task's budget.
+    bound = (
+        len(_args().prompt.encode()) * prompt
+        + config.openrouter_paid_max_output_tokens * completion
+    )
+    assert bound > config.openrouter_paid_max_cost_usd
+    await _assert_paid_blocked_before_lookup(config, catalog, dispatcher=AsyncMock())
 
 
 @pytest.mark.parametrize(
-    "pricing",
-    [
-        {"prompt": "0.000000051", "completion": "0.0000001992"},
-        {"prompt": "0.0000000498", "completion": "0.000000567"},
-    ],
+    ("prompt", "completion", "exceeded"),
+    [("0.051", "0.1992", "prompt"), ("0.0498", "0.567", "completion")],
 )
 async def test_paid_price_above_the_per_million_ceiling_is_refused_before_chat(
-    monkeypatch, pricing
+    prompt, completion, exceeded
 ):
-    """Catalog prices are per token; the approved ceiling is per 1M tokens."""
-    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-paid-key")
-    calls = []
-
-    def handler(request):
-        calls.append(request.method)
-        return httpx.Response(
-            200, json={"data": [{"id": "deepseek/deepseek-v4.1-flash", "pricing": pricing}]}
-        )
-
-    _mock_client(monkeypatch, handler)
     config = AgentConfig(
         kind="openrouter_api",
         model="deepseek/deepseek-v4.1-flash",
@@ -932,10 +1004,15 @@ async def test_paid_price_above_the_per_million_ceiling_is_refused_before_chat(
         openrouter_paid_max_cost_usd=Decimal("10"),
     )
 
-    with pytest.raises(BridgeError) as exc:
-        await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
-    assert exc.value.code == "provider_paid_budget"
-    assert calls == ["GET"]
+    catalog = _priced_catalog(config.model, prompt, completion)
+    rates = _paid_prices(catalog, config.model)
+    assert OPENROUTER_DEEPSEEK_MAX_PRICE == {"prompt": 0.0498, "completion": 0.1992}
+    assert [
+        component
+        for component, rate in zip(("prompt", "completion"), rates, strict=True)
+        if rate * 1_000_000 > Decimal(str(OPENROUTER_DEEPSEEK_MAX_PRICE[component]))
+    ] == [exceeded]
+    await _assert_paid_blocked_before_lookup(config, catalog, dispatcher=AsyncMock())
 
 
 async def test_provider_error_body_and_key_are_never_returned(monkeypatch):
@@ -1044,25 +1121,7 @@ async def test_attempt_evidence_is_bounded_by_actual_progress(monkeypatch, stage
     )
 
 
-async def test_paid_route_with_acceptable_price_but_no_dispatcher_never_posts(monkeypatch):
-    calls = []
-
-    def handler(request):
-        calls.append(request.method)
-        assert request.method == "GET" and "Authorization" not in request.headers
-        return httpx.Response(
-            200,
-            json={
-                "data": [
-                    {
-                        "id": "deepseek/deepseek-v4.1-flash",
-                        "pricing": {"prompt": "0.00000004", "completion": "0.0000001"},
-                    }
-                ]
-            },
-        )
-
-    _mock_client(monkeypatch, handler)
+async def test_paid_route_with_acceptable_price_but_no_dispatcher_never_posts():
     config = AgentConfig(
         kind="openrouter_api",
         model="deepseek/deepseek-v4.1-flash",
@@ -1072,7 +1131,6 @@ async def test_paid_route_with_acceptable_price_but_no_dispatcher_never_posts(mo
         openrouter_paid_max_output_tokens=50,
         openrouter_paid_max_cost_usd=Decimal("1"),
     )
-    with pytest.raises(BridgeError) as err:
-        await OpenRouterAdapter().execute({}, _args(), config, [], _callback, _callback)
-    assert err.value.code == "tollgate_required"
-    assert calls == ["GET"]
+    catalog = _priced_catalog(config.model, "0.04", "0.1")
+    assert _paid_prices(catalog, config.model) == (Decimal("0.00000004"), Decimal("0.0000001"))
+    await _assert_paid_blocked_before_lookup(config, catalog, dispatcher=None)

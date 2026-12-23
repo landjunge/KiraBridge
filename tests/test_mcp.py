@@ -4,7 +4,7 @@ import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -147,6 +147,8 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         catalog=AsyncMock(side_effect=BridgeError("session_transport_unavailable", "no server"))
     )
     linux = SimpleNamespace(catalog=AsyncMock(return_value=[]))
+    kiros = Mock(return_value=[])
+    monkeypatch.setattr("kirabridge.kiros_terminal.catalog", kiros)
     monkeypatch.setattr(bridge.sessions, "terminal_app", native)
     monkeypatch.setattr(bridge.sessions, "tmux", tmux)
     monkeypatch.setattr(bridge.sessions, "linux", linux)
@@ -173,7 +175,7 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         for schema in (direct, queued):
             assert "transport" not in schema.get("required", [])
             typed = schema["properties"]["transport"]["anyOf"]
-            assert {"terminal_app", "tmux", "linux"} == set(
+            assert {"terminal_app", "tmux", "linux", "kiros"} == set(
                 next(x["enum"] for x in typed if "enum" in x)
             )
 
@@ -181,6 +183,17 @@ async def test_session_catalog_discovers_and_observes_only_the_selected_transpor
         assert combined["catalog_status"] == "incomplete"
         assert combined["transport_observations"]["tmux"]["catalog_status"] == "unavailable"
         assert tmux.catalog.await_count == 1
+
+        kiros.assert_not_called()
+        explicit_kiros = (
+            await clients.call("local", "session_catalog", {"transport": "kiros"})
+        ).structuredContent
+        assert explicit_kiros["catalog_status"] == "complete"
+        assert set(explicit_kiros["transport_observations"]) == {"kiros"}
+        kiros.assert_called_once_with()
+        assert native.catalog.await_count == 2
+        assert tmux.catalog.await_count == 1
+        linux.catalog.assert_not_awaited()
 
         explicit_linux = (
             await clients.call("local", "session_catalog", {"transport": "linux"})
@@ -530,3 +543,164 @@ def test_published_tool_schemas_carry_no_generated_titles():
         "properties": {"title": {"type": "string"}, "other": {"anyOf": [{"type": "null"}]}},
         "$defs": {"title": {"type": "object"}},
     }
+
+
+async def test_named_openrouter_task_admission_binds_verified_session(http_bridge):
+    from kirabridge.bridge_core.config import AgentConfig
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+    from kirabridge.session_identity import end, issue
+
+    bridge, endpoint = http_bridge
+    bridge.config.principals["local"].permission_level = "ask"
+    bridge.config.principals["local"].agents.append("routed")
+    bridge.config.agents["routed"] = AgentConfig(
+        kind="openrouter_api",
+        model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_credential_routes={},
+    )
+    bound, key = issue(bridge.store, "local", "kiros", launch_task_id="synthetic-launch")
+    sibling, sibling_key = issue(bridge.store, "local", "kiros")
+    foreign, foreign_key = issue(bridge.store, "other", "kiros")
+    task = request(
+        "agent.execute",
+        {
+            "agent": "routed",
+            "prompt": "synthetic",
+            "cwd": bridge.config.principals["local"].roots[0],
+        },
+    )
+    async with MCPClientPool() as clients:
+        for name, session in (
+            ("missing", None),
+            ("bound", f"{bound}:{key}"),
+            ("sibling", f"{sibling}:{sibling_key}"),
+            ("foreign", f"{foreign}:{foreign_key}"),
+        ):
+            await clients.connect(
+                Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session)
+            )
+
+        async def submit(name):
+            result = await clients.call(name, "task_request", {"request": task.model_dump()})
+            return result.structuredContent
+
+        assert (await submit("missing"))["error"]["code"] == "credential_session_required"
+        assert (await submit("foreign"))["error"]["code"] == "session_unauthorized"
+        assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
+
+        assert (await submit("bound"))["error"]["code"] == "credential_session_required"
+        from kirabridge.session_identity import record_launch
+
+        with bridge.store.transaction() as db:
+            db.execute(
+                "INSERT INTO tasks(id,principal,idem,request_hash,operation,args,"
+                "state,created,updated) "
+                "VALUES('synthetic-launch','local','synthetic-launch','hash','session.open','{}','running',1,1)"
+            )
+            record_launch(
+                bridge.store, "synthetic-launch", {"pid": 42, "boot": "boot-fixture", "birth": "12"}
+            )
+            db.execute("UPDATE tasks SET state='completed' WHERE id='synthetic-launch'")
+        created = await submit("bound")
+        assert created.get("id") == task.task_id and created.get("state") == "created", created
+        assert (await submit("bound"))["id"] == task.task_id
+        assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
+        assert bridge.tasks.credential_session(task.task_id, "local") == bound
+        assert bridge.tasks.credential_session(task.task_id, "other") is None
+        assert bound not in json.dumps(created) and key not in json.dumps(created)
+
+        stored = bridge.store.get(task.task_id, "local")
+        bridge.tasks.authorize_credential_session(stored)
+        bridge.config.agents["routed"].openrouter_credential_routes = None
+        with pytest.raises(BridgeError, match="Original task session and route"):
+            bridge.tasks.authorize_credential_session(stored)
+        bridge.config.agents["routed"].openrouter_credential_routes = {}
+
+        with bridge.store.transaction() as db:
+            db.execute(
+                "UPDATE host_session_launches SET archived_at=1 WHERE session_id=?", (bound,)
+            )
+        assert bridge.tasks.credential_session(task.task_id, "local") is None
+        with bridge.store.transaction() as db:
+            db.execute(
+                "UPDATE host_session_launches SET archived_at=NULL WHERE session_id=?", (bound,)
+            )
+        assert end(bridge.store, bound)
+        assert bridge.tasks.credential_session(task.task_id, "local") is None
+        with pytest.raises(BridgeError, match="Original task session and route"):
+            await bridge._execute_operation(stored, None, None)
+        assert (await submit("sibling"))["error"]["code"] == "credential_session_conflict"
+        assert (
+            bridge.store.db.execute(
+                "SELECT COUNT(*) FROM tasks WHERE operation='agent.execute'"
+            ).fetchone()[0]
+            == 1
+        )
+
+
+async def test_housekeeper_order_requires_bound_session_and_stable_order_id(http_bridge):
+    from hashlib import sha256
+
+    from kirabridge.bridge_core.config import AgentConfig
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_MODEL
+    from kirabridge.roles import HousekeeperBinding
+    from kirabridge.session_identity import issue
+
+    bridge, endpoint = http_bridge
+    bridge.config.principals["local"].permission_level = "ask"
+    bridge.config.principals["local"].agents.append("routed")
+    bridge.config.agents["routed"] = AgentConfig(
+        kind="openrouter_api",
+        model=OPENROUTER_DEFAULT_MODEL,
+        api_key_env="OPENROUTER_API_KEY",
+        openrouter_credential_routes={},
+    )
+    bound, key = issue(bridge.store, "local", "kiros")
+    sibling, sibling_key = issue(bridge.store, "local", "kiros")
+    bridge.config.roles.housekeeper = HousekeeperBinding(principal="local", session_id=bound)
+    order_id = "overview-review-synthetic"
+    task_id = "kiros-order-" + sha256(f"local\0{order_id}".encode()).hexdigest()
+    task = request(
+        "agent.execute",
+        {
+            "agent": "routed",
+            "prompt": "Existing synthetic review",
+            "cwd": bridge.config.principals["local"].roots[0],
+            "housekeeper_order": order_id,
+        },
+        task_id=task_id,
+    )
+
+    async with MCPClientPool() as clients:
+        for name, session in (("bound", f"{bound}:{key}"), ("sibling", f"{sibling}:{sibling_key}")):
+            await clients.connect(
+                Peer(name, url=endpoint, token="local-test-" + "a" * 40, session=session)
+            )
+
+        async def submit(name, body):
+            return (
+                await clients.call(
+                    name,
+                    "task_request",
+                    {
+                        "request": body,
+                    },
+                )
+            ).structuredContent
+
+        serialized = task.model_dump()
+        assert (await submit("sibling", serialized))["error"]["code"] == "housekeeper_order_denied"
+        assert (await submit("bound", {**serialized, "task_id": "other"}))["error"][
+            "code"
+        ] == "housekeeper_order_denied"
+        assert not bridge.store.db.execute("SELECT id FROM tasks").fetchall()
+        assert (await submit("bound", serialized))["state"] == "created"
+        assert (await submit("bound", serialized))["id"] == task_id
+
+        stored = bridge.store.get(task_id, "local")
+        bridge.tasks.authorize_credential_session(stored)
+        bridge.config.roles.housekeeper = None
+        with pytest.raises(BridgeError, match="bound Hausmeister session"):
+            await bridge._execute_operation(stored, None, None)
+        assert bridge.store.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1

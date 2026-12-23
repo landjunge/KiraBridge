@@ -1,6 +1,7 @@
 """Real Core routing of automatic/system intents; no real desktop effects here."""
 
 import pytest
+from macos_provider_fixture import bind_keyboard_provider
 from pydantic import ValidationError
 from test_keyboard_control import APP, TARGET
 
@@ -10,6 +11,7 @@ from kirabridge.keyboard_system import KeyboardSystemKeyInput, system_receipt_ve
 
 
 def setup_system(bridge, config, *, enabled=True, receipt=True):
+    bind_keyboard_provider(bridge)
     config.principals["local"].capabilities += [
         "keyboard.inspect",
         "keyboard.execute",

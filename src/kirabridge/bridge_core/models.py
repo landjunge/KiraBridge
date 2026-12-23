@@ -23,6 +23,11 @@ class NativeFailureEvidence(BaseModel):
         "keyboard_layout_validation",
         "frontmost_check",
         "focused_window_lookup",
+        "keyboard_focused_window_observation",
+        "keyboard_focused_element_lookup",
+        "keyboard_window_corroboration",
+        "keyboard_window_ownership",
+        "keyboard_window_state",
         "keyboard_focus_metadata",
         "keyboard_focus_state",
         "keyboard_key_validation",
@@ -40,6 +45,7 @@ class NativeFailureEvidence(BaseModel):
         "accessibility_batch_read",
         "accessibility_owner_check",
         "accessibility_webkit_connector",
+        "accessibility_webkit_attestation",
         "accessibility_resource_limit",
         "accessibility_tree_timeout",
         "accessibility_tree_changed",
@@ -179,6 +185,30 @@ class ClipboardWrite(Input):
     text: str = Field(max_length=1048576)
 
 
+class TollGateAdmissionInput(Input):
+    frozen: bool
+
+
+class TollGateBudgetPolicyInput(Input):
+    scope: Literal["global", "provider", "account", "project"]
+    limit_microusd: int = Field(ge=0, le=2**63 - 1)
+    scope_id: str = Field(default="", max_length=256)
+    window: Literal["day", "month"] = "month"
+    warn_ratio: float = Field(default=0.8, gt=0, le=1)
+    mode: Literal["warn", "hard"] = "warn"
+
+
+class TollGateWorkerBudgetInput(Input):
+    workspace_id: str = Field(pattern=r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    member_id: str = Field(pattern=r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+
+
+class TollGateWorkerBudgetSetInput(TollGateWorkerBudgetInput):
+    expected_binding: str = Field(pattern=r"^[0-9a-f]{64}$")
+    limit_microusd: int = Field(ge=0, le=10**15)
+    authorize_increase: bool = False
+
+
 class EmptyInput(Input):
     pass
 
@@ -202,7 +232,11 @@ class MacCodexSession(Input):
 
 
 class AgentInput(Input):
+    pause_on_budget: bool = False
     mac_codex_session: MacCodexSession | None = None
+    housekeeper_order: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    )
     mcp_grants: list[AgentToolGrant] = Field(default_factory=list, max_length=256)
     mcp_read_roots: list[str] = Field(default_factory=list, max_length=512)
     mcp_operations: list[str] = Field(default_factory=list, max_length=32)
@@ -210,7 +244,15 @@ class AgentInput(Input):
     @model_serializer(mode="wrap")
     def omit_unused_mcp(self, handler):
         value = handler(self)
-        for key in ("mcp_grants", "mcp_operations", "mcp_read_roots", "model", "mac_codex_session"):
+        for key in (
+            "mcp_grants",
+            "mcp_operations",
+            "mcp_read_roots",
+            "model",
+            "mac_codex_session",
+            "housekeeper_order",
+            "pause_on_budget",
+        ):
             if not getattr(self, key):
                 value.pop(key, None)
         return value
@@ -221,7 +263,7 @@ class AgentInput(Input):
     prompt: str = Field(min_length=1, max_length=262144)
     cwd: str
     timeout: float = Field(default=300.0, gt=0, le=3600)
-    # One model of the reviewed OpenRouter list for this request (openrouter_api only);
+    # Reviewed OpenRouter selection or confirmation of the fixed Groq profile model;
     # omitted, the agent's configured model applies.
     model: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._/:-]{0,127}$")
     # Only a sealed team assignment may carry a provider session id. Direct

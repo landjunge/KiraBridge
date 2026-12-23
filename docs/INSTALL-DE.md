@@ -28,8 +28,12 @@ Befehle noch in Protokolle oder Git.
    demselben veröffentlichten Intel-Release herunter. Prüfe das Archiv vor
    dem vollständigen Entpacken mit seinem Eintrag in `SHA256SUMS` oder
    seiner `.sha256`-Datei.
-2. Führe das enthaltene `install.sh` aus, bestätige und folge der sichtbaren
-   Terminalinstallation. Keine arbeitende Codex-/Grok-Sitzung als Installationsfenster verwenden.
+2. Starte die Installation **einmal**. Öffne **KiraBridge.command** mit einem
+   Doppelklick. Bestätige im Terminal mit **j** (englische Anzeige **y**) und
+   der Eingabetaste. Die Eingabetaste allein bricht ab.
+   **Nur wenn die Datei im Paket fehlt**, starte stattdessen `install.sh`
+   nach der Anleitung unten in einem eigenen Terminalfenster. Lass laufende
+   Sitzungen unberührt.
 3. Der Installer aktualisiert Dienst und Desktop-App gemeinsam und erstellt eine
    Rückfallsicherung. Öffne nach erfolgreichem Abschluss `KiraBridge.app` in `~/Applications`.
 
@@ -65,6 +69,15 @@ Reduzierte Bewegung: `--motion reduced`; Sprache: `--language de` oder `--langua
 Diese Darstellungsschalter sind im aktuellen Paket vorhanden; für ältere Archive
 nicht voraussetzen. Der Renderer wird aus dem geprüften Paket geladen; Fehler- und
 Statusmeldungen haben Vorrang, statischer Text bleibt verfügbar.
+
+`--preserve-aux-services` lässt Zusatzdienste einschließlich des ChatGPT-Tunnels
+und seines HTTP-Gateways weiterlaufen. Ohne `--desktop` ist der Schalter nur
+für ein Core-Update mit unveränderten Runtime- und Abhängigkeitsdateien bei
+bereits gesundem Core verfügbar. Der Core startet beim Wechsel neu. Zusammen
+mit `--desktop` aktualisiert der Schalter ausschließlich die App und die
+Freigabekonsole. Dafür muss genau die geprüfte Paketversion bereits als Core
+laufen. Beim Rückweg gilt der aufgezeichnete Umfang auch ohne erneute Angabe
+des Schalters.
 
 Neue Installation: Benutzerdateien mit eigenem Konfigurations-/Datenpfad.
 Update: dieselbe versionierte Transaktion mit Backup, Leerlauf-, Ownership-,

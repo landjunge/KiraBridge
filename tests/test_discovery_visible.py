@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from conftest import request
-from test_mcp import http_bridge  # noqa: F401 -- shared real HTTP fixture
 
 from kirabridge import __version__
 from kirabridge.agent_manager import cli_versions
@@ -16,6 +15,8 @@ from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.permissions import decision
 from kirabridge.session_manager import SessionOpen
 from kirabridge.visible_terminal import VisibleTerminalInput, empty_shell_prompt
+
+pytest_plugins = ("test_mcp",)
 
 
 async def test_real_http_initialization_and_fresh_catalog_agree_with_grants(
@@ -59,6 +60,14 @@ async def test_real_http_initialization_and_fresh_catalog_agree_with_grants(
         ).structuredContent
         inventory = (await pool.call("local", "agent_inventory", {})).structuredContent
         assert not health["approval_required"]
+        assert catalog_result["approval_mode"] == health["approval_mode"] == "automatic"
+        assert "local_approval_url" not in health
+        task = request("file.list", {"path": policy.roots[0]}, task_id="full-legacy-manual")
+        response = (
+            await pool.call("local", "task_request", {"request": task.model_dump()})
+        ).structuredContent
+        assert response["approval_mode"] == "automatic" and not response["approval_required"]
+        assert "local_approval_url" not in response
         assert not catalog_result["operations"]["session.open"]["approval_required"]
         assert not catalog_result["operations"]["terminal.visible"]["approval_required"]
         assert health["discovery"]["revision"] == catalog_result["discovery"]["revision"]
@@ -545,3 +554,130 @@ async def test_explicit_discovery_preserves_current_denial_without_stale_session
     observation = (await live(bridge, "local"))["terminal_observation"]
     assert observation["status"] == status and observation["sessions"] == []
     assert observation["freshness"] == "fresh" and not observation["usable_for_input"]
+
+
+async def test_named_model_inventory_tracks_only_the_authenticated_access(http_bridge, monkeypatch):
+    from uuid import uuid4
+
+    from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
+    from kirabridge.bridge_core.config import AgentConfig, OpenRouterWorkerBudget
+    from kirabridge.openrouter_models import OPENROUTER_DEFAULT_FALLBACKS, OPENROUTER_DEFAULT_MODEL
+    from kirabridge.session_identity import issue
+
+    bridge, endpoint = http_bridge
+    config = bridge.config
+    first, second = OPENROUTER_DEFAULT_MODEL, OPENROUTER_DEFAULT_FALLBACKS[0]
+    references = {"A": "env:OPENROUTER_API_KEY_A", "B": "env:OPENROUTER_API_KEY_B"}
+    policy = config.principals["local"]
+    policy.agents = ["named"]
+    config.agents["named"] = AgentConfig(
+        kind="openrouter_api",
+        model=first,
+        openrouter_fallback_models=[],
+        openrouter_credential_routes={
+            model: {"sources": [{"reference": ref}]}
+            for model, ref in zip((first, second), references.values(), strict=True)
+        },
+    )
+    team, member = uuid4(), uuid4()
+    config.workflow_control.openrouter_workers[member] = OpenRouterWorkerBudget(
+        workspace_id=team,
+        profile="named",
+        project_id="project",
+        workflow_id="workflow",
+        consumer_id="consumer",
+        accounts=references,
+    )
+    session, key = issue(bridge.store, "local", "kiros")
+    member_row = {
+        "id": str(member),
+        "cli": "kiros",
+        "model": first,
+        "accessReference": {"providerID": "openrouter", "accessID": "A"},
+    }
+    registry = [
+        {
+            "id": session,
+            "bridge_session": session,
+            "state": "running",
+            "owner_confirmed": True,
+            "team_id": str(team),
+            "member_id": str(member),
+            "cli": "kiros",
+            "pid": 555,
+            "generation": "boot:555:100",
+        }
+    ]
+    generation = {"boot": "boot", "pid": 555, "birth": "100"}
+    monkeypatch.setattr(
+        "kirabridge.agent_manager.kiros_openrouter.process_generation", lambda _: generation
+    )
+    bridge.kiros_openrouter_authority = KirosOpenRouterAuthority(
+        bridge,
+        read_identity=lambda: ({"teams": [{"id": str(team), "members": [member_row]}]}, registry),
+    )
+    prices = []
+    for model in (first, second):
+        prices.append(
+            {
+                "provider": "openrouter",
+                "model": model,
+                "capabilities": ["text"],
+                "prices": [
+                    {
+                        "component": component,
+                        "amount": "0",
+                        "currency": "USD",
+                        "unit": "1M_tokens",
+                        "status": "official",
+                    }
+                    for component in ("input", "output")
+                ],
+            }
+        )
+    read_catalog = AsyncMock(
+        return_value={
+            "status": "available",
+            "models": prices,
+            "sync": {"synced": True, "stale_warning": False},
+        }
+    )
+    monkeypatch.setattr(bridge.agents.tollgate_model_catalog, "read_openrouter", read_catalog)
+    monkeypatch.setattr(cli_versions, "inventory", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "kirabridge.discovery.live",
+        AsyncMock(
+            return_value={
+                "terminal_observation": {"status": "not_authorized"},
+            }
+        ),
+    )
+
+    token = "local-test-" + "a" * 40
+    async with MCPClientPool() as clients:
+        await clients.connect(Peer("bound", url=endpoint, token=token, session=f"{session}:{key}"))
+        await clients.connect(Peer("unbound", url=endpoint, token=token))
+
+        async def agent(peer):
+            response = await clients.call(peer, "agent_inventory", {})
+            assert not response.isError, response.content
+            return response.structuredContent["agents"][0]
+
+        absent = await agent("unbound")
+        assert absent["selectable_models"] == [] and absent["configured_model"] is None
+        read_catalog.assert_not_awaited()
+
+        a = await agent("bound")
+        assert [row["id"] for row in a["selectable_models"]] == [first]
+        assert [row["model"] for row in a["model_catalog"]["models"]] == [first]
+        member_row["accessReference"]["accessID"] = "B"
+        b = await agent("bound")
+        assert [row["id"] for row in b["selectable_models"]] == [second]
+        assert [row["model"] for row in b["model_catalog"]["models"]] == [second]
+        assert b["configured_model"] is None
+        assert references["B"] not in repr(b)
+
+        prices[1]["prices"][0]["amount"] = "1"
+        assert (await agent("bound"))["selectable_models"] == []
+        generation["birth"] = "changed"
+        assert (await agent("bound"))["selectable_models"] == []

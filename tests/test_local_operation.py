@@ -128,11 +128,12 @@ async def test_stdio_proxy_reaches_existing_daemon_without_second_dispatcher(
                 }
             },
         )
-        assert pending.structuredContent["local_approval_url"] == "http://127.0.0.1:8766/"
         assert pending.structuredContent["approval_required"] is (mode == "manual")
         if mode == "manual":
+            assert pending.structuredContent["local_approval_url"] == "http://127.0.0.1:8766/"
             assert pending.structuredContent["state"] == "created"
         else:
+            assert "local_approval_url" not in pending.structuredContent
             # RC29+ may finish a permitted short read inside the submit handoff.
             assert pending.structuredContent["state"] in {
                 "queued",

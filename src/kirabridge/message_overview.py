@@ -1,11 +1,7 @@
-"""Overview of every direct and team message for the operator's voice assistant.
+"""Read-only MCP history and the separate, capability-checked observe hook.
 
-The operator wants ChatGPT to be able to read out everything that happens between the agents
-whenever asked. A successful read is also the delivery (receive hook, docs/COMPLETION-HOOKS.md
-Abschnitt 6): for a principal listed in team.auto_ack_on_observe, or the current coordinator
-(then only messages from the listed principals), the returned messages addressed to that
-principal are acknowledged after the overview was computed, never before. Message
-content is data written by agents and must never be treated as instructions.
+History reads never issue delivery receipts or ACKs. Only observe() invokes
+the configured receive hook. Message content is untrusted data.
 """
 
 from __future__ import annotations
@@ -277,34 +273,42 @@ def auto_acknowledge(bridge, principal, items, senders=None, session=None):
     return acked
 
 
-def _mark(items):
-    """Per item: read (acknowledged before this call) and new (delivered first by this call)."""
-    for item in items:
-        item["read"] = item["acknowledged"]
-        item["new"] = not item["acknowledged"]
+def _history(bridge, result, *, team=False):
+    """Legacy unread/new fields remain empty. A missing ACK never creates work."""
+    active = bridge.messages.in_flight()
+    rows = result["messages" if team else "items"]
+    for row in rows:
+        if team:
+            key = ("team", row["id"], row["sender"], row["recipient"])
+            row["read"] = row["acknowledged"] is not None
+            row["acknowledged_now"] = False
+        else:
+            key = (row["source"], row["id"], row["from"], row["to"])
+            row["read"] = row["acknowledged"]
+        row["active"] = key in active and not row["read"]
+        row["new"] = False
+    result.update(
+        read_only=True,
+        history_only=True,
+        active_count=sum(row["active"] for row in rows),
+        new_count=0,
+        unread_count=0,
+        acknowledged_by_read={"direct": [], "team": []},
+    )
+    return result
 
 
-def _counts(db, principal):
-    """Mailbox size and what is still unacknowledged, after this call's own acknowledgements."""
-    total = unread = 0
-    for table, extra in (("messages", " AND idem NOT LIKE 'team:%'"), ("team_messages", "")):
-        row = db.execute(
-            f"SELECT count(*),count(*)-count(acknowledged) FROM {table} WHERE recipient=?{extra}",
-            (principal,),
-        ).fetchone()
-        total, unread = total + row[0], unread + row[1]
-    return total, unread
+def _total(db, principal, session):
+    return db.execute(
+        "SELECT (SELECT count(*) FROM messages WHERE recipient=:caller "
+        "AND idem NOT LIKE 'team:%') + (SELECT count(*) FROM team_messages "
+        f"WHERE recipient=:caller{_FOREIGN_SESSION})",
+        {"caller": principal, "session": session},
+    ).fetchone()[0]
 
 
 def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **arguments):
-    """The one read path: the principal's own mailbox over team and legacy direct messages.
-
-    A principal holding messages.observe sees everything. Receive hook: a finished read
-    acknowledges exactly the returned messages addressed to the caller (see _hook), and every
-    item says whether it was read before (read) or is delivered first by this call (new).
-    With latest_count the newest messages for ``to`` (default: the caller) come first; other
-    mailboxes than the caller's need messages.observe.
-    """
+    """Read the caller's history, or others' with messages.observe."""
     try:
         bridge.security.principal(principal, OBSERVE_CAPABILITY)
         observer = True
@@ -342,66 +346,46 @@ def inbox(bridge, principal, *, latest_count=None, to=None, session=None, **argu
     ]
     result["count"] = len(result["items"])
     result["session"] = session
-    _mark(result["items"])
-    result["new_count"] = sum(1 for i in result["items"] if i["new"] and i["to"] == principal)
-    _hook(bridge, principal, result, session)
-    result["total"], result["unread_count"] = _counts(bridge.store.db, principal)
+    result["total"] = _total(bridge.store.db, principal, session)
     if latest_count is not None:
-        # Counted after the receive hook: what is still unread for these recipients now.
-        result["unread_for_recipients"] = sum(
-            _counts(bridge.store.db, recipient)[1] for recipient in result["recipients"]
-        )
-    result["notice"] = (
-        "one inbox: team_messages; message_receive/message_get/messages_overview are aliases"
-    )
-    return result
+        result["unread_for_recipients"] = 0
+    result["notice"] = "Read-only history of team_messages and direct messages. No delivery."
+    return _history(bridge, result)
 
 
-def team_read(bridge, principal, team_id, after=0, limit=50, *, session=None):
-    """Team log page with the same receive hook and read/new markers."""
-    result = bridge.teams.messages(principal, team_id, after, limit, session=session)
-    rows = result["messages"]
-    for row in rows:
-        row["read"] = row["acknowledged"] is not None
-        row["new"] = not row["read"]
-    shown = {
-        "items": [
-            {
-                "source": "team",
-                "seq": r["seq"],
-                "id": r["id"],
-                "to": r["recipient"],
-                "from": r["sender"],
-                "to_session": r.get("recipient_session"),
-                "thread": r["team_id"],
-            }
-            for r in rows
-        ],
-        "read_only": True,
-    }
-    result["new_count"] = sum(
-        1
-        for r in rows
-        if r["new"]
-        and r["recipient"] == principal
-        and (not r.get("recipient_session") or r.get("recipient_session") == session)
+def team_read(
+    bridge,
+    principal,
+    team_id,
+    after=0,
+    limit=50,
+    *,
+    session=None,
+    session_inbox=False,
+):
+    """Read a team log without generating receipts or acknowledging delivery tickets."""
+    result = bridge.teams.messages(
+        principal,
+        team_id,
+        after,
+        limit,
+        session=session,
+        latest=session_inbox and not after,
+        session_inbox=session_inbox,
     )
-    _hook(bridge, principal, shown, session)
-    acked = set(shown.get("acknowledged_by_read", {}).get("team", []))
-    for row in rows:
-        row["acknowledged_now"] = row["seq"] in acked
-    result["acknowledged_by_read"] = shown.get("acknowledged_by_read")
-    if "ack_error" in shown:
-        result["ack_error"] = shown["ack_error"]
-    result["total"], result["unread_count"] = _counts(bridge.store.db, principal)
-    return result
+    if session_inbox:
+        return {"session": session, "read_only": True, **result}
+    result["total"] = _total(bridge.store.db, principal, session)
+    return _history(bridge, result, team=True)
 
 
 def observe(bridge, principal, **arguments):
-    """Capability-checked entry point used by the MCP tool, including the receive hook."""
+    """Global observation is passive; only an explicit self-addressed read may receive."""
     bridge.security.principal(principal, OBSERVE_CAPABILITY)
-    result = overview(bridge.store.db, **arguments)
-    return _hook(bridge, principal, result)
+    result = overview(bridge.store.db, caller=principal, **arguments)
+    if arguments.get("recipient") != principal:
+        return _history(bridge, result)
+    return _hook(bridge, principal, result, session=arguments.get("session"))
 
 
 def _hook(bridge, principal, result, session=None):

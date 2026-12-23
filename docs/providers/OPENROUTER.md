@@ -1,6 +1,6 @@
 # OpenRouter API in KiraBridge
 
-Checked against OpenRouter's public model catalog on **22 November 2026**. This
+The catalog examples date from **22 November 2026**. The RC91 source
 adapter sends bounded Chat Completions requests for each KiraBridge task. It
 does not run local commands or resume provider sessions. Explicitly granted
 tool calls use the existing task-scoped KiraBridge MCP proxy.
@@ -52,43 +52,25 @@ agent allowlist and use normal `task_request` / `task_get` permissions.
 
 ## Free and paid routing
 
-The default fixed coding route is `particle-ai/particle-1:free`, with the
-explicit free fallback `baidu/ernie-5.5-flash-preview:free`. Both IDs were in
-OpenRouter's public catalog at the checked date with zero prompt and completion
-prices. The adapter sends them through the `models` fallback list in one
-provider request. It does not use `openrouter/free`, whose model selection is
-dynamic.
+The fixed route defaults to `particle-ai/particle-1:free`. Each Chat Completions
+request names exactly one model. KiraBridge sets `provider.allow_fallbacks` to
+`false` and caps both prompt and completion prices at zero for free turns.
+If the response omits the selected model or names a different one, the adapter
+stops before tool execution and reports an uncertain outcome. It does not
+retry the turn.
 
-Non-free models are rejected by default. Enabling one requires an explicit
-model from the reviewed paid set (currently only
-`deepseek/deepseek-v4.1-flash`), `openrouter_allow_paid = true`, and all of:
+With automatic free selection enabled, the configured model and
+`openrouter_fallback_models` are candidates for local selection before a
+request. The provider receives only the selected ID. Selection requires an
+eligible free route for the requested capabilities. A missing eligible route
+stops the task.
 
-```toml
-openrouter_paid_max_prompt_bytes = 32768
-openrouter_paid_max_output_tokens = 512
-openrouter_paid_max_cost_usd = 0.01
-```
-
-Before a paid request, KiraBridge reads the public OpenRouter model catalog,
-uses the highest listed prompt/completion rate (including pricing overrides),
-and computes a conservative bound from UTF-8 prompt bytes plus framing overhead
-and the configured maximum output tokens. Missing price data or a cost above
-the cap blocks the request. Paid model fallback is not enabled. Each task makes
-at most one Chat Completions request and the adapter never retries an uncertain
-outcome.
-
-The provider itself limits free variants; the current OpenRouter documentation
-lists 20 requests/minute and 50/day, with a higher daily limit only after buying
-credits. A 429 remains a bounded task failure; KiraBridge does not spend extra
-requests to retry it.
-
-DeepSeek V4.1 Flash is currently listed at $0.0498/M input and $0.1992/M output
-tokens. It is never selected by the free route and never used as an automatic
-fallback. OpenRouter describes the free `particle-ai/particle-1:free` model as
-post-trained on DeepSeek V4.1 Flash; it remains the default route.
-DeepSeek requests also send OpenRouter's hard `provider.max_price` filter at
-those per-million-token rates. The task cost cap separately reserves the
-maximum input/output spend across every allowed model turn.
+Paid turns are disabled in this integration. Even with
+`openrouter_allow_paid = true` and configured budget limits, the adapter
+rejects the reviewed paid model with `tollgate_required` before an HTTP
+request. It does not fetch public pricing to authorize a paid turn.
+The price and budget checks remain separate safeguards. A price shown in
+the TollGate catalog grants no permission to spend.
 
 ## Tool and data scope
 
@@ -102,8 +84,8 @@ operator allowlist accepts only `task_request`, `task_get`, `task_events`,
 principal roots and task CWD. Shell, terminal, and arbitrary operation dispatch
 are not exposed. File writes additionally require explicit operator and
 principal local-tool grants plus task-supplied operation scope. Tool turns,
-calls, results, request bytes and total paid cost are bounded; an uncertain MCP
-outcome is never replayed automatically.
+calls, results and request bytes are bounded. An uncertain MCP outcome is
+never replayed automatically.
 
 OpenRouter reports that these free endpoints are not available through EU
 in-region routing at the checked date. Send only data authorized for that

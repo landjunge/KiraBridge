@@ -27,6 +27,12 @@
   $("keyboard-system-modifier-help").textContent=["volume_up","volume_down","brightness_up","brightness_down"].includes(action?.action)?"Option + Shift ermöglicht bei Lautstärke und Helligkeit kleinere Schritte, sofern der Mac diese unterstützt. Andere Kombinationen können macOS-Einstellungen öffnen.":"Zusätzliche Tasten werden mit diesem Mac-Tastensignal gesendet. Ihre Wirkung hängt von Hardware, Medien-App und macOS-Einstellungen ab.";
   $("keyboard-send").disabled=locked||state.permissionReady===false||(!system&&!app())||state.composing||(textMode?!$("keyboard-text").value:!validRepeat()||(actionMode?!systemAction():!validKey));
   $("keyboard-destination").textContent=system?"Ziel: macOS · systemweit":app()?"Ziel: "+(app().name||app().bundle_id||"Programm"):"Wähle ein Zielprogramm.";
+  const hint=state.permissionReady===false?"Öffne „Rechte“ und prüfe die Freigabe.":
+    !system&&!app()?"":textMode&&!$("keyboard-text").value?"Gib zuerst Text ein.":
+    actionMode&&!action?"Wähle eine Mac-Funktion.":!textMode&&!validRepeat()?"Prüfe die Anzahl der Wiederholungen.":
+    !textMode&&!actionMode&&!validKey?"Gib genau ein Zeichen ein.":
+    textMode&&$("keyboard-submit").checked?"Return wird mitgesendet.":"";
+  if(hint)$("keyboard-destination").textContent+=" · "+hint;
   $("keyboard-direct-form").setAttribute("aria-busy",String(locked));
   $("keyboard-rights").disabled=false;$("keyboard-status").disabled=state.busy||state.polling||!state.intent?.task_id;
   $("keyboard-load").disabled=locked||!$("keyboard-profiles").value;
@@ -197,7 +203,7 @@
  bind("keyboard-apps-refresh",()=>request("apps.list",{limit:1000}));
  bind("keyboard-send",sendDirect);
  bind("keyboard-capabilities",checkCapabilities);
- document.querySelector('[data-view="keyboard"]').addEventListener("click",()=>{if(!state.appsLoaded&&!state.intent&&!state.busy)request("apps.list",{limit:1000}).catch(report);});
+ window.addEventListener("kb-keyboard-open",()=>{if(!state.appsLoaded&&!state.intent&&!state.busy)request("apps.list",{limit:1000}).catch(report);});
  bind("keyboard-load",()=>{if(discard())return request("keyboard.profiles.get",{profile_id:$("keyboard-profiles").value});});
  bind("keyboard-new",()=>{if(!discard())return;state.saved=null;$("keyboard-editor").value=JSON.stringify({schema:"kirabridge.keyboard-profile.v1",id:"my_profile",app:{bundle_id:app()?.bundle_id||"com.example.App"},actions:{move_left:{key:{named:"left"},modifiers:[],provenance:"user"}}},null,2);renderActions();changed();});
  bind("keyboard-save",()=>{const doc=draft();return request("keyboard.profiles.put",{profile:doc,expected_revision:state.saved?.profile_id===doc.id?state.saved.revision:null});});

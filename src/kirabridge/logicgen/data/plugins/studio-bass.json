@@ -1,0 +1,83 @@
+{
+ "plugin_id": "logic:studio-bass",
+ "name_en": "Studio Bass",
+ "name_de": "Studio Bass",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > Studio Bass",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp217f9887/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Studio Bass/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Studio Bass"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"instrument","param_id":20,"name_en":"Instrument","name_de":"Instrument","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"playing_style","param_id":21,"name_en":"Playing Style","name_de":"Playing Style","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"playing_style_22","param_id":22,"name_en":"Playing Style","name_de":"Playing Style","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"last_played","param_id":24,"name_en":"Last Played","name_de":"Last Played","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"last_played_27","param_id":27,"name_en":"Last Played","name_de":"Last Played","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"mute","param_id":34,"name_en":"Mute","name_de":"Mute","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"definition","param_id":35,"name_en":"Definition","name_de":"Definition","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"volume","param_id":119,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"neck_volume","param_id":120,"name_en":"Neck Volume","name_de":"Neck Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"bridge_volume","param_id":121,"name_en":"Bridge Volume","name_de":"Bridge Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"tone","param_id":122,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"neck_tone","param_id":123,"name_en":"Neck Tone","name_de":"Neck Tone","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"bridge_tone","param_id":124,"name_en":"Bridge Tone","name_de":"Bridge Tone","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"bass","param_id":125,"name_en":"Bass","name_de":"Bass","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"treble","param_id":126,"name_en":"Treble","name_de":"Treble","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"treble_127","param_id":127,"name_en":"Treble","name_de":"Treble","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"bass_128","param_id":128,"name_en":"Bass","name_de":"Bass","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"rhythm","param_id":129,"name_en":"Rhythm","name_de":"Rhythm","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"pickup","param_id":130,"name_en":"Pickup","name_de":"Pickup","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"main_volume","param_id":169,"name_en":"Main Volume","name_de":"Main Volume","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"portamento","param_id":219,"name_en":"Portamento","name_de":"Portamento","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"tempo_sync","param_id":221,"name_en":"Tempo Sync","name_de":"Tempo Sync","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"string_noise","param_id":223,"name_en":"String Noise","name_de":"String Noise","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"hum_hiss","param_id":224,"name_en":"Hum & Hiss","name_de":"Hum & Hiss","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"release_noise","param_id":225,"name_en":"Release Noise","name_de":"Release Noise","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"pitchbend_range_up","param_id":226,"name_en":"Pitchbend Range Up","name_de":"Pitchbend Range Up","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"pitchbend_range_down","param_id":227,"name_en":"Pitchbend Range Down","name_de":"Pitchbend Range Down","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"voice_mode","param_id":228,"name_en":"Voice Mode","name_de":"Voice Mode","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"open_strings","param_id":229,"name_en":"Open Strings","name_de":"Open Strings","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"mute_controller","param_id":230,"name_en":"Mute Controller","name_de":"Mute Controller","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"growl","param_id":421,"name_en":"Growl","name_de":"Growl","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"growl_attack","param_id":422,"name_en":"Growl Attack","name_de":"Growl Attack","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"noises","param_id":423,"name_en":"Noises","name_de":"Noises","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"rattles","param_id":424,"name_en":"Rattles","name_de":"Rattles","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"releases","param_id":425,"name_en":"Releases","name_de":"Releases","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"handling","param_id":426,"name_en":"Handling","name_de":"Handling","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"}
+ ]
+}

@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
+const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -24,7 +24,7 @@ function renderVersion(data){
 let statusData=null,connections=null,sessions=[],activeView="overview",busy=false,agentCatalog=null,coordinatorSnapshot=null,coordinatorPrincipal=null,coordinatorTeamId=null,coordinatorBusy=false;
 let displayedTerminal=null,terminalIntent=null,terminalLastIntent=null,terminalDraftVersion=0,terminalComposing=false,terminalComposeEnter=false,terminalSelected=false;
 let terminalCatalogStatus="unknown",terminalLastCompleteAt=null,terminalCatalogReceivedAt=null,terminalCatalogLoad=null,terminalOutputRefresh=null;
-let terminalTransportObservations={};
+let terminalTransportObservations={},terminalObserved=new Set(),terminalReadGeneration=0;
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
 let teamProfilePrincipals=new Map();
@@ -74,7 +74,31 @@ async function observe(path,options={}){
  finally{clearTimeout(deadline);}
 }
 function uuid(){return crypto.randomUUID().replaceAll("-","");}
+async function loadInbox(){
+ const button=$("inbox-refresh"),state=$("inbox-state"),items=$("inbox-items");
+ if(button.disabled)return;
+ button.disabled=true;
+ items.replaceChildren();
+ state.textContent=localized("Nachrichten werden geladen …","Loading messages …");
+ try{
+  const {teams}=await observe("/api/team",{cache:"no-store"});
+  const team=teams.find(item=>item.id==="kirabridge-team")||teams[0];
+  if(!teams.length){state.textContent=localized("Kein Team eingerichtet.","No team configured.");return;}
+  if(!team?.id)throw Error();
+  const {messages}=await observe("/api/team/"+encodeURIComponent(team.id)+"/messages?latest=1&limit=30",{cache:"no-store"});
+  state.textContent=team.id+" · "+(messages.length?localized("Letzte Nachrichten (maximal 30)","Latest messages (up to 30)"):localized("Keine Nachrichten.","No messages."));
+  items.replaceChildren(...messages.slice().reverse().map(message=>{
+   const row=node("article",undefined,"np-card");
+   const receipt=message.acknowledged==null?localized("Offen","Pending"):localized("Bestätigt","Acknowledged");
+   row.append(node("strong",message.sender+" → "+message.recipient+" · "+receipt),node("p",message.body));
+   return row;
+  }));
+ }catch{
+  state.textContent=localized("Postfach nicht erreichbar. Bitte aktualisieren.","Inbox unavailable. Please refresh.");
+ }finally{button.disabled=false;}
+}
 function showView(name, fromHost=false){
+ if(nativeConsole&&(name==="status"||name==="inbox"))return false;
  if(!consoleViews.has(name)||!$(name))return false;
  if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
  activeView=name;
@@ -91,6 +115,9 @@ function showView(name, fromHost=false){
  }
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
  document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
+ if(name==="keyboard")window.dispatchEvent(new Event("kb-keyboard-open"));
+ if(name==="status")refresh();
+ if(name==="inbox")loadInbox();
  if(name==="terminals")loadTerminals();
  if(name==="doctor")doctor(false);
  if(name==="permissions")loadApprovals();
@@ -150,6 +177,9 @@ function renderStatusTime(){
 }
 function renderHeaderStatus(state,label,restartAvailable=false){
  const indicator=$("bridge-indicator"),restart=$("header-restart");
+ $("status-current").textContent=label;
+ $("status-services").replaceChildren(...(statusError?[]:(statusData?.services||[]).map(service=>
+  node("p",service.name+" · "+serviceLabel(service.detail)))));
  indicator.dataset.state=state;
  indicator.title=label;
  if($("bridge-status-text").textContent!==label)$("bridge-status-text").textContent=label;
@@ -188,8 +218,10 @@ function renderStatus(data){
   data.permissions_consistent?localized("Aktiv: ","Active: ")+level:
   localized("Die Zugänge haben unterschiedliche Freigaben.","Accounts use different access levels.");
  const permissionInputs=[...document.querySelectorAll('input[name="permission"]')];
- if(!permissionInputs.some(input=>input===document.activeElement||input.dataset.edited)){
-  permissionInputs.forEach(input=>{input.checked=input.value===data.level;});
+ if(!permissionInputs.some(input=>input.dataset.edited)){
+  // The selector applies to every account. Never preselect one account as the global grant.
+  const activeLevel=data.settings_loaded&&data.permissions_consistent?data.level:null;
+  permissionInputs.forEach(input=>{input.checked=input.value===activeLevel;});
  }
  if(data.bridge?.terminal_access){
   $("permission-detail").textContent+=" "+(data.bridge.terminal_access.policy_authorized?
@@ -410,6 +442,34 @@ function updateCard(card,agent){
  details.setAttribute("aria-controls","inline-agent-details");
  details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
 }
+function wakeOption(agent){
+ const label=node("label",undefined,"cli-wake");
+ const check=node("input");
+ check.type="checkbox";
+ check.checked=agent.wake_kira_on_completion===true;
+ check.disabled=agent.configured!==true||agent.retired===true;
+ label.append(check,node("span",localized("Kira bei Abschluss wecken","Wake Kira on completion")));
+ label.title=check.disabled
+  ?localized("Erfordert ein eingerichtetes Agentenprofil.","Requires a configured agent profile.")
+  :localized("Die Antwort geht an den Chat, aus dem der Auftrag kam.","Replies go to the chat that issued the task.");
+ check.addEventListener("change",async()=>{
+  const enabled=check.checked;
+  check.disabled=true;
+  try{
+   const result=await api("/api/cli/wake",{method:"POST",body:JSON.stringify({agent_id:agent.id,enabled})});
+   if(result.agent_id!==agent.id||result.enabled!==enabled)throw Error();
+   agent.wake_kira_on_completion=enabled;
+   notice(enabled&&channelSnapshot?.wake_capable!==true
+    ?localized("Weckoption gespeichert. Weckkanal nicht verbunden.","Preference saved. Wake channel disconnected.")
+    :localized("Weckoption gespeichert.","Wake preference saved."));
+  }catch{
+   check.checked=agent.wake_kira_on_completion===true;
+   notice(localized("Weckoption unbestätigt. Profil wird neu geladen.","Wake preference unconfirmed. Reloading profile."));
+   await loadAgentCards(true);
+  }finally{check.disabled=false;}
+ });
+ return label;
+}
 function agentCard(agent,group){
  const profiles=group?.profiles||[];
  const card=node("article",undefined,"cli-card np-card");
@@ -447,6 +507,7 @@ function agentCard(agent,group){
  }
  const {controls,model,effort,permission}=agentLaunchControls(agent);
  if(controls.children.length&&!agent.retired)card.append(controls);
+ card.append(wakeOption(agent));
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
  const worker=node("button","W","role-indicator worker-role np-button");
@@ -921,6 +982,124 @@ function updateAgentCardStatuses(){
  }
  renderAgentDetails();
 }
+// The host owns chat identity and login. Only server-observed pairings appear here.
+const channelPath="/api/control/return-channel";
+let channelSnapshot=null,channelFingerprint="",channelRead=null,channelWriting=false;
+function renderChannel(data){
+ const lang=document.documentElement.lang;
+ const fingerprint=JSON.stringify([lang,data]);
+ if(fingerprint===channelFingerprint)return;
+ channelSnapshot=data;
+ channelFingerprint=fingerprint;
+ const {platform,state,pairing_id,target,targets=[]}=data;
+ const host=platform==="macos"?"macOS":platform==="debian"?"Debian":"";
+ const status={
+  unsupported:localized("Nur auf macOS und Debian verfügbar.","Available on macOS and Debian only."),
+  unavailable:localized("Kein zugänglicher Events-Anschluss.","No accessible events connector."),
+  offline:localized("Verbindung unterbrochen. KiraBridge prüft die Verbindung automatisch.","Connection interrupted. KiraBridge checks the connection automatically."),
+  idle:localized("Noch nicht eingerichtet.","Not set up."),
+  pairing:localized("Zielchat in ChatGPT freigeben.","Authorize the target chat in ChatGPT."),
+  pending:localized("Empfangsprobe angefordert. Zustellung offen.","Probe requested. Delivery pending."),
+  awaiting_receipt:localized("Warte auf die Empfangsquittung im Chat.","Waiting for the chat receipt."),
+  awaiting_code:localized("Quittung eingegangen. Code aus dem Zielchat eingeben.","Receipt received. Enter the code from the target chat."),
+  connected:localized("Empfang für diesen Zielchat bestätigt.","Receipt confirmed for this target chat."),
+  expired:localized("Abo abgelaufen. Warte auf Erneuerung durch ChatGPT.","Subscription expired. Waiting for ChatGPT to renew it."),
+  failed:localized("Empfang unbestätigt. Kein automatischer Neuversand.","Receipt unconfirmed. No automatic resend."),
+  revoked:localized("Zielchat nicht mehr freigegeben.","Target chat access withdrawn.")
+ };
+ $("return-title").textContent=localized("ChatGPT-Rückkanal","ChatGPT return channel");
+ $("return-status").textContent=[host,status[state]||localized("Status unbekannt.","Status unknown."),target?"…"+target.slice(-10):""].filter(Boolean).join(" · ");
+ const controls=$("return-controls");
+ controls.replaceChildren();
+ $("return-error").hidden=true;
+ function button(label,click){
+  const b=node("button",label,"np-button");
+  b.type="button";b.addEventListener("click",click);controls.append(b);return b;
+ }
+ if(state==="idle"){
+  button(localized("Weckruf einrichten","Set up notifications"),()=>changeChannel({action:"connect"}));
+ }
+ if(state==="pairing"&&pairing_id){
+  const link=node("a",localized("ChatGPT öffnen","Open ChatGPT"));
+  link.href="https://chatgpt.com";link.target="_blank";link.rel="noopener noreferrer";
+  const tip=node("p");
+  tip.append(localized("1. ", "1. "),link,localized(" und den Chat wählen, der dich später benachrichtigen soll.", " and choose the chat that should notify you."));
+  const prompt=node("textarea",undefined,"np-input");
+  prompt.readOnly=true;
+  prompt.rows=5;
+  prompt.setAttribute("aria-label",localized("Nachricht für den Zielchat","Message for the target chat"));
+  prompt.value=localized(
+   `Richte den dauerhaften KiraBridge-Weckkanal für die Empfangsprobe und Antworten ausgewählter Agenten in diesem Chat ein. Nutze das verbundene KiraBridge-Plugin und abonniere das Ereignis kirabridge.kira.completion mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
+   `Set up the persistent KiraBridge channel for a delivery test and selected agents’ replies in this chat. Use the connected KiraBridge plugin to subscribe to kirabridge.kira.completion with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
+  const copyStatus=node("p",undefined,"small");
+  copyStatus.setAttribute("role","status");
+  controls.append(tip,node("p",localized("2. Nachricht kopieren, in den Zielchat einfügen und absenden.","2. Copy the message, paste it into the target chat, and send it.")),prompt);
+  button(localized("Chat-Nachricht kopieren","Copy chat message"),async ()=>{
+   try{
+    await navigator.clipboard.writeText(prompt.value);
+    copyStatus.textContent=localized("Kopiert.","Copied.");
+   }catch(_){
+    prompt.focus();
+    prompt.select();
+    copyStatus.textContent=localized("Text markiert. Drücke ⌘C oder Strg+C.","Text selected. Press Command+C or Ctrl+C.");
+   }
+  });
+  controls.append(copyStatus);
+  if(!targets.length)controls.append(node("p",localized(
+   "Warte, bis KiraBridge das Abo hier anzeigt. Falls der Chat das Ereignis nicht findet, aktualisiere die Werkzeuge des vorhandenen KiraBridge-Plugins in den ChatGPT-Einstellungen.",
+   "Wait for the subscription to appear here. If the chat cannot find the event, refresh the tools of the existing KiraBridge plugin in ChatGPT settings."),"small"));
+  if(targets.length){
+   const label=node("label",localized("3. Wähle die Endung, die dir der Chat zeigt.","3. Choose the suffix shown in the chat."));
+   const select=node("select",undefined,"np-dropdown");
+   select.append(new Option(localized("Bitte wählen","Choose a chat"),""));
+   for(const id of targets)select.append(new Option("…"+id.slice(-10),id));
+   label.append(select);
+   const agree=node("input");agree.type="checkbox";agree.disabled=true;
+   const consent=node("label");
+   consent.append(agree,localized("Diesem Chat einen Prüfcode senden und das Dauerabo für Antworten der ausgewählten Agenten freigeben.","Send a verification code and authorize the persistent subscription for replies from selected agents."));
+   controls.append(label,consent);
+   const send=button(localized("Empfangsprobe senden","Send probe"),()=>changeChannel({action:"probe",pairing_id,target:select.value,consent:agree.checked}));
+   send.disabled=true;
+   select.onchange=()=>{agree.checked=false;agree.disabled=!select.value;send.disabled=true;};
+   agree.onchange=()=>{send.disabled=!select.value||!agree.checked;};
+  }
+ }
+ if(state==="awaiting_code"){
+  const label=node("label",localized("4. Achtstelligen Prüfcode aus dem Chat eingeben","4. Enter the eight-digit code from the chat"));
+  const code=node("input");code.type="text";code.inputMode="numeric";code.maxLength=8;code.autocomplete="off";
+  label.append(code);controls.append(label);
+  const confirm=button(localized("Empfang bestätigen","Confirm receipt"),()=>changeChannel({action:"confirm",pairing_id,target,code:code.value}));
+  confirm.disabled=true;
+  code.oninput=()=>{confirm.disabled=!/^[0-9]{8}$/.test(code.value);};
+  code.onkeydown=event=>{if(event.key==="Enter"&&!confirm.disabled)confirm.click();};
+ }
+ if(state==="connected")controls.append(node("p",data.wake_capable===true?localized(
+  "Dauerabo aktiv. Ausgewählte Agenten antworten nach Abschluss ihres Auftrags in diesem Chat.",
+  "KiraBridge recognizes this subscription automatically on reconnect. Selected agents reply to this chat on completion."):localized("Nur Empfangsprobe bestätigt. Weckkanal nicht verbunden.","Probe only. Wake channel disconnected."),"small"));
+ if(pairing_id)button(localized("Lokale Kopplung lösen","Forget local pairing"),()=>changeChannel({action:"disconnect",pairing_id}));
+ controls.hidden=!controls.childElementCount;
+}
+function readChannel(){
+ if(channelWriting||channelRead)return channelRead;
+ channelRead=observe(channelPath).then(renderChannel,()=>renderChannel({state:"unknown"})).finally(()=>{channelRead=null;});
+ return channelRead;
+}
+async function changeChannel(body){
+ if(channelWriting)return;
+ channelWriting=true;
+ const controls=$("return-controls"), error=$("return-error"),before=channelFingerprint;
+ controls.disabled=true;error.hidden=true;
+ try{
+  if(channelRead)await channelRead;
+  if(before!==channelFingerprint)return;
+  renderChannel(await observe(channelPath,{method:"POST",body:JSON.stringify(body)}));
+ }catch(_){
+  error.textContent=localized("Änderung unbestätigt. Prüfe den aktuellen Zustand und gegebenenfalls den Code im Zielchat.","Change unconfirmed. Check the current state and, if applicable, the code in the target chat.");
+  error.hidden=false;
+ }finally{
+  controls.disabled=false;channelWriting=false;
+ }
+}
 function refreshConnections(){
  if(!connectionsLoad)connectionsLoad=observe("/api/control/connections").then(data=>{
   connectionsError=false;connections=data;
@@ -929,12 +1108,12 @@ function refreshConnections(){
 }
 function refresh(announce=false){
  if(busy&&!announce)return;
- refreshConnections();
  if(refreshPromise)return refreshPromise;
+ if(activeView==="overview")readChannel();
+ if(workersVisible())refreshConnections();
  refreshPromise=observe("/api/control/status").then(data=>{
   renderStatus(data);updateAgentCardStatuses();
-  if(announce)notice(data.bridge?.dispatcher_active?localized("Dienststatus geprüft.","Service status checked."):
-   localized("KiraBridge antwortet nicht. Prüfe den Dienst.","KiraBridge is not responding. Check the service."),!data.bridge?.dispatcher_active);
+  if(announce)notice($("bridge-status-text").textContent,Boolean(data.bridge?.error));
  },error=>{
   statusError=true;
   renderServices();renderStatusTime();updateAgentCardStatuses();
@@ -946,6 +1125,8 @@ function refresh(announce=false){
  }).finally(()=>{refreshPromise=null;});
  return refreshPromise;
 }
+$("inbox-refresh").addEventListener("click",loadInbox);
+$("status-refresh").addEventListener("click",()=>refresh(true));
 $("header-restart").addEventListener("click",()=>perform(()=>act("bridge","restart")));
 let actionQueue=Promise.resolve();function perform(callback){const pending=actionQueue.then(async()=>{busy=true;try{await callback();}catch(e){notice(e.message,true);}finally{busy=false;}});actionQueue=pending.catch(()=>{});return pending;}
 function renderDoctor(){
@@ -1033,8 +1214,9 @@ function terminalSource(selected){
 }
 function terminalSourceStatus(selected){
  const transport=terminalSource(selected);
+ if(!transport)return "unknown";
  const status=terminalObservationStatus(terminalTransportObservations[transport]);
- if(status==="complete"&&terminalCatalogExpired())return "stale";
+ if(status==="complete"&&(!terminalObserved.has(selected)||terminalCatalogExpired()))return "stale";
  return status;
 }
 function terminalCatalogAllowsInput(selected){
@@ -1052,10 +1234,20 @@ function renderTerminalCatalog(){
  const selected=selectedTerminal();
  const source=terminalSource(selected);
  const observation=status!=="loading"?terminalTransportObservations[source]:null;
+ if(status==="incomplete"&&selected&&terminalSourceStatus(selected)==="complete"){
+  state.append(localized(" (alle Quellen) · Gewählte Quelle"," (all sources) · Selected source"));
+ }
  if(selected&&status!=="loading"){
   const label=terminalSourceLabels[terminalSourceStatus(selected)];
   if(source)state.append(" · ",terminalSourceNames[source]," – ",localized(...label));
   else state.append(" · ",localized("Erfassung der gewählten Sitzung unbekannt","Selected session observation unknown"));
+ }
+ if(status==="incomplete"){
+  for(const [key,name] of Object.entries(terminalSourceNames)){
+   if(key===source||!Object.hasOwn(terminalTransportObservations,key))continue;
+   const sourceState=terminalObservationStatus(terminalTransportObservations[key]);
+   if(sourceState!=="complete")state.append(" · ",name," – ",localized(...terminalSourceLabels[sourceState]));
+  }
  }
  const value=terminalCatalogTime(observation?observation.last_complete_at:terminalLastCompleteAt);
  state.append(" · ",observation?localized("Letzte vollständige Erfassung ","Last complete source check "):
@@ -1071,12 +1263,15 @@ function renderTerminalSessions(paneId=""){
  const select=$("terminal-select");
  const placeholder=sessions.length?localized("Bitte Sitzung auswählen","Select a session"):
   terminalCatalogStatus==="complete"?localized("Keine erreichbare Sitzung","No session available"):localized("Keine Sitzung bestätigt","No session confirmed");
- select.replaceChildren(new Option(placeholder,""),...sessions.map(session=>{
+ const choices=[[placeholder,""],...sessions.map(session=>{
   const label=session.busy===true?localized("Programm läuft","Program is running"):
    session.busy===false?localized("Terminal wartet","Terminal is idle"):
    localized("Prozess erkannt","Process observed");
-  return new Option(session.pane_id+" · "+label,session.pane_id);
- }));
+  return [session.pane_id+" · "+(terminalObserved.has(session)&&terminalSourceStatus(session)==="complete"?label:localized("Stand unbestätigt","Status unconfirmed")),session.pane_id];
+ })];
+ if(select.options.length!==choices.length||choices.some((choice,i)=>select.options[i].value!==choice[1])){
+  select.replaceChildren(...choices.map(([text,value])=>new Option(text,value)));
+ }else choices.forEach(([text],i)=>{if(select.options[i].text!==text)select.options[i].text=text;});
  select.disabled=!sessions.length;
  select.value=paneId;
 }
@@ -1092,65 +1287,92 @@ function loadTerminals(refreshOutput=true){
  return terminalCatalogLoad;
 }
 async function refreshTerminalCatalog(refreshOutput){
+ const previousObservations=terminalTransportObservations;
+ let result;
  try{
-  const result=await api("/api/control/terminals",{cache:"no-store"});
-  terminalCatalogReceivedAt=performance.now();
-  terminalCatalogStatus=terminalObservationStatus(result);
-  terminalLastCompleteAt=result.last_complete_at??null;
-  terminalTransportObservations=result.transport_observations||{};
-  const previous=selectedTerminal();
-  sessions=Array.isArray(result.sessions)?result.sessions:[];
-  const found=terminalSelected&&sessions.find(s=>s.pane_id===previous?.pane_id&&s.expected_pid===previous?.expected_pid);
-  terminalSelected=Boolean(found);
-  renderTerminalSessions(found?.pane_id);
-  if(found&&refreshOutput)await readTerminal(found).catch(()=>{
+  result=await api("/api/control/terminals",{cache:"no-store"});
+ }catch(_){result=null;}
+ ++terminalReadGeneration;
+ terminalCatalogReceivedAt=performance.now();
+ terminalCatalogStatus=result?terminalObservationStatus(result):"unavailable";
+ const rows=result?.sessions;
+ const ids=new Set();
+ if(result&&(!Array.isArray(rows)||rows.some(row=>{
+  if(typeof row?.pane_id!=="string"||!row.pane_id||ids.has(row.pane_id)||
+   !Number.isSafeInteger(row.expected_pid)||row.expected_pid<=0)return true;
+  ids.add(row.pane_id);
+  return false;
+ })))terminalCatalogStatus="unknown";
+ if(result?.truncated&&terminalCatalogStatus==="complete")terminalCatalogStatus="incomplete";
+ if(result)terminalLastCompleteAt=terminalCatalogTime(result.last_complete_at);
+ const usable=["complete","incomplete"].includes(terminalCatalogStatus);
+ terminalTransportObservations=usable?{...result.transport_observations}:{};
+ for(const [name,old] of Object.entries(previousObservations)){
+  if(!terminalTransportObservations[name]&&old?.last_complete_at)
+   terminalTransportObservations[name]={last_complete_at:old.last_complete_at};
+ }
+ const previous=selectedTerminal();
+ terminalObserved=new Set(usable?rows:[]);
+ if(terminalCatalogStatus==="complete"){
+  // Native z-order changes after focus. Keep surviving options in place.
+  const pending=new Map(rows.map(row=>[row.pane_id,row]));
+  const stable=[];
+  for(const old of sessions){
+   const next=pending.get(old.pane_id);
+   if(next&&next.expected_pid===old.expected_pid){stable.push(next);pending.delete(old.pane_id);}
+  }
+  sessions=stable.concat([...pending.values()]);
+ }
+ else if(usable){
+  // A partial scan cannot establish absence or silently rebind a selected pane.
+  const pending=new Map(rows.map(row=>[row.pane_id,row]));
+  sessions=sessions.map(old=>{
+   const next=pending.get(old.pane_id);
+   pending.delete(old.pane_id);
+   return next&&old.expected_pid===next.expected_pid?next:old;
+  }).concat([...pending.values()]);
+ }
+ const found=terminalSelected&&sessions.find(s=>s.pane_id===previous?.pane_id&&s.expected_pid===previous?.expected_pid);
+ terminalSelected=Boolean(found);
+ if(!found||!terminalCatalogAllowsInput(found))displayedTerminal=null;
+ renderTerminalSessions(found?.pane_id);
+ renderTerminalCatalog();
+ updateTerminalInputControls();
+ if(found&&!terminalCatalogAllowsInput(found)){
+  $("terminal-output").textContent=localized("Keine Sitzung bestätigt. Auswahl bleibt erhalten.","No session confirmed. Selection retained.");
+ }else if(found&&refreshOutput){
+  await readTerminal(found).catch(()=>{
    $("terminal-output").textContent=localized("Ausgabe nicht verfügbar. Prüfe die Sitzung erneut.","Output unavailable. Check the session again.");
   });
-  if(!found){
-   displayedTerminal=null;
-   $("terminal-output").textContent=sessions.length?terminalPlaceholderText():
-    terminalCatalogStatus==="complete"?localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again."):
-    localized("Keine Sitzung bestätigt. Wähle „Prüfen“.","No session confirmed. Select Check to try again.");
-  }
- }catch(_){
-  sessions=[];terminalSelected=false;
-  terminalCatalogStatus="unavailable";
-  terminalCatalogReceivedAt=performance.now();
-  terminalTransportObservations={};
-  displayedTerminal=null;
-  renderTerminalSessions();
-  $("terminal-output").textContent=localized("Sitzungen konnten nicht geladen werden. Wähle „Prüfen“.","Sessions could not be loaded. Select Check to try again.");
- }finally{
-  renderTerminalCatalog();
-  updateTerminalInputControls();
+ }else if(!found){
+  $("terminal-output").textContent=sessions.length?terminalPlaceholderText():
+   terminalCatalogStatus==="complete"?localized("Keine Terminals gefunden. Öffne ein Terminal oder prüfe erneut.","No terminals found. Open a terminal or check again."):
+   localized("Keine Sitzung bestätigt. Wähle „Prüfen“.","No session confirmed. Select Check to try again.");
  }
 }
 function selectedTerminal(){return sessions.find(s=>s.pane_id===$("terminal-select").value);}
 async function readTerminal(selected=selectedTerminal()){
- if(!selected)return;
+ if(!selected||!terminalCatalogAllowsInput(selected))return;
  const {pane_id,expected_pid}=selected;
- const observations=terminalTransportObservations;
- const matchesSelection=()=>selectedTerminal()?.pane_id===pane_id&&selectedTerminal()?.expected_pid===expected_pid;
+ const generation=++terminalReadGeneration;
+ const matchesSelection=()=>generation===terminalReadGeneration&&selectedTerminal()===selected&&terminalCatalogAllowsInput(selected);
  let result;
  try{
   result=await api("/api/control/terminal/read",{method:"POST",body:JSON.stringify({pane_id,expected_pid})});
- }catch(error){
-  if(matchesSelection()&&observations===terminalTransportObservations){
-   displayedTerminal=null;
-   const source=terminalSource(selected),observation=observations[source];
-   if(terminalObservationStatus(observation)==="complete"&&(error.transport||error.unauthorized||[
-    "session_catalog_incomplete","session_catalog_stale","session_selection_changed","session_observation_invalid",
-    "session_observation_timeout","session_transport_unavailable","session_automation_denied",
-    "visible_target_ambiguous","output_limit","forbidden",
-   ].includes(error.code))){
-    observations[source]={...observation,catalog_status:"stale"};
-    renderTerminalCatalog();
-   }
-   updateTerminalInputControls();
+  if(!matchesSelection())return;
+  if((result.pane_id!==undefined&&result.pane_id!==pane_id)||
+     (result.expected_pid!==undefined&&result.expected_pid!==expected_pid)||typeof result.text!=="string"){
+   throw Object.assign(Error(terminalCatalogInputHint()),{code:"session_observation_invalid"});
   }
+ }catch(error){
+  if(!matchesSelection())return;
+  displayedTerminal=null;
+  terminalObserved.delete(selected);
+  renderTerminalSessions(pane_id);
+  renderTerminalCatalog();
+  updateTerminalInputControls();
   throw error;
  }
- if(!matchesSelection())return;
  const output=$("terminal-output");
  output.textContent=result.text;
  output.scrollTop=output.scrollHeight;
@@ -1213,7 +1435,11 @@ async function applyTerminalDelivery(intent,value){
  let readError=null;
  if(same){try{await readTerminal(selected);}catch(e){displayedTerminal=null;readError=e;}}
  if(terminalIntent!==intent)return;
- if(terminalDeliveryConfirmed(intent,delivery)&&intent.kind==="text"&&same&&terminalDraftVersion===intent.draftVersion&&$("terminal-text").value===intent.draft){$("terminal-text").value="";terminalDraftVersion++;}
+ if(terminalDeliveryConfirmed(intent,delivery)&&intent.kind==="text"&&same&&
+    selectedTerminal()?.pane_id===intent.body.pane_id&&selectedTerminal()?.expected_pid===intent.body.expected_pid&&
+    terminalDraftVersion===intent.draftVersion&&$("terminal-text").value===intent.draft){
+  $("terminal-text").value="";terminalDraftVersion++;
+ }
  terminalIntent=null;updateTerminalInputControls();
  notice(terminalDeliveryMessage(intent,delivery)+(readError?localized(" Die Terminalausgabe konnte noch nicht aktualisiert werden."," The terminal output could not be refreshed yet."):""),delivery.state!=="completed"||!!readError);
 }
@@ -1244,7 +1470,7 @@ function sendTerminalInput(kind){
  terminalIntent=intent;terminalLastIntent=intent;updateTerminalInputControls();notice(localized("Eingabe wird zugestellt …","Sending input …"));
  perform(async()=>{
   const current=sessions.find(session=>session.pane_id===body.pane_id&&session.expected_pid===body.expected_pid);
-  if(!terminalCatalogAllowsInput(current)){
+  if(!current||!terminalCatalogAllowsInput(current)){
    terminalIntent=null;updateTerminalInputControls();notice(terminalCatalogInputHint(),true);return;
   }
   try{await applyTerminalDelivery(intent,await api("/api/control/terminal/input",{method:"POST",body:JSON.stringify(intent.body)}));}
@@ -1332,12 +1558,16 @@ const workerLabels={
  working:["Arbeitet","Working"],ready:["Bereit","Ready"],blocked:["Blockiert","Blocked"],
  done:["Fertig","Done"],unknown:["Unklar","Unknown"]
 };
-let workerSnapshot=null,workerRequest=null,workerExpiry=null,workerFocusPending=false;
+const workerCards=new Map();
+let workerComplete=false,workerRequest=null,workerExpiry=null,workerFocusPending=false;
 function workersVisible(){
  return !document.hidden&&activeView==="overview"&&!$("overview-home").hidden;
 }
-async function focusWorker(target){
- if(workerFocusPending||!workerSnapshot?.complete||!workersVisible())return;
+async function focusWorker(pid){
+ const worker=workerCards.get(pid);
+ if(workerFocusPending||!workerComplete||!worker?.live||!workersVisible())return;
+ const {pane_id,expected_pid,agent_pid,cli}=worker;
+ const target={pane_id,expected_pid,agent_pid,cli,generation:worker.generation};
  workerFocusPending=true;
  const error=$("worker-error");
  error.hidden=true;
@@ -1347,75 +1577,122 @@ async function focusWorker(target){
  }catch{
   error.textContent=localized("Tabwechsel nicht bestätigt. Bitte prüfe die Sitzung.","Tab switch unconfirmed. Check the session.");
   error.hidden=false;
-  loadWorkers();
- }finally{workerFocusPending=false;}
+ }finally{
+  workerFocusPending=false;
+  if(!error.hidden)loadWorkers();
+ }
+}
+function reconcileWorkers(data){
+ const current=new Set();
+ for(const item of data.workers){
+  const pid=item.agent_pid;
+  if(current.has(pid))continue;
+  current.add(pid);
+  let old=workerCards.get(pid);
+  if(old?.generation&&item.generation&&old.generation!==item.generation){
+   // A new kernel birth proves that the previous process has ended.
+   old.card?.remove();
+   old=null;
+  }
+  if(old?.generation&&!item.generation){
+   old.live=false;
+   continue;
+  }
+  const live=Boolean(item.generation)&&item.state!=="unknown"&&Object.hasOwn(workerLabels,item.state);
+  // Never transfer a previous assignment to a different shell or CLI.
+  const retain=!live&&old&&old.expected_pid===item.expected_pid&&old.cli===item.cli;
+  workerCards.set(pid,{...item,live,card:old?.card,
+   state:retain?old.state:live?item.state:"unknown",assignment:retain?old.assignment:item.assignment});
+ }
+ const ended=new Set(data.ended);
+ for(const [pid,worker] of workerCards){
+  if(current.has(pid))continue;
+  if(ended.has(pid)){
+   worker.card?.remove();
+   workerCards.delete(pid);
+  }else worker.live=false;
+ }
+ workerComplete=true;
 }
 function renderWorkers(){
  const host=$("worker-cards"),status=$("worker-status");
  $("worker-heading").textContent=localized("Einzel-Worker","Individual workers");
- const complete=workerSnapshot?.complete===true,workers=workerSnapshot?.workers||[];
- const message=!complete?localized("Sitzungsstand unbestätigt","Session status unconfirmed"):
-  workers.length?"":localized("Keine lokalen CLI-Sitzungen","No local CLI sessions");
+ const message=!workerComplete?localized("Sitzungsstand unbestätigt","Session status unconfirmed"):
+  workerCards.size?"":localized("Keine lokalen CLI-Sitzungen","No local CLI sessions");
  if(status.textContent!==message)status.textContent=message;
- // Keep the focused button and any running animation across identical observations.
- const previous=new Map([...host.children].map(card=>[card.dataset.target,card]));
- const seen=new Set();
- for(const {pane_id,expected_pid,agent_pid,cli,state,assignment} of workers){
-  const target={pane_id,expected_pid,agent_pid,cli},key=JSON.stringify(target);
-  if(seen.has(key))continue;
-  seen.add(key);
-  let card=previous.get(key);
+ for(const worker of workerCards.values()){
+  const {pane_id,agent_pid,cli,state,assignment}=worker;
+  const live=workerComplete&&worker.live;
+  let card=worker.card;
   if(!card){
-   card=node("button",undefined,"np-button worker-card");
+   card=worker.card=node("button",undefined,"np-button worker-card");
    card.type="button";
-   card.dataset.target=key;
-   card.append(node("span","W","worker-badge"),node("strong",cli+" · "+pane_id),
+   card.append(node("span","W","worker-badge"),node("strong"),
     node("span",undefined,"worker-light"),node("span",undefined,"worker-state"),
-    node("span",undefined,"worker-assignment"));
-   card.addEventListener("click",()=>focusWorker(target));
+    node("span",undefined,"worker-freshness"),node("span",undefined,"worker-assignment"));
+   card.addEventListener("click",()=>focusWorker(agent_pid));
    host.append(card);
   }
-  card.disabled=!complete;
-  card.title=complete?localized("Terminal-Tab öffnen","Open Terminal tab"):message;
-  card.dataset.state=complete&&Object.hasOwn(workerLabels,state)?state:"unknown";
-  card.querySelector(".worker-state").textContent=localized(...workerLabels[card.dataset.state]);
-  card.querySelector(".worker-assignment").textContent=localized("Auftrag: ","Assignment: ")+
-   (complete&&assignment?assignment:localized("unbekannt","unknown"));
+  // Native disabled blurs the selected button. Guard activation in focusWorker instead.
+  card.setAttribute("aria-disabled",String(!live));
+  const stale=localized("Stand unbestätigt","Status unconfirmed");
+  card.title=live?localized("Terminal-Tab öffnen","Open Terminal tab"):stale;
+  card.dataset.state=live?state:"unknown";
+  const update=(selector,value)=>{
+   const field=card.querySelector(selector);
+   if(field.textContent!==value)field.textContent=value;
+  };
+  update("strong",cli+" · "+pane_id);
+  update(".worker-state",localized(...workerLabels[state]));
+  update(".worker-freshness",live?localized("Bestätigt","Confirmed"):stale);
+  update(".worker-assignment",localized("Auftrag: ","Assignment: ")+
+   (assignment||localized("unbekannt","unknown")));
  }
- for(const [key,card] of previous)if(!seen.has(key))card.remove();
 }
 function invalidateWorkers(){
  clearTimeout(workerExpiry);
- if(workerSnapshot)workerSnapshot.complete=false;
+ workerComplete=false;
  renderWorkers();
 }
 async function loadWorkers(){
- if(!workersVisible()||workerRequest)return;
+ if(!workersVisible()||workerRequest||workerFocusPending)return;
  const request=new AbortController();
  workerRequest=request;
- // Allow the macOS catalog (15 s) and local RPC margin (2 s) to finish.
- const deadline=setTimeout(()=>request.abort(),18000);
+ // Allow the Mac catalog (29 s), local RPC margin (2 s) and HTTP response (1 s).
+ const deadline=setTimeout(()=>request.abort(),32000);
  try{
   const data=await api("/api/control/workers",{cache:"no-store",signal:request.signal});
   if(request.signal.aborted||!Array.isArray(data.workers))throw Error();
   if(!workersVisible())return;
   // A partial inventory cannot prove that a previously observed tab has closed.
   if(data.complete!==true){invalidateWorkers();return;}
-  workerSnapshot=data;
+  reconcileWorkers(data);
   clearTimeout(workerExpiry);
   workerExpiry=setTimeout(invalidateWorkers,12000);
   renderWorkers();
- }catch{invalidateWorkers();}
+ }catch{if(workerRequest===request)invalidateWorkers();}
  finally{
   clearTimeout(deadline);
-  workerRequest=null;
+  if(workerRequest===request)workerRequest=null;
  }
 }
+let overviewVisible=workersVisible();
 function workerVisibilityChanged(){
- if(workersVisible())loadWorkers();
- else{workerRequest?.abort();invalidateWorkers();}
+ const visible=workersVisible(),changed=visible!==overviewVisible;
+ overviewVisible=visible;
+ if(visible){
+  if(changed)refreshConnections();
+  if(changed||!workerComplete)loadWorkers();
+ }else if(changed){
+  workerRequest?.abort();
+  workerRequest=null;
+  invalidateWorkers();
+ }
 }
-const workerViews=new MutationObserver(workerVisibilityChanged);
+// A language or details update can write the same hidden attribute again.
+const workerViews=new MutationObserver(()=>{
+ if(workersVisible()!==overviewVisible)workerVisibilityChanged();
+});
 for(const id of ["overview","overview-home"])workerViews.observe($(id),{attributeFilter:["hidden"]});
 document.addEventListener("visibilitychange",workerVisibilityChanged);
 
@@ -1467,16 +1744,20 @@ $("doctor-repair").addEventListener("click",()=>perform(()=>doctor(true)));
 $("protocol-open").addEventListener("click",()=>window.open("/protocol","kirabridge-protocol","width=1000,height=750,resizable=yes,scrollbars=yes"));
 $("terminal-refresh").addEventListener("click",()=>perform(async()=>{await loadTerminals();await pollTerminalInput();}));
 $("terminal-select").addEventListener("change",()=>{
- displayedTerminal=null;terminalDraftVersion++;
+ displayedTerminal=null;terminalDraftVersion++;terminalReadGeneration++;
+ $("terminal-output").textContent=terminalPlaceholderText();
  const selection=selectedTerminal();terminalSelected=Boolean(selection);
  renderTerminalCatalog();updateTerminalInputControls();
- if(!selection){$("terminal-output").textContent=terminalPlaceholderText();return;}
+ if(!selection)return;
  perform(async()=>{
   if(terminalCatalogLoad)await terminalCatalogLoad;
-  if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal(selection);
+  if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal();
  });
 });
-for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
+$("terminal-new-codex").addEventListener("click",()=>perform(async()=>{
+ await act("codex","start");
+ await loadTerminals();
+}));
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
 const properties=$("inline-agent-details"),tabButtons=[...properties.querySelectorAll("[data-agent-tab]")];
 for(const tab of tabButtons)tab.addEventListener("click",()=>selectPropertyTab(tab.dataset.agentTab));
@@ -1505,6 +1786,7 @@ window.addEventListener("np-kirabridge-language",()=>{
  $("terminal-return").title=localized("Return an die angezeigte Sitzung senden","Send Return to the displayed session");
  if(!selectedTerminal()&&!$("terminal-select").disabled)$("terminal-output").textContent=terminalPlaceholderText();
  renderConnections();
+ if(channelSnapshot)renderChannel(channelSnapshot);
  if(statusData&&!statusError)renderStatus(statusData);else{
   renderHeaderStatus("unknown",statusError?localized("Dienststatus nicht verfügbar","Service status unavailable"):localized("Dienststatus wird geprüft","Checking service status"));
   renderServices();renderStatusTime();
@@ -1520,7 +1802,7 @@ setInterval(()=>{
  refresh();
  if(activeView==="permissions"&&!busy&&!approvalLoading)loadApprovals();
  if(activeView==="terminals"&&!busy&&!terminalCatalogLoad&&!terminalOutputRefresh){
-  if(terminalCatalogExpired())loadTerminals(false);
+  if(terminalCatalogExpired()||terminalCatalogStatus==="unavailable"||selectedTerminal()&&!terminalCatalogAllowsInput(selectedTerminal()))loadTerminals(false);
   else if(selectedTerminal())terminalOutputRefresh=readTerminal().catch(error=>notice(error.message,true)).finally(()=>{terminalOutputRefresh=null;});
  }
 },4000);
@@ -1529,3 +1811,97 @@ loadAgentCards();
 refresh();
 
 $("mobile-process").addEventListener("change",mobileControls);$("mobile-start").addEventListener("click",()=>{const service=$("mobile-process").value;perform(()=>act(service,"start"));});$("mobile-restart").addEventListener("click",()=>{const service=$("mobile-process").value;perform(()=>act(service,"restart"));});
+
+// The inventory is never part of periodic status refreshes. Catalog entries are
+// observations, not commands. Render all bundle and action data as plain text.
+function bindAppleCatalog(){
+ const root=$("apple-catalog");
+ if(!root)return;
+ const search=$("apple-search"),filter=$("apple-filter"),reload=$("apple-reload");
+ const results=$("apple-results"),status=$("apple-status");
+ let apps=null,busy=false,error=false,labels;
+ function badge(key){
+  const mark=node("span",labels[key],"apple-mark");
+  mark.dataset.proof=key;
+  return mark;
+ }
+ function render(){
+  if(!apps){
+   status.textContent=error?localized("Katalog nicht verfügbar. Bitte neu laden.","Catalog unavailable. Try reloading."):
+    busy?localized("Apple-Apps werden erfasst …","Reading Apple apps …"):"";
+   return;
+  }
+  const query=search.value.trim().toLocaleLowerCase(),selected=filter.value;
+  const rows=document.createDocumentFragment();
+  let count=0;
+  for(const app of apps){
+   const actions=app.actions.filter(action=>!selected||action.status===selected);
+   const blocked=app.blocker||!app.actions.length;
+   if(!actions.length&&!(blocked&&(!selected||selected==="blocked")))continue;
+   const terms=[app.name,app.bundle,app.version,app.build,app.blocker,
+    ...actions.flatMap(a=>[a.title,a.id,a.version,a.language,a.evidence,a.limit])];
+   if(query&&!terms.join(" ").toLocaleLowerCase().includes(query))continue;
+   count++;
+   const row=node("details"),summary=node("summary"),meta=node("span",undefined,"apple-meta");
+   meta.append(node("strong",app.name||app.bundle),node("span",[app.version,app.build&&"("+app.build+")"].filter(Boolean).join(" "),"small"));
+   summary.append(meta);
+   const states=new Set(actions.map(a=>a.status));
+   if(blocked&&(!selected||selected==="blocked"))states.add("blocked");
+   for(const state of states)summary.append(badge(state));
+   row.append(summary,node("p",app.bundle,"small"));
+   if(app.blocker)row.append(node("p",app.blocker,"apple-limit"));
+   for(const action of actions){
+    const section=node("section"),title=node("h3",action.title||action.id);
+    title.append(badge(action.status));
+    section.append(title,node("p",[action.id,action.version,action.language].filter(Boolean).join(" · "),"small"));
+    if(action.evidence)section.append(node("p",action.evidence));
+    if(action.limit)section.append(node("p",action.limit,"apple-limit"));
+    row.append(section);
+   }
+   rows.append(row);
+  }
+  results.replaceChildren(rows);
+  status.textContent=!apps.length?localized("Keine Apple-Apps erfasst.","No Apple apps recorded."):
+   count?localized(count+" von "+apps.length+" Apps",count+" of "+apps.length+" apps"):
+   localized("Keine Treffer. Suche oder Filter ändern.","No matches. Change the search or filter.");
+ }
+ function translate(){
+  labels={live:localized("Live geprüft","Live check"),adapter:localized("Adaptertest","Adapter test"),
+   resources:localized("Ressourcen","Resources"),blocked:localized("Blockiert","Blocked")};
+  $("apple-heading").textContent=localized("Apple-Apps","Apple apps");
+  $("apple-hint").textContent=localized("Aktionen und Nachweise auf diesem Mac","Actions and evidence on this Mac");
+  $("apple-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
+  $("apple-filter-label").textContent=localized("Nachweis","Evidence");
+  reload.textContent=localized("Neu laden","Reload");
+  const current=filter.value;
+  filter.replaceChildren(new Option(localized("Alle","All"),""),...Object.entries(labels).map(([id,label])=>new Option(label,id)));
+  filter.value=current;
+  render();
+ }
+ async function load(){
+  if(busy)return;
+  busy=true;error=false;apps=null;
+  reload.disabled=true;
+  results.setAttribute("aria-busy","true");
+  results.replaceChildren();
+  render();
+  try{
+   const data=await observe("/api/apple-apps",{cache:"no-store"});
+   if(!Array.isArray(data.apps)||!data.apps.every(app=>Array.isArray(app?.actions)&&
+      app.actions.every(action=>Object.hasOwn(labels,action?.status))))throw Error();
+   apps=data.apps;
+  }catch(_){error=true;}
+  finally{
+   busy=false;reload.disabled=false;
+   results.setAttribute("aria-busy","false");
+   render();
+  }
+ }
+ translate();
+ root.addEventListener("toggle",()=>{if(root.open&&!apps)load();});
+ reload.addEventListener("click",load);
+ search.addEventListener("input",render);
+ filter.addEventListener("change",render);
+ window.addEventListener("np-kirabridge-language",translate);
+}
+bindAppleCatalog();

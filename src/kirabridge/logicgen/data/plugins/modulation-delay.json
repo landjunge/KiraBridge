@@ -1,0 +1,77 @@
+{
+ "plugin_id": "logic:modulation-delay",
+ "name_en": "Modulation Delay",
+ "name_de": "Modulation Delay",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Modulation Delay",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 181,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266dca0/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Modulation Delay/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Modulation Delay",
+   "DefaultPluginMapping.plist: EMAG|0181|0000 = 'Modulation Delay'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Modulation Delay/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"output_mix","param_id":0,"name_en":"Output Mix","name_de":"Output Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":31.0,"max":81.0,"presets":8,"distinct":[31.0,35.0,50.0,51.0,78.0,81.0]},"quickhelp":{"key":"181_0_1","title_en":"Output Mix slider and field","title_de":"Schieberegler und Feld „Output Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:181_0_1","pst:8"]},"status":"ok"},
+  {"key":"flanger_chorus","param_id":1,"name_en":"Flanger/Chorus","name_de":"Flanger/Chorus","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":97.0,"presets":8,"distinct":[0.0,2.0,50.0,51.0,53.0,84.0,85.0,97.0]},"quickhelp":{"key":"181_0_2","title_en":"Time knob and field","title_de":"Drehregler und Feld „Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:181_0_2","pst:8"]},"status":"ok"},
+  {"key":"mod_intensity","param_id":2,"name_en":"Mod. Intensity","name_de":"Mod. Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":25.0,"source":"#default.pst"},"observed":{"min":0.0,"max":52.0,"presets":8,"distinct":[0.0,9.0,11.5,14.5,18.0,25.0,52.0]},"quickhelp":{"key":"181_0_3","title_en":"Mod Intensity knob and field","title_de":"Drehregler und Feld „Mod Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:181_0_3","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_1_l","param_id":3,"name_en":"Rate LFO 1 L","name_de":"Rate LFO 1 L","name_source":"CSParameterOrder","type":"knob","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.0,"max":0.7,"presets":8,"distinct":[0.0,0.0667,0.1333,0.5,0.7]},"smart_control_label":"LFO 1 Rate","quickhelp":{"key":"181_0_4","title_en":"LFO 1/2 Rate knobs and fields","title_de":"Drehregler und Felder „LFO 1/2 Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:181_0_4","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_2_l","param_id":4,"name_en":"Rate LFO 2 L","name_de":"Rate LFO 2 L","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":5.6,"presets":8,"distinct":[0.0,0.5,1.0,3.5,4.1,5.6]},"quickhelp":{"key":"181_0_5","title_en":"LFO 1/2 Rate knobs and fields","title_de":"Drehregler und Felder „LFO 1/2 Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:181_0_5","pst:8"]},"status":"ok"},
+  {"key":"lfo_mix","param_id":5,"name_en":"LFO Mix","name_de":"LFO Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":48.0,"source":"#default.pst"},"observed":{"min":0.0,"max":58.0,"presets":8,"distinct":[0.0,10.0,43.0,48.0,58.0]},"quickhelp":{"key":"181_0_6","title_en":"Mix slider and fields","title_de":"Schieberegler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:181_0_6","pst:8"]},"status":"ok"},
+  {"key":"feedback","param_id":6,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":15.0,"source":"#default.pst"},"observed":{"min":-91.0,"max":81.0,"presets":8,"distinct":[-91.0,-37.0,15.0,23.0,33.0,67.0,81.0]},"quickhelp":{"key":"181_0_7","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:181_0_7","pst:8"]},"status":"ok"},
+  {"key":"volume_modulation","param_id":7,"name_en":"Volume Modulation","name_de":"Volume Modulation","name_source":"CSParameterOrder","type":"slider","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":0.0,"max":73.0,"presets":8,"distinct":[0.0,50.0,52.0,59.0,73.0]},"quickhelp":{"key":"181_0_8","title_en":"Volume Mod slider and field","title_de":"Schieberegler und Feld „Volume Mod“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:181_0_8","pst:8"]},"status":"ok"},
+  {"key":"de_warble","param_id":8,"name_en":"De-Warble","name_de":"De-Warble","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"quickhelp":{"key":"181_0_9","title_en":"De-Warble button","title_de":"Taste „De-Warble“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:181_0_9","pst:8"]},"status":"ok"},
+  {"key":"constantmod","param_id":9,"name_en":"ConstantMod","name_de":"ConstantMod","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"quickhelp":{"key":"181_0_10","title_en":"Constant Mod button","title_de":"Taste „Constant Mod“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:181_0_10","pst:8"]},"status":"ok"},
+  {"key":"lfo_phase","param_id":10,"name_en":"LFO Phase","name_de":"LFO Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":180.0,"source":"#default.pst"},"observed":{"min":-180.0,"max":180.0,"presets":8,"distinct":[-180.0,-90.0,180.0]},"quickhelp":{"key":"181_0_11","title_en":"Phase knob and field","title_de":"Drehregler und Feld „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:181_0_11","pst:8"]},"status":"ok"},
+  {"key":"all_pass","param_id":11,"name_en":"All Pass","name_de":"All Pass","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":8,"distinct":[0.0,1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:8"]},"status":"ok"},
+  {"key":"all_pass_left","param_id":12,"name_en":"All Pass Left","name_de":"All Pass Left","name_source":"CSParameterOrder","type":"unknown","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":1000.0,"max":1100.0,"presets":8,"distinct":[1000.0,1100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:8"]},"status":"ok"},
+  {"key":"all_pass_right","param_id":13,"name_en":"All Pass Right","name_de":"All Pass Right","name_source":"CSParameterOrder","type":"unknown","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":1000.0,"max":1000.0,"presets":8,"distinct":[1000.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_1_r","param_id":14,"name_en":"Rate LFO 1 R","name_de":"Rate LFO 1 R","name_source":"CSParameterOrder","type":"knob","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.5,"max":0.5,"presets":8,"distinct":[0.5]},"quickhelp":{"key":"181_0_15","title_en":"LFO 1/2 Rate knobs and fields","title_de":"Drehregler und Felder „LFO 1/2 Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:181_0_15","pst:8"]},"status":"ok"},
+  {"key":"rate_lfo_2_r","param_id":15,"name_en":"Rate LFO 2 R","name_de":"Rate LFO 2 R","name_source":"CSParameterOrder","type":"knob","default":{"value":5.6,"source":"#default.pst"},"observed":{"min":3.2,"max":5.6,"presets":8,"distinct":[3.2,5.6]},"quickhelp":{"key":"181_0_16","title_en":"LFO 1/2 Rate knobs and fields","title_de":"Drehregler und Felder „LFO 1/2 Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:181_0_16","pst:8"]},"status":"ok"},
+  {"key":"stereo","param_id":16,"name_en":"Stereo","name_de":"Stereo","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":8,"distinct":[0.0]},"quickhelp":{"key":"181_0_17","title_en":"Link L & R button","title_de":"Taste „Link L/R“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:181_0_17","pst:8"]},"status":"ok"},
+  {"key":"distribution","param_id":17,"name_en":"Distribution","name_de":"Distribution","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"181_0_18","title_en":"Distribution pop-up menu","title_de":"Einblendmenü „Distribution“"},"installed":{"status":"ja","evidence":["QuickHelp:181_0_18"]},"status":"unverified"},
+  {"key":"use_new_moddelay","param_id":19,"name_en":"Use new ModDelay","name_de":"Use new ModDelay","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]"]},"status":"ok"},
+  {"key":"filter","param_id":20,"name_en":"Filter","name_de":"Filter","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"181_0_21","title_en":"Filter button","title_de":"Taste „Filter“"},"installed":{"status":"ja","evidence":["QuickHelp:181_0_21"]},"status":"unverified"},
+  {"key":"low_high_cut","param_id":21,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"181_0_22","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:181_0_22"]},"status":"unverified"},
+  {"key":"low_high_cut_22","param_id":22,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"181_0_23","title_en":"Low/High Cut sliders and fields","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:181_0_23"]},"status":"unverified"},
+  {"key":"d_mode","param_id":23,"name_en":"D-Mode","name_de":"D-Mode","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"181_0_24","title_en":"D-Mode button","title_de":"D-Modus-Tasten"},"installed":{"status":"ja","evidence":["QuickHelp:181_0_24"]},"status":"unverified"}
+ ]
+}

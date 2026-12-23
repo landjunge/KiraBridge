@@ -40,6 +40,8 @@ def policy(tmp_path, monkeypatch):
     for product, entry in profile["apps"].items():
         entry["path"] = str(apps / (product + ".app"))
     registry = family.registry_path()
+    # Keep the test registry anchored when individual cases simulate another OS.
+    monkeypatch.setattr(family, "registry_path", lambda: registry)
     registry.parent.mkdir(parents=True)
     registry.write_text(json.dumps(profile))
     registry.chmod(0o600)
@@ -384,12 +386,34 @@ def test_intel_native_fixture_without_product_window_effects(tmp_path, monkeypat
     home = tmp_path / "home"
     custom = tmp_path / "Custom Family"
     monkeypatch.setenv("HOME", str(home))
+    migrated = home / "KiraBridge/LocalData/config"
+    migrated.mkdir(parents=True, mode=0o700)
+    compatibility = home / ".config/kirabridge"
+    compatibility.parent.mkdir()
+    probe = [str(binary), "registration-path", str(home)]
+    monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
+    compatibility.symlink_to(migrated)
+    assert subprocess.check_output(probe, text=True, timeout=5).strip() == str(
+        migrated / "family-windows.json"
+    )
+    compatibility.unlink()
+    compatibility.symlink_to(custom)
+    assert subprocess.check_output(probe, text=True, timeout=5).strip() == str(
+        compatibility / "family-windows.json"
+    )
+    compatibility.unlink()
+    compatibility.parent.rmdir()
+    migrated.rmdir()
+    migrated.parent.rmdir()
+    migrated.parent.parent.rmdir()
     for root in (home / "Library/Application Support/KiraBridge Family", custom):
         arguments = [str(binary), "registration-path", str(home)]
         monkeypatch.delenv("KIRABRIDGE_FAMILY_HOME", raising=False)
         if root == custom:
             arguments.append(str(root))
             monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(root))
+        native_path = subprocess.check_output(arguments, text=True, timeout=5).strip()
+        assert native_path == str(family.registry_path())
         marker = root / "KiraBridge/tool.json"
         marker.parent.mkdir(parents=True)
         for content in ("[]", '{"layout_state":"staged"}', "{invalid", '{"layout_state":"active"}'):

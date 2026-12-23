@@ -34,9 +34,10 @@ private final class TauriProtocolWindow: NSObject, NSWindowDelegate, WKNavigatio
             NotificationCenter.default.addObserver(self, selector: #selector(ownerWillClose(_:)),
                                                    name: NSWindow.willCloseNotification, object: ownerWindow)
         }
-        // The fresh controller has no Wry or Tauri handlers. Its sole native
+        // The fresh controller has no Wry or Tauri handlers. Its revocation
         // message can dismiss this exact log when the shared session ends.
         let scripts = view.configuration.userContentController
+        ProtocolExport.install(on: view)
         scripts.add(self, name: revocationMessage)
         scripts.addUserScript(WKUserScript(source: """
             if (location.href === '\(protocolURL.absoluteString)') {

@@ -35,7 +35,7 @@ def _snapshot_facts(bridge, principal, *, passive=False):
             "permissions": current_permissions,
             "platform": platform["revision"],
             "agents": {
-                name: value.model_dump()
+                name: value.model_dump(mode="json")
                 for name, value in bridge.config.agents.items()
                 if name in policy.agents
             },
@@ -223,7 +223,7 @@ async def live(bridge, principal):
     return result
 
 
-async def inventory(bridge, principal):
+async def inventory(bridge, principal, *, session=None):
     from kirabridge.agent_manager.cli_versions import inventory as cli_inventory
     from kirabridge.agent_manager.cli_versions import observe_processes
     from kirabridge.session_manager import SessionManager
@@ -241,6 +241,17 @@ async def inventory(bridge, principal):
         ),
     )
     result = bridge.agents.inventory(policy.agents)
+    scoped_profiles = {
+        grant.profile for grant in bridge.config.workflow_control.openrouter_workers.values()
+    }
+    for agent in result["agents"]:
+        if agent.get("kind") != "openrouter_api":
+            continue
+        if agent["id"] in scoped_profiles:
+            await _scoped_openrouter_inventory(bridge, agent, session)
+        else:
+            catalog = await bridge.agents.openrouter_model_catalog(agent["id"])
+            _apply_tollgate_model_catalog(agent, catalog)
     observation = discovery["terminal_observation"]
     rows = observation.get("sessions", [])
     transport_observations = observation.get("transport_observations", {})
@@ -283,6 +294,105 @@ async def inventory(bridge, principal):
             "the current operator-assigned agent window; grants alone do not confirm identity.",
         }
     return {**result, "cli_inventory": cli_rows, "discovery": discovery}
+
+
+async def _scoped_openrouter_inventory(bridge, agent, session):
+    """Worker profiles require live session scope and current, matching prices."""
+    from kirabridge.kiros_workspace import _catalog_model_price
+
+    authority = bridge.kiros_openrouter_authority
+    allowed = authority.selectable_models(session, agent["id"]) if authority else set()
+    _apply_scoped_model_catalog(agent, allowed)
+    expected = {choice["id"]: not choice["paid"] for choice in agent["selectable_models"]}
+    if not expected:
+        _apply_scoped_model_catalog(agent, set())
+        return
+
+    catalog = await bridge.agents.tollgate_model_catalog.read_openrouter(sorted(expected))
+    if (
+        bridge.kiros_openrouter_authority is not authority
+        or authority.selectable_models(session, agent["id"]) != allowed
+    ):
+        _apply_scoped_model_catalog(agent, set())
+        return
+    rows = []
+    sync = catalog.get("sync")
+    if (
+        catalog.get("status") == "available"
+        and isinstance(sync, dict)
+        and sync.get("synced") is True
+        and sync.get("stale_warning") is False
+    ):
+        for row in catalog.get("models", []):
+            model = row.get("model")
+            if row.get("provider") != "openrouter" or "text" not in row["capabilities"]:
+                continue
+            price = _catalog_model_price(row) if model in expected else None
+            if price is not None and price["free"] == expected[model]:
+                rows.append(row)
+    # A worker must never fall back to local choices on a stale or unavailable catalogue.
+    _apply_scoped_model_catalog(agent, {row["model"] for row in rows})
+    _apply_tollgate_model_catalog(agent, {**catalog, "models": rows})
+
+
+def _apply_scoped_model_catalog(agent, allowed):
+    agent["selectable_models"] = [row for row in agent["selectable_models"] if row["id"] in allowed]
+    if agent["configured_model"] not in allowed:
+        agent["configured_model"] = None
+
+
+def _apply_tollgate_model_catalog(agent, catalog):
+    """Keep local route policy separate while presenting only current TollGate models."""
+    catalog = (
+        dict(catalog)
+        if isinstance(catalog, dict)
+        else {
+            "schema": "kirabridge.tollgate-model-catalog.v1",
+            "source": "tollgate",
+            "status": "unavailable",
+            "reason": "invalid_catalog_response",
+            "models": [],
+        }
+    )
+    agent["model_catalog"] = catalog
+    if catalog.get("status") != "available":
+        catalog["selection_source"] = "local_route_policy_fallback"
+        return
+
+    by_id = {
+        item["model"]: item
+        for item in catalog.get("models", [])
+        if isinstance(item, dict)
+        and item.get("provider") == "openrouter"
+        and isinstance(item.get("model"), str)
+    }
+    selected = []
+    for choice in agent.get("selectable_models", []):
+        if not isinstance(choice, dict) or not isinstance(choice.get("id"), str):
+            continue
+        item = by_id.get(choice["id"])
+        if item is None or "text" not in set(item.get("capabilities") or []):
+            continue
+        selected.append(
+            {
+                **choice,
+                "provider": item["provider"],
+                "capabilities": list(item["capabilities"]),
+                "context_tokens": item.get("context_tokens"),
+                "max_output_tokens": item.get("max_output_tokens"),
+                "lifecycle": item.get("lifecycle"),
+                "retire_on": item.get("retire_on"),
+                "successor": item.get("successor"),
+                "prices": list(item.get("prices") or []),
+                "catalog_revision": catalog.get("catalog_revision"),
+                # Local tool-call permission remains an independent KiraBridge policy.
+                "tools": choice.get("tools") is True
+                and "tools" in set(item.get("capabilities") or []),
+            }
+        )
+    agent["selectable_models"] = selected
+    catalog["selection_source"] = "tollgate_catalog_intersected_with_local_route_policy"
+    catalog["selectable_count"] = len(selected)
 
 
 def _record_cli_versions(bridge, rows):

@@ -6,6 +6,7 @@ from urllib.parse import unquote, urlsplit
 
 OUTLINES = {
     "README.md": (
+        "The KiraBridge Family",
         "You speak. Your AI team gets to work.",
         "Your voice becomes the interface",
         "An entire AI team instead of a single assistant",
@@ -23,6 +24,7 @@ OUTLINES = {
         "License",
     ),
     "README.de.md": (
+        "Die KiraBridge Family",
         "Du sprichst. Dein KI-Team arbeitet.",
         "Deine Stimme wird zur Schnittstelle",
         "Ein ganzes KI-Team statt eines einzelnen Assistenten",

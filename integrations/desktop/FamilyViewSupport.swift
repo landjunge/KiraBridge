@@ -72,7 +72,11 @@ enum FamilyLocalization {
         "family.failed": ("Wechsel fehlgeschlagen.", "Switch failed."),
         "family.uncertain": ("Ausgang des Wechsels unklar.", "Switch outcome unknown."),
         "family.missing": ("Der Familienvermittler fehlt.", "The family broker is missing."),
+        "family.kirosVisibleStartRequired": ("Terminalstart nicht bestätigt. Das KirOS-Terminal muss sichtbar sein.", "Terminal start unconfirmed. The KirOS terminal must be visible."),
         "family.kirosInstallUnavailable": ("KirOS · Passende aktive Desktop-Installation mit geprüftem Launcher erforderlich", "KirOS · A matching active desktop installation with a verified launcher is required"),
+        "family.kirosWorkerInbox": ("Nachrichten", "Messages"),
+        "family.kirosWorkerInboxConfirmed": ("Quittiert", "Acknowledged"),
+        "family.kirosWorkerInboxPending": ("Quittung offen", "Awaiting acknowledgement"),
         "family.kirosExecFailed": ("CLI konnte nicht gestartet werden.", "The CLI could not start."),
         "family.kirosChildFailed": ("CLI mit Fehler beendet. Die Ausgabe steht oben.", "The CLI exited with an error. See the output above."),
         "family.kirosEnded": ("CLI-Sitzung beendet.", "CLI session ended."),
@@ -138,6 +142,11 @@ enum FamilyLocalization {
         "center.noCoordinator": ("Nicht zugewiesen", "Unassigned"),
         "center.loading": ("Daten werden geladen …", "Loading data …"),
         "center.stale": ("Letzter Stand. Abruf derzeit nicht möglich.", "Last known data. Refresh unavailable."),
+        "center.chooseInbox": ("Team-Postfach auswählen", "Choose team inbox"),
+        "center.unlinked": ("Kein Team verknüpft", "No team linked"),
+        "center.inboxCatalogUnavailable": ("Die Teamliste konnte nicht geladen werden. Mit „Aktualisieren“ erneut versuchen.", "Could not load the team list. Choose Refresh to retry."),
+        "center.noInboxes": ("Für dieses Konto ist kein Team-Postfach verfügbar.", "No team inbox is available for this account."),
+        "center.unlinkedHint": ("Wähle oben ein Team-Postfach. Die Auswahl ändert keine Verknüpfung.", "Choose a team inbox above. This does not change any team link."),
         "center.unavailable": ("Daten nicht verfügbar. Bitte erneut aktualisieren.", "Data unavailable. Try Refresh again."),
         "center.metricUnavailable": ("Nicht verfügbar", "Unavailable"),
         "center.consoleLoading": ("Konsole wird geladen …", "Loading console …"),
@@ -229,4 +238,28 @@ class LayoutView: SurfaceView {
 
 func workspaceText(_ german: String, _ english: String) -> String {
     FamilyLocalization.language == "de" ? german : english
+}
+
+// Family identity v1. The key is stable across launches, languages and renderers.
+enum FamilyIdentityColor {
+    private static let tones = [
+        ("79cbd5","217a85"), ("e8a77c","9c502b"), ("b3a5f4","6651a4"), ("e99abe","9c4472"),
+        ("9fc6ff","255ba8"), ("86cea0","286843"), ("e3c571","795910"), ("94b2ed","3d5689")
+    ].map { Palette.adaptive($0.0, $0.1) }
+
+    static func color(_ kind: String, _ id: String) -> NSColor {
+        let hash = (kind + ":" + id).utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
+        return tones[Int(hash) % tones.count]
+    }
+
+    static func cli(_ id: String) -> NSColor? {
+        switch id.lowercased() {
+        case "codex": return tones[0]
+        case "claude", "claude_code": return tones[1]
+        case "qwen", "qwen_acp", "qwen_cli": return tones[2]
+        case "kiros": return tones[3]
+        case "grok", "grok_acp": return Palette.adaptive("bac4d0","657386")
+        default: return nil
+        }
+    }
 }

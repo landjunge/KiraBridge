@@ -410,6 +410,15 @@ async def test_hausmeister_gets_the_command_envelope(monkeypatch):
     assert seen["arguments"]["expected_revision"] == 9
     assert seen["arguments"]["operation_id"] == seen["operation_id"]
     assert out == {"requested": True, "duplicate": False, "job_id": "job-1", "error": None}
+    first = seen["arguments"]
+    assert first["arguments"]["task_id"] == first["operation_id"]
+    assert first["arguments"]["order"] == lo.hausmeister_order(document)
+
+    await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    assert seen["arguments"] == first
+    await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 10)
+    assert seen["arguments"]["operation_id"] != first["operation_id"]
+    assert seen["arguments"]["arguments"]["order"] == first["arguments"]["order"]
 
 
 async def test_a_transport_success_is_not_reported_as_a_booked_review(monkeypatch):
@@ -631,3 +640,102 @@ async def test_a_failing_pass_is_recorded_and_does_not_raise(monkeypatch):
 
     assert out["error"] == "ValueError"
     assert bridge.store.rows[-1][1]["outcome"] == "error"
+
+
+async def test_one_listing_for_each_refresh_even_on_empty_workspace(peer, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from kirabridge import project_inventory, resume_points
+
+    bridge = peer["bridge"]
+    bridge.config.live_overview = SimpleNamespace(
+        enabled=True, max_projects=20, stale_seconds=120, title="Overview", ask_hausmeister=False
+    )
+    bridge.config.team = SimpleNamespace(workers={})
+    bridge.store = None
+    monkeypatch.setattr(project_inventory, "load_projects", lambda config: [])
+    monkeypatch.setattr(project_inventory, "collect", AsyncMock(return_value=snapshot([])))
+    monkeypatch.setattr(resume_points, "orders_for_project", lambda *a, **kw: {})
+    first = await lo.refresh(bridge, "local")
+    second = await lo.refresh(bridge, "local")
+    assert first["overview"]["created"]
+    assert second["overview"]["reason"] == "unchanged"
+    assert [c[1] for c in peer["calls"] if c[0] == "read"].count("list_threads") == 2
+    assert len(peer["threads"]) == 1
+
+
+async def test_failed_listing_cannot_create_another_overview(peer, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(threaddesk_dynamic, "read", AsyncMock(return_value={"success": False}))
+    with pytest.raises(BridgeError, match="Thread list unavailable"):
+        await lo.ensure_thread(peer["bridge"], "local", "Overview")
+    assert not peer["calls"]
+
+
+async def test_timer_does_not_duplicate_recent_or_inflight_event(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    overview = lo.LiveOverview(TimerBridge())
+    overview.run_now = AsyncMock()
+    ticks = iter(range(4))
+
+    async def tick(seconds):
+        i = next(ticks)
+        if i == 0:
+            overview.inflight = asyncio.get_running_loop().create_future()
+        elif i == 1:
+            overview.inflight.set_result(None)
+            overview.last_run = time.time()
+        elif i == 2:
+            overview.last_run = 0
+        else:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(lo.asyncio, "sleep", tick)
+    with pytest.raises(asyncio.CancelledError):
+        await overview.maintain()
+    overview.run_now.assert_awaited_once_with("timer")
+
+
+async def test_events_during_timer_schedule_one_followup(monkeypatch):
+    import asyncio
+
+    overview = lo.LiveOverview(TimerBridge())
+    calls = []
+
+    async def run(trigger):
+        calls.append(trigger)
+        if trigger == "timer":
+            overview.observe()
+            overview.observe()
+
+    async def tick(seconds):
+        if calls:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(overview, "run_now", run)
+    monkeypatch.setattr(lo.asyncio, "sleep", tick)
+    with pytest.raises(asyncio.CancelledError):
+        await overview.maintain()
+    await overview.inflight
+    assert calls == ["timer", "event"]
+
+
+async def test_explicit_hausmeister_handoff_retains_order_id_and_prompt(monkeypatch):
+    async def unavailable(bridge, principal, name, arguments, operation_id=None, **kwargs):
+        return {
+            "success": True,
+            "value": {"result": {"ok": False, "error": "kiros_handoff_unavailable", "job": None}},
+        }
+
+    monkeypatch.setattr(threaddesk_dynamic, "call", unavailable)
+    document = lo.render(snapshot([row()]), limits={"max_projects": 24})
+    first = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    second = await lo.ask_hausmeister(FakeBridge(), "local", "ov1", document, 9)
+    assert first == second
+    assert first["requested"] is False and first["job_id"] is None
+    assert first["handoff"]["order"] == lo.hausmeister_order(document)
+    assert first["handoff"]["order_id"].startswith("overview-review-")

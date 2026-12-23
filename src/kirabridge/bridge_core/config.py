@@ -2,18 +2,29 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 import tomllib
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_serializer,
+    model_serializer,
+    model_validator,
+)
 
 from kirabridge import paths as central_paths
 from kirabridge.bridge_core.models import AgentToolGrant, BridgeError
 from kirabridge.capability_routing.router import NativeRoutingSettings, WorkerRouting
+from kirabridge.model_router.credentials import CredentialRoute
 from kirabridge.openrouter_models import (
     OPENROUTER_DEFAULT_FALLBACKS,
     OPENROUTER_DEFAULT_MODEL,
@@ -53,6 +64,7 @@ class PrincipalConfig(BaseModel):
     token_env: str | None = None
     message_peers: list[str] = Field(default_factory=list, max_length=16)
     team_only_execution: bool = False
+    linux_codex_event_state: str | None = Field(default=None, pattern=r"^/", max_length=4096)
     permission_level: Literal["full", "medium", "ask"] | None = None
     automatic_operations: list[Literal["session.input"]] = Field(default_factory=list)
 
@@ -252,11 +264,19 @@ class AgentConfig(BaseModel):
     output_schema: str | None = Field(default=None, max_length=4096)
     # Launch arguments for the opt-in kind "acp_pap" (see agent_manager/acp_pap_host.py).
     acp_pap_args: list[str] = Field(default_factory=list)
+    groq_allow_paid: bool = False
+    groq_max_cost_usd: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=8)
+    groq_max_output_tokens: int = Field(default=1024, ge=1, le=32768)
+    groq_max_prompt_bytes: int = Field(default=65536, ge=1, le=262144)
     api_key_env: str = "XAI_API_KEY"
     openrouter_credential_source: Literal["environment", "macos_keychain"] = "environment"
+    openrouter_credential_routes: dict[str, CredentialRoute] | None = Field(
+        default=None, max_length=16
+    )
     openrouter_fallback_models: list[str] = Field(default_factory=list, max_length=4)
     openrouter_max_prompt_bytes: int = Field(default=262144, ge=1, le=1048576)
     openrouter_max_output_tokens: int = Field(default=1024, ge=1, le=32768)
+    openrouter_auto_free: bool = False
     openrouter_allow_paid: bool = False
     openrouter_paid_max_prompt_bytes: int | None = Field(default=None, ge=1, le=1048576)
     openrouter_paid_max_output_tokens: int | None = Field(default=None, ge=1, le=32768)
@@ -272,6 +292,20 @@ class AgentConfig(BaseModel):
     server_username_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
     server_password_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
+    @field_serializer("openrouter_credential_routes")
+    def serialize_credential_routes(self, routes):
+        if routes is None:
+            return None
+        return {
+            model: {
+                "sources": [
+                    {"reference": source.reference, "fallback_on": sorted(source.fallback_on)}
+                    for source in route.sources
+                ]
+            }
+            for model, route in routes.items()
+        }
+
     @model_serializer(mode="wrap")
     def omit_foreign_qwen_defaults(self, handler):
         value = handler(self)
@@ -283,10 +317,16 @@ class AgentConfig(BaseModel):
             for key in list(value):
                 if key.startswith("openrouter_"):
                     value.pop(key)
+        if self.kind != "groq_api":
+            for key in list(value):
+                if key.startswith("groq_"):
+                    value.pop(key)
         if self.grok_reasoning_effort is None:
             value.pop("grok_reasoning_effort", None)
         if not self.acp_pap_args:
             value.pop("acp_pap_args", None)
+        if self.openrouter_credential_routes is None:
+            value.pop("openrouter_credential_routes", None)
         return value
 
     @model_validator(mode="after")
@@ -323,6 +363,7 @@ class AgentConfig(BaseModel):
         defaults = {
             "qwen_acp": "",
             "acp_pap": "",
+            "groq_api": "",
             "openrouter_api": "OPENROUTER_API_KEY",
             "opencode": "OPENCODE_API_KEY",
             "gemini_cli": "GEMINI_API_KEY",
@@ -346,12 +387,37 @@ class AgentConfig(BaseModel):
         return value
 
     @model_validator(mode="after")
+    def groq_provider_policy(self):
+        if self.kind != "groq_api":
+            if any(name.startswith("groq_") for name in self.model_fields_set):
+                raise ValueError("Groq settings require kind groq_api")
+            return self
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9._/-]{0,127}", self.model or "")
+            or self.model == "auto"
+        ):
+            raise ValueError("Groq requires one fixed model ID")
+        if (
+            self.api_key_env
+            or self.base_url
+            or self.server_url
+            or self.bridge_tools
+            or self.allow_local_tools
+        ):
+            raise ValueError("Groq uses a fixed endpoint, 4AllPass and text only")
+        if self.groq_allow_paid != (self.groq_max_cost_usd is not None):
+            raise ValueError("Paid Groq requires explicit opt-in and a per-request cost limit")
+        return self
+
+    @model_validator(mode="after")
     def openrouter_provider_policy(self):
         fields = (
             self.openrouter_credential_source != "environment"
+            or self.openrouter_credential_routes is not None
             or self.openrouter_fallback_models
             or self.openrouter_max_prompt_bytes != 262144
             or self.openrouter_max_output_tokens != 1024
+            or self.openrouter_auto_free
             or self.openrouter_allow_paid
             or self.openrouter_paid_max_prompt_bytes is not None
             or self.openrouter_paid_max_output_tokens is not None
@@ -373,6 +439,10 @@ class AgentConfig(BaseModel):
             raise ValueError("OpenRouter credentials must use OPENROUTER_API_KEY")
         if self.openrouter_credential_source == "macos_keychain" and sys.platform != "darwin":
             raise ValueError("OpenRouter Keychain credentials are available on macOS only")
+        if not set(self.openrouter_credential_routes or ()) <= (
+            OPENROUTER_FREE_MODELS | OPENROUTER_PAID_MODELS
+        ):
+            raise ValueError("OpenRouter credential routes require reviewed model IDs")
         if not self.openrouter_allow_paid and (
             self.model not in OPENROUTER_FREE_MODELS
             or any(item not in OPENROUTER_FREE_MODELS for item in self.openrouter_fallback_models)
@@ -552,6 +622,21 @@ class ThreadDeskConfig(BaseModel):
     route_technical_entries: bool = True
 
 
+class OpenRouterWorkerBudget(BaseModel):
+    """Operator-approved TollGate lane and access references for one KirOS member."""
+
+    model_config = ConfigDict(extra="forbid")
+    workspace_id: UUID
+    profile: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,80}$")
+    project_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    workflow_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    consumer_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    accounts: dict[
+        Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")],
+        Annotated[str, Field(pattern=r"^env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?$")],
+    ] = Field(min_length=1, max_length=32)
+
+
 class WorkflowControlConfig(BaseModel):
     """Explicit operator-owned CLI stop scope; never a hard money budget."""
 
@@ -566,6 +651,9 @@ class WorkflowControlConfig(BaseModel):
     source_package_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     # Read-only TollGate daily-budget check before each agent run (false = no call).
     budget: bool = Field(default=True, strict=True)
+    openrouter_workers: dict[UUID, OpenRouterWorkerBudget] = Field(
+        default_factory=dict, max_length=128
+    )
 
     @model_serializer(mode="wrap")
     def omit_default_budget(self, handler):
@@ -573,6 +661,13 @@ class WorkflowControlConfig(BaseModel):
         value = handler(self)
         if self.budget:
             value.pop("budget", None)
+        if self.openrouter_workers:
+            value["openrouter_workers"] = {
+                str(member): {**lane, "workspace_id": str(lane["workspace_id"])}
+                for member, lane in value["openrouter_workers"].items()
+            }
+        else:
+            value.pop("openrouter_workers", None)
         return value
 
 
@@ -703,7 +798,7 @@ class NativeCodexBinding(BaseModel):
     # Only the 0.169 line accepts patch-level updates under the same assignment.
     protocol_version: str = Field(
         default="0.169.0",
-        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0)$",
+        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0|0\.177\.4|0\.178\.0|0\.179\.0)$",
     )
 
     @model_validator(mode="after")
@@ -746,12 +841,21 @@ class WorkplanLoopConfig(BaseModel):
     opencode: OpenCodeWorkplanScope | None = None
 
 
+class CodexReturnBinding(BaseModel):
+    """Operator assignment of one authenticated CLI identity to one Codex thread."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    host_session: str = Field(pattern=r"^codex#[1-9][0-9]{0,6}$")
+    thread_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+
+
 class VisibleHandoffConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: Literal[True] = True
     allow_interim_messages: bool = True
     bindings: dict[str, VisibleTerminalBinding] = Field(default_factory=dict)
     native_codex: NativeCodexBinding | None = None
+    codex_return: CodexReturnBinding | None = None
 
 
 class OutputHistoryConfig(BaseModel):
@@ -929,7 +1033,7 @@ def load_config(path: str | None = None) -> Config:
         config._source_sha256 = hashlib.sha256(raw).hexdigest()
         from kirabridge.bridge_core.models import digest
 
-        config._effective_sha256 = digest(config.model_dump())
+        config._effective_sha256 = digest(config.model_dump(mode="json"))
         return config
     return Config()
 

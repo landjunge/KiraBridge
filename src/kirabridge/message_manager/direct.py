@@ -21,8 +21,6 @@ from kirabridge.workplan_loop import native_scope as workplan_scope
 
 class DirectDelivery:
     delivery_timeout = 30.0
-    # Queues are off: the native host is probed once; an unavailable host aborts at once.
-    native_host_prepare_delays = ()
     PREINPUT_CODES = {
         "session_selection_changed",
         "session_busy",
@@ -87,12 +85,15 @@ class DirectDelivery:
             return False
         bridge = self.receiver.bridge
         row = bridge.store.db.execute(
-            "SELECT j.*,m.sender,m.delivered,m.receipt,m.acknowledged "
+            "SELECT j.*,m.created,m.sender,m.delivered,m.receipt,m.acknowledged "
             "FROM message_jobs j JOIN messages m ON m.id=j.message_id "
             "WHERE j.message_id=?",
             (message_id,),
         ).fetchone()
         if row is None or row["sender"] != principal or not self._pristine(message_id, row):
+            return False
+        if time.time() - row["created"] > self.delivery_timeout:
+            self.receiver._discard_unsent(message_id, "queue_disabled")
             return False
         self._submitted.add(message_id)
         event = self.ready[message_id] = asyncio.Event()
@@ -401,7 +402,7 @@ class DirectDelivery:
                     return  # The normal receiver recovers the delivered reply waiter.
             possible = uncertain or row["started"] is not None or row["acknowledged"] is not None
             native = None
-            # Internal message_receive records a transport receipt before checking
+            # Internal claim_receipt records a transport receipt before checking
             # the target. Known pre-input guards plus the absence of input evidence
             # prove no paste; a receipt itself must not be called execution.
             if code not in self.PREINPUT_CODES and any(
@@ -458,34 +459,8 @@ class DirectDelivery:
                 }
             if observation:
                 evidence["observation"] = observation
-            # Unproven presence (timeout/flapping) is not absence: a team ticket waits unsent.
-            unproven_ticket = (
-                code == "session_selection_changed"
-                and bool(
-                    bridge.store.db.execute(
-                        "SELECT 1 FROM messages WHERE id=? AND idem LIKE 'team:%'", (message_id,)
-                    ).fetchone()
-                )
-                and (observation or {}).get("state") in {"unknown", "stale"}
-            )
-            assigned_native = (
-                row["recipient"] == "codex"
-                and bridge.config.visible_handoffs.native_codex is not None
-                and bridge.messages.interim_target(message_id) is None
-            )
-            if (
-                not possible
-                and not assigned_native
-                and (code in self.receiver.DEFER_UNSENT or unproven_ticket)
-                and row["state"] == "queued"
-                and owned_run is None
-            ):
-                # Nothing was inserted. Keep the body queued for the existing
-                # receiver loop; do not hold it and do not paste while busy.
-                self.receiver._waiting(
-                    message_id, "visible_target_unknown" if unproven_ticket else code, observation
-                )
-                return
+            if not possible:
+                evidence["discarded"] = True
             if (
                 not possible
                 and not bridge.store.db.execute(
@@ -526,11 +501,16 @@ class DirectDelivery:
             self._verify_coordinator_route(message)
             interim = bridge.messages.interim_target(message_id)
             if interim is not None:
-                selected = await bridge.sessions.selected(
+                selected = await bridge.sessions.handoff_selected(
                     principal, interim.pane_id, interim.expected_pid
                 )
                 target, binding = bridge.sessions.explicit_agent_binding(selected)
-                if target != recipient or binding.agent_pid != interim.expected_agent_pid:
+                if (
+                    target != recipient
+                    or binding.pane_id != interim.pane_id
+                    or binding.expected_pid != interim.expected_pid
+                    or binding.agent_pid != interim.expected_agent_pid
+                ):
                     raise BridgeError("visible_target_changed", "Explicit message target changed")
                 async with MCPClientPool(call_timeout=15) as pool:
                     await pool.connect(peer(bridge.config, recipient))
@@ -557,14 +537,19 @@ class DirectDelivery:
                 raise BridgeError("execution_busy", "Recipient already owns an active turn")
             self.targets.add(recipient_key)
             leases.add(recipient_key)
-            native_binding = bridge.config.visible_handoffs.native_codex
+            from kirabridge.message_manager.receiver import separate_managed_eligible
+
+            visible = bridge.config.visible_handoffs.enabled and not separate_managed_eligible(
+                bridge.config, message["created"], recipient
+            )
+            native_binding = bridge.config.visible_handoffs.native_codex if visible else None
             if recipient == "codex" and native_binding is not None:
                 await self._deliver_native(
                     principal, message, event, native_binding.model_copy(deep=True)
                 )
                 return
             binding = None
-            if bridge.config.visible_handoffs.enabled:
+            if visible:
                 await bridge.visible_handoffs.dispatch_ready(principal, recipient)
                 binding = bridge.config.visible_handoffs.bindings.get(recipient)
                 if binding is None:
@@ -613,23 +598,7 @@ class DirectDelivery:
             raise BridgeError("agent_denied", "Codex is not granted to this identity")
         for capability in ("session.inspect", "session.input"):
             bridge.security.principal(principal, capability)
-        for delay in (*self.native_host_prepare_delays, None):
-            try:
-                prepared = await self.codex_host.prepare(binding)
-                break
-            except BridgeError as error:
-                if error.code != "native_codex_host_unavailable" or delay is None:
-                    raise
-                # This observation ran before a job claim or native input. Keep
-                # the original new-record admission and its watchdog deadline.
-                await asyncio.sleep(delay)
-                if not self._unclaimed(identifier):
-                    return
-                current = bridge.config.visible_handoffs.native_codex
-                if current != binding:
-                    raise BridgeError(
-                        "native_codex_scope_changed", "Native Codex binding changed"
-                    ) from error
+        prepared = await self.codex_host.prepare(binding)
         if (
             prepared["operation"] == "turn/steer"
             and not bridge.config.visible_handoffs.allow_interim_messages

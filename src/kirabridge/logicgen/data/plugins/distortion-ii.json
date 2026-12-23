@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:distortion-ii",
+ "name_en": "Distortion II",
+ "name_de": "Distortion II",
+ "kind": "audio_fx",
+ "category_en": "Distortion",
+ "category_de": "Verzerrungseffekte (Distortion)",
+ "menu_path_en": "Audio FX > Distortion > Distortion II",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 228,
+  "sub": 0
+ },
+ "presets_factory": 16,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f53c/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Distortion II/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Distortion II",
+   "DefaultPluginMapping.plist: EMAG|0228|0000 = 'Distortion II'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Distortion II/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"pre_gain","param_id":0,"name_en":"Pre Gain","name_de":"Pre Gain","name_source":"CSParameterOrder","type":"knob","default":{"value":4.5,"source":"#default.pst"},"observed":{"min":1.5,"max":16.0,"presets":16},"quickhelp":{"key":"228_0_1","title_en":"PreGain knob and field","title_de":"Drehregler und Feld „PreGain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:228_0_1","pst:16"]},"status":"ok"},
+  {"key":"drive","param_id":1,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":16},"quickhelp":{"key":"228_0_2","title_en":"Drive knob and field","title_de":"Drehregler und Feld „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:228_0_2","pst:16"]},"status":"ok"},
+  {"key":"tone","param_id":2,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-7.25,"max":10.0,"presets":16},"quickhelp":{"key":"228_0_3","title_en":"Tone knob and field","title_de":"Drehregler und Feld „Tone“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:228_0_3","pst:16"]},"status":"ok"},
+  {"key":"dist_type","param_id":3,"name_en":"Dist Type","name_de":"Dist Type","name_source":"CSParameterOrder","type":"menu","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":5.0,"presets":16,"distinct":[0.0,1.0,2.0,3.0,5.0]},"quickhelp":{"key":"228_0_4","title_en":"Type pop-up menu","title_de":"Einblendmenü „Type“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:228_0_4","pst:16"]},"status":"ok"},
+  {"key":"distortion_output_level","param_id":4,"name_en":"Distortion Output Level","name_de":"Distortion Output Level","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-16.0,"max":0.0,"presets":16},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[GBControlsView,GB:GBControlsView]","pst:16"]},"status":"ok"},
+  {"key":"mix","param_id":5,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"unknown","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":61.0,"max":100.0,"presets":16,"distinct":[61.0,69.0,82.0,88.0,90.0,100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[GBControlsView,GB:GBControlsView]","pst:16"]},"status":"ok"}
+ ]
+}

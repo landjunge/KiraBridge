@@ -75,7 +75,9 @@ class Backend:
         self.principal = principal
         self.client = httpx.AsyncClient(
             trust_env=False,
-            timeout=25,
+            # Expire idle loopback connections before the daemon closes them at 5s.
+            limits=httpx.Limits(keepalive_expiry=2),
+            timeout=httpx.Timeout(25, connect=5, pool=5),
             headers={
                 "Authorization": "Bearer " + credentials(config, principal),
                 "Accept": "application/json, text/event-stream",
@@ -84,10 +86,15 @@ class Backend:
         )
 
     async def rpc(self, method, params):
-        response = await self.client.post(
-            self.url,
-            json={"jsonrpc": "2.0", "id": "events-backend", "method": method, "params": params},
-        )
+        # A tools/call may wait 60s for native admission. Keep a finite total
+        # budget, including queue and transport time. Never retry a lost response.
+        budget = 75 if method == "tools/call" else 25
+        async with asyncio.timeout(budget):
+            response = await self.client.post(
+                self.url,
+                json={"jsonrpc": "2.0", "id": "events-backend", "method": method, "params": params},
+                timeout=httpx.Timeout(budget, connect=5, pool=5, write=25),
+            )
         response.raise_for_status()
         data = response.json()
         if "error" in data:
@@ -106,10 +113,34 @@ class Backend:
             return False
         raise EventError("backend_authorization_unknown")
 
+    async def authorize_work(self, team_id, work_id):
+        result = await self.call("team_work_get", {"team_id": team_id, "work_id": work_id})
+        data = result.get("structuredContent") or {}
+        if (
+            data.get("id") == work_id
+            and data.get("team_id") == team_id
+            and (
+                data.get("assigned_by") == self.principal
+                or (self.principal == "chatgpt" and data.get("chatgpt_return") is True)
+            )
+            and isinstance(data.get("assignee"), str)
+            and isinstance(data.get("assignee_session"), str)
+            and (data.get("chatgpt_event_route_active") is True or data.get("kira_completion"))
+        ):
+            return data
+        if data.get("id") or (data.get("error") or {}).get("code") in {
+            "forbidden",
+            "not_found",
+            "capability_denied",
+            "team_disabled",
+        }:
+            return None
+        raise EventError("backend_work_authorization_unknown")
+
 
 RECEIPT_TOOL = {
     "name": "completion_chat_receipt",
-    "description": "Confirm possession of one delivered completion event. "
+    "description": "Confirm possession of one delivered completion or pairing probe event. "
     "Use only the receipt_token from that webhook event; never invent one. "
     "This proves a payload receipt, not chat UI identity.",
     "inputSchema": {
@@ -157,6 +188,11 @@ def make_sender(
         principal,
         sender or WebhookSender(allowed_hosts),
         backend.authorize,
+        authorize_work=(
+            backend.authorize_work
+            if "team.read" in config.principals[principal].capabilities
+            else None
+        ),
     )
     if not external_sender:
         push.recover()
@@ -280,10 +316,14 @@ async def make_server(
                 },
                 {
                     "name": "completion_event_status",
-                    "description": "Local event transport counts; does not attest chat delivery.",
+                    "description": "Counts or targeted work attempts and payload receipts "
+                    "for one verified subscription. Page by event_seq using after. No UI proof.",
                     "inputSchema": {
                         "type": "object",
-                        "properties": {},
+                        "properties": {
+                            "subscription_id": {"type": "string"},
+                            "after": {"type": "integer", "minimum": 0},
+                        },
                         "additionalProperties": False,
                     },
                     "annotations": {"readOnlyHint": True, "destructiveHint": False},
@@ -355,16 +395,21 @@ async def make_server(
                 "resultType": "complete",
             }
         if params.name in {"completion_event_status", "completion_chat_receipt"}:
-            value = (
-                push.status()
-                if params.name == "completion_event_status"
-                else push.receipt(
+            if params.name == "completion_event_status":
+                value = (
+                    await push.work_status(
+                        arguments.get("subscription_id"), arguments.get("after", 0)
+                    )
+                    if arguments
+                    else push.status()
+                )
+            else:
+                value = push.receipt(
                     arguments["subscription_id"],
                     arguments["event_id"],
                     arguments["task_id"],
                     arguments["receipt_token"],
                 )
-            )
             return {
                 "content": [{"type": "text", "text": json.dumps(value)}],
                 "structuredContent": value,
@@ -387,6 +432,13 @@ async def make_server(
         "For optional chat push, first subscribe in THIS chat to kirabridge.task.completed "
         "with the exact chosen task_id, then use the existing completion_target field "
         "with push:<verified-subscription-id>. Do not invent a subscription. "
+        "For opted-in Kira agents use the one owner-confirmed kirabridge.kira.completion "
+        "subscription with its pairing ID. Reuse it across assignments. "
+        "Pass the private kira_origin from its initial event in team_work_create.request "
+        "only in that same chat. Never display it. "
+        "For separate legacy per-work delivery, subscribe in the intended chat to "
+        "kirabridge.team.work with team_id and task_id set to the assigned work_id. "
+        "Subscribe before worker acceptance. Use team_work_get to read the result. "
         "For bound Codex progress request standalone commentary KB_EVENT <kind> <step> "
         "where kind is plan_changed, blocked or check_passed and step is a distinct 1-99. "
         "For Codex, phase progress is interim, unconfirmed is not success, and only final "
@@ -614,7 +666,11 @@ async def serve_private_http(server, path):
             write_socket_owner(owner, socket_identity(identity))
             listener.listen()
             app.router.lifespan_context = lifespan
-            config = uvicorn.Config(app, access_log=False, log_level="critical")
+            # The tunnel reuses HTTP connections over this private Unix socket.
+            # Its next POST can race Uvicorn's default five-second idle close.
+            config = uvicorn.Config(
+                app, access_log=False, log_level="critical", timeout_keep_alive=120
+            )
             runner = uvicorn.Server(config)
             await runner.serve(sockets=[listener])
             if not runner.started:

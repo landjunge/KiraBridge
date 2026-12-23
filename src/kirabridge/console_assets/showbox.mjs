@@ -438,6 +438,18 @@ function mediaReady(element, signal) {
   });
 }
 
+export function makeShowboxLayer(document) {
+  const layer = document.createElement("div");
+  layer.className = "showbox-layer";
+  return layer;
+}
+
+export function makeShowboxStage(document) {
+  const stage = document.createElement("div");
+  stage.className = "showbox-stage";
+  return stage;
+}
+
 async function preparePresentation(campaign, document, parentSignal) {
   const request = requestSignal(parentSignal, 8000);
   const layers = [];
@@ -453,8 +465,7 @@ async function preparePresentation(campaign, document, parentSignal) {
   try {
     for (const metadata of campaign.project.ebenen) {
       if (metadata === null) continue;
-      const element = document.createElement("div");
-      element.className = "showbox-layer";
+      const element = makeShowboxLayer(document);
       if (metadata.typ === "text") {
         element.classList.add("showbox-layer-text");
         element.textContent = metadata.text;
@@ -535,7 +546,7 @@ export function mountShowbox(host, {
   const scope = new AbortController();
   const storage = suppliedStorage ?? channelStore(`${app}/${seite}`);
   const root = document.createElement("section");
-  const stage = document.createElement("div");
+  const stage = makeShowboxStage(document);
   const toolbar = document.createElement("div");
   const status = document.createElement("p");
   const buttons = Object.fromEntries(["next", "previous", "play", "sound"]
@@ -544,7 +555,6 @@ export function mountShowbox(host, {
   root.className = "showbox";
   root.dataset.showboxApp = app;
   root.dataset.showboxSeite = seite;
-  stage.className = "showbox-stage";
   toolbar.className = "showbox-toolbar";
   toolbar.append(...Object.values(buttons));
   status.className = "showbox-status";

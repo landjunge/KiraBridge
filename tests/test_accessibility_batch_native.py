@@ -256,3 +256,15 @@ def test_scalar_decoder_keeps_nonoptional_and_transport_errors_fatal(batch_harne
     assert result["baseline_error"] == "macos_accessibility_unavailable"
     assert result["error"] == "macos_accessibility_unavailable"
     assert "summary" not in result
+
+
+@pytest.mark.parametrize("scenario", ["metadata_only", "metadata_only_fallback"])
+def test_navigation_metadata_never_queries_or_hashes_axvalue(batch_harness, scenario):
+    result = observation(batch_harness, scenario)
+    assert result["matches_individual_summary"]
+    assert result["summary"]["value_omitted"] is True
+    assert result["summary"]["actions"] == ["AXPress"]
+    assert not {"value", "value_sha256", "value_characters"}.intersection(result["summary"])
+    assert all("AXValue" not in names for names in result["batch_requested_attributes"])
+    assert result["fallback_value_reads"] == 0
+    assert result["baseline_attribute_calls"] == 12

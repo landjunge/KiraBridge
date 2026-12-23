@@ -79,6 +79,22 @@ def test_mouse_click_defaults_to_left_button():
     assert MouseClickInput.model_validate({"x": 0, "y": 0}).button == "left"
 
 
+def test_guarded_click_requires_full_window_identity():
+    target = {
+        "window_id": 432,
+        "expected_pid": 123,
+        "expected_start": "1797343950.132945",
+        "expected_revision": "a" * 64,
+    }
+    payload = {"x": 120, "y": 80, "window": target}
+    assert MouseClickInput.model_validate(payload).model_dump()["window"] == target
+    for field in target:
+        with pytest.raises(ValidationError):
+            MouseClickInput.model_validate(
+                {**payload, "window": {k: v for k, v in target.items() if k != field}}
+            )
+
+
 @pytest.mark.parametrize(
     "model,payload",
     [

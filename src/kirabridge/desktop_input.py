@@ -14,6 +14,7 @@ DESKTOP_EFFECT_OPERATIONS = frozenset(
         "app.focus",
         "windows.focus",
         "accessibility.action",
+        "accessibility.press_metadata",
         "accessibility.set",
         "mouse.move",
         "mouse.click",

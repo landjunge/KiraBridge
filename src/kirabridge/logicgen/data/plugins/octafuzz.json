@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:octafuzz",
+ "name_en": "OctaFuzz",
+ "name_de": "OctaFuzz",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Distortion > OctaFuzz",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 12
+ },
+ "presets_factory": 5,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a41e5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/OctaFuzz/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0012 = 'OctaFuzz'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/OctaFuzz/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":5,"distinct":[1.0]},"quickhelp":{"key":"273_12_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_12_1","pst:5"]},"status":"unverified"},
+  {"key":"fuzz","param_id":1,"name_en":"Fuzz","name_de":"Fuzz","name_source":"CSParameterOrder","type":"knob","default":{"value":28.6,"source":"#default.pst"},"observed":{"min":4.6,"max":30.0,"presets":5,"distinct":[4.6,26.2,28.6,30.0]},"quickhelp":{"key":"273_12_2","title_en":"Fuzz knob","title_de":"Drehregler „Fuzz“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_12_2","pst:5"]},"status":"ok"},
+  {"key":"level","param_id":2,"name_en":"Level","name_de":"Level","name_source":"CSParameterOrder","type":"knob","default":{"value":-5.1,"source":"#default.pst"},"observed":{"min":-5.1,"max":6.0,"presets":5,"distinct":[-5.1,-0.5,0.0,1.3,6.0]},"quickhelp":{"key":"273_12_3","title_en":"Level knob","title_de":"Drehregler „Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_12_3","pst:5"]},"status":"ok"},
+  {"key":"tone","param_id":3,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"knob","default":{"value":46.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":5,"distinct":[0.0,46.0,62.0,100.0]},"quickhelp":{"key":"273_12_4","title_en":"Tone knob","title_de":"Drehregler „Tone“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_12_4","pst:5"]},"status":"ok"}
+ ]
+}

@@ -1,7 +1,7 @@
 """Deliver one explicitly addressed Codex follow-up without starting/stopping a turn.
 
 The caller owns the durable task/message and records the attempt before native IO.
-No replay, queue, agent.execute, Escape, Ctrl-C or process fallback exists here.
+Never submit a draft to a CLI queue. No replay or process fallback.
 """
 
 import asyncio
@@ -51,7 +51,11 @@ def queue_frame(before, after):
         if len(new[-1]) != len(new[-3]) - 1 or old[-1] != expected:
             return None
     elif old[-1].strip() != hint:
-        return None
+        # 0.179 replaces the entire shortcut row including its warning count.
+        if not re.fullmatch(
+            r"  ← for agents · \? for shortcuts +⚠ [1-9][0-9]* warnings? · f2 to view", old[-1]
+        ):
+            return None
     # Undo only that known hint transition for the exact payload comparator.
     # The native key guard still receives the untouched, current screen.
     return "\n".join([*new[:-1], old[-1]])
@@ -66,6 +70,7 @@ async def execute(
     running,
     progress,
     *,
+    coordinator_return=False,
     explicit_edit=False,
 ):
     principal = task["principal"]
@@ -92,8 +97,9 @@ async def execute(
                 "interim_transport_unavailable", "No identity-bound steering transport"
             )
         # One short input transaction; an already running agent turn is not this lock.
-        async with bridge.sessions.lock:
-            selected = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+        async with bridge.sessions.input_selection(
+            principal, args.pane_id, args.expected_pid
+        ) as selected:
             if not bridge.sessions.binding_matches(selected, binding, target):
                 raise BridgeError("visible_target_changed", "Exact destination changed")
             # Preserve uncertain/incomplete earlier inputs. A delivered running
@@ -132,7 +138,11 @@ async def execute(
                 editable = (
                     explicit_edit and state.get("editable") and state.get("input_active_turn")
                 )
-                if editable or state.get("interim_ready"):
+                if (
+                    editable
+                    or state.get("interim_ready")
+                    or (coordinator_return and state.get("ready") and state.get("input_empty"))
+                ):
                     before = output["text"]
                     break
                 if state.get("state") not in {"unknown", "working"} or attempt == 2:
@@ -165,7 +175,7 @@ async def execute(
                 "payload_sha256": digest(approved.text),
                 "native_route": "existing_terminal_codex_enter_steer",
                 "app_server_steer": "not_bound",
-                "new_agent_turn": False,
+                "new_agent_turn": bool(state.get("ready")),
                 "interrupt_sent": False,
                 "automatic_retry": False,
                 "terminal_input_attempted": True,
@@ -229,7 +239,15 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
-            if queued:
+            if queued and not (
+                explicit_edit
+                and args.intent == "interim"
+                and state.get("input_empty")
+                and state.get("interim_ready")
+                and state.get("state") == "working"
+                and re.fullmatch(r" {20,4096}", queued.splitlines()[-3])
+                and after.rstrip().endswith("\n  tab to queue message")
+            ):
                 raise UncertainExecution(
                     "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
                 )
@@ -250,7 +268,7 @@ async def execute(
             guards = {
                 "identity_guard": selection[2],
                 "expected_screen": after,
-                "composer_only": guard,
+                "composer_only": True if queued else guard,
             }
             terminal = bridge.sessions.terminal_app
             await terminal.press_return(binding.pane_id, **guards)

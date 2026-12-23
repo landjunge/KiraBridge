@@ -6,6 +6,7 @@ import os
 import stat
 import tempfile
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Protocol
 
@@ -19,12 +20,14 @@ from kirabridge.agent_manager.codex_package import inspect_codex_package
 from kirabridge.agent_manager.copilot import CopilotCLIAdapter
 from kirabridge.agent_manager.gemini import GeminiAdapter
 from kirabridge.agent_manager.grok_structured import GrokStructuredAdapter
+from kirabridge.agent_manager.groq import GroqAdapter
 from kirabridge.agent_manager.opencode import OpenCodeAdapter
 from kirabridge.agent_manager.opencode_acp import OpenCodeACPAdapter
 from kirabridge.agent_manager.opencode_http import OpenCodeHTTPAdapter
 from kirabridge.agent_manager.opencode_http_v2 import OpenCodeHTTPV2Adapter
 from kirabridge.agent_manager.openrouter import OpenRouterAdapter
 from kirabridge.agent_manager.qwen_acp import QwenACPAdapter
+from kirabridge.agent_manager.tollgate_catalog import TollGateModelCatalogReader
 from kirabridge.bridge_core.config import AgentConfig, Config
 from kirabridge.bridge_core.models import AgentInput, BridgeError, TerminalInput, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
@@ -105,6 +108,17 @@ def _read_codex_team_result(output: Path) -> str:
         raise BridgeError("team_agent_no_text", "Codex final response is unavailable") from exc
 
 
+def _unique_fields(pairs):
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise ValueError("Duplicate Codex field")
+    return record
+
+
+def _invalid_constant(value):
+    raise ValueError("Invalid JSON constant")
+
+
 class CodexAdapter:
     interface_version = "1"
 
@@ -125,6 +139,7 @@ class CodexAdapter:
         handoff_reply=False,
         team_turn=False,
         before_spawn=None,
+        event_turn=None,
     ) -> dict:
         if not config.executable:
             raise BridgeError("agent_config", "Codex executable must be configured explicitly")
@@ -141,12 +156,81 @@ class CodexAdapter:
         message_bytes = 0
         provider_error = None
 
+        strict_stream = team_turn or event_turn is not None
+        invalid_stream = False
+        team_final = None
+        announced_answer = None
+        thread_seen = False
+        team_turn_id = None
+
         async def event(line: str):
+            nonlocal announced_answer
+            nonlocal invalid_stream, team_final, thread_seen, team_turn_id
             nonlocal session, completed, failed, started, message_bytes, provider_error
             try:
-                value = json.loads(line)
-            except ValueError:
+                if strict_stream:
+                    value = json.loads(
+                        line, object_pairs_hook=_unique_fields, parse_constant=_invalid_constant
+                    )
+                    if not isinstance(value, dict) or not isinstance(value.get("type"), str):
+                        raise ValueError("Invalid Codex event")
+                else:
+                    value = json.loads(line)
+            except (ValueError, RecursionError) as exc:
+                if isinstance(exc, RecursionError) and not strict_stream:
+                    raise
+                # Drain through EOF for the spool. A later valid event cannot repair this turn.
+                invalid_stream = strict_stream
                 return
+            if team_turn:
+                kind = value["type"]
+                item = value.get("item", {})
+                if not isinstance(item, dict):
+                    raise UncertainExecution("agent_protocol", "Invalid Codex item")
+                for record in (value, item):
+                    if kind != "thread.started" and record.get("thread_id", session) != session:
+                        raise UncertainExecution("agent_identity", "Codex thread changed")
+                    if "turn_id" in record:
+                        turn = record["turn_id"]
+                        if (
+                            not isinstance(turn, str)
+                            or not turn
+                            or team_turn_id not in (None, turn)
+                        ):
+                            raise UncertainExecution("agent_identity", "Codex turn changed")
+                        team_turn_id = turn
+                if completed or (kind == "turn.completed" and not started):
+                    raise UncertainExecution("agent_identity", "Unexpected Codex completion")
+                if kind == "thread.started":
+                    if thread_seen or started:
+                        raise UncertainExecution("agent_identity", "Repeated Codex thread")
+                    thread_seen = True
+                if kind == "turn.started" and (started or not session):
+                    raise UncertainExecution("agent_identity", "Unexpected Codex turn")
+                if kind in ("item.started", "item.completed"):
+                    if not isinstance(item.get("type"), str):
+                        raise UncertainExecution("agent_protocol", "Invalid Codex item")
+                    if item.get("type") == "agent_message" and item.get("phase") != "commentary":
+                        if (
+                            not started
+                            or team_final is not None
+                            or item.get("phase") not in (None, "final_answer")
+                            or not isinstance(item.get("id"), str)
+                            or not item["id"].strip()
+                            or (kind == "item.started" and announced_answer is not None)
+                            or (announced_answer is not None and announced_answer != item["id"])
+                        ):
+                            raise UncertainExecution(
+                                "agent_identity", "Ambiguous Codex team answer"
+                            )
+                        if kind == "item.started":
+                            announced_answer = item["id"]
+                        elif isinstance(item.get("text"), str):
+                            team_final = item["text"]
+                        else:
+                            raise UncertainExecution("agent_identity", "Missing Codex team answer")
+            if event_turn:
+                await event_turn.observe(value, progress)
             kind = value.get("type")
             if kind in {"error", "turn.failed"}:
                 error = value.get("error")
@@ -189,7 +273,7 @@ class CodexAdapter:
                 completed = True
             elif kind == "turn.failed":
                 failed = True
-            elif kind == "item.completed" and not team_turn:
+            elif kind == "item.completed" and not team_turn and not event_turn:
                 item = value.get("item", {})
                 if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                     data = item["text"].encode()[: max(0, 65536 - message_bytes)]
@@ -248,15 +332,36 @@ class CodexAdapter:
                 env=agent_environment(config, self.terminal),
                 stdin=args.prompt.encode(),
                 line_callback=event,
+                **({"strict_event_utf8": True} if strict_stream else {}),
                 **({"before_spawn": before_spawn} if before_spawn is not None else {}),
             )
 
-        if team_turn:
+        proof = {}
+        if team_turn or event_turn:
             with tempfile.TemporaryDirectory(prefix="kirabridge-codex-") as directory:
                 output = Path(directory) / "final-message"
                 result = await run(output)
+                if invalid_stream:
+                    raise UncertainExecution("agent_unconfirmed", "Malformed Codex event stream")
                 if completed and not failed and result["exit_code"] == 0:
-                    messages.append(_read_codex_team_result(output))
+                    if result["timed_out"] or result["terminated"]:
+                        raise UncertainExecution("agent_unconfirmed", "Interrupted Codex process")
+                    try:
+                        messages.append(_read_codex_team_result(output))
+                    except BridgeError as exc:
+                        if event_turn:
+                            raise UncertainExecution(
+                                "agent_unconfirmed", "Codex final message unavailable"
+                            ) from exc
+                        raise
+                    if event_turn:
+                        proof = event_turn.final(messages[-1])
+                    if team_turn and (
+                        team_final is None or team_final.rstrip("\n") != messages[-1].rstrip("\n")
+                    ):
+                        raise UncertainExecution(
+                            "agent_unconfirmed", "No matching Codex team answer"
+                        )
         else:
             result = await run()
         evidence = {
@@ -268,6 +373,7 @@ class CodexAdapter:
             "mcp_servers_enabled": bridge_enabled,
             "session_id": session,
             "exit_code": result["exit_code"],
+            **proof,
             "turn_completed": completed,
             "turn_failed": failed,
             "timed_out": result["timed_out"],
@@ -284,7 +390,8 @@ class CodexAdapter:
             "text": "\n".join(messages),
             "final_message": messages[-1] if messages else "",
             "success": completed and not failed and result["exit_code"] == 0,
-            "scope": "agent_turn",
+            "scope": "local_agent_turn" if proof else "agent_turn",
+            **({"reply_source": proof["reply_source"]} if proof else {}),
             "project_completion_verified": False,
         }
 
@@ -589,9 +696,28 @@ class KirosVisibleAdapter:
         )
 
 
+@asynccontextmanager
+async def _active_turn_timeout(seconds: float):
+    """Reject late returns even if the adapter swallowed CancelledError."""
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    cancelling = task.cancelling()
+    deadline = loop.time() + seconds
+    async with asyncio.timeout_at(deadline) as timeout:
+        yield
+    # The timeout has removed its own cancellation request on exit.
+    if task.cancelling() > cancelling:
+        raise asyncio.CancelledError
+    if timeout.expired() or loop.time() >= deadline:
+        raise TimeoutError
+
+
 class AgentManager:
     def __init__(self, config: Config, terminal: TerminalManager):
         self.config = config
+        self.tollgate_model_catalog = TollGateModelCatalogReader(
+            getattr(config, "workflow_control", None)
+        )
         self.adapters: dict[str, AgentAdapter] = {
             "codex": CodexAdapter(terminal, config),
             "grok_api": GrokAPIAdapter(),
@@ -602,7 +728,13 @@ class AgentManager:
             "opencode_acp": OpenCodeACPAdapter(terminal),
             "opencode_http": OpenCodeHTTPAdapter(),
             "opencode_http_v2": OpenCodeHTTPV2Adapter(),
-            "openrouter_api": OpenRouterAdapter(config),
+            "groq_api": GroqAdapter(
+                getattr(config, "workflow_control", None), self.tollgate_model_catalog
+            ),
+            "openrouter_api": OpenRouterAdapter(
+                config,
+                model_catalog_reader=self.tollgate_model_catalog,
+            ),
             "gemini_cli": GeminiAdapter(terminal),
             "claude_code": ClaudeCodeAdapter(terminal),
             "claude_acp": ClaudeACPAdapter(terminal),
@@ -622,7 +754,9 @@ class AgentManager:
             )
         self.adapters[kind] = adapter
 
-    VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2"})
+    VISIBLE_EXCEPTIONS = frozenset(
+        {"groq_api", "openrouter_api", "opencode_http", "opencode_http_v2"}
+    )
 
     @staticmethod
     def executable_runnable(profile):
@@ -666,6 +800,7 @@ class AgentManager:
                             "opencode",
                             "opencode_http",
                             "opencode_http_v2",
+                            "groq_api",
                             "openrouter_api",
                             "gemini_cli",
                             "claude_code",
@@ -710,7 +845,7 @@ class AgentManager:
             OPENROUTER_TOOL_MODELS,
         )
 
-        # This release has no worker-bound reservation dispatcher.
+        # Keep paid choices disabled on the main integration path.
         return {
             "selectable_models": [
                 {"id": model, "paid": False, "tools": model in OPENROUTER_TOOL_MODELS}
@@ -725,6 +860,25 @@ class AgentManager:
             if config.bridge_tools
             else [],
         }
+
+    async def openrouter_model_catalog(self, agent_id="openrouter"):
+        """Intersect the local OpenRouter route policy with TollGate's current K03 source."""
+        config = self.config.agents.get(agent_id)
+        if config is None or config.kind != "openrouter_api":
+            return {
+                "schema": "kirabridge.tollgate-model-catalog.v1",
+                "source": "tollgate",
+                "status": "unavailable",
+                "reason": "openrouter_agent_unconfigured",
+                "provider": "openrouter",
+                "models": [],
+                "unknown_model_ids": [],
+                "missing_model_ids": [],
+                "catalog_revision": None,
+                "sync": None,
+            }
+        candidates = [item["id"] for item in self.openrouter_choices(config)["selectable_models"]]
+        return await self.tollgate_model_catalog.read_openrouter(candidates)
 
     def tollgate_loader(self):
         from kirabridge.agent_manager.tollgate_gate import load_pinned_agent_gate
@@ -762,16 +916,20 @@ class AgentManager:
 
         return load_pinned_usage_recorder(self.config.workflow_control)
 
-    async def execute(self, task, args, principal, running, progress, **options):
+    async def execute(self, task, args, principal, running, progress, *, work_id=None, **options):
         note = None
         if args.agent in principal.agents and args.agent in self.config.agents:
             note = await self.budget_note(args.agent)
-        result = await self.run_agent(task, args, principal, running, progress, **options)
+        result = await self.run_agent(
+            task, args, principal, running, progress, budget_note=note, **options
+        )
         if note is not None and note["decision"] != "unavailable":
             from kirabridge.agent_manager.tollgate_gate import record_spend
 
             # Exactly this execution attempt's result; a timeout leaves it unknown.
-            booking = await record_spend(self.tollgate_recorder, args.agent, result)
+            booking = await record_spend(
+                self.tollgate_recorder, args.agent, result, work_id=work_id
+            )
             if booking != "skipped":
                 result["evidence"]["tollgate_booking"] = booking
         return self.with_budget_note(result, note)
@@ -789,15 +947,18 @@ class AgentManager:
         separate_managed=False,
         team_turn=False,
         visible_binding=None,
+        budget_note=None,
+        event_turn=None,
     ):
         if args.agent not in principal.agents:
             raise BridgeError("agent_denied", "Agent identity not granted")
         config = self.config.agents.get(args.agent)
         if config is None or config.kind not in self.adapters:
             raise BridgeError("agent_unavailable", "Agent adapter is not configured")
-        if args.model is not None and config.kind != "openrouter_api":
+        if args.model is not None and config.kind not in {"openrouter_api", "groq_api"}:
             raise BridgeError(
-                "agent_model_unsupported", "Only OpenRouter agents accept a model per request"
+                "agent_model_unsupported",
+                "Only OpenRouter and Groq agents accept a model per request",
             )
         if (
             self.config.visible_handoffs.enabled
@@ -868,10 +1029,14 @@ class AgentManager:
                 "agent_resume_unsupported", "Owned workflow continuation requires Codex"
             )
         extra = {"owned_session_proof": qwen_proof} if qwen_proof else {}
+        if config.kind == "groq_api":
+            extra["budget_note"] = budget_note
         if owned_resume_session is not None or handoff_reply:
             extra.update(
                 {"owned_resume_session": owned_resume_session, "handoff_reply": handoff_reply}
             )
+        if event_turn:
+            extra["event_turn"] = event_turn
         if team_turn and config.kind == "codex":
             extra["team_turn"] = True
         if resume_session is not None and config.kind in {
@@ -884,7 +1049,7 @@ class AgentManager:
         }:
             extra["resume_session"] = resume_session
         try:
-            async with asyncio.timeout(args.timeout):
+            async with _active_turn_timeout(args.timeout):
                 if full_access and config.kind in {
                     "opencode",
                     "gemini_cli",

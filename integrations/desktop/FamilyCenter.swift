@@ -23,6 +23,24 @@ struct InboxItem: Equatable {
 enum FamilyServiceStatus: Equatable {
     case checking, unknown, ready, working, paused, maintenance, failed
 
+    var presentation: (String, NSColor) {
+        let key: String, color: NSColor
+        switch self {
+        case .checking: key = "status.loading"; color = Palette.muted
+        case .unknown: key = "status.unknown"; color = Palette.muted
+        case .ready: key = "status.running"; color = Palette.green
+        case .working: key = "status.working"; color = Palette.green
+        case .paused: key = "status.inactive"; color = Palette.amber
+        case .maintenance: key = "status.maintenance"; color = Palette.amber
+        case .failed: key = "status.failed"; color = Palette.risk
+        }
+        return (key, color)
+    }
+
+    static func pendingCount(_ status: [String: Any]?) -> Int? {
+        status?["pending_count"] as? Int ?? (status?["pending"] as? [[String: Any]])?.count
+    }
+
     init(snapshot: [String: Any]?) {
         guard let snapshot, let bridge = snapshot["bridge"] as? [String: Any] else { self = .unknown; return }
         if snapshot["maintenance"] as? Bool == true { self = .maintenance; return }
@@ -66,7 +84,7 @@ final class MetricCard: SurfaceView {
     }
 }
 
-/// A flipped list with one scroll view; rows are fixed-height text lines, optionally led by a status dot.
+/// A flipped list with one scroll view; rows wrap at the current width, optionally led by a status dot.
 final class ListPage: LayoutView {
     let scroll = NSScrollView(), document = SurfaceView(frame: .zero)
     private var lines: [NSTextField] = [], dots: [SurfaceView?] = []
@@ -83,7 +101,11 @@ final class ListPage: LayoutView {
         dots.forEach { $0?.removeFromSuperview() }
         lines = items.map { text, color in
             let f = NSTextField(labelWithString: text)
-            f.font = .systemFont(ofSize: 12); f.textColor = color; f.lineBreakMode = .byTruncatingTail
+            f.font = .systemFont(ofSize: 12); f.textColor = color; f.lineBreakMode = .byWordWrapping
+            f.cell?.wraps = true
+            f.cell?.usesSingleLineMode = false
+            f.maximumNumberOfLines = 0
+            f.isSelectable = true
             document.addSubview(f); return f
         }
         dotted = !colors.isEmpty
@@ -96,14 +118,18 @@ final class ListPage: LayoutView {
     }
     func place(in rect: NSRect) {
         scroll.frame = rect
-        let h = max(CGFloat(lines.count) * FamilyLayout.rowPitch, rect.height)
-        document.frame = NSRect(x: 0, y: 0, width: rect.width, height: h)
+        let width = scroll.contentSize.width
+        let inset: CGFloat = dotted ? 17 : 0
+        let textWidth = max(1, width - inset - 10)
+        var y: CGFloat = 0
         for (i, f) in lines.enumerated() {
-            let y = CGFloat(i) * FamilyLayout.rowPitch
-            let inset: CGFloat = dotted ? 17 : 0
+            let size = NSSize(width: textWidth, height: .greatestFiniteMagnitude)
+            let height = max(18, ceil(f.cell?.cellSize(forBounds: NSRect(origin: .zero, size: size)).height ?? 18))
             dots[i]?.frame = NSRect(x: 0, y: y + 11, width: 7, height: 7)
-            f.frame = NSRect(x: inset, y: y + 6, width: max(0, rect.width - inset), height: 18)
+            f.frame = NSRect(x: inset, y: y + 6, width: textWidth, height: height)
+            y += max(FamilyLayout.rowPitch, height + 12)
         }
+        document.frame = NSRect(x: 0, y: 0, width: width, height: max(y, rect.height))
     }
 }
 
@@ -111,8 +137,13 @@ final class CenterViewController: NSViewController {
     enum Page: Int { case workspace, status, inbox }
     let webView: WKWebView
     var api: ConsoleAPI?
+    private let heading = NSTextField(labelWithString: "")
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
     let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let inboxPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var previewTeam: String?
+    private var workspaceTeamID: UUID?
+    private var unlinked: Bool { hasSelectedWorkspaceTeam && selectedBridgeTeam == nil }
     private var refreshButton: NSButton!
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
@@ -166,7 +197,9 @@ final class CenterViewController: NSViewController {
         webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
         webFallback.addSubview(webNotice)
         webFallback.addSubview(webRetry)
-        for v in [tabs, toolsMenu, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
+        inboxPicker.target = self
+        inboxPicker.action = #selector(pickInbox)
+        for v in [heading, tabs, toolsMenu, refreshButton, inboxPicker, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.workspace)
@@ -202,10 +235,12 @@ final class CenterViewController: NSViewController {
     private func arrange(_ r: NSRect) {
         let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
         tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
+        let compact = w < 650
+        let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
         let toolsWidth: CGFloat = 160
-        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: 11, width: toolsWidth, height: FamilyLayout.buttonHeight)
-        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 108, y: 11, width: 100, height: FamilyLayout.buttonHeight)
-        let top: CGFloat = 12 + FamilyLayout.buttonHeight + 12
+        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
+        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
+        var top = toolsY + FamilyLayout.buttonHeight + 12
         if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds
@@ -214,6 +249,8 @@ final class CenterViewController: NSViewController {
             webRetry.frame = NSRect(x: pad, y: 62, width: webRetry.fittingSize.width, height: FamilyLayout.buttonHeight)
             return
         }
+        heading.frame = NSRect(x: pad, y: top, width: w, height: 22)
+        top += 30
         let gap: CGFloat = 10, cw = (w - 2 * gap) / 3
         let cardHeight: CGFloat = 90
         for (i, c) in cards.enumerated() {
@@ -223,7 +260,9 @@ final class CenterViewController: NSViewController {
         let list = NSRect(x: pad, y: 0, width: w, height: max(0, r.height - listTop - pad))
         agentList.frame = NSRect(x: 0, y: listTop, width: r.width, height: list.height + pad)
         agentList.place(in: NSRect(x: pad, y: 0, width: w, height: list.height))
-        inboxList.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top - pad))
+        inboxPicker.frame = NSRect(x: pad, y: top, width: w, height: FamilyLayout.buttonHeight)
+        let inboxTop = top + (unlinked ? FamilyLayout.buttonHeight + gap : 0)
+        inboxList.frame = NSRect(x: 0, y: inboxTop, width: r.width, height: max(0, r.height - inboxTop - pad))
         inboxList.place(in: NSRect(x: pad, y: 0, width: w, height: inboxList.frame.height))
     }
 
@@ -231,17 +270,23 @@ final class CenterViewController: NSViewController {
         page = p; tabs.selectedSegment = p.rawValue
         let native = p == .status
         cards.forEach { $0.isHidden = !native }
+        heading.isHidden = p == .workspace
+        updateHeading()
         agentList.isHidden = !native
         inboxList.isHidden = p != .inbox
+        inboxPicker.isHidden = p != .inbox || !unlinked
         refreshButton.isHidden = p == .workspace
         renderConsole()
-        view.needsLayout = true
+        workspaceSurface.needsLayout = true
     }
     @objc private func tabChanged() {
         let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
         show(destination)
         if destination == .workspace { onWorkspaceResume?() }
-        else { showWorkspaceDestination(nil) }
+        else {
+            showWorkspaceDestination(nil)
+            refresh()
+        }
     }
     @objc private func toolChanged() {
         let index = toolsMenu.indexOfSelectedItem - 1
@@ -276,6 +321,8 @@ final class CenterViewController: NSViewController {
         guard isViewLoaded else { return }
         tabs.setLabel(L("center.workspace"), forSegment: Page.workspace.rawValue)
         tabs.setLabel(L("center.status"), forSegment: Page.status.rawValue)
+        inboxPicker.setAccessibilityLabel(L("center.chooseInbox"))
+        inboxPicker.itemArray.first?.title = L("center.chooseInbox")
         tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
         toolsMenu.removeAllItems()
         toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label) + [L("workspace.protocol")])
@@ -309,6 +356,7 @@ final class CenterViewController: NSViewController {
             refreshButton.isEnabled = true
         }
         renderConsole()
+        render()
     }
 
     private func renderConsole() {
@@ -347,10 +395,16 @@ final class CenterViewController: NSViewController {
         view.setLines(status + values.map(row), dots: dots)
     }
 
+    private func updateHeading() {
+        heading.stringValue = page == .status ? L(state.bridge.presentation.0) :
+            workspaceText("Postfach · Die letzten 30 Teamnachrichten", "Inbox · Latest 30 team messages")
+    }
+
     private func render() {
+        updateHeading()
         guard isViewLoaded else { return }
         let cardData: [(String, String, String, String?)] = [
-            ("center.coordinator", metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
+            ("center.coordinator", unlinked ? L("center.unlinked") : metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
             ("center.agents", metric(state.agents) { "\($0.filter(\.active).count) / \($0.count)" }, "center.openCards", state.agents.notice),
             ("center.pending", metric(state.pending) { String($0) }, "center.openApprovals", state.pending.notice),
         ]
@@ -362,14 +416,26 @@ final class CenterViewController: NSViewController {
             card.actionButton.toolTip = card.actionButton.title
         }
         list(state.agents, empty: "center.noAgents", row: {
-            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : Palette.accent)
+            ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : FamilyIdentityColor.color("agent", $0.id))
         }, dot: { $0.dotColor }, in: agentList)
+        if unlinked && previewTeam == nil {
+            let notice: String
+            if consoleState == .unavailable { notice = "center.consoleUnavailable" }
+            else if consoleState == .loading || inboxCatalog == .loading { notice = "center.loading" }
+            else if inboxCatalog == .unavailable { notice = "center.inboxCatalogUnavailable" }
+            else if inboxPicker.numberOfItems <= 1 { notice = "center.noInboxes" }
+            else { notice = "center.unlinkedHint" }
+            inboxPicker.isEnabled = notice == "center.unlinkedHint"
+            inboxList.setLines([(L(notice), Palette.muted)])
+            workspaceSurface.needsLayout = true
+            return
+        }
         list(state.inbox, empty: "center.noMessages", row: {
             (displayPrincipal($0.sender) + " → " + displayPrincipal($0.recipient) + "  ·  " +
-             $0.body.replacingOccurrences(of: "\n", with: " "),
+             ($0.acknowledged ? workspaceText("Bestätigt", "Acknowledged") : workspaceText("Offen", "Pending")) + "\n" + $0.body,
              $0.acknowledged ? Palette.muted : Palette.accent)
         }, in: inboxList)
-        view.needsLayout = true
+        workspaceSurface.needsLayout = true
     }
 
     func startPolling(sample: DesktopSnapshotScenario?) {
@@ -392,6 +458,39 @@ final class CenterViewController: NSViewController {
     }
     deinit { timer?.invalidate() }
 
+    @objc private func pickInbox() {
+        guard unlinked, page == .inbox else { return }
+        previewTeam = inboxPicker.selectedItem?.representedObject as? String
+        refreshID = nil
+        inboxTeam = ""
+        var next = state
+        next.inbox = .loading
+        apply(next)
+        render()
+        refresh()
+    }
+
+    private enum InboxCatalog { case loading, available, unavailable }
+    private var inboxCatalog: InboxCatalog = .loading
+
+    private func updateInboxChoices(_ teams: [[String: Any]]) {
+        inboxCatalog = .available
+        let ids = teams.compactMap { $0["id"] as? String }.filter { !$0.isEmpty }
+        if let id = previewTeam, !ids.contains(id) { previewTeam = nil }
+        if inboxPicker.numberOfItems == 0 || inboxPicker.itemArray.compactMap({ $0.representedObject as? String }) != ids {
+            inboxPicker.removeAllItems()
+            inboxPicker.addItem(withTitle: L("center.chooseInbox"))
+            for id in ids {
+                let item = NSMenuItem(title: id, action: nil, keyEquivalent: "")
+                item.representedObject = id
+                inboxPicker.menu?.addItem(item)
+            }
+        }
+        inboxPicker.selectItem(at: previewTeam.flatMap { ids.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        inboxPicker.isEnabled = !ids.isEmpty
+        render()
+    }
+
     private var inboxTeam = ""
     private var selectedBridgeTeam: String?
     private var hasSelectedWorkspaceTeam = false
@@ -400,15 +499,23 @@ final class CenterViewController: NSViewController {
     func setWorkspaceTeam(_ team: KirOSTeam?) -> Bool {
         let link = team?.bridgeTeamID
         let selected = team != nil
-        guard link != selectedBridgeTeam || selected != hasSelectedWorkspaceTeam else { return false }
+        guard link != selectedBridgeTeam || team?.id != workspaceTeamID else { return false }
+        inboxCatalog = .loading
+        workspaceTeamID = team?.id
+        previewTeam = nil
+        inboxPicker.removeAllItems()
+        inboxPicker.addItem(withTitle: L("center.chooseInbox"))
+        inboxPicker.isEnabled = false
+        inboxPicker.isHidden = page != .inbox || !selected || link != nil
         selectedBridgeTeam = link
         hasSelectedWorkspaceTeam = selected
         inboxTeam = ""
         refreshID = nil
         var next = state
         next.coordinator = selected && link == nil ? .unavailable(nil) : .loading
-        next.inbox = selected && link == nil ? .unavailable(nil) : .loading
+        next.inbox = .loading
         apply(next)
+        render()
         refresh()
         return true
     }
@@ -421,14 +528,14 @@ final class CenterViewController: NSViewController {
         let requests = DispatchGroup()
 
         requests.enter()
-        api.get("/api/control/status") { [weak self] status in
+        api.get("/api/control/status?view=header") { [weak self] status in
             DispatchQueue.main.async {
                 defer { requests.leave() }
                 guard let self, self.refreshID == id else { return }
                 var next = self.state
                 let status = status as? [String: Any]
                 next.bridge = FamilyServiceStatus(snapshot: status)
-                next.pending = next.pending.read((status?["pending"] as? [[String: Any]])?.count)
+                next.pending = next.pending.read(FamilyServiceStatus.pendingCount(status))
                 self.apply(next)
             }
         }
@@ -442,47 +549,60 @@ final class CenterViewController: NSViewController {
                 self.apply(next)
             }
         }
-        requests.enter()
-        api.get("/api/team") { [weak self] payload in
-            DispatchQueue.main.async {
-                guard let self, self.refreshID == id else { return requests.leave() }
-                var next = self.state
-                guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
-                    next.coordinator = next.coordinator.read(nil)
-                    next.inbox = next.inbox.read(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                let team = self.hasSelectedWorkspaceTeam
-                    ? self.selectedBridgeTeam.flatMap { id in teams.first { $0["id"] as? String == id } }
-                    : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
-                let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
-                if team == nil && !emptyDefault {
-                    next.coordinator = .unavailable(nil)
-                } else {
-                    next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
-                }
-                guard let teamID = team?["id"] as? String, !teamID.isEmpty,
-                      let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
-                        .union(CharacterSet(charactersIn: "-._~"))) else {
-                    self.inboxTeam = ""
-                    next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                if teamID != self.inboxTeam {
-                    self.inboxTeam = teamID
-                    next.inbox = .loading
-                }
-                self.apply(next)
-                // Re-read the newest page so changes to acknowledged state appear on each poll.
-                api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
-                    DispatchQueue.main.async {
-                        defer { requests.leave() }
-                        guard let self, self.refreshID == id else { return }
-                        var next = self.state
-                        next.inbox = next.inbox.read(InboxItem.parse(payload))
+        // Bridge and CLI state feed the persistent header and sidebar.
+        // Team and inbox data belong only to their visible native pages.
+        let requestedPage = page
+        if requestedPage != .workspace {
+            requests.enter()
+            api.get("/api/team") { [weak self] payload in
+                DispatchQueue.main.async {
+                    guard let self, self.refreshID == id else { return requests.leave() }
+                    var next = self.state
+                    guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
+                        if self.unlinked && self.page == .inbox {
+                            self.inboxCatalog = .unavailable
+                            self.inboxPicker.isEnabled = false
+                            self.render()
+                        }
+                        next.coordinator = next.coordinator.read(nil)
+                        next.inbox = next.inbox.read(nil)
                         self.apply(next)
+                        return requests.leave()
+                    }
+                    if self.unlinked && self.page == .inbox { self.updateInboxChoices(teams) }
+                    let lookupID = self.selectedBridgeTeam ?? (self.page == .inbox ? self.previewTeam : nil)
+                    let team = self.hasSelectedWorkspaceTeam
+                        ? lookupID.flatMap { id in teams.first { $0["id"] as? String == id } }
+                        : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
+                    let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
+                    if team == nil && !emptyDefault {
+                        next.coordinator = .unavailable(nil)
+                    } else {
+                        next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
+                    }
+                    guard let teamID = team?["id"] as? String, !teamID.isEmpty,
+                          let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
+                            .union(CharacterSet(charactersIn: "-._~"))) else {
+                        self.inboxTeam = ""
+                        next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
+                        self.apply(next)
+                        return requests.leave()
+                    }
+                    if teamID != self.inboxTeam {
+                        self.inboxTeam = teamID
+                        next.inbox = .loading
+                    }
+                    self.apply(next)
+                    guard self.page == .inbox else { return requests.leave() }
+                    // Re-read the newest page so changes to acknowledged state appear on each poll.
+                    api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
+                        DispatchQueue.main.async {
+                            defer { requests.leave() }
+                            guard let self, self.refreshID == id else { return }
+                            var next = self.state
+                            next.inbox = next.inbox.read(InboxItem.parse(payload))
+                            self.apply(next)
+                        }
                     }
                 }
             }
@@ -491,6 +611,7 @@ final class CenterViewController: NSViewController {
             guard let self, self.refreshID == id else { return }
             self.refreshID = nil
             self.refreshButton.isEnabled = true
+            if self.page != requestedPage && self.page != .workspace { self.refresh() }
         }
     }
 }

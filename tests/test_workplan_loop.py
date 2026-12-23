@@ -38,12 +38,12 @@ class WorkplanProtocol(Protocol):
     def response(self, request):
         method, params = request["method"], request.get("params", {})
         if method == "thread/turns/list":
-            if params["limit"] == 1 and self.reply_turns:
+            if params["itemsView"] == "summary" and self.reply_turns:
                 self.calls.append(request)
                 if self.mutation == "newer_turn":
                     return {"data": [{"id": "other-turn", "status": "completed"}]}
                 return {"data": [self.reply_turns[0]]}
-            if params["limit"] == 8 and self.reply_turns:
+            if params["itemsView"] == "full" and self.reply_turns:
                 ordinal = len(self.reply_turns)
                 if ordinal not in self.status_written:
                     self.status_written.add(ordinal)

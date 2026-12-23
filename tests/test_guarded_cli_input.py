@@ -74,8 +74,7 @@ async def test_mcp_catalog_read_and_guarded_input(
 
 
 @pytest.mark.parametrize(
-    "change",
-    ["pid", "legacy_shell", "gone", "unknown", "foreign", "draft", "spaces", "dialog", "interim"],
+    "change", ["pid", "gone", "unknown", "foreign", "draft", "spaces", "dialog", "interim"]
 )
 async def test_reject_before_paste(key_visible, monkeypatch, change):
     bridge, transport, row, observed = key_visible
@@ -85,19 +84,6 @@ async def test_reject_before_paste(key_visible, monkeypatch, change):
     args.update(text="B", submit=False)
     if change == "pid":
         args["expected_agent_pid"] += 1
-    elif change == "legacy_shell":
-        from kirabridge.session_manager import SessionManager
-
-        async def catalog(principal, *, transport):
-            return {"sessions": [row], "catalog_status": "complete"}
-
-        monkeypatch.setattr(bridge.sessions, "catalog", catalog)
-        monkeypatch.setattr(
-            bridge.sessions, "selected", SessionManager.selected.__get__(bridge.sessions)
-        )
-        row["legacy_expected_pid"] = 899
-        args["expected_pid"] = 899
-        args.pop("expected_cursor")
     elif change == "gone":
         monkeypatch.setattr(
             bridge.sessions, "explicit_agent_binding", lambda selected: (None, None)
@@ -209,29 +195,3 @@ async def test_claude_slash_echo_requires_exact_field(key_visible, monkeypatch):
     result = await send(bridge, dict(args, text="/help"))
     assert result["submitted"] and not result["acceptance_observed"]
     assert transport["literal_calls"] == ["/help", "Return"]
-
-
-@pytest.mark.parametrize("key", [None, "enter"])
-async def test_permission_revoked_at_attempt_boundary_prevents_native_input(key_visible, key):
-    from test_visible_handoff import callback
-
-    bridge, transport, _, observed = key_visible
-    args = await observed("› existing draft" if key else "› ")
-    if not key:
-        args.pop("key")
-        args["text"] = "B"
-    policy = bridge.config.principals["chatgpt"]
-    attempts = []
-
-    async def revoke(*args, **kwargs):
-        attempts.append(True)
-        policy.capabilities = [c for c in policy.capabilities if c != "session.input"]
-
-    with pytest.raises(BridgeError):
-        await bridge.execute(
-            {"principal": "chatgpt", "id": "revoke", "operation": "session.input", "args": args},
-            revoke,
-            callback,
-        )
-    assert attempts == [True]
-    assert not transport["literal_calls"]

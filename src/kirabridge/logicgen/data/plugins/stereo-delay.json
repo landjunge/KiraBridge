@@ -1,0 +1,88 @@
+{
+ "plugin_id": "logic:stereo-delay",
+ "name_en": "Stereo Delay",
+ "name_de": "Stereo Delay",
+ "kind": "audio_fx",
+ "category_en": "Delay",
+ "category_de": "Verzögerungseffekte (Delay)",
+ "menu_path_en": "Audio FX > Delay > Stereo Delay",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 148,
+  "sub": 0
+ },
+ "presets_factory": 15,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef18b892f/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Stereo Delay/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Stereo Delay",
+   "DefaultPluginMapping.plist: EMAG|0148|0000 = 'Stereo Delay'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Stereo Delay/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"left_mix","param_id":0,"name_en":"Left Mix","name_de":"Left Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":22.0,"max":58.0,"presets":15,"distinct":[22.0,23.0,30.0,41.0,50.0,51.0,58.0]},"quickhelp":{"key":"148_0_1","title_en":"Output Mix sliders and fields","title_de":"Schieberegler und Feld „Output Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_1","pst:15"]},"status":"ok"},
+  {"key":"right_mix","param_id":1,"name_en":"Right Mix","name_de":"Right Mix","name_source":"CSParameterOrder","type":"slider","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":24.0,"max":58.0,"presets":15},"quickhelp":{"key":"148_0_2","title_en":"Output Mix sliders and fields","title_de":"Schieberegler und Feld „Output Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_2","pst:15"]},"status":"ok"},
+  {"key":"left_delay","param_id":2,"name_en":"Left Delay","name_de":"Left Delay","name_source":"CSParameterOrder","type":"unknown","default":{"value":120.0,"source":"#default.pst"},"observed":{"min":70.0,"max":120.0,"presets":15,"distinct":[70.0,120.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:15"]},"status":"ok"},
+  {"key":"right_delay","param_id":3,"name_en":"Right Delay","name_de":"Right Delay","name_source":"CSParameterOrder","type":"unknown","default":{"value":130.0,"source":"#default.pst"},"observed":{"min":40.0,"max":130.0,"presets":15,"distinct":[40.0,130.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:15"]},"status":"ok"},
+  {"key":"left_feedback","param_id":4,"name_en":"Left Feedback","name_de":"Left Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":35.0,"source":"#default.pst"},"observed":{"min":0.0,"max":75.0,"presets":15},"quickhelp":{"key":"148_0_5","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_5","pst:15"]},"status":"ok"},
+  {"key":"right_feedback","param_id":5,"name_en":"Right Feedback","name_de":"Right Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":35.0,"source":"#default.pst"},"observed":{"min":0.0,"max":74.0,"presets":15},"quickhelp":{"key":"148_0_6","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_6","pst:15"]},"status":"ok"},
+  {"key":"crossfeed_l_r","param_id":6,"name_en":"Crossfeed L->R","name_de":"Crossfeed L->R","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":64.0,"presets":15,"distinct":[0.0,4.0,10.0,17.0,20.0,31.0,64.0]},"quickhelp":{"key":"148_0_7","title_en":"Crossfeed Left to Right (Right to Left) knob and field","title_de":"Drehregler und Feld „Crossfeed Left to Right“ (Right to Left)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:148_0_7","pst:15"]},"status":"ok"},
+  {"key":"crossfeed_r_l","param_id":7,"name_en":"Crossfeed R->L","name_de":"Crossfeed R->L","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":74.0,"presets":15},"quickhelp":{"key":"148_0_8","title_en":"Crossfeed Left to Right (Right to Left) knob and field","title_de":"Drehregler und Feld „Crossfeed Left to Right“ (Right to Left)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:148_0_8","pst:15"]},"status":"ok"},
+  {"key":"high_cut","param_id":8,"name_en":"High Cut","name_de":"High Cut","name_source":"CSParameterOrder","type":"unknown","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":3300.0,"max":20000.0,"presets":15},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","pst:15"]},"status":"ok"},
+  {"key":"low_cut","param_id":9,"name_en":"Low Cut","name_de":"Low Cut","name_source":"CSParameterOrder","type":"unknown","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":870.0,"presets":15},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","pst:15"]},"status":"ok"},
+  {"key":"beat_sync","param_id":10,"name_en":"Beat Sync","name_de":"Beat Sync","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":15,"distinct":[0.0,1.0]},"quickhelp":{"key":"148_0_11","title_en":"Tempo Sync button","title_de":"Taste „Tempo Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_11","pst:15"]},"status":"ok"},
+  {"key":"left_note","param_id":11,"name_en":"Left Note","name_de":"Left Note","name_source":"CSParameterOrder","type":"menu","default":{"value":4.0,"source":"#default.pst"},"observed":{"min":2.0,"max":16.0,"presets":15,"distinct":[2.0,4.0,8.0,16.0]},"quickhelp":{"key":"148_0_12","title_en":"Note pop-up menu","title_de":"Einblendmenü „Note“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_12","pst:15"]},"status":"ok"},
+  {"key":"groove_left","param_id":12,"name_en":"Groove Left","name_de":"Groove Left","name_source":"CSParameterOrder","type":"field","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":33.0,"max":75.0,"presets":15,"distinct":[33.0,49.6667,50.0,75.0]},"quickhelp":{"key":"148_0_13","title_en":"Deviation field","title_de":"Feld „Deviation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_13","pst:15"]},"status":"ok"},
+  {"key":"right_note","param_id":13,"name_en":"Right Note","name_de":"Right Note","name_source":"CSParameterOrder","type":"menu","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":2.0,"max":16.0,"presets":15,"distinct":[2.0,4.0,8.0,16.0]},"quickhelp":{"key":"148_0_14","title_en":"Note pop-up menu","title_de":"Einblendmenü „Note“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_14","pst:15"]},"status":"ok"},
+  {"key":"groove_right","param_id":14,"name_en":"Groove Right","name_de":"Groove Right","name_source":"CSParameterOrder","type":"field","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":33.0,"max":75.0,"presets":15,"distinct":[33.0,50.0,62.6667,75.0]},"quickhelp":{"key":"148_0_15","title_en":"Deviation field","title_de":"Feld „Deviation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:148_0_15","pst:15"]},"status":"ok"},
+  {"key":"left_input","param_id":15,"name_en":"Left Input","name_de":"Left Input","name_source":"CSParameterOrder","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":3.0,"presets":15,"distinct":[1.0,2.0,3.0]},"quickhelp":{"key":"148_0_16","title_en":"Input pop-up menu","title_de":"Einblendmenü „Input“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_16","pst:15"]},"status":"ok"},
+  {"key":"right_input","param_id":16,"name_en":"Right Input","name_de":"Right Input","name_source":"CSParameterOrder","type":"menu","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":2.0,"max":4.0,"presets":15,"distinct":[2.0,3.0,4.0]},"quickhelp":{"key":"148_0_17","title_en":"Input pop-up menu","title_de":"Einblendmenü „Input“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_17","pst:15"]},"status":"ok"},
+  {"key":"phase_left_fb","param_id":17,"name_en":"Phase Left FB","name_de":"Phase Left FB","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":15,"distinct":[-1.0,1.0]},"quickhelp":{"key":"148_0_18","title_en":"Feedback Phase button","title_de":"Taste „Feedback Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_18","pst:15"]},"status":"ok"},
+  {"key":"phase_right_fb","param_id":18,"name_en":"Phase Right FB","name_de":"Phase Right FB","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":15,"distinct":[-1.0,1.0]},"quickhelp":{"key":"148_0_19","title_en":"Feedback Phase button","title_de":"Taste „Feedback Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_19","pst:15"]},"status":"ok"},
+  {"key":"phase_l_r_fb","param_id":19,"name_en":"Phase L->R FB","name_de":"Phase L->R FB","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":15,"distinct":[-1.0,1.0]},"quickhelp":{"key":"148_0_20","title_en":"Crossfeed Phase button","title_de":"Taste „Crossfeed Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_20","pst:15"]},"status":"ok"},
+  {"key":"phase_r_l_fb","param_id":20,"name_en":"Phase R->L FB","name_de":"Phase R->L FB","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":1.0,"presets":15,"distinct":[-1.0,1.0]},"quickhelp":{"key":"148_0_21","title_en":"Crossfeed Phase button","title_de":"Taste „Crossfeed Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:148_0_21","pst:15"]},"status":"ok"},
+  {"key":"tempo_freeze","param_id":21,"name_en":"tempo freeze","name_de":"tempo freeze","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":13,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:13"]},"status":"ok"},
+  {"key":"low_high_cut","param_id":22,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"148_0_23","title_en":"Low/High Cut slider and field","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_23,148_0_23_24"]},"status":"unverified"},
+  {"key":"low_high_cut_23","param_id":23,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"148_0_24","title_en":"Low/High Cut slider and field","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_24"]},"status":"unverified"},
+  {"key":"low_high_cut_24","param_id":24,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"148_0_25","title_en":"Low/High Cut slider and field","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_25,148_0_25_26"]},"status":"unverified"},
+  {"key":"low_high_cut_25","param_id":25,"name_en":"Low/High Cut","name_de":"Low/High Cut","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"148_0_26","title_en":"Low/High Cut slider and field","title_de":"Schieberegler und Felder „Low Cut“ und „High Cut“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_26"]},"status":"unverified"},
+  {"key":"stereo_link","param_id":26,"name_en":"Stereo Link","name_de":"Stereo Link","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"148_0_27","title_en":"Stereo Link button","title_de":"Taste „Stereo Link“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_27"]},"status":"unverified"},
+  {"key":"2_and_x_2","param_id":51,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"148_0_52","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_52"]},"status":"unverified"},
+  {"key":"2_and_x_2_52","param_id":52,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"148_0_53","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_53"]},"status":"unverified"},
+  {"key":"2_and_x_2_53","param_id":53,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"148_0_54","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_54"]},"status":"unverified"},
+  {"key":"2_and_x_2_54","param_id":54,"name_en":": 2 and x 2","name_de":": 2 and x 2","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"148_0_55","title_en":": 2 and x 2 buttons","title_de":"– Tasten „2“ und „x 2“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_55"]},"status":"unverified"},
+  {"key":"delay_time","param_id":55,"name_en":"Delay Time","name_de":"Delay Time","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"148_0_56","title_en":"Delay Time knob and field","title_de":"Drehregler und Feld „Delay Time“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_56"]},"status":"unverified"},
+  {"key":"delay_time_56","param_id":56,"name_en":"Delay Time","name_de":"Delay Time","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"148_0_57","title_en":"Delay Time knob and field","title_de":"Drehregler und Feld „Delay Time“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_57"]},"status":"unverified"},
+  {"key":"routing","param_id":58,"name_en":"Routing","name_de":"Routing","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"148_0_59","title_en":"Routing pop-up menu","title_de":"Einblendmenü „Routing“"},"installed":{"status":"ja","evidence":["QuickHelp:148_0_59"]},"status":"unverified"}
+ ]
+}

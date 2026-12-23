@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, Input, canonical, digest
+from kirabridge.permissions import messaging_automatic
 from kirabridge.queue_management.message_archive import current_message_count
 
 
@@ -81,26 +82,38 @@ class MessageManager:
     interface_version = "1"
 
     def activation_work_count(self, *, active_only=False, context=None):
-        # An externally ACKed queued job has no delivery left to start. Never
-        # infer that a running receiver finished merely because its message is ACKed.
         db = context.db if context is not None else self.store.db
-        states = ("running",) if active_only else ("queued", "running")
-        return db.execute(
-            "SELECT count(*) FROM message_jobs WHERE state IN ("
-            + ",".join("?" for _ in states)
-            + ") AND (state='running' OR (NOT EXISTS (SELECT 1 FROM queue_holds h "
-            "WHERE h.queue_id='messages' AND h.item_id=message_jobs.message_id) "
-            "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id=message_jobs.message_id "
-            "AND m.acknowledged IS NOT NULL)))",
-            states,
-        ).fetchone()[0]
+        return db.execute("SELECT count(*) FROM message_jobs WHERE state='running'").fetchone()[0]
 
     def operator_work_count(self):
-        return self.store.db.execute(
-            "SELECT count(*) FROM message_jobs WHERE state IN ('queued','running') "
-            "AND (state='running' OR NOT EXISTS (SELECT 1 FROM queue_holds h "
-            "WHERE h.queue_id='messages' AND h.item_id=message_jobs.message_id))"
-        ).fetchone()[0]
+        return self.activation_work_count()
+
+    def in_flight(self):
+        """Only live attempts before transfer, independent of stored ACK history."""
+        active = set()
+        if self.direct is None:
+            return active
+        for identifier, task in self.direct.active.copy().items():
+            event = self.direct.ready.get(identifier)
+            if event is None or event.is_set() or task.done():
+                continue
+            row = self.store.db.execute(
+                "SELECT m.id,m.idem,m.sender,m.recipient FROM messages m "
+                "JOIN message_jobs j ON j.message_id=m.id WHERE m.id=? "
+                "AND j.state IN ('queued','running') AND m.delivered IS NULL "
+                "AND m.acknowledged IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM queue_holds "
+                "WHERE queue_id='messages' AND item_id=m.id)",
+                (identifier,),
+            ).fetchone()
+            if row:
+                key = (
+                    ("team", row["idem"][5:])
+                    if row["idem"].startswith("team:")
+                    else ("direct", identifier)
+                )
+                active.add((*key, row["sender"], row["recipient"]))
+        return active
 
     def operator_protocol_snapshot(self, message_id, at):
         row = self.store.db.execute(
@@ -121,6 +134,7 @@ class MessageManager:
         # Runtime-owned admission of NEW records only. Idempotent reads and
         # historical inbox entries never call this hook.
         self.delivery_hook = None
+        self.direct = None
         self.coordinator_resolver = None
         from kirabridge.voice_channel import VoiceChannel
         from kirabridge.voice_message_policy import VoiceMessagePolicy
@@ -220,8 +234,10 @@ class MessageManager:
             if visible
             else "managed_receiver"
             if job
-            else "external_client_inbox"
+            else "history_only"
         )
+        if not job:
+            result["delivery"] = {"status": "history_only", "automatic_retry": False}
         if job:
             result["processing"]["evidence"] = json.loads(job["evidence"])
             delivery_scope = result["processing"]["evidence"].get("completion_scope")
@@ -285,7 +301,9 @@ class MessageManager:
                 result["processing_route"] = "failed_visible_admission"
             elif job["state"] == "queued":
                 result["processing_route"] = (
-                    "pending_visible_terminal"
+                    "history_only"
+                    if self.direct is None or message_id not in self.direct.active
+                    else "pending_visible_terminal"
                     if self.config.visible_handoffs.enabled
                     else "pending_managed_receiver"
                 )
@@ -316,23 +334,8 @@ class MessageManager:
         value = json.loads(row[0]).get("interim_session") if row else None
         return InterimSession.model_validate(value) if value else None
 
-    def _visible_route_eligible(self, message, limits):
-        """Configured visible receiver and a waking kind (answers and results stay inbox)."""
-        recipient = message.recipient
-        return bool(
-            self.config.visible_handoffs.enabled
-            and self.config.visible_handoffs.bindings.get(recipient) is not None
-            and message.kind in {"work", "question", "note"}
-            and recipient in limits.receivers
-            and recipient in self.config.agents
-        )
-
     def _live_visible_route(self, message, limits):
-        """A coordinator inbox route may wake a visible terminal only while it is live.
-
-        Needs the receiver and agent config, a waking kind (answers and results stay in the
-        inbox) and a fresh, available presence observation of exactly the configured binding.
-        """
+        """Only fresh presence for the exact terminal can authorize immediate delivery."""
         from kirabridge.visible_handoff import PRESENCE_FRESH_SECONDS
 
         recipient = message.recipient
@@ -378,7 +381,7 @@ class MessageManager:
         if completion_target is not None:
             valid_target(completion_target)
         policy = self._identity(principal, "message.send")
-        if policy.permission_level is None and policy.approval_mode != "automatic":
+        if not messaging_automatic(policy):
             raise BridgeError(
                 "approval_required", "Messaging requires local automatic authorization"
             )
@@ -439,17 +442,10 @@ class MessageManager:
                 dispatch = False
         if (
             coordinator_route
-            and coordinator_route.get("delivery") == "inbox"
+            and coordinator_route.get("delivery") == "history_only"
             and not self._live_visible_route(message, limits)
-            and not (
-                # A team delivery ticket always gets its job when the receiver is a configured
-                # visible terminal: presence flaps, so the receiver waits unsent and observes
-                # the exact binding before any input (never a busy pane).
-                message.idempotency_key.startswith("team:")
-                and self._visible_route_eligible(message, limits)
-            )
         ):
-            dispatch = False  # No bound session: store in the inbox, never drive an agent.
+            dispatch = False
         if len(message.body.encode()) > limits.max_body_bytes:
             raise BridgeError("payload_limit", "Message exceeds configured byte limit")
         wants_reply = False if message.interim_session else message.request_reply
@@ -615,13 +611,16 @@ class MessageManager:
                     raise BridgeError("conversation_full", "Conversation message limit reached")
             if current_message_count(self.store.db, "messages") >= limits.max_total:
                 raise BridgeError("message_store_full", "Message archive capacity reached")
-            pending = self.store.db.execute(
-                "SELECT count(*) FROM messages WHERE recipient=? AND acknowledged IS NULL "
-                "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-                "h.queue_id='messages' AND h.item_id=messages.id)",
-                (message.recipient,),
-            ).fetchone()[0]
-            if pending >= limits.max_pending_per_recipient:
+            # Only untransferred direct attempts consume admission capacity.
+            # Stored history, replies and held entries must never strand a receiver.
+            if (
+                dispatch
+                and sum(
+                    source == "direct" and recipient == message.recipient
+                    for source, _, _, recipient in self.in_flight()
+                )
+                >= limits.max_pending_per_recipient
+            ):
                 raise BridgeError("message_queue_full", "Recipient queue is full")
             if self.store.db.execute("SELECT 1 FROM messages WHERE id=?", (message_id,)).fetchone():
                 raise BridgeError("message_id_conflict", "Message ID is already reserved")
@@ -706,17 +705,12 @@ class MessageManager:
         return self.get(principal, message_id)
 
     def claim_receipt(self, recipient, message_id):
-        """Receiver-internal read-back of an internal delivery ticket.
-
-        Receive hides every `team:` ticket from readers, so the receiver cannot use it for
-        its own ticket. This issues the receipt without the filter and WITHOUT marking the
-        message delivered: delivered is set only when input actually starts
-        (`mark_input_started`). Returns the row, or None when it is gone or acknowledged.
-        """
+        """Issue a receipt for this exact internal claim, never by polling mail."""
         with self.store.transaction():
             row = self.store.db.execute(
-                "SELECT * FROM messages WHERE id=? AND recipient=? AND idem LIKE 'team:%' "
-                "AND acknowledged IS NULL",
+                "SELECT * FROM messages WHERE id=? AND recipient=? "
+                "AND EXISTS (SELECT 1 FROM message_jobs j WHERE j.message_id=messages.id "
+                "AND j.state='running') AND acknowledged IS NULL",
                 (message_id, recipient),
             ).fetchone()
             if row is None:
@@ -733,8 +727,7 @@ class MessageManager:
         """The ticket's input path starts now: this is the delivery."""
         with self.store.transaction():
             changed = self.store.db.execute(
-                "UPDATE messages SET delivered=? WHERE id=? AND recipient=? "
-                "AND idem LIKE 'team:%' AND delivered IS NULL",
+                "UPDATE messages SET delivered=? WHERE id=? AND recipient=? AND delivered IS NULL",
                 (time.time(), message_id, recipient),
             ).rowcount
             if changed:
@@ -746,51 +739,12 @@ class MessageManager:
             self.voice_channel.check(principal, conversation_id)
         if after < 0 or not 1 <= limit <= 50:
             raise BridgeError("invalid_cursor", "Use nonnegative cursor and limit 1..50")
-        with self.store.transaction():
-            rows = self.store.db.execute(
-                # A hold can become eligible after a newer message advanced the cursor.
-                "SELECT id,seq,delivered FROM messages WHERE recipient=? "
-                "AND (seq>? OR (delivered IS NULL AND id IN "
-                "(SELECT message_id FROM message_events WHERE kind='message.restored'))) "
-                "AND acknowledged IS NULL AND (? IS NULL OR conversation_id=?) "
-                "AND idem NOT LIKE 'team:%' "
-                "AND NOT EXISTS (SELECT 1 FROM queue_holds h WHERE "
-                "h.queue_id='messages' AND h.item_id=messages.id) "
-                "AND NOT EXISTS (SELECT 1 FROM message_jobs j WHERE j.message_id=messages.id "
-                "AND j.state='queued' "
-                "AND json_extract(j.evidence, '$.waiting_for_visible_target') = 1 "
-                "AND json_extract(j.evidence, '$.terminal_input_attempted') = 0) "
-                "ORDER BY seq LIMIT ?",
-                (principal, after, conversation_id, conversation_id, limit),
-            ).fetchall()
-            for row in rows:
-                if row["delivered"] is None:
-                    receipt = str(uuid.uuid4())
-                    self.store.db.execute(
-                        "UPDATE messages SET delivered=?,receipt=? WHERE id=?",
-                        (time.time(), receipt, row["id"]),
-                    )
-                    self._event(row["id"], "message.delivered", principal, {"receipt": receipt})
-        return {
-            "messages": [self.get(principal, row["id"]) for row in rows],
-            "next_cursor": max(after, rows[-1]["seq"]) if rows else after,
-            "redelivery": "Unacknowledged messages remain available with the same ID and receipt.",
-        }
+        return {"messages": [], "next_cursor": after, "redelivery": False}
 
     async def wait(self, principal, after=0, limit=20, conversation_id=None, wait_seconds=0):
         if not 0 <= wait_seconds <= 20:
             raise BridgeError("invalid_wait", "Long poll is bounded to 20 seconds")
-        deadline = asyncio.get_running_loop().time() + wait_seconds
-        while True:
-            self.wake.clear()
-            result = self.receive(principal, after, limit, conversation_id)
-            remaining = deadline - asyncio.get_running_loop().time()
-            if result["messages"] or remaining <= 0:
-                return result
-            try:
-                await asyncio.wait_for(self.wake.wait(), min(remaining, 2))
-            except TimeoutError:
-                pass
+        return self.receive(principal, after, limit, conversation_id)
 
     def ack(self, principal, message_id, receipt):
         self._identity(principal, "message.ack")
@@ -798,7 +752,8 @@ class MessageManager:
             row = self._row(principal, message_id)
             if row["recipient"] != principal:
                 raise BridgeError("not_found", "Incoming message not found")
-            if not row["receipt"] or receipt != row["receipt"]:
+            # A claim can reserve a receipt before the final role check aborts input.
+            if row["delivered"] is None or not row["receipt"] or receipt != row["receipt"]:
                 raise BridgeError("receipt_conflict", "A matching delivery receipt is required")
             if row["acknowledged"] is None:
                 self.store.db.execute(

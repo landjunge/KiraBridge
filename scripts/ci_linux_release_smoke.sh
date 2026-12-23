@@ -26,12 +26,18 @@ case "$repo$artifacts$scratch_parent" in
   *','*|*'
 '*) echo 'Docker bind paths must not contain commas or newlines.' >&2; exit 2 ;;
 esac
-evidence="$artifacts/smoke-Linux-x86_64.json"
+evidence="$artifacts/smoke-linux-server-Linux-x86_64.json"
 environment_evidence="$artifacts/smoke-container-Linux-x86_64.json"
 [ ! -e "$evidence" ] && [ ! -L "$evidence" ] \
   && [ ! -e "$environment_evidence" ] && [ ! -L "$environment_evidence" ] || {
   echo 'Existing smoke evidence is preserved; use fresh candidate artifacts.' >&2; exit 2;
 }
+
+for wheel in "$artifacts"/*.whl; do
+  if [ -e "$wheel" ] || [ -L "$wheel" ]; then
+    echo 'Host wheel in server output.' >&2; exit 2
+  fi
+done
 
 scratch_fs=$(findmnt -n -o FSTYPE --target "$scratch_parent")
 case "$scratch_fs" in
@@ -86,7 +92,7 @@ from pathlib import Path
 info = platform.freedesktop_os_release()
 assert (info["ID"], info["VERSION_ID"]) == ("ubuntu", "24.04")
 assert os.getuid() != 0 and platform.machine() == "x86_64"
-path = Path("/tmp/artifacts/smoke-Linux-x86_64.json")
+path = Path("/tmp/artifacts/smoke-linux-server-Linux-x86_64.json")
 evidence = json.loads(path.read_text())
 evidence["ci_container"] = {
     "userspace": "Ubuntu 24.04", "uid": os.getuid(), "nonroot": True,
@@ -121,12 +127,13 @@ docker run --cidfile "$scratch/container.cid" --name "kirabridge-smoke-$nonce-$$
   "$image" sh -eu -c '
     python3 -c "$2"
     mkdir -p /tmp/artifacts
-    cp /input-artifacts/*.tar.gz /input-artifacts/*.whl /input-artifacts/LICENSE /tmp/artifacts/
-    python3 /source/release_smoke.py /tmp/artifacts
+    cp /input-artifacts/*.tar.gz /input-artifacts/*.tar.gz.sha256 \
+      /input-artifacts/SHA256SUMS /input-artifacts/LICENSE /tmp/artifacts/
+    python3 /source/release_smoke.py /tmp/artifacts --target linux-server
     python3 -c "$1"
-    cp /tmp/artifacts/smoke-Linux-x86_64.json /output/
+    cp /tmp/artifacts/smoke-linux-server-Linux-x86_64.json /output/
   ' sh "$proof_code" "$preflight_code"
 # Copy only successful evidence before cleanup; tmpfs is removed on container exit.
-cp "$scratch/evidence/smoke-Linux-x86_64.json" "$evidence"
+cp "$scratch/evidence/smoke-linux-server-Linux-x86_64.json" "$evidence"
 cp "$scratch/evidence/smoke-container-Linux-x86_64.json" "$environment_evidence"
 echo 'Ubuntu 24.04 userland smoke passed on the Debian host kernel; not a macOS test.'

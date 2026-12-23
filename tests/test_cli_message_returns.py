@@ -9,6 +9,7 @@ from test_mcp import http_bridge  # noqa: F401
 from test_messages import channel, configure_receivers  # noqa: F401
 
 from kirabridge import cli
+from kirabridge.bridge_core.models import BridgeError
 from kirabridge.local_runtime import peer
 from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.message_manager import MessageSend
@@ -20,7 +21,7 @@ def invoke(config, monkeypatch, tmp_path):
     # isolated in-memory test policy instead of loading an operator config.
     monkeypatch.setattr(cli, "load_config", lambda _: config)
 
-    async def run(principal, *arguments, command="message"):
+    async def run(principal, *arguments, command="message", error_code=None):
         output = []
         monkeypatch.setattr(cli, "emit", lambda value, **_: output.append(value))
         monkeypatch.setattr(
@@ -36,6 +37,12 @@ def invoke(config, monkeypatch, tmp_path):
                 *arguments,
             ],
         )
+        if error_code is not None:
+            with pytest.raises(SystemExit) as exc:
+                await asyncio.to_thread(cli.main)
+            assert exc.value.code == 1
+            assert len(output) == 1 and output[0]["error"]["code"] == error_code
+            return output[0]
         await asyncio.to_thread(cli.main)
         assert len(output) == 1 and "error" not in output[0], output
         return output[0]
@@ -71,10 +78,14 @@ async def test_cli_return_defaults_to_inbox_without_new_agent_work(
     configure_receivers(bridge, config, tmp_path)
     result = await invoke("grok", *send_arguments(kind, "return-" + kind))
     assert result["processing"] is None
-    received = channel.receive("codex")["messages"]
+    received = channel.conversation("codex", "cli-returns")["messages"]
     assert [item["id"] for item in received] == [result["id"]]
     assert received[0]["kind"] == kind
-    channel.ack("codex", result["id"], received[0]["receipt"])
+    assert received[0]["processing_route"] == "history_only"
+    assert received[0]["acknowledged"] is None and received[0]["delivered"] is None
+    with pytest.raises(BridgeError) as exc:
+        channel.ack("codex", result["id"], "no-issued-receipt")
+    assert exc.value.code == "receipt_conflict"
     assert (await invoke("grok", *send_arguments(kind, "return-" + kind)))["id"] == result["id"]
     assert not channel.receive("codex")["messages"]
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
@@ -123,17 +134,19 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
         )
         sent = await invoke("codex", *arguments)
         async with asyncio.timeout(15):
-            while channel.get("codex", sent["id"])["processing"]["state"] != "completed":
+            while channel.get("codex", sent["id"])["processing"]["state"] in {"queued", "running"}:
                 await asyncio.sleep(0.02)
         # The original parent result is the completion; no prompt acknowledgement.
         result = channel.get("codex", sent["id"])
-        assert result["processing"]["state"] == "completed"
-        returned = (await invoke("codex", "receive"))["messages"]
+        assert result["processing"]["state"] == "completed", str(result["processing"])
+        page = await invoke("codex", "conversation", "explicit-followup")
+        returned = [row for row in page["messages"] if row["reply_to"] == sent["id"]]
         assert len(returned) == 1
         assert returned[0]["reply_to"] == sent["id"]
         assert returned[0]["kind"] == "result" and returned[0]["processing"] is None
         assert returned[0]["body"] == "GROK_CHANNEL_ACK"
-        await invoke("codex", "ack", returned[0]["id"], "--receipt", returned[0]["receipt"])
+        assert returned[0]["processing_route"] == "history_only"
+        assert returned[0]["acknowledged"] is None and returned[0]["delivered"] is None
         assert (await invoke("codex", *arguments))["id"] == sent["id"]
         assert not (await invoke("codex", "receive"))["messages"]
         assert (root / "grok-invocations").read_text() == "1\n" * number
@@ -180,7 +193,9 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
     assert notice["payload"]["source"] == "message"
     assert notice["payload"]["outcome"] == "success"
     assert not bridge.completions.receive("codex", "cli-owner")["notices"]
-    returned = channel.receive("codex")["messages"]
+    assert not channel.receive("codex")["messages"]
+    history = channel.conversation("codex", message.conversation_id)["messages"]
+    returned = [row for row in history if row["recipient"] == "codex"]
     assert len(returned) == 1 and returned[0]["reply_to"] == sent["id"]
     assert returned[0]["kind"] == "result" and returned[0]["processing"] is None
     root = Path(config.principals["grok"].roots[0])
@@ -215,7 +230,7 @@ async def test_cli_return_retry_preserves_historical_unknown_dispatch(
         original["id"], "unknown", {"reason": "original_outcome_uncertain"}, "fixture_unknown"
     )
     before = channel.get("grok", original["id"])["processing"]
-    retry = await invoke("grok", *send_arguments(kind, "old-" + kind))
+    retry = await invoke("grok", *send_arguments(kind, "old-" + kind), error_code="fixture_unknown")
     assert retry["id"] == original["id"] and retry["processing"] == before
     assert retry["processing"]["state"] == "unknown"
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1

@@ -43,6 +43,10 @@ final class CompactActionButton: NSButton {
         let fill = isEnabled && (hovering || cell?.isHighlighted == true) ? Self.hover : Self.normal
         (isEnabled ? fill : fill.withAlphaComponent(0.45)).setFill()
         bezel.fill()
+        if let selectedBorder {
+            selectedBorder.withAlphaComponent(0.18).setFill()
+            bezel.fill()
+        }
         (selectedBorder ?? (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45))).setStroke()
         bezel.stroke()
         super.draw(dirtyRect)

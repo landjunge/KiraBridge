@@ -14,6 +14,7 @@ from kirabridge.bridge_core.models import (
     ThreadDeskReadInput,
     UncertainExecution,
 )
+from kirabridge.threaddesk_dynamic import _fresh_tools
 from kirabridge.threaddesk_manager import ThreadDeskManager
 
 BASE = {"list_threads", "get_thread", "thread_manage"}
@@ -47,6 +48,31 @@ def peer(config, names, stale):
         return_value=CallToolResult(content=[], structuredContent={"ok": True})
     )
     return manager, session
+
+
+@pytest.mark.parametrize("invalidated", [False, True])
+async def test_cold_discovery_uses_only_its_own_valid_handshake_catalog(config, invalidated):
+    manager, session = peer(config, BASE, set())
+    manager.pool.sessions.clear()
+
+    async def connect(endpoint):
+        manager.pool.sessions[endpoint.id] = session
+
+    async def page(cursor):
+        if invalidated and session.list_tools.await_count == 1:
+            manager.pool.catalog_dirty.add("threaddesk")
+        names = BASE | {f"generation_{session.list_tools.await_count}"}
+        tools = [Tool(name=name, inputSchema={"type": "object"}) for name in names]
+        return SimpleNamespace(tools=tools, nextCursor=None)
+
+    manager.pool.connect = connect
+    session.list_tools.side_effect = page
+    expected = 2 if invalidated else 1
+    assert set(await _fresh_tools(manager)) == BASE | {f"generation_{expected}"}
+    assert session.list_tools.await_count == expected
+    assert set(await _fresh_tools(manager)) == BASE | {f"generation_{expected + 1}"}
+    assert session.list_tools.await_count == expected + 1
+    manager.pool.call.assert_not_awaited()
 
 
 def arguments(kind):

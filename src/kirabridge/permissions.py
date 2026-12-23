@@ -42,6 +42,25 @@ def automatic_for(policy: PrincipalConfig, operation: str) -> bool:
     )
 
 
+def messaging_automatic(policy: PrincipalConfig) -> bool:
+    """Messaging has its own legacy gate. Peers and capabilities are checked separately."""
+    return policy.permission_level is not None or policy.approval_mode == "automatic"
+
+
+def default_approval_mode(policy: PrincipalConfig) -> str:
+    """Default execution only. Each request still needs its own decision."""
+    return "automatic" if automatic_for(policy, "terminal.execute") else "manual"
+
+
+def permission_overview(policy: PrincipalConfig) -> dict[str, str]:
+    level = level_for(policy)
+    return {
+        "approval_mode": default_approval_mode(policy),
+        "permission_level": level,
+        "permission_label": LEVELS[level],
+    }
+
+
 _REVISION_FIELDS = (
     "capabilities",
     "client_type",

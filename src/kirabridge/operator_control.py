@@ -11,13 +11,20 @@ import secrets
 import shlex
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import kirabridge
 from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.operator_actions import action_identity
-from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
+from kirabridge.permissions import (
+    LEVELS,
+    automatic_for,
+    level_for,
+    messaging_automatic,
+    permission_summary,
+)
 from kirabridge.visible_binding import native_pane_matches
 
 # Status polling reuses one ps/launchctl observation for this long; actions and
@@ -82,6 +89,20 @@ def kiros_session(words):
         return False
     rest = words[2:]
     return not rest or (rest[0].startswith("--") and "--version" not in rest)
+
+
+def _profile_processes(rows):
+    result = []
+    for process in rows:
+        args = process["args"]
+        if "app-server" in args or " daemon " in args:
+            continue
+        try:
+            words = shlex.split(args)
+        except ValueError:
+            words = []
+        result.append((process["pid"], process["comm"], words[:3], kiros_session(words)))
+    return result
 
 
 def kiros_engine(agents):
@@ -197,6 +218,7 @@ class OperatorControl:
         self.operations = None  # Set by the composition root before exposure.
         self.lock = asyncio.Lock()
         self.status_lock = asyncio.Lock()
+        self._health_read = None
         self.cache = None
         self.cache_at = 0.0
 
@@ -237,6 +259,21 @@ class OperatorControl:
     def busy(self):
         return self.queries.busy()
 
+    async def header_status(self):
+        """Observe the native header without the process inventory or its cache."""
+        health = await self._poll_health()
+        bridge = {}
+        if "error" in health:
+            bridge["error"] = True
+        elif isinstance(health.get("dispatcher_active"), bool):
+            bridge["dispatcher_active"] = health["dispatcher_active"]
+        return {
+            "bridge": bridge,
+            "maintenance": bool(self.maintenance()),
+            "busy": self.busy(),
+            "pending_count": self.queries.pending_count(),
+        }
+
     async def snapshot(self, *, fresh=False):
         async with self.status_lock:
             return await self._snapshot(fresh=fresh)
@@ -247,7 +284,7 @@ class OperatorControl:
         config = self.config()
         rows, health, *jobs = await asyncio.gather(
             self.processes(),
-            self._observe_health(),
+            self._observe_health() if fresh else self._poll_health(),
             *(
                 self.command("/bin/launchctl", "print", f"gui/{os.getuid()}/{label}")
                 for label in SERVICE_LABELS.values()
@@ -294,33 +331,20 @@ class OperatorControl:
                     else "Inaktiv",
                 }
             )
-        for name in config.agents:
-            executable = config.agents.get(name)
+        # Decode each process once, outside the console event loop. This is
+        # presentation only and never authorizes a launch or a terminal action.
+        processes = await asyncio.to_thread(_profile_processes, rows)
+        for name, executable in config.agents.items():
             paths = (
                 {executable.executable, str(Path(executable.executable).resolve())}
                 if executable and executable.executable
                 else set()
             )
-
             kiros = bool(executable and executable.kind == "kiros")
-
-            def matches_process(process, agent_name=name, agent_paths=paths, kiros=kiros):
-                if process["comm"] == agent_name:
-                    return True
-                try:
-                    words = shlex.split(process["args"])
-                except ValueError:
-                    return False
-                if kiros:
-                    return kiros_session(words)
-                return bool(agent_paths.intersection(words[:3]))
-
             pids = [
-                p["pid"]
-                for p in rows
-                if matches_process(p)
-                and "app-server" not in p["args"]
-                and " daemon " not in p["args"]
+                pid
+                for pid, command, words, is_kiros in processes
+                if command == name or (is_kiros if kiros else paths.intersection(words))
             ]
             available = bool(
                 executable and executable.executable and Path(executable.executable).is_file()
@@ -362,8 +386,9 @@ class OperatorControl:
             "permission_details": {
                 name: permission_summary(config, name) for name in config.principals
             },
-            "settings_loaded": health.get("runtime", {}).get("config_sha256")
-            == config._source_sha256,
+            "settings_loaded": bool(config._source_sha256)
+            and not health.get("error")
+            and health.get("runtime", {}).get("config_sha256") == config._source_sha256,
             "permissions_consistent": len(set(levels.values())) == 1,
             "team_enabled": config.team.enabled,
             "level": levels.get("chatgpt", levels.get("local", "ask")),
@@ -376,6 +401,12 @@ class OperatorControl:
         }
         self.cache, self.cache_at = result, time.monotonic()
         return result
+
+    async def _poll_health(self):
+        # Share only an in-flight read. A closed view must not cancel other readers.
+        if self._health_read is None or self._health_read.done():
+            self._health_read = asyncio.create_task(self._observe_health())
+        return await asyncio.shield(self._health_read)
 
     async def _observe_health(self):
         try:
@@ -443,10 +474,16 @@ class OperatorControl:
         also mean it was already acknowledged or explicitly retired.
         """
         identity = action_identity({"action_id": identity})
+        session = getattr(self.daemon, "session", None)
+        async with session() if session else nullcontext(self.rpc) as invoke:
+            return await self._input_status(invoke, identity, wait_seconds)
+
+    @staticmethod
+    async def _input_status(invoke, identity, wait_seconds):
         task_id, target = "input-" + identity, "ui-input:" + identity
 
         async def current():
-            task = await self.rpc("task_get", {"task_id": task_id})
+            task = await invoke("task_get", {"task_id": task_id})
             if task.get("id") != task_id or task.get("operation") != "session.input":
                 raise BridgeError("terminal_task_mismatch", "Terminalauftrag nicht zugeordnet")
             return task
@@ -454,7 +491,7 @@ class OperatorControl:
         task = await current()
         processed = 0
         try:
-            delivery = await self.rpc(
+            delivery = await invoke(
                 "completion_receive",
                 {
                     "target": target,
@@ -479,7 +516,7 @@ class OperatorControl:
                 task = await current()
                 if task["state"] not in INPUT_TERMINAL_STATES:
                     return {**task, "ui_completion": {"pending": True, "processed": processed}}
-                await self.rpc(
+                await invoke(
                     "completion_ack",
                     {"notice_id": notice["id"], "receipt": notice["receipt"]},
                 )
@@ -1086,8 +1123,7 @@ class OperatorControl:
                 sender in config.principals[recipient].message_peers
                 and "message.read" in config.principals[recipient].capabilities
                 for sender, policy in config.principals.items()
-                if "message.send" in policy.capabilities
-                and (policy.permission_level is not None or policy.approval_mode == "automatic")
+                if "message.send" in policy.capabilities and messaging_automatic(policy)
                 for recipient in (set(policy.message_peers) & config.principals.keys()) - {sender}
             )
             noun_de = "Sender-Empfänger-Richtung" if routes == 1 else "Sender-Empfänger-Richtungen"

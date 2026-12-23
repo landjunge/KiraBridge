@@ -4,16 +4,21 @@
 # ruff: noqa: F811
 import asyncio
 import json
+from unittest.mock import AsyncMock
 
 import pytest
+from receiver_fixtures import immediate_receiver
 from test_visible_dispatch_wait import enqueue, fake_receiver
 from test_visible_handoff import visible  # noqa: F401
 
 from kirabridge.bridge_core.config import ReceiverConfig
 from kirabridge.bridge_core.models import BridgeError
 
+started_receiver = immediate_receiver("grok", "codex")
+
 
 @pytest.mark.parametrize("wait_reason", ["desktop_locked", "visible_target_working"])
+@pytest.mark.usefixtures("started_receiver")
 async def test_not_ready_target_discards_at_once_without_connecting(
     visible, monkeypatch, wait_reason
 ):
@@ -30,8 +35,8 @@ async def test_not_ready_target_discards_at_once_without_connecting(
         raise BridgeError("peer_connection", "Secret connection details")
 
     monkeypatch.setattr(bridge.visible_handoffs, "dispatch_ready", ready)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool.connect", connect)
-    assert not await bridge.message_receiver._dispatch_next()
+    monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool.connect", connect)
+    await bridge.message_receiver.direct.active[sent["id"]]
     ended = bridge.messages.get("chatgpt", sent["id"])["processing"]
     assert ended["state"] == "failed" and ended["error"] == wait_reason
     assert attempts == [] and not transport["calls"]
@@ -110,28 +115,30 @@ async def test_outer_recipient_fault_does_not_stop_other_workers(visible, monkey
     entered, release, faulted = asyncio.Event(), asyncio.Event(), asyncio.Event()
     calls = []
 
-    async def dispatch(recipient, *, include_visible):
-        assert include_visible is False  # Runtime observation never resumes visible backlog.
-        if recipient == "codex":
-            await entered.wait()
+    def reconcile(recipient=None):
+        if recipient == "codex" and entered.is_set():
             calls.append(recipient)
             faulted.set()
             raise OSError("Secret database observation failure")
-        await release.wait()
-        return False
 
     async def process(pool, message, run_id, *, delivery_event, delivery_binding):
         assert message["id"] == sibling["id"]
         entered.set()
+        bridge.messages.wake.set()
         delivery_event.set()
         await release.wait()
         receiver._finish(message["id"], "completed", {})
 
-    monkeypatch.setattr(receiver, "_dispatch_next", dispatch)
+    # Runtime observation must never scan or resume a visible backlog.
+    scan = AsyncMock(return_value=False)
+    monkeypatch.setattr(receiver, "_dispatch_next", scan)
+    monkeypatch.setattr(receiver, "_reconcile_recovered_handoffs", reconcile)
     monkeypatch.setattr(receiver, "_process", process)
     await receiver.start()
     try:
         sibling = enqueue(bridge, target="grok", key="loop-sibling")
+        await asyncio.wait_for(entered.wait(), 1)
+        bridge.messages.wake.set()
         await asyncio.wait_for(faulted.wait(), 1)
         for _ in range(5):
             await asyncio.sleep(0)
@@ -149,10 +156,12 @@ async def test_outer_recipient_fault_does_not_stop_other_workers(visible, monkey
         release.set()
         await asyncio.gather(*tuple(receiver.direct.active.values()), return_exceptions=True)
         await asyncio.gather(receiver.stop(), return_exceptions=True)
+    scan.assert_not_called()
     assert calls
     assert bridge.messages.get("chatgpt", sibling["id"])["processing"]["state"] == "completed"
 
 
+@pytest.mark.usefixtures("started_receiver")
 async def test_unexpected_postclaim_error_is_unknown_and_never_replayed(visible, monkeypatch):
     bridge, transport = visible
     receiver = bridge.message_receiver
@@ -160,14 +169,15 @@ async def test_unexpected_postclaim_error_is_unknown_and_never_replayed(visible,
     sent = enqueue(bridge, key="claimed-fault")
     attempts = []
 
-    async def process(pool, message, run_id):
+    async def process(pool, message, run_id, **kwargs):
         attempts.append(message["id"])
         raise OSError("Secret uncertain result")
 
     monkeypatch.setattr(receiver, "_process", process)
-    assert not await receiver._dispatch_next()
+    await receiver.direct.active[sent["id"]]
     current = bridge.messages.get("chatgpt", sent["id"])["processing"]
-    assert current["state"] == "unknown" and current["error"] == "receiver_interrupted"
+    assert current["state"] == "unknown" and current["error"] == "delivery_failed"
+    assert current["evidence"]["automatic_retry"] is False
     assert not await receiver._dispatch_next()
     assert attempts == [sent["id"]] and not transport["calls"]
     assert "Secret" not in str(current)

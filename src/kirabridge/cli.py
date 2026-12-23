@@ -361,6 +361,16 @@ def parse_request(path: str) -> TaskRequest:
 
 
 async def execute(args) -> None:
+    if args.command == "hardware":
+        from kirabridge.hardware.cli import execute as execute_hardware
+
+        result = await execute_hardware(args)
+        emit(result)
+        if args.action == "read" and result["status"] != "ready":
+            raise SystemExit(1)
+        if args.action == "write" and result["status"] not in ("confirmed", "already_set"):
+            raise SystemExit(3 if result["status"] == "unknown" else 1)
+        return
     if args.command == "openrouter":
         from kirabridge.agent_manager.openrouter_credentials import (
             credential_status,
@@ -617,6 +627,7 @@ async def execute(args) -> None:
             "work": "team_work_get" if getattr(args, "work_id", None) else "team_work_list",
             "inbox": "team_messages",
             "claim": "team_work_claim",
+            "progress": "team_work_progress",
             "complete": "team_work_complete",
             "reprocess": "team_work_reprocess",
             "events": "team_events",
@@ -644,12 +655,20 @@ async def execute(args) -> None:
                 recipient=args.recipient, body=args.text, kind=args.kind, reply_to=args.reply_to
             )
         elif action == "assign":
+            if args.assignee_session is not None:
+                arguments["assignee_session"] = args.assignee_session
+            if args.notify_chatgpt:
+                arguments["notify_chatgpt"] = True
             arguments.update(
                 assignee=args.assignee, title=args.title, body=args.text, parent_id=args.parent
             )
-        elif action in {"claim", "complete", "reprocess"}:
+        elif action in {"claim", "progress", "complete", "reprocess"}:
             arguments["work_id"] = args.work_id
-            if action == "complete":
+            if action == "progress":
+                arguments.update(
+                    summary=args.summary, status="blocked" if args.blocked else "progress"
+                )
+            elif action == "complete":
                 arguments.update(result=args.text, success=not args.failed)
             elif action == "reprocess":
                 arguments.update(
@@ -663,12 +682,15 @@ async def execute(args) -> None:
         elif action == "work" and args.latest is None:
             arguments["after"] = args.after
             arguments["limit"] = args.limit
+            if args.compact:
+                arguments["compact"] = True
         writes = action in {
             "create",
             "role",
             "send",
             "assign",
             "claim",
+            "progress",
             "complete",
             "reprocess",
             "session-clear",
@@ -691,7 +713,12 @@ async def execute(args) -> None:
             else:
                 response = await pool.call("daemon", tool, arguments)
                 result = response.structuredContent or {"error": {"code": "invalid_team_response"}}
-                if action == "work" and not args.work_id and not result.get("error"):
+                if (
+                    action == "work"
+                    and not args.work_id
+                    and not args.compact
+                    and not result.get("error")
+                ):
                     _next_after(result, args.limit)
         emit(result)
         if result.get("error"):
@@ -1207,6 +1234,9 @@ def main() -> None:
     # Not required: --doctor/--repair are a flag-based entry point without a subcommand;
     # the fallback below defaults a missing command to "status".
     sub = parser.add_subparsers(dest="command")
+    from kirabridge.hardware.cli import configure_parser as configure_hardware_parser
+
+    configure_hardware_parser(sub.add_parser("hardware", help="Use local hardware adapters"))
     paths_cmd = sub.add_parser(
         "paths", help="Show resolved directories (read-only; manifests only with the flag)"
     )
@@ -1323,10 +1353,14 @@ def main() -> None:
         )
     work = actions.add_parser("work")
     work.add_argument("team_id")
-    work.add_argument("--work-id")
+    view = work.add_mutually_exclusive_group()
+    view.add_argument("--work-id")
+    view.add_argument(
+        "--compact", action="store_true", help="Active first, with latest worker status"
+    )
     work.add_argument("--after", type=_integer_between(0, 2**63 - 1), default=0)
     work.add_argument("--limit", type=_integer_between(1, 100), default=50)
-    work.add_argument("--latest", type=_integer_between(1, 100))
+    view.add_argument("--latest", type=_integer_between(1, 100))
     create = actions.add_parser("create")
     create.add_argument("team_id")
     create.add_argument("--name")
@@ -1377,10 +1411,19 @@ def main() -> None:
     assign.add_argument("text")
     assign.add_argument("--title", default="Teamauftrag")
     assign.add_argument("--parent")
-    for action in ("claim", "complete"):
+    assign.add_argument("--assignee-session", help="Exact active Bridge session for manual work")
+    assign.add_argument(
+        "--notify-chatgpt", action="store_true", help="Require the exact chat binding before claim"
+    )
+    for action in ("claim", "progress", "complete"):
         command = actions.add_parser(action)
         command.add_argument("team_id")
         command.add_argument("work_id")
+        if action == "progress":
+            command.add_argument("summary", help="One line of up to 240 characters")
+            command.add_argument(
+                "--blocked", action="store_true", help="Report a temporary blocker"
+            )
         if action == "complete":
             command.add_argument("text")
             command.add_argument("--failed", action="store_true")
@@ -1397,6 +1440,7 @@ def main() -> None:
         send,
         assign,
         actions.choices["claim"],
+        actions.choices["progress"],
         actions.choices["complete"],
         actions.choices["session-clear"],
     ):
@@ -1427,15 +1471,20 @@ def main() -> None:
     )
     send.add_argument("--reply-to")
     send.add_argument("--task-id")
-    send.add_argument("--inbox-only", action="store_true", help="Do not invoke a managed agent")
+    send.add_argument(
+        "--inbox-only",
+        action="store_true",
+        help="Legacy dispatch=false hint. No mailbox or later delivery",
+    )
     send.add_argument("--no-reply", action="store_true")
     receive = message_actions.add_parser(
-        "receive", help="Deprecated alias path; the one inbox is: team inbox"
+        "receive",
+        help="Deprecated. No redelivery. Use message get ID or message conversation ID for history",
     )
     receive.add_argument("--after", type=int, default=0)
     receive.add_argument("--limit", type=int, default=20)
     receive.add_argument("--wait", type=float, default=0)
-    get = message_actions.add_parser("get")
+    get = message_actions.add_parser("get", help="Read one authorized record by ID without ACK")
     get.add_argument("message_id")
     release = message_actions.add_parser("release")
     release.add_argument("message_id")

@@ -118,3 +118,10 @@ def test_invalid_tollgate_pin_is_refused(installer, tmp_path):  # noqa: F811
     with pytest.raises(RuntimeError, match="Invalid bundled TollGate pin"):
         installer.bundled_wheel(root, manifest, "tollgate")
     assert re.fullmatch("[a-f0-9]{40}", TG_PIN)
+
+
+def test_gate_probe_excludes_the_separate_web_server(installer):
+    probe = installer.TOLLGATE_FINGERPRINT
+    assert "tollgate.agent_gate" in probe and "tollgate.usage_ledger" in probe
+    for name in ("tollgate.server_v1", "tollgate.providerdb.server", "fastapi", "uvicorn"):
+        assert name not in probe

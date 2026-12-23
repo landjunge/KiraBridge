@@ -1,4 +1,5 @@
-NSApplication.shared.setActivationPolicy(.prohibited)
+NSApplication.shared.setActivationPolicy(.regular)
+NSApp.finishLaunching()
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
 configuration.websiteDataStore = .nonPersistent()
@@ -84,6 +85,14 @@ for width: CGFloat in [820, 980, 1440] {
     }
     precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)
 }
+let headerJSON = #"{"bridge":{"dispatcher_active":true},"pending_count":25,"busy":{"tasks":1}}"#
+let headerPayload = try JSONSerialization.jsonObject(with: Data(headerJSON.utf8)) as? [String: Any]
+precondition(FamilyServiceStatus(snapshot: headerPayload) == .working)
+precondition(FamilyServiceStatus.pendingCount(headerPayload) == 25)
+precondition(FamilyServiceStatus.pendingCount(["pending": [["id": "legacy"]]]) == 1)
+precondition(FamilyServiceStatus.pendingCount(nil) == nil)
+precondition(FamilyServiceStatus(snapshot: ["bridge": ["error": true]]) == .failed)
+precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": false], "maintenance": true]) == .maintenance)
 FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
@@ -216,7 +225,7 @@ precondition(descendants(settings.view).compactMap { $0 as? NSTextField }.contai
 NSApp.sendAction(resetButton.action!, to: resetButton.target, from: resetButton)
 precondition(panelResets == 1)
 FamilyLocalization.choose("en")
-let member = KirOSMember(cli: .kiros)
+let member = KirOSMember(cli: .kiros, model: "fixture-model")
 let team = KirOSTeam(name: "Fixture", members: [member])
 names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
@@ -238,6 +247,19 @@ try JSONSerialization.data(withJSONObject: legacy).write(to: receiptURL)
 workspace.startPane(pane)
 precondition(created == 0)
 try receiptData.write(to: receiptURL)
+// A real launch now requires a visible, key terminal in the active app.
+owner.title = "KirOS · lokaler Terminaltest"
+owner.center()
+owner.makeKeyAndOrderFront(nil)
+NSApp.activate(ignoringOtherApps: true)
+let deadline = Date().addingTimeInterval(5)
+while !(NSApp.isActive && owner.isKeyWindow && owner.isVisible) && Date() < deadline {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+}
+guard NSApp.isActive, owner.isKeyWindow, owner.isVisible, owner.isOnActiveSpace else {
+    FileHandle.standardError.write(Data("Fixture window active=\(NSApp.isActive) key=\(owner.isKeyWindow) visible=\(owner.isVisible) space=\(owner.isOnActiveSpace)".utf8))
+    exit(1)
+}
 workspace.startPane(pane)
 precondition(created == 1)
 content.view.layoutSubtreeIfNeeded()
@@ -317,5 +339,6 @@ while finalClosure == nil && Date() < finalDeadline {
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
 }
 precondition(finalClosure == 0 && terminal.exitMessage == "family.kirosEnded" && created == 2)
+owner.orderOut(nil)
 precondition(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
-print("Family header fixture retained genuine terminal renderer and PTY, no windows opened")
+print("Family header fixture retained genuine terminal renderer and PTY, test window closed")

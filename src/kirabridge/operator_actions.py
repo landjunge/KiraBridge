@@ -8,6 +8,7 @@ import re
 import time
 
 from kirabridge.bridge_core.models import BridgeError, State, canonical, digest
+from kirabridge.permissions import default_approval_mode
 
 
 def action_identity(value):
@@ -147,7 +148,8 @@ class OperatorTaskDecisions:
         return {
             **self.store.operator_listing(),
             "approval_modes": {
-                name: policy.approval_mode for name, policy in self.config().principals.items()
+                name: default_approval_mode(policy)
+                for name, policy in self.config().principals.items()
             },
         }
 

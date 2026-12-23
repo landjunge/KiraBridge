@@ -1,10 +1,7 @@
-"""Recipient pull during the interim peer connect must win; the direct driver backs off.
+"""An independent receiver acquires the exact ticket during the direct connect.
 
-Barrier: the fake MCP pool's ``connect`` lets the authenticated recipient pull the
-same message (real SQLite receipt) before the direct driver resumes. On base
-1c20236 the interim branch then reached ``_claim`` once (attempt count 1); the
-shared pristine pre-claim check makes it 0, with no input and no record change.
-The native effect itself is faked; this proves the claim, not a real double input.
+The competing receiver uses the real claim and receipt APIs. It starts simulated
+input without ACK. The original driver must not claim or type anything.
 """
 
 # ruff: noqa: F811
@@ -58,8 +55,12 @@ async def test_interim_recipient_pull_during_connect_prevents_direct_claim(deliv
     class RacingPool(pool):
         async def connect(self, recipient):
             await super().connect(recipient)
-            pulled = bridge.messages.receive("codex")["messages"]
-            barrier["pulled"] = [item["id"] for item in pulled]
+            assert recipient == "codex"
+            assert original_claim(sent["id"], direct=True, interim=True)
+            ticket = bridge.messages.claim_receipt(recipient, sent["id"])
+            assert ticket["receipt"] and ticket["delivered"] is None
+            bridge.messages.mark_input_started(recipient, ticket["id"])
+            barrier["pulled"] = [ticket["id"]]
             barrier["after_pull"] = snapshot(bridge, sent["id"])
 
     monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", RacingPool)

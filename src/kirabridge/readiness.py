@@ -45,7 +45,7 @@ def runtime_snapshot(config: Config) -> dict:
         str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(root.rglob("*.py"))
     }
-    config._effective_sha256 = digest(config.model_dump())
+    config._effective_sha256 = digest(config.model_dump(mode="json"))
     return {
         "instance_id": uuid.uuid4().hex,
         "version": __version__,
@@ -213,7 +213,7 @@ def readiness(bridge, principal: str, requirements: ReadinessInput) -> dict:
         "principal": principal,
         "runtime": bridge.runtime,
         "dispatcher_active": health["dispatcher_active"],
-        "approval_mode": policy.approval_mode,
+        "approval_mode": health["approval_mode"],
         "roots": policy.roots,
         "read_roots": policy.read_roots,
         "allowed_executables": policy.executables,
@@ -365,6 +365,7 @@ def task_preflight(bridge, task: dict) -> dict:
                     raise BridgeError("agent_unavailable", "Agent adapter is not configured")
                 if configured.kind not in {
                     "grok_api",
+                    "groq_api",
                     "opencode_http",
                     "opencode_http_v2",
                     "openrouter_api",

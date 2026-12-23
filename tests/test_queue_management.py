@@ -67,18 +67,30 @@ async def test_cancel_restore_without_delivery_or_duplicate(queues, bridge):
     assert bridge.messages.receive("other")["messages"] == []
     assert queues.entries("local", "messages/other")["entries"] == []
     assert queues.get("local", "messages/other", "one")["state"] == "queued"
-    restored = await queues.control("local", command(queues, "messages/other", "one", "restore"))
-    assert restored["results"][0]["delivery_active"]
-    assert len(bridge.messages.receive("other")["messages"]) == 1
+    with pytest.raises(BridgeError, match="cannot be restored"):
+        await queues.control("local", command(queues, "messages/other", "one", "restore"))
+    assert bridge.messages.receive("other")["messages"] == []
+    assert queues.get("local", "messages", "one")["hold"]["actor"] == "local"
     assert bridge.store.db.execute("select count(*) from messages").fetchone()[0] == 1
     with pytest.raises(BridgeError):
         await queues.control("local", command(queues, "messages/other", "one", "restore"))
 
 
-async def test_exact_clear_race_does_not_remove_new_or_foreign(queues, bridge):
+def pending_attempt(bridge, monkeypatch, identifier):
+    """Model the pre-transfer window, without a driver or terminal."""
+    import asyncio
+
+    direct = bridge.message_receiver.direct
+    monkeypatch.setitem(direct.active, identifier, asyncio.current_task())
+    monkeypatch.setitem(direct.ready, identifier, asyncio.Event())
+
+
+async def test_exact_clear_race_does_not_remove_new_or_foreign(queues, bridge, monkeypatch):
     message(bridge)
+    pending_attempt(bridge, monkeypatch, "one")
     clear = command(queues, "messages/other", action="clear")
     message(bridge, "two")
+    pending_attempt(bridge, monkeypatch, "two")
     with pytest.raises(BridgeError, match="changed"):
         await queues.control("local", clear)
     assert len(queues.entries("local", "messages/other")["entries"]) == 2
@@ -141,7 +153,9 @@ async def test_unknown_handoff_retirement_requires_idle_and_keeps_unknown(queues
     bridge.visible_handoffs.check_target = busy
     with pytest.raises(BridgeError):
         await queues.control("local", command(queues, "handoffs", "uncertain", "retire"))
-    assert queues.get("local", "handoffs", "uncertain")["delivery_active"]
+    current = queues.get("local", "handoffs", "uncertain")
+    assert current["state"] == "unknown" and not current["hold"]
+    assert not current["delivery_active"]
 
     async def idle(*args, **kwargs):
         assert kwargs["ready"] is True
@@ -233,15 +247,42 @@ async def test_clear_task_queue_through_exact_control_task_excludes_itself(queue
     assert bridge.store.get("pending")["state"] == "cancelled"
 
 
-async def test_withdrawal_frees_capacity_without_deleting_history(queues, bridge, config):
+async def test_withdrawal_frees_capacity_without_deleting_history(
+    queues, bridge, config, monkeypatch
+):
+    from kirabridge.bridge_core.config import AgentConfig, ReceiverConfig
+
     config.messaging.max_pending_per_recipient = 1
-    message(bridge)
-    with pytest.raises(BridgeError):
-        message(bridge, "two")
+    policy = config.principals["other"]
+    policy.approval_mode = "automatic"
+    policy.capabilities += ["agent.execute"]
+    policy.agents = ["other"]
+    config.agents["other"] = AgentConfig(kind="codex")
+    config.messaging.receivers["other"] = ReceiverConfig(cwd=policy.roots[0])
+
+    def submit_new(key):
+        return bridge.messages.send(
+            "local",
+            MessageSend(
+                recipient="other",
+                conversation_id="quota",
+                message_id=key,
+                idempotency_key=key,
+                body="bounded",
+                kind="work",
+                dispatch=True,
+            ),
+        )
+
+    submit_new("one")
+    pending_attempt(bridge, monkeypatch, "one")
+    with pytest.raises(BridgeError, match="queue is full"):
+        submit_new("two")
     await queues.control("local", command(queues, "messages", "one"))
-    message(bridge, "two")
+    submit_new("two")
+    pending_attempt(bridge, monkeypatch, "two")
     assert bridge.store.db.execute("select count(*) from messages").fetchone()[0] == 2
-    assert bridge.messages.activation_work_count() == 1
+    assert bridge.messages.activation_work_count() == 0
     assert [r["id"] for r in queues.entries("local", "messages")["entries"]] == ["two"]
     assert queues.entries("local", "messages")["entries"][0]["position"] == 1
 
@@ -320,7 +361,10 @@ async def test_actual_http_mcp_queue_cancel_restore_clear_and_owned_stop(
             )
             assert not result.isError
             done = await bridge.tasks.wait("local", f"queue-{index}", 10)
-            assert done["state"] == "completed", done
+            if action == "restore":
+                assert done["state"] == "failed" and done["error"]["code"] == "state_conflict", done
+            else:
+                assert done["state"] == "completed", done
         assert bridge.messages.get("local", "one")["delivered"] is None
         # This is an isolated owned subprocess, never a user's terminal or coding agent.
         task = request(
@@ -384,7 +428,8 @@ def test_lossless_unicode_content_paging_and_no_silent_truncation(queues, bridge
     assert hashlib.sha256(raw.encode()).hexdigest() == page["content_sha256"]
     assert json.loads(raw)["body"] == "Original Unicode ä🧠 content"
     assert bridge.messages.get("local", "one")["delivered"] is None
-    assert "detail" not in queues.entries("local", "messages")["entries"][0]
+    assert queues.entries("local", "messages")["entries"] == []
+    assert "detail" not in queues.entries("local", "messages", active_only=False)["entries"][0]
 
 
 def test_unknown_historical_operation_remains_inspectable(queues, bridge, config):

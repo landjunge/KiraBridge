@@ -2,8 +2,10 @@
 
 import asyncio
 
-from kirabridge.bridge_core.models import State, TerminalInput, canonical
+from kirabridge.bridge_core.models import BridgeError, State, TerminalInput, canonical
 from kirabridge.permissions import direct_terminal_required
+
+_SELECTION = ("visible-shell-selection",)
 
 
 class NativeAdmission:
@@ -17,6 +19,7 @@ class NativeAdmission:
         self.active = {}
         self.events = {}
         self.targets = {}
+        self.followups = {}
         self.status = {}
         self.managed_admissions = {}
         self.expired = set()
@@ -93,7 +96,108 @@ class NativeAdmission:
             binding = self.manager.config.visible_handoffs.bindings.get(agent)
             return ("pane", binding.pane_id) if binding else ("agent", agent)
         # The existing executor selects/opens an idle shell. Never select by cwd.
-        return ("visible-shell-selection",)
+        return _SELECTION
+
+    def _reservation_key(self, target):
+        """A moved tab shares its TTY lock. Never rewrite the requested input destination."""
+        if target[0] != "pane" or not target[1].startswith("terminal:"):
+            return target
+        tty = target[1].rsplit(":", 1)[-1]
+        for key in self.targets:
+            pane = key[-2:]
+            if (
+                pane[0] == "pane"
+                and pane[1].startswith("terminal:")
+                and pane[1].endswith(":" + tty)
+            ):
+                return pane
+        return target
+
+    def bind_selected_shell(self, task, evidence):
+        """Transfer selection to the actual pane under the session lock, before transport."""
+        if (
+            evidence.get("execution_route") != "visible_terminal"
+            or task["operation"] not in {"terminal.visible", "terminal.execute", "admin.execute"}
+            or task["id"] not in self.active
+        ):
+            return
+        pane = evidence.get("pane_id")
+        if not pane:
+            return  # No concrete target yet. Keep the existing reservation.
+        target = ("pane", pane)
+        owner = task["id"]
+        if self.targets.get(target) == owner:
+            return
+        if self.targets.get(_SELECTION) != owner:
+            raise BridgeError("visible_target_changed", "Shell differs from reserved pane")
+        reserved = self._reservation_key(target)
+        if reserved in self.targets or ("agent-input", *reserved) in self.targets:
+            raise BridgeError("execution_busy", "Selected pane already has an input reservation")
+        self.targets[target] = owner
+        del self.targets[_SELECTION]
+
+    def _release_targets(self, owner):
+        for target, holder in list(self.targets.items()):
+            if holder == owner:
+                del self.targets[target]
+
+    def delivered_turn(self, owner, task):
+        """A delivered turn may still be awaiting its answer, never a pending paste."""
+        args = task["args"]
+        if task["operation"] != "session.input" or args.get("intent") != "interim":
+            return False
+        return (
+            self.manager.store.db.execute(
+                "SELECT 1 FROM tasks t JOIN visible_handoffs h ON h.id=t.id "
+                "JOIN visible_handoff_events e ON e.id=h.id AND e.state='sent' "
+                "WHERE t.id=? AND t.operation='agent.execute' AND t.state='running' "
+                "AND t.lease_owner=? AND t.principal=? AND h.principal=t.principal "
+                "AND h.state IN ('sent','confirmed') AND h.target='codex' "
+                "AND json_extract(h.binding,'$.pane_id')=? "
+                "AND json_extract(h.binding,'$.expected_pid')=? "
+                "AND json_extract(h.binding,'$.agent_pid')=? "
+                "AND json_extract(e.evidence,'$.return_sent')=1 "
+                "AND json_extract(e.evidence,'$.input_field_cleared')=1 LIMIT 1",
+                (
+                    owner,
+                    self.manager.owner,
+                    task["principal"],
+                    args["pane_id"],
+                    args["expected_pid"],
+                    args["expected_agent_pid"],
+                ),
+            ).fetchone()
+            is not None
+        )
+
+    def posted_wrapper(self, owner, reserved, task):
+        """Explicit agent text or a bound Return may follow a posted, live wrapper."""
+        args = task.get("args", {})
+        if task["operation"] != "session.input" or not args.get("expected_agent_pid"):
+            return None
+        if args.get("key"):
+            if (
+                args["key"] != "enter"
+                or not args.get("expected_cursor")
+                or args.get("text")
+                or not args.get("submit")
+            ):
+                return None
+        elif not args.get("text") or args["text"].lstrip().startswith("/"):
+            return None
+        wrapper = self.manager.store.get(owner, resolve_output=False)
+        proof = wrapper.get("evidence") or {}
+        if (
+            wrapper["operation"] in {"terminal.visible", "terminal.execute"}
+            and wrapper["state"] == State.RUNNING
+            and wrapper["lease_owner"] == self.manager.owner
+            and wrapper["principal"] == task["principal"]
+            and proof.get("evidence_type") == "visible_command_posted"
+            and reserved == ("pane", proof.get("pane_id"))
+            and proof.get("expected_pid") == args["expected_pid"]
+        ):
+            return proof.get("shell_identity")
+        return None
 
     def submit(self, task_id):
         manager = self.manager
@@ -111,8 +215,17 @@ class NativeAdmission:
         if task is None:
             return
         event = self.events[task_id] = asyncio.Event()
-        target = self.target(task)
-        if target in self.targets or len(self.active) >= manager.config.max_native_active:
+        target = self._reservation_key(self.target(task))
+        followup = ("agent-input", *target)
+        owner = self.targets.get(target)
+        identity = self.posted_wrapper(owner, target, task) if owner else None
+        if identity or (owner and self.delivered_turn(owner, task)):
+            target = followup
+        if (
+            target in self.targets
+            or followup in self.targets
+            or len(self.active) >= manager.config.max_native_active
+        ):
             manager.store.transition(
                 task_id,
                 State.FAILED,
@@ -131,11 +244,13 @@ class NativeAdmission:
             self.events.pop(task_id, None)
             self.status.pop(task_id, None)
             return
+        if identity:
+            self.followups[task_id] = identity
         self.targets[target] = task_id
         if self._managed_background(task):
             self.managed_admissions[task_id] = self._route_identity(task)
         self.status[task_id] = "admitting"
-        running = self.active[task_id] = asyncio.create_task(self._run(task, target, event))
+        running = self.active[task_id] = asyncio.create_task(self._run(task, event))
 
         def observed(done):
             if not done.cancelled():
@@ -226,7 +341,7 @@ class NativeAdmission:
             execution.cancel()
             event.set()
 
-    async def _run(self, task, target, event):
+    async def _run(self, task, event):
         task_id = task["id"]
         execution = asyncio.create_task(self.manager._execute(task))
         watchdog = asyncio.create_task(self._watch(task_id, event, execution))
@@ -238,13 +353,13 @@ class NativeAdmission:
             if self.status.get(task_id) == "admitting":
                 self.status[task_id] = "finished"
             event.set()
+            self.followups.pop(task_id, None)
             self.active.pop(task_id, None)
             self.events.pop(task_id, None)
             self.status.pop(task_id, None)
             self.managed_admissions.pop(task_id, None)
             self.expired.discard(task_id)
-            if self.targets.get(target) == task_id:
-                self.targets.pop(target)
+            self._release_targets(task_id)
 
     async def wait(self, task_id):
         event = self.events.get(task_id)
@@ -336,6 +451,4 @@ class NativeAdmission:
             self.status.pop(identifier, None)
             self.managed_admissions.pop(identifier, None)
             self.expired.discard(identifier)
-            for target, holder in list(self.targets.items()):
-                if holder == identifier:
-                    self.targets.pop(target)
+            self._release_targets(identifier)

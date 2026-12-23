@@ -64,6 +64,11 @@ def test_terminal_report_survives_crash_and_uses_current_authorized_role(domain,
     role(domain, "grok", "coordinator")
     reopened = Bridge(domain.config)
     try:
+
+        def forbid_ticket(*args, **kwargs):
+            pytest.fail("Historical status projection must never deliver")
+
+        monkeypatch.setattr(reopened.teams, "_delivery_ticket", forbid_ticket)
         assert reopened.teams.publish_chatgpt_status() == 1
         assert reopened.teams.publish_chatgpt_status() == 0
         (notice,) = inbox(reopened.teams)

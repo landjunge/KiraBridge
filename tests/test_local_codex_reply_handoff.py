@@ -5,7 +5,8 @@ import hashlib
 from contextlib import asynccontextmanager
 
 import pytest
-from test_visible_handoff import callback, retain_legacy_handoff, visible  # noqa: F401
+from receiver_fixtures import observe_addressed
+from test_visible_handoff import callback, claim_visible, retain_legacy_handoff, visible  # noqa: F401
 
 from kirabridge.bridge_core.models import AgentInput, BridgeError, UncertainExecution
 from kirabridge.message_manager import MessageSend
@@ -56,9 +57,13 @@ def local_handoff(visible, monkeypatch):  # noqa: F811
     return bridge, transport, trace
 
 
-async def execute(bridge, *, wait_for_reply=True, timeout=1):
+async def execute(bridge, *, wait_for_reply=True, timeout=1, visible_message_id=None):
     return await bridge.visible_handoffs.execute(
-        {"id": "local-observed-turn", "principal": "chatgpt"},
+        {
+            "id": "local-observed-turn",
+            "principal": "chatgpt",
+            "visible_message_id": visible_message_id,
+        },
         AgentInput(
             agent="codex",
             prompt="Exact authorized body",
@@ -98,7 +103,12 @@ async def test_positive_local_observer_finishes_and_repeated_id_never_pastes_aga
 async def test_real_authenticated_mailbox_reply_has_priority_over_local_observer(local_handoff):
     bridge, transport, trace = local_handoff
     transport.update(ack=True, reply=True)
-    result = await execute(bridge)
+    message_id = claim_visible(
+        bridge, transport, "codex", "observer-priority", "Exact authorized body", request_reply=True
+    )
+    result = await execute(bridge, visible_message_id=message_id)
+    assert bridge.messages.get("chatgpt", message_id)["acknowledged"] is not None
+    assert transport["calls"] == ["insert", "return"]
     assert result["scope"] == "agent_turn" and result["text"] == "independent review"
     assert result["evidence"]["agent_confirmed"] is True
     assert trace == ["prepare_before_paste", "check_before_return"]
@@ -157,7 +167,15 @@ async def test_cancelling_local_reply_observation_preserves_delivery_without_rep
 
     monkeypatch.setattr(bridge.visible_handoffs.codex_reply, "observe", wait)
     task = asyncio.create_task(execute(bridge))
-    await entered.wait()
+    watching = asyncio.create_task(entered.wait())
+    try:
+        await asyncio.wait({task, watching}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            await task  # Surface a failed submission instead of waiting for an absent observer.
+            pytest.fail("handoff finished before observation")
+    finally:
+        watching.cancel()
+        await asyncio.gather(watching, return_exceptions=True)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -241,12 +259,7 @@ async def test_unknown_manual_codex_turn_reconciles_from_inserting_cursor_withou
     original, cursor = unknown_paste_with_ready_cursor(bridge)
 
     def acknowledge():
-        message = next(
-            item
-            for item in bridge.messages.receive("codex")["messages"]
-            if item["id"] == original["id"]
-        )
-        bridge.messages.ack("codex", message["id"], message["receipt"])
+        observe_addressed(bridge, "codex", original["id"])
 
     if ack_timing == "before":
         acknowledge()
@@ -312,9 +325,7 @@ async def test_authenticated_mailbox_completion_wins_before_local_observation(vi
     original, _ = unknown_paste_with_ready_cursor(bridge)
 
     async def observe(*args, **kwargs):
-        delivered = bridge.messages.receive("codex")["messages"]
-        message = next(item for item in delivered if item["id"] == original["id"])
-        bridge.messages.ack("codex", message["id"], message["receipt"])
+        message = observe_addressed(bridge, "codex", original["id"])
         bridge.messages.send(
             "codex",
             MessageSend(

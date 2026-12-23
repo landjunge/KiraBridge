@@ -5,7 +5,11 @@ This entrypoint is never referenced by production profiles. It sends no webhooks
 
 import argparse
 import asyncio
+import base64
+import hmac
 import json
+import os
+import time
 from pathlib import Path
 
 from mcp.server.stdio import stdio_server
@@ -17,6 +21,21 @@ class SimulatedHost:
 
     async def post(self, url, body, headers):
         value = json.loads(body)
+        # Separate processes share a disposable TEST key only in the Debian probe.
+        if key := os.environ.get("KB_TEST_WEBHOOK_KEY"):
+            stamp = headers["webhook-timestamp"]
+            message = headers["webhook-id"].encode() + b"." + stamp.encode() + b"." + body
+            signature = hmac.digest(base64.b64decode(key, validate=True), message, "sha256")
+            expected = "v1," + base64.b64encode(signature).decode()
+            if abs(time.time() - int(stamp)) > 60 or not hmac.compare_digest(
+                headers["webhook-signature"], expected
+            ):
+                return 401, b"{}"
+            if value.get("type") != "verification" and (
+                headers["webhook-id"] != value["eventId"]
+                or headers["X-MCP-Subscription-Id"] != value["data"]["subscription_id"]
+            ):
+                return 400, b"{}"
         if value.get("type") == "verification":
             return 200, json.dumps({"challenge": value["challenge"]}).encode()
         return 200, b"{}"

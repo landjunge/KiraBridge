@@ -166,8 +166,12 @@ async def test_visible_receiver_preserves_body_and_reports_delivery_only(
     assert payload["agent_confirmed"] is False
     assert payload["request_reply_satisfied"] is False
     assert "acknowledgement and reply unconfirmed" in payload["summary"]
-    first = bridge.messages.receive("codex", conversation_id=conversation)["messages"][0]
-    repeated = bridge.messages.receive("codex", conversation_id=conversation)["messages"][0]
+    for _ in range(2):
+        assert not bridge.messages.receive("codex", conversation_id=conversation)["messages"]
+    first = bridge.messages.get("codex", sent["id"])
+    repeated = bridge.messages.get("codex", sent["id"])
+    assert first["receipt"] and first["delivered"] is not None
+    assert repeated["acknowledged"] is None
     assert first["id"] == repeated["id"] == sent["id"]
     assert first["receipt"] == repeated["receipt"]
     assert repeated["processing"]["completion_scope"] == "visible_input_delivery"
@@ -386,7 +390,9 @@ async def test_genuine_mailbox_reply_has_priority_even_over_malformed_local_cach
     bridge, transport, _, _, _ = delivery
     sent, run_id, _ = recovered_local(bridge)
     bridge.store.db.execute("UPDATE visible_handoffs SET evidence=? WHERE id=?", (cached, run_id))
-    delivered = bridge.messages.receive("codex")["messages"][0]
+    delivered = bridge.messages.claim_receipt("codex", sent["id"])
+    assert delivered["receipt"] and delivered["delivered"] is None
+    bridge.messages.mark_input_started("codex", sent["id"])
     bridge.messages.ack("codex", sent["id"], delivered["receipt"])
     reply = bridge.messages.send(
         "codex",
@@ -498,7 +504,7 @@ async def test_visible_delivery_reports_recipient_ack_separately_from_reply(deli
 
 
 async def test_visible_task_reports_ack_even_without_reply(visible):
-    from test_visible_handoff import callback
+    from test_visible_handoff import callback, claim_visible
 
     from kirabridge.bridge_core.models import AgentInput
 
@@ -506,6 +512,9 @@ async def test_visible_task_reports_ack_even_without_reply(visible):
     transport.update(ack=True, reply=False)
     task = {"id": "delivery-ack", "principal": "chatgpt", "operation": "agent.execute"}
     args = AgentInput(agent="grok", prompt="Confirm receipt", cwd="/tmp", wait_for_reply=False)
+    task["visible_message_id"] = claim_visible(
+        bridge, transport, "grok", "delivery-ack", args.prompt, request_reply=False
+    )
     result = await bridge.visible_handoffs.execute(task, args, callback, callback)
     assert result["agent_confirmed"] and result["evidence"]["agent_confirmed"]
     assert result["scope"] == "visible_input_delivery" and not result["request_reply_satisfied"]

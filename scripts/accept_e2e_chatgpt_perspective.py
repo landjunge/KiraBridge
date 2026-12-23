@@ -17,8 +17,9 @@ Covers the principal's behavior on that connection:
 Every message this suite sends is tagged "[E2E-TEST]" with a fresh
 conversation/idempotency id per run, uses dispatch=false and
 request_reply=false (a passive inbox post — it never wakes or steers an
-active session, never opens a window). The suite attempts to acknowledge its
-own notes, which remain in the journal. The isolation check connects briefly as
+active session, never opens a window). The suite verifies any independent recipient ACK.
+A history read alone cannot pass the round trip or issue a receipt.
+The isolation check connects briefly as
 a third, normally-idle principal (qwen3) purely to confirm the test message
 is absent there too. If the probe cannot connect, isolation remains unknown
 and the suite records the other checks without claiming overall success.
@@ -114,34 +115,23 @@ async def read_test_note(pool, root: Path, label, recipient, message) -> tuple[b
     if not matched:
         return False, False
 
-    if message["seq"] in inbox["value"].get("acknowledged_by_read", {}).get("direct", []):
-        # The inbox read already acknowledged this note for a configured observer/coordinator.
-        acked = await call_tool(pool, recipient, "message_get", {"message_id": message_id})
-    else:
-        received = await call_tool(
-            pool,
-            recipient,
-            "message_receive",
-            {"after": after, "limit": 1, "conversation_id": message["conversation_id"]},
-        )
-        save(root, f"{label}-receive", received)
-        if not received["ok"]:
-            return True, False
-        receipt = next(
-            (
-                item.get("receipt")
-                for item in received["value"].get("messages", [])
-                if item.get("id") == message_id
-            ),
-            None,
-        )
-        if not receipt:
-            return True, False
-        acked = await call_tool(
-            pool, recipient, "message_ack", {"message_id": message_id, "receipt": receipt}
-        )
-    save(root, f"{label}-ack", acked)
-    return True, bool(acked["ok"] and acked["value"].get("acknowledged"))
+    # History membership is not delivery. Only the addressed recipient's
+    # already recorded delivery and ACK can satisfy this passive probe.
+    checked = await call_tool(pool, recipient, "message_get", {"message_id": message_id})
+    save(root, f"{label}-ack", checked)
+    if not checked["ok"]:
+        return False, False
+    stored = checked["value"]
+    delivered = (
+        stored.get("id") == message_id
+        and stored.get("sender") == SENDER
+        and stored.get("recipient") == recipient
+        and stored.get("conversation_id") == message["conversation_id"]
+        and stored.get("seq") == message["seq"]
+        and stored.get("delivered") is not None
+        and bool(stored.get("receipt"))
+    )
+    return delivered, delivered and bool(stored.get("acknowledged"))
 
 
 def message_is_hidden(result) -> bool:

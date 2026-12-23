@@ -28,9 +28,7 @@ OUT.mkdir(parents=True)
 
 
 async def wait_message(page, fragment):
-    await page.wait_for_function(
-        "value => document.querySelector('#notice').textContent.includes(value)", arg=fragment
-    )
+    await expect(page.locator("#notice")).to_contain_text(fragment)
 
 
 async def task_value(context, url, session, identity):
@@ -117,6 +115,7 @@ async def run():
                                     "bridge": {"dispatcher_active": False},
                                     "settings_loaded": True,
                                     "permissions_consistent": False,
+                                    "level": "full",
                                     "services": [],
                                     "team_enabled": False,
                                 }
@@ -130,6 +129,10 @@ async def run():
                     await page.goto(url)
                     rights = page.locator('[data-view="permissions"]')
                     await rights.click()
+                    await expect(page.locator("#permission-detail")).to_contain_text(
+                        "unterschiedliche Freigaben"
+                    )
+                    await expect(page.locator('input[name="permission"]:checked')).to_have_count(0)
                     await wait_message(page, "Nicht angemeldet")
                     cards = page.locator("#approvals .approval")
                     assert await cards.count() == 0
@@ -188,7 +191,7 @@ async def run():
                         assert not await page.evaluate("() => Boolean(window.__consoleInjected)")
                         entered, release = asyncio.Event(), asyncio.Event()
 
-                        async def hold(route, *, entered=entered, release=release):
+                        async def hold(route, _request=None, *, entered=entered, release=release):
                             posts.append(route.request.post_data_json)
                             entered.set()
                             await release.wait()
@@ -224,7 +227,7 @@ async def run():
                             "state"
                         ] == "cancelled"
 
-                        async def race(route, *, context=context, session=session):
+                        async def race(route, _request=None, *, context=context, session=session):
                             await approve_from_other_client(context, url, session, "pending-stale")
                             await route.continue_()
 

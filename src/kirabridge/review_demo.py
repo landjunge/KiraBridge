@@ -28,6 +28,24 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+async def read_history(call, identity, sent):
+    """Correlate this stage's exact record under the intended recipient's credentials."""
+    record = await call(identity, "message_get", message_id=sent["id"])
+    if (
+        record["recipient"] != identity
+        or any(
+            record[key] != sent[key]
+            for key in ("id", "conversation_id", "sender", "kind", "body", "reply_to")
+        )
+        or any(
+            record[key] is not None
+            for key in ("processing", "delivered", "receipt", "acknowledged")
+        )
+    ):
+        raise RuntimeError("Review history correlation failed")
+    return record
+
+
 class Demo:
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -35,11 +53,14 @@ class Demo:
         self.record = self.root / "evidence.json"
 
     async def call(self, identity, tool, **arguments):
-        async with MCPClientPool(call_timeout=15) as pool:
+        # Each stage starts isolated stdio peers, including a cold Python import.
+        async with MCPClientPool(call_timeout=60) as pool:
             await pool.connect(
                 Peer(
                     identity,
                     command=sys.executable,
+                    # The isolated stdio peer must run the same source as the demo.
+                    env={"PYTHONPATH": str(Path(__file__).resolve().parents[1])},
                     args=(
                         "-m",
                         "kirabridge.cli",
@@ -71,20 +92,6 @@ class Demo:
             },
         )
 
-    async def receive(self, identity, conversation):
-        messages = (
-            await self.call(
-                identity,
-                "message_receive",
-                conversation_id=conversation,
-            )
-        )["messages"]
-        if len(messages) != 1:
-            raise RuntimeError("Expected exactly one outstanding message")
-        return await self.call(
-            identity, "message_ack", message_id=messages[0]["id"], receipt=messages[0]["receipt"]
-        )
-
     def save(self, data):
         self.record.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
@@ -108,12 +115,12 @@ class Demo:
             request = await self.send(
                 "user", "codex", "demo-work", "user-work", PROMPT, kind="work"
             )
-            delivered = await self.receive("codex", "demo-work")
+            history = await read_history(self.call, "codex", request)
             self.save(
                 {
                     "phase": "awaiting_initial_codex_edit",
                     "request": request,
-                    "delivery": delivered,
+                    "request_history": history,
                     "execution": "current Codex session",
                     "grok": "deterministic simulation; no provider configured",
                     "chatgpt_connector_verified": False,
@@ -143,7 +150,7 @@ class Demo:
                     "SIMULATION: Prüfe den Webseitenauftrag. SHA256=" + data["initial_sha256"],
                     kind="work",
                 )
-                received = await self.receive("grok-sim", "demo-review")
+                received = await read_history(self.call, "grok-sim", review)
                 reply = await self.send(
                     "grok-sim",
                     "codex",
@@ -153,11 +160,11 @@ class Demo:
                     kind="answer",
                     reply_to=received["id"],
                 )
-                delivery = await self.receive("codex", "demo-review")
+                history = await read_history(self.call, "codex", reply)
                 data.update(
                     review_request=review,
                     simulated_reply=reply,
-                    rework_delivery=delivery,
+                    rework_history=history,
                     phase="awaiting_codex_rework",
                 )
             else:
@@ -185,7 +192,7 @@ class Demo:
                 )
                 data.update(
                     result=result,
-                    result_delivery=await self.receive("user", "demo-work"),
+                    result_history=await read_history(self.call, "user", result),
                     final_sha256=sha(page),
                     phase="completed",
                 )

@@ -27,3 +27,10 @@ def bind_macos_provider(bridge):
     # dynamic provider/terminal guard. Both must model the same explicit host.
     bridge.native_queries.provider = bridge.macos
     return bridge.macos
+
+
+def bind_keyboard_provider(bridge):
+    """Match the injected keyboard transport without probing an installed app."""
+    probe = bind_macos_provider(bridge).capability_probe
+    probe.facts.update(platform="darwin", os_version="15.7.4")
+    probe.native_metadata = lambda: {"available": True, "keyboard_protocol": 1}

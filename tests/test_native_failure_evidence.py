@@ -44,6 +44,36 @@ CASES = [
     ),
     (
         "keyboard.inspect",
+        "Keyboard focused window AX observation failed",
+        False,
+        "keyboard_focused_window_observation",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused AX element is unavailable",
+        False,
+        "keyboard_focused_element_lookup",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused element window is not corroborated by the app window list",
+        False,
+        "keyboard_window_corroboration",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard focused element belongs to a different or unknown window",
+        False,
+        "keyboard_window_ownership",
+    ),
+    (
+        "keyboard.inspect",
+        "Keyboard window role or visible state is unavailable",
+        False,
+        "keyboard_window_state",
+    ),
+    (
+        "keyboard.inspect",
         "Keyboard subrole observation failed",
         False,
         "keyboard_focus_metadata",
@@ -458,6 +488,18 @@ CASES = [
     ),
     (
         "accessibility.inspect",
+        "WebKit accessibility guest could not be attested",
+        False,
+        "accessibility_webkit_attestation",
+    ),
+    (
+        "accessibility.inspect",
+        "WebKit accessibility connector parent or window did not match",
+        False,
+        "accessibility_webkit_connector",
+    ),
+    (
+        "accessibility.inspect",
         "WebKit accessibility connector changed or crosses the target window",
         False,
         "accessibility_webkit_connector",
@@ -583,6 +625,7 @@ async def test_validated_failure_keeps_safe_stage_and_helper_binding(
                     "target_revalidation",
                     "accessibility_owner_check",
                     "accessibility_webkit_connector",
+                    "accessibility_webkit_attestation",
                 }
                 else "macos_resource_limit"
                 if stage == "accessibility_resource_limit"
@@ -715,6 +758,21 @@ async def test_unbound_error_cannot_supply_trusted_failure_details(monkeypatch):
                 "key": {"key_code": 56},
             },
         ),
+        (
+            "accessibility.action",
+            "macos_element_changed",
+            "Secure or changed element cannot be mutated",
+            False,
+            {
+                "pid": 321,
+                "expected_started_at": 1.0,
+                "element_token": "a" * 32,
+                "helper_pid": 123,
+                "worker_generation": GENERATION,
+                "expected_revision": "b" * 64,
+                "action": "press",
+            },
+        ),
     ],
 )
 async def test_native_failure_survives_task_readback_without_reclassification_or_retry(
@@ -729,6 +787,7 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
         ),
     )
     bridge.config.principals["local"].capabilities.append("keyboard.execute")
+    bridge.config.principals["local"].capabilities.append("accessibility.action")
     bridge.tasks.preflight = None
 
     async def execute(task, running, progress):
@@ -744,8 +803,9 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
     try:
         await bridge.tasks._execute(task)
         observed = bridge.task("local", value.task_id)
-        assert observed["state"] == "unknown"
-        assert observed["finished"] is None
+        expected = "failed" if operation == "accessibility.action" else "unknown"
+        assert observed["state"] == expected
+        assert (observed["finished"] is None) is (expected == "unknown")
         assert observed["error"] == {"code": code}
         assert observed["evidence"]["native_failure"]["backend_effect_unknown"] is unknown
         assert observed["evidence"]["native_failure"]["helper_pid"] == child.pid
@@ -754,7 +814,7 @@ async def test_native_failure_survives_task_readback_without_reclassification_or
         assert observed["evidence"]["last_observation"]["effect_attempted"] is True
         assert message not in json.dumps(observed)
         # Reusing the exact task/idem key only reads the original uncertainty.
-        assert bridge.tasks.enqueue("local", value, "")["state"] == "unknown"
+        assert bridge.tasks.enqueue("local", value, "")["state"] == expected
         with pytest.raises(BridgeError) as refused:
             bridge.tasks.retry("local", value.task_id, value, "")
         assert refused.value.code == "unsafe_retry"

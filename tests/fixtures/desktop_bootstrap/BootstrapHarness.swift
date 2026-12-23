@@ -16,7 +16,12 @@ struct OwnedBootstrapHarness {
     }
     static func main() {
         let args = CommandLine.arguments
-        if args.count == 2 && args[1] == "approvals" {
+        if args.count == 4,
+           args[1] == "--config",
+           args[2].hasPrefix("/"),
+           URL(fileURLWithPath: args[2]).standardizedFileURL.path
+            .hasSuffix("/KiraBridge/LocalData/config/config.toml"),
+           args[3] == "approvals" {
             let environment = ProcessInfo.processInfo.environment
             guard environment["KIRABRIDGE_CONSOLE_EMBED"] == "1",
                   let path = environment["KIRABRIDGE_TEST_APPROVAL_RECEIPT"],

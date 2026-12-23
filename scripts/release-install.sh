@@ -90,7 +90,18 @@ mkdir "$lock" 2>/dev/null || fail 'Ein Installer läuft bereits. Zustand prüfen
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/kirabridge-install.XXXXXXXX")
 trap 'rm -rf "$scratch"; rmdir "$lock"' EXIT HUP INT TERM
 uv_bin=$(command -v uv || true)
-if [ -z "$uv_bin" ] || [ "$("$uv_bin" --version)" != 'uv 0.11.6' ]; then
+local_uv_matches() {
+  [ -n "$uv_bin" ] || return 1
+  if [ "$platform" = Linux-x86_64 ]; then
+    # Executable inside the pinned x86_64-unknown-linux-gnu archive below.
+    uv_digest=$(checksum "$uv_bin") || return 1
+    [ "${uv_digest%% *}" = c9f7ca00a5e1c4f2a6dd96db91097bec5b76a53a483818e8ee746e9c7440547a ] || return 1
+  fi
+  uv_version=$("$uv_bin" --version) || return 1
+  [ "$uv_version" = 'uv 0.11.6' ] ||
+    [ "$platform:$uv_version" = 'Linux-x86_64:uv 0.11.6 (x86_64-unknown-linux-gnu)' ]
+}
+if ! local_uv_matches; then
   command -v curl >/dev/null 2>&1 || fail 'curl fehlt. Bitte curl bereitstellen und erneut starten.' 'curl is missing. Provide curl and retry.'
   case "$platform" in
     Darwin-x86_64) target=x86_64-apple-darwin; uv_sha=8e0ed5035eaa28c7c8cd2a46b5b9a05bfff1ef01dbdc090a010eb8fdf193a457 ;;
@@ -113,21 +124,24 @@ else
   printf '%s\n' '@SOURCE@' > "$install_dir/.kirabridge-source"
 fi
 say '[2] Gepinnte Laufzeit und KiraBridge vorbereiten …' '[2] Preparing pinned runtime and KiraBridge …'
-"$uv_bin" sync --project "$install_dir" --locked --no-dev --no-build-package cryptography --python 3.11.15 || fail 'Vorbereitung fehlgeschlagen. Netzwerk/Platz prüfen. Bei fehlender Binärdatei passendes Paket verwenden; keine Compilerinstallation wird erzwungen. Derselbe Befehl kann wiederholt werden; bestehende Konfiguration bleibt erhalten.' 'Preparation failed. Check network/disk space. For a missing binary wheel use the matching package; no compiler installation is forced. You can rerun the same command; existing configuration is preserved.'
-if [ "$prepare_only" = true ]; then
-  say 'Vorbereitung fertig. Kein Dienst und keine Kontoeinrichtung verändert.' 'Preparation complete. No service or account configuration changed.'
-  exit 0
+# An exact sync would prune the separately pinned CLI on an active repeat install.
+# The Python installer revalidates the existing release instead.
+if [ ! -e "$install_dir/release.json" ]; then
+  [ ! -L "$install_dir/release.json" ] && [ ! -e "$install_dir/.venv" ] && [ ! -L "$install_dir/.venv" ] || fail 'Unvollständige Laufzeit bleibt erhalten. Neues Ziel wählen.' 'Incomplete runtime preserved. Choose a new destination.'
+  "$uv_bin" sync --project "$install_dir" --locked --no-dev --no-build-package cryptography --python 3.11.15 || fail 'Vorbereitung fehlgeschlagen. Netzwerk/Platz prüfen. Bei fehlender Binärdatei passendes Paket verwenden; keine Compilerinstallation wird erzwungen. Bei unvollständiger Laufzeit ein neues Ziel wählen.' 'Preparation failed. Check network/disk space. For a missing binary wheel use the matching package; no compiler installation is forced. Use a new destination for an incomplete runtime.'
 fi
 installer="$bundle/installer/install.py"
 [ -f "$installer" ] || fail 'Installer fehlt im Paket.' 'Package installer is missing.'
-# exec does not run EXIT traps. Release the bootstrap lock before handing off;
-# the Python installer has its own destination lock for the activation transaction.
-rm -rf "$scratch"
-rmdir "$lock"
-trap - EXIT HUP INT TERM
-say 'Benutzerinstallation wird ohne sudo eingerichtet. Desktop-Funktionen bleiben auf diesem Server nicht verfügbar.' 'The user installation is configured without sudo. Desktop features stay unavailable on this server.'
-exec "$install_dir/.venv/bin/python3" "$installer" install \
+action=install
+if [ "$prepare_only" = true ]; then
+  action=prepare
+else
+  say 'Benutzerinstallation wird ohne sudo eingerichtet. Desktop-Funktionen bleiben auf diesem Server nicht verfügbar.' 'The user installation is configured without sudo. Desktop features stay unavailable on this server.'
+fi
+# Keep the bootstrap lock and the verified temporary uv until preparation finishes.
+"$install_dir/.venv/bin/python3" -I "$installer" "$action" \
   --release-root "$install_dir" \
+  --linux-kiros '@KIROS@' --linux-uv "$uv_bin" \
   --service "$service" \
   --language "$language" \
   --prefix "$prefix" \

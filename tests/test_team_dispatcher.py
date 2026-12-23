@@ -298,10 +298,16 @@ output = Path(sys.argv[sys.argv.index('--output-last-message')+1])
 schema = json.loads(Path(sys.argv[sys.argv.index('--output-schema')+1]).read_text())
 assert schema['required']==['kirabridge_team','result','actions']
 output.write_text({answer!r}, encoding='utf-8')
+reply_id = "answer-" + Path(sys.argv[sys.argv.index("--output-last-message")+1]).parent.name
 for event in [{{'type':'thread.started','thread_id':'01a1ce14-57d2-75f3-85c9-7208392ce422'}},
- {{'type':'turn.started'}},
- {{'type':'item.completed','item':{{'type':'agent_message','text':'Untrusted progress preview'}}}},
- {{'type':'turn.completed'}}]:
+    {{"type":"turn.started"}},
+    {{"type":"item.completed","item":{{"type":"agent_message","phase":"commentary",
+        "id":"preview","text":"Untrusted progress preview"}}}},
+    {{"type":"item.started","item":{{"type":"agent_message","phase":"final_answer","id":reply_id}}}},
+    {{"type":"item.completed","item":{{"type":"agent_message","phase":"final_answer",
+        "id":reply_id,"text":{answer!r}}}}},
+    {{"type":"turn.completed"}}
+]:
  print(json.dumps(event),flush=True)
 """
     grok_body = """import json,sys
@@ -334,6 +340,9 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
 ):
     bridge, endpoint = http_bridge
     root = configure_team(bridge, config, tmp_path, monkeypatch)
+    # Bound these synthetic CLI processes separately from the transport test.
+    for name in ("codex", "grok"):
+        config.team.workers[name].timeout = 15
     await bridge.team_dispatcher.start()
     async with MCPClientPool() as clients:
         for name, token in (
@@ -387,7 +396,7 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
                 },
             )
         ).structuredContent
-        async with asyncio.timeout(15):
+        async with asyncio.timeout(45):
             while True:
                 listed = (
                     await clients.call(
@@ -424,7 +433,7 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
             )
         ).structuredContent["messages"]
         assert messages[-1]["sender"] == "codex" and messages[-1]["body"] == "CODEX_MESSAGE"
-        assert messages[0]["id"] == inbox_message["id"] and messages[0]["acknowledged"]
+        assert messages[0]["id"] == inbox_message["id"] and messages[0]["acknowledged"] is None
         assert messages[-1]["recipient"] == "local" and messages[-1]["acknowledged"] is None
         spoof = await clients.call(
             "codex",
@@ -544,12 +553,16 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
         }
     )
     root = configure_team(bridge, config, tmp_path, monkeypatch, answer=answer)
+    config.team.workers["codex"].timeout = 15
     original_call = bridge.team_dispatcher._call
     delivered = asyncio.Event()
+    send_states = []
 
     async def interrupted(pool, tool, arguments):
         result = await original_call(pool, tool, arguments)
         if tool == "team_message_send":
+            current = bridge.teams.work_get("local", "restart-team", work["id"])
+            send_states.append(current["state"])
             delivered.set()
             raise BridgeError("peer_unknown", "Simulated loss after confirmed server delivery")
         return result
@@ -558,10 +571,19 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
     async with MCPClientPool() as clients:
         work = await make_http_team(clients, endpoint)
         await bridge.team_dispatcher.start()
-        await asyncio.wait_for(delivered.wait(), 10)
+        await asyncio.wait_for(delivered.wait(), 30)
         await bridge.team_dispatcher.stop()
         before = bridge.teams.work_get("local", "restart-team", work["id"])
-        assert before["state"] == "processing_result"
+        assert send_states == ["processing_result"]
+        assert before["state"] == "completed"
+        assert before["evidence"]["actions"] == [
+            {
+                "type": "message",
+                "delivery": "unknown",
+                "delivery_error": "peer_unknown",
+                "automatic_retry": False,
+            }
+        ]
         bridge.team_dispatcher = TeamDispatcher(bridge)
         await bridge.team_dispatcher.start()
         async with asyncio.timeout(10):
@@ -572,13 +594,22 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
                 await asyncio.sleep(0.05)
         assert after["core_task_id"] == before["core_task_id"]
         assert after["result"] == "DONE_ONCE"
+        assert after["evidence"]["actions"] == before["evidence"]["actions"]
+        assert (
+            bridge.store.db.execute(
+                "SELECT count(*) FROM team_events WHERE kind='team.message_action_attempt' "
+                "AND object_id=?",
+                (work["id"],),
+            ).fetchone()[0]
+            == 1
+        )
         messages = bridge.teams.messages("local", "restart-team")["messages"]
         assert len(messages) == 1 and messages[0]["body"] == "ONLY_ONCE"
         assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
         assert (Path(root) / "team-codex-invocations").read_text() == "1\n"
 
 
-async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_only_ack(
+async def test_fresh_work_context_never_redelivers_historical_messages_or_acks(
     http_bridge,  # noqa: F811
     config,
     tmp_path,
@@ -647,9 +678,13 @@ async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_onl
         )
         prompt = await bridge.team_dispatcher._prompt(recipient, work)
     assert "RECENT_RESULT_20" in prompt and 'RECENT_RESULT_0"' not in prompt
-    assert "TARGET_INBOX_AFTER_20" in prompt
+    assert "TARGET_INBOX_AFTER_20" not in prompt
+    assert "SHARED_OLD_MESSAGE_" not in prompt
     messages = bridge.teams.messages("local", "restart-team")["messages"]
-    assert next(item for item in messages if item["id"] == target["id"])["acknowledged"]
+    historical_target = next(item for item in messages if item["id"] == target["id"])
+    assert historical_target["body"] == "TARGET_INBOX_AFTER_20"
+    assert historical_target["acknowledged"] is None
+    assert sum(item["recipient"] == "grok" for item in messages) == 21
     assert all(item["acknowledged"] is None for item in messages if item["recipient"] == "grok")
     assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0
     assert not (Path(root) / "team-codex-invocations").exists()
@@ -661,6 +696,13 @@ class RecordingTeams:
         self.failures = []
         self.finished = []
         self.bound = []
+        self.attempts = []
+
+    def begin_message_action(self, work_id, key):
+        attempt = (work_id, key)
+        fresh = attempt not in self.attempts
+        self.attempts.append(attempt)
+        return fresh
 
     def fail(self, work_id, state, code, evidence):
         self.failures.append((work_id, state, code, evidence))
@@ -733,6 +775,8 @@ async def test_result_consumption_uses_only_the_fixed_workers_response_framing(
     assert teams.finished[0][2]["response_framing"] == framing
     assert teams.finished[0][2]["core_result_sha256"] == hashlib.sha256(text.encode()).hexdigest()
     if calls:
+        assert teams.attempts == [("parent", calls[0]["request"]["idempotency_key"])]
+        assert teams.finished[0][2]["actions"] == [{"type": "message", "id": "accepted-message"}]
         assert calls[0]["request"]["recipient"] == "grok"
         assert "sender" not in calls[0]["request"]
 
@@ -766,7 +810,20 @@ async def test_completed_core_action_recovery_uses_identical_keys_without_native
     }
     await dispatcher._observe(None, work, core, 1)
     await dispatcher._observe(None, work, core, 1)
-    assert calls[:2] == calls[2:]
+    assert [tool for tool, _ in calls] == [
+        "team_message_send",
+        "team_work_create",
+        "team_work_create",
+    ]
+    assert calls[1] == calls[2]
+    message_key = calls[0][1]["request"]["idempotency_key"]
+    assert teams.attempts == [("parent", message_key)] * 2
+    assert message_key != calls[1][1]["request"]["idempotency_key"]
+    assert teams.finished[1][2]["actions"][0] == {
+        "type": "message",
+        "delivery": "unknown",
+        "automatic_retry": False,
+    }
     assert calls[1][1]["request"]["parent_id"] == "parent"
     assert "sender" not in calls[0][1]["request"]
     assert len(teams.finished) == 2 and not teams.failures

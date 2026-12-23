@@ -102,3 +102,77 @@
 .family-showbox-layout .family-showbox-stage {
   max-width: 100%;
 }
+
+.showbox-active-help-toggle[hidden],
+.showbox-active-help[hidden],
+.showbox-active-help .showbox-layer[hidden] {
+  display: none;
+}
+
+.showbox-active-help {
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+
+.showbox-active-help label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.showbox-active-help select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.showbox-active-help .showbox-stage {
+  aspect-ratio: auto;
+  background: transparent;
+  overflow: visible;
+}
+
+.showbox-active-help .showbox-layer {
+  grid-area: auto;
+  display: block;
+  opacity: 1;
+  pointer-events: auto;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+
+.showbox-active-help .showbox-layer + .showbox-layer {
+  border-block-start: 1px solid var(--np-border, var(--line, currentColor));
+}
+
+.showbox-active-help .showbox-layer :is(h2, h3, p, ol) {
+  margin: 0;
+  text-align: start;
+}
+
+.showbox-active-help h2 {
+  font-size: 1.15em;
+}
+
+.showbox-active-help h3 {
+  font-size: 1em;
+}
+
+.showbox-active-help :is(h2, h3) + :is(p, ol) {
+  margin-block-start: 4px;
+}
+
+.showbox-active-help p + h3,
+.showbox-active-help li + li {
+  margin-block-start: 6px;
+}
+
+.showbox-active-help ol {
+  padding-inline-start: 1.3em;
+}
+
+#bridge-indicator[tabindex="0"]:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}

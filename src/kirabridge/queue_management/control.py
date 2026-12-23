@@ -136,7 +136,19 @@ class QueueManager(QueueViews):
             }
         if action == "withdraw":
             return self._withdraw_unknown(principal, family, entry, reason)
-        if action in {"cancel", "clear"} and not entry["delivery_active"]:
+        # Explicit cancellation may fence a pristine ticket even before a driver
+        # is active. Never skip linked-ticket and unresolved-attempt checks.
+        hold_request = (
+            action == "cancel"
+            and state == "queued"
+            and not entry["hold"]
+            and not entry["withdrawal"]
+            and (
+                family == "team-messages"
+                or (family == "messages" and entry["detail"].get("processing") is not None)
+            )
+        )
+        if action in {"cancel", "clear"} and not entry["delivery_active"] and not hold_request:
             return {
                 "id": identifier,
                 "delivery_active": False,
@@ -148,33 +160,13 @@ class QueueManager(QueueViews):
         if action == "restore":
             if not entry["hold"] or entry["hold"]["actor"] != principal:
                 raise BridgeError("forbidden", "Only the withdrawing identity may restore delivery")
-            if family not in {"messages", "completions", "team-messages"} or state != "queued":
+            if family != "completions" or state != "queued":
                 raise BridgeError(
-                    "state_conflict", "Only never-started held deliveries can be restored"
+                    "state_conflict", "Message history cannot be restored for delivery"
                 )
-            detail = entry["detail"]
-            if family == "messages" and (
-                detail["delivered"]
-                or detail["acknowledged"]
-                or (detail["processing"] or {}).get("run_id")
-            ):
-                raise BridgeError(
-                    "state_conflict", "Delivered/claimed messages cannot be automatically resent"
-                )
-            if (
-                family == "messages"
-                and self.store.db.execute(
-                    "SELECT 1 FROM messages m JOIN queue_holds h ON m.idem='team:'||h.item_id "
-                    "WHERE m.id=? AND h.queue_id='team-messages'",
-                    (identifier,),
-                ).fetchone()
-            ):
-                raise BridgeError("state_conflict", "Restore the original team message first")
             self.store.db.execute(
                 "DELETE FROM queue_holds WHERE queue_id=? AND item_id=?", (family, identifier)
             )
-            if family == "messages":
-                self.messages._event(identifier, "message.restored", principal, {})
         elif action == "retire":
             self._place_hold(principal, family, identifier, reason)
             message_id = entry["detail"]["message_id"]
@@ -227,7 +219,11 @@ class QueueManager(QueueViews):
                 if (
                     detail["delivered"]
                     or detail["acknowledged"]
-                    or (detail["processing"] or {}).get("run_id")
+                    or detail.get("receipt")
+                    or any(
+                        (detail["processing"] or {}).get(k) is not None
+                        for k in ("run_id", "claimed", "started")
+                    )
                 ):
                     raise BridgeError(
                         "execution_unresolved", "Claimed/delivered messages need reconciliation"
