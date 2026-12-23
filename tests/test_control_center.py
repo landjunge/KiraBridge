@@ -635,12 +635,15 @@ def test_all_agents_can_exchange_messages_even_with_ask_level(bridge, config):
                     idempotency_key=conversation,
                 ),
             )
-            received = bridge.messages.receive(recipient, conversation_id=sent["conversation_id"])[
-                "messages"
-            ][0]
-            assert received["sender"] == sender
-            done = bridge.messages.ack(recipient, sent["id"], received["receipt"])
-            assert done["acknowledged"]
+            received = bridge.messages.get(recipient, sent["id"])
+            assert received["sender"] == sender and received["recipient"] == recipient
+            assert received["body"] == sent["body"]
+            assert received["processing_route"] == "history_only"
+            assert not bridge.messages.receive(recipient, conversation_id=conversation)["messages"]
+            with pytest.raises(BridgeError) as exc:
+                bridge.messages.ack(recipient, sent["id"], "no-issued-receipt")
+            assert exc.value.code == "receipt_conflict"
+            assert bridge.messages.get(recipient, sent["id"])["acknowledged"] is None
 
 
 def test_full_grant_does_not_keep_hidden_state_directory_exclusion(bridge, config):
@@ -680,9 +683,12 @@ def test_cached_dispatch_true_still_delivers_to_external_chat_client(bridge, con
             dispatch=True,
         ),
     )
-    assert sent["processing_route"] == "external_client_inbox" and sent["processing"] is None
-    received = bridge.messages.receive("chatgpt")["messages"][0]
-    assert received["id"] == sent["id"]
+    assert sent["processing_route"] == "history_only" and sent["processing"] is None
+    assert sent["delivery"] == {"status": "history_only", "automatic_retry": False}
+    assert not bridge.messages.receive("chatgpt")["messages"]
+    received = bridge.messages.get("chatgpt", sent["id"])
+    assert received["id"] == sent["id"] and received["body"] == sent["body"]
+    assert received["delivered"] is None and received["acknowledged"] is None
 
 
 @pytest.mark.asyncio

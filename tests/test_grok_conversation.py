@@ -252,13 +252,25 @@ for event in [
         assert result["conversation_return"]["text"] == "EXACT_AGENT_RETURN"
         assert result["conversation_return"]["final"]
         reply = result["reply_message"]
-        assert reply["recipient"] == "grok_app" and reply["receipt"]
+        assert result["conversation_return"]["delivery"] == "current_tool_response"
+        assert result["conversation_return"]["scope"] == "addressed_agent_reply"
+        assert reply["recipient"] == "grok_app" and reply["sender"] == value["recipient"]
+        assert reply["reply_to"] == result["id"]
+        assert reply["conversation_id"] == value["conversation_id"]
+        assert reply["body"] == result["conversation_return"]["text"]
+        # The tool returns the answer directly. Its history row is not a second delivery.
+        assert reply["delivery"] == {"status": "history_only", "automatic_retry": False}
+        assert reply["delivered"] is None and reply["receipt"] is None
         assert reply["acknowledged"] is None and reply["processing"] is None
-        await clients.call(
-            "grok", "message_ack", {"message_id": reply["id"], "receipt": reply["receipt"]}
+        refused = await clients.call(
+            "grok", "message_ack", {"message_id": reply["id"], "receipt": ""}
         )
+        assert refused.structuredContent["error"]["code"] == "receipt_conflict"
         duplicate = (
             await clients.call("grok", "message_send", {"message": value})
         ).structuredContent
+        assert duplicate["id"] == result["id"]
         assert duplicate["reply_message"]["id"] == reply["id"]
+        assert duplicate["reply_message"]["acknowledged"] is None
+        assert duplicate["reply_message"]["receipt"] is None
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1
