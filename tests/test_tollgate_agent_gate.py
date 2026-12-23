@@ -390,7 +390,10 @@ async def test_finished_run_is_booked_in_the_tollgate_ledger(tmp_path):
 
 
 async def test_booking_is_skipped_when_tollgate_is_unavailable_and_never_raises(tmp_path):
+    attempts = []
+
     def recorder(*_a, **_k):
+        attempts.append(1)
         raise RuntimeError("ledger broken")
 
     h = Harness(tmp_path, verdict("allow", "user_envelope"))
@@ -401,9 +404,20 @@ async def test_booking_is_skipped_when_tollgate_is_unavailable_and_never_raises(
         await tollgate_gate.record_spend(
             lambda: recorder, "grok", {"evidence": {"reported_cost_usd": "1"}}
         )
-        == "skipped"
+        == "unknown"
     )
 
+    assert attempts == [1]
+
+    def unavailable():
+        raise RuntimeError("no recorder")
+
+    assert (
+        await tollgate_gate.record_spend(
+            unavailable, "grok", {"evidence": {"reported_cost_usd": "1"}}
+        )
+        == "skipped"
+    )
     calls = []
     h2 = Harness(tmp_path, RuntimeError("no tollgate"))
     h2.manager.tollgate_recorder = lambda: calls.append(1)
