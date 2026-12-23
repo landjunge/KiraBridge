@@ -8,6 +8,7 @@ The terminal boundary is simulated; no operator terminal, live inbox or token is
 import json
 
 import pytest
+from receiver_fixtures import observe_addressed
 from test_mcp import http_bridge  # noqa: F401
 from test_visible_handoff import visible  # noqa: F401
 
@@ -89,7 +90,7 @@ def message(key, *, kind="note", conversation="ongoing-guidance"):
     ],
 )
 def test_route_annotation_uses_persisted_failure_without_changing_history(
-    working_channel, state, evidence, route
+    working_channel, state, evidence, route, monkeypatch
 ):
     bridge, _, _ = working_channel
     sent = bridge.messages.send("chatgpt", MessageSend(**message("route-evidence")))
@@ -99,6 +100,10 @@ def test_route_annotation_uses_persisted_failure_without_changing_history(
     )
     before = list(bridge.store.db.iterdump())
     result = bridge.messages.get("chatgpt", sent["id"])
+    if state == "queued":
+        assert result["processing_route"] == "history_only"
+        monkeypatch.setitem(bridge.message_receiver.direct.active, sent["id"], object())
+        result = bridge.messages.get("chatgpt", sent["id"])
     assert result["processing_route"] == route
     assert result["processing"]["state"] == state
     assert result["processing"]["evidence"] == evidence
@@ -121,7 +126,7 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
             {"message": message("other-channel", conversation="other-channel")},
         )
         assert sent["processing"] is None
-        assert sent["processing_route"] == "external_client_inbox"
+        assert sent["processing_route"] == "history_only"
         assert sent["delivered"] is sent["acknowledged"] is None
         assert admissions == [] and transport["calls"] == []
         assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
@@ -130,20 +135,20 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
 
         arguments = {"conversation_id": request["conversation_id"], "after": 0}
         received = await call(clients, "codex", "message_receive", arguments)
-        entry = received["messages"][0]
-        assert [item["id"] for item in received["messages"]] == [sent["id"]]
-        assert entry["receipt"] and entry["delivered"] and entry["acknowledged"] is None
-        repeated = await call(clients, "codex", "message_receive", arguments)
-        assert repeated["messages"][0]["receipt"] == entry["receipt"]
-        assert repeated["messages"][0]["id"] == entry["id"]
+        assert received["messages"] == []
+        entry = await call(clients, "codex", "message_get", {"message_id": sent["id"]})
+        assert entry["receipt"] is entry["delivered"] is entry["acknowledged"] is None
+        repeated = await call(clients, "codex", "message_get", {"message_id": sent["id"]})
+        assert entry == repeated
         retry = await call(clients, "chatgpt", "message_send", {"message": request})
-        assert retry["id"] == sent["id"] and retry["receipt"] == entry["receipt"]
+        assert retry["id"] == sent["id"] and retry["receipt"] is None
+        observed = observe_addressed(bridge, "codex", sent["id"])
         pending_other = await call(
             clients, "chatgpt", "message_get", {"message_id": unrelated["id"]}
         )
         assert pending_other["delivered"] is None
 
-        ack_args = {"message_id": sent["id"], "receipt": entry["receipt"]}
+        ack_args = {"message_id": sent["id"], "receipt": observed["receipt"]}
         for wrong_identity in ("chatgpt", "foreign"):
             denied = await call(clients, wrong_identity, "message_ack", ack_args)
             assert "error" in denied
@@ -151,18 +156,12 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
             clients, "codex", "message_ack", {**ack_args, "receipt": "foreign-receipt"}
         )
         assert "error" in wrong_receipt
-        still_pending = await call(clients, "codex", "message_receive", arguments)
-        assert still_pending["messages"][0]["receipt"] == entry["receipt"]
-
-        # The cooperating consumer applies/deduplicates by ID before acknowledging.
-        applied_ids = set()
-        applied_bodies = []
-        for delivery in (received, repeated, still_pending):
-            for incoming in delivery["messages"]:
-                if incoming["id"] not in applied_ids:
-                    applied_bodies.append(incoming["body"])
-                    applied_ids.add(incoming["id"])
-        assert applied_bodies == [request["body"]]
+        stable = await call(clients, "codex", "message_get", {"message_id": sent["id"]})
+        assert stable["receipt"] == observed["receipt"]
+        assert stable["acknowledged"] == observed["acknowledged"]
+        assert {item["id"]: item["body"] for item in (entry, repeated, stable)} == {
+            sent["id"]: request["body"]
+        }
         ack = await call(clients, "codex", "message_ack", ack_args)
         duplicate_ack = await call(clients, "codex", "message_ack", ack_args)
         assert ack["acknowledged"] == duplicate_ack["acknowledged"]
@@ -172,7 +171,7 @@ async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
         assert (
             bridge.store.db.execute(
                 "SELECT count(*) FROM message_events WHERE message_id=? "
-                "AND kind='message.acknowledged'",
+                "AND kind IN ('message.acknowledged','message.auto_acknowledged')",
                 (sent["id"],),
             ).fetchone()[0]
             == 1

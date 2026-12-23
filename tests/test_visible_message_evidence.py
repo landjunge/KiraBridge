@@ -256,7 +256,7 @@ class EvidenceTests(unittest.TestCase):
         self.db.execute("DELETE FROM message_jobs")
         result = reader_method()(self.manager(), "chatgpt", "msg")
         self.assertIsNone(result["processing"])
-        self.assertEqual(result["processing_route"], "external_client_inbox")
+        self.assertEqual(result["processing_route"], "history_only")
 
     def test_product_reader_preserves_unknown_reason_and_read_only_database(self):
         self.db.commit()

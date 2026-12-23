@@ -71,19 +71,38 @@ class Demo:
             },
         )
 
-    async def receive(self, identity, conversation):
-        messages = (
-            await self.call(
-                identity,
-                "message_receive",
-                conversation_id=conversation,
-            )
-        )["messages"]
-        if len(messages) != 1:
-            raise RuntimeError("Expected exactly one outstanding message")
-        return await self.call(
-            identity, "message_ack", message_id=messages[0]["id"], receipt=messages[0]["receipt"]
-        )
+    def receive(self, identity, sent):
+        """Read the exact MCP entry, then use the isolated demo's authorized observer."""
+        from kirabridge.bridge_core.bridge import Bridge
+        from kirabridge.bridge_core.config import load_config
+        from kirabridge.message_overview import observe
+
+        config = load_config(str(self.config))
+        if config.state_path.resolve() != self.root / "state":
+            raise RuntimeError("Demo state must remain inside its own directory")
+        bridge = Bridge(config)
+        try:
+            with bridge.store.transaction():
+                item = bridge.messages.get(identity, sent["id"])
+                if (
+                    item["recipient"] != identity
+                    or item["acknowledged"] is not None
+                    or any(
+                        item[field] != sent[field]
+                        for field in ("id", "seq", "sender", "conversation_id", "body")
+                    )
+                ):
+                    raise RuntimeError("Demo message does not match the outstanding request")
+                page = observe(
+                    bridge, identity, recipient=identity, after_direct=item["seq"] - 1, limit=1
+                )
+                if [row["id"] for row in page["items"]] != [sent["id"]] or page[
+                    "acknowledged_by_read"
+                ] != {"direct": [item["seq"]], "team": []}:
+                    raise RuntimeError("Demo receipt not confirmed")
+            return bridge.messages.get(identity, sent["id"])
+        finally:
+            bridge.store.close()
 
     def save(self, data):
         self.record.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
@@ -92,7 +111,10 @@ class Demo:
         if stage == "start":
             self.root.mkdir(mode=0o700)  # refuse overwrite/reuse of any existing demo
             state = json.dumps(str(self.root / "state"))
-            policy = f"data_dir = {state}\n[agents]\n"
+            policy = (
+                f"data_dir = {state}\n[team]\n"
+                "auto_ack_on_observe = ['user', 'codex', 'grok-sim']\n[agents]\n"
+            )
             for identity, peers in [
                 ("user", ["codex"]),
                 ("codex", ["user", "grok-sim"]),
@@ -100,7 +122,8 @@ class Demo:
             ]:
                 policy += (
                     f"[principals.{identity}]\napproval_mode = 'automatic'\n"
-                    "capabilities = ['message.send', 'message.read', 'message.ack']\n"
+                    "capabilities = ['message.send', 'message.read', 'message.ack', "
+                    "'messages.observe']\n"
                     f"message_peers = {json.dumps(peers)}\n"
                 )
             self.config.write_text(policy)
@@ -108,7 +131,7 @@ class Demo:
             request = await self.send(
                 "user", "codex", "demo-work", "user-work", PROMPT, kind="work"
             )
-            delivered = await self.receive("codex", "demo-work")
+            delivered = self.receive("codex", request)
             self.save(
                 {
                     "phase": "awaiting_initial_codex_edit",
@@ -143,7 +166,7 @@ class Demo:
                     "SIMULATION: Prüfe den Webseitenauftrag. SHA256=" + data["initial_sha256"],
                     kind="work",
                 )
-                received = await self.receive("grok-sim", "demo-review")
+                received = self.receive("grok-sim", review)
                 reply = await self.send(
                     "grok-sim",
                     "codex",
@@ -153,7 +176,7 @@ class Demo:
                     kind="answer",
                     reply_to=received["id"],
                 )
-                delivery = await self.receive("codex", "demo-review")
+                delivery = self.receive("codex", reply)
                 data.update(
                     review_request=review,
                     simulated_reply=reply,
@@ -185,7 +208,7 @@ class Demo:
                 )
                 data.update(
                     result=result,
-                    result_delivery=await self.receive("user", "demo-work"),
+                    result_delivery=self.receive("user", result),
                     final_sha256=sha(page),
                     phase="completed",
                 )
