@@ -5,6 +5,7 @@ import hashlib
 from contextlib import asynccontextmanager
 
 import pytest
+from receiver_fixtures import observe_addressed
 from test_visible_handoff import callback, claim_visible, retain_legacy_handoff, visible  # noqa: F401
 
 from kirabridge.bridge_core.models import AgentInput, BridgeError, UncertainExecution
@@ -258,12 +259,7 @@ async def test_unknown_manual_codex_turn_reconciles_from_inserting_cursor_withou
     original, cursor = unknown_paste_with_ready_cursor(bridge)
 
     def acknowledge():
-        message = next(
-            item
-            for item in bridge.messages.receive("codex")["messages"]
-            if item["id"] == original["id"]
-        )
-        bridge.messages.ack("codex", message["id"], message["receipt"])
+        observe_addressed(bridge, "codex", original["id"])
 
     if ack_timing == "before":
         acknowledge()
@@ -329,9 +325,7 @@ async def test_authenticated_mailbox_completion_wins_before_local_observation(vi
     original, _ = unknown_paste_with_ready_cursor(bridge)
 
     async def observe(*args, **kwargs):
-        delivered = bridge.messages.receive("codex")["messages"]
-        message = next(item for item in delivered if item["id"] == original["id"])
-        bridge.messages.ack("codex", message["id"], message["receipt"])
+        message = observe_addressed(bridge, "codex", original["id"])
         bridge.messages.send(
             "codex",
             MessageSend(

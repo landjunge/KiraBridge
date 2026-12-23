@@ -935,6 +935,7 @@ async def test_prompt_limit_rejects_before_creating_inbox_or_pasting(visible):
 async def test_late_authenticated_reply_reconciles_without_paste_or_return(visible):
     bridge, transport = visible
     transport["reply"] = False
+    transport["observe_on_return"] = True
     task = {"id": "late-reply", "principal": "codex"}
     args = AgentInput(agent="grok", prompt="test", cwd="/tmp", timeout=0.02)
     with pytest.raises(UncertainExecution):
@@ -1435,12 +1436,7 @@ async def test_wait_for_reply_handoff_catalog_call_count(bridge, config, monkeyp
         addressed = bridge.store.db.execute(
             "SELECT message_id FROM visible_handoffs WHERE target='grok' AND state='submitting'"
         ).fetchone()
-        message = next(
-            item
-            for item in bridge.messages.receive("grok")["messages"]
-            if item["id"] == addressed[0]
-        )
-        bridge.messages.ack("grok", message["id"], message["receipt"])
+        message = observe_addressed(bridge, "grok", addressed[0])
         bridge.messages.send(
             "grok",
             MessageSend(

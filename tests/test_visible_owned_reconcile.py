@@ -89,22 +89,14 @@ async def test_uncertain_reply_still_classified_without_public_read(visible, mon
 
 
 def test_ack_stays_recipient_only(visible):
-    from kirabridge.message_manager import MessageSend
-
     bridge, _ = visible
-    sent = bridge.messages.send(
-        "chatgpt",
-        MessageSend(
-            recipient="grok",
-            conversation_id="ack-scope",
-            idempotency_key="ack-scope",
-            body="note",
-            kind="note",
-            dispatch=False,
-        ),
-    )
-    received = bridge.messages.receive("grok")["messages"]
-    receipt = next(m for m in received if m["id"] == sent["id"])["receipt"]
+    from test_visible_dispatch_wait import enqueue
+
+    sent = enqueue(bridge, key="ack-scope")
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"]
+    receipt = bridge.messages.claim_receipt("grok", sent["id"])["receipt"]
+    bridge.messages.mark_input_started("grok", sent["id"])
     with pytest.raises(BridgeError) as error:
         bridge.messages.ack("chatgpt", sent["id"], receipt)
     assert error.value.code == "not_found"
