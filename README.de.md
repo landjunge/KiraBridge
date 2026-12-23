@@ -98,6 +98,8 @@ KiraBridge verbindet eingerichtete Terminal-Agenten wie Codex, Claude und Qwen �
 
 Im Entwicklungsstand prüft KiraBridge den ausgewählten Mac-Terminaltab vor dem Einfügen und vor Return erneut. Eine Quittung bestätigt den Empfang der Nachricht. Antwort und Abschluss des Auftrags werden getrennt erfasst. Prüfe bei unklarem Ausgang den Auftragsstatus. Sende dieselbe Nachricht nicht erneut, solange nicht bestätigt ist, dass sie nicht angenommen wurde.
 
+Im RC91-Entwicklungsstand verändert das Öffnen des Nachrichtenverlaufs keine Quittungen. Für die direkte Zustellung gibt es einen Versuch.
+
 Über die Koordinatorrolle kannst du einem Agenten die Organisation deines KI-Teams übertragen. Er verteilt Aufgaben und führt Ergebnisse zusammen. Die Rolle ist nicht grundsätzlich an einen bestimmten Anbieter gebunden; die verfügbaren Kombinationen hängen von der Einrichtung und den unterstützten Schnittstellen ab.
 
 Der [zentrale Rollenkatalog](docs/ROLE-PROFILES.md) definiert die Aufgaben von Koordinator, Worker und Hausmeister unabhängig von CLI und Modell. KirOS kann ihn zur Teamzusammenstellung nutzen. Die tatsächlichen Berechtigungen folgen weiterhin den eingerichteten Freigaben.
@@ -168,9 +170,13 @@ Im aktuellen macOS-Quellstand bleibt der bestätigte Exitcode eines sichtbaren B
 
 Im Entwicklungsstand hat das ThreadDesk-Dashboard zwei eindeutige Werkzeugnamen: `td_dashboard` für den bisherigen Aufruf und `td_command_dashboard` für den Befehl mit Arbeitsbereich und Argumenten. Beim Aufruf fragt die Bridge nur das benötigte Werkzeugschema ab.
 
+In der RC91-Mac-App erkennst du einen ThreadDesk-Eintrag, seine Verknüpfungen und den Dokumenttitel an derselben Farbe. Die beiden Reiter jeder Showbox-Seitenleiste teilen sich die verfügbare Breite gleichmäßig.
+
 ### KiraBridge Server
 
 Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Computer. Die Server-Version arbeitet ohne grafische Benutzeroberfläche und stellt authentifizierte MCP-Schnittstellen für unterstützte serverseitige Aufgaben bereit. In Verbindung mit einer eingerichteten ThreadDesk-Serverumgebung kannst du auch unterwegs an deinem gemeinsamen Wissensstand arbeiten.
+
+Das Linux-Serverpaket für x86_64 enthält im RC91-Entwicklungsstand die KirOS-Kommandozeile, die Dateien für Chat Events und die Bibliothek zum Lesen von PDFs. Die [RC91-Versionshinweise](docs/RELEASE-0.8.0rc91.md) beschreiben den Quellstand. Die Downloadlinks oben beziehen sich auf veröffentlichte Pakete.
 
 ### Showbox-Kampagnen — Entwicklungsstand
 

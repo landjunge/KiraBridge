@@ -9,6 +9,7 @@ This document records the current source contract for the macOS app and the stan
 | Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both rows use the same product actions. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. A 28-point wordmark is vertically centered, with a square service indicator and icon-only restart immediately after it. |
 | Title bar and settings | The toolbar centers the Magnet mode button followed by the window title, the release version and source commit (`v0.8.0rc87 · 1234567`); the system title on the left is hidden. It also contains controls for the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
+| ThreadDesk in AppKit | Entry rows and link targets use a 3 × 14-point stripe derived from object kind and ID. Tinted rows indent the label 10 points, other rows 5 points. The selected document title uses its identity color, falling back to the accent when there is no selection. Titles and detail text remain visible. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
@@ -58,7 +59,9 @@ native Family hosts with validated app/side query values.
 Native app (family decision 09.12.2026, work plan `7bb627e45ec3`, overall design
 ID `d08b73529010`, #811): each Family sidebar, left and right, carries a segmented
 tab row directly under the header with its regular content (Agents, Details) and
-its Showbox. The row is optional per side: **Settings → Showbox tabs** hides it,
+its Showbox. Both segments have equal width. The selected segment uses the
+KirOS brand color in the KirOS bundle and the KiraBridge brand color otherwise.
+The row is optional per side: **Settings → Showbox tabs** hides it,
 the regular content then fills the column without a gap, and the choice is stored
 per side. The selected tab is stored per side. The player is the `/showbox-panel`
 page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while

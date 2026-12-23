@@ -98,6 +98,8 @@ KiraBridge connects configured terminal agents such as Codex, Claude and Qwen th
 
 In the development version, KiraBridge checks the selected Mac terminal tab again before pasting and pressing Return. An acknowledgement confirms that the recipient received the message. A reply and task completion are tracked separately. If the outcome is unclear, check the task status. Do not send the same message again without confirming it was not accepted.
 
+In the RC91 development version, opening message history leaves acknowledgements unchanged. Direct delivery gets one attempt.
+
 Assign the coordinator role to an agent to organize your AI team. The coordinator distributes tasks and brings results together. The role is not inherently tied to a particular provider; available combinations depend on your setup and supported interfaces.
 
 The [central role catalog](docs/ROLE-PROFILES.md) defines coordinator, worker and housekeeper duties independently of CLI and model. KirOS can use it for team composition. Actual permissions continue to follow the configured grants.
@@ -168,9 +170,13 @@ In the current macOS source, KiraBridge keeps a visible command’s confirmed ex
 
 In the development version, the ThreadDesk dashboard has two distinct tool names: `td_dashboard` for the original interface and `td_command_dashboard` for the command with workspace and arguments. At call time the bridge requests only the schema it needs.
 
+In the RC91 Mac app, a colored stripe helps you match a ThreadDesk entry to its links and document title. Both tabs in each Showbox sidebar share the available width equally.
+
 ### KiraBridge Server
 
 Run KiraBridge on a Debian server independently of your desktop computer. The server edition runs without a graphical interface and provides authenticated MCP interfaces for supported server-side tasks. Together with a configured ThreadDesk server environment, it lets you work with your shared knowledge base while away from your workstation.
+
+The RC91 Linux x86_64 server package includes the KirOS command line, Chat Events files and PDF reader dependency. The [RC91 release notes](docs/RELEASE-0.8.0rc91.md) describe the source candidate. Download links above refer to published builds.
 
 ### Showbox campaign panels — development source
 
