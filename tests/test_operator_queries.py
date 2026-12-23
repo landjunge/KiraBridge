@@ -84,18 +84,19 @@ def test_message_snapshot_does_not_project_later_delivery_or_ack_backwards(bridg
         config.principals[name].capabilities += ["message.send", "message.read", "message.ack"]
         config.principals[name].message_peers = [peer]
         config.principals[name].approval_mode = "automatic"
-    message = bridge.messages.send(
-        "local",
+    from receiver_fixtures import start_delivery
+
+    message, delivered = start_delivery(
+        bridge,
         MessageSend(
             recipient="other",
             conversation_id="history",
             idempotency_key="once",
             body="actual message",
-            dispatch=False,
+            dispatch=True,
             request_reply=False,
         ),
     )
-    delivered = bridge.messages.receive("other")["messages"][0]
     acknowledged = bridge.messages.ack("other", message["id"], delivered["receipt"])
     early = bridge.messages.operator_protocol_snapshot(message["id"], message["created"])
     assert (

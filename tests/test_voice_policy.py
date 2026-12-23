@@ -70,7 +70,11 @@ def test_normal_requests_are_immediate_for_all_four_senders(voices, sender):
     sent = voices.messages.send(sender, value)
     assert sent["body"] == value.body and "message_buffer" not in sent
     assert voices.messages.send(sender, value)["id"] == sent["id"]
-    assert len(voices.messages.receive(recipient)["messages"]) == 1
+    history = voices.messages.conversation(recipient, sent["conversation_id"])["messages"]
+    assert [row["id"] for row in history] == [sent["id"]]
+    assert history[0]["body"] == value.body
+    assert history[0]["receipt"] is None and history[0]["acknowledged"] is None
+    assert not voices.messages.receive(recipient)["messages"]
     assert not voices.messages.voice_channel.profile(sender)["voice_message_gate"]
     assert voices.store.db.execute("SELECT count(*) FROM voice_message_buffers").fetchone()[0] == 0
     with pytest.raises(BridgeError):
@@ -84,7 +88,10 @@ def test_terminal_messages_are_immediate_and_literal(voices, sender):
         sent = voices.messages.send(sender, message(recipient, body, str(i)))
         assert sent["body"] == body
         assert "message_buffer" not in sent
-    assert len(voices.messages.receive(recipient)["messages"]) == 2
+    history = voices.messages.conversation(recipient, sent["conversation_id"])["messages"]
+    assert [row["body"] for row in history] == ["hello", "literal go-go-go"]
+    assert all(row["receipt"] is None and row["acknowledged"] is None for row in history)
+    assert not voices.messages.receive(recipient)["messages"]
 
 
 def test_old_marker_is_literal_and_never_a_new_approval_requirement(voices):
@@ -162,8 +169,17 @@ def test_shared_channel_has_three_members_and_permanent_paginated_log(voices, co
         voices.store.db.execute("DELETE FROM messages WHERE id=?", (selected["id"],))
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         voices.store.db.execute("UPDATE messages SET body='changed' WHERE id=?", (selected["id"],))
-    received = channel.receive("chatgpt")["messages"][0]
-    channel.ack("chatgpt", received["id"], received["receipt"])
+    assert not channel.receive("chatgpt")["messages"]
+    received = channel.get("chatgpt", selected["id"])
+    assert received["recipient"] == "chatgpt" and received["receipt"] is None
+    with pytest.raises(BridgeError) as denied:
+        channel.ack("chatgpt", received["id"], "no-issued-receipt")
+    assert denied.value.code == "receipt_conflict"
+    assert channel.get("chatgpt", selected["id"])["acknowledged"] is None
+    # Only an authorized observer, not the history reader, can now confirm receipt.
+    from receiver_fixtures import observe_addressed
+
+    observe_addressed(voices, "chatgpt", selected["id"])
     assert len(channel.conversation("local", "eve-kira-shared")["messages"]) == 5
 
 

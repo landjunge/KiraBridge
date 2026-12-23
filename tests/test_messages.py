@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import request
 from pydantic import ValidationError
+from receiver_fixtures import observe_addressed, start_delivery
 from test_agents import fake_cli
 from test_mcp import http_bridge  # noqa: F401
 
@@ -60,11 +61,11 @@ def test_messaging_defaults_fit_a_normal_multi_round_handover():
 
 
 def test_ordered_roundtrip_receipts_idempotency_and_ownership(channel, bridge):
-    first = channel.send("codex", message())
+    first, received = start_delivery(bridge, message(dispatch=True), sender="codex")
     assert first["sender"] == "codex" and first["position"] == 1
     assert first["delivered"] is first["acknowledged"] is None
-    received = channel.receive("grok")["messages"][0]
-    assert channel.receive("grok")["messages"][0]["receipt"] == received["receipt"]
+    assert not channel.receive("grok")["messages"]
+    assert channel.get("grok", first["id"])["receipt"] == received["receipt"]
     with pytest.raises(BridgeError, match="Incoming"):
         channel.ack("codex", first["id"], received["receipt"])
     with pytest.raises(BridgeError, match="matching"):
@@ -86,9 +87,9 @@ def test_ordered_roundtrip_receipts_idempotency_and_ownership(channel, bridge):
     )
     assert reply["sender"] == "grok" and reply["position"] == 2
     assert reply["seq"] > first["seq"] and reply["reply_to"] == first["id"]
-    assert channel.send("codex", message())["id"] == first["id"]
+    assert channel.send("codex", message(dispatch=True))["id"] == first["id"]
     with pytest.raises(BridgeError, match="different message"):
-        channel.send("codex", message(body="Andere Frage"))
+        channel.send("codex", message(dispatch=True, body="Andere Frage"))
     for action in [
         lambda: channel.get("intruder", first["id"]),
         lambda: channel.conversation("intruder", "conversation-1"),
@@ -104,6 +105,7 @@ def test_ordered_roundtrip_receipts_idempotency_and_ownership(channel, bridge):
     ]
     assert [e["kind"] for e in channel.events("codex", first["id"])["events"]] == [
         "message.queued",
+        "message.processing_claimed",
         "message.delivered",
         "message.acknowledged",
     ]
@@ -160,12 +162,14 @@ def test_quotas_unicode_and_reply_loops_fail_before_insertion(channel, config, b
 
 
 def test_restart_preserves_unacked_messages_receipts_and_idempotency(channel, bridge, config):
-    first = channel.send("codex", message())
-    receipt = channel.receive("grok")["messages"][0]["receipt"]
+    first, received = start_delivery(bridge, message(dispatch=True), sender="codex")
+    receipt = received["receipt"]
     reopened = Bridge(config)
     try:
-        assert reopened.messages.send("codex", message())["id"] == first["id"]
-        recovered = reopened.messages.receive("grok")["messages"][0]
+        assert reopened.messages.send("codex", message(dispatch=True))["id"] == first["id"]
+        assert not reopened.messages.receive("grok")["messages"]
+        recovered = reopened.messages.get("grok", first["id"])
+        assert recovered["delivered"] is not None and recovered["acknowledged"] is None
         assert recovered["receipt"] == receipt
         reopened.messages.ack("grok", first["id"], receipt)
         assert not reopened.messages.receive("grok")["messages"]
@@ -279,7 +283,11 @@ def test_answers_wait_for_requesting_client_and_keep_historical_idempotency(
     )
     returned = channel.send("grok", answer)
     assert returned["processing"] is None
-    assert channel.receive("codex")["messages"][0]["id"] == returned["id"]
+    assert not channel.receive("codex")["messages"]
+    history = channel.get("codex", returned["id"])
+    assert history["id"] == returned["id"] and history["reply_to"] == first["id"]
+    assert history["processing_route"] == "history_only"
+    assert history["receipt"] is None and history["acknowledged"] is None
     assert channel.send("grok", answer)["id"] == returned["id"]
     historical = answer.model_copy(update={"idempotency_key": "old-answer", "dispatch": True})
     old = channel.send("grok", historical)
@@ -368,8 +376,8 @@ async def test_authenticated_mcp_projects_only_exact_native_request_reply(
                     request_reply=request_reply,
                 ),
             )
-            receipt = channel.receive("grok")["messages"][-1]["receipt"]
-            channel.ack("grok", message_id, receipt)
+            # Independent recipient ACK is not evidence that native input was attempted.
+            observe_addressed(bridge, "grok", message_id)
             bridge.store.db.execute(
                 "INSERT INTO message_jobs(message_id,state,run_id,finished,evidence,error) "
                 "VALUES(?, 'completed', ?, 1, ?, NULL)",
@@ -480,8 +488,8 @@ async def test_authenticated_mcp_projects_only_exact_native_request_reply(
                     request_reply=True,
                 ),
             )
-            receipt = channel.receive("grok")["messages"][-1]["receipt"]
-            channel.ack("grok", message_id, receipt)
+            # Independent recipient ACK is not evidence that native input was attempted.
+            observe_addressed(bridge, "grok", message_id)
             bridge.store.db.execute(
                 "INSERT INTO message_jobs(message_id,state,run_id,finished,evidence,error) "
                 "VALUES(?,?,?,1,?,NULL)",

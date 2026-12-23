@@ -3,6 +3,7 @@
 import time
 
 import pytest
+from receiver_fixtures import start_delivery
 from test_mcp import http_bridge as http_bridge_fixture
 from test_queue_management import command
 from test_queue_management import queues as queue_fixture
@@ -41,14 +42,14 @@ def team(bridge, config, queues):
     return bridge.teams
 
 
-def direct(identifier, **kwargs):
+def direct(identifier, *, dispatch=False, **kwargs):
     return MessageSend(
         recipient="other",
         conversation_id="retention",
         message_id=identifier,
         idempotency_key=identifier,
         body="Synthetic original message",
-        dispatch=False,
+        dispatch=dispatch,
         **kwargs,
     )
 
@@ -69,9 +70,9 @@ async def test_direct_archive_frees_storage_preserves_receipt_reply_dedupe_and_h
     config.principals["other"].capabilities += ["message.send"]
     config.principals["other"].approval_mode = "automatic"
     config.messaging.max_total = 1
-    old = direct("confirmed", kind="question")
-    original = bridge.messages.send("local", old)
-    observed = bridge.messages.receive("other")["messages"][0]
+    old = direct("confirmed", kind="question", dispatch=True)
+    original, observed = start_delivery(bridge, old)
+    bridge.message_receiver._finish(original["id"], "completed", {})
     with pytest.raises(BridgeError, match="recipient acknowledgement"):
         await queues.control("local", command(queues, "messages", original["id"], "archive"))
     ack = bridge.messages.ack("other", original["id"], observed["receipt"])
@@ -123,10 +124,13 @@ async def test_direct_archive_frees_storage_preserves_receipt_reply_dedupe_and_h
             reopened.queues.entries("local", "messages", active_only=False)["entries"][0]["archive"]
             == proof
         )
-        assert [x["id"] for x in reopened.queues.entries("local", "messages")["entries"]] == [
-            reply["id"]
-        ]
-        recalled = reopened.messages.conversation("local", old.conversation_id)["messages"][0]
+        assert reply["processing_route"] == "history_only"
+        assert reply["receipt"] is None and reply["acknowledged"] is None
+        assert not reopened.queues.entries("local", "messages")["entries"]
+        assert not reopened.messages.receive("local")["messages"]
+        history = reopened.messages.conversation("local", old.conversation_id)["messages"]
+        assert [item["id"] for item in history] == [original["id"], reply["id"]]
+        recalled = history[0]
         assert recalled["body"] == old.body and recalled["receipt"] == observed["receipt"]
     finally:
         reopened.store.close()
@@ -210,13 +214,9 @@ async def test_team_hold_refuses_an_attempt_and_suppresses_pre_attempt_paths(tea
 
 
 async def test_direct_ack_with_unknown_job_keeps_history_and_reservation(queues, bridge):
-    original = bridge.messages.send("local", direct("unknown"))
+    original, observed = start_delivery(bridge, direct("unknown", dispatch=True))
     db = bridge.store.db
-    db.execute(
-        "INSERT INTO message_jobs(message_id,state,run_id) VALUES(?, 'unknown','original')",
-        (original["id"],),
-    )
-    observed = bridge.messages.receive("other")["messages"][0]
+    bridge.message_receiver._finish(original["id"], "unknown", {}, "visible_reply_unknown")
     bridge.messages.ack("other", original["id"], observed["receipt"])
     before = tuple(db.iterdump())
     with pytest.raises(BridgeError, match="settled delivery"):
@@ -295,8 +295,8 @@ async def test_team_original_and_existing_ticket_are_held_and_restored_in_safe_o
 async def test_archive_schema_is_additive_for_an_existing_acknowledged_database(
     queues, bridge, config
 ):
-    original = bridge.messages.send("local", direct("existing"))
-    received = bridge.messages.receive("other")["messages"][0]
+    original, received = start_delivery(bridge, direct("existing", dispatch=True))
+    bridge.message_receiver._finish(original["id"], "completed", {})
     bridge.messages.ack("other", original["id"], received["receipt"])
     observed = queues.get("local", "messages", original["id"])
     # This fixture represents a DB written by a version predating archive markers.
