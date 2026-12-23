@@ -380,10 +380,12 @@ def team_read(
 
 
 def observe(bridge, principal, **arguments):
-    """Capability-checked history for the operator; no delivery or acknowledgement."""
+    """Global observation is passive; only an explicit self-addressed read may receive."""
     bridge.security.principal(principal, OBSERVE_CAPABILITY)
     result = overview(bridge.store.db, caller=principal, **arguments)
-    return _history(bridge, result)
+    if arguments.get("recipient") != principal:
+        return _history(bridge, result)
+    return _hook(bridge, principal, result, session=arguments.get("session"))
 
 
 def _hook(bridge, principal, result, session=None):
