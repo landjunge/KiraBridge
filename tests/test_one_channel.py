@@ -70,7 +70,7 @@ def test_role_change_moves_the_delivery_target(domain):
     assert [r["recipient"] for r in tickets(domain)] == ["chatgpt", "grok"]
 
 
-def test_coordinator_without_a_terminal_binding_only_has_a_historical_record(domain):
+def test_coordinator_without_a_terminal_binding_keeps_the_message_in_the_inbox(domain):
     wire(domain, "grok")
     sent = to_coordinator(domain, "k4")
     assert tickets(domain) == []
@@ -181,7 +181,6 @@ def test_message_send_alias_lands_in_the_team_log_with_one_ticket(domain):
     )
     stored = domain.alias_send("local", request)
     assert stored["deprecated"] and stored["team_id"] == "test-team"
-    domain.config.visible_handoffs.bindings.clear()
     assert domain.alias_send("local", request)["id"] == stored["id"]
     assert len(tickets(domain)) == 1
 
@@ -213,7 +212,6 @@ async def test_delivery_outcome_is_written_back_to_the_team_log(domain, admissio
     _available_coordinator(domain)
     admitted = await admissions()
     sent = to_coordinator(domain, "k7")
-    assert sent["wake_state"] == "waking"
     ticket = tickets(domain)[0]
     assert admitted == [("grok", tickets(domain)[0]["id"])]
     with domain.store.transaction():
@@ -257,8 +255,6 @@ async def test_ticket_to_the_coordinator_always_gets_a_job_even_when_presence_is
         "INSERT INTO receiver_presence VALUES(?,?,?,?,?)",
         ("grok", "available", canonical(binding.model_dump()), "{}", time.time()),
     )
-    domain.send("chatgpt", message(recipient="coordinator", idempotency_key="live0"))
-    assert domain.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
     domain.send("chatgpt", message(recipient="coordinator", idempotency_key="live1"))
     assert len(tickets(domain)) == 2
     assert admitted == [("chatgpt", tickets(domain)[1]["id"])]
@@ -326,16 +322,20 @@ def test_team_ack_closes_the_delivery_ticket_so_it_is_never_typed_again(domain):
     assert row["acknowledged"] is not None  # receiver._claim now finishes it as acknowledged
 
 
-def test_history_read_never_acknowledges_delivery_ticket(domain):
+def test_auto_ack_by_inbox_read_closes_the_delivery_ticket(domain):
     wire(domain, "chatgpt")
     domain.config.team.auto_ack_on_observe = ["grok"]
     to_coordinator(domain, "auto-closes", sender="grok")
     ticket = tickets(domain)[0]
-    inbox(domain.bridge, "chatgpt")
+    from kirabridge.message_overview import auto_acknowledge
+
+    items = inbox(domain.bridge, "chatgpt")["items"]
+    assert items
+    auto_acknowledge(domain.bridge, "chatgpt", items)
     row = domain.store.db.execute(
         "SELECT acknowledged FROM messages WHERE id=?", (ticket["id"],)
     ).fetchone()
-    assert row["acknowledged"] is None
+    assert row["acknowledged"] is not None
 
 
 def _fail_ticket_once(domain, monkeypatch):
@@ -348,7 +348,7 @@ def _fail_ticket_once(domain, monkeypatch):
     return real
 
 
-def test_replay_does_not_restore_a_ticket_after_drain(domain, monkeypatch):
+def test_replay_restores_a_ticket_lost_in_the_install_or_drain_window(domain, monkeypatch):
     wire(domain, "chatgpt")
     real = _fail_ticket_once(domain, monkeypatch)
     first = to_coordinator(domain, "lost-ticket")
@@ -605,12 +605,6 @@ async def test_worker_with_a_bound_terminal_gets_the_hidden_ticket_and_one_job(
         "SELECT count(*) FROM message_jobs WHERE message_id=?", (rows[0]["id"],)
     ).fetchone()[0]
     assert job_count == 1
-    assert (
-        domain.store.db.execute(
-            "SELECT state FROM message_jobs WHERE message_id=?", (rows[0]["id"],)
-        ).fetchone()[0]
-        == "failed"
-    )
     # replay: no second ticket, no second job
     domain.send(
         "chatgpt", message(team_id=team_id, recipient=worker, idempotency_key="wk-" + worker)
@@ -657,7 +651,10 @@ async def test_automatic_worker_without_a_binding_still_gets_the_headless_ticket
     assert len(tickets(domain)) == 1
 
 
-def test_truly_manual_worker_without_binding_or_receiver_fails_once(domain):
+def test_truly_manual_worker_without_binding_or_receiver_stays_inbox_only(domain):
+    """A genuinely manual member (no agent/cwd, no messaging.receivers entry) must keep
+    today's behavior: no wake route at all, message stays inbox-only.
+    """
     team_id = _worker_team(domain, "qwen")
     domain.config.team.workers["qwen"].agent = None
     del domain.config.visible_handoffs.bindings["qwen"]

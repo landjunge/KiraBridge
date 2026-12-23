@@ -1121,6 +1121,14 @@ def prepare_bundle(args):
                 source,
                 "--locked",
                 "--no-dev",
+                *(
+                    ["--group", "desktop"]
+                    if "desktop"
+                    in tomllib.loads((source / "pyproject.toml").read_text()).get(
+                        "dependency-groups", {}
+                    )
+                    else []
+                ),
                 "--no-install-project",
                 "--no-build",
                 "--quiet",
@@ -4548,8 +4556,6 @@ def _main():
     parser.add_argument("--language", choices=("de", "en"), default="de")
     parser.add_argument("--motion", choices=("auto", "full", "reduced"), default="auto")
     parser.add_argument("--bundle", type=Path, help="Verified extracted release bundle")
-    parser.add_argument("--linux-kiros", help="Exact KirOS commit from the Linux bootstrap")
-    parser.add_argument("--linux-uv", type=Path, help="Verified uv used by the Linux bootstrap")
     parser.add_argument(
         "--release-root",
         type=Path,

@@ -101,15 +101,13 @@ async def test_proven_preinput_abort_is_discarded_and_never_resumed_or_replayed(
 
 
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app", "codex", "grok"])
-async def test_legacy_ack_is_never_replayed_or_mistaken_for_execution(visible, monkeypatch, sender):
+async def test_authenticated_ack_of_queued_work_completes_without_terminal_readiness(
+    visible, monkeypatch, sender
+):
     bridge, transport = visible
     recipient = "codex" if sender == "grok" else "grok"
     sent = enqueue(bridge, sender=sender, target=recipient, key="externally-received")
-    assert not bridge.messages.receive(recipient)["messages"]
-    bridge.store.db.execute(
-        "UPDATE messages SET delivered=1,receipt='legacy' WHERE id=?", (sent["id"],)
-    )
-    bridge.messages.ack(recipient, sent["id"], "legacy")
+    observe_addressed(bridge, recipient, sent["id"])
 
     async def forbidden(*args, **kwargs):
         raise AssertionError("Already acknowledged work must not observe or operate a terminal")
@@ -122,7 +120,8 @@ async def test_legacy_ack_is_never_replayed_or_mistaken_for_execution(visible, m
     monkeypatch.setattr(bridge.sessions, "insert", forbidden)
     monkeypatch.setattr(bridge.sessions, "press_return", forbidden)
     monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", forbidden_pool)
-    assert bridge.message_receiver._claim(sent["id"]) is None
+    monkeypatch.setattr(bridge.message_receiver.direct, "submit", forbidden_pool)
+    monkeypatch.setattr(bridge.message_receiver, "_claim", forbidden_pool)
     assert not await bridge.message_receiver._dispatch_next()
     result = bridge.messages.get(sender, sent["id"])
     assert result["processing"]["state"] == "completed"

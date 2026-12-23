@@ -61,8 +61,9 @@ async def test_cancel_restore_without_delivery_or_duplicate(queues, bridge):
     value = queues.get("local", "messages/other", "one")
     assert value["detail"]["delivered"] is None
     assert value["detail"]["body"] == "Original Unicode ä🧠 content"
-    assert not value["delivery_active"]
-    assert not value["counts_toward_pending"]
+    result = await queues.control("local", command(queues, "messages/other", "one"))
+    assert result["fully_removed"] and not result["execution_stop_claimed"]
+    assert bridge.message_receiver._claim("one") is None
     assert bridge.messages.receive("other")["messages"] == []
     assert queues.entries("local", "messages/other")["entries"] == []
     assert queues.get("local", "messages/other", "one")["state"] == "queued"
@@ -295,9 +296,9 @@ async def test_withdrawal_survives_store_restart(queues, bridge, config):
     bridge.store.close()
     reopened = Bridge(config)
     try:
-        assert not reopened.queues.get("local", "messages", "one")["delivery_active"]
+        assert reopened.queues.get("local", "messages", "one")["hold"]
         assert reopened.messages.receive("other")["messages"] == []
-        assert not await reopened.message_receiver._dispatch_next()
+        assert reopened.message_receiver._claim("one") is None
         assert reopened.store.db.execute("SELECT count(*) FROM audit").fetchone()[0] >= count
     finally:
         reopened.store.close()

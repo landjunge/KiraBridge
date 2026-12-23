@@ -623,8 +623,14 @@ async def test_named_model_inventory_tracks_only_the_authenticated_access(http_b
         reader = _tollgate_catalog_reader(model, input_price="0", output_price="0")
         (row,) = (await reader.read_openrouter([model]))["models"]
         prices.append({**row, "capabilities": ["text"]})
-    read_catalog = AsyncMock(return_value={"status": "available", "models": prices})
-    monkeypatch.setattr(bridge.agents, "openrouter_model_catalog", read_catalog)
+    read_catalog = AsyncMock(
+        return_value={
+            "status": "available",
+            "models": prices,
+            "sync": {"synced": True, "stale_warning": False},
+        }
+    )
+    monkeypatch.setattr(bridge.agents.tollgate_model_catalog, "read_openrouter", read_catalog)
     monkeypatch.setattr(cli_versions, "inventory", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         "kirabridge.discovery.live",

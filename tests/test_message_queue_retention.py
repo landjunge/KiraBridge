@@ -147,10 +147,10 @@ async def test_team_archive_and_pending_limit_are_independent(team, queues, brid
     db.execute(
         "UPDATE team_messages SET created=? WHERE id=?", (time.time() - 3 * 86400, overdue["id"])
     )
-    assert not queues.get("local", "team-messages", overdue["id"])["counts_toward_pending"]
+    assert queues.get("local", "team-messages", overdue["id"])["counts_toward_pending"]
     await queues.control("local", command(queues, "team-messages", confirmed["id"], "archive"))
     newer = team.send("local", team_request("new", kind="result"))
-    assert "message_queue_full" not in newer.get("limit_notes", [])
+    assert newer["limit_notes"] == ["message_queue_full"]
     assert team.send("local", confirmed_req)["id"] == confirmed["id"]
     assert team.messages("other", confirmed["team_id"])["messages"][0]["id"] == confirmed["id"]
     with pytest.raises(BridgeError, match="recipient acknowledgement"):
@@ -160,9 +160,10 @@ async def test_team_archive_and_pending_limit_are_independent(team, queues, brid
     assert result["fully_removed"] and not result["execution_stop_claimed"]
     retained = queues.get("local", "team-messages", overdue["id"])
     assert retained["detail"]["acknowledged"] is None
-    assert not retained["awaiting_ack"] and not retained["counts_toward_pending"]
+    assert retained["awaiting_ack"] and not retained["counts_toward_pending"]
     assert team.send("local", team_request("after-hold", kind="result"))["limit_notes"] == [
         "message_store_full",
+        "message_queue_full",
     ]
 
 
@@ -205,6 +206,9 @@ async def test_team_hold_refuses_an_attempt_and_suppresses_pre_attempt_paths(tea
     assert team.pending_native_pings() == []
     parent = team.send("local", team_request("fresh-attempt", kind="work"))
     team._event(parent["team_id"], "local", "team.message_native_ping_submitting", parent["id"])
+    with pytest.raises(BridgeError) as exc:
+        await queues.control("local", command(queues, "team-messages", parent["id"], "cancel"))
+    assert exc.value.code == "execution_unresolved"
     team.ack("other", parent["team_id"], parent["id"])
     with pytest.raises(BridgeError, match="settled delivery"):
         await queues.control("local", command(queues, "team-messages", parent["id"], "archive"))

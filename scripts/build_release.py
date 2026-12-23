@@ -220,9 +220,9 @@ def git_blobs(commit, names):
     return output
 
 
-def threaddesk_library(repo):
+def threaddesk_library(repo, *, pin=None):
     """ThreadDesk sources from the pinned desktop dependency, including package metadata."""
-    pin = THREADDESK
+    pin = pin or THREADDESK
     if git("-C", str(repo), "rev-parse", "--verify", pin + "^{commit}") != pin:
         raise SystemExit(f"ThreadDesk {pin} not in {repo}")
     archive = subprocess.check_output(
@@ -264,9 +264,9 @@ def kiros_wheel(repo, *, pin=None):
     return pinned_wheel(repo, pin or KIROS, "kiros", ("src", "pyproject.toml", "LICENSE"))
 
 
-def tollgate_wheel(repo):
+def tollgate_wheel(repo, *, pin=None):
     return pinned_wheel(
-        repo, TOLLGATE, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md")
+        repo, pin or TOLLGATE, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md")
     )
 
 
@@ -492,11 +492,13 @@ def build(
         raise SystemExit("Commit all source changes before building")
     commit = git("rev-parse", "HEAD")
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
-    version = RELEASE_VERSIONS["version"]
-    if project["version"] != version:
-        raise SystemExit("pyproject.toml version differs from release-versions.json")
-    if target != "linux-server" and platform.machine() == "x86_64":
-        intel_release_pins(commit, version)
+    version = project["version"]
+    if sys.platform == "darwin" and target != "linux-server":
+        desktop_pins = RELEASE_VERSIONS
+        if macos_cpu() == "x86_64":
+            desktop_pins = intel_release_pins(commit, version)
+        elif version != RELEASE_VERSIONS["version"]:
+            raise SystemExit("Project and desktop manifest versions differ")
     license_bytes = Path("LICENSE").read_bytes()
     license_fields = {
         "license": project["license"],
@@ -551,13 +553,15 @@ def build(
     threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
-        threaddesk_pin, threaddesk_files = threaddesk_library(threaddesk_repo)
+        threaddesk_pin, threaddesk_files = threaddesk_library(
+            threaddesk_repo, pin=desktop_pins["THREADDESK"]
+        )
         files.update(threaddesk_files)
         # Desktop only: installed --no-deps into the release venv, launcher `kiros`.
-        kiros_files = kiros_wheel(kiros_repo)
+        kiros_files = kiros_wheel(kiros_repo, pin=desktop_pins["KIROS"])
         files.update(kiros_files)
         kiros = {"commit": KIROS, "wheel": next(iter(kiros_files))}
-        tollgate_files = tollgate_wheel(tollgate_repo)
+        tollgate_files = tollgate_wheel(tollgate_repo, pin=desktop_pins["TOLLGATE"])
         files.update(tollgate_files)
         tollgate = {"commit": TOLLGATE, "wheel": next(iter(tollgate_files))}
     for name in (

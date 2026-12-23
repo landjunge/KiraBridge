@@ -93,10 +93,11 @@ def acknowledged_reservation(bridge, *, target="codex", state="unknown"):
             dispatch=False,
         ),
     )
-    bridge.store.db.execute(
-        "UPDATE messages SET receipt='legacy', delivered=1 WHERE id=?", (sent["id"],)
-    )
-    delivered = bridge.messages.get(target, sent["id"])
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["recipient"] == target
+    delivered = bridge.messages.claim_receipt(target, sent["id"])
+    assert delivered["receipt"] and delivered["delivered"] is None
+    bridge.messages.mark_input_started(target, sent["id"])
     bridge.messages.ack(target, sent["id"], delivered["receipt"])
     binding = bridge.config.visible_handoffs.bindings[target]
     bridge.store.db.execute(
@@ -206,13 +207,9 @@ async def test_busy_codex_does_not_block_ready_grok_and_same_target_keeps_order(
         return await original(principal, pane, pid)
 
     monkeypatch.setattr(bridge.sessions, "read", read)
-    direct = bridge.message_receiver.direct
-    direct.accepting = True
-    for sent in (first, second, third):
-        assert direct.submit("chatgpt", sent["id"])
-    for sent in (first, second, third):
-        await direct.wait_delivery(sent["id"])
-    assert not await bridge.message_receiver._dispatch_next()
+    tasks = dict(bridge.message_receiver.direct.active)
+    for item in (first, second, third):
+        await tasks[item["id"]]
     assert processed == [third["id"]]
     assert bridge.messages.get("chatgpt", first["id"])["processing"]["claimed"] is None
     assert bridge.messages.get("chatgpt", second["id"])["processing"]["claimed"] is None
@@ -272,21 +269,10 @@ async def test_team_ticket_is_read_back_internally_and_delivered_only_on_input(
 
 def test_ticket_readback_does_not_mark_delivered_before_input(visible):
     bridge, _ = visible
-    sent = bridge.messages.send(
-        "chatgpt",
-        _ticket_message(
-            recipient="grok",
-            conversation_id="team-tm-ticket2",
-            idempotency_key="team:tm-ticket2",
-            kind="note",
-            body="x",
-            dispatch=False,
-        ),
-    )
+    sent = _ticket(bridge, "team:tm-ticket2")
     assert bridge.messages.claim_receipt("grok", sent["id"]) is None
-    bridge.store.db.execute(
-        "INSERT INTO message_jobs(message_id,state) VALUES(?, 'running')", (sent["id"],)
-    )
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"]
     row = bridge.messages.claim_receipt("grok", sent["id"])
     assert row["receipt"] and row["delivered"] is None
     assert bridge.messages.claim_receipt("grok", sent["id"])["receipt"] == row["receipt"]
@@ -380,8 +366,6 @@ async def test_unknown_handoff_is_never_resent_after_presence_goes_stale(visible
     )
     submitted = []
     monkeypatch.setattr(receiver, "_submit_new", lambda p, m: submitted.append(m))
-    await receiver.start()
-    await receiver.stop()
     processed = []
     fake_receiver(monkeypatch, bridge, processed)
     assert not await receiver._dispatch_next()

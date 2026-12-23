@@ -493,15 +493,10 @@ version = "0.8.0rc91"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "fastapi" },
     { name = "httpx" },
-    { name = "jinja2" },
-    { name = "jsonschema" },
     { name = "mcp" },
-    { name = "pydantic" },
     { name = "pypdf" },
-    { name = "python-multipart" },
-    { name = "uvicorn", extra = ["standard"] },
+    { name = "uvicorn" },
     { name = "websockets" },
 ]
 
@@ -511,6 +506,14 @@ midi = [
 ]
 
 [package.dev-dependencies]
+desktop = [
+    { name = "fastapi" },
+    { name = "jinja2" },
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extra = ["standard"] },
+]
 dev = [
     { name = "hatchling" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -531,22 +534,24 @@ remote-ci = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = "<49" },
-    { name = "fastapi", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "jinja2", specifier = ">=3.1" },
-    { name = "jsonschema", specifier = "==4.25.1" },
     { name = "mcp", specifier = ">=1.30,<2" },
-    { name = "pydantic", specifier = ">=2.0" },
     { name = "pypdf", specifier = ">=6.19,<7" },
-    { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "python-rtmidi", marker = "extra == 'midi'", specifier = "==1.5.8" },
     { name = "uvicorn", specifier = ">=0.34,<1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54,<1" },
     { name = "websockets", specifier = ">=15,<19" },
 ]
 provides-extras = ["midi"]
 
 [package.metadata.requires-dev]
+desktop = [
+    { name = "fastapi", specifier = ">=0.110" },
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "jsonschema", specifier = "==4.25.1" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "python-multipart", specifier = ">=0.0.9" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54,<1" },
+]
 dev = [
     { name = "hatchling", specifier = "==1.27.0" },
     { name = "numpy", specifier = ">=1.26,<3" },

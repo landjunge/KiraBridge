@@ -69,7 +69,7 @@ async def test_interim_recipient_pull_during_connect_prevents_direct_claim(deliv
     await settled(direct)
 
     # Precondition: the real recipient obtained the receipt inside the barrier.
-    assert not barrier["pulled"]
+    assert sent["id"] in barrier["pulled"]
     current = bridge.messages.get("chatgpt", sent["id"])
     assert current["delivered"] is not None and current["acknowledged"] is None
     # Outcome: zero direct claim attempts, zero input, durable record untouched.

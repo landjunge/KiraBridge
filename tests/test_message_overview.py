@@ -58,7 +58,7 @@ def test_every_item_has_a_sentence_to_read_aloud(domain):
     item = overview(domain.store.db)["items"][0]
     assert (
         item["speech"].startswith("Um ")
-        and "wurde für codex an grok eine Notiz protokolliert" in item["speech"]
+        and "hat codex an grok eine Notiz geschickt" in item["speech"]
     )
     assert "Release-Gate bestanden" in item["speech"]
 
@@ -127,7 +127,7 @@ async def test_the_overview_is_published_as_a_read_only_mcp_tool(domain):
     )
 
 
-def test_observe_by_another_principal_changes_nothing(domain):
+def test_observe_by_a_principal_outside_the_hook_list_changes_nothing(domain):
     direct(domain, "codex", "chatgpt", "d-other")
     team(domain, "codex", "chatgpt", "t-other")
     domain.config.principals["local"].capabilities.append(OBSERVE_CAPABILITY)
